@@ -1,7 +1,7 @@
 import { PrismaClient } from './.generated/client.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { createPostgresCommandOutboxRelayStore } from '../../../commands-postgres.ts';
+import { createPostgresCommandOutboxRelayStore, createPostgresOutboxNotifier, createPostgresRelayListener } from '../../../commands-postgres.ts';
 import { transactionClient } from './command-store.ts';
 const socket = Deno.env.get('COMMAND_POSTGRES_SOCKET');
 if (!socket) throw new Error('real PostgreSQL socket required');
@@ -65,3 +65,202 @@ Deno.test('PostgreSQL relay retries clear leases retain ids and terminal release
  const signal=AbortSignal.abort();await assertRejects(()=>store.claim({limit:1,leaseMs:100,now,claimToken:'aborted'},signal));
  await reset();await root.$disconnect();
 });
+
+// Set only on the disposable database with relay-recovery-migration.sql applied.
+if (Deno.env.get('COMMAND_POSTGRES_RECOVERY') === '1') {
+  const signal = new AbortController().signal;
+  const parked: string[] = [];
+  const connect = () =>
+    createPostgresCommandOutboxRelayStore(transactionClient(root), {
+      transactionTimeoutMs: 5000,
+      root,
+      recovery: true,
+    });
+  const recovery = connect();
+  const policy = { maxFailures: 2, terminalPolicy: 'dead-letter' };
+  const generation = (claimToken: string) => ({
+    limit: 64,
+    claimToken,
+    leaseMs: 30000,
+    maxRecoveries: 1,
+  });
+  const due = () => recovery.nextDue(policy.terminalPolicy, signal);
+  const pending = (token: string) =>
+    connect().claimPending({ ...generation(token), terminalPolicy: policy.terminalPolicy }, signal);
+  const expire = (id: string) =>
+    root.$executeRawUnsafe(
+      "UPDATE netscript_command_outbox SET claim_until=clock_timestamp()-interval '1 second' WHERE id=$1",
+      id,
+    );
+  const prune = () => recovery.pruneSettled({ now: new Date(4102444800000), limit: 100 });
+  Deno.test('Recovery batches mixed generations, refusal, acceptance and duplicates on two replicas', async () => {
+    await reset();
+    assertEquals(await due(), { deliveryInMs: null, pendingInMs: null });
+    const ids = Array.from({ length: 64 }, (_, i) => String(i));
+    await root.netScriptCommandOutbox.createMany({ data: ids.map((id) => ({ ...base, id })) });
+    assertEquals(await due(), { deliveryInMs: 0, pendingInMs: null });
+    const rows = (await Promise.all(['a', 'b'].map((claimToken) =>
+      connect().claimDue(
+        { ...generation(claimToken), limit: 32 },
+        signal,
+      )
+    ))).flat();
+    assertEquals(new Set(rows.map((r) => r.id)).size, 64);
+    assert(rows.every((row) => row.remainingMs > 0 && row.failureCount === 0));
+    assert((await due()).deliveryInMs! > 0);
+    const publish = rows.map((row) => ({
+      ...row,
+      result: 'published' as const,
+      acceptance: { identity: 'job-' + row.id, acceptedAt: new Date(1000 + Number(row.id)) },
+    }));
+    await assertRejects(() => recovery.settle([publish[0], publish[0]], policy, signal), TypeError);
+    const old = publish[0];
+    await expire(old.id);
+    const [expired] = await root.$queryRawUnsafe<{ claimUntil: Date }[]>(
+      `SELECT claim_until AT TIME ZONE 'UTC' AS "claimUntil" FROM netscript_command_outbox WHERE id=$1`,
+      old.id,
+    );
+    assertEquals(
+      await recovery.settle([{ ...old, claimUntil: expired.claimUntil }], policy, signal),
+      [],
+    );
+    const [replacement] = await recovery.claimDue(generation('replacement'), signal);
+    assertEquals([
+      replacement.id,
+      replacement.dedupeKey,
+      replacement.attemptCount,
+      replacement.failureCount,
+    ], [old.id, 'stable', 2, 0]);
+    const changed = await recovery.settle(publish, policy, signal);
+    assertEquals([...changed].sort(), ids.filter((id) => id !== old.id).sort());
+    assertEquals(await recovery.settle(publish, policy, signal), []);
+    assertEquals(await recovery.settle([{ ...replacement, result: 'unstarted' }], policy, signal), [
+      old.id,
+    ]);
+    const [returned] = await recovery.claimDue(generation('returned'), signal);
+    assertEquals([returned.attemptCount, returned.failureCount], [3, 0]);
+    await expire(returned.id);
+    assertEquals(
+      await recovery.claimDue({
+        ...generation('exhausted'),
+        onParked: (id) => parked.push(id),
+      }, signal),
+      [],
+    );
+    assertEquals(parked, [old.id]);
+    assertEquals(await due(), { deliveryInMs: null, pendingInMs: null });
+    for (
+      const row of await root.$queryRawUnsafe<
+        { id: string; acceptanceIdentity: string; acceptedAt: Date }[]
+      >(`SELECT id, acceptance_identity AS "acceptanceIdentity", accepted_at AT TIME ZONE 'UTC' AS "acceptedAt" FROM netscript_command_outbox`)
+    ) {
+      if (row.id === old.id) continue;
+      assertEquals([row.acceptanceIdentity, row.acceptedAt], [
+        'job-' + row.id,
+        new Date(1000 + Number(row.id)),
+      ]);
+    }
+    assertEquals((await prune()).deleted, 63);
+    assertEquals((await root.netScriptCommandOutbox.findMany()).map((row) => row.id), [old.id]);
+    await reset();
+  });
+  Deno.test('Terminal and notification recovery survive final lease loss, restart, retry and retention', async () => {
+    await reset();
+    await root.netScriptCommandOutbox.create({ data: { ...base, id: 'event' } });
+    const [first] = await recovery.claimDue(generation('first'), signal);
+    const fail = {
+      result: 'failed' as const,
+      failure: 'unavailable' as const,
+      retryDelayMs: 60000,
+    };
+    await recovery.settle([{ ...first, ...fail }], policy, signal);
+    const delay = (await due()).deliveryInMs!;
+    assert(delay > 0 && delay <= 60000);
+    await root.netScriptCommandOutbox.update({
+      where: { id: first.id },
+      data: { availableAt: new Date(0) },
+    });
+    const [last] = await recovery.claimDue(generation('last'), signal);
+    assertEquals(last.failureCount, 1);
+    await expire(last.id);
+    const [again] = await connect().claimDue(generation('again'), signal);
+    assertEquals([again.attemptCount, again.failureCount], [3, 1]);
+    assertEquals(await recovery.settle([{ ...last, ...fail }], policy, signal), []);
+    assertEquals(await recovery.settle([{ ...again, ...fail }], policy, signal), ['event']);
+    assertEquals(await due(), { deliveryInMs: null, pendingInMs: 0 });
+    await assertRejects(() => connect().nextDue(null, signal), Error, 'policy');
+    await assertRejects(() => connect().nextDue('other', signal), Error, 'policy');
+    assertEquals((await prune()).deleted, 0);
+    assertEquals(
+      (await store.pruneSettled({ now: new Date(4102444800000), limit: 100 })).deleted,
+      0,
+    );
+    const callbacks = (await Promise.all([pending('n1'), pending('n2')])).flat();
+    assertEquals(callbacks.length, 1);
+    const [callback] = callbacks;
+    assertEquals([
+      callback.attemptCount,
+      callback.failureCount,
+      callback.failure,
+      callback.notificationAttempts,
+    ], [3, 2, 'unavailable', 1]);
+    assert((await due()).pendingInMs! > 0);
+    await expire(callback.id);
+    const [expired] = await root.$queryRawUnsafe<{ claimUntil: Date }[]>(
+      `SELECT claim_until AT TIME ZONE 'UTC' AS "claimUntil" FROM netscript_command_outbox WHERE id=$1`,
+      callback.id,
+    );
+    assertEquals(
+      await recovery.settlePending({ ...callback, claimUntil: expired.claimUntil }, 'ack', signal),
+      false,
+    );
+    assertEquals(await recovery.claimDue(generation('never-republish'), signal), []);
+    assertEquals((await prune()).deleted, 0);
+    const [repeat] = await pending('repeat');
+    assertEquals([repeat.id, repeat.notificationAttempts], ['event', 2]);
+    assertEquals(await recovery.settlePending(callback, 'ack', signal), false);
+    assertEquals(await recovery.settlePending(repeat, { retryDelayMs: 60000 }, signal), true);
+    assert((await due()).pendingInMs! > 0);
+    assertEquals(await pending('early'), []);
+    await root.$executeRawUnsafe(
+      "UPDATE netscript_command_outbox SET notification_at=clock_timestamp()-interval '1 second'",
+    );
+    const [retry] = await pending('retry');
+    assertEquals(retry.notificationAttempts, 3);
+    assertEquals(await recovery.settlePending(retry, 'ack', signal), true);
+    assertEquals(await recovery.settlePending(retry, 'ack', signal), false);
+    assertEquals(await connect().nextDue(null, signal), { deliveryInMs: null, pendingInMs: null });
+    assertEquals((await prune()).deleted, 1);
+    await root.$disconnect();
+  });
+
+  Deno.test('PostgreSQL listener subscribes, receives a payload-free root hint and closes', async () => {
+    const channel = 'private_relay';
+    await root.$connect();
+    const url = new URL('postgres://localhost/postgres');
+    url.username = Deno.env.get('PGUSER') ?? 'postgres';
+    url.searchParams.set('host', socket!);
+    url.searchParams.set('port', Deno.env.get('PGPORT')!);
+    const listener = createPostgresRelayListener({ connectionString: url.href, channel });
+    const notify = createPostgresOutboxNotifier(root, channel);
+    const host = new AbortController();
+    const received = Promise.withResolvers<void>();
+    let subscribed = false;
+    const close = await listener.listen(() => {
+      if (subscribed) received.resolve();
+    }, host.signal);
+    subscribed = true;
+    const timer = setTimeout(() => received.reject(new Error('No notification')), 5000);
+    try {
+      await notify(host.signal);
+      assertEquals(notify.dropped, 0);
+      await received.promise;
+    } finally {
+      clearTimeout(timer);
+      host.abort();
+      await close();
+      await notify.close();
+      await root.$disconnect();
+    }
+  });
+}

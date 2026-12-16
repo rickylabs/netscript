@@ -244,3 +244,53 @@ with no lease are deleted, with eligibility rechecked at deletion. The saga plug
 outbox schema and SQL CHECK sidecar; normal migration tooling appends pending SQL before deploying.
 For atomic saga keys, compose `createPrismaSagaCommandRetention` from the saga stores subpath.
 See the [outbox reference](https://rickylabs.github.io/netscript/reference/database/#bounded-outbox-retention).
+
+### Opt into PostgreSQL relay recovery
+
+Use the same consumer-owned pool for the root query and the transaction bridge.
+The recovery protocol needs a separate migration. It never installs schema at startup.
+
+```ts
+import {
+  createPostgresCommandOutboxRelayStore,
+  type PostgresCommandClient,
+  type PostgresCommandRecoveryOptions,
+  type TransactionClientPort,
+} from '@netscript/database/commands/postgres';
+
+declare const transactions: TransactionClientPort<PostgresCommandClient>;
+declare const root: PostgresCommandRecoveryOptions['root'];
+const store = createPostgresCommandOutboxRelayStore(transactions, {
+  transactionTimeoutMs: 5000,
+  recovery: true,
+  root,
+});
+const due = await store.nextDue('dead-letter-v1', new AbortController().signal);
+```
+
+1. Stop legacy claimers and pruning. Drain or reconcile earlier deliveries with a claim history.
+   Earlier releases cannot reconstruct verified failures. Apply the acceptance migration first,
+   then review and apply [relay-recovery-migration.sql](https://github.com/rickylabs/netscript/blob/main/packages/database/tests/fixtures/command-store/relay-recovery-migration.sql)
+   through the application's migration tooling. Both the upgrade and rollback take a table lock.
+2. Start only recovery claimers. Use the same callback policy ID on all replicas. The single
+   autocommit due query checks migration and policy compatibility and returns delivery and
+   callback delays in milliseconds. PostgreSQL owns lease expiry and retry times. Each settlement
+   transaction returns the exact IDs that still had live ownership. Keep the provider's network,
+   query and transaction timeouts finite.
+3. Investigate parked IDs against the sink's durable deduplication records. Explicitly reconcile
+   the effect before redrive. Terminal callbacks remain pending across restarts until acknowledged.
+   Schedule pruning independently. Retain outbox history beyond the downstream deduplication window.
+   Pending callbacks, parked work and leases remain protected at deletion.
+4. To switch back, stop the runners and reconcile all remaining attempted work, leases, parked
+   effects and pending callbacks. Keep historical counts separately if needed before applying
+   [relay-recovery-rollback.sql](https://github.com/rickylabs/netscript/blob/main/packages/database/tests/fixtures/command-store/relay-recovery-rollback.sql).
+   Start legacy consumers only after rollback succeeds.
+
+For wake hints, reserve one separate session per active
+`createPostgresRelayListener({ connectionString, channel })`. Grant the driver network and
+environment permissions. Use a simple channel identifier of at most 63 ASCII characters.
+`createPostgresOutboxNotifier(root, channel)` uses the producer's existing pool. The producer
+must call it after an acknowledged commit with events. The command store does not call it
+automatically. Monitor `notify.dropped` for lost hints and await `notify.close()` after draining
+writes and before disconnecting the root. A 100 ms timeout releases the caller while the original
+query continues to occupy its slot. The periodic scan remains necessary.

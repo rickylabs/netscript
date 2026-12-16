@@ -1,3 +1,9 @@
+import type { CommandOutboxRecoveryStore } from '../../../ports/command-outbox-recovery.ts';
+import { identity, instant } from './postgres-relay-values.ts';
+import {
+  type PostgresCommandRecoveryOptions,
+  postgresRelayRecovery,
+} from './postgres-relay-recovery.ts';
 import {
   COMMAND_RETENTION_DEFAULT_DAYS,
   COMMAND_RETENTION_MAX_PAGE_SIZE,
@@ -16,21 +22,11 @@ type RawClaim = Omit<ClaimedCommandOutboxRow, 'traceparent' | 'tracestate'> & {
   traceparent: string | null;
   tracestate: string | null;
 };
-function instant(value: Date): Date {
-  if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
-    throw new TypeError('[netscript.command.relay.store] valid instant required');
-  }
-  return new Date(value.getTime());
-}
-function identity(value: string): string {
-  if (
-    typeof value !== 'string' || !value.trim() || !value.isWellFormed() ||
-    new TextEncoder().encode(value).length > 256
-  ) {
-    throw new TypeError('[netscript.command.relay.store] bounded identity required');
-  }
-  return value;
-}
+/** Opt into store-time leases, terminal notification recovery and batched settlement. */
+export function createPostgresCommandOutboxRelayStore<TTx extends PostgresCommandClient>(
+  root: TransactionClientPort<TTx>,
+  options: PostgresCommandRecoveryOptions,
+): CommandOutboxRecoveryStore;
 /**
  * Bind raw outbox leasing to the consumer's reviewed PostgreSQL migration and true callback.
  *
@@ -50,8 +46,18 @@ function identity(value: string): string {
  */
 export function createPostgresCommandOutboxRelayStore<TTx extends PostgresCommandClient>(
   root: TransactionClientPort<TTx>,
-  options: PostgresCommandStoreOptions,
-): CommandOutboxRelayStore & CommandOutboxRetentionStore {
+  options: PostgresCommandStoreOptions & { recovery?: false },
+): CommandOutboxRelayStore & CommandOutboxRetentionStore;
+export function createPostgresCommandOutboxRelayStore<TTx extends PostgresCommandClient>(
+  root: TransactionClientPort<TTx>,
+  options: PostgresCommandStoreOptions & { recovery?: false } | PostgresCommandRecoveryOptions,
+): (CommandOutboxRelayStore & CommandOutboxRetentionStore) | CommandOutboxRecoveryStore {
+  if (
+    typeof root?.$transaction !== 'function' ||
+    (options.recovery !== undefined && typeof options.recovery !== 'boolean')
+  ) {
+    throw new TypeError('Invalid command relay transaction boundary');
+  }
   const timeout = options.transactionTimeoutMs;
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new TypeError('[netscript.command.relay.store] finite transaction timeout required');
@@ -76,7 +82,7 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
       return result;
     }, { timeout, isolationLevel: 'ReadCommitted' });
   }
-  return Object.freeze<CommandOutboxRelayStore & CommandOutboxRetentionStore>({
+  const retention: CommandOutboxRetentionStore = {
     async pruneSettled(request, signal) {
       const now = instant(request.now);
       const days = request.completedRetentionDays ?? COMMAND_RETENTION_DEFAULT_DAYS;
@@ -98,11 +104,15 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
           request.limit,
         );
         checkpoint(signal);
+        // JSON field access also works before the additive migration. Even maintenance
+        // via the legacy factory must leave pending notifications untouched.
         const deleted = page.length
           ? await tx.$executeRawUnsafe(
             `DELETE FROM netscript_command_outbox WHERE id = ANY($1::text[])
  AND (published_at < $2 OR terminal_at < $2)
- AND claim_token IS NULL AND claim_until IS NULL`,
+ AND claim_token IS NULL AND claim_until IS NULL
+ AND to_jsonb(netscript_command_outbox)->>'terminal_policy' IS NULL
+ AND to_jsonb(netscript_command_outbox)->>'parked_at' IS NULL`,
             page.map((row) => row.id),
             cutoff,
           )
@@ -114,6 +124,10 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
         });
       }, signal);
     },
+  };
+  if (options.recovery === true) return postgresRelayRecovery(options, transaction, retention);
+  return Object.freeze<CommandOutboxRelayStore & CommandOutboxRetentionStore>({
+    ...retention,
     async claim(request, signal) {
       const now = instant(request.now), token = identity(request.claimToken);
       if (

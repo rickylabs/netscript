@@ -1,0 +1,143 @@
+import type { PostgresCommandRecoveryOptions } from './postgres-relay-recovery.ts';
+
+/** One dedicated LISTEN connection, outside the application pool. */
+export interface PostgresRelayListener {
+  /** Resolve after subscribing. Await cleanup before releasing the reserved slot. */
+  listen(wake: () => void, signal: AbortSignal): Promise<() => Promise<void>>;
+}
+
+/** Best-effort hints on the application's root connection pool. */
+export interface PostgresOutboxNotifier {
+  /** Invoke only after successful commit. Concurrent requests share one pending hint. */
+  (signal: AbortSignal): Promise<void>;
+  /** Drop queued hints and await the physical in-flight query before disconnecting. */
+  close(): Promise<void>;
+  /** Count failed or timed out hint batches without recording payloads. */
+  readonly dropped: number;
+}
+
+function validateChannel(channel: string) {
+  if (typeof channel !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(channel)) {
+    throw new TypeError('Invalid PostgreSQL relay channel');
+  }
+}
+
+/**
+ * Prepare a lazy subscriber. The PostgreSQL driver resubscribes on connection loss.
+ * A successful subscription (including reconnection) wakes a fresh scan.
+ * @example
+ * ```ts
+ * const listener = createPostgresRelayListener({connectionString:'postgres://localhost/db', channel:'events'});
+ * ```
+ */
+export function createPostgresRelayListener(
+  { connectionString, channel }: { connectionString: string; channel: string },
+): PostgresRelayListener {
+  validateChannel(channel);
+  if (
+    !connectionString || !['postgres:', 'postgresql:'].includes(new URL(connectionString).protocol)
+  ) {
+    throw new TypeError('PostgreSQL relay connection string required');
+  }
+  return Object.freeze<PostgresRelayListener>({
+    async listen(wake, signal) {
+      signal.throwIfAborted();
+      const { default: postgres } = await import('npm:postgres@4.2.0');
+      signal.throwIfAborted();
+      const sql = postgres(connectionString, { max: 1, connect_timeout: 2, fetch_types: false });
+      let closed: Promise<void> | undefined;
+      function close() {
+        signal.removeEventListener('abort', cancel);
+        return closed ??= sql.end({ timeout: 0 });
+      }
+      function cancel() {
+        void close().catch(() => {});
+      }
+      function hint() {
+        if (!closed && !signal.aborted) wake();
+      }
+      signal.addEventListener('abort', cancel, { once: true });
+      try {
+        await sql.listen(channel, hint, hint);
+        signal.throwIfAborted();
+        return close;
+      } catch (error) {
+        await close();
+        throw error;
+      }
+    },
+  });
+}
+
+type Hint = { done: Promise<void>; finish(drop: boolean): void };
+
+/**
+ * Coalesce payload-free hints. A timeout releases callers but never frees the physical
+ * query slot early. Lost hints are recovered by the runner's periodic scan.
+ * @example
+ * ```ts
+ * declare const root: PostgresCommandRecoveryOptions['root'];
+ * const notify = createPostgresOutboxNotifier(root,'events');
+ * await notify(new AbortController().signal);
+ * await notify.close();
+ * ```
+ */
+export function createPostgresOutboxNotifier(
+  root: PostgresCommandRecoveryOptions['root'],
+  channel: string,
+): PostgresOutboxNotifier {
+  validateChannel(channel);
+  if (typeof root?.$transaction !== 'function' || typeof root.$queryRawUnsafe !== 'function') {
+    throw new TypeError('An application-owned root client is required');
+  }
+  let closed = false, dropped = 0;
+  let running: Promise<void> | undefined, queued: Hint | undefined;
+  function pump() {
+    if (running || !queued || closed) return;
+    const batch = queued;
+    queued = undefined;
+    running = Promise.resolve().then(async () => {
+      try {
+        await root.$queryRawUnsafe("SELECT pg_notify($1::text, '')::text", channel);
+        batch.finish(false);
+      } catch {
+        batch.finish(true);
+      }
+    }).finally(() => {
+      running = undefined;
+      pump();
+    });
+  }
+  function notify(signal: AbortSignal): Promise<void> {
+    if (closed || signal.aborted) return Promise.resolve();
+    if (queued) return queued.done;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let settled = false;
+    const timer = setTimeout(() => batch.finish(true), 100);
+    const batch: Hint = {
+      done: promise,
+      finish(drop) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (drop) dropped++;
+        if (queued === batch) queued = undefined;
+        resolve();
+      },
+    };
+    queued = batch;
+    pump();
+    return promise;
+  }
+  return Object.freeze(Object.defineProperty(
+    Object.assign(notify, {
+      async close() {
+        closed = true;
+        queued?.finish(true);
+        await running;
+      },
+    }),
+    'dropped',
+    { get: () => dropped },
+  ) as PostgresOutboxNotifier);
+}
