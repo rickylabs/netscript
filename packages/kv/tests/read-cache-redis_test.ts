@@ -191,7 +191,7 @@ Deno.test({
       await reader.read(key, () => Promise.resolve('before'));
       const start = performance.now();
       const outcome = writer.evict([target]);
-      const shared = isolated.get(['unrelated']);
+      const shared = isolated.openFill(['unrelated'], limits, signal);
       shared.catch(() => {});
       assertEquals(await deadline(outcome, 350), 'queued');
       const elapsed = performance.now() - start;
@@ -203,7 +203,7 @@ Deno.test({
       });
       assert(events.includes('queued') && !events.includes('repaired'));
       resume.resolve();
-      assertEquals(await deadline(shared, 3000), null);
+      assertEquals((await deadline(shared, 3000)).hit, false);
       await deadline(repaired.promise, 4000);
       const recovered = performance.now() - start;
       assert(recovered < options.ttlMs);

@@ -11,6 +11,7 @@ export type ReadCacheEvent =
   | 'lookupError'
   | 'fillError'
   | 'evictionError'
+  | 'evictionCapacity'
   | 'queued'
   | 'repaired'
   | 'dropped'

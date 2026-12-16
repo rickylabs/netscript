@@ -186,6 +186,10 @@ Deno.test('read cache: errors, nulls and storage faults never retry the origin o
   const key = strict.key('tenant');
   await unavailable(() => strict.read(key, origin), 'storage');
   assertEquals(await fallback.read(fallback.key('tenant'), origin), { value: 1, hit: false });
+  kv.openFill = () => {
+    throw new ReadCacheUnavailable('capacity');
+  };
+  await unavailable(() => fallback.read(fallback.key('tenant'), origin), 'capacity');
   kv.openFill = () => Promise.resolve(miss);
   assertStrictEquals(
     await assertRejects(() => strict.read(key, () => Promise.reject(failure))),

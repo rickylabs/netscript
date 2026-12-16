@@ -206,9 +206,17 @@ Prefix watches share subscription restoration and typed failure/close handling. 
 
 Use a Redis adapter or another `FencedKv` with atomic `openFill`, `fill` and `evict`.
 Ordinary KV adapters remain usable without these operations. Redis requires Lua scripting,
-`TIME` and absolute millisecond expiry (`SET PXAT`). Cache registers use a separate
-`netscript-fill-v1:` prefix scoped by adapter namespace. They are outside CRUD, list and watch.
-Use one authoritative store and an authoritative origin for misses.
+`TIME` and absolute millisecond expiry (`SET PXAT`). Cache registers use a binary prefix
+(`0xff` followed by `netscript-fill-v1:`) and include the adapter namespace. Ordinary UTF-8
+keys cannot alias them, even under the same textual prefix. CRUD, list and watch operate
+on ordinary keys. Use one authoritative store and an authoritative origin for misses.
+
+Each Redis adapter opens at most one additional connection on demand for cache commands.
+A caller can leave without disconnecting other callers. The driver never queues these commands
+offline or replays them after losing a reply. A separate one-second transport deadline retires
+a stalled cache socket and fails its outstanding commands. The next acquisition reconnects.
+Ordinary KV and subscriber connections retain their own policies. Close the adapter after
+closing all caches that use it.
 
 ```ts
 import { RedisKvAdapter } from '@netscript/kv/redis';
@@ -253,11 +261,23 @@ reports `fillError` and returns the successful origin snapshot. The optional `on
 only event names. No keys, values or raw failures are included.
 
 Eviction has one 100 ms budget per owner, including connection acquisition. A timeout after
-dispatch is ambiguous. The cache retries locally with jitter, at most four at a time, for up
-to the TTL from acknowledgement. The default queue holds 1,024 keys. Later failures supersede
-older retries. A retry can remove a fresh value. Process loss, failed mapping, queue saturation
-or an extended outage can leave stale reads until the original TTL expires. Repair is best
-effort. Closing cancels work and reports abandoned keys. The caller still owns the KV adapter.
+dispatch is ambiguous. The scheduler waits on at most four retries at once, with jittered
+backoff until the TTL from acknowledgement. The default queue holds 1,024 keys. Later failures
+supersede older retries. A retry can remove a fresh value. Process loss, failed mapping, queue
+saturation or an extended outage can leave stale reads until the original TTL expires.
+
+Timed-out operations still occupy physical capacity until their promises settle. Each cache
+allows up to 256 unresolved inline evictions, 16 unresolved retries (at most two per key)
+and 4,096 unresolved lookups and fills combined. Redis also caps all cache commands at 4,096
+per adapter. A saturated eviction reports `evictionCapacity` and uses the bounded queue and
+backoff. When the queue is full, new keys are dropped. Closing reports queued keys as
+`abandoned` and interrupted or post-close inline evictions as `dropped`.
+
+Custom stores must observe cancellation before dispatch, bound their own transport queues and
+settle dispatched operations within a finite time even after an abort. A lost acknowledgement
+must reject without automatic replay. A store that leaves all physical slots unresolved
+prevents further work in that pool until a slot settles. Local repair is best effort. The
+caller still owns the KV adapter.
 
 ## Public surface
 
