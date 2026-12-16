@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from '@std/assert';
+import { FakeTime } from '@std/testing/time';
 import { DenoKvAdapter, type KvStore, MemoryKvAdapter } from '@netscript/kv';
 import { createKvRateLimitStore } from '../src/rate-limit/mod.ts';
 
@@ -177,6 +178,40 @@ Deno.test('staggered same-key arrivals during one blocked read share exactly one
     }
   }
 });
+Deno.test('a fresh caller never inherits an empty group’s cancellation deadline', async () => {
+  using clock = new FakeTime(1000);
+  await using kv = new MemoryKvAdapter();
+  const head = Promise.withResolvers<null>();
+  let reads = 0;
+  kv.get = () => {
+    reads++;
+    return head.promise;
+  };
+  const store = createKvRateLimitStore(kv, { prefix: ['deadline'] });
+  const req = { key: 'shared', limit: 1, windowMs: 60_000, now: Date.now() };
+  const abort = new AbortController();
+  const consume = () =>
+    assertRejects(
+      () => store.consume({ ...req, signal: abort.signal }),
+      DOMException,
+      'abort',
+    );
+  const first = consume();
+  await Promise.resolve();
+  const second = consume();
+  clock.tick(20);
+  assertEquals(reads, 2);
+  const queued = consume();
+  abort.abort();
+  await Promise.all([first, second, queued]);
+  clock.tick(990);
+  const fresh = store.consume({ ...req, now: Date.now() });
+  clock.tick(10);
+  head.resolve(null);
+  assertEquals((await fresh).allowed, true);
+  assertEquals(reads, 3);
+});
+
 Deno.test('a full stalled lane bounds work and lets queued callers abort promptly', async () => {
   await using kv = new MemoryKvAdapter();
   const head = Promise.withResolvers<null>();

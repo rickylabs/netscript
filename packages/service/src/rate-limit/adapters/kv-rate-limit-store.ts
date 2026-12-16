@@ -81,7 +81,7 @@ export function createKvRateLimitStore(
     resolve: (result: RateLimitDecision) => void;
     reject: (error: unknown) => void;
   };
-  type Group = { waiters: Set<Waiter>; start: () => void };
+  type Group = { waiters: Set<Waiter>; start: () => void; cancelIfEmpty: () => void };
   type Lane = { active: number; waiting?: Group };
   const pending = new Map<string, Lane>();
 
@@ -176,7 +176,7 @@ export function createKvRateLimitStore(
   // outstanding IO even after a timeout: a KV read/write cannot be cancelled.
   function enqueue(bucket: string, key: KvKey, lane: Lane): Group {
     const waiters = new Set<Waiter>();
-    const group = { waiters, start };
+    const group = { waiters, start, cancelIfEmpty };
     lane.waiting = group;
     const bypass = setTimeout(start, 20);
     const deadline = setTimeout(() => {
@@ -186,6 +186,16 @@ export function createKvRateLimitStore(
     queueMicrotask(() => {
       if (!lane.active) start();
     });
+
+    function cancelIfEmpty() {
+      // Never let a future caller inherit an abandoned group's deadline.
+      // Reads already submitted still count against the two-operation limit.
+      if (waiters.size || lane.waiting !== group) return;
+      clearTimeout(bypass);
+      clearTimeout(deadline);
+      delete lane.waiting;
+      if (!lane.active) pending.delete(bucket);
+    }
 
     function start() {
       if (lane.waiting !== group || lane.active >= 2) return;
@@ -230,12 +240,13 @@ export function createKvRateLimitStore(
           return prepared ? gcraContentionFallback(prepared, resetAt) : { allowed: false, resetAt };
         }
       }
-      const group = (lane.waiting ?? enqueue(bucket, [...prefix, ...parts], lane)).waiters;
+      const group = lane.waiting ?? enqueue(bucket, [...prefix, ...parts], lane);
       const { promise, resolve, reject } = Promise.withResolvers<RateLimitDecision>();
       const waiter = { request, prepared, resetAt, resolve, reject };
-      group.add(waiter);
+      group.waiters.add(waiter);
       const abort = () => {
-        group.delete(waiter);
+        group.waiters.delete(waiter);
+        group.cancelIfEmpty();
         reject(signal?.reason);
       };
       signal?.addEventListener('abort', abort, { once: true });
