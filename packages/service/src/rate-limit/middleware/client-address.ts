@@ -2,6 +2,12 @@
 import type { ServiceEnvironment } from '../../types.ts';
 import type { ServiceProxyTrust } from './options.ts';
 
+/** Treat a blank address on a local call the same as an absent peer. */
+export function normalizeClientAddress(value: string | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value.trim() || undefined;
+}
+
 /**
  * Resolves a client address from socket metadata, ignoring XFF unless opted in.
  * Starting at the socket peer, walk XFF right to left while each hop is trusted.
