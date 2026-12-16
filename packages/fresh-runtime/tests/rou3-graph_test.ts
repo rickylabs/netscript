@@ -155,7 +155,20 @@ async function fixture(dir: string) {
     'lib/data.ts': 'export const initial = 42;',
     'entry.server.ts': `import { App } from '@netscript/fresh-runtime';
       export default new App().get('/ping', () => new Response('pong'));`,
-    'entry.client.ts': 'console.log("entry.client")',
+    // A nested export must keep the selected package and choose the environment's branch.
+    'node_modules/@fixture/codec/package.json': JSON.stringify({
+      name: '@fixture/codec',
+      exports: {
+        './label': { browser: { import: './browser.mjs' }, node: './node.cjs' },
+      },
+    }),
+    'node_modules/@fixture/codec/browser.mjs': 'export default "browser-codec"',
+    'node_modules/@fixture/codec/node.cjs':
+      'const {randomUUID} = require("node:crypto"); module.exports = "node-codec-" + randomUUID();',
+    'entry.client.ts':
+      'import label from "@fixture/codec/label";console.log("entry.client", label)',
+    'routes/codec.ts': `import label from '@fixture/codec/label';
+      export const handlers = { GET: () => new Response(label) };`,
     'routes/_middleware.ts':
       "export default ctx => { ctx.state.label='middleware';return ctx.next(); };",
     'routes/_layout.tsx': 'export default ({Component}) => <main><Component/></main>',
@@ -218,6 +231,9 @@ for (const preset of ['deno-server', 'node-server']) {
         .parse(raw);
       const boot = Object.values(manifest).find((chunk) => chunk.name === 'fresh.boot');
       assert(boot);
+      const entry = manifest['entry.client.ts'];
+      assert(entry, raw);
+      assertStringIncludes(await read('public/' + entry.file), 'browser-codec');
       for (const chunk of Object.values(manifest)) {
         for (const edge of chunk.imports ?? []) assert(Object.hasOwn(manifest, edge), edge);
       }
@@ -242,6 +258,7 @@ for (const preset of ['deno-server', 'node-server']) {
       const fetchPage = (path: string): Promise<Response> =>
         server.fetch(new Request('https://example.org' + path));
       assertEquals(await (await fetchPage('/ping')).text(), 'pong');
+      assertStringIncludes(await (await fetchPage('/codec')).text(), 'node-codec-');
       assertEquals(await (await fetchPage('/acme/docs/topic')).text(), 'docs/topic');
       assertEquals(await (await fetchPage('/meta')).json(), {
         resources: [{ group: 'Services', name: 'orders', enabled: true }],
@@ -303,6 +320,18 @@ Deno.test('client build refuses a server module even when the import would be tr
     const router = await build(dir, 'deno-server');
     assert(!router.success);
     assertStringIncludes(router.log, 'Server-only import in Fresh client: rou3');
+    await Deno.writeTextFile(join(dir, 'entry.client.ts'), "import 'node:crypto';");
+    const builtin = await build(dir, 'deno-server');
+    assert(!builtin.success);
+    assertStringIncludes(builtin.log, 'Server-only import in Fresh client: node:crypto');
+    await Deno.writeTextFile(
+      join(dir, 'deno.json'),
+      JSON.stringify({ imports: { renderer: 'npm:preact@11.2.0/compat/server' } }),
+    );
+    await Deno.writeTextFile(join(dir, 'entry.client.ts'), "import 'renderer';");
+    const alias = await build(dir, 'deno-server');
+    assert(!alias.success);
+    assertStringIncludes(alias.log, 'Server-only import in Fresh client: renderer');
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

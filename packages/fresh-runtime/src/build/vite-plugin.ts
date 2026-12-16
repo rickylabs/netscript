@@ -31,7 +31,7 @@ function denoImport(
   imports: Record<string, unknown>,
   root: string,
   client: boolean,
-): string | undefined {
+): string | { request: string; file: string } | undefined {
   const matches = Object.keys(imports).filter((key) =>
     key === id || key.endsWith('/') && id.startsWith(key)
   );
@@ -41,12 +41,14 @@ function denoImport(
   if (target.startsWith('.') || isAbsolute(target)) return resolve(root, target);
   if (target.startsWith('file:')) return fileURLToPath(target);
   if (target.startsWith('npm:')) {
-    if (client && serverOnly.test(target.slice(4))) {
+    // Strip the version from the package name only, preserving scope and subpath.
+    const request = target.slice(4).replace(/^((?:@[^/]+\/)?[^@/]+)@[^/]+/, '$1');
+    if (client && serverOnly.test(request)) {
       throw new Error('Server-only import in Fresh client: ' + id);
     }
     const url = import.meta.resolve(target);
     if (!url.startsWith('file:')) throw new Error('Unresolved npm mapping in deno.json: ' + id);
-    return fileURLToPath(url);
+    return { request, file: fileURLToPath(url) };
   }
   return undefined;
 }
@@ -96,7 +98,7 @@ export function fresh(
         },
       };
     },
-    resolveId(id, importer) {
+    async resolveId(id, importer, options) {
       const client = this.environment.name === 'client';
       if (
         client &&
@@ -120,17 +122,24 @@ export function fresh(
         return fileURLToPath(import.meta.resolve(id));
       }
       if (!importer || !isAbsolute(importer) || !/^[@a-zA-Z]/.test(id) || isBuiltin(id)) return;
-      const mapped = denoImport(id, imports, root, client);
-      if (mapped) return mapped;
-      // Deno's managed npm cache has no node_modules tree for Rolldown to walk.
-      if (!id.includes(':') && !id.startsWith('nitro/')) {
+      let mapped = denoImport(id, imports, root, client);
+      if (typeof mapped === 'string') return mapped;
+      if (!mapped) {
+        if (id.includes(':') || id.startsWith('nitro/')) return;
         try {
-          return createRequire(importer).resolve(id);
+          mapped = { request: id, file: createRequire(importer).resolve(id) };
         } catch {
           return;
         }
       }
-      return undefined;
+      if (!client) return mapped.file;
+      // Deno selects the installed version. Resolve a package self-reference from that
+      // entry so Vite applies client export conditions even without a node_modules tree.
+      return await this.resolve(mapped.request, mapped.file, {
+        skipSelf: true,
+        kind: options.kind,
+      }) ??
+        mapped.file;
     },
     load(id) {
       return id.startsWith('\0') ? modules.get(id.slice(1)) : undefined;
