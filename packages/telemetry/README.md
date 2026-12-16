@@ -56,11 +56,9 @@ Compact Hono spans keep ERROR status without recording exception messages or sta
 Deno can record URL fields before middleware runs. Redact those at the collector.
 
 If you host the app in a custom `Deno.serve` callback, call `captureDenoServerSpan`
-from `@netscript/telemetry/hono` at entry, before starting any local spans. This lets
-NetScript add service attributes and flag 4xx responses on the native server span.
-Without a capture, NetScript recognizes the original Deno 2.9 request and leaves its
-attributes and status to Deno. If the runtime's request representation changes,
-that fallback may create an additional Hono server span.
+from `@netscript/telemetry/hono` at entry, before starting any local spans. Pass the
+same `Request` object to `app.fetch`. NetScript can then add service attributes and
+flag 4xx responses on the native server span.
 
 ```ts
 import { captureDenoServerSpan } from '@netscript/telemetry/hono';
@@ -70,6 +68,17 @@ Deno.serve((request) => {
   return app.fetch(request);
 });
 ```
+
+Keep host spans as children of the active server span. Starting a new trace with
+`{ root: true }` separates the procedure from the incoming HTTP trace. On a request
+without a `traceparent` header, that new trace can lack a server span. Capture tracks
+the request by identity. If you must clone it, capture the object you will forward
+while the native span is still active. An uncaptured clone can make Hono attach a
+second server span directly to the remote parent, bypassing your local span.
+
+Without capture, NetScript recognizes the original Deno 2.9 request and leaves its
+attributes and status to Deno. A change to Deno's internal request representation
+could cause this fallback to create an extra Hono span.
 
 ## Architecture
 
