@@ -1,5 +1,6 @@
 /** KV-backed quota reservations. @module */
 import type { KvEntry, KvKey, KvStore } from '@netscript/kv';
+import type { WindowKv } from '@netscript/kv/quota';
 import {
   evaluateGcra,
   gcraContentionFallback,
@@ -16,7 +17,12 @@ import {
   rateLimitWindow,
   validateRateLimitBounds,
 } from '../domain/rate-limit.ts';
-import type { RateLimitPolicyConfig, RateLimitStore } from '../ports/rate-limit-store.ts';
+import { quotaField } from '../domain/variable-window.ts';
+import type {
+  RateLimitPolicyConfig,
+  RateLimitStore,
+  VariableWindowStore,
+} from '../ports/rate-limit-store.ts';
 
 /** Configuration for an isolated KV quota namespace. */
 export interface KvRateLimitStoreOptions {
@@ -25,12 +31,31 @@ export interface KvRateLimitStoreOptions {
    * prefixes that are disjoint after backend serialization.
    */
   readonly prefix: KvKey;
+  /** Select the legacy consume contract (default). */
+  readonly variable?: false;
   /** Maximum read/CAS attempts per reservation. Default 8, maximum 32. */
   readonly maxAttempts?: number;
   /** Quota policy. Defaults to `{ kind: 'fixed-window' }`. */
   readonly policy?: RateLimitPolicy;
 }
 
+/** Fixed-window configuration requiring a store-clock reservation port. */
+export interface VariableKvRateLimitStoreOptions {
+  /** Dedicated namespace. */
+  readonly prefix: KvKey;
+  /** Use classified reservations without a caller clock. */
+  readonly variable: true;
+  /** Store-clock operations cannot retry ambiguous reservations. */
+  readonly maxAttempts?: never;
+  /** Variable rolling policies are unsupported. */
+  readonly policy?: { readonly kind: 'fixed-window' };
+}
+
+/** Create a variable fixed-window store. The caller owns the supplied KV connection. */
+export function createKvRateLimitStore(
+  kv: WindowKv,
+  options: VariableKvRateLimitStoreOptions,
+): VariableWindowStore;
 /**
  * Creates a KV-backed quota store using `@netscript/kv` version checks and `expireIn`.
  * Defaults to epoch-aligned fixed windows; pass `policy: { kind: 'gcra', burst? }`
@@ -62,7 +87,15 @@ export interface KvRateLimitStoreOptions {
 export function createKvRateLimitStore(
   kv: KvStore,
   options: KvRateLimitStoreOptions,
-): RateLimitStore {
+): RateLimitStore;
+export function createKvRateLimitStore(
+  kv: KvStore,
+  options: KvRateLimitStoreOptions | VariableKvRateLimitStoreOptions,
+): RateLimitStore | VariableWindowStore {
+  if (options.variable !== undefined && typeof options.variable !== 'boolean') {
+    throw new TypeError('Rate-limit variable must be boolean');
+  }
+  if (options.variable === true) return variableStore(kv, options);
   if (!kv.atomic) throw new TypeError('Rate limiting requires KV atomic compare-and-set support');
   if (!options.prefix.length) throw new RangeError('Rate-limit KV prefix must not be empty');
   const prefix = [...options.prefix];
@@ -255,6 +288,59 @@ export function createKvRateLimitStore(
       } finally {
         signal?.removeEventListener('abort', abort);
       }
+    },
+  };
+}
+
+function supportsReservations(kv: KvStore): kv is WindowKv {
+  return 'reserveFixedWindow' in kv && typeof kv.reserveFixedWindow === 'function';
+}
+
+function variableStore(kv: KvStore, options: VariableKvRateLimitStoreOptions): VariableWindowStore {
+  if (
+    !supportsReservations(kv) ||
+    normalizeRateLimitPolicy(options.policy).kind !== 'fixed-window' ||
+    options.maxAttempts !== undefined
+  ) {
+    throw new TypeError('Variable quotas require fixed-window reservation support');
+  }
+  if (!Array.isArray(options.prefix) || !options.prefix.length) {
+    throw new RangeError('Rate-limit KV prefix must not be empty');
+  }
+  const prefix = Array.from(options.prefix, (part: Deno.KvKeyPart) => {
+    if (part instanceof Uint8Array) {
+      if (!part.length || part.length > 256) throw new TypeError('Invalid quota prefix');
+      return part.slice();
+    }
+    if (
+      !['number', 'bigint', 'boolean', 'string'].includes(typeof part) ||
+      typeof part === 'number' && !Number.isFinite(part)
+    ) {
+      throw new TypeError('Invalid quota prefix');
+    }
+    quotaField(String(part));
+    return part;
+  });
+  const reserve = kv.reserveFixedWindow.bind(kv);
+  const encoder = new TextEncoder();
+  return {
+    supportsVariableFixedWindow: true,
+    reserve({ key, limit, windowMs, signal }) {
+      validateRateLimitBounds(limit, windowMs);
+      signal?.throwIfAborted();
+      // A tuple containing several valid 256-byte fields may itself exceed
+      // one KV part. A final numeric arity separates chunked keys from both
+      // string keys and buckets belonging to a longer namespace.
+      if (!key || !key.isWellFormed()) throw new TypeError('Invalid quota identity');
+      if (key.length * 3 > 256) {
+        const bytes = encoder.encode(key);
+        if (bytes.length > 256) {
+          const chunks: Uint8Array[] = [];
+          for (let i = 0; i < bytes.length; i += 256) chunks.push(bytes.subarray(i, i + 256));
+          return reserve([...prefix, ...chunks, chunks.length], limit, windowMs, signal);
+        }
+      }
+      return reserve([...prefix, key], limit, windowMs, signal);
     },
   };
 }
