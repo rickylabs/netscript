@@ -2,6 +2,8 @@ import { assert, assertEquals, assertRejects, assertThrows } from 'jsr:@std/asse
 import { dirname, join } from '@std/path';
 import type { ServiceCompileInput } from '../../../ports/service-compiler-port.ts';
 import { compileService, serviceProfile } from './compile-service.ts';
+import { stageServiceGraph } from './service-graph.ts';
+import { prepareServiceLock } from './service-lock.ts';
 
 const linux = 'x86_64-unknown-linux-gnu';
 const windows = 'x86_64-pc-windows-msvc';
@@ -192,6 +194,99 @@ Deno.test('locked npm range stays at 2.8.1, rejects changed integrity and keeps 
     await Deno.writeTextFile(join(root, 'deno.lock'), lock.replace('oJFu', 'pJFu'));
     await assertRejects(() => compileService(input), Error, 'integrity');
     assertEquals(await run(artifact.path), '2.8.1');
+  }));
+
+// Use the repo's actual peer graph instead of fabricating a flat npm lock.
+async function workspaceFixture(root: string, names: string[], source: string): Promise<string> {
+  const repo = new URL('../../../../../../../', import.meta.url);
+  const { catalog } = JSON.parse(await Deno.readTextFile(new URL('deno.json', repo)));
+  const lock = JSON.parse(await Deno.readTextFile(new URL('deno.lock', repo)));
+  const imports = Object.fromEntries(names.map((name) => [name, `npm:${name}@${catalog[name]}`]));
+  lock.workspace = { dependencies: Object.values(imports).sort() };
+  await Deno.writeTextFile(join(root, 'deno.json'), JSON.stringify({ imports }));
+  const text = JSON.stringify(lock);
+  await Deno.writeTextFile(join(root, 'deno.lock'), text);
+  await Deno.writeTextFile(join(root, 'main.ts'), source);
+  return text;
+}
+
+Deno.test('frozen bundle runs when only the Prisma adapter imports external pg', () =>
+  fixture(async (input) => {
+    const lock = await workspaceFixture(
+      input.root,
+      ['@prisma/adapter-pg'],
+      'import { PrismaPg } from "@prisma/adapter-pg"; console.log(typeof PrismaPg)',
+    );
+    const artifact = await compileService({ ...input, permissions: ['--allow-env'] });
+    assertEquals(await run(artifact.path), 'function');
+    assertEquals(await Deno.readTextFile(join(input.root, 'deno.lock')), lock);
+  }));
+
+async function stagedLock(input: ServiceCompileInput, source: string) {
+  const stage = await Deno.makeTempDir();
+  try {
+    const graph = await stageServiceGraph(
+      input.root,
+      stage,
+      input.entry,
+      [],
+      'deno.json',
+      'deno.lock',
+      false,
+      Deno.build.target,
+    );
+    await prepareServiceLock(stage, input.entry, {}, source, graph);
+    return JSON.parse(await Deno.readTextFile(join(stage, 'deno.lock')));
+  } finally {
+    await Deno.remove(stage, { recursive: true });
+  }
+}
+
+Deno.test('isolated service keeps workspace peers and both same-major Prisma dependencies', () =>
+  fixture(async (input) => {
+    const source = await workspaceFixture(
+      input.root,
+      ['@prisma/client', '@orpc/contract'],
+      'import "@prisma/client"; import "@orpc/contract";',
+    );
+    const staged = await stagedLock(input, source);
+    const ids = Object.keys(staged.npm);
+    assert(ids.some((id) => id.startsWith('@orpc/client@') && id.includes('_@opentelemetry+api@')));
+    assert(ids.some((id) => id.startsWith('@prisma/client@') && id.includes('_prisma@')));
+    assert(ids.filter((id) => id.startsWith('@prisma/get-platform@7.')).length >= 2);
+    assert(!ids.some((id) => id.startsWith('@prisma/adapter-pg@')));
+  }));
+
+Deno.test('a transitive JSR range keeps its older locked version during staging', () =>
+  fixture(async (input) => {
+    const key = 'jsr:@std/encoding@^1.0.10';
+    const build = 'jsr:@fresh/build-id@1.0.1';
+    const source = JSON.stringify({
+      version: '5',
+      specifiers: { [build]: '1.0.1', [key]: '1.0.10' },
+      jsr: {
+        '@fresh/build-id@1.0.1': {
+          integrity: '12a2ec25fd52ae9ec68c26848a5696cd1c9b537f7c983c7e56e4fb1e7e816c20',
+          dependencies: [key],
+        },
+        '@std/encoding@1.0.10': {
+          integrity: '8783c6384a2d13abd5e9e87a7ae0520a30e9f56aeeaa3bdf910a3eaaf5c811a1',
+        },
+      },
+      workspace: { dependencies: [build] },
+    });
+    await Deno.writeTextFile(
+      join(input.root, 'deno.json'),
+      JSON.stringify({ imports: { 'build-id': build } }),
+    );
+    await Deno.writeTextFile(join(input.root, 'deno.lock'), source);
+    await Deno.writeTextFile(join(input.root, input.entry), 'import "build-id";');
+    const staged = await stagedLock(input, source);
+    assertEquals(staged.specifiers[key], '1.0.10');
+    assert(!staged.jsr['@std/encoding@1.0.11']);
+    const corrupt = source.replace('8783c638', '9783c638');
+    await Deno.writeTextFile(join(input.root, 'deno.lock'), corrupt);
+    await assertRejects(() => stagedLock(input, corrupt), Error, 'Integrity check failed');
   }));
 
 Deno.test('generated Prisma directory and server import are adapted only in staging', () =>

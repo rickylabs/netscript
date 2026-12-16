@@ -1,5 +1,4 @@
 import { fromFileUrl, join } from '@std/path';
-import { parse } from '@std/semver';
 import { DEFAULT_BUNDLE_EXTERNAL } from '../../../constants/windows.ts';
 import {
   denoGraphCommand,
@@ -13,7 +12,7 @@ interface LockedGraph {
   version: string;
   specifiers?: Record<string, string>;
   npm?: Record<string, { integrity: string }>;
-  jsr?: Record<string, { integrity: string }>;
+  jsr?: Record<string, { integrity: string; dependencies?: string[] }>;
   remote?: Record<string, string>;
 }
 
@@ -24,34 +23,105 @@ export interface ServiceConfig {
   lock?: boolean | string | { path?: string };
 }
 
-function exactPackages(graph: ServiceGraph): {
-  overrides: Record<string, string>;
-  externals: Record<string, string>;
-} {
-  const versions = new Map<string, Set<string>>();
-  for (const { name, version } of graph.npm.values()) {
-    const entries = versions.get(name) ?? new Set<string>();
-    entries.add(version);
-    versions.set(name, entries);
-  }
-  const overrides: Record<string, string> = Object.create(null);
+/** Project only reachable packages and their exact peer identities into the disposable lock. */
+function projectLock(source: LockedGraph, graph: ServiceGraph) {
+  const specifiers: Record<string, string> = Object.create(null);
+  const npm: NonNullable<LockedGraph['npm']> = Object.create(null);
+  const jsr: NonNullable<LockedGraph['jsr']> = Object.create(null);
   const externals: Record<string, string> = Object.create(null);
-  for (const [name, entries] of versions) {
-    for (const version of entries) {
-      const { major, minor } = parse(version);
-      const range = major === 0 ? `~0.${minor}.0` : `^${major}.0.0`;
-      const key = entries.size === 1 ? name : `${name}@${range}`;
-      if (overrides[key] && overrides[key] !== version) {
-        throw new Error(`Ambiguous npm override for ${key}: ${overrides[key]} and ${version}`);
+  for (const [id, { name, version }] of graph.npm) {
+    const locked = source.npm?.[id];
+    if (!locked?.integrity) throw new Error(`Missing locked npm integrity for ${id}`);
+    npm[id] = locked;
+    const key = `npm:${name}@${version}`;
+    const resolution = id.slice(name.length + 1);
+    if (specifiers[key] && specifiers[key] !== resolution) {
+      throw new Error(`Ambiguous npm peer resolution for ${key}`);
+    }
+    specifiers[key] = resolution;
+    if (DEFAULT_BUNDLE_EXTERNAL.some((pkg) => pkg === name)) {
+      if (externals[name] && externals[name] !== key) {
+        throw new Error(`Ambiguous external resolution for ${name}`);
       }
-      overrides[key] = version;
-      if (DEFAULT_BUNDLE_EXTERNAL.some((pkg) => pkg === name)) {
-        if (entries.size !== 1) throw new Error(`Ambiguous external resolution for ${name}`);
-        externals[name] = `npm:${name}@${version}`;
-      }
+      externals[name] = key;
     }
   }
-  return { overrides, externals };
+  for (const remote of graph.remotes) {
+    const match = /^https:\/\/jsr.io\/(@[^/]+\/[^/]+)\/([^/]+)\//.exec(remote);
+    if (!match) continue;
+    const id = match[1] + '@' + match[2];
+    const locked = source.jsr?.[id];
+    if (!locked?.integrity) throw new Error(`Missing locked JSR integrity for ${id}`);
+    jsr[id] = locked;
+    specifiers['jsr:' + id] = match[2];
+  }
+  for (const [key, resolution] of Object.entries(source.specifiers ?? {})) {
+    const id = key.slice(4, key.lastIndexOf('@') + 1) + resolution;
+    if (key.startsWith('npm:') ? npm[id] : key.startsWith('jsr:') && jsr[id]) {
+      specifiers[key] = resolution;
+    }
+  }
+  // A package may declare dependencies used exclusively by another entrypoint.
+  // Keep just the references whose targets survived the module projection.
+  for (const [id, pkg] of Object.entries(jsr)) {
+    if (pkg.dependencies) {
+      jsr[id] = {
+        ...pkg,
+        dependencies: pkg.dependencies.filter((key) => Object.hasOwn(specifiers, key)),
+      };
+    }
+  }
+  const remote = Object.fromEntries(
+    Object.entries(source.remote ?? {}).filter(([url]) => graph.remotes.has(url)),
+  );
+  return { externals, lock: { version: source.version, specifiers, npm, jsr, remote } };
+}
+
+// Frozen deno info checks JSR and remote hashes, including subpath imports.
+// For cached npm packages Deno may trust the seeded lock. Derive their hashes
+// separately from cached registry metadata without adopting its resolutions.
+async function verifyCachedNpm(graph: ServiceGraph, lock: LockedGraph, config: ServiceConfig) {
+  const npm = new Map<string, string>();
+  for (const [id, { name, version }] of graph.npm) {
+    npm.set(id, name + '@' + version);
+  }
+  if (!npm.size) return;
+  const packages = [...new Set(npm.values())].map((id) => 'npm:' + id);
+  const dir = await Deno.makeTempDir({ prefix: 'netscript-integrity-' });
+  try {
+    await Deno.writeTextFile(
+      join(dir, 'deno.json'),
+      JSON.stringify({
+        nodeModulesDir: 'none',
+        minimumDependencyAge: config.minimumDependencyAge,
+        imports: Object.fromEntries(packages.map((value, i) => ['package-' + i, value])),
+      }),
+    );
+    await denoGraphCommand(dir, [
+      'install',
+      '--lockfile-only',
+      '--cached-only',
+      '--no-check',
+      '--lock=deno.lock',
+    ]);
+    const verified: LockedGraph = JSON.parse(await Deno.readTextFile(join(dir, 'deno.lock')));
+    const hashes = new Map(
+      Object.entries(verified.npm ?? {}).map(([id, pkg]) => {
+        // Tarball integrity belongs to the exact version, independently of the
+        // consuming peer set. The compiled graph below still checks full IDs.
+        const versioned = /^((?:@[^/]+\/)?[^@]+@[^_]+)/.exec(id)?.[1];
+        if (!versioned) throw new Error('Invalid npm package ID in cache lock');
+        return [versioned, pkg.integrity];
+      }),
+    );
+    for (const [id, versioned] of npm) {
+      if (hashes.get(versioned) !== lock.npm?.[id].integrity) {
+        throw new Error(`Changed or missing locked integrity for npm:${id}`);
+      }
+    }
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
 }
 
 function checkIntegrity(source: LockedGraph, staged: LockedGraph, graph: ServiceGraph): void {
@@ -87,11 +157,12 @@ export async function prepareServiceLock(
 ): Promise<Record<string, string>> {
   const source: LockedGraph = JSON.parse(sourceLock);
   if (source.version !== '5') throw new Error('Use Deno 2.9 to generate a version 5 lockfile');
-  const { overrides, externals } = exactPackages(graph);
+  const { externals, lock: initial } = projectLock(source, graph);
+  await verifyCachedNpm(graph, initial, config);
   const lock = join(dir, 'deno.lock');
   const entries = [entry, ...graph.workers];
   // Local-only graphs produce no install delta. Keep an explicit empty frozen lock.
-  await Deno.writeTextFile(lock, JSON.stringify({ version: source.version }));
+  await Deno.writeTextFile(lock, JSON.stringify(initial));
   const buildConfig = {
     nodeModulesDir: 'none',
     minimumDependencyAge: config.minimumDependencyAge,
@@ -102,7 +173,7 @@ export async function prepareServiceLock(
     imports: externals,
   };
   await Deno.writeTextFile(join(dir, 'deno.json'), JSON.stringify(buildConfig));
-  await Deno.writeTextFile(join(dir, 'package.json'), JSON.stringify({ private: true, overrides }));
+  await Deno.writeTextFile(join(dir, 'package.json'), JSON.stringify({ private: true }));
   await denoGraphCommand(dir, [
     'install',
     '--lockfile-only',
