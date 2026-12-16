@@ -22,12 +22,15 @@ SELECT CASE WHEN delivery IS NOT NULL THEN greatest(0, ceil(extract(epoch FROM
 FROM due`;
 
 // Project UTC explicitly. The generated adapter normalizes timezone offsets on raw timestamps.
+// Both claims bind the requested lease at $3. If the clock steps backwards before
+// RETURNING, cap only the worker's budget. The stored expiry still fences settlement.
 const fields = `m.id, m.execution_id AS "executionId", m.command_name AS "commandName",
  m.command_version AS "commandVersion", m.destination, m.topic, m.payload_json AS "payloadJson",
  m.dedupe_key AS "dedupeKey", m.correlation_id AS "correlationId", m.traceparent, m.tracestate,
  m.attempt_count AS "attemptCount", m.failure_count AS "failureCount",
  m.claim_token AS "claimToken", m.claim_until AT TIME ZONE 'UTC' AS "claimUntil",
- greatest(0, floor(extract(epoch FROM (m.claim_until - clock_timestamp())) * 1000))::int AS "remainingMs"`;
+ least($3::int, greatest(0, floor(extract(epoch FROM
+   (m.claim_until - clock_timestamp())) * 1000)))::int AS "remainingMs"`;
 
 export const CLAIM_DUE: string = `
 WITH due AS (
