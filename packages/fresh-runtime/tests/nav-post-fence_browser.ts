@@ -283,3 +283,45 @@ Deno.test('raw redirects never replay a command and only a trusted partial redir
   `,
   );
 });
+
+Deno.test('managed POST gets a receipt through the real server redirect without replaying the submission', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      export default ()=><main f-client-nav>
+        <form method="post" action="/checkout">
+          <input type="hidden" name="__submission_id__" value="once"/>
+          <button>Submit</button>
+        </form><Partial name="page">Checkout</Partial></main>`,
+      'routes/checkout.ts': `
+      export const handlers={POST:ctx=>{
+        const status=Number(ctx.url.searchParams.get('code'));
+        const response=ctx.redirect('receipt?code='+status,status);
+        response.headers.append('Set-Cookie','order='+status+'; HttpOnly; Path=/');
+        return response;
+      }};`,
+      'routes/receipt.tsx': `
+      export const handlers={GET:ctx=>({data:ctx.req.headers.get('Cookie')})};
+      export default ({data})=><h1>{data}</h1>`,
+    },
+    `
+    for (const code of [302,303]) {
+      await page.goto(url);
+      const requests=[];
+      const observe=r=>{
+        if (r.url().includes('?code=')) requests.push([r.method(),r.url(),r.headers()['idempotency-key']??null]);
+      };
+      page.on('request',observe);
+      await page.evaluate(code=>document.querySelector('form').action='/checkout?code='+code,code);
+      const ack=page.waitForResponse(r=>r.request().method()==='POST');
+      await page.click('button');
+      assert.equal((await ack).status(),204);
+      await page.waitForURL(url+'/receipt?code='+code);
+      assert.equal(await page.textContent('h1'),'order='+code);
+      page.off('request',observe);
+      assert.deepEqual(requests,[['POST',url+'/checkout?code='+code,'once'],['GET',url+'/receipt?code='+code,null]]);
+    }
+  `,
+  );
+});

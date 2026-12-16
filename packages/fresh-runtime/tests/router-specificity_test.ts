@@ -238,3 +238,87 @@ Deno.test('nested mounts rebase the child guard and preserve the original reques
   assertEquals((await app.fetch(request('/api/v1/private'))).status, 403);
   assertEquals(await (await app.fetch(request('/api/v1/privateer'))).text(), '/api/v1/privateer');
 });
+
+Deno.test('managed POST converts only local 302 and 303 replies after middleware', async () => {
+  const endpoint = 'https://example.org/pay/submit';
+  const managed = { 'Fresh-Partial': 'true' };
+  const submit = (app: App, headers: HeadersInit = managed, method = 'POST') =>
+    app.fetch(new Request(endpoint, { method, headers }));
+  for (const status of [302, 303]) {
+    let disposed = false;
+    const app = new App().use(async (ctx) => {
+      const result = await ctx.next();
+      assertEquals(result.status, status);
+      result.headers.append('Set-Cookie', 'flash=paid; Secure; HttpOnly');
+      return result;
+    }).post('/pay/submit', () =>
+      new Response(
+        new ReadableStream({
+          cancel() {
+            disposed = true;
+          },
+        }),
+        {
+          status,
+          headers: {
+            Location: '../receipt?order=1#paid',
+            'Content-Length': '42',
+            'Content-Type': 'text/html',
+            'Set-Cookie': 'session=123; Secure; HttpOnly',
+          },
+        },
+      ));
+    const reply = await submit(app);
+    assertEquals(reply.status, 204);
+    assertEquals(reply.body, null);
+    assertEquals(disposed, true);
+    assertEquals(reply.headers.get('Fresh-Redirect'), 'https://example.org/receipt?order=1#paid');
+    assertEquals(reply.headers.getSetCookie(), [
+      'session=123; Secure; HttpOnly',
+      'flash=paid; Secure; HttpOnly',
+    ]);
+    for (const header of ['Location', 'Content-Length', 'Content-Type']) {
+      assertEquals(reply.headers.has(header), false);
+    }
+  }
+  const ordinary = new App().all(
+    '/pay/submit',
+    () => Response.redirect('https://example.org/done', 303),
+  );
+  assertEquals((await submit(ordinary)).status, 204);
+  const native: HeadersInit[] = [
+    {},
+    { 'Fresh-Partial': 'false' },
+    { ...managed, 'Sec-Fetch-Site': 'cross-site' },
+    { ...managed, 'Sec-Fetch-Mode': 'navigate' },
+    { ...managed, Origin: 'https://other.test' },
+  ];
+  for (const headers of native) {
+    assertEquals((await submit(ordinary, headers)).status, 303);
+  }
+  for (const method of ['GET', 'PUT', 'PATCH', 'DELETE']) {
+    assertEquals((await submit(ordinary, managed, method)).status, 303);
+  }
+  for (const status of [301, 307, 308]) {
+    const app = new App().post('/pay/submit', (ctx) => ctx.redirect('/done', status));
+    assertEquals((await submit(app)).status, status);
+  }
+  for (
+    const location of [
+      '',
+      'https://example.org:9443/done',
+      'https://user@example.org/x',
+      '//other.test',
+      'http://[',
+      'data:text/plain,a',
+    ]
+  ) {
+    const app = new App().post(
+      '/pay/submit',
+      () => new Response(null, { status: 303, headers: { location } }),
+    );
+    const reply = await submit(app);
+    assertEquals(reply.status, 303, location);
+    assertEquals(reply.headers.has('Fresh-Redirect'), false);
+  }
+});

@@ -22,6 +22,42 @@ function isPartial(headers: Headers, url: URL): boolean {
     (mode === null || mode === 'cors' || mode === 'same-origin');
 }
 
+// Fetch hides Location on manual redirects. Follow a same-origin 302/303
+// with a separate GET after the app middleware has finished writing cookies.
+// Never let Fetch replay a POST (307/308), or forward the submission key.
+export function postRedirect(request: Request, response: Response): Response {
+  if (response.status !== 302 && response.status !== 303) return response;
+  if (request.method !== 'POST' || request.headers.get('Fresh-Partial') !== 'true') return response;
+  const location = response.headers.get('Location');
+  if (!location) return response;
+  const url = new URL(request.url);
+  const origin = request.headers.get('Origin');
+  if (origin !== null && origin !== url.origin) return response;
+  const target = URL.parse(location, url);
+  if (
+    !target || target.origin !== url.origin || target.username || target.password ||
+    (target.protocol !== 'http:' && target.protocol !== 'https:')
+  ) return response;
+
+  const headers = new Headers(response.headers);
+  for (
+    const name of [
+      'Location',
+      'Content-Length',
+      'Content-Type',
+      'Content-Encoding',
+      'Transfer-Encoding',
+    ]
+  ) {
+    headers.delete(name);
+  }
+  headers.set('Fresh-Redirect', target.href);
+  headers.set('Cache-Control', 'no-store');
+  // Cancelling one branch of a tee may wait for the other reader.
+  void response.body?.cancel().catch(() => {});
+  return new Response(null, { status: 204, headers });
+}
+
 function redirect(destination: string, status = 302): Response {
   if (![301, 302, 303, 307, 308].includes(status)) throw new RangeError('Invalid redirect status');
   // Browsers also treat backslashes as slashes and discard tabs inside URLs.

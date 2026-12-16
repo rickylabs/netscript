@@ -79,8 +79,16 @@ One same-origin `f-intent="prefetch"` response can be
 claimed by the matching navigation during a 750 ms window. Reduced-data preferences disable
 speculation. Unclaimed reads drain without populating a response cache.
 
-Managed forms keep the submission identifier and current history entry. A newer navigation
-invalidates an outstanding command result. The browser consumes stale responses without
-applying them. Validation responses can replace the region while preserving editable values.
-An interrupted command sets `data-fresh-state="uncertain"` and is never automatically retried.
-Server-side idempotency remains the application's responsibility.
+A managed form submits its identifier as the idempotency key. The browser drains stale
+responses. A newer page navigation or an overlapping region update supersedes the pending
+result. Reading a separate region leaves the submission active. A validation response can
+update the region and preserve editable values.
+
+After a successful POST, a handler can return a local 302 or 303. For a same-origin
+`Fresh-Partial: true` fetch the server finishes middleware, keeps the cookies and returns
+204 with the destination in `Fresh-Redirect`. The browser opens that URL with a separate GET.
+It sends neither the form body nor the submission key again. Native forms keep their HTTP
+redirects. Managed submissions never follow a 307 or 308 automatically.
+
+An interrupted command sets `data-fresh-state="uncertain"`. The client never retries the write
+automatically. Server-side idempotency remains the application's responsibility.
