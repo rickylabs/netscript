@@ -10,6 +10,8 @@ on the upstream Fresh npm package. Its comparison point and license obligations 
 1. Register routes and middleware before serving requests. A mount through `app.use('/api', child)`
    takes a snapshot of the child's routes and middleware. Its literal prefixes are relative to
    the mount point. A mounted route keeps the child's shell and rendering options.
+   Generated file routes inherit streaming and the default shell from the server entry.
+   A file-level `_app` takes precedence. Generated assets override matching configured asset keys.
 2. The root application creates fresh request state. The router selects the most specific path,
    then a method, GET for an implicit HEAD, or the all-method fallback. Unsupported methods return
    405 with an Allow header. Parameters are decoded once after matching. A malformed escape

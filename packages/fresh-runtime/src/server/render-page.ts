@@ -95,7 +95,7 @@ function streamDocument<Props>(
 
 // Native async server components and legacy page(ctx) callbacks produce a tree before
 // SSR. Keep ordinary components in Preact's tree so hooks and providers work normally.
-async function component<State, Data>(
+export async function component<State, Data>(
   render: PageComponent<Data, State>,
   props: PageProps<Data, State>,
   callback = false,

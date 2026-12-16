@@ -32,6 +32,10 @@ function scoped<State>({ prefix, fn }: Scope<State>): Middleware<State> {
   };
 }
 
+// Only the generated file router inherits rendering defaults. General
+// app.use() mounts keep their own configuration and registration order.
+export let renderingDefaults: <State extends object>(app: App<State>) => Readonly<AppConfig<State>>;
+
 /**
  * Register a Fresh application and serve it as a Fetch handler.
  *
@@ -44,6 +48,14 @@ function scoped<State>({ prefix, fn }: Scope<State>): Middleware<State> {
  */
 export class App<State extends object = Record<string, unknown>> {
   #config: AppConfig<State>;
+
+  static {
+    renderingDefaults = (root) => {
+      const { app, stream, assets } = root.#config;
+      return { app, stream, assets };
+    };
+  }
+
   #router = createRouter<Endpoints<State>>();
   #routes = new Map<string, Endpoints<State>>();
   #middleware: Scope<State>[] = [];

@@ -71,7 +71,7 @@ function router(graph: RouteGraph): string {
       const name = 'files' + groups.size;
       groups.set(key, name);
       code.push(
-        `const ${name}=fileApp(assets,styles,${key ? load(key) + '.default' : 'undefined'});`,
+        `const ${name}=fileApp(assets,styles,${key ? load(key) + '.default' : 'undefined'},app);`,
       );
     }
     const layouts = route.layouts.map((path) => load(path) + '.default');

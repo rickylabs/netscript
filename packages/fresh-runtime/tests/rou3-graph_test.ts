@@ -153,8 +153,11 @@ async function fixture(dir: string) {
     'deno.json': JSON.stringify({ imports: { '@app/': './lib/' } }),
     'server/api/demo.ts': "export default () => 'custom-server-dir'",
     'lib/data.ts': 'export const initial = 42;',
-    'entry.server.ts': `import { App } from '@netscript/fresh-runtime';
-      export default new App().get('/ping', () => new Response('pong'));`,
+    'entry.server.tsx': `import { App } from '@netscript/fresh-runtime';
+      export default new App({
+        stream:true,
+        app: ({children}) => <html><head/><body data-shell="entry">{children}</body></html>,
+      }).get('/ping', () => new Response('pong'));`,
     // A nested export must keep the selected package and choose the environment's branch.
     'node_modules/@fixture/codec/package.json': JSON.stringify({
       name: '@fixture/codec',
@@ -176,6 +179,16 @@ async function fixture(dir: string) {
       export default function Counter({initial}: {initial:number}) {
         const [n,change]=useState(initial);
         return <button onClick={()=>change(n+1)}>Value {n}</button>;
+      }`,
+    'routes/stream.tsx': `import { Suspense } from 'preact/compat';
+      export default function Stream() {
+        let ready = false;
+        const pending = Promise.resolve().then(() => { ready = true; });
+        function Later() {
+          if (!ready) throw pending;
+          return <strong>stream complete</strong>;
+        }
+        return <Suspense fallback="pending"><Later/></Suspense>;
       }`,
     'routes/theme.css': 'button { color: green; }',
     'routes/[id].tsx': `import Counter from './(_islands)/Counter.tsx';
@@ -212,6 +225,17 @@ for (const preset of ['deno-server', 'node-server']) {
     const dir = await Deno.makeTempDir();
     try {
       await fixture(dir);
+      const fileShell = preset === 'deno-server';
+      if (fileShell) {
+        await Deno.writeTextFile(
+          join(dir, 'routes/_app.tsx'),
+          `
+          export default async function Shell({Component}) {
+            const name = await Promise.resolve("file");
+            return <html><head/><body data-shell={name}><Component/></body></html>;
+          }`,
+        );
+      }
       const result = await build(dir, preset);
       assert(result.success, result.log);
       const out = join(dir, '.output');
@@ -265,9 +289,16 @@ for (const preset of ['deno-server', 'node-server']) {
         plugins: [{ name: 'workers', key: 'jobs' }],
       });
       assertEquals((await fetchPage('/(_islands)/Counter')).status, 404);
+      const streamed = await (await fetchPage('/stream')).text();
+      assertStringIncludes(streamed, 'pending');
+      assertStringIncludes(streamed, '<preact-island hidden');
+      assertStringIncludes(streamed, '<strong>stream complete</strong>');
       const page = await fetchPage('/test');
       assertEquals(page.status, 200);
       const html = await page.text();
+      assertStringIncludes(html, '<body data-shell="' + (fileShell ? 'file' : 'entry') + '">');
+      assertEquals(html.match(/<html>/g)?.length, 1);
+      assertEquals(html.match(/<main>/g)?.length, 1);
       for (
         const text of [
           '<title>test</title>',
