@@ -5,6 +5,8 @@ import {
   assertStringIncludes,
   assertThrows,
 } from '@std/assert';
+import { installJsrConsumer } from '../scripts/jsr-fixture.ts';
+import { frameworkSources } from '../src/build/framework-sources.ts';
 import { transformIsland } from '../src/build/island-transform.ts';
 import { scanRoutes } from '../src/build/fs-routes.ts';
 import { dirname, join } from 'node:path';
@@ -327,6 +329,82 @@ for (const preset of ['deno-server', 'node-server']) {
           file.name,
         );
       }
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test('an uncached Fresh origin fails without requesting network access', async () => {
+  const dir = await Deno.makeTempDir();
+  let hits = 0;
+  const registry = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, () => {
+    hits++;
+    return new Response('export {};', { headers: { 'content-type': 'application/typescript' } });
+  });
+  try {
+    const entry = new URL(
+      `http://127.0.0.1:${registry.addr.port}/${crypto.randomUUID()}/src/entrypoints/vite.ts`,
+    );
+    await assertRejects(
+      () => frameworkSources(dir, entry),
+      Error,
+      'Cannot read installed Fresh runtime',
+    );
+    assertEquals(hits, 0);
+  } finally {
+    await registry.shutdown();
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+for (const format of ['source', 'pack'] as const) {
+  Deno.test(`JSR /vite builds offline from the installed ${format} graph`, async () => {
+    const dir = await Deno.makeTempDir();
+    try {
+      await fixture(dir);
+      const buildApp = await installJsrConsumer(dir, format);
+      const client = join(dir, 'entry.client.ts');
+      await Deno.writeTextFile(client, "import challenge from 'challenge';console.log(challenge);");
+      const lock = await Deno.readTextFile(join(dir, 'deno.lock'));
+      await buildApp();
+      assertEquals(await Deno.readTextFile(join(dir, 'deno.lock')), lock);
+      const out = join(dir, '.output');
+      const read = (path: string) => Deno.readTextFile(join(out, path));
+      const manifestText = await read('public/.vite/manifest.json');
+      assert(!/127\.0\.0\.1|https?:|denoCacheMetadata/.test(manifestText));
+      const manifest = JSON.parse(manifestText);
+      const entry = await read('public/' + manifest['entry.client.ts'].file);
+      assertStringIncludes(entry, 'globalThis.crypto');
+      assert(!entry.includes('node:crypto'));
+      const server = (await import(pathToFileURL(join(out, 'server/_ssr/ssr.mjs')).href)).default;
+      const response = await server.fetch(new Request('https://example.org/test'));
+      assertEquals(response.status, 200);
+      const html = await response.text();
+      assertStringIncludes(html, '<!--fresh-island:0--><button>Value 42</button>');
+      assertStringIncludes(html, '<title>test</title>');
+      assertStringIncludes(html, 'fresh.boot-');
+      for (const [, path] of html.matchAll(/"(\/assets\/[^"]+)"/g)) {
+        assert((await read('public' + path)).length > 0, path);
+      }
+      const notices = await Deno.readFile(new URL('THIRD_PARTY_NOTICES.md', root));
+      for (const path of ['THIRD_PARTY_NOTICES.md', 'public/THIRD_PARTY_NOTICES.txt']) {
+        assertEquals(await Deno.readFile(join(out, path)), notices);
+      }
+      assertStringIncludes(await read('server/index.mjs'), 'THIRD_PARTY_NOTICES.txt');
+      if (format === 'source') {
+        await Deno.writeTextFile(
+          client,
+          "import '@app/../.fresh/runtime/src/entrypoints/internal-server.ts';",
+        );
+        await assertRejects(
+          buildApp,
+          Error,
+          'Server-only import in Fresh client: src/entrypoints/internal-server.ts',
+        );
+      }
+      await Deno.writeTextFile(client, "import 'npm:preact@11.2.0/compat/server';");
+      await assertRejects(buildApp, Error, 'Server-only import in Fresh client: npm:preact@');
     } finally {
       await Deno.remove(dir, { recursive: true });
     }

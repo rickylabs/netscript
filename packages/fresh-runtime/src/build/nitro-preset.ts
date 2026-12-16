@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { env } from 'node:process';
 import * as Nitro from 'nitro/vite';
 import type { Manifest } from 'vite';
+import { notices } from './notices.generated.ts';
 
 // Keep Vite's standard manifest for client cache tooling without exposing the
 // machine's checkout or Deno cache paths in keys, source fields or import edges.
@@ -48,7 +49,6 @@ export function nitroPreset(options: NitroOptions = {}): ReturnType<(typeof Nitr
       // Nitro indexes public assets while compiling the server. A file added after
       // compilation would be present on disk but return 404 from the bundled host.
       async 'vite:compile:before'({ options: { output } }) {
-        const notices = await readFile(new URL('../../THIRD_PARTY_NOTICES.md', import.meta.url));
         if (!notices.length) throw new Error('Missing upstream notices');
         await mkdir(output.publicDir, { recursive: true });
         await Promise.all([

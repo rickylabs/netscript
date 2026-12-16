@@ -1,21 +1,24 @@
 // Adapted from @frsh/fresh dist/build/codegen.js. See THIRD_PARTY_NOTICES.md.
 import { fileURLToPath } from 'node:url';
 import { extname } from 'node:path';
+import { sourceId } from './framework-sources.ts';
 import { projectPath, type RouteGraph } from './fs-routes.ts';
 
 export const serviceEntry = 'fresh:internal/server-entrypoint';
 const pkg = '@netscript/fresh-runtime';
 
-export function frameworkEntry(name: string): string {
-  const path = name === '.' ? '../../mod' : '../entrypoints/' + name.replace('/', '-');
-  return fileURLToPath(new URL(path + extname(import.meta.url), import.meta.url));
+export function frameworkEntry(name: string, root: string): string {
+  const base = new URL('../../', import.meta.url);
+  const path = (name === '.' ? 'mod' : 'src/entrypoints/' + name.replace('/', '-')) +
+    extname(new URL(import.meta.url).pathname);
+  return base.protocol === 'file:' ? fileURLToPath(new URL(path, base)) : sourceId(root, path);
 }
 
 export function clientEntries(graph: RouteGraph): Map<string, string> {
   const entries = new Map([
-    ['fresh/internal/client', frameworkEntry('internal/client')],
-    [pkg + '/events', frameworkEntry('events')],
-    [pkg + '/signals', frameworkEntry('signals')],
+    ['fresh/internal/client', frameworkEntry('internal/client', graph.root)],
+    [pkg + '/events', frameworkEntry('events', graph.root)],
+    [pkg + '/signals', frameworkEntry('signals', graph.root)],
   ]);
   if (graph.client) entries.set('entry.client', graph.client);
   for (const file of graph.islands) entries.set(projectPath(graph.root, file), file);
