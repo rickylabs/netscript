@@ -33,3 +33,26 @@ Merge the workflow change through main and sync the reviewed change through the 
 into next. Verify the required contexts and breaking-migration on that PR. Keep the two
 feature PRs in draft until the sync lands. If coverage fails, keep protection active,
 repair the filters through review and repeat the check on the new merge result.
+
+## Required test failure and scoped repair
+
+[Shard 2 on the first PR](https://github.com/rickylabs/netscript/actions/runs/49874843809/job/153695094606)
+failed before the signed webhook could run. Running the same file on unchanged main
+`e39d5eb60` and `b8d499c6d` reproduced the empty capture on both commits. The gateway
+created the message at 15:00 UTC on 14 December, with the default 86,400-second lifetime.
+The capture transport used system time on 16 December and treated it as expired.
+
+Both test transports now share the deterministic processor clock. The webhook test also
+checks the capture timestamp. No production behavior, timeout or CI selection changed.
+On Deno 2.9.8 the three suites below passed all ten tests with
+`deno test --allow-all --unstable-kv --frozen`. The fixture passed check, lint and fmt.
+
+- `plugins/notifications/tests/slice1_channels_and_ops_test.ts`
+- `packages/plugin-notifications-core/tests/email_channel_bridge_test.ts`
+- `packages/plugin-notifications-core/tests/schedule_ttl_test.ts`
+
+Separately, the hosted documented scaffold hit the five-second Aspire describe timeout.
+On `b8d499c6d` the three documented scenarios passed together on local retry with the
+existing timeout. The post-run cleanup check found no surviving run-owned processes or
+containers. This local result covers the documented scenarios only. The hosted runtime
+suite remains part of the rollout check.
