@@ -234,6 +234,35 @@ if (Deno.env.get('COMMAND_POSTGRES_RECOVERY') === '1') {
     await root.$disconnect();
   });
 
+  Deno.test('Backward clock steps cannot increase delivery or callback budgets', async () => {
+    await reset();
+    await root.netScriptCommandOutbox.create({ data: { ...base, id: 'clock-step' } });
+    // Simulate a backwards step between assigning the expiry and reading the clock in
+    // RETURNING. Settlement must still match the actual expiry stored by PostgreSQL.
+    await root.$executeRawUnsafe(`CREATE FUNCTION shift_relay_expiry() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN
+        NEW.claim_until := NEW.claim_until + interval '1 minute';
+        RETURN NEW;
+      END $$`);
+    try {
+      await root.$executeRawUnsafe(`CREATE TRIGGER shift_expiry BEFORE UPDATE ON netscript_command_outbox
+        FOR EACH ROW WHEN (NEW.id = 'clock-step' AND NEW.claim_token IS NOT NULL)
+        EXECUTE FUNCTION shift_relay_expiry()`);
+      const claim = generation('shifted-delivery');
+      const [delivery] = await recovery.claimDue(claim, signal);
+      assertEquals(await recovery.settle([{
+        ...delivery, result: 'failed', failure: 'misconfigured', retryDelayMs: null,
+      }], policy, signal), ['clock-step']);
+      const [callback] = await pending('shifted-callback');
+      assertEquals(await recovery.settlePending(callback, 'ack', signal), true);
+      assertEquals([delivery.remainingMs, callback.remainingMs], [claim.leaseMs, claim.leaseMs]);
+    } finally {
+      await root.$executeRawUnsafe('DROP TRIGGER IF EXISTS shift_expiry ON netscript_command_outbox');
+      await root.$executeRawUnsafe('DROP FUNCTION shift_relay_expiry()');
+      await root.$disconnect();
+    }
+  });
+
   Deno.test('Host cancellation after claim SQL rolls back delivery and callback ownership', async () => {
     await reset();
     await root.netScriptCommandOutbox.create({ data: { ...base, id: 'cancel' } });
