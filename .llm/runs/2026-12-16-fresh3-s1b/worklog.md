@@ -1,6 +1,42 @@
 # RFC 0017 · S1b · #2805 · 2026-12-16
 
-## Local stack and scope
+## Corrected S1a integration
+
+The current S1b implementation is `8fbf0838028e5747ba0daf5b1f88c400326d747a` on
+`824665ba9bde9310834df433e7564ba130a86f58`. I replayed the original four commits in order
+on a separate local branch, preserving the earlier tips. The original report below describes
+only the first implementation. Its 25 paths and unchanged locks apply to that earlier checkpoint.
+
+The final S1b delta is 29 paths. The optional SSR peer required a direct dependency on
+`preact-render-to-string` and four locks. The repository, Fresh UI, desktop-native and
+expo-streams lockfiles are byte-identical to the corrected S1b tip `332995ebb`.
+In the runtime package, the only difference from that tip is the S1a isolated-catalog regression
+test. No shared catalog entry or Fresh 2 pin changed.
+
+On Deno 2.9.8 the structured frozen runtime, Fresh root and stream-header selection passed 42
+tests. The stream consumer task and the isolated producer check both passed. Those fixtures
+use standalone configs without their own locks. A separate frozen producer probe requested
+a new lock, so I ran the documented isolated check with --no-lock. No lock was generated.
+The examples compiler checked 790 examples. The README gate kept its baseline of five errors
+in four other packages. Combined documentation lint passed. Per-entrypoint lint still reports
+eight sibling-type references at the root. No gate or API exception has been applied.
+
+I recomputed each canonical request digest and verified both recorded SHAs against the
+implementation tip. The older receipts below are retained as historical evidence.
+
+| Gate | SHA-256 |
+| --- | --- |
+| deps-check | 3a086199f85f524121eafaf046e6ba2fd05d13e345424e131779520f4915443c |
+| assets-barrel | 5ffa1b31e5409e6fb3439e1305be9ca93e9a9ae06f2ae312670fa548e60d6ba8 |
+| quality-gate | c6db6c769ecde6fe832e8f68787c05aa93fb6c9b080338e63d15aa38e8ca46a4 |
+| jsdoc-example-compile | 7694f229eacf59614f45449feba145d91ba6c78b7690af32565ae7516c128f70 |
+| readme-fences | f4107507aba35359551b19cbcc004b282d700eaba6d6dd6690c0ccc998429c73 |
+
+The isolated S1b renderer still has the provider and deferred head limitations described in the
+integration review. The S2 renderer supersedes it. Verify the combined implementation before
+requesting merge.
+
+## Original local stack and scope
 
 `feat/fresh3-s1b-local` starts at S1a `78791d87fc99ffa98bfbf4e2556ac4ed44437ea0`.
 The implementation is `766db64a5350dec0a70980cee4c14b6c4fca25f4`, with exactly that one parent.
