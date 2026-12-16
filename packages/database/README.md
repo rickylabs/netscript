@@ -154,7 +154,7 @@ config. The scaffold wrapper trims environment values before calling the helper.
 | `./adapters/mssql`    | SQL Server adapter over the official Prisma mssql driver adapter                                                            |
 | `./adapters/mysql`    | MySQL/MariaDB adapter over `@netscript/prisma-adapter-mysql`                                                                |
 | `./extensions`        | JSON field registry and serialization utilities                                                                             |
-| `./tracing`           | `enableInstrumentation` for Prisma OpenTelemetry spans                                                                      |
+| `./tracing`           | `enablePrismaTracing` and `attachPrismaTracing` for Prisma OpenTelemetry spans                                                                      |
 | `./commands`          | Bound command port, logical rows, store errors and true callback-client boundary                                            |
 | `./commands/prisma`   | `prismaTransactions` for a stock generated PostgreSQL Prisma client                                                        |
 | `./commands/postgres` | `createPostgresCommandStore` and `createPostgresCommandOutboxRelayStore` over the consumer-owned schema and callback bridge |
@@ -177,12 +177,47 @@ The always-current symbol list is
 ## Compatibility
 
 Designed for Deno with Prisma v7 driver adapters; database connections need `--allow-net` (plus
-`--allow-env` for environment-based configuration). Tracing activates only when `OTEL_DENO=true`.
+`--allow-env` for environment-based configuration). Prisma tracing requires an active OpenTelemetry provider and context manager.
 
 ## License
 
 Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
+
+## Prisma query attribution
+
+Install the OpenTelemetry context manager and provider first. Select the same detail on
+`withRPC` and `enablePrismaTracing`. Omission or `'verbose'` preserves existing diagnostics,
+including SQL text. Compact mode creates only SQL spans and omits query text and parameters.
+When Prisma identifies PostgreSQL, compact spans retain `db.system.name` and an allowlisted
+leading keyword in `db.operation.name` when recognized. A CTE reports `WITH`. Unknown
+statements keep the system alone. Other providers retain timing and status without these tags.
+Standalone statements still trace, including failures. An absent parent alone cannot identify
+an empty poll.
+
+```ts
+import { attachPrismaTracing, enablePrismaTracing } from '@netscript/database/tracing';
+
+declare function createClient(): { $disconnect(): Promise<void> };
+declare function serveUntilDrained(client: object): Promise<void>;
+
+enablePrismaTracing({ traceDetail: 'compact' });
+const client = createClient();
+const attachment = attachPrismaTracing(client);
+try {
+  await serveUntilDrained(client);
+} finally {
+  await attachment.dispose();
+  await client.$disconnect();
+}
+```
+
+Attach once before first use on each stock Prisma 7.10.1 client. This optional compatibility
+adapter restores each job's captured parent. Independent reads from different parents may
+require more SQL statements because they no longer batch together. Same-parent batching and
+explicit transaction order are preserved. A transaction batch with multiple parents fails
+before dispatch. Unknown client versions and loader shapes fail at attachment. Stop admitting
+queries before disposal, which waits for queued and running loader jobs. The client stays yours.
 
 ## Command persistence contracts
 
