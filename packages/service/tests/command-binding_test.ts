@@ -102,7 +102,7 @@ Deno.test('local principal precedes projections, active trace and normalized inp
   });
   assertEquals(events, ['actor', 'input', 'handle', 'output', 'actor', 'input', 'output']);
   assertEquals(store.snapshot().receipts.length, 1);
-  if (false as boolean) {
+  async function negativeProbes() {
     // @ts-expect-error A mismatched input requires a projection.
     bindCommand(executor, definition, { ...policy, input: (n: number) => ({ other: n }) });
     // @ts-expect-error Expected versions must be normalized strings.
@@ -110,6 +110,7 @@ Deno.test('local principal precedes projections, active trace and normalized inp
     // @ts-expect-error The procedure input cannot replace the projected type.
     await bound({ ...invocation, input: '5' });
   }
+  void negativeProbes;
 });
 
 Deno.test('key policies reject invalid optional keys before transactions and digest every length', async () => {

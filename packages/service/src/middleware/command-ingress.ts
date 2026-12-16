@@ -13,9 +13,6 @@ export interface CommandHttpIngress {
   readonly idempotencyKey?: string;
 }
 
-/** Shared correlation slot used when a caller owns the public requestId field. */
-export const CORRELATION_REQUEST_ID_SYMBOL: symbol = Symbol.for('netscript.request-id');
-
 /** Private provenance for an invalid client key. Never put the supplied value in the error. */
 export class InvalidCommandKey extends ORPCError<'BAD_REQUEST', undefined> {
   constructor() {

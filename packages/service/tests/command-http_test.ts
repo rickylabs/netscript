@@ -6,6 +6,7 @@ import { createService, type ServiceHandlerContext } from '@netscript/service';
 import { createScopeAuthorizer } from '@netscript/service/auth';
 import {
   bindCommand,
+  type CommandExecutor,
   createCommandExecutor,
   defineCommand,
   jsonCodec,
@@ -103,13 +104,13 @@ function fixture(auth = true) {
   const remove = api.remove.handler(
     bindCommand(executor, deletion, { ...write, output: () => undefined }),
   );
-  function negativeProbes() {
+  function negativeProbes(unrelated: CommandExecutor<{ other: true }>) {
     // @ts-expect-error DELETE must project the stored object to undefined.
     api.remove.handler(bindCommand(executor, deletion, write));
     // @ts-expect-error The HTTP input has no tenant field.
     api.edit.handler(bindCommand(executor, update, write));
     // @ts-expect-error An unrelated transaction cannot be substituted.
-    bindCommand(createCommandExecutor<{ other: true }>({ store }), update, write);
+    bindCommand(unrelated, update, write);
   }
   void negativeProbes;
   const builder = createService({ edit, remove }, { name: 'notes' });
@@ -294,4 +295,80 @@ Deno.test('validationStatus affects OpenAPI input only, preserves native envelop
       // @ts-expect-error Only 400 and 422 may be selected.
       validationStatus: 409,
     }).build(), TypeError);
+});
+
+Deno.test('HTTP disconnect aborts the command, a connected server deadline yields 504', async () => {
+  for (const deadline of [false, true]) {
+    const store = createMemoryCommandStore();
+    const entered = Promise.withResolvers<void>();
+    const cancelled = Promise.withResolvers<void>();
+    const controller = new AbortController();
+    const expire = new AbortController();
+    const definition = defineCommand<'test.cancel', Id, Id, MemoryCommandBusiness>({
+      name: 'test.cancel',
+      definitionVersion: 1,
+      records: { audit: 'forbidden', outbox: 'forbidden' },
+      idempotency: {
+        scope: ({ actor }) => actor.subject,
+        fingerprint: (v) => v,
+        response: jsonCodec(id),
+      },
+      async handle({ signal, tx, envelope }) {
+        tx.set('id', String(envelope.input.id));
+        signal.addEventListener('abort', () => cancelled.resolve(), { once: true });
+        entered.resolve();
+        await cancelled.promise;
+        signal.throwIfAborted();
+        return envelope.input;
+      },
+    });
+    const route = implement({
+      cancel: commandBaseContract.route({ method: 'POST', path: '/cancel' }).input(id).output(id),
+    }).$context<ServiceHandlerContext>();
+    const app = createService({
+      cancel: route.cancel.handler(
+        bindCommand(createCommandExecutor({ store }), definition, policy),
+      ),
+    }, { name: 'abort' })
+      .withAuthn({
+        authenticator: { authenticate: () => ({ ok: true, principal: { ...principal } }) },
+      })
+      .withRPC({ validationStatus: 422 }).build();
+    const server = Deno.serve(
+      { hostname: '127.0.0.1', port: 0, onListen() {} },
+      (req) =>
+        app.fetch(new Request(req, { signal: AbortSignal.any([req.signal, expire.signal]) })),
+    );
+    const guard = setTimeout(() => expire.abort(), 3000);
+    try {
+      const result = fetch('http://127.0.0.1:' + server.addr.port + '/api/cancel', {
+        method: 'POST',
+        body: '{"id":1}',
+        headers: { 'content-type': 'application/json', 'idempotency-key': 'request-key-0001' },
+        signal: controller.signal,
+      }).catch((error: unknown) => error);
+      await Promise.race([
+        entered.promise,
+        result.then(() => {
+          throw new Error('early response');
+        }),
+      ]);
+      if (deadline) expire.abort(new DOMException('server deadline', 'TimeoutError'));
+      else controller.abort();
+      const response = await result;
+      await cancelled.promise;
+      if (deadline) {
+        assert(response instanceof Response);
+        assertEquals([response.status, (await response.json()).code], [504, 'GATEWAY_TIMEOUT']);
+      } else {
+        assert(response instanceof DOMException && response.name === 'AbortError');
+        assert(!expire.signal.aborted);
+      }
+      assertEquals(store.snapshot(), { business: {}, receipts: [], audit: [], outbox: [] });
+    } finally {
+      clearTimeout(guard);
+      expire.abort();
+      await server.shutdown();
+    }
+  }
 });

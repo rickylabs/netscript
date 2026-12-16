@@ -1,17 +1,25 @@
+import { evictCacheKeys } from '@netscript/kv/singleflight';
+import { createOtelDenoMeter } from '@netscript/telemetry/otel';
 import { ORPCError } from '@orpc/server';
 import { injectContext } from '@netscript/telemetry';
 import {
   COMMAND_HTTP_INGRESS,
   type CommandHttpIngress,
-  CORRELATION_REQUEST_ID_SYMBOL,
   InvalidCommandKey,
 } from '../../middleware/command-ingress.ts';
-import { isPrincipalLike } from '../../middleware/procedure-pipeline-helpers.ts';
+import {
+  CORRELATION_REQUEST_ID_SYMBOL,
+  isPrincipalLike,
+} from '../../middleware/procedure-pipeline-helpers.ts';
 import {
   isVerifiedPrincipalTrusted,
   validatePrincipalExpiry,
 } from '../../runtime/verified-principal.ts';
-import { commandDigest, commandString } from '../application/command-identity.ts';
+import {
+  commandDigest,
+  commandString,
+  frozenCommandInput,
+} from '../application/command-identity.ts';
 import { requireBindingPolicy } from '../application/create-command-executor.ts';
 import { commandHandler } from '../application/define-command.ts';
 import type { CommandDefinition } from '../domain/definition.ts';
@@ -105,7 +113,8 @@ export function bindCommand<
 ): BoundCommand<Request, Reply, Errors> {
   requireBindingPolicy(executor);
   commandHandler(definition);
-  const { input, output, keyMode = 'literal', actor, expectedVersion, mapConflict } = options;
+  const { input, output, keyMode = 'literal', actor, expectedVersion, mapConflict, invalidate } =
+    options;
   if ((keyMode !== 'literal' && keyMode !== 'sha256-hex') || typeof mapConflict !== 'function') {
     throw new TypeError('[netscript.command.binding] invalid binding policy');
   }
@@ -146,10 +155,12 @@ export function bindCommand<
         : Reflect.get(context, CORRELATION_REQUEST_ID_SYMBOL) ?? context.requestId ??
           crypto.randomUUID();
       const headers = injectContext();
-      const value = input ? input(request, principal) : request as unknown as Input;
+      // The conditional options permit identity only for assignable procedure types.
+      const value = (input ? input(request, principal) : request) as Input;
       envelope = {
         actor: origin,
-        input: value,
+        // Keep the invalidation identity stable even if the caller mutates its original input.
+        input: invalidate ? frozenCommandInput(value) : value,
         correlationId,
         idempotencyKey,
         expectedVersion: expectedVersion?.(value, principal),
@@ -168,9 +179,23 @@ export function bindCommand<
     } catch (error) {
       return commandFailure(error, signal, mapConflict, errors, procedure);
     }
+    if (invalidate) {
+      // No caller signal here. The transaction is durable and each cache owns its inline deadline.
+      try {
+        const keys = invalidate({ input: envelope.input, value, principal });
+        if (keys instanceof Promise) keys.catch(() => {});
+        await evictCacheKeys(keys);
+      } catch {
+        // KV reports storage failures and repair lifecycle events through ReadCacheOptions.onEvent.
+        // Mapping or ownership errors may leave no usable key to retry.
+        try {
+          createOtelDenoMeter().getMeter('@netscript/service')
+            .createCounter('netscript.command.cache.mapping_errors').add(1);
+        } catch { /* Diagnostics cannot replace the acknowledged command result. */ }
+      }
+    }
     try {
-      if (!output) return value as unknown as Reply;
-      const reply = output(value, principal);
+      const reply = (output ? output(value, principal) : value) as Reply;
       if (reply instanceof Promise) {
         reply.catch(() => {});
         throw new TypeError();

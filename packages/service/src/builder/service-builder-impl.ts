@@ -308,25 +308,7 @@ export class ServiceBuilderImpl<
    * @param options.rpcAliases - Deprecated RPC prefixes serving the same router
    */
   withRPC(
-    options?: {
-      rpcPath?: string;
-      apiPath?: string;
-      debug?: boolean;
-      redactFields?: readonly string[];
-      traceContext?: boolean;
-      rpcAliases?: readonly string[];
-      deprecatedRpcRoutes?: readonly {
-        readonly pathPrefix: string;
-        readonly replacementPrefix: string;
-      }[];
-      rpcRouter?: ServiceRouter;
-      cors?: boolean;
-      smartCoercion?: boolean;
-      /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
-      validationStatus?: 400 | 422;
-      /** Emit response headers set by procedures even without a quota stage. */
-      responseHeaders?: boolean;
-    },
+    options?: RpcWiringOptions & { traceContext?: boolean },
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.rpcConfigured) return this;
     this.rpcConfigured = true;

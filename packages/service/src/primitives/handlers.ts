@@ -38,7 +38,7 @@ import type {
   ServiceNotFoundHandler,
   ServiceRouter,
 } from '../types.ts';
-import { openApiValidation } from './openapi-validation.ts';
+import { openApiValidation, procedureErrors } from './openapi-validation.ts';
 import { isOrpcRouter } from './orpc-router.ts';
 import { type RawRequestContext, readJsonFast } from './request-json.ts';
 import { ProtocolGuardPluginV1 } from './rpc-protocol-guard.ts';
@@ -195,7 +195,11 @@ export function createRPCHandler<T extends ServiceRouter>(
     throw new TypeError('Service router must be an object');
   }
 
-  const plugins = [new ProtocolGuardPluginV1(), ...createRPCPlugins(config ?? {})];
+  const plugins = [
+    new ProtocolGuardPluginV1(),
+    ...createRPCPlugins(config ?? {}),
+    procedureErrors(),
+  ];
   return new RPCHandler(router, { plugins });
 }
 
@@ -240,7 +244,7 @@ export function createOpenAPIHandler<T extends ServiceRouter>(
     : openApiValidation(config.validationStatus);
   return new OpenAPIHandler(router, {
     ...validation,
-    plugins: [...plugins, ...validation?.plugins ?? []],
+    plugins: [...plugins, ...validation?.plugins ?? [procedureErrors()]],
   });
 }
 

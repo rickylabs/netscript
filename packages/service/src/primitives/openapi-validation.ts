@@ -1,3 +1,4 @@
+import type { StandardHandlerPlugin } from '@orpc/server/standard';
 import { ORPCError, ValidationError } from '@orpc/server';
 import type { OpenAPIHandlerOptions } from '@orpc/openapi/fetch';
 import { InvalidCommandKey } from '../middleware/command-ingress.ts';
@@ -38,25 +39,40 @@ export function openApiValidation(status: 400 | 422): OpenAPIHandlerOptions<obje
         },
       });
     }],
-    plugins: [{
-      order: 2000,
-      init(options) {
-        options.clientInterceptors ??= [];
-        options.clientInterceptors.push(async ({ next, signal }) => {
-          try {
-            return await next();
-          } catch (error) {
-            if (
-              !signal?.aborted && (error instanceof InvalidCommandKey ||
-                (error instanceof ORPCError && !error.defined && error.code === 'BAD_REQUEST' &&
-                  error.cause instanceof ValidationError))
-            ) throw invalid();
-            throw error;
-          }
-        });
-      },
-    }],
+    plugins: [procedureErrors(invalid)],
     customErrorResponseBodyEncoder: (error) =>
       error.cause === marker ? { code: 'VALIDATION_ERROR' } : undefined,
+  };
+}
+
+/** Translate bounded infrastructure failures before generic logging and error normalization. */
+export function procedureErrors(invalid?: () => Error): StandardHandlerPlugin<object> {
+  return {
+    order: 2000,
+    init(options) {
+      options.clientInterceptors ??= [];
+      options.clientInterceptors.push(async ({ next, signal }) => {
+        try {
+          return await next();
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          if (
+            invalid && (error instanceof InvalidCommandKey ||
+              (error instanceof ORPCError && !error.defined && error.code === 'BAD_REQUEST' &&
+                error.cause instanceof ValidationError))
+          ) throw invalid();
+          if (
+            error instanceof Error && !(error instanceof ORPCError) &&
+            Reflect.get(error, 'code') === 'READ_CACHE_UNAVAILABLE'
+          ) {
+            const reason = Reflect.get(error, 'reason');
+            if (reason === 'capacity' || reason === 'deadline' || reason === 'storage') {
+              throw new ORPCError('SERVICE_UNAVAILABLE');
+            }
+          }
+          throw error;
+        }
+      });
+    },
   };
 }

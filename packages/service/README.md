@@ -689,6 +689,26 @@ the command after validation. Compact decoding can discard a conflicting body ID
 before validation. For a bodyless DELETE require `body: z.undefined()`, store the deleted ID
 and use `output: () => undefined` with a void response schema and success status 204.
 
+### Invalidate cached reads
+
+Set `withRPC({ responseHeaders: true })` for reads without rate limiting. A quota stage already
+enables the same plugin. Authorize reads before calling `cache.read`. Map `null` to the route's
+404 and set `context.resHeaders?.set('X-Cache', hit ? 'HIT' : 'MISS')` on success. Cache capacity,
+deadline and storage failures return a redacted 503. Origin errors retain their own meaning.
+
+Add a pure `invalidate: ({ value, principal }) => [notes.key(tenantOf(principal), String(value.id))]`
+to the shared write policy. Use the same normalized ID and every visibility dimension on reads.
+The mapper sees the command input and decoded result, including the stored ID for DELETE. Each
+confirmed commit and replay awaits a bounded attempt for up to 16 keys before output projection.
+A rollback, refused claim or conflict does nothing to the cache. Resolve a lost reply by replay.
+
+Mapping and eviction failures leave the successful result intact. Mapping failures increment
+`netscript.command.cache.mapping_errors`. Observe queued repairs, retries, drops and expiry through
+the cache's `onEvent` callback. Eviction fences delayed fills. An already running reader can still
+receive its own snapshot. With an authoritative origin, later reads after successful eviction
+cannot refill from a pre-write generation. Process loss, invalid mappings or unavailable storage
+can leave stale data until the original finite TTL expires. Close the cache before its KV owner.
+
 ## Command store testing
 
 `@netscript/service/commands/testing` exports `createMemoryCommandStore()` for semantic unit tests.
