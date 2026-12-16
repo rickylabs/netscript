@@ -1,5 +1,7 @@
 /** Render only this slice into an isolated consumer workspace using existing dependency pins. */
 import { dirname, fromFileUrl, join, resolve, toFileUrl } from '@std/path';
+import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
+import { showcaseHeadModule } from '../../src/kernel/adapters/showcase/showcase-files.ts';
 import { SCAFFOLD_APP_IMPORTS } from '../../src/kernel/constants/scaffold/scaffold-app-catalog.ts';
 import { generatePackageJson } from '../../src/kernel/templates/workspace/package-json.ts';
 
@@ -31,8 +33,11 @@ export async function createFixture(): Promise<
     for await (const file of Deno.readDir(join(assets, folder))) {
       const input = `${folder}/${file.name}`;
       const target = destinations[input] ?? `ai/showcase/${file.name.replace(/\.template$/, '')}`;
-      const source = (await Deno.readTextFile(join(assets, input)))
-        .replaceAll('{{projectName}}', 'northwind').replaceAll('{{appName}}', 'portal');
+      const source = renderTemplate(await Deno.readTextFile(join(assets, input)), {
+        appName: 'portal',
+        projectName: 'northwind',
+        showcaseHead: showcaseHeadModule(),
+      });
       await write(target, source);
     }
   }

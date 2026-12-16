@@ -1,4 +1,13 @@
 import { TEMPLATE_KEYS, type TemplateKey } from '../../assets/manifest.ts';
+import { SCAFFOLD_APP_IMPORTS } from '../../constants/scaffold/scaffold-app-catalog.ts';
+import { SCAFFOLD_PACKAGES } from '../../constants/scaffold/scaffold-packages.ts';
+
+/** A page's Head must register with the same collector as its app shell. */
+export function showcaseHeadModule(
+  imports: Readonly<Record<string, string>> = SCAFFOLD_APP_IMPORTS,
+): string {
+  return imports.fresh ? 'fresh/runtime' : SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME;
+}
 
 /** Additive application files emitted by the Northwind recipe. */
 export function showcaseFiles(

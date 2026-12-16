@@ -1,5 +1,10 @@
 import { assert, assertEquals } from '@std/assert';
 import { fromFileUrl, join, resolve, toFileUrl } from '@std/path';
+import { showcaseHeadModule } from '../src/kernel/adapters/showcase/showcase-files.ts';
+import { renderTemplateAssetSync } from '../src/kernel/adapters/templates/template-asset.ts';
+import { TEMPLATE_KEYS } from '../src/kernel/assets/manifest.ts';
+import { SCAFFOLD_APP_IMPORTS } from '../src/kernel/constants/scaffold/scaffold-app-catalog.ts';
+import { createFixture } from './showcase-ai/fixture.ts';
 import { generateAppDenoJson } from '../src/kernel/adapters/templates/app/generate-app-deno-json.ts';
 import { netscriptJsrSpecifier } from '../src/kernel/constants/jsr-specifiers.ts';
 import { generateDenoJson } from '../src/kernel/templates/workspace/deno-json.ts';
@@ -102,5 +107,65 @@ console.log(JSON.stringify([
     }
   } finally {
     await Deno.remove(fixture, { recursive: true });
+  }
+});
+
+Deno.test('the generated assistant replaces the shell title via the active Head collector', async () => {
+  const fixture = await createFixture();
+  try {
+    const legacy = Object.hasOwn(SCAFFOLD_APP_IMPORTS, 'fresh');
+    const page = await Deno.readTextFile(join(fixture.root, 'apps/portal/routes/ai.tsx'));
+    const embedded = renderTemplateAssetSync(TEMPLATE_KEYS.showcaseChatPage, {
+      projectName: 'northwind',
+      appName: 'portal',
+      showcaseHead: showcaseHeadModule(),
+    });
+    assertEquals(page, embedded);
+    const next = renderTemplateAssetSync(TEMPLATE_KEYS.showcaseChatPage, {
+      projectName: 'northwind',
+      appName: 'portal',
+      showcaseHead: showcaseHeadModule({}),
+    });
+    assert(next.includes("import { Head } from '@netscript/fresh-runtime/runtime'"));
+    await fixture.write('apps/portal/routes/next.tsx', next);
+    await fixture.write(
+      'title.ts',
+      `
+import { App } from '@netscript/fresh-runtime';
+import { h } from 'preact';
+import { NorthwindAssistant } from './apps/portal/routes/next.tsx';
+function shell({ Component }) {
+  return h('html', null, h('head', null, h('title', null, 'Shell')), h('body', null, h(Component, null)));
+}
+async function render(app) {
+  const response = await app.handler()(new Request('http://localhost/ai'));
+  const html = await response.text();
+  if (response.status !== 200 || !html.includes('Connect your AI provider')) throw new Error(html);
+  const titles = [...html.matchAll(/<title>(.*?)<\\/title>/g)].map(match => match[1]);
+  if (titles.length !== 1 || titles[0] !== 'northwind — Northwind assistant') throw new Error(html);
+}
+const data = { state: 'connect-provider' };
+await render(new App({ app: shell }).route('/ai', { page: () => h(NorthwindAssistant, { data }) }));
+${
+        legacy
+          ? `
+import { App as FreshApp } from 'fresh';
+import { NorthwindAssistant as Current } from './apps/portal/routes/ai.tsx';
+const app = new FreshApp();
+app.appWrapper(shell);
+app.get('/ai', ctx => ctx.render(h(Current, { data })));
+await render(app);
+`
+          : ''
+      }
+`,
+    );
+    const output = await new Deno.Command(Deno.execPath(), {
+      cwd: fixture.root,
+      args: ['run', '--no-lock', '-A', 'title.ts'],
+    }).output();
+    assertEquals(output.code, 0, new TextDecoder().decode(output.stderr));
+  } finally {
+    await fixture.close();
   }
 });
