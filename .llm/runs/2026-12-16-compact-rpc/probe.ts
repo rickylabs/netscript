@@ -12,7 +12,7 @@ interface Batch {
   resourceSpans: { scopeSpans: { scope: { name: string }; spans: Exported[] }[] }[];
 }
 
-async function run(entry: string, compact: boolean) {
+async function run(entry: string, compact: boolean, nested = false) {
   const spans: Exported[] = [];
   const counts: Record<string, number> = {};
   const collector = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async (r) => {
@@ -32,7 +32,14 @@ async function run(entry: string, compact: boolean) {
   try {
     const endpoint = 'http://127.0.0.1:' + collector.addr.port;
     const result = await new Deno.Command(Deno.execPath(), {
-      args: ['run', '-A', '--frozen', entry, ...(compact ? ['--compact'] : [])],
+      args: [
+        'run',
+        '-A',
+        '--frozen',
+        entry,
+        ...(compact ? ['--compact'] : []),
+        ...(nested ? ['--nested'] : []),
+      ],
       clearEnv: true,
       env: {
         HOME: Deno.env.get('HOME')!,
@@ -53,10 +60,22 @@ async function run(entry: string, compact: boolean) {
   for (const id of ['1', '2']) {
     const exported = group(id);
     if (compact) {
-      assertEquals(exported.length, 3);
-      const server = exported.find((s) => s.kind === 2)!;
+      assertEquals(exported.length, nested ? 7 : 3);
+      const server = exported.find((s) => s.kind === 2 && s.parentSpanId === '1111111111111111')!;
       const procedure = exported.find((s) => s.name === 'orpc.save')!;
       const command = exported.find((s) => s.name === 'command')!;
+      if (nested) {
+        const children = exported.filter((s) => s.kind === 2 && s !== server);
+        assertEquals(children.length, 2);
+        assertEquals(
+          children.map((s) => s.parentSpanId).sort(),
+          [procedure.spanId, 'bbbbbbbbbbbbbbbb'].sort(),
+        );
+        assert(!JSON.stringify(procedure).includes('callee'));
+        for (const child of children) {
+          assert(exported.some((s) => s.name === 'orpc.child' && s.parentSpanId === child.spanId));
+        }
+      }
       assertEquals(server.parentSpanId, '1111111111111111');
       assertEquals(procedure.parentSpanId, server.spanId);
       assertEquals(command.parentSpanId, procedure.spanId);
@@ -70,6 +89,7 @@ async function run(entry: string, compact: boolean) {
   console.log({
     entry,
     compact,
+    nested,
     success: group('1').length,
     failure: group('2').length,
     unsampled: 0,
@@ -79,4 +99,5 @@ async function run(entry: string, compact: boolean) {
 for (const entry of Deno.args) {
   await run(entry, false);
   await run(entry, true);
+  await run(entry, true, true);
 }

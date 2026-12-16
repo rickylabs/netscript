@@ -3,8 +3,28 @@ import { os } from 'npm:@orpc/server@^1.17.3';
 import { trace } from 'npm:@opentelemetry/api@^1.9.1';
 import { assert } from 'jsr:@std/assert@1';
 
+const nested = Deno.args.includes('--nested');
+const callee = nested
+  ? createService({
+    child: os.handler(() => ({ ok: true })),
+  }, { name: 'callee' }).withRPC({ traceDetail: 'compact' }).build()
+  : undefined;
 const app = createService({
-  save: os.route({ method: 'POST', path: '/items' }).handler(({ input }) => {
+  save: os.route({ method: 'POST', path: '/items' }).handler(async ({ input }) => {
+    if (callee) {
+      const parent = trace.getActiveSpan()!;
+      const { traceId, traceFlags } = parent.spanContext();
+      for (const header of [undefined, `00-${traceId}-bbbbbbbbbbbbbbbb-0${traceFlags}`]) {
+        const response = await callee.request('/api/rpc/child', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(header && { traceparent: header }) },
+          body: '{"json":{}}',
+        });
+        assert(response.ok);
+        await response.text();
+        assert(trace.getActiveSpan() === parent);
+      }
+    }
     const marker = trace.getTracer('probe').startSpan('command');
     marker.end();
     if (input === 'fail') throw new Error('private exception');
