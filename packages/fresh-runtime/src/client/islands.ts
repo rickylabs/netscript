@@ -1,5 +1,6 @@
 // Adapted from @frsh/fresh dist/client/islands.js. See THIRD_PARTY_NOTICES.md.
-import { type ContainerNode, h, hydrate } from 'preact';
+import { type ContainerNode, h, hydrate, render } from 'preact';
+import type { Binding } from './markers.ts';
 import type { PageContent } from '../domain/types.ts';
 
 /** A single server-rendered island in document order. */
@@ -11,12 +12,20 @@ export interface IslandStateEntry {
 }
 
 /** Limit Preact's mutations to siblings between two SSR comment markers. */
-export function mountIsland(start: Comment, end: Comment, entry: IslandStateEntry): void {
+export function mountIsland(marker: Binding, entry: IslandStateEntry): {
+  marker: Binding;
+  Component: IslandStateEntry['Component'];
+  update: (props: IslandStateEntry['props']) => void;
+  unmount: () => void;
+} {
+  const { start, end } = marker;
   const parent = start.parentNode;
   if (!parent || end.parentNode !== parent) throw new TypeError('Split island boundary');
   const fragment: ContainerNode = {
     nodeType: 1,
-    parentNode: parent,
+    get parentNode() {
+      return start.parentNode!;
+    },
     get firstChild() {
       return start.nextSibling === end ? null : start.nextSibling;
     },
@@ -28,14 +37,20 @@ export function mountIsland(start: Comment, end: Comment, entry: IslandStateEntr
       return nodes;
     },
     insertBefore(node: Node, child: Node | null) {
-      return parent.insertBefore(node, child ?? end);
+      return start.parentNode!.insertBefore(node, child ?? end);
     },
     appendChild(node: Node) {
-      return parent.insertBefore(node, end);
+      return start.parentNode!.insertBefore(node, end);
     },
     removeChild(node: Node) {
-      return parent.removeChild(node);
+      return start.parentNode!.removeChild(node);
     },
   };
   hydrate(h(entry.Component, entry.props), fragment);
+  return {
+    marker,
+    Component: entry.Component,
+    update: (props) => render(h(entry.Component, props), fragment),
+    unmount: () => render(null, fragment),
+  };
 }

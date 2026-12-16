@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { strictEqual as assertEquals } from 'node:assert';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -18,7 +18,6 @@ export async function browserFixture(
   scenario: string,
   options: {
     control?: boolean;
-    intercept?: (req: Request) => Response | undefined | Promise<Response | undefined>;
   } = {},
 ): Promise<void> {
   const dir = await Deno.makeTempDir();
@@ -47,30 +46,18 @@ export async function browserFixture(
       dir,
       options.control ? 'control' : 'actual',
     ], root);
-    const out = join(dir, '.output');
-    const ssr = (await import(pathToFileURL(join(out, 'server/_ssr/ssr.mjs')).href)).default;
-    const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async (req) => {
-      const path = new URL(req.url).pathname;
-      if (path.startsWith('/assets/')) {
-        return new Response(await Deno.readFile(join(out, 'public', path)), {
-          headers: {
-            'Content-Type': path.endsWith('.css') ? 'text/css' : 'text/javascript',
-          },
-        });
-      }
-      if (path === '/favicon.ico') return new Response(null, { status: 204 });
-      return await options.intercept?.(req) ?? ssr.fetch(req);
-    });
-    try {
-      // Isolate the browser driver from the published package and workspace dependency graph.
-      const log = await run([
-        '--no-config',
-        '--no-lock',
-        `
+    // Isolate the browser driver from the published package and workspace dependency graph.
+    const log = await run([
+      '--no-config',
+      '--no-lock',
+      '--unstable-no-legacy-abort',
+      `
         import {chromium} from 'npm:playwright-core@1.63.0';
         import assert from 'node:assert/strict';
+        import { serveFixture } from '${import.meta.url}';
+        await using server=await serveFixture(Deno.cwd());
         const browser = await chromium.launch({executablePath:Deno.env.get('CHROMIUM')});
-        const url = Deno.args[0];
+        const url = 'http://127.0.0.1:'+server.addr.port;
         const errors=[];
         try {
           const page=await browser.newPage();
@@ -80,13 +67,27 @@ export async function browserFixture(
           assert.deepEqual(errors,[]);
         }finally{await browser.close()}
       `,
-        'http://127.0.0.1:' + server.addr.port,
-      ], dir);
-      if (log.trim()) console.log(log.trim());
-    } finally {
-      await server.shutdown();
-    }
+    ], dir);
+    if (log.trim()) console.log(log.trim());
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+}
+
+/** The isolated driver owns the fixture listener and opts in to native disconnect signals. */
+export async function serveFixture(dir: string): Promise<Deno.HttpServer<Deno.NetAddr>> {
+  const out = join(dir, '.output');
+  const ssr = (await import(pathToFileURL(join(out, 'server/_ssr/ssr.mjs')).href)).default;
+  return Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async (req) => {
+    const path = new URL(req.url).pathname;
+    if (path.startsWith('/assets/')) {
+      return new Response(await Deno.readFile(join(out, 'public', path)), {
+        headers: {
+          'Content-Type': path.endsWith('.css') ? 'text/css' : 'text/javascript',
+        },
+      });
+    }
+    if (path === '/favicon.ico') return new Response(null, { status: 204 });
+    return ssr.fetch(req);
+  });
 }
