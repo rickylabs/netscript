@@ -81,7 +81,6 @@ Deno.test('generated closure verifier fails closed on a range pin', async () => 
 
 Deno.test('generated closure verifier accepts one coherent local package graph', async () => {
   const root = await Deno.makeTempDir({ prefix: 'netscript-local-closure-' });
-  const appRoot = join(root, 'apps', 'dashboard');
   const imports: Record<string, string> = {};
   try {
     for (
