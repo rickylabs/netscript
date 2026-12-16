@@ -387,3 +387,11 @@ writes and before disconnecting the root. Closing drops and counts each queued o
 batch that has yet to issue SQL, including a same-turn close. Close waits for any physical query
 already in flight. A 100 ms timeout releases the caller while the original query continues to
 occupy its slot. The periodic scan remains necessary.
+
+The notifier captures the caller's OpenTelemetry context for each pending hint. Repeated
+calls from one parent keep that parent and its sampling decision. If several parents share
+a pending hint, its single payload-free `pg_notify` uses the root sampler. A root sampler
+may record it even when the callers are unsampled, or omit it when the callers are sampled.
+The hint wakes a scan for the channel and carries no per-request result. Ordinary Prisma
+statements still require their own caller's context. The notifier installs no provider or
+context manager and issues no extra queries for tracing.
