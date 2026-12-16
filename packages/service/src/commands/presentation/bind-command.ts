@@ -6,6 +6,7 @@ import {
   COMMAND_HTTP_INGRESS,
   type CommandHttpIngress,
   InvalidCommandKey,
+  redactedProcedureError,
 } from '../../middleware/command-ingress.ts';
 import {
   CORRELATION_REQUEST_ID_SYMBOL,
@@ -71,7 +72,7 @@ function commandFailure<Errors>(
       case 'aborted':
         return propagateCancellation(signal);
       case 'store_failure':
-        if (error.failure.retryable) throw new ORPCError('SERVICE_UNAVAILABLE');
+        if (error.failure.retryable) throw redactedProcedureError('SERVICE_UNAVAILABLE', procedure);
     }
   }
   if (
@@ -134,7 +135,7 @@ export function bindCommand<
         }).trusted
         : !validatePrincipalExpiry(principal, Date.now()).ok)
     ) {
-      throw new ORPCError('UNAUTHORIZED');
+      throw redactedProcedureError('UNAUTHORIZED', procedure);
     }
     const key = clientKey(
       http ? http.idempotencyKey : context.idempotencyKey,

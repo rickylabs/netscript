@@ -1,7 +1,7 @@
 import type { StandardHandlerPlugin } from '@orpc/server/standard';
 import { ORPCError, ValidationError } from '@orpc/server';
 import type { OpenAPIHandlerOptions } from '@orpc/openapi/fetch';
-import { InvalidCommandKey } from '../middleware/command-ingress.ts';
+import { InvalidCommandKey, redactedProcedureError } from '../middleware/command-ingress.ts';
 
 /** Mark only input errors before the general plugins and oRPC contract error encoder run. */
 export function openApiValidation(status: 400 | 422): OpenAPIHandlerOptions<object> {
@@ -69,7 +69,7 @@ export function procedureErrors(invalid?: () => Error): StandardHandlerPlugin<ob
           ) {
             const reason = Reflect.get(error, 'reason');
             if (reason === 'capacity' || reason === 'deadline' || reason === 'storage') {
-              throw new ORPCError('SERVICE_UNAVAILABLE');
+              throw redactedProcedureError('SERVICE_UNAVAILABLE', procedure);
             }
           }
           throw error;
