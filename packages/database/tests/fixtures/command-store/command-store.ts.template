@@ -1,4 +1,5 @@
-// Consumer-owned bridge. Generate the schema client before checking this fixture.
+// Consumer-owned sample for the stock generated Prisma 7 PostgreSQL client only.
+// Extensions may expose other handles and require their own reviewed bridge.
 import type { Prisma, PrismaClient } from './.generated/client.ts';
 import type { TransactionClientPort } from '../../../commands.ts';
 
@@ -8,11 +9,12 @@ export type CommandTransactionClient = Omit<
 >;
 
 const prohibited = new Set<PropertyKey>([
-  'constructor', '$parent', '$transaction', '$connect', '$disconnect', '$on', '$use', '$extends',
+  '$queryRawInternal', '$executeRawInternal', 'then',
+  '$parent', '$transaction', '$connect', '$disconnect', '$on', '$use', '$extends',
 ]);
 
 function hidden(key: PropertyKey): boolean {
-  return prohibited.has(key) || (typeof key === 'string' && key.startsWith('_'));
+  return typeof key !== 'string' || key.startsWith('_') || key in Object.prototype || prohibited.has(key);
 }
 
 /** Keep the generated delegate types while limiting calls to one callback lifetime. */
@@ -27,8 +29,9 @@ async function invoke<T>(
   function guard<Target extends object>(target: Target, client: boolean): Target {
     const bound = new Map<PropertyKey, unknown>();
     function read(key: PropertyKey): unknown {
-      check();
+      // Promise resolution can read "then" again after the callback has finished.
       if (hidden(key)) return undefined;
+      check();
       if (bound.has(key)) return bound.get(key);
       const value = Reflect.get(target, key, target);
       if (typeof value === 'function') {
@@ -36,7 +39,7 @@ async function invoke<T>(
           check();
           return Reflect.apply(value, target, args);
         });
-      } else if (client && value && typeof value === 'object' && typeof key === 'string') {
+      } else if (client && value && typeof value === 'object') {
         // Prisma also exposes the unfiltered transaction through model.$parent.
         bound.set(key, guard(value, false));
       } else {
@@ -44,7 +47,15 @@ async function invoke<T>(
       }
       return bound.get(key);
     }
-    return new Proxy(target, {
+    // Never install or freeze properties on Prisma's own proxy. It can forward
+    // mutations to the root. The shadow stays empty and extensible.
+    const refuse = () => false;
+    return new Proxy<Target>(Object.create(null), {
+      set: refuse,
+      defineProperty: refuse,
+      deleteProperty: refuse,
+      preventExtensions: refuse,
+      setPrototypeOf: refuse,
       get: (_, key) => read(key),
       getPrototypeOf: () => null,
       has: (_, key) => !hidden(key) && Reflect.has(target, key),
@@ -52,7 +63,7 @@ async function invoke<T>(
       getOwnPropertyDescriptor(_, key) {
         if (hidden(key)) return undefined;
         const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
-        if (!descriptor?.configurable) return descriptor;
+        if (!descriptor) return undefined;
         return { configurable: true, enumerable: descriptor.enumerable, get: () => read(key) };
       },
     });

@@ -67,7 +67,9 @@ Deno.test('generated bridge hides parent and root methods and expires captured d
       const model = tx.project;
       for (const handle of [tx, model]) {
         assert(Reflect.getPrototypeOf(handle) === null);
-        for (const name of ['_originalClient', '_appliedParent', '$parent', '$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']) {
+        assertEquals(Object.getOwnPropertySymbols(handle), []);
+        assert(Reflect.get(handle, Symbol.for('prisma.client.transaction.scope_context')) === undefined);
+        for (const name of ['constructor', 'valueOf', 'hasOwnProperty', '__proto__', '$queryRawInternal', '$executeRawInternal', '_originalClient', '_appliedParent', '$parent', '$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']) {
           assert(Reflect.get(handle, name) === undefined, name);
           assertEquals(Reflect.has(handle, name), false);
           assertEquals(Reflect.ownKeys(handle).includes(name), false);
@@ -85,6 +87,66 @@ Deno.test('generated bridge hides parent and root methods and expires captured d
     else await pending;
     for (const call of captured) assertThrows(call, TypeError, 'inactive');
   }
+});
+
+Deno.test('generated bridge protects live and expired handles from mutation', async () => {
+  function immutable(handle: object) {
+    assertEquals(Reflect.set(handle, 'writeProbe', 1), false);
+    assertEquals(Reflect.set(handle, '$transaction', null), false);
+    assertEquals(Reflect.defineProperty(handle, 'poison', { value: true }), false);
+    assertEquals(Reflect.deleteProperty(handle, '$queryRawUnsafe'), false);
+    assertEquals(Reflect.setPrototypeOf(handle, {}), false);
+    assertEquals(Reflect.preventExtensions(handle), false);
+    assertThrows(() => Object.freeze(handle), TypeError);
+    assert(Object.isExtensible(handle));
+  }
+  const bridge = transactionClient(root);
+  const original = root.$transaction;
+  const captured = await bridge.$transaction(async (tx) => {
+    const model = tx.project;
+    immutable(tx);
+    immutable(model);
+    assertStrictEquals(model, tx.project);
+    assertStrictEquals(model.count, model.count);
+    assertStrictEquals(tx.$queryRawUnsafe, tx.$queryRawUnsafe);
+    const descriptor = Reflect.getOwnPropertyDescriptor(tx, 'project');
+    assert(descriptor?.configurable && descriptor.get);
+    const read = descriptor.get;
+    assertStrictEquals(read(), model);
+    assert(Reflect.get(read(), '$parent') === undefined);
+    assertEquals(await tx.$queryRawUnsafe('SELECT 1 AS n'), [{ n: 1 }]);
+    return { tx, model, read };
+  });
+  immutable(captured.tx);
+  immutable(captured.model);
+  assertThrows(() => captured.read(), TypeError, 'inactive');
+  assertStrictEquals(root.$transaction, original);
+  assert(Object.isExtensible(root));
+  assertEquals(await root.$queryRawUnsafe('SELECT 1 AS n'), [{ n: 1 }]);
+});
+
+Deno.test('generated bridge returns expired handles without rejecting a commit', async () => {
+  await reset();
+  const bridge = transactionClient(root);
+  assertThrows(
+    () => bridge.$transaction(() => Promise.resolve(), { isolationLevel: 'Snapshot' }),
+    TypeError, 'isolation unsupported',
+  );
+  const expired = await bridge.$transaction(async (tx) => {
+    await tx.project.create({ data: { id: 'returned', name: 'committed' } });
+    return tx;
+  });
+  assertEquals(await root.project.count(), 1);
+  assertThrows(() => expired.project, TypeError, 'inactive');
+  const model = await bridge.$transaction((tx) => Promise.resolve(tx.project));
+  assertThrows(() => model.count(), TypeError, 'inactive');
+  const lazy = await bridge.$transaction((tx) => Promise.resolve({
+    write: tx.project.create({ data: { id: 'late', name: 'never submitted' } }),
+  }));
+  const error = await assertRejects(() => Promise.resolve(lazy.write));
+  assert(error instanceof Error && 'code' in error && error.code === 'P2028');
+  assertEquals(await root.project.count(), 1);
+  await reset();
 });
 
 Deno.test('PostgreSQL leader commit replays one winner and follower remains usable', async () => {

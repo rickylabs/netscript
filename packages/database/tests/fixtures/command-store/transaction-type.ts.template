@@ -7,6 +7,10 @@ await tx.project.findMany();
 await tx.netScriptCommandReceipt.findMany();
 await tx.netScriptCommandAudit.findMany();
 await tx.netScriptCommandOutbox.findMany();
+// @ts-expect-error no parent client on the business handle
+tx.$parent;
+// @ts-expect-error no parent client through a model delegate
+tx.project.$parent;
 // @ts-expect-error root connect rejected
 await tx.$connect();
 // @ts-expect-error root disconnect rejected
