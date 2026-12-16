@@ -81,7 +81,7 @@ function scrollBounds(port: HTMLElement): { top: number; bottom: number; end: bo
 
 /** Track actual local targets while leaving hash changes, focus and disclosure state to the platform. */
 export function useSectionNavigation(
-  root: RefObject<HTMLElement>,
+  root: RefObject<HTMLElement | null>,
   selector: string,
   options: SectionNavigationOptions,
 ): SectionNavigationState {
@@ -95,7 +95,7 @@ export function useSectionNavigation(
   const [baseUrl, setBaseUrl] = useState<string>();
   const latest = useRef({ ...options, currentId, controlled: options.currentId !== undefined });
   latest.current = { ...options, currentId, controlled: options.currentId !== undefined };
-  const refresh = useRef<() => void>();
+  const refresh = useRef<(() => void) | undefined>(undefined);
 
   useEffect(() => {
     const element = root.current;
