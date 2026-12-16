@@ -1,5 +1,5 @@
 import { fresh } from '@fresh/plugin-vite';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizePath, type Plugin, type UserConfig } from 'vite';
 
@@ -85,4 +85,42 @@ export function createLockedViteCommand(options: LockedViteCommandOptions): Deno
     stderr: options.stderr,
     env: options.env,
   });
+}
+
+interface ViteManifestEntry {
+  readonly file: string;
+  readonly isEntry?: boolean;
+  readonly name?: string;
+  readonly src?: string;
+}
+
+/** Build the complete fixture with the locked toolchain, including its SSR entry. */
+export async function buildFixture(cwd: string, outputDir: string): Promise<void> {
+  const output = await createLockedViteCommand({
+    args: ['build', '--config', 'vite.config.ts', '--outDir', outputDir],
+    cwd,
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  if (!output.success) {
+    const decoder = new TextDecoder();
+    throw new Error(
+      `Vite fixture build failed (${output.code}):\n${decoder.decode(output.stderr)}\n${
+        decoder.decode(output.stdout)
+      }`,
+    );
+  }
+}
+
+/** Locate the registered island entries without relying on hashed filenames. */
+export async function islandEntries(outputDir: string): Promise<ViteManifestEntry[]> {
+  const manifest = JSON.parse(
+    await Deno.readTextFile(join(outputDir, 'client', '.vite', 'manifest.json')),
+  ) as Record<string, ViteManifestEntry>;
+  return Object.values(manifest).filter((entry) => entry.name?.startsWith('fresh-island__'));
+}
+
+/** Read an emitted client asset from the active fixture layout. */
+export function readClientAsset(outputDir: string, file: string): Promise<string> {
+  return Deno.readTextFile(join(outputDir, 'client', file));
 }

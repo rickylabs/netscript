@@ -1,13 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { fromFileUrl, join } from '@std/path';
-import { createLockedViteCommand } from './_fixtures/vite-runtime.ts';
-
-interface ViteManifestEntry {
-  readonly file: string;
-  readonly isEntry?: boolean;
-  readonly name?: string;
-  readonly src?: string;
-}
+import { fromFileUrl } from '@std/path';
+import { buildFixture, islandEntries, readClientAsset } from './_fixtures/vite-runtime.ts';
 
 const FIXTURE_ROOT = fromFileUrl(
   new URL('./fixtures/defer-island-client/', import.meta.url),
@@ -17,31 +10,10 @@ Deno.test('vite build emits the registered defer island in the client bundle', a
   const outputDir = await Deno.makeTempDir({ prefix: 'netscript-defer-island-' });
 
   try {
-    const output = await createLockedViteCommand({
-      args: [
-        'build',
-        '--config',
-        'vite.config.ts',
-        '--outDir',
-        outputDir,
-      ],
-      cwd: FIXTURE_ROOT,
-      stdout: 'piped',
-      stderr: 'piped',
-    }).output();
-
-    const stderr = new TextDecoder().decode(output.stderr);
-    assertEquals(output.code, 0, `Vite fixture build failed:\n${stderr}`);
-
-    const manifest = JSON.parse(
-      await Deno.readTextFile(join(outputDir, 'client', '.vite', 'manifest.json')),
-    ) as Record<string, ViteManifestEntry>;
-    const islandEntries = Object.values(manifest).filter((entry) =>
-      entry.name?.startsWith('fresh-island__')
-    );
-
-    assertEquals(islandEntries.length, 1, 'Expected exactly one registered island client entry');
-    const islandEntry = islandEntries[0];
+    await buildFixture(FIXTURE_ROOT, outputDir);
+    const entries = await islandEntries(outputDir);
+    assertEquals(entries.length, 1, 'Expected exactly one registered island client entry');
+    const islandEntry = entries[0];
     assert(islandEntry.isEntry, 'Expected the defer island chunk to be a client entry');
     assertStringIncludes(
       `${islandEntry.name ?? ''} ${islandEntry.src ?? ''}`,
@@ -49,7 +21,7 @@ Deno.test('vite build emits the registered defer island in the client bundle', a
       'Expected the emitted island entry metadata to identify the defer island',
     );
 
-    const islandBundle = await Deno.readTextFile(join(outputDir, 'client', islandEntry.file));
+    const islandBundle = await readClientAsset(outputDir, islandEntry.file);
     assertStringIncludes(
       islandBundle,
       'partial-miss',

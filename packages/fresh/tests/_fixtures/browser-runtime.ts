@@ -1,7 +1,12 @@
-import { createLockedViteCommand } from './vite-runtime.ts';
+import { join } from '@std/path';
+import { buildFixture, createLockedViteCommand } from './vite-runtime.ts';
 
 /** Start a Fresh Vite fixture server through the exact locked workspace toolchain. */
-export function startLockedVite(cwd: string, port: number): Deno.ChildProcess {
+export function startLockedVite(
+  cwd: string,
+  port: number,
+  output: 'null' | 'piped' = 'null',
+): Deno.ChildProcess {
   return createLockedViteCommand({
     args: [
       '--config',
@@ -13,8 +18,8 @@ export function startLockedVite(cwd: string, port: number): Deno.ChildProcess {
       '--strictPort',
     ],
     cwd,
-    stdout: 'null',
-    stderr: 'null',
+    stdout: output,
+    stderr: output,
   }).spawn();
 }
 
@@ -88,4 +93,55 @@ export async function stopVite(child: Deno.ChildProcess): Promise<void> {
     // The fixture process already stopped; cleanup can continue.
   }
   await child.status;
+}
+
+interface BrowserFixture {
+  readonly origin: string;
+  readonly url: string;
+  readonly output: string;
+}
+
+/** Build in a private directory and serve only that build on loopback. */
+export async function withBuiltFixture(
+  fixture: string,
+  session: string,
+  path: string,
+  exercise: (fixture: BrowserFixture) => Promise<void>,
+): Promise<void> {
+  const output = await Deno.makeTempDir({ prefix: session + '-' });
+  const build = join(output, '_fresh');
+  try {
+    await buildFixture(fixture, build);
+    const port = reservePort();
+    const origin = 'http://127.0.0.1:' + port;
+    const url = new URL(path, origin).href;
+    const server = new Deno.Command(Deno.execPath(), {
+      args: [
+        'serve',
+        '--frozen',
+        '--cached-only',
+        '-A',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        String(port),
+        join(build, 'server.js'),
+      ],
+      cwd: fixture,
+      stdout: 'null',
+      stderr: 'inherit',
+    }).spawn();
+    try {
+      await waitForServer(url, server);
+      await exercise({ origin, url, output });
+    } finally {
+      try {
+        await runPlaywright(['-s', session, 'close'], output, false);
+      } finally {
+        await stopVite(server);
+      }
+    }
+  } finally {
+    await Deno.remove(output, { recursive: true });
+  }
 }

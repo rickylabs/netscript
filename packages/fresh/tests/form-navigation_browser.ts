@@ -7,7 +7,6 @@ import {
   stopVite,
   waitForServer,
 } from './_fixtures/browser-runtime.ts';
-import { createLockedViteCommand } from './_fixtures/vite-runtime.ts';
 
 const PLAYWRIGHT_SESSION = 'netscript-fresh-form-navigation';
 const ROUTE_BINDING_SESSION = 'netscript-fresh-route-binding';
@@ -101,7 +100,7 @@ Deno.test({
     const port = reservePort();
     const url = `http://127.0.0.1:${port}/a`;
     const playwrightOutput = await Deno.makeTempDir({ prefix: 'netscript-partial-browser-' });
-    const vite = spawnVite(PARTIAL_NAVIGATION_FIXTURE_ROOT, port, 'piped');
+    const vite = startLockedVite(PARTIAL_NAVIGATION_FIXTURE_ROOT, port, 'piped');
     const viteStatus = vite.status;
     const viteStdoutPromise = new Response(vite.stdout).text();
     const viteStderrPromise = new Response(vite.stderr).text();
@@ -430,26 +429,6 @@ async function releaseAndDrainPartialBarriers(cwd: string): Promise<void> {
       });
     }`,
   ], cwd);
-}
-function spawnVite(
-  cwd: string,
-  port: number,
-  output: 'null' | 'piped',
-): Deno.ChildProcess {
-  return createLockedViteCommand({
-    args: [
-      '--config',
-      'vite.config.ts',
-      '--host',
-      '127.0.0.1',
-      '--port',
-      String(port),
-      '--strictPort',
-    ],
-    cwd,
-    stdout: output,
-    stderr: output,
-  }).spawn();
 }
 Deno.test({
   name: 'browser: definePage hook layout preserves a route-local query island through hydration',
