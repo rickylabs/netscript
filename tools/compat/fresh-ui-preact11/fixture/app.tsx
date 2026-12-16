@@ -29,7 +29,9 @@ function Actions() {
   const [hits, setHits] = useState('');
   const record = (value: string) => setHits((previous) => previous + value);
   const raw = { onclick: () => record('x') };
-  if (!mounted) return <button id='mount-actions' onClick={() => setMounted(true)}>Mount</button>;
+  if (!mounted) {
+    return <button type='button' id='mount-actions' onClick={() => setMounted(true)}>Mount</button>;
+  }
   return (
     <section id='actions'>
       <VisuallyHidden>Hidden label</VisuallyHidden>
