@@ -51,15 +51,17 @@ export function procedureErrors(invalid?: () => Error): StandardHandlerPlugin<ob
     order: 2000,
     init(options) {
       options.clientInterceptors ??= [];
-      options.clientInterceptors.push(async ({ next, signal }) => {
+      options.clientInterceptors.push(async ({ next, signal, input, procedure }) => {
         try {
           return await next();
         } catch (error) {
           if (signal?.aborted) throw error;
           if (
             invalid && (error instanceof InvalidCommandKey ||
-              (error instanceof ORPCError && !error.defined && error.code === 'BAD_REQUEST' &&
-                error.cause instanceof ValidationError))
+              (procedure['~orpc'].inputSchema && error instanceof ORPCError &&
+                !error.defined && error.code === 'BAD_REQUEST' &&
+                error.cause instanceof ValidationError && Object.is(error.cause.data, input) &&
+                Array.isArray(error.data?.issues)))
           ) throw invalid();
           if (
             error instanceof Error && !(error instanceof ORPCError) &&

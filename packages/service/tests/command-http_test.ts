@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
-import { implement, ORPCError, os } from '@orpc/server';
+import { implement, ORPCError, os, ValidationError } from '@orpc/server';
 import { z } from 'zod';
 import { commandBaseContract } from '@netscript/contracts/commands';
 import { createService, type ServiceHandlerContext } from '@netscript/service';
@@ -256,6 +256,14 @@ Deno.test('validationStatus affects OpenAPI input only, preserves native envelop
       business: os.route({ method: 'POST', path: '/business' }).handler(() => {
         throw new ORPCError('BAD_REQUEST', { message: 'domain' });
       }),
+      nested: os.route({ method: 'POST', path: '/nested' }).input(z.string()).handler(() => {
+        const issues = [{ message: 'rejected' }];
+        throw new ORPCError('BAD_REQUEST', {
+          message: 'nested domain rule',
+          data: { issues },
+          cause: new ValidationError({ message: 'rejected', issues, data: 'other' }),
+        });
+      }),
       output: os.route({ method: 'POST', path: '/output' }).output(z.string().min(2)).handler(() =>
         ''
       ),
@@ -288,6 +296,8 @@ Deno.test('validationStatus affects OpenAPI input only, preserves native envelop
       'BAD_REQUEST',
       'domain',
     ]);
+    const nested = await post('nested', '"valid"');
+    assertEquals([nested.status, nested.body.message], [400, 'nested domain rule']);
     assertEquals((await post('output', '{}')).status, 500);
   }
   assertThrows(() =>
