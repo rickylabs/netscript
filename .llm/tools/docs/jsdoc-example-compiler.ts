@@ -434,6 +434,7 @@ export async function compileJsdocExamples(
               jsxImportSource: 'preact',
             },
             imports: workspace.imports,
+            scopes: workspace.scopes,
             catalog: workspace.catalog,
           },
           null,

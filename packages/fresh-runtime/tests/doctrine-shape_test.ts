@@ -1,0 +1,170 @@
+import {
+  assert,
+  assertEquals,
+  assertInstanceOf,
+  assertMatch,
+  assertStrictEquals,
+} from '@std/assert';
+import { createDefine } from '../mod.ts';
+import { HttpError, MethodNotAllowedError, NotFoundError } from '../src/entrypoints/errors.ts';
+import type { HandlerContext, RouteConfig } from '../src/entrypoints/types.ts';
+
+const root = new URL('../', import.meta.url);
+
+Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', async () => {
+  const manifest = JSON.parse(await Deno.readTextFile(new URL('deno.json', root)));
+  const workspace = JSON.parse(await Deno.readTextFile(new URL('../../deno.json', root)));
+  assertEquals(manifest.name, '@netscript/fresh-runtime');
+  assertEquals(manifest.version, workspace.version);
+  assertEquals(manifest.license, 'Apache-2.0');
+  assertEquals(manifest.compilerOptions.isolatedDeclarations, true);
+  assertEquals(manifest.exports, {
+    '.': './mod.ts',
+    './types': './src/entrypoints/types.ts',
+    './errors': './src/entrypoints/errors.ts',
+  });
+  assert(manifest.publish.include.includes('THIRD_PARTY_NOTICES.md'));
+  for (
+    const [name, range] of Object.entries({
+      '@prefresh/vite': '^4.0.1',
+      'magic-string': '^1.4.2',
+      nitro: '3.0.261103-rc',
+      rolldown: '^1.2.12',
+      srvx: '^1.0.8',
+    })
+  ) {
+    assertEquals(workspace.catalog[name], range, name);
+    assertEquals(manifest.imports[name], 'catalog:', name);
+  }
+});
+
+Deno.test('Fresh 2 peers stay isolated until the S4 catalog cutover', async () => {
+  // A fresh resolution can silently bind existing npm peers to the highest workspace major.
+  for (const path of ['../../deno.lock', '../fresh-ui/deno.lock']) {
+    const { specifiers } = JSON.parse(await Deno.readTextFile(new URL(path, root)));
+    assertMatch(specifiers['npm:preact@^10.29.8'], /^10\./);
+    assertMatch(specifiers['npm:preact@^11.2.0'], /^11\./);
+    assertMatch(specifiers['npm:@prefresh/vite@^4.0.1'], /_preact@11\..*_vite@8\./);
+    for (const [key, resolution] of Object.entries<string>(specifiers)) {
+      if (
+        /^npm:(@preact\/signals|@tanstack\/(ai-preact|preact-query)|preact-render-to-string)@/.test(
+          key,
+        )
+      ) {
+        assertMatch(resolution, /_preact@10\./, key);
+      }
+    }
+  }
+});
+
+Deno.test('runtime root stays below fifteen exports, including type-only symbols', async () => {
+  const entry = new URL('mod.ts', root);
+  const result = await new Deno.Command(Deno.execPath(), {
+    args: ['doc', '--json', '--frozen', entry.href],
+  }).output();
+  const decoder = new TextDecoder();
+  assertEquals(result.code, 0, decoder.decode(result.stderr));
+  const doc = JSON.parse(decoder.decode(result.stdout));
+  assertEquals(doc.version, 2);
+  const symbols: { name: string }[] = doc.nodes[entry.href].symbols;
+  assert(symbols.length < 15, symbols.map(({ name }) => name).join(', '));
+  assert(symbols.some(({ name }) => name === 'createDefine'));
+});
+
+Deno.test('runtime enforces file, directory, depth and barrel limits', async () => {
+  async function inspect(dir: URL, depth: number) {
+    assert(depth <= 4, dir.pathname);
+    let children = 0;
+    for await (const entry of Deno.readDir(dir)) {
+      if (entry.name === 'node_modules' || entry.name === '.git') continue;
+      children++;
+      const url = new URL(entry.name + (entry.isDirectory ? '/' : ''), dir);
+      if (entry.isDirectory) {
+        assert(!['utils', 'helpers', 'common', 'interfaces'].includes(entry.name), url.pathname);
+        await inspect(url, depth + 1);
+      } else if (/\.tsx?$/.test(entry.name)) {
+        assert(!(depth > 0 && entry.name === 'mod.ts'), url.pathname);
+        const lines = (await Deno.readTextFile(url)).split(/\r?\n/).length;
+        const limit = /\/domain\/|(?:types|schemas)\.tsx?$/.test(url.pathname) ? 300 : 500;
+        assert(lines <= limit, `${url.pathname} has ${lines} lines, limit ${limit}`);
+      }
+    }
+    assert(children <= 12, `${dir.pathname} has ${children} children`);
+  }
+  await inspect(root, 0);
+});
+
+Deno.test('packed notices reproduce all three upstream licenses byte for byte', async () => {
+  const tmp = await Deno.makeTempDir();
+  try {
+    const archive = `${tmp}/fresh-runtime.tgz`;
+    const decoder = new TextDecoder();
+    const pack = await new Deno.Command(Deno.execPath(), {
+      cwd: root,
+      args: ['pack', '--allow-dirty', '--output', archive],
+    }).output();
+    assertEquals(pack.code, 0, decoder.decode(pack.stderr));
+    const tar = await new Deno.Command('tar', {
+      args: ['-xOzf', archive, 'package/THIRD_PARTY_NOTICES.md'],
+    }).output();
+    assertEquals(tar.code, 0, decoder.decode(tar.stderr));
+    assertEquals(tar.stdout, await Deno.readFile(new URL('THIRD_PARTY_NOTICES.md', root)));
+    const texts = [...decoder.decode(tar.stdout).matchAll(/^```text\n([\s\S]+?)^```$/gm)];
+    // SHA-256 of the original license files in UPSTREAM.md order, including final newlines.
+    const digests = await Promise.all(texts.map(async ([, text]) => {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return new Uint8Array(digest).toHex();
+    }));
+    assertEquals(digests, [
+      '6cf82da87633234016265dfe73a0fc6281b6c9425a72a4f59f53f8bdb85fde58',
+      'e399db7e952e45cae84f1b53d72ba8dbad2daaa7ab8cd1f0ab72fea5ab73b225',
+      '1fe6958409c8c257a70c587a18b6f7f412b179b456630790d30b2ec9a8e4b7d4',
+    ]);
+  } finally {
+    await Deno.remove(tmp, { recursive: true });
+  }
+});
+
+Deno.test('definitions preserve state, method data inference and callback identity', async () => {
+  type State = { name: string };
+  const define = createDefine<State>();
+  const config: RouteConfig = { skipAppWrapper: true, skipInheritedLayouts: true };
+  const handlers = define.handlers({
+    GET(ctx) {
+      return { data: { name: ctx.state.name } };
+    },
+    POST: () => new Response(null, { status: 204 }),
+  });
+  const page = define.page<typeof handlers>(({ data }) => data.name.toUpperCase());
+  const middleware = define.middleware((ctx) => ctx.next());
+  const layout = define.layout(({ Component }) => Component());
+  assertStrictEquals(define.handlers(handlers), handlers);
+  assertStrictEquals(define.middleware(middleware), middleware);
+  assertStrictEquals(define.layout(layout), layout);
+  const req = new Request('https://example.org/');
+  const ctx: HandlerContext<State> = {
+    req,
+    url: new URL(req.url),
+    params: {},
+    state: { name: 'Ada' },
+    isPartial: false,
+    next: () => Promise.resolve(handlers.POST()),
+    redirect: (url) => Response.redirect(url),
+    waitUntil: () => {},
+  };
+  assertEquals((await middleware(ctx)).status, 204);
+  const props = { ...ctx, ...handlers.GET(ctx), Component: () => 'child' };
+  assertEquals(await page(props), 'ADA');
+  assertEquals(await layout(props), 'child');
+  assertEquals(config.skipAppWrapper, true);
+});
+
+Deno.test('HTTP errors expose status and allowed methods', () => {
+  const missing = new NotFoundError();
+  assertInstanceOf(missing, HttpError);
+  assertEquals([missing.status, missing.message], [404, 'Not Found']);
+  const unsupported = new MethodNotAllowedError(['GET'], 'Read only');
+  assertEquals([unsupported.status, unsupported.message, unsupported.allowed], [405, 'Read only', [
+    'GET',
+  ]]);
+});

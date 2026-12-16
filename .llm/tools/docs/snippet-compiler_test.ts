@@ -1,5 +1,5 @@
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { dirname, fromFileUrl, join } from '@std/path';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { dirname, fromFileUrl, join, toFileUrl } from '@std/path';
 import { compileSnippetAnalysis } from './snippet-compiler.ts';
 import { analyzeSnippetSite } from './snippet-policy.ts';
 import { canonicalizePackageSpecifier, resolveWorkspaceSurface } from './snippet-workspace.ts';
@@ -19,8 +19,8 @@ async function compileFixture(name: string) {
 
 Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and canonical ranges', async () => {
   const surface = await resolveWorkspaceSurface(repositoryRoot);
-  assertEquals(surface.memberCount, 48);
-  assertEquals(Object.keys(surface.catalog).length, 42);
+  assertEquals(surface.memberCount, 49);
+  assertEquals(Object.keys(surface.catalog).length, 47);
   assert(surface.imports['@netscript/sdk/client'].endsWith('/packages/sdk/src/client/mod.ts'));
   assertEquals(surface.imports['@netscript/sdk/src/client/mod.ts'], undefined);
   assertEquals(surface.imports['@opentelemetry/api'], 'npm:@opentelemetry/api@^1.9.1');
@@ -33,12 +33,71 @@ Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and cano
   assertEquals(surface.catalogConflictCount, 0);
 });
 
+Deno.test('only the two router owners receive scoped imports and Fresh 2 stays global', async () => {
+  const { scopes, imports } = await resolveWorkspaceSurface(repositoryRoot);
+  const packages = toFileUrl(join(repositoryRoot, 'packages')).href;
+  assertEquals(scopes, {
+    [packages + '/service/']: { rou3: 'npm:rou3@^1.0.0' },
+    [packages + '/fresh-runtime/']: {
+      rou3: 'npm:rou3@^1.0.0',
+      vite: 'npm:vite@8.4.1',
+      preact: 'npm:preact@^11.2.0',
+      'preact/hooks': 'npm:preact@^11.2.0/hooks',
+      'preact/jsx-runtime': 'npm:preact@^11.2.0/jsx-runtime',
+      'preact/jsx-dev-runtime': 'npm:preact@^11.2.0/jsx-dev-runtime',
+    },
+  });
+  assertEquals(imports.rou3, undefined);
+  assertEquals(imports.vite, 'npm:vite@7.3.8');
+  assertEquals(imports.preact, 'npm:preact@^10.29.8');
+  assertEquals(imports['preact/jsx-runtime'], 'npm:preact@^10.29.8/jsx-runtime');
+});
+
+Deno.test('split router versions compile through scopes without relaxing other conflicts', async () => {
+  // Service already uses v1. Reproduce the original RFC 0017 split independently of its live pin.
+  const root = await Deno.makeTempDir({ prefix: 'snippet scopes ' });
+  try {
+    const write = (path: string, config: object) =>
+      Deno.writeTextFile(join(root, path), JSON.stringify(config));
+    await write('deno.json', { workspace: ['packages/*'], catalog: { preact: '^10.29.8' } });
+    for (const [owner, version] of [['service', '^0.7.12'], ['fresh-runtime', '^1.0.0']]) {
+      const dir = join(root, 'packages', owner);
+      await Deno.mkdir(dir, { recursive: true });
+      await write(`packages/${owner}/deno.json`, {
+        name: `@netscript/${owner}`,
+        exports: './mod.ts',
+        imports: { rou3: `npm:rou3@${version}` },
+      });
+      await Deno.writeTextFile(join(dir, 'mod.ts'), "export default import.meta.resolve('rou3');");
+    }
+    const { imports, scopes } = await resolveWorkspaceSurface(root);
+    await write('synthetic.json', { imports, scopes });
+    const result = await new Deno.Command(Deno.execPath(), {
+      cwd: root,
+      args: [
+        'eval',
+        '--no-lock',
+        '--config',
+        'synthetic.json',
+        "import s from '@netscript/service'; import r from '@netscript/fresh-runtime'; console.log(s, r);",
+      ],
+    }).output();
+    const decoder = new TextDecoder();
+    assertEquals(result.code, 0, decoder.decode(result.stderr));
+    assertEquals(decoder.decode(result.stdout).trim(), 'npm:rou3@^0.7.12 npm:rou3@^1.0.0');
+    await write('packages/service/deno.json', { imports: { preact: 'npm:preact@^11.2.0' } });
+    await assertRejects(() => resolveWorkspaceSurface(root), Error, 'conflicting import preact');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
 Deno.test('copied-lock compiler is green with root catalog and leaves tracked lock unchanged', async () => {
   const lockBefore = await Deno.readTextFile(join(repositoryRoot, 'deno.lock'));
   const result = await compileFixture('dialect-a-positional');
   assertEquals(result.code, 0, result.diagnostics);
-  assertEquals(result.catalogCount, 42);
-  assertEquals(result.memberCount, 48);
+  assertEquals(result.catalogCount, 47);
+  assertEquals(result.memberCount, 49);
   assert(result.rootLockUnchanged);
   assert(result.temporaryLockRewritten);
   assertEquals(await Deno.readTextFile(join(repositoryRoot, 'deno.lock')), lockBefore);
