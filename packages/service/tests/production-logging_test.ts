@@ -1,12 +1,12 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 
-async function capture(environment: string) {
+async function capture(environment: string, debug = '') {
   const fixture = new URL('./_fixtures/production-logging.ts', import.meta.url);
   const output = await new Deno.Command(Deno.execPath(), {
     args: ['run', '--frozen', '--allow-env', fixture.href],
     env: {
       DENO_ENV: environment,
-      NETSCRIPT_DEBUG: '',
+      NETSCRIPT_DEBUG: debug,
       NETSCRIPT_LOG_LEVEL: 'info',
       OTEL_DENO: 'false',
       NO_COLOR: '1',
@@ -41,13 +41,14 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
     ]);
   }
   const failures = records.filter((r) => r.message === 'RPC procedure failed');
-  assertEquals(failures.length, 12);
-  assertEquals(records.length, 16);
+  assertEquals(failures.length, 13);
+  assertEquals(records.length, 17);
   for (
     const [service, procedure, code, status, level] of [
       ['orders', 'missing', 'NOT_FOUND', 404, 'WARN'],
       ['orders', 'broken', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
       ['orders', 'invalid', 'BAD_REQUEST', 400, 'WARN'],
+      ['orders', 'plain', 'CONFLICT', 409, 'WARN'],
       ['orders', 'conflict', 'CONFLICT', 409, 'WARN'],
       ['orders', 'reference', 'BAD_REQUEST', 400, 'WARN'],
       ['orders', 'absent', 'NOT_FOUND', 404, 'WARN'],
@@ -91,4 +92,18 @@ Deno.test('development prints procedure, request ID, status, code and bounded di
     ) assertStringIncludes(line, field);
   }
   assert(lines.some((line) => line.includes('issueCount=1')));
+});
+
+Deno.test('debug keeps health successes quiet and health errors visible in production', async () => {
+  const records = (await capture('production', '1')).filter((line) => line.startsWith('{')).map(
+    (line) => JSON.parse(line),
+  );
+  const health = records.filter((record) => record.properties?.procedure?.startsWith('v1.health.'));
+  assertEquals(health.map((r) => r.message), ['RPC procedure failed']);
+  assertEquals(health[0].properties.procedure, 'v1.health.ready');
+  assert(
+    records.some((r) =>
+      r.message === 'RPC procedure started' && r.properties?.procedure === 'missing'
+    ),
+  );
 });

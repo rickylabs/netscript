@@ -33,12 +33,16 @@ try {
       throw new TypeError(marker, { cause: { data: { detail: marker } } });
     }),
     invalid: os.input(z.object({ n: z.number() })).handler(() => true),
+    plain: os.handler(() => {
+      throw { code: 'CONFLICT', status: 409, message: marker, data: { nested: marker } };
+    }),
     conflict: failure('P2002'),
     reference: failure('P2003'),
     absent: failure('P2025'),
     unknown: failure('P9999'),
     v1: {
       health: {
+        live: os.handler(() => true),
         ready: os.handler(() => {
           throw new Error(marker);
         }),
@@ -80,6 +84,8 @@ try {
       absent: 404,
       unknown: 500,
       'v1/health/ready': 500,
+      'v1/health/live': 200,
+      plain: 409,
     })
   ) {
     await call(handler, path, status);

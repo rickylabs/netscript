@@ -249,7 +249,8 @@ export class LoggingPlugin {
     const project = Reflect.get(handlerOptions, Symbol.for('netscript.orpc.failure-projection'));
     function fields(error: unknown) {
       const err = toLoggableError(error);
-      const mapped = typeof project === 'function' ? project(err) : undefined;
+      // The wire mapper also accepts thrown, non-Error records with a status.
+      const mapped = typeof project === 'function' ? project(error ?? err) : undefined;
       const status = mapped?.status ?? resolveErrorHttpStatus(err, errorStatusMap) ?? 500;
       const raw = mapped?.code ?? err.code;
       const code = typeof raw === 'string' && (Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, raw) ||
@@ -343,7 +344,9 @@ export class LoggingPlugin {
         service: serviceName,
       });
 
-      if (debug || startLevel === 'info') {
+      const quiet = typeof project === 'function' &&
+        shouldSkipPath(procedurePath, DEFAULT_RPC_SKIP_PATHS);
+      if (!quiet && (debug || startLevel === 'info')) {
         procedureLogger[startLevel](
           'RPC procedure started',
           production ? {} : {
@@ -358,7 +361,7 @@ export class LoggingPlugin {
         const result = await options.next();
         const duration = Math.round(performance.now() - startTime);
 
-        if (debug) {
+        if (!quiet && debug) {
           procedureLogger[successLevel]('RPC procedure completed', {
             duration,
             ...(!production ? { resultSummary: formatResultSummary(result) } : {}),
