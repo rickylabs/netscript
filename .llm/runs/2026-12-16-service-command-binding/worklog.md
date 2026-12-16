@@ -127,3 +127,26 @@ deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
 
 Set `NETSCRIPT_TEST_REDIS_URL` to a disposable loopback instance and
 `NETSCRIPT_TEST_REDIS_SERVER` to its executable for the Redis cases.
+
+## Independent review corrections
+
+The review of the initial service changes with the revised cache found two defects.
+Both reproduced at `799c8b506`. Test `900686d38` returned HTTP 500 for an otherwise
+valid PATCH carrying a 257-byte request ID. The export corpus check also failed.
+
+- `8cbdd723d` keeps valid HTTP IDs and substitutes a UUID when the resolved ID falls
+  outside the command envelope's UTF-8 byte limit. Local envelope validation is unchanged.
+  The test covers ASCII IDs at 256 and 257 bytes and multibyte IDs at 256 and 258 bytes.
+  Repeating each request with a different header leaves one receipt and one outbox
+  message with the original correlation ID.
+- `08541d5f7` documents the fallback and the fresh context needed for a trusted local call.
+  The HTTP snapshot stays attached for the bound handler to verify identity and key.
+- `0a23d8279` regenerates only the service root and commands entries. Decoding the rows
+  verified all six command exports plus `responseHeaders` and `validationStatus`.
+  `deno task check:mcp-export-corpus` passed with the same hash as the generator.
+
+The Redis-backed selection above passed 167 tests with zero skips. Scoped check, lint,
+format, command documentation lint, service README structure, and the quality gate
+passed with existing warnings. Repeat `deno task check:mcp-export-corpus` after integrating
+other changes to the builder and generated entries. Full scaffold and matched workload
+acceptance remain open.
