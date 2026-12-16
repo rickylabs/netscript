@@ -20,7 +20,11 @@ Deno.test({
         }),
       );
       let frozen = await prepareLockedFixture(temp);
-      await Deno.copyFile(fixture + 'schema.prisma', temp + '/schema.prisma');
+      await Deno.writeTextFile(
+        temp + '/schema.prisma',
+        await Deno.readTextFile(fixture + 'schema.prisma') + '\n' +
+          await Deno.readTextFile(fixture + 'bridge-relations.prisma'),
+      );
       const generated = await new Deno.Command(Deno.execPath(), {
         args: [
           'run',
@@ -41,7 +45,11 @@ Deno.test({
         const source = await Deno.readTextFile(fixture + name + '.ts.template');
         await Deno.writeTextFile(
           temp + '/' + name + (name === 'postgres-conformance' ? '_test' : '') + '.ts',
-          source.replaceAll('../../../commands.ts', new URL('../commands.ts', import.meta.url).href)
+          source.replaceAll(
+            '@netscript/database/commands/prisma',
+            import.meta.resolve('@netscript/database/commands/prisma'),
+          )
+            .replaceAll('../../../commands.ts', new URL('../commands.ts', import.meta.url).href)
             .replaceAll(
               '../../../commands-postgres.ts',
               new URL('../commands-postgres.ts', import.meta.url).href,
