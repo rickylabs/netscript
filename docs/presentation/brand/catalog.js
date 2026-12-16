@@ -96,6 +96,13 @@ function tree(title, paths) {
 }
 function themeBuilder() {
   const picks = ['studio-utility', 'cupertino', 'fluent', 'tonal'];
+  // The gallery documents design languages. /create accepts every installation preset.
+  const galleries = new Set(['bloom', 'brutal', 'filigrane', 'liquid', 'pixel', 'tactile', 'terminal']);
+  function gallery(id) {
+    if (id === 'ns-one') return 'studio/';
+    if (id.startsWith('studio-')) return 'studio/#design-flavor-' + encodeURIComponent(id.slice(7));
+    return galleries.has(id) ? id + '/' : '';
+  }
   const menu = picks.map((id, i) => [id, ['Studio', 'Cupertino', 'Fluent', 'Tonal'][i]]);
   workbench(
     'create',
@@ -114,12 +121,14 @@ function themeBuilder() {
       b.setAttribute('aria-pressed', String(b.dataset.act === id));
     }
     $('#preset').value = id;
+    const route = gallery(id);
+    const builder = docs + 'create/?preset=' + encodeURIComponent(id);
     $('#install').innerHTML = terminal('netscript ui:init --preset ' + id) +
-      `<a class="manual" href="${docs}create/?preset=${encodeURIComponent(id)}">Open /create ↗</a>`;
+      (i >= 0 || route ? `<a class="manual" href="${builder}">Open /create ↗</a>` : '');
     $('#themePreview').innerHTML = i < 0
-      ? `<p>Preview ${esc(id)} in the <a href="${docs}design-system/themes/${
-        encodeURIComponent(id)
-      }/">theme gallery ↗</a>.</p>`
+      ? route
+        ? `<p>Explore ${esc(id)} in the <a href="${docs}design-system/themes/${route}">theme gallery ↗</a>.</p>`
+        : `<p><a href="${builder}">Preview ${esc(id)} in /create ↗</a></p>`
       : `<button data-zoom class="captureRef"><img src="${
         assets.themes[i]
       }" alt="Order list in ${id}"><span>Inspect ${

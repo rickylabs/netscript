@@ -16,7 +16,7 @@
   const views = [
     ['Traffic', '64 concurrent connections'],
     ['CPU time', '50 requests per second'],
-    ['Fixed rates', 'Runs within the latency limit'],
+    ['Fixed rates', 'Fixed-rate checks'],
     ['Startup', 'Time to first database response'],
     ['Images', 'Container size'],
   ];
@@ -239,7 +239,7 @@
       const observations = report.cells.filter((c) =>
         c.variant === variant && c.driverOnly === sql
       );
-      if (!sql && variant === 'default') observations.push(...report.preview);
+      if (!sql && variant === 'default') observations.push(...(report.preview ?? []));
       if (state.sample === 'selected') {
         for (const [i, cell] of observations.entries()) {
           if (!cell.selected) continue;
@@ -256,18 +256,31 @@
         const key = c.cohort + ' / ' + c.stage;
         if (!groups.has(key)) groups.set(key, new Map());
         const stacks = groups.get(key);
-        if (!stacks.has(c.id)) stacks.set(c.id, { ...c, cpu, count: 0, values: {} });
+        if (!stacks.has(c.id)) {
+          // A series can span budgets. Measurements and flags belong to one budget only.
+          const { id, variant, label, runtime, dataLayer, driverOnly, cohort, stage } = c;
+          stacks.set(id, {
+            id, variant, label, runtime, dataLayer, driverOnly, cohort, stage, mode, cpu,
+            count: 0, values: {},
+          });
+        }
         if (c.cpu === cpu) stacks.set(c.id, c);
       }
       const fixed = view === '2';
       function outcomes(c, kind) {
+        // The verified audit stores exceptions, including missed and unsent requests.
+        if (!c.count || !c.runs) return [];
         return c.runs.map((run) => !run.steps.some((s) => s.kind === kind && !s.passed));
       }
-      const statFor = (c, id) =>
-        fixed && c.runs ? [outcomes(c, id).filter(Boolean).length, 0, 2] :
-        view === '3' && c.values['starts.coldMs'] && c.values['starts.warmMs']
+      function statFor(c, id) {
+        if (fixed) {
+          const checks = outcomes(c, id);
+          return checks.length ? [checks.filter(Boolean).length, 0, checks.length] : undefined;
+        }
+        return view === '3' && c.values['starts.coldMs'] && c.values['starts.warmMs']
           ? c.values[id === 'coldReadyMs' ? 'starts.coldMs' : 'starts.warmMs']
           : c.values[id];
+      }
       const repeated = (c) =>
         view === '3' && c.values['starts.coldMs'] && c.values['starts.warmMs'];
       const pair = view === '0'
@@ -297,7 +310,7 @@
         return fmt(step.rate) + ' req/s · ' + detail.filter(Boolean).join(' · ');
       }
       function evidence(c, expanded = false) {
-        if (!c.runs) return '';
+        if (!c.count || !c.runs?.length) return '';
         const rows = c.runs.map((run, i) => {
           const warm = flagText(run.warmupFlags.flat());
           const notes = [
@@ -321,25 +334,27 @@
           '<div class="pg-observation-line"><span>64 clients</span><span>req/s</span><span>p99 (ms)</span></div>' +
           rows + '</details>';
       }
-      function markers(c, kind) {
-        return '<span class="pg-marks">' + outcomes(c, kind).map((pass, i) =>
+      function markers(c, kind, title) {
+        const checks = outcomes(c, kind);
+        const results = checks.map((pass, i) => 'run ' + (i + 1) + (pass ? ' passed' : ' missed'));
+        return '<span class="pg-marks" role="img" aria-label="' + title + ', ' +
+          results.join(', ') + '">' + checks.map((pass, i) =>
           '<span class="' + (pass ? 'pg-pass' : 'pg-miss') + '" title="Run ' + (i + 1) +
           (pass ? ' passed' : ' missed') + '">' + (pass ? '✓' : '×') + '</span>'
         ).join('') + '</span>';
       }
       function rateBoard(items) {
+        if (!items.length) return '';
         const active = items.find(c => c.id === state.focus) || items[0];
         const rows = items.map((c) =>
           '<button type="button" class="pg-range" data-pg="focus" value="' + escape(c.id) +
           '" aria-pressed="' + (c === active) + '"><span class="pg-label">' +
           escape(shortName(c)) + layer(c, true) + '</span>' +
-          pair.map(([key, label]) => '<span role="img" aria-label="' + label + ', ' +
-            outcomes(c, key).map((pass, i) => 'run ' + (i + 1) + (pass ? ' passed' : ' missed')).join(', ') +
-            '">' + markers(c, key) + '</span>').join('') + '</button>'
+          pair.map(([key, label]) => markers(c, key, label)).join('') + '</button>'
         ).join('');
         return '<div class="pg-pairs" style="--active:var(--pg-accent)"><div class="pg-label"><span>' +
           escape(buildName(active)) + layer(active) + '</span></div>' + evidence(active, true) +
-          '<div class="pg-board pg-rates"><div class="pg-rate-head"><span>Runs 1 / 2</span>' +
+          '<div class="pg-board pg-rates"><div class="pg-rate-head"><span>Run order</span>' +
           '<span>50 req/s</span><span>200 req/s</span></div>' + rows + '</div></div>';
       }
       function pairedChart(items) {
@@ -482,7 +497,7 @@
       // Use separate scales for each measure. Split a series at every missing cell.
       function graphics(items) {
         if (!items.length) return '';
-        if (fixed) return rateBoard(items);
+        if (fixed) return rateBoard(items.filter((c) => c.count && c.runs?.length));
         if (view !== '0') return pairedChart(items);
         const { cohort, stage } = items[0];
         const uid = 'ns-fill-' + (++nextId);
@@ -616,7 +631,7 @@
           }
         }
         const plot = '<div class="pg-area">' + ticks +
-          '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="' + uid +
+          '<svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="' + uid +
           '" x1="0" x2="0" y1="0" y2="1"><stop stop-color="' + active.color +
           '" stop-opacity=".38"/><stop offset="1" stop-color="' + active.color +
           '" stop-opacity=".025"/></linearGradient></defs>' + figures.join('') + '</svg>' +
@@ -643,13 +658,14 @@
         function fixedLoads(readings) {
           const explanations = {
             'latency-limit': 'Over the limit. More than 1% of responses took over 100 ms.',
-            failed: 'The checks for correct responses failed.',
+            failed: 'The run missed a fixed-rate requirement.',
             invalid: 'The measurement at this rate was invalid.',
           };
           return [50, 200].map((n) => {
             const failed = c.failures?.[n];
+            const unsent = c.runs?.some((r) => r.steps.some((s) => s.kind === 'equal' + n && s.unsent));
             const reason = (failed ? failed + ' of ' + c.count + ' runs missed the target. ' : '') +
-              (explanations[c.issues?.[n]] || '');
+              (unsent ? 'The load generator could not send every request.' : explanations[c.issues?.[n]] || '');
             const title = n + ' requests/s';
             return reason
               ? '<div><h4>' + title + '</h4><p class="pg-caution">' + reason + '</p></div>'
@@ -717,12 +733,14 @@
           buildName(a).localeCompare(buildName(b), 'en')
         );
         const bounds = pair.map(([id]) => Math.max(0, ...all.map((c) => statFor(c, id)?.[2] ?? 0)));
+        // Traffic pairs two different units. All other numeric pairs share a zero and scale.
+        if (pair[0][2] === pair[1][2]) bounds.fill(Math.max(...bounds));
         const values = (c, i) => {
           const [id, title, unit, d, p] = pair[i];
           const stat = statFor(c, id);
           if (!stat) return '<div class="pg-null">Not measured</div>';
           if (fixed) return '<div class="pg-reading"><strong>' + stat[0] +
-            ' / 2</strong> ' + title + markers(c, id) + '</div>';
+            ' / ' + stat[2] + '</strong> ' + title + markers(c, id, title) + '</div>';
           const [med, lo, hi] = stat;
           const rate = (x) => bounds[i] ? 100 * x / bounds[i] : 0;
           const shape = view === '0'
@@ -766,23 +784,33 @@
           ).join('');
           const pending = items.filter((c) => !c.count && !waiting.some((w) => w.id === c.id));
           const observed = items.filter((c) => c.count);
-          const missing = pending.length
-            ? '<div class="pg-pending"><strong>Not measured yet at ' + cpu + ' vCPU</strong><div>' +
-              pending.map((c) => '<span>' + escape(shortName(c)) + layer(c, true) + '</span>').join(
-                '',
-              ) +
+          const unavailable = (rows, label) => rows.length
+            ? '<div class="pg-pending"><strong>' + label + '</strong><div>' +
+              rows.map((c) => '<span>' + escape(shortName(c)) + layer(c, true) + '</span>').join('') +
               '</div></div>'
             : '';
-          return (grid ? graphics(items) : observed.map(row).join('')) + retesting + missing;
+          return (grid ? graphics(items) : observed.map(row).join('')) + retesting +
+            unavailable(pending, 'Not measured yet at ' + cpu + ' vCPU') +
+            (fixed && grid
+              ? unavailable(observed.filter((c) => !c.runs?.length), 'Run details unavailable')
+              : '');
         }
         const runs = all.filter((c) => c.count && !held(c));
         const counts = new Set(runs.map((c) => c.count));
         const paired = runs.some((c) => c.selected);
-        const missed = fixed ? runs.flatMap(c => outcomes(c, 'equal200')).filter(pass => !pass).length : 0;
+        function rateSummary() {
+          const summaries = pair.map(([id, label]) => {
+            const checks = runs.flatMap((c) => outcomes(c, id));
+            if (!checks.length) return '';
+            const passed = checks.filter(Boolean).length;
+            return passed + ' of ' + checks.length + ' passed at ' + label + '.';
+          });
+          if (!summaries.some(Boolean)) return '';
+          return '<p class="pg-caution">' + summaries.join(' ') +
+            ' A cross marks a missed target. Select an application to see latency, timeouts and unsent requests.</p>';
+        }
         const summary = fixed
-          ? '<p class="pg-caution">All runs passed at 50 req/s. ' +
-            (missed ? missed + ' of ' + runs.length * 2 + ' missed at 200 req/s.' : 'All passed at 200 req/s.') +
-            ' Each pair shows runs 1 and 2. A cross means more than 1% of responses took over 100 ms.</p>'
+          ? rateSummary()
           : paired
           ? '<div class="pg-sample">' +
             choices('sample', 'Run selection', [['selected', 'Best of two'], [

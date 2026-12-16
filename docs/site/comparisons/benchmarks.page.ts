@@ -21,7 +21,7 @@ export const url = '/comparisons/benchmarks/';
 export const order = 4;
 export const edit_source = '/comparisons/benchmarks.page.ts';
 export const description =
-  'Explore NetScript and other PostgreSQL applications at 1, 2 and 4 vCPUs. Switch workloads to inspect throughput, p99 latency, CPU time, memory and startup.';
+  'Explore NetScript and other PostgreSQL applications at 1, 2 and 4 vCPUs. Inspect throughput, p99 latency, fixed-rate checks, CPU time, startup and image size.';
 
 function esc(value: unknown): string {
   return String(value ?? '')
@@ -41,6 +41,47 @@ function fmtNum(n: number, decimals = 1): string {
 
 function fmtInt(n: number): string {
   return Math.round(n).toLocaleString('en-US');
+}
+
+// The interactive view replaces these tables. The Markdown export also reads them.
+function screeningTables(): string {
+  const rows = [...snapshot.cells, ...(snapshot.preview ?? [])].filter((c) => !c.driverOnly)
+    .sort((a, b) => a.label.localeCompare(b.label, 'en'));
+  const tables = ['batteries', 'raw'].flatMap((mode) =>
+    ['1', '2', '4'].map((cpu) => {
+      const title = mode === 'batteries' ? 'Full application' : 'Database routes';
+      const body = rows.filter((c) => c.mode === mode && c.cpu === cpu).map((c) => {
+        const run = c.runs.find((r) => r.selected);
+        if (!run) throw Error('Missing selected PG18 trial for ' + c.id);
+        const flags: string[] = run.flags;
+        const notes = [
+          'runtime' in c && c.runtime,
+          c.dataLayer,
+          flags.includes('infra-limited') && 'Infrastructure limit',
+          flags.includes('load-cores-busy') && 'Busy load generator',
+          'warmupGainPct' in c && c.warmupGainPct &&
+          'Throughput rose ' + c.warmupGainPct.join('% and ') + '% in minute five of warm-up.',
+        ].filter(Boolean).join(' · ');
+        // Match the published index precision used in both interactive views.
+        const { throughput64Rps, p99MsAt64Connections } = c.selected;
+        return '<tr><th scope="row">' + esc(c.label) + ' <small>· ' + esc(notes) +
+          '</small></th><td>' + fmtNum(throughput64Rps) + '</td><td>' +
+          fmtNum(p99MsAt64Connections) + '</td></tr>';
+      }).join('');
+      return '<section class="pg-screening"><h3>' + title + ' · ' + cpu + ' vCPU</h3>' +
+        '<table><thead><tr><th scope="col">Application</th><th scope="col">req/s</th>' +
+        '<th scope="col">p99 (ms)</th></tr></thead><tbody>' + body + '</tbody></table></section>';
+    })
+  );
+  return '<h2>PostgreSQL 18 screening</h2><p>' +
+    esc(snapshot.generatedAt.slice(0, 16).replace('T', ' ')) + ' UTC · ' +
+    esc(rows[0].cohort) + '</p>' +
+    '<p>The NetScript project ran this exploratory screening on one shared AMD Ryzen 7 255. ' +
+    'Four vCPUs share two physical cores. Spring Boot warmed up for five minutes.</p>' +
+    '<p>Each row shows the higher throughput of two runs at 64 connections and the p99 from ' +
+    'that same run. This test has no latency cutoff. Compare rows within one workload and CPU budget.</p>' +
+    '<p>NetScript Next · Upcoming in 0.1.0 (RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet)</p>' +
+    tables.join('');
 }
 
 function fmtCompact(n: number): string {
@@ -990,7 +1031,7 @@ export default function () {
   return `<div class="ns-bench-page">
     <h1>NetScript benchmarks</h1>
     <link rel="stylesheet" href="/assets/docs/pg18.css">
-    <div id="ns-matrix"></div>
+    <div id="ns-matrix">${screeningTables()}</div>
     <script id="pg18-data" type="application/json">${
     JSON.stringify(snapshot).replaceAll('<', '\\u003c')
   }</script>

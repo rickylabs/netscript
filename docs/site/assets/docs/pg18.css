@@ -31,6 +31,28 @@
   border-radius: 0;
   letter-spacing: normal;
 }
+#ns-matrix .pg-screening table {
+  width: 100%;
+}
+#ns-matrix .pg-screening th[scope=row] {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--pg-type);
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+#ns-matrix .pg-screening small {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+}
+#ns-matrix .pg-screening :is(td, th:not(:first-child)) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 #ns-matrix :is(button,summary) {
   color: var(--pg-caption);
   cursor: pointer;
