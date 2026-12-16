@@ -23,7 +23,7 @@ function sample(): Matrix {
         variant: 'default',
         label: 'Sample',
         runtime: 'Deno',
-        dataLayer: { name: 'Prisma' },
+        dataLayer: { name: 'Prisma', kind: 'full-orm' },
         modes: {
           raw: { status: 'unsupported', workload: workloads.raw },
           batteries: {
@@ -131,6 +131,39 @@ Deno.test('Preview timings stay outside the released comparison', () => {
   const input = sample();
   input.targets[0].variants[0].variant = 'preview';
   assertEquals(measurements(input), []);
+});
+
+Deno.test('The closed-load rate requires matching p99 evidence, including for previews', () => {
+  const data = sample();
+  const cpu = mode(data).vcpu![1];
+  const metrics = cpu.metrics!;
+  metrics.p99MsAt64Connections = null;
+  const [release] = measurements(data);
+  assert(!('throughput64Rps' in release.values));
+  assert('peakMemoryBytes.total' in release.values);
+  const app = data.targets[0].variants[0];
+  app.id = 'netscript-preview';
+  app.variant = 'preview';
+  assert(!('throughput64Rps' in measurements(data, 'preview')[0].values));
+});
+
+Deno.test('Data access and startup conditions follow the measured implementation and cohort', () => {
+  const data = sample();
+  const app = data.targets[0].variants[0];
+  app.dataLayer = { name: 'pgx 5.13', kind: 'driver' };
+  const [driver] = measurements(data);
+  assertEquals(driver.dataLayer, 'pgx 5.13');
+  assert(driver.driverOnly);
+  assertEquals(measurements(data).length, 1);
+  app.id = 'spring';
+  app.dataLayer = { name: 'Spring Data JPA (Hibernate)', kind: 'full-orm' };
+  assertEquals(measurements(data)[0].startupNote, undefined);
+  mode(data).vcpu![1].cohort = data.cohorts[0].id = 'cohort-20261215T2003';
+  const [spring] = measurements(data);
+  assert(!spring.driverOnly);
+  assert(spring.startupNote?.includes('JAR'));
+  app.dataLayer.name = '';
+  assertThrows(() => measurements(data), Error, 'Missing data layer');
 });
 
 Deno.test('Only complete, in-cohort observations with a numeric median can be plotted', () => {

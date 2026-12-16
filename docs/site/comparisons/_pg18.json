@@ -1,10 +1,12 @@
 {
   "protocol": "2.2.0",
-  "generatedAt": "2026-12-15T23:57:05.179Z",
+  "generatedAt": "2026-12-16T01:44:56.024Z",
   "cells": [
     {
       "id": "netscript",
       "label": "NetScript 0.0.11",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "1",
@@ -213,6 +215,8 @@
     {
       "id": "netscript",
       "label": "NetScript 0.0.11",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "2",
@@ -411,6 +415,8 @@
     {
       "id": "netscript",
       "label": "NetScript 0.0.11",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "4",
@@ -609,6 +615,8 @@
     {
       "id": "netscript",
       "label": "NetScript 0.0.11",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "1",
@@ -822,6 +830,8 @@
     {
       "id": "netscript",
       "label": "NetScript 0.0.11",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "2",
@@ -1025,6 +1035,8 @@
     {
       "id": "netscript",
       "label": "NetScript 0.0.11",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "4",
@@ -1228,6 +1240,8 @@
     {
       "id": "nextjs",
       "label": "Next.js 16",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "1",
@@ -1426,6 +1440,8 @@
     {
       "id": "nextjs",
       "label": "Next.js 16",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "2",
@@ -1624,6 +1640,8 @@
     {
       "id": "nextjs",
       "label": "Next.js 16",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "4",
@@ -1822,6 +1840,8 @@
     {
       "id": "nextjs",
       "label": "Next.js 16",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "1",
@@ -1970,6 +1990,8 @@
     {
       "id": "nextjs",
       "label": "Next.js 16",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "2",
@@ -2173,6 +2195,8 @@
     {
       "id": "nextjs",
       "label": "Next.js 16",
+      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "4",
@@ -2374,8 +2398,820 @@
       "sql": 5.33
     },
     {
+      "id": "nestjs",
+      "label": "NestJS 12",
+      "dataLayer": "TypeORM 1.1 on node-postgres",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          2488.6,
+          2488.6,
+          2488.6
+        ],
+        "answersInWindowAt64Connections": [
+          49771,
+          49771,
+          49771
+        ],
+        "idleCpuPctOfOneCore": [
+          0.016994,
+          0.016994,
+          0.016994
+        ],
+        "p50MsAt64Connections": [
+          22.959,
+          22.959,
+          22.959
+        ],
+        "p99MsAt64Connections": [
+          70.527,
+          70.527,
+          70.527
+        ],
+        "p50MsAt50Rps": [
+          2.011,
+          2.011,
+          2.011
+        ],
+        "p99MsAt50Rps": [
+          4.107,
+          4.107,
+          4.107
+        ],
+        "p50MsAt200Rps": [
+          1.872,
+          1.872,
+          1.872
+        ],
+        "p99MsAt200Rps": [
+          5.203,
+          5.203,
+          5.203
+        ],
+        "coldReadyMs": [
+          794,
+          794,
+          794
+        ],
+        "warmReadyMs": [
+          619,
+          619,
+          619
+        ],
+        "capacityRps": [
+          1898,
+          1898,
+          1898
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          0.9368,
+          0.9368,
+          0.9368
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          0.9368,
+          0.9368,
+          0.9368
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          1.5188,
+          1.5188,
+          1.5188
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.58199,
+          0.58199,
+          0.58199
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          0.9368,
+          0.9368,
+          0.9368
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          0.89705,
+          0.89705,
+          0.89705
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          0.89705,
+          0.89705,
+          0.89705
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          1.3532,
+          1.3532,
+          1.3532
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.4561,
+          0.4561,
+          0.4561
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          0.89705,
+          0.89705,
+          0.89705
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          62935000,
+          62935000,
+          62935000
+        ],
+        "idleMemoryBytes.withRedis": [
+          62935000,
+          62935000,
+          62935000
+        ],
+        "idleMemoryBytes.total": [
+          240440000,
+          240440000,
+          240440000
+        ],
+        "peakMemoryBytes.deployment": [
+          117830000,
+          117830000,
+          117830000
+        ],
+        "peakMemoryBytes.withRedis": [
+          117830000,
+          117830000,
+          117830000
+        ],
+        "peakMemoryBytes.total": [
+          372900000,
+          372900000,
+          372900000
+        ],
+        "imageBytes.deployment": [
+          296530000,
+          296530000,
+          296530000
+        ],
+        "imageBytes.withRedis": [
+          296530000,
+          296530000,
+          296530000
+        ],
+        "imageBytes.total": [
+          770370000,
+          770370000,
+          770370000
+        ]
+      },
+      "sql": 1.19
+    },
+    {
+      "id": "nestjs",
+      "label": "NestJS 12",
+      "dataLayer": "TypeORM 1.1 on node-postgres",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          1306.7,
+          1306.7,
+          1306.7
+        ],
+        "answersInWindowAt64Connections": [
+          26133,
+          26133,
+          26133
+        ],
+        "idleCpuPctOfOneCore": [
+          2.2792,
+          2.2792,
+          2.2792
+        ],
+        "p50MsAt64Connections": [
+          41.887,
+          41.887,
+          41.887
+        ],
+        "p99MsAt64Connections": [
+          124.73,
+          124.73,
+          124.73
+        ],
+        "p50MsAt50Rps": [
+          3.387,
+          3.387,
+          3.387
+        ],
+        "p99MsAt50Rps": [
+          12.983,
+          12.983,
+          12.983
+        ],
+        "p50MsAt200Rps": [
+          2.649,
+          2.649,
+          2.649
+        ],
+        "p99MsAt200Rps": [
+          41.791,
+          41.791,
+          41.791
+        ],
+        "coldReadyMs": [
+          2076,
+          2076,
+          2076
+        ],
+        "warmReadyMs": [
+          1625,
+          1625,
+          1625
+        ],
+        "cacheHitRatioAt200Rps": [
+          0.65441,
+          0.65441,
+          0.65441
+        ],
+        "capacityRps": [
+          336,
+          336,
+          336
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          3.0455,
+          3.0455,
+          3.0455
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          3.2548,
+          3.2548,
+          3.2548
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          4.287,
+          4.287,
+          4.287
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          1.0163,
+          1.0163,
+          1.0163
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.20927,
+          0.20927,
+          0.20927
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.015959,
+          0.015959,
+          0.015959
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          2.8655,
+          2.8655,
+          2.8655
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.18006,
+          0.18006,
+          0.18006
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          1.9047,
+          1.9047,
+          1.9047
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          2.0178,
+          2.0178,
+          2.0178
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          2.5779,
+          2.5779,
+          2.5779
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.55483,
+          0.55483,
+          0.55483
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0.11302,
+          0.11302,
+          0.11302
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0.0053128,
+          0.0053128,
+          0.0053128
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          1.8795,
+          1.8795,
+          1.8795
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0.0252,
+          0.0252,
+          0.0252
+        ],
+        "idleMemoryBytes.deployment": [
+          194000000,
+          194000000,
+          194000000
+        ],
+        "idleMemoryBytes.withRedis": [
+          203260000,
+          203260000,
+          203260000
+        ],
+        "idleMemoryBytes.total": [
+          428550000,
+          428550000,
+          428550000
+        ],
+        "peakMemoryBytes.deployment": [
+          238580000,
+          238580000,
+          238580000
+        ],
+        "peakMemoryBytes.withRedis": [
+          248840000,
+          248840000,
+          248840000
+        ],
+        "peakMemoryBytes.total": [
+          578020000,
+          578020000,
+          578020000
+        ],
+        "imageBytes.deployment": [
+          352720000,
+          352720000,
+          352720000
+        ],
+        "imageBytes.withRedis": [
+          392290000,
+          392290000,
+          392290000
+        ],
+        "imageBytes.total": [
+          1279100000,
+          1279100000,
+          1279100000
+        ]
+      },
+      "sql": 5.29
+    },
+    {
+      "id": "express",
+      "label": "Express 5",
+      "dataLayer": "node-postgres 8.23",
+      "driverOnly": true,
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          5545.3,
+          5545.3,
+          5545.3
+        ],
+        "answersInWindowAt64Connections": [
+          110910,
+          110910,
+          110910
+        ],
+        "idleCpuPctOfOneCore": [
+          0.012237,
+          0.012237,
+          0.012237
+        ],
+        "p50MsAt64Connections": [
+          10.895,
+          10.895,
+          10.895
+        ],
+        "p99MsAt64Connections": [
+          21.535,
+          21.535,
+          21.535
+        ],
+        "p50MsAt50Rps": [
+          1.803,
+          1.803,
+          1.803
+        ],
+        "p99MsAt50Rps": [
+          4.427,
+          4.427,
+          4.427
+        ],
+        "p50MsAt200Rps": [
+          1.608,
+          1.608,
+          1.608
+        ],
+        "p99MsAt200Rps": [
+          3.637,
+          3.637,
+          3.637
+        ],
+        "coldReadyMs": [
+          296,
+          296,
+          296
+        ],
+        "warmReadyMs": [
+          241,
+          241,
+          241
+        ],
+        "capacityRps": [
+          4503,
+          4503,
+          4503
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          0.78509,
+          0.78509,
+          0.78509
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          0.78509,
+          0.78509,
+          0.78509
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          1.392,
+          1.392,
+          1.392
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.6069,
+          0.6069,
+          0.6069
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          0.78509,
+          0.78509,
+          0.78509
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          0.618,
+          0.618,
+          0.618
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          0.618,
+          0.618,
+          0.618
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          1.0789,
+          1.0789,
+          1.0789
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.46088,
+          0.46088,
+          0.46088
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          0.618,
+          0.618,
+          0.618
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          26419000,
+          26419000,
+          26419000
+        ],
+        "idleMemoryBytes.withRedis": [
+          26419000,
+          26419000,
+          26419000
+        ],
+        "idleMemoryBytes.total": [
+          203630000,
+          203630000,
+          203630000
+        ],
+        "peakMemoryBytes.deployment": [
+          73437000,
+          73437000,
+          73437000
+        ],
+        "peakMemoryBytes.withRedis": [
+          73437000,
+          73437000,
+          73437000
+        ],
+        "peakMemoryBytes.total": [
+          335570000,
+          335570000,
+          335570000
+        ],
+        "imageBytes.deployment": [
+          265460000,
+          265460000,
+          265460000
+        ],
+        "imageBytes.withRedis": [
+          265460000,
+          265460000,
+          265460000
+        ],
+        "imageBytes.total": [
+          739310000,
+          739310000,
+          739310000
+        ]
+      },
+      "sql": 1
+    },
+    {
+      "id": "express",
+      "label": "Express 5",
+      "dataLayer": "node-postgres 8.23",
+      "driverOnly": true,
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          2474.1,
+          2474.1,
+          2474.1
+        ],
+        "answersInWindowAt64Connections": [
+          49482,
+          49482,
+          49482
+        ],
+        "idleCpuPctOfOneCore": [
+          1.486,
+          1.486,
+          1.486
+        ],
+        "p50MsAt64Connections": [
+          21.695,
+          21.695,
+          21.695
+        ],
+        "p99MsAt64Connections": [
+          68.223,
+          68.223,
+          68.223
+        ],
+        "p50MsAt50Rps": [
+          2.641,
+          2.641,
+          2.641
+        ],
+        "p99MsAt50Rps": [
+          7.519,
+          7.519,
+          7.519
+        ],
+        "p50MsAt200Rps": [
+          2.083,
+          2.083,
+          2.083
+        ],
+        "p99MsAt200Rps": [
+          7.135,
+          7.135,
+          7.135
+        ],
+        "coldReadyMs": [
+          880,
+          880,
+          880
+        ],
+        "warmReadyMs": [
+          705,
+          705,
+          705
+        ],
+        "cacheHitRatioAt200Rps": [
+          0.65475,
+          0.65475,
+          0.65475
+        ],
+        "capacityRps": [
+          1090,
+          1090,
+          1090
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          1.8337,
+          1.8337,
+          1.8337
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          2.0327,
+          2.0327,
+          2.0327
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          2.9841,
+          2.9841,
+          2.9841
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.93528,
+          0.93528,
+          0.93528
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.19906,
+          0.19906,
+          0.19906
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.016067,
+          0.016067,
+          0.016067
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          1.7823,
+          1.7823,
+          1.7823
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.051353,
+          0.051353,
+          0.051353
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          1.1851,
+          1.1851,
+          1.1851
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          1.3002,
+          1.3002,
+          1.3002
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          1.8223,
+          1.8223,
+          1.8223
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.51636,
+          0.51636,
+          0.51636
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0.11504,
+          0.11504,
+          0.11504
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0.005766,
+          0.005766,
+          0.005766
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          1.1724,
+          1.1724,
+          1.1724
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0.012721,
+          0.012721,
+          0.012721
+        ],
+        "idleMemoryBytes.deployment": [
+          101710000,
+          101710000,
+          101710000
+        ],
+        "idleMemoryBytes.withRedis": [
+          110460000,
+          110460000,
+          110460000
+        ],
+        "idleMemoryBytes.total": [
+          336070000,
+          336070000,
+          336070000
+        ],
+        "peakMemoryBytes.deployment": [
+          166930000,
+          166930000,
+          166930000
+        ],
+        "peakMemoryBytes.withRedis": [
+          177210000,
+          177210000,
+          177210000
+        ],
+        "peakMemoryBytes.total": [
+          531460000,
+          531460000,
+          531460000
+        ],
+        "imageBytes.deployment": [
+          303490000,
+          303490000,
+          303490000
+        ],
+        "imageBytes.withRedis": [
+          343060000,
+          343060000,
+          343060000
+        ],
+        "imageBytes.total": [
+          1229900000,
+          1229900000,
+          1229900000
+        ]
+      },
+      "sql": 5.13
+    },
+    {
       "id": "laravel-fpm",
       "label": "Laravel 13 (PHP-FPM + nginx)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "1",
@@ -2524,6 +3360,8 @@
     {
       "id": "laravel-fpm",
       "label": "Laravel 13 (PHP-FPM + nginx)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "2",
@@ -2672,6 +3510,8 @@
     {
       "id": "laravel-fpm",
       "label": "Laravel 13 (PHP-FPM + nginx)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "4",
@@ -2870,6 +3710,8 @@
     {
       "id": "laravel-fpm",
       "label": "Laravel 13 (PHP-FPM + nginx)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "1",
@@ -3018,6 +3860,8 @@
     {
       "id": "laravel-fpm",
       "label": "Laravel 13 (PHP-FPM + nginx)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "2",
@@ -3166,6 +4010,8 @@
     {
       "id": "laravel-fpm",
       "label": "Laravel 13 (PHP-FPM + nginx)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "4",
@@ -3314,6 +4160,8 @@
     {
       "id": "laravel-octane",
       "label": "Laravel 13 (Octane, FrankenPHP)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "1",
@@ -3512,6 +4360,8 @@
     {
       "id": "laravel-octane",
       "label": "Laravel 13 (Octane, FrankenPHP)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "2",
@@ -3710,6 +4560,8 @@
     {
       "id": "laravel-octane",
       "label": "Laravel 13 (Octane, FrankenPHP)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "4",
@@ -3908,6 +4760,8 @@
     {
       "id": "laravel-octane",
       "label": "Laravel 13 (Octane, FrankenPHP)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "1",
@@ -4111,6 +4965,8 @@
     {
       "id": "laravel-octane",
       "label": "Laravel 13 (Octane, FrankenPHP)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "2",
@@ -4314,6 +5170,8 @@
     {
       "id": "laravel-octane",
       "label": "Laravel 13 (Octane, FrankenPHP)",
+      "dataLayer": "Eloquent",
+      "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "4",
@@ -4513,12 +5371,2391 @@
         ]
       },
       "sql": 7.14
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "dataLayer": "Spring Data JPA (Hibernate)",
+      "driverOnly": false,
+      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          4110.6,
+          4110.6,
+          4110.6
+        ],
+        "answersInWindowAt64Connections": [
+          82211,
+          82211,
+          82211
+        ],
+        "idleCpuPctOfOneCore": [
+          0.065439,
+          0.065439,
+          0.065439
+        ],
+        "p50MsAt64Connections": [
+          10.679,
+          10.679,
+          10.679
+        ],
+        "p99MsAt64Connections": [
+          94.079,
+          94.079,
+          94.079
+        ],
+        "p50MsAt50Rps": [
+          1.842,
+          1.842,
+          1.842
+        ],
+        "p99MsAt50Rps": [
+          4.247,
+          4.247,
+          4.247
+        ],
+        "p50MsAt200Rps": [
+          1.961,
+          1.961,
+          1.961
+        ],
+        "p99MsAt200Rps": [
+          6.951,
+          6.951,
+          6.951
+        ],
+        "coldReadyMs": [
+          7428,
+          7428,
+          7428
+        ],
+        "warmReadyMs": [
+          6991,
+          6991,
+          6991
+        ],
+        "capacityRps": [
+          2890,
+          2890,
+          2890
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          0.75321,
+          0.75321,
+          0.75321
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          0.75321,
+          0.75321,
+          0.75321
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          1.2355,
+          1.2355,
+          1.2355
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.48228,
+          0.48228,
+          0.48228
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          0.75321,
+          0.75321,
+          0.75321
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          3.1656,
+          3.1656,
+          3.1656
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          3.1656,
+          3.1656,
+          3.1656
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          3.5852,
+          3.5852,
+          3.5852
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.41952,
+          0.41952,
+          0.41952
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          3.1656,
+          3.1656,
+          3.1656
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          225980000,
+          225980000,
+          225980000
+        ],
+        "idleMemoryBytes.withRedis": [
+          225980000,
+          225980000,
+          225980000
+        ],
+        "idleMemoryBytes.total": [
+          456360000,
+          456360000,
+          456360000
+        ],
+        "peakMemoryBytes.deployment": [
+          469960000,
+          469960000,
+          469960000
+        ],
+        "peakMemoryBytes.withRedis": [
+          469960000,
+          469960000,
+          469960000
+        ],
+        "peakMemoryBytes.total": [
+          732290000,
+          732290000,
+          732290000
+        ],
+        "imageBytes.deployment": [
+          389040000,
+          389040000,
+          389040000
+        ],
+        "imageBytes.withRedis": [
+          389040000,
+          389040000,
+          389040000
+        ],
+        "imageBytes.total": [
+          862890000,
+          862890000,
+          862890000
+        ]
+      },
+      "sql": 2.19
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "dataLayer": "Spring Data JPA (Hibernate)",
+      "driverOnly": false,
+      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          1690.3,
+          1690.3,
+          1690.3
+        ],
+        "answersInWindowAt64Connections": [
+          33806,
+          33806,
+          33806
+        ],
+        "idleCpuPctOfOneCore": [
+          8.6035,
+          8.6035,
+          8.6035
+        ],
+        "p50MsAt64Connections": [
+          35.455,
+          35.455,
+          35.455
+        ],
+        "p99MsAt64Connections": [
+          90.687,
+          90.687,
+          90.687
+        ],
+        "p50MsAt50Rps": [
+          2.495,
+          2.495,
+          2.495
+        ],
+        "p99MsAt50Rps": [
+          5.655,
+          5.655,
+          5.655
+        ],
+        "p50MsAt200Rps": [
+          3.131,
+          3.131,
+          3.131
+        ],
+        "p99MsAt200Rps": [
+          25.599,
+          25.599,
+          25.599
+        ],
+        "coldReadyMs": [
+          22600,
+          22600,
+          22600
+        ],
+        "warmReadyMs": [
+          22560,
+          22560,
+          22560
+        ],
+        "cacheHitRatioAt200Rps": [
+          0.65441,
+          0.65441,
+          0.65441
+        ],
+        "capacityRps": [
+          770,
+          770,
+          770
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          1.7544,
+          1.7544,
+          1.7544
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          1.9523,
+          1.9523,
+          1.9523
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          2.5639,
+          2.5639,
+          2.5639
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.59069,
+          0.59069,
+          0.59069
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.19793,
+          0.19793,
+          0.19793
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.020902,
+          0.020902,
+          0.020902
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          1.6089,
+          1.6089,
+          1.6089
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.14548,
+          0.14548,
+          0.14548
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          4.3063,
+          4.3063,
+          4.3063
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          4.4213,
+          4.4213,
+          4.4213
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          4.7989,
+          4.7989,
+          4.7989
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.36632,
+          0.36632,
+          0.36632
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0.11499,
+          0.11499,
+          0.11499
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0.011278,
+          0.011278,
+          0.011278
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          4.2113,
+          4.2113,
+          4.2113
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0.095023,
+          0.095023,
+          0.095023
+        ],
+        "idleMemoryBytes.deployment": [
+          558360000,
+          558360000,
+          558360000
+        ],
+        "idleMemoryBytes.withRedis": [
+          567640000,
+          567640000,
+          567640000
+        ],
+        "idleMemoryBytes.total": [
+          845650000,
+          845650000,
+          845650000
+        ],
+        "peakMemoryBytes.deployment": [
+          818440000,
+          818440000,
+          818440000
+        ],
+        "peakMemoryBytes.withRedis": [
+          829440000,
+          829440000,
+          829440000
+        ],
+        "peakMemoryBytes.total": [
+          1172300000,
+          1172300000,
+          1172300000
+        ],
+        "imageBytes.deployment": [
+          415700000,
+          415700000,
+          415700000
+        ],
+        "imageBytes.withRedis": [
+          455260000,
+          455260000,
+          455260000
+        ],
+        "imageBytes.total": [
+          1342100000,
+          1342100000,
+          1342100000
+        ]
+      },
+      "sql": 4.96
+    },
+    {
+      "id": "dotnet-minimal",
+      "label": "ASP.NET Core 10 Minimal APIs",
+      "dataLayer": "EF Core 10.0.16, Npgsql 10.0.4",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          6103.6,
+          6103.6,
+          6103.6
+        ],
+        "answersInWindowAt64Connections": [
+          122070,
+          122070,
+          122070
+        ],
+        "idleCpuPctOfOneCore": [
+          0.13422,
+          0.13422,
+          0.13422
+        ],
+        "p50MsAt64Connections": [
+          9.879,
+          9.879,
+          9.879
+        ],
+        "p99MsAt64Connections": [
+          20.015,
+          20.015,
+          20.015
+        ],
+        "p50MsAt50Rps": [
+          1.845,
+          1.845,
+          1.845
+        ],
+        "p99MsAt50Rps": [
+          3.877,
+          3.877,
+          3.877
+        ],
+        "p50MsAt200Rps": [
+          1.66,
+          1.66,
+          1.66
+        ],
+        "p99MsAt200Rps": [
+          4.027,
+          4.027,
+          4.027
+        ],
+        "coldReadyMs": [
+          982,
+          982,
+          982
+        ],
+        "warmReadyMs": [
+          990,
+          990,
+          990
+        ],
+        "capacityRps": [
+          4461,
+          4461,
+          4461
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          1.1977,
+          1.1977,
+          1.1977
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          1.1977,
+          1.1977,
+          1.1977
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          1.8308,
+          1.8308,
+          1.8308
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.6331,
+          0.6331,
+          0.6331
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          1.1977,
+          1.1977,
+          1.1977
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          1.0873,
+          1.0873,
+          1.0873
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          1.0873,
+          1.0873,
+          1.0873
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          1.6081,
+          1.6081,
+          1.6081
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.52078,
+          0.52078,
+          0.52078
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          1.0873,
+          1.0873,
+          1.0873
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          49840000,
+          49840000,
+          49840000
+        ],
+        "idleMemoryBytes.withRedis": [
+          49840000,
+          49840000,
+          49840000
+        ],
+        "idleMemoryBytes.total": [
+          230170000,
+          230170000,
+          230170000
+        ],
+        "peakMemoryBytes.deployment": [
+          135450000,
+          135450000,
+          135450000
+        ],
+        "peakMemoryBytes.withRedis": [
+          135450000,
+          135450000,
+          135450000
+        ],
+        "peakMemoryBytes.total": [
+          406240000,
+          406240000,
+          406240000
+        ],
+        "imageBytes.deployment": [
+          239640000,
+          239640000,
+          239640000
+        ],
+        "imageBytes.withRedis": [
+          239640000,
+          239640000,
+          239640000
+        ],
+        "imageBytes.total": [
+          713490000,
+          713490000,
+          713490000
+        ]
+      },
+      "sql": 2.38
+    },
+    {
+      "id": "dotnet-minimal",
+      "label": "ASP.NET Core 10 Minimal APIs",
+      "dataLayer": "EF Core 10.0.16, Npgsql 10.0.4",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          2638.5,
+          2638.5,
+          2638.5
+        ],
+        "answersInWindowAt64Connections": [
+          52770,
+          52770,
+          52770
+        ],
+        "idleCpuPctOfOneCore": [
+          6.7212,
+          6.7212,
+          6.7212
+        ],
+        "p50MsAt64Connections": [
+          22.351,
+          22.351,
+          22.351
+        ],
+        "p99MsAt64Connections": [
+          42.559,
+          42.559,
+          42.559
+        ],
+        "p50MsAt50Rps": [
+          2.697,
+          2.697,
+          2.697
+        ],
+        "p99MsAt50Rps": [
+          5.859,
+          5.859,
+          5.859
+        ],
+        "p50MsAt200Rps": [
+          2.271,
+          2.271,
+          2.271
+        ],
+        "p99MsAt200Rps": [
+          6.731,
+          6.731,
+          6.731
+        ],
+        "coldReadyMs": [
+          2168,
+          2168,
+          2168
+        ],
+        "warmReadyMs": [
+          2382,
+          2382,
+          2382
+        ],
+        "cacheHitRatioAt200Rps": [
+          0.65475,
+          0.65475,
+          0.65475
+        ],
+        "capacityRps": [
+          1719,
+          1719,
+          1719
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          2.5795,
+          2.5795,
+          2.5795
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          2.8099,
+          2.8099,
+          2.8099
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          3.8769,
+          3.8769,
+          3.8769
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          1.0506,
+          1.0506,
+          1.0506
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.23045,
+          0.23045,
+          0.23045
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.016337,
+          0.016337,
+          0.016337
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          2.441,
+          2.441,
+          2.441
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.13853,
+          0.13853,
+          0.13853
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          1.9171,
+          1.9171,
+          1.9171
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          2.0579,
+          2.0579,
+          2.0579
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          2.7656,
+          2.7656,
+          2.7656
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.70323,
+          0.70323,
+          0.70323
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0.14081,
+          0.14081,
+          0.14081
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0.0044528,
+          0.0044528,
+          0.0044528
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          1.8801,
+          1.8801,
+          1.8801
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0.036977,
+          0.036977,
+          0.036977
+        ],
+        "idleMemoryBytes.deployment": [
+          113520000,
+          113520000,
+          113520000
+        ],
+        "idleMemoryBytes.withRedis": [
+          122270000,
+          122270000,
+          122270000
+        ],
+        "idleMemoryBytes.total": [
+          352390000,
+          352390000,
+          352390000
+        ],
+        "peakMemoryBytes.deployment": [
+          195740000,
+          195740000,
+          195740000
+        ],
+        "peakMemoryBytes.withRedis": [
+          207420000,
+          207420000,
+          207420000
+        ],
+        "peakMemoryBytes.total": [
+          561570000,
+          561570000,
+          561570000
+        ],
+        "imageBytes.deployment": [
+          239640000,
+          239640000,
+          239640000
+        ],
+        "imageBytes.withRedis": [
+          279210000,
+          279210000,
+          279210000
+        ],
+        "imageBytes.total": [
+          1166100000,
+          1166100000,
+          1166100000
+        ]
+      },
+      "sql": 9.01
+    },
+    {
+      "id": "django-drf",
+      "label": "Django REST Framework 3.18",
+      "dataLayer": "Django ORM, psycopg 3",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          432.8,
+          432.8,
+          432.8
+        ],
+        "answersInWindowAt64Connections": [
+          8656,
+          8656,
+          8656
+        ],
+        "idleCpuPctOfOneCore": [
+          0.029211,
+          0.029211,
+          0.029211
+        ],
+        "p50MsAt64Connections": [
+          56.319,
+          56.319,
+          56.319
+        ],
+        "p99MsAt64Connections": [
+          544.25,
+          544.25,
+          544.25
+        ],
+        "p50MsAt50Rps": [
+          3.859,
+          3.859,
+          3.859
+        ],
+        "p99MsAt50Rps": [
+          7.327,
+          7.327,
+          7.327
+        ],
+        "p50MsAt200Rps": [
+          3.573,
+          3.573,
+          3.573
+        ],
+        "p99MsAt200Rps": [
+          9.751,
+          9.751,
+          9.751
+        ],
+        "coldReadyMs": [
+          1408,
+          1408,
+          1408
+        ],
+        "warmReadyMs": [
+          1274,
+          1274,
+          1274
+        ],
+        "capacityRps": [
+          378,
+          378,
+          378
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          2.8146,
+          2.8146,
+          2.8146
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          2.8146,
+          2.8146,
+          2.8146
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          3.3693,
+          3.3693,
+          3.3693
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.5547,
+          0.5547,
+          0.5547
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          2.8146,
+          2.8146,
+          2.8146
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          2.6446,
+          2.6446,
+          2.6446
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          2.6446,
+          2.6446,
+          2.6446
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          3.1358,
+          3.1358,
+          3.1358
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.49117,
+          0.49117,
+          0.49117
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          2.6446,
+          2.6446,
+          2.6446
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          129960000,
+          129960000,
+          129960000
+        ],
+        "idleMemoryBytes.withRedis": [
+          129960000,
+          129960000,
+          129960000
+        ],
+        "idleMemoryBytes.total": [
+          309100000,
+          309100000,
+          309100000
+        ],
+        "peakMemoryBytes.deployment": [
+          185140000,
+          185140000,
+          185140000
+        ],
+        "peakMemoryBytes.withRedis": [
+          185140000,
+          185140000,
+          185140000
+        ],
+        "peakMemoryBytes.total": [
+          387150000,
+          387150000,
+          387150000
+        ],
+        "imageBytes.deployment": [
+          209280000,
+          209280000,
+          209280000
+        ],
+        "imageBytes.withRedis": [
+          209280000,
+          209280000,
+          209280000
+        ],
+        "imageBytes.total": [
+          683130000,
+          683130000,
+          683130000
+        ]
+      },
+      "sql": 2.32
+    },
+    {
+      "id": "django-drf",
+      "label": "Django REST Framework 3.18",
+      "dataLayer": "Django ORM, psycopg 3",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          326.1,
+          326.1,
+          326.1
+        ],
+        "answersInWindowAt64Connections": [
+          6522,
+          6522,
+          6522
+        ],
+        "idleCpuPctOfOneCore": [
+          2.363,
+          2.363,
+          2.363
+        ],
+        "p50MsAt64Connections": [
+          173.95,
+          173.95,
+          173.95
+        ],
+        "p99MsAt64Connections": [
+          408.57,
+          408.57,
+          408.57
+        ],
+        "p50MsAt50Rps": [
+          5.223,
+          5.223,
+          5.223
+        ],
+        "p99MsAt50Rps": [
+          11.511,
+          11.511,
+          11.511
+        ],
+        "p50MsAt200Rps": [
+          4.679,
+          4.679,
+          4.679
+        ],
+        "p99MsAt200Rps": [
+          66.559,
+          66.559,
+          66.559
+        ],
+        "coldReadyMs": [
+          3022,
+          3022,
+          3022
+        ],
+        "warmReadyMs": [
+          2643,
+          2643,
+          2643
+        ],
+        "cacheHitRatioAt200Rps": [
+          0.65341,
+          0.65341,
+          0.65341
+        ],
+        "capacityRps": [
+          249,
+          249,
+          249
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          4.8547,
+          4.8547,
+          4.8547
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          5.0886,
+          5.0886,
+          5.0886
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          6.1053,
+          6.1053,
+          6.1053
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.98515,
+          0.98515,
+          0.98515
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.23394,
+          0.23394,
+          0.23394
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.031543,
+          0.031543,
+          0.031543
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          4.6853,
+          4.6853,
+          4.6853
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.16935,
+          0.16935,
+          0.16935
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          3.595,
+          3.595,
+          3.595
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          3.7469,
+          3.7469,
+          3.7469
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          4.3752,
+          4.3752,
+          4.3752
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.61932,
+          0.61932,
+          0.61932
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0.15188,
+          0.15188,
+          0.15188
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0.0089845,
+          0.0089845,
+          0.0089845
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          3.5508,
+          3.5508,
+          3.5508
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0.044242,
+          0.044242,
+          0.044242
+        ],
+        "idleMemoryBytes.deployment": [
+          270290000,
+          270290000,
+          270290000
+        ],
+        "idleMemoryBytes.withRedis": [
+          279300000,
+          279300000,
+          279300000
+        ],
+        "idleMemoryBytes.total": [
+          507010000,
+          507010000,
+          507010000
+        ],
+        "peakMemoryBytes.deployment": [
+          323060000,
+          323060000,
+          323060000
+        ],
+        "peakMemoryBytes.withRedis": [
+          332940000,
+          332940000,
+          332940000
+        ],
+        "peakMemoryBytes.total": [
+          607290000,
+          607290000,
+          607290000
+        ],
+        "imageBytes.deployment": [
+          231190000,
+          231190000,
+          231190000
+        ],
+        "imageBytes.withRedis": [
+          270760000,
+          270760000,
+          270760000
+        ],
+        "imageBytes.total": [
+          1157600000,
+          1157600000,
+          1157600000
+        ]
+      },
+      "sql": 6.43
+    },
+    {
+      "id": "fastapi",
+      "label": "FastAPI 0.168",
+      "dataLayer": "SQLAlchemy 2.1 async ORM, asyncpg",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          741.85,
+          741.85,
+          741.85
+        ],
+        "answersInWindowAt64Connections": [
+          14837,
+          14837,
+          14837
+        ],
+        "idleCpuPctOfOneCore": [
+          0.10891,
+          0.10891,
+          0.10891
+        ],
+        "p50MsAt64Connections": [
+          36.223,
+          36.223,
+          36.223
+        ],
+        "p99MsAt64Connections": [
+          597.5,
+          597.5,
+          597.5
+        ],
+        "p50MsAt50Rps": [
+          3.197,
+          3.197,
+          3.197
+        ],
+        "p99MsAt50Rps": [
+          5.731,
+          5.731,
+          5.731
+        ],
+        "p50MsAt200Rps": [
+          2.859,
+          2.859,
+          2.859
+        ],
+        "p99MsAt200Rps": [
+          5.595,
+          5.595,
+          5.595
+        ],
+        "coldReadyMs": [
+          1084,
+          1084,
+          1084
+        ],
+        "warmReadyMs": [
+          843,
+          843,
+          843
+        ],
+        "capacityRps": [
+          506,
+          506,
+          506
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          2.3088,
+          2.3088,
+          2.3088
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          2.3088,
+          2.3088,
+          2.3088
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          2.8054,
+          2.8054,
+          2.8054
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.49668,
+          0.49668,
+          0.49668
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          2.3088,
+          2.3088,
+          2.3088
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          2.0371,
+          2.0371,
+          2.0371
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          2.0371,
+          2.0371,
+          2.0371
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          2.4958,
+          2.4958,
+          2.4958
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.45871,
+          0.45871,
+          0.45871
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          2.0371,
+          2.0371,
+          2.0371
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          71737000,
+          71737000,
+          71737000
+        ],
+        "idleMemoryBytes.withRedis": [
+          71737000,
+          71737000,
+          71737000
+        ],
+        "idleMemoryBytes.total": [
+          250960000,
+          250960000,
+          250960000
+        ],
+        "peakMemoryBytes.deployment": [
+          81396000,
+          81396000,
+          81396000
+        ],
+        "peakMemoryBytes.withRedis": [
+          81396000,
+          81396000,
+          81396000
+        ],
+        "peakMemoryBytes.total": [
+          341120000,
+          341120000,
+          341120000
+        ],
+        "imageBytes.deployment": [
+          227430000,
+          227430000,
+          227430000
+        ],
+        "imageBytes.withRedis": [
+          227430000,
+          227430000,
+          227430000
+        ],
+        "imageBytes.total": [
+          701280000,
+          701280000,
+          701280000
+        ]
+      },
+      "sql": 3.38
+    },
+    {
+      "id": "fastapi",
+      "label": "FastAPI 0.168",
+      "dataLayer": "SQLAlchemy 2.1 async ORM, asyncpg",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          327.15,
+          327.15,
+          327.15
+        ],
+        "answersInWindowAt64Connections": [
+          6543,
+          6543,
+          6543
+        ],
+        "idleCpuPctOfOneCore": [
+          3.4707,
+          3.4707,
+          3.4707
+        ],
+        "p50MsAt64Connections": [
+          180.74,
+          180.74,
+          180.74
+        ],
+        "p99MsAt64Connections": [
+          462.33,
+          462.33,
+          462.33
+        ],
+        "p50MsAt50Rps": [
+          5.151,
+          5.151,
+          5.151
+        ],
+        "p99MsAt50Rps": [
+          11.967,
+          11.967,
+          11.967
+        ],
+        "coldReadyMs": [
+          2293,
+          2293,
+          2293
+        ],
+        "warmReadyMs": [
+          1932,
+          1932,
+          1932
+        ],
+        "capacityRps": [
+          184,
+          184,
+          184
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          5.1737,
+          5.1737,
+          5.1737
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          5.3762,
+          5.3762,
+          5.3762
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          6.2423,
+          6.2423,
+          6.2423
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.84796,
+          0.84796,
+          0.84796
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.20247,
+          0.20247,
+          0.20247
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.018207,
+          0.018207,
+          0.018207
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          4.9318,
+          4.9318,
+          4.9318
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.24189,
+          0.24189,
+          0.24189
+        ],
+        "idleMemoryBytes.deployment": [
+          171820000,
+          171820000,
+          171820000
+        ],
+        "idleMemoryBytes.withRedis": [
+          180820000,
+          180820000,
+          180820000
+        ],
+        "idleMemoryBytes.total": [
+          410960000,
+          410960000,
+          410960000
+        ],
+        "peakMemoryBytes.deployment": [
+          184730000,
+          184730000,
+          184730000
+        ],
+        "peakMemoryBytes.withRedis": [
+          195330000,
+          195330000,
+          195330000
+        ],
+        "peakMemoryBytes.total": [
+          523230000,
+          523230000,
+          523230000
+        ],
+        "imageBytes.deployment": [
+          248500000,
+          248500000,
+          248500000
+        ],
+        "imageBytes.withRedis": [
+          288060000,
+          288060000,
+          288060000
+        ],
+        "imageBytes.total": [
+          1174900000,
+          1174900000,
+          1174900000
+        ]
+      },
+      "sql": 8.52
+    },
+    {
+      "id": "rails",
+      "label": "Rails 8.1",
+      "dataLayer": "Active Record",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          1249.5,
+          1249.5,
+          1249.5
+        ],
+        "answersInWindowAt64Connections": [
+          24989,
+          24989,
+          24989
+        ],
+        "idleCpuPctOfOneCore": [
+          0.021303,
+          0.021303,
+          0.021303
+        ],
+        "p50MsAt64Connections": [
+          48.543,
+          48.543,
+          48.543
+        ],
+        "p99MsAt64Connections": [
+          85.119,
+          85.119,
+          85.119
+        ],
+        "p50MsAt50Rps": [
+          2.641,
+          2.641,
+          2.641
+        ],
+        "p99MsAt50Rps": [
+          7.847,
+          7.847,
+          7.847
+        ],
+        "p50MsAt200Rps": [
+          2.299,
+          2.299,
+          2.299
+        ],
+        "p99MsAt200Rps": [
+          5.935,
+          5.935,
+          5.935
+        ],
+        "coldReadyMs": [
+          1633,
+          1633,
+          1633
+        ],
+        "warmReadyMs": [
+          1151,
+          1151,
+          1151
+        ],
+        "capacityRps": [
+          1091,
+          1091,
+          1091
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          1.5747,
+          1.5747,
+          1.5747
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          1.5747,
+          1.5747,
+          1.5747
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          1.9884,
+          1.9884,
+          1.9884
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.41373,
+          0.41373,
+          0.41373
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          1.5747,
+          1.5747,
+          1.5747
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          1.4016,
+          1.4016,
+          1.4016
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          1.4016,
+          1.4016,
+          1.4016
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          1.7339,
+          1.7339,
+          1.7339
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.33233,
+          0.33233,
+          0.33233
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          1.4016,
+          1.4016,
+          1.4016
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          114570000,
+          114570000,
+          114570000
+        ],
+        "idleMemoryBytes.withRedis": [
+          114570000,
+          114570000,
+          114570000
+        ],
+        "idleMemoryBytes.total": [
+          294510000,
+          294510000,
+          294510000
+        ],
+        "peakMemoryBytes.deployment": [
+          177480000,
+          177480000,
+          177480000
+        ],
+        "peakMemoryBytes.withRedis": [
+          177480000,
+          177480000,
+          177480000
+        ],
+        "peakMemoryBytes.total": [
+          367060000,
+          367060000,
+          367060000
+        ],
+        "imageBytes.deployment": [
+          311420000,
+          311420000,
+          311420000
+        ],
+        "imageBytes.withRedis": [
+          311420000,
+          311420000,
+          311420000
+        ],
+        "imageBytes.total": [
+          785270000,
+          785270000,
+          785270000
+        ]
+      },
+      "sql": 2.59
+    },
+    {
+      "id": "rails",
+      "label": "Rails 8.1",
+      "dataLayer": "Active Record",
+      "driverOnly": false,
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          437.2,
+          437.2,
+          437.2
+        ],
+        "answersInWindowAt64Connections": [
+          8744,
+          8744,
+          8744
+        ],
+        "idleCpuPctOfOneCore": [
+          12.204,
+          12.204,
+          12.204
+        ],
+        "p50MsAt64Connections": [
+          144.38,
+          144.38,
+          144.38
+        ],
+        "p99MsAt64Connections": [
+          266.75,
+          266.75,
+          266.75
+        ],
+        "p50MsAt50Rps": [
+          3.515,
+          3.515,
+          3.515
+        ],
+        "p99MsAt50Rps": [
+          9.247,
+          9.247,
+          9.247
+        ],
+        "p50MsAt200Rps": [
+          3.225,
+          3.225,
+          3.225
+        ],
+        "p99MsAt200Rps": [
+          30.735,
+          30.735,
+          30.735
+        ],
+        "coldReadyMs": [
+          3113,
+          3113,
+          3113
+        ],
+        "warmReadyMs": [
+          2597,
+          2597,
+          2597
+        ],
+        "cacheHitRatioAt200Rps": [
+          0.65475,
+          0.65475,
+          0.65475
+        ],
+        "capacityRps": [
+          288,
+          288,
+          288
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          3.6091,
+          3.6091,
+          3.6091
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          3.8031,
+          3.8031,
+          3.8031
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          4.7998,
+          4.7998,
+          4.7998
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.95169,
+          0.95169,
+          0.95169
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.19408,
+          0.19408,
+          0.19408
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.044943,
+          0.044943,
+          0.044943
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          3.4168,
+          3.4168,
+          3.4168
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.19222,
+          0.19222,
+          0.19222
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          2.8851,
+          2.8851,
+          2.8851
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          2.9948,
+          2.9948,
+          2.9948
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          3.6812,
+          3.6812,
+          3.6812
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.66925,
+          0.66925,
+          0.66925
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0.10964,
+          0.10964,
+          0.10964
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0.017192,
+          0.017192,
+          0.017192
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          2.8467,
+          2.8467,
+          2.8467
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0.03845,
+          0.03845,
+          0.03845
+        ],
+        "idleMemoryBytes.deployment": [
+          367730000,
+          367730000,
+          367730000
+        ],
+        "idleMemoryBytes.withRedis": [
+          376740000,
+          376740000,
+          376740000
+        ],
+        "idleMemoryBytes.total": [
+          623000000,
+          623000000,
+          623000000
+        ],
+        "peakMemoryBytes.deployment": [
+          548630000,
+          548630000,
+          548630000
+        ],
+        "peakMemoryBytes.withRedis": [
+          558520000,
+          558520000,
+          558520000
+        ],
+        "peakMemoryBytes.total": [
+          853370000,
+          853370000,
+          853370000
+        ],
+        "imageBytes.deployment": [
+          324290000,
+          324290000,
+          324290000
+        ],
+        "imageBytes.withRedis": [
+          363860000,
+          363860000,
+          363860000
+        ],
+        "imageBytes.total": [
+          1250700000,
+          1250700000,
+          1250700000
+        ]
+      },
+      "sql": 8.56
+    },
+    {
+      "id": "go-gin",
+      "label": "Gin 1.12",
+      "dataLayer": "pgx 5.13",
+      "driverOnly": true,
+      "variant": "default",
+      "mode": "raw",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          12787,
+          12787,
+          12787
+        ],
+        "answersInWindowAt64Connections": [
+          255730,
+          255730,
+          255730
+        ],
+        "idleCpuPctOfOneCore": [
+          0,
+          0,
+          0
+        ],
+        "p50MsAt64Connections": [
+          4.571,
+          4.571,
+          4.571
+        ],
+        "p99MsAt64Connections": [
+          10.919,
+          10.919,
+          10.919
+        ],
+        "p50MsAt50Rps": [
+          1.295,
+          1.295,
+          1.295
+        ],
+        "p99MsAt50Rps": [
+          3.345,
+          3.345,
+          3.345
+        ],
+        "p50MsAt200Rps": [
+          1.166,
+          1.166,
+          1.166
+        ],
+        "p99MsAt200Rps": [
+          3.019,
+          3.019,
+          3.019
+        ],
+        "coldReadyMs": [
+          142,
+          142,
+          142
+        ],
+        "warmReadyMs": [
+          119,
+          119,
+          119
+        ],
+        "capacityRps": [
+          9790,
+          9790,
+          9790
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          0.30146,
+          0.30146,
+          0.30146
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          0.30146,
+          0.30146,
+          0.30146
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          0.6556,
+          0.6556,
+          0.6556
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.35414,
+          0.35414,
+          0.35414
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          0.30146,
+          0.30146,
+          0.30146
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          0.26051,
+          0.26051,
+          0.26051
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          0.26051,
+          0.26051,
+          0.26051
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          0.58052,
+          0.58052,
+          0.58052
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.32001,
+          0.32001,
+          0.32001
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0,
+          0,
+          0
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          0.26051,
+          0.26051,
+          0.26051
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0,
+          0,
+          0
+        ],
+        "idleMemoryBytes.deployment": [
+          5292000,
+          5292000,
+          5292000
+        ],
+        "idleMemoryBytes.withRedis": [
+          5292000,
+          5292000,
+          5292000
+        ],
+        "idleMemoryBytes.total": [
+          184500000,
+          184500000,
+          184500000
+        ],
+        "peakMemoryBytes.deployment": [
+          27492000,
+          27492000,
+          27492000
+        ],
+        "peakMemoryBytes.withRedis": [
+          27492000,
+          27492000,
+          27492000
+        ],
+        "peakMemoryBytes.total": [
+          327840000,
+          327840000,
+          327840000
+        ],
+        "imageBytes.deployment": [
+          45122000,
+          45122000,
+          45122000
+        ],
+        "imageBytes.withRedis": [
+          45122000,
+          45122000,
+          45122000
+        ],
+        "imageBytes.total": [
+          518970000,
+          518970000,
+          518970000
+        ]
+      },
+      "sql": 1
+    },
+    {
+      "id": "go-gin",
+      "label": "Gin 1.12",
+      "dataLayer": "pgx 5.13",
+      "driverOnly": true,
+      "variant": "default",
+      "mode": "batteries",
+      "cpu": "1",
+      "cohort": "cohort-20261215T2003",
+      "stage": "screening",
+      "count": 1,
+      "values": {
+        "throughput64Rps": [
+          4908.6,
+          4908.6,
+          4908.6
+        ],
+        "answersInWindowAt64Connections": [
+          98171,
+          98171,
+          98171
+        ],
+        "idleCpuPctOfOneCore": [
+          0.57717,
+          0.57717,
+          0.57717
+        ],
+        "p50MsAt64Connections": [
+          12.023,
+          12.023,
+          12.023
+        ],
+        "p99MsAt64Connections": [
+          27.903,
+          27.903,
+          27.903
+        ],
+        "p50MsAt50Rps": [
+          1.666,
+          1.666,
+          1.666
+        ],
+        "p99MsAt50Rps": [
+          3.999,
+          3.999,
+          3.999
+        ],
+        "p50MsAt200Rps": [
+          1.449,
+          1.449,
+          1.449
+        ],
+        "p99MsAt200Rps": [
+          3.733,
+          3.733,
+          3.733
+        ],
+        "coldReadyMs": [
+          167,
+          167,
+          167
+        ],
+        "warmReadyMs": [
+          106,
+          106,
+          106
+        ],
+        "cacheHitRatioAt200Rps": [
+          0.65475,
+          0.65475,
+          0.65475
+        ],
+        "capacityRps": [
+          3645,
+          3645,
+          3645
+        ],
+        "cpuMsPerRequestAt50Rps.deployment": [
+          0.8631,
+          0.8631,
+          0.8631
+        ],
+        "cpuMsPerRequestAt50Rps.withRedis": [
+          1.0629,
+          1.0629,
+          1.0629
+        ],
+        "cpuMsPerRequestAt50Rps.total": [
+          1.6823,
+          1.6823,
+          1.6823
+        ],
+        "cpuMsPerRequestAt50Rps.db": [
+          0.60315,
+          0.60315,
+          0.60315
+        ],
+        "cpuMsPerRequestAt50Rps.redis": [
+          0.19981,
+          0.19981,
+          0.19981
+        ],
+        "cpuMsPerRequestAt50Rps.otel": [
+          0.016206,
+          0.016206,
+          0.016206
+        ],
+        "cpuMsPerRequestAt50Rps.window": [
+          0.82014,
+          0.82014,
+          0.82014
+        ],
+        "cpuMsPerRequestAt50Rps.tail": [
+          0.042961,
+          0.042961,
+          0.042961
+        ],
+        "cpuMsPerRequestAt200Rps.deployment": [
+          0.602,
+          0.602,
+          0.602
+        ],
+        "cpuMsPerRequestAt200Rps.withRedis": [
+          0.71479,
+          0.71479,
+          0.71479
+        ],
+        "cpuMsPerRequestAt200Rps.total": [
+          1.0113,
+          1.0113,
+          1.0113
+        ],
+        "cpuMsPerRequestAt200Rps.db": [
+          0.29188,
+          0.29188,
+          0.29188
+        ],
+        "cpuMsPerRequestAt200Rps.redis": [
+          0.11279,
+          0.11279,
+          0.11279
+        ],
+        "cpuMsPerRequestAt200Rps.otel": [
+          0.0046485,
+          0.0046485,
+          0.0046485
+        ],
+        "cpuMsPerRequestAt200Rps.window": [
+          0.59266,
+          0.59266,
+          0.59266
+        ],
+        "cpuMsPerRequestAt200Rps.tail": [
+          0.0093358,
+          0.0093358,
+          0.0093358
+        ],
+        "idleMemoryBytes.deployment": [
+          10949000,
+          10949000,
+          10949000
+        ],
+        "idleMemoryBytes.withRedis": [
+          19689000,
+          19689000,
+          19689000
+        ],
+        "idleMemoryBytes.total": [
+          247190000,
+          247190000,
+          247190000
+        ],
+        "peakMemoryBytes.deployment": [
+          51642000,
+          51642000,
+          51642000
+        ],
+        "peakMemoryBytes.withRedis": [
+          62669000,
+          62669000,
+          62669000
+        ],
+        "peakMemoryBytes.total": [
+          434850000,
+          434850000,
+          434850000
+        ],
+        "imageBytes.deployment": [
+          45122000,
+          45122000,
+          45122000
+        ],
+        "imageBytes.withRedis": [
+          84689000,
+          84689000,
+          84689000
+        ],
+        "imageBytes.total": [
+          971550000,
+          971550000,
+          971550000
+        ]
+      },
+      "sql": 5.13
     }
   ],
   "preview": [
     {
       "id": "netscript-preview",
       "label": "NetScript 0.1.0 preview",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
+      "driverOnly": false,
       "variant": "preview",
       "mode": "raw",
       "cpu": "1",
@@ -4727,6 +7964,8 @@
     {
       "id": "netscript-preview",
       "label": "NetScript 0.1.0 preview",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
+      "driverOnly": false,
       "variant": "preview",
       "mode": "raw",
       "cpu": "2",
@@ -4925,6 +8164,8 @@
     {
       "id": "netscript-preview",
       "label": "NetScript 0.1.0 preview",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
+      "driverOnly": false,
       "variant": "preview",
       "mode": "raw",
       "cpu": "4",
@@ -5123,6 +8364,8 @@
     {
       "id": "netscript-preview",
       "label": "NetScript 0.1.0 preview",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
+      "driverOnly": false,
       "variant": "preview",
       "mode": "batteries",
       "cpu": "1",
@@ -5336,6 +8579,8 @@
     {
       "id": "netscript-preview",
       "label": "NetScript 0.1.0 preview",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
+      "driverOnly": false,
       "variant": "preview",
       "mode": "batteries",
       "cpu": "2",
@@ -5539,6 +8784,8 @@
     {
       "id": "netscript-preview",
       "label": "NetScript 0.1.0 preview",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
+      "driverOnly": false,
       "variant": "preview",
       "mode": "batteries",
       "cpu": "4",

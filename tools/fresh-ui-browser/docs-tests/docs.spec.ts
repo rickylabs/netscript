@@ -625,6 +625,29 @@ test(
   },
 );
 
+test('benchmark overview keeps a shared scale and fits a narrow manual column', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const graph = matrix.locator('.pg-graph').first();
+  const picker = graph.locator('.pg-picker');
+  const scale = () =>
+    graph.locator('.pg-tick').evaluateAll((ticks) =>
+      ticks.map((t) => [t.textContent, t.getAttribute('style')])
+    );
+  await expect(graph.locator('[data-dot="netscript"]')).toBeVisible();
+  await expect(graph.locator('[data-dot="netscript-preview"]')).toHaveCount(0);
+  await expect(graph.locator('.pg-head')).toContainText('p99 latency');
+  const axes = await scale();
+  expect(axes.length).toBeGreaterThan(1);
+  await picker.selectOption('nextjs');
+  await matrix.getByRole('button', { name: 'Database routes', exact: true }).click();
+  await expect(picker).toHaveValue('nextjs');
+  await expect(graph.locator('.pg-dot.pinned')).toHaveAttribute('data-dot', 'nextjs');
+  expect(await scale()).toEqual(axes);
+  await page.setViewportSize({ width: 320, height: 840 });
+  await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+});
+
 test('benchmark charts and run details follow the manual scheme', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
   const matrix = page.locator('#ns-matrix');

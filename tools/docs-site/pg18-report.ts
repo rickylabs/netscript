@@ -62,7 +62,7 @@ export type Matrix = {
       variant: string;
       label: string;
       runtime: string;
-      dataLayer: { name: string };
+      dataLayer: { name: string; kind: string };
       modes: Record<Mode, ModeResult>;
     }[];
   }[];
@@ -135,6 +135,8 @@ function cellValues(cpu: Cpu) {
   ) {
     keep(key, cpu.metrics[key] as Stat);
   }
+  // The 64-connection test has no latency ceiling. A rate alone is misleading.
+  if (!values.p99MsAt64Connections) delete values.throughput64Rps;
   // Repeated cold and warm starts are a separate experiment from the load trials.
   const starts = cpu.repeatedStarts;
   if (
@@ -176,6 +178,9 @@ function cellValues(cpu: Cpu) {
 type Cell = {
   id: string;
   label: string;
+  dataLayer: string;
+  driverOnly: boolean;
+  startupNote?: string;
   variant: string;
   mode: Mode;
   cpu: string;
@@ -214,9 +219,18 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
         if (!cpu?.cohort || !cohorts.has(cpu.cohort)) continue;
         const data = cellValues(cpu);
         if (data) {
+          if (!v.dataLayer?.name?.trim() || !v.dataLayer.kind) {
+            throw Error('Missing data layer for ' + v.id);
+          }
           cells.push({
             id: v.id,
             label: v.label,
+            dataLayer: v.dataLayer.name,
+            driverOnly: v.dataLayer.kind === 'driver',
+            // This launch configuration was confirmed for this cohort only.
+            startupNote: v.id === 'spring' && cpu.cohort === 'cohort-20261215T2003'
+              ? 'Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.'
+              : undefined,
             variant: v.variant,
             mode,
             cpu: n,

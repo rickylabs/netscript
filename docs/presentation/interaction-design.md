@@ -54,11 +54,14 @@ In **AI tools**, switch customers. Only the session input should change. Now try
 
 ## Reading a benchmark
 
-Start with the full application. Move the cursor from one to four vCPUs. A framework with only one measurement keeps a single point. Its value at four vCPUs remains unknown. Switch to the database routes without changing the CPU selection.
+Start with the full application at one vCPU. Select a framework and note its database layer.
+Switch to the database routes. The axes stay fixed, so follow the same point to compare
+responses per second and p99. Choose **req/s** and move from one to four vCPUs. A framework
+with only one measurement keeps a single point. Its value at four vCPUs remains unknown.
 
 | Measure | Chart | Expanded list row |
 | --- | --- | --- |
-| Traffic | Select a series and a CPU budget. The shaded area follows one implementation. | Compare p50 and p99 under the closed workload and each fixed request rate. |
+| Traffic | Select a point to read throughput and p99 together. Check the same stack across CPU budgets. | Compare p50 and p99 under the closed workload and each fixed request rate. |
 | CPU | Read application time within the total at a fixed request rate. | Separate the request window, tail and supporting services. The total comes from the run. |
 | Memory | Compare the application and whole-deployment peak on a shared axis. | Inspect idle and peak memory with each infrastructure scope. |
 | Startup | Compare cold and warm observations and their ranges. | Distinguish the load trial from a repeated-start experiment. |

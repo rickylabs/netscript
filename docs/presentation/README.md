@@ -96,9 +96,16 @@ contract. The generator makes an in-memory request to the service’s spec handl
 
 ### Benchmarks
 
-[Charts](index.html#bench) opens on correct responses per second at 64 connections.
-Choose a workload, then move across the plot or select a CPU label. Each series
-uses its own measured points. A missing observation breaks the line.
+[Charts](index.html#bench) opens on throughput and p99 latency at 64 connections.
+Choose a point, a row or a framework from the menu. Farther right means more
+correct responses per second. Lower means a shorter wait at the 99th percentile.
+Both axes are logarithmic. Switch workloads to see each point move on the same
+scale. The [Figma study](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3147)
+shows the 1 vCPU measurements from 16 December on desktop and mobile.
+
+Select **req/s**, **p99** or **Peak RAM** to see how a stack scales. Move across
+the plot or select a CPU label. Each series uses its own measured points.
+A missing observation breaks the line. The preview has a separate readout.
 
 Select a framework in **CPU time**, **Memory**, **Startup** or **Images**
 to read its values and trial ranges. Within each of these charts, the release
@@ -131,7 +138,7 @@ deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
 deno run --frozen --allow-env --allow-write=docs/presentation/tour/orders.openapi.json tools/docs-site/tour/order-spec.ts
 deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json --capabilities=/path/to/capabilities/matrix.json
 deno test --frozen --unstable-kv --allow-read=docs/presentation,docs/site/comparisons docs/presentation/tour
-deno run --frozen --allow-read=docs --allow-write=NetScript-review.html tools/docs-site/tour/build-offline.ts NetScript-review.html
+deno run --frozen --allow-read=docs --allow-write=NetScript-review.html,Benchmark.html tools/docs-site/tour/build-offline.ts NetScript-review.html Benchmark.html
 ```
 
 The generated browser bundle uses the same service authorizer as the server.
