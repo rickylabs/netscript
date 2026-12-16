@@ -56,6 +56,7 @@ import {
   type ProcedurePipelineCache,
   type ProcedurePipelineConfig,
   type ProcedurePipelineContext,
+  procedureQuotaIdentity,
   readHiddenContract,
   readRequestId,
   SERVICE_PIPELINE_ERROR_CODES,
@@ -329,7 +330,15 @@ function createProcedurePipelineMiddleware(
 
           for (const stage of rateLimitStages) {
             await stage.enforce({
-              principal: verifiedPrincipal,
+              ...(stage.variable
+                ? procedureQuotaIdentity(
+                  authConfig,
+                  procedure,
+                  canonicalPath,
+                  verifiedPrincipal,
+                  httpMeta?.httpContext,
+                )
+                : { principal: verifiedPrincipal }),
               clientAddress,
               httpRequest: httpMeta?.request,
               httpEnv: httpMeta?.env,

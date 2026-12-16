@@ -916,6 +916,52 @@ When `.withLogger()` and `.withRPC()` are combined, `ServiceBuilder` propagates 
 leaves idempotently per service (failing closed with `ROUTER_CLIENT_CROSS_SERVICE_MOUNT` on
 cross-service remounts).
 
+### Variable fixed windows
+
+For example, give one verified principal 20 calls a minute and another 100. The authenticator
+supplies the numeric `quota` claim. Keep the KV connection open for the service lifetime.
+
+```ts
+import { RedisKvAdapter } from '@netscript/kv/redis';
+import { createService, type ServiceRouter } from '@netscript/service';
+import type { AuthenticatorPort, AuthorizerPort } from '@netscript/service/auth';
+import { createKvRateLimitStore } from '@netscript/service/rate-limit';
+
+declare const router: ServiceRouter;
+declare const authenticator: AuthenticatorPort;
+declare const authorizer: AuthorizerPort;
+const kv = await RedisKvAdapter.openFixedWindow();
+const app = createService(router, { name: 'orders' })
+  .withAuthn({ authenticator })
+  .withAuthz({ authorizer })
+  .withProcedureRateLimit({
+    store: createKvRateLimitStore(kv, { prefix: ['orders-v1'], variable: true }),
+    windowMs: 60_000,
+    anonymous: 'deny',
+    limit: ({ principal }) => {
+      const quota = principal.claims.quota;
+      if (typeof quota !== 'number') throw new Error('Missing quota');
+      return quota;
+    },
+  })
+  .withRPC()
+  .build();
+void app;
+```
+
+The synchronous resolver runs after authentication and authorization, before input validation.
+Invalid or unavailable policy returns 500 without reserving. A protected procedure always
+requires authentication. Public procedures can instead use a positive `anonymous` address
+budget. HTTP uses socket metadata and explicit proxy trust. Missing addresses share one bucket.
+A custom key adds a partition within the verified tenant and subject or address. Use nonempty,
+well-formed UTF-8 fields of at most 256 bytes. Changing a limit keeps usage in the current
+window. GCRA remains static and uses its existing policy-specific namespace.
+
+Only exhaustion returns 429 with a store-derived `Retry-After`. Contention, capacity, storage
+failure and unconfirmed results return 503. An unconfirmed write might have consumed a slot.
+Drain callers and switch all replicas at a window boundary when moving from static counters
+or changing the namespace or duration. Close the adapter after the service drains.
+
 ## Non-listening `start()` lifecycle and procedure-level auth
 
 Use `ServiceBuilder.start()` when hosting a service without binding a TCP listener. `start()`

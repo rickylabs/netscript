@@ -75,8 +75,8 @@ import {
 import type {
   ServiceProcedureRateLimitOptions,
   ServiceRateLimitOptions,
+  VariableOptions,
 } from '../rate-limit/middleware/options.ts';
-import type { RateLimitStore } from '../rate-limit/ports/rate-limit-store.ts';
 import type { ServiceBuilder, ServiceConfig } from './service-builder.ts';
 import {
   buildServicePipelineConfig,
@@ -152,7 +152,7 @@ export class ServiceBuilderImpl<
   private wrappedCanonicalRouter: TRouter | undefined;
   private started = false;
   private readonly serviceId: symbol;
-  private readonly httpRateLimitStores = new Set<RateLimitStore>();
+  private readonly httpRateLimitStores = new Set<PreparedProcedureRateLimitStage['store']>();
   private readonly procedureRateLimitStages: PreparedProcedureRateLimitStage[] = [];
   private readonly pipelineCache = createProcedurePipelineCache();
 
@@ -382,7 +382,7 @@ export class ServiceBuilderImpl<
 
   /** Adds a procedure-level quota stage executed inside the oRPC procedure pipeline. */
   withProcedureRateLimit(
-    options: ServiceProcedureRateLimitOptions,
+    options: ServiceProcedureRateLimitOptions | VariableOptions,
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.httpRateLimitStores.has(options.store)) {
       throw new Error(
