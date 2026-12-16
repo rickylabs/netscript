@@ -124,7 +124,7 @@ export function createCommandOutboxRelay(
         request = { ...request, failure: 'misconfigured' };
       }
     }
-    if (signal.aborted) return;
+    if (signal.aborted || row.claimUntil <= current) return;
     unstarted.delete(row);
     await store.release(request);
   }
@@ -152,22 +152,34 @@ export function createCommandOutboxRelay(
     const unstarted = new Set(rows);
     let returns: Promise<PromiseSettledResult<void>[]> | undefined;
     function onAbort() {
-      returns = Promise.allSettled(Array.from(unstarted, async (row) => {
-        const current = now();
-        if (row.claimUntil <= current) return;
-        await store.release({
-          id: row.id,
-          claimToken: row.claimToken,
-          now: current,
-          failure: 'unavailable',
-          disposition: 'retry',
-          retryAt: new Date(current.getTime() + 1),
-        });
-      }));
+      const remaining = unstarted.values();
+      async function returnRows(): Promise<void> {
+        const failures: unknown[] = [];
+        for (const row of remaining) {
+          try {
+            const current = now();
+            if (row.claimUntil <= current) continue;
+            await store.release({
+              id: row.id,
+              claimToken: row.claimToken,
+              now: current,
+              failure: 'unavailable',
+              disposition: 'retry',
+              retryAt: new Date(current.getTime() + 1),
+            });
+          } catch (error) {
+            failures.push(error);
+          }
+        }
+        if (failures.length) throw failures[0];
+      }
+      returns = Promise.allSettled(
+        Array.from({ length: Math.min(concurrency, unstarted.size) }, returnRows),
+      );
     }
 
     async function deliver(row: ClaimedCommandOutboxRow): Promise<boolean> {
-      if (signal.aborted) return false;
+      if (signal.aborted || row.claimUntil <= now()) return false;
       if (!Number.isSafeInteger(row.attemptCount) || row.attemptCount < 1) {
         await release(row, 'misconfigured', signal, unstarted);
         return false;
@@ -202,24 +214,28 @@ export function createCommandOutboxRelay(
             try {
               acceptance = await observeRelay(telemetry, 'tracePublish', start, async () => {
                 const message = relayPublicationContext(delivery, Boolean(telemetry));
+                // Observers can await work before invoking us. Recheck at dispatch.
+                if (row.claimUntil <= now()) return false as const;
                 signal.throwIfAborted();
                 unstarted.delete(row);
                 return relayAcceptance(await sink.publish(message, signal));
-              }, () => true);
+              }, (result) => result !== false);
             } catch (error) {
               if (!signal.aborted) {
                 await release(row, failure(error), signal, unstarted);
               }
               return false;
             }
-            if (signal.aborted) {
+            if (signal.aborted || acceptance === false) {
               return false;
             }
+            const publishedAt = now();
+            if (row.claimUntil <= publishedAt || signal.aborted) return false;
             // Settlement failures deliberately surface: uncertain commit cannot be repaired by releasing a lease.
             return await store.markPublished({
               id: row.id,
               claimToken: row.claimToken,
-              publishedAt: now(),
+              publishedAt,
               ...(acceptance === undefined ? {} : { acceptance }),
             }, signal);
           }, (value) => value),

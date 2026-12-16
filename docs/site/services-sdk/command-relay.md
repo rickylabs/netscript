@@ -102,6 +102,8 @@ publisher that ignores cancellation. Await it during shutdown; supply bounded pu
 
 On shutdown the relay returns rows whose publication has not started. It requests a retry
 one millisecond later under the live claim token, bypassing the normal backoff policy.
+At most `concurrency` shutdown releases run together, independently of active publishers.
+The relay checks lease expiry again immediately before dispatch. Expired rows wait for reclaim.
 Here `unavailable` means the relay stopped before dispatch. The sink was never called.
 Once dispatch starts, cancellation leaves uncertain work leased until expiry. Keep the sink
 idempotent across all attempts, including when a worker stops after the external effect.

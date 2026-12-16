@@ -154,7 +154,7 @@ Deno.test('relay publication then settlement crash redelivers stable key with ex
   assertEquals(f.releases.length, 0);
   assertEquals(accepted, ['stable']);
   f.setTime(2100);
-  f.add({ ...row(), attemptCount: 2 });
+  f.add({ ...row(), attemptCount: 2, claimUntil: new Date(2200) });
   fail = false;
   assertEquals(await relay.drainOnce(), 1);
   assertEquals(accepted, ['stable', 'stable']);
@@ -446,12 +446,14 @@ Deno.test('one failed return cannot strand the batch or overwrite stale and expi
   const started = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
   const owners = new Map([['taken', 'other'], ['live', 'generation-0']]);
   const calls: string[] = [];
+  const returned = Promise.withResolvers<void>();
   f.store.release = (r, signal) => {
     assertEquals(signal, undefined);
     calls.push(r.id);
     if (r.id === 'fails') throw new Error('return failed');
     if (owners.get(r.id) !== r.claimToken) return Promise.resolve(false);
     owners.delete(r.id);
+    returned.resolve();
     return Promise.resolve(true);
   };
   const relay = createCommandOutboxRelay({
@@ -469,6 +471,7 @@ Deno.test('one failed return cannot strand the batch or overwrite stale and expi
   const drain = relay.drainOnce();
   await started.promise;
   const stop = relay.stop();
+  await returned.promise;
   assertEquals(calls, ['fails', 'taken', 'live']);
   assertEquals([...owners], [['taken', 'other']]);
   finish.resolve();
@@ -476,4 +479,94 @@ Deno.test('one failed return cannot strand the batch or overwrite stale and expi
   await stop;
   assertEquals(f.publications, []);
   assertEquals(calls, ['fails', 'taken', 'live']);
+});
+
+Deno.test('queued dispatch and settlement require time strictly before claim expiry', async () => {
+  for (const time of [1999, 2000, 2001]) {
+    const f = fixture([row('first'), row('queued')]);
+    const ids: string[] = [];
+    const relay = createCommandOutboxRelay({
+      ...f.options,
+      concurrency: 1,
+      sinks: new Map([['sink', {
+        id: 'sink',
+        publish(message) {
+          ids.push(message.id);
+          f.setTime(time);
+          return Promise.resolve();
+        },
+      }]]),
+    });
+    assertEquals(await relay.drainOnce(), time < 2000 ? 2 : 0);
+    assertEquals(ids, time < 2000 ? ['first', 'queued'] : ['first']);
+    assertEquals(f.publications.length, time < 2000 ? 2 : 0);
+    assertEquals(f.releases, []);
+    await relay.stop();
+  }
+});
+
+Deno.test('time spent in async telemetry can expire a lease before dispatch', async () => {
+  for (const time of [1999, 2000]) {
+    const f = fixture();
+    const relay = createCommandOutboxRelay({
+      ...f.options,
+      provider: 'postgres',
+      telemetry: {
+        traceRelay(_start, invoke) {
+          return invoke({ finish() {} });
+        },
+        async tracePublish(_start, invoke) {
+          await Promise.resolve();
+          f.setTime(time);
+          return await invoke({ finish() {} });
+        },
+      },
+    });
+    assertEquals(await relay.drainOnce(), time < 2000 ? 1 : 0);
+    assertEquals(f.events, time < 2000 ? ['claim', 'publish', 'mark'] : ['claim']);
+    assertEquals(f.releases, []);
+    await relay.stop();
+  }
+});
+
+Deno.test('shutdown returns a large unused batch within the concurrency bound while publishers block', async () => {
+  for (const concurrency of [1, 3]) {
+    const f = fixture(Array.from({ length: 64 }, (_, i) => row(String(i))));
+    const started = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+    const returned = Promise.withResolvers<void>();
+    let running = 0, peak = 0, published = 0;
+    const times: number[] = [];
+    f.store.release = async (r) => {
+      peak = Math.max(++running, peak);
+      times.push(r.now.getTime());
+      f.setTime(1000 + times.length);
+      await Promise.resolve();
+      running--;
+      if (times.length === 64 - concurrency) returned.resolve();
+      return true;
+    };
+    const relay = createCommandOutboxRelay({
+      ...f.options,
+      batchSize: 64,
+      concurrency,
+      sinks: new Map([['sink', {
+        id: 'sink',
+        publish() {
+          if (++published === concurrency) started.resolve();
+          return finish.promise;
+        },
+      }]]),
+    });
+    const drain = relay.drainOnce();
+    await started.promise;
+    const stop = relay.stop();
+    await returned.promise;
+    assertEquals(peak, concurrency);
+    assertEquals(times, Array.from({ length: 64 - concurrency }, (_, i) => 1000 + i));
+    finish.resolve();
+    await stop;
+    assertEquals(await drain, 0);
+    assertEquals(published, concurrency);
+    assertEquals(f.publications, []);
+  }
 });
