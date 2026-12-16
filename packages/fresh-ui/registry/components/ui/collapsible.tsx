@@ -4,12 +4,12 @@
  * @depends theme-seed
  * @description Native details disclosure with optional controlled state.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, DetailsHTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 
 export interface CollapsibleProps
-  extends Omit<JSX.DetailsHTMLAttributes<HTMLDetailsElement>, 'open' | 'class'> {
+  extends Omit<DetailsHTMLAttributes<HTMLDetailsElement>, 'open' | 'class'> {
   label: ComponentChildren;
   children: ComponentChildren;
   open?: boolean;

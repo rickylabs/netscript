@@ -37,7 +37,7 @@ export function DesktopUpdatePrompt({
   switch (event.applyMode) {
     case 'automatic':
       return (
-        <aside
+        <div
           aria-live='polite'
           class={classes('ns-desktop-update-prompt', className)}
           data-scope='update-prompt'
@@ -76,11 +76,11 @@ export function DesktopUpdatePrompt({
               Restart now
             </button>
           )}
-        </aside>
+        </div>
       );
     case 'manual':
       return (
-        <aside
+        <div
           aria-live='polite'
           class={classes('ns-desktop-update-prompt', className)}
           data-scope='update-prompt'
@@ -118,7 +118,7 @@ export function DesktopUpdatePrompt({
           >
             Open installer
           </a>
-        </aside>
+        </div>
       );
     default:
       return assertNever(event);

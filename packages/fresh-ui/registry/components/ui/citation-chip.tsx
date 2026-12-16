@@ -6,11 +6,11 @@
  * the grounded-agent citation UX.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { ButtonHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 interface CitationChipProps
-  extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, 'class' | 'onClick'> {
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'onClick' | 'type'> {
   /** 1-based citation number rendered in the chip. */
   index: number;
   /** Source label, surfaced as the hover title + accessible name. */

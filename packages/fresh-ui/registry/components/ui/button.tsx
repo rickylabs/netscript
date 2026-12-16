@@ -5,7 +5,7 @@
  * @description Generic action primitive for forms and navigation.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -23,9 +23,11 @@ interface SharedButtonProps {
   iconPosition?: 'left' | 'right';
 }
 
-interface FreshAnchorNavigationAttributes extends JSX.AnchorHTMLAttributes<HTMLAnchorElement> {
+type LinkAttributes = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'role'>;
+
+type FreshAnchorNavigationAttributes = LinkAttributes & {
   'f-client-nav'?: boolean;
-}
+};
 
 /**
  * Visual variants for the shared button primitive.
@@ -43,7 +45,7 @@ export type ButtonElementType = 'button' | 'submit' | 'reset';
 type ButtonAsButtonProps =
   & SharedButtonProps
   & Omit<
-    JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    ButtonHTMLAttributes<HTMLButtonElement>,
     'children' | 'class' | 'type'
   >
   & {
@@ -54,10 +56,7 @@ type ButtonAsButtonProps =
 
 type ButtonAsLinkProps =
   & SharedButtonProps
-  & Omit<
-    JSX.AnchorHTMLAttributes<HTMLAnchorElement>,
-    'children' | 'class' | 'href' | 'type'
-  >
+  & Omit<LinkAttributes, 'children' | 'class' | 'type'>
   & {
     type: 'link';
     href: string;
