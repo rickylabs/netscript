@@ -259,6 +259,7 @@ Deno.test('relay stop aborts publishers and awaits all overlapping drains under 
   assertEquals(maximum, 2);
   assertEquals(published, 2);
   assertEquals(f.claims.length, 1);
+  assertEquals(f.releases, []);
   assertEquals(await relay.drainOnce(), 0);
   assertEquals(f.publications.length, 0);
 });
@@ -313,5 +314,67 @@ Deno.test('relay observer failures preserve exactly one publication and finite p
     isolation: 'default',
     idempotency: 'claimed',
   }]);
+  await relay.stop();
+});
+
+Deno.test('interrupted relay attempts remain recoverable even after the final claim', async () => {
+  for (const attemptCount of [1, 3, 4]) {
+    for (const rejects of [false, true]) {
+      const f = fixture([{ ...row(), attemptCount }]);
+      const started = Promise.withResolvers<void>();
+      const relay = createCommandOutboxRelay({
+        ...f.options,
+        sinks: new Map([['sink', {
+          id: 'sink',
+          async publish(_message, signal) {
+            assert(signal);
+            started.resolve();
+            await new Promise<void>((resolve) =>
+              signal.addEventListener('abort', () => resolve(), { once: true })
+            );
+            if (rejects) throw signal.reason;
+          },
+        }]]),
+        retryAt() {
+          throw new Error('shutdown must not consult retry policy');
+        },
+      });
+      const drain = relay.drainOnce();
+      await Promise.race([
+        started.promise,
+        drain.then(() => {
+          throw new Error('skipped sink');
+        }),
+      ]);
+      await relay.stop();
+      assertEquals(await drain, 0);
+      assertEquals(f.releases, []);
+      assertEquals(f.publications, []);
+
+      f.setTime(2100);
+      f.add({ ...row(), attemptCount: attemptCount + 1, claimUntil: new Date(2200) });
+      const replacement = createCommandOutboxRelay(f.options);
+      assertEquals(await replacement.drainOnce(), 1);
+      assertEquals(f.publications[0]?.id, 'message');
+      assertEquals(f.publications[0]?.claimToken, 'generation-1');
+      await replacement.stop();
+    }
+  }
+});
+
+Deno.test('a failed redelivery after lease loss retains the actual failure', async () => {
+  const f = fixture([{ ...row(), attemptCount: 4 }]);
+  const relay = createCommandOutboxRelay({
+    ...f.options,
+    sinks: new Map([['sink', {
+      id: 'sink',
+      publish() {
+        throw new CommandRelayError('rejected');
+      },
+    }]]),
+  });
+  assertEquals(await relay.drainOnce(), 0);
+  assertEquals(f.releases[0]?.disposition, 'terminal');
+  assertEquals(f.releases[0]?.failure, 'rejected');
   await relay.stop();
 });

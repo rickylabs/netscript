@@ -140,10 +140,9 @@ export function createCommandOutboxRelay(
     }
     let cursor = 0, published = 0;
     async function deliver(row: ClaimedCommandOutboxRow): Promise<boolean> {
-      if (signal.aborted) {
-        await release(row, 'timeout');
-        return false;
-      }
+      // Cancellation leaves ownership to expire, just like an interrupted process.
+      // A retry policy can itself fail and must never terminalize cancelled work.
+      if (signal.aborted) return false;
       let delivery;
       try {
         delivery = relayDelivery(row);
@@ -152,10 +151,9 @@ export function createCommandOutboxRelay(
         await release(row, failure(error));
         return false;
       }
-      if (
-        !Number.isSafeInteger(row.attemptCount) || row.attemptCount < 1 ||
-        row.attemptCount > maxAttempts
-      ) {
+      // Stores count claims. An expired lease can push the count past the
+      // failure budget without a settled failure. Only release enforces that budget.
+      if (!Number.isSafeInteger(row.attemptCount) || row.attemptCount < 1) {
         await release(row, 'misconfigured');
         return false;
       }
@@ -172,19 +170,22 @@ export function createCommandOutboxRelay(
         delivery,
         () =>
           observeRelay(telemetry, 'traceRelay', start, async () => {
+            if (signal.aborted) return false;
             let acceptance;
             try {
-              acceptance = await observeRelay(telemetry, 'tracePublish', start, async () =>
-                relayAcceptance(
+              acceptance = await observeRelay(telemetry, 'tracePublish', start, async () => {
+                signal.throwIfAborted();
+                return relayAcceptance(
                   await sink.publish(relayPublicationContext(delivery, Boolean(telemetry)), signal),
-                ), () =>
-                true);
+                );
+              }, () => true);
             } catch (error) {
-              await release(row, signal.aborted ? 'timeout' : failure(error));
+              if (!signal.aborted) {
+                await release(row, failure(error));
+              }
               return false;
             }
             if (signal.aborted) {
-              await release(row, 'timeout');
               return false;
             }
             // Settlement failures deliberately surface: uncertain commit cannot be repaired by releasing a lease.
@@ -194,8 +195,7 @@ export function createCommandOutboxRelay(
               publishedAt: now(),
               ...(acceptance === undefined ? {} : { acceptance }),
             }, signal);
-          }, (value) =>
-            value),
+          }, (value) => value),
       );
     }
     async function worker(): Promise<void> {

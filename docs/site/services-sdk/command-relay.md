@@ -100,6 +100,12 @@ the number of completed jobs. Overlapping calls queue and share the relay's conc
 `stop` prevents new work, signals publishers and awaits every queued/active drain, including a
 publisher that ignores cancellation. Await it during shutdown; supply bounded publisher deadlines.
 
+An interrupted drain leaves unconfirmed rows leased until expiry. Shutdown can therefore delay
+redelivery by up to the remaining lease. Each new claim increments the attempt count. Even when
+an expired lease consumed the final attempt, the replacement worker still calls the sink. A real
+delivery failure at or above the configured limit ends retries. Keep the sink idempotent across
+all attempts, including when a worker stops after the external effect.
+
 ## Bound retries and retain failures
 
 A drain claims at most `batchSize` rows. A failed delivery is released with a finite failure class
