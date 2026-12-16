@@ -1,0 +1,342 @@
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from '@std/assert';
+import { transformIsland } from '../src/build/island-transform.ts';
+import { scanRoutes } from '../src/build/fs-routes.ts';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+interface Module {
+  specifier: string;
+  npmPackage?: string;
+  dependencies?: { specifier: string; code?: { specifier: string } }[];
+}
+
+interface Graph {
+  roots: string[];
+  modules: Module[];
+  redirects: Record<string, string>;
+  npmPackages: Record<string, { dependencies: string[] }>;
+}
+
+async function info(relative: string): Promise<Graph> {
+  const entry = new URL(relative, import.meta.url);
+  const output = await new Deno.Command(Deno.execPath(), {
+    args: ['info', '--json', '--frozen', entry.href],
+  }).output();
+  const decoder = new TextDecoder();
+  assertEquals(output.code, 0, decoder.decode(output.stderr));
+  const graph: Graph = JSON.parse(decoder.decode(output.stdout));
+  assertEquals(graph.roots, [entry.href]);
+  return graph;
+}
+
+// npmPackages is the workspace inventory. Only walk from the actual npm modules in the graph.
+function reachable(graph: Graph): Set<string> {
+  const ids = new Set(graph.modules.flatMap((mod) => mod.npmPackage ? [mod.npmPackage] : []));
+  for (const id of ids) {
+    assert(graph.npmPackages[id], id);
+    for (const child of graph.npmPackages[id].dependencies) ids.add(child);
+  }
+  return ids;
+}
+
+function directRouters(graph: Graph, owner: string): string[] {
+  const matches = new Set<string>();
+  for (const mod of graph.modules) {
+    if (!mod.specifier.includes('/packages/' + owner + '/')) continue;
+    for (const dep of mod.dependencies ?? []) {
+      if (dep.specifier !== 'rou3') continue;
+      const spec = dep.code?.specifier;
+      assert(spec);
+      const target = graph.modules.find((m) => m.specifier === (graph.redirects[spec] ?? spec));
+      assert(target?.npmPackage, spec);
+      matches.add(target.npmPackage);
+    }
+  }
+  return [...matches];
+}
+
+function verifyOwners(graph: Graph): void {
+  const edges: Record<string, string[]> = {};
+  for (const [id, pkg] of Object.entries(graph.npmPackages)) {
+    if (/^rou3@0\.11\./.test(id)) throw new Error('Forbidden rou3 0.11 entry ' + id);
+    const versions = pkg.dependencies.filter((dep) => dep.startsWith('rou3@'));
+    if (versions.length) {
+      const owner = id.slice(0, id.indexOf('@', 1));
+      (edges[owner] ??= []).push(...versions);
+    }
+  }
+  assertEquals(edges, {
+    '@orpc/openapi': ['rou3@0.7.12'],
+    'better-call': ['rou3@0.9.2'],
+    h3: ['rou3@1.0.0'],
+    nitro: ['rou3@1.0.0'],
+  });
+}
+
+Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the older Service edge', async () => {
+  const service = await info('../../service/mod.ts');
+  const runtime = await info('../mod.ts');
+  const vite = await info('../src/entrypoints/vite.ts');
+  for (const graph of [service, runtime, vite]) verifyOwners(graph);
+  assertEquals(directRouters(service, 'service'), ['rou3@1.0.0']);
+  assertEquals(directRouters(runtime, 'fresh-runtime'), ['rou3@1.0.0']);
+  assertEquals(directRouters(vite, 'fresh-runtime'), ['rou3@1.0.0']);
+  const routes = (graph: Graph) =>
+    [...reachable(graph)].filter((id) => id.startsWith('rou3@')).sort();
+  assertEquals(routes(service), ['rou3@0.7.12', 'rou3@1.0.0']);
+  assert([...reachable(service)].some((id) => id.startsWith('@orpc/openapi@')));
+  assertEquals(routes(runtime), ['rou3@1.0.0']);
+  assertEquals(routes(vite), ['rou3@1.0.0']);
+  assert(reachable(vite).has('nitro@3.0.261103-rc'));
+  assert([...reachable(vite)].some((id) => id.startsWith('vite@8.4.1_')));
+  const drift = structuredClone(vite);
+  drift.npmPackages['rou3@0.11.0'] = { dependencies: [] };
+  assertThrows(() => verifyOwners(drift), Error, 'Forbidden rou3');
+  const auth = Object.keys(vite.npmPackages).find((k) => k.startsWith('better-call@'));
+  assert(auth);
+  vite.npmPackages[auth].dependencies.push('rou3@1.0.0');
+  assertThrows(() => verifyOwners(vite));
+});
+
+Deno.test('browser entrypoints import only client or shared code and the scoped Preact runtime', async () => {
+  for (const name of ['runtime', 'signals', 'events', 'serializable', 'internal-client']) {
+    const graph = await info('../src/entrypoints/' + name + '.ts');
+    for (const mod of graph.modules) {
+      if (mod.npmPackage) {
+        assert(mod.npmPackage.startsWith('preact@11.'), mod.npmPackage);
+      } else {
+        assert(
+          /\/fresh-runtime\/src\/(client|entrypoints|runtime|domain)\//.test(mod.specifier),
+          mod.specifier,
+        );
+      }
+      for (const dep of mod.dependencies ?? []) {
+        if (dep.code) {
+          assert(!/^(?:node:|preact\/compat\/server)/.test(dep.specifier), dep.specifier);
+        }
+      }
+    }
+  }
+});
+
+const root = new URL('../', import.meta.url);
+
+async function build(dir: string, preset: string) {
+  // Run native Vite plugins in a child so the Rust worker pool exits with the build.
+  const script = `
+    import { createBuilder } from "vite";
+    import { fresh } from "./src/entrypoints/vite.ts";
+    const builder = await createBuilder({
+      configFile: false, root: Deno.args[0],
+      plugins: fresh({ preset: Deno.args[1], additionalRouteRoots: ["extra"], serverDir: "server" }),
+    });
+    await builder.buildApp();
+  `;
+  const child = await new Deno.Command(Deno.execPath(), {
+    cwd: root,
+    args: ['eval', '--frozen', script, dir, preset],
+  }).output();
+  return {
+    success: child.success,
+    log: new TextDecoder().decode(child.stderr) + new TextDecoder().decode(child.stdout),
+  };
+}
+
+async function fixture(dir: string) {
+  const files: Record<string, string> = {
+    'deno.json': JSON.stringify({ imports: { '@app/': './lib/' } }),
+    'server/api/demo.ts': "export default () => 'custom-server-dir'",
+    'lib/data.ts': 'export const initial = 42;',
+    'entry.server.ts': `import { App } from '@netscript/fresh-runtime';
+      export default new App().get('/ping', () => new Response('pong'));`,
+    'entry.client.ts': 'console.log("entry.client")',
+    'routes/_middleware.ts':
+      "export default ctx => { ctx.state.label='middleware';return ctx.next(); };",
+    'routes/_layout.tsx': 'export default ({Component}) => <main><Component/></main>',
+    'routes/(_islands)/Counter.tsx': `import {useState} from 'preact/hooks';
+      export default function Counter({initial}: {initial:number}) {
+        const [n,change]=useState(initial);
+        return <button onClick={()=>change(n+1)}>Value {n}</button>;
+      }`,
+    'routes/theme.css': 'button { color: green; }',
+    'routes/[id].tsx': `import Counter from './(_islands)/Counter.tsx';
+      import {initial} from '@app/data.ts';
+      import {signal} from '@netscript/fresh-runtime/signals';
+      import {add} from '@netscript/fresh-runtime/events';
+      import {Head} from '@netscript/fresh-runtime/runtime';
+      import './theme.css';
+      export default function Page({state,params}) {
+        const cell=signal(5);
+        return <><Head><title>{params.id}</title></Head><p>{state.label}</p>
+          <Counter initial={initial}/><button onClick={add(cell,1)}>{cell}</button></>;
+      }`,
+    'routes/meta.ts':
+      `import {handlers as define} from './$meta.ts';import manifest from 'fresh:internal/runtime-manifest';
+      export const handlers = define({GET:()=> Response.json(manifest)});`,
+    'extra/acme/[...path].ts': `export const handlers = {GET:ctx=> new Response(ctx.params.path)};`,
+    'appsettings.json': JSON.stringify({
+      NetScript: { Services: { orders: { Enabled: true, Password: 'do-not-embed' } } },
+    }),
+    'plugins/jobs/scaffold.plugin.json': JSON.stringify({
+      linking: { canonicalName: 'workers', resourceConfigKey: 'jobs' },
+    }),
+  };
+  for (const [path, contents] of Object.entries(files)) {
+    const file = join(dir, path);
+    await Deno.mkdir(dirname(file), { recursive: true });
+    await Deno.writeTextFile(file, contents);
+  }
+}
+
+for (const preset of ['deno-server', 'node-server']) {
+  Deno.test(`Vite + ${preset} compile the generated router, isolated client and verbatim notices`, async () => {
+    const dir = await Deno.makeTempDir();
+    try {
+      await fixture(dir);
+      const result = await build(dir, preset);
+      assert(result.success, result.log);
+      const out = join(dir, '.output');
+      const notices = await Deno.readFile(new URL('THIRD_PARTY_NOTICES.md', root));
+      assert(notices.length > 0);
+      for (const path of ['THIRD_PARTY_NOTICES.md', 'public/THIRD_PARTY_NOTICES.txt']) {
+        assertEquals(await Deno.readFile(join(out, path)), notices);
+      }
+      const read = (path: string) => Deno.readTextFile(join(out, path));
+      const metadata = JSON.parse(await read('nitro.json'));
+      assertEquals(metadata.preset, preset);
+      assertEquals(metadata.serverEntry, 'server/index.mjs');
+      const raw = await read('public/.vite/manifest.json');
+      assertStringIncludes(raw, 'Counter.tsx');
+      assert(!raw.includes('../') && !raw.includes(root.pathname));
+      const manifest: Record<string, { name?: string; file: string; imports?: string[] }> = JSON
+        .parse(raw);
+      const boot = Object.values(manifest).find((chunk) => chunk.name === 'fresh.boot');
+      assert(boot);
+      for (const chunk of Object.values(manifest)) {
+        for (const edge of chunk.imports ?? []) assert(Object.hasOwn(manifest, edge), edge);
+      }
+      assertStringIncludes(await read('server/_routes/api/demo.mjs'), 'custom-server-dir');
+      assertEquals(metadata.framework.version, '3.0.261103-rc');
+      assert((await read('server/index.mjs')).includes('THIRD_PARTY_NOTICES.txt'));
+      if (preset === 'deno-server') {
+        assertStringIncludes(await read('deno.json'), '--unstable-no-legacy-abort');
+      } else assertStringIncludes(await read('package.json'), 'node ./server/index.mjs');
+      assertStringIncludes(
+        await Deno.readTextFile(join(dir, '.fresh/types/routes/$[id].ts')),
+        '"id": string',
+      );
+      assertEquals(
+        JSON.parse(await Deno.readTextFile(join(dir, '.fresh/tsconfig.json'))).compilerOptions
+          .jsxImportSource,
+        'preact',
+      );
+      const chunk = join(out, 'server/_ssr/ssr.mjs');
+      assert(!(await Deno.readTextFile(chunk)).includes('do-not-embed'));
+      const server = (await import(pathToFileURL(chunk).href)).default;
+      const fetchPage = (path: string): Promise<Response> =>
+        server.fetch(new Request('https://example.org' + path));
+      assertEquals(await (await fetchPage('/ping')).text(), 'pong');
+      assertEquals(await (await fetchPage('/acme/docs/topic')).text(), 'docs/topic');
+      assertEquals(await (await fetchPage('/meta')).json(), {
+        resources: [{ group: 'Services', name: 'orders', enabled: true }],
+        plugins: [{ name: 'workers', key: 'jobs' }],
+      });
+      assertEquals((await fetchPage('/(_islands)/Counter')).status, 404);
+      const page = await fetchPage('/test');
+      assertEquals(page.status, 200);
+      const html = await page.text();
+      for (
+        const text of [
+          '<title>test</title>',
+          '<main><p>middleware</p>',
+          '<!--fresh-island:0--><button>Value 42</button>',
+          'props:{initial:42}',
+          'f-eh="0"',
+          '<!--fresh-signal:0-->5',
+          'boot as ',
+          'add as ',
+          'entry.client-',
+          'rel="stylesheet"',
+        ]
+      ) {
+        assertStringIncludes(html, text);
+      }
+      const urls = Array.from(html.matchAll(/"(\/assets\/[^"]+)"/g), (match) => match[1]);
+      assertEquals(urls.length, 5, html);
+      assert(urls.includes('/' + boot.file));
+      for (const url of urls) assert((await read('public' + url)).length > 0, url);
+      for await (const file of Deno.readDir(join(out, 'public/assets'))) {
+        const code = await read('public/assets/' + file.name);
+        assert(
+          !/node:|__FRESH_SERIALIZABLE_FUNCTION\s*=|AsyncLocalStorage|do-not-embed|preact-render-to-string|fresh:internal/
+            .test(code),
+          file.name,
+        );
+      }
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  });
+}
+
+Deno.test('client build refuses a server module even when the import would be tree-shaken', async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await fixture(dir);
+    await Deno.writeTextFile(
+      join(dir, 'entry.client.ts'),
+      "import '@netscript/fresh-runtime/internal/server';",
+    );
+    const result = await build(dir, 'deno-server');
+    assert(!result.success);
+    assertStringIncludes(
+      result.log,
+      'Unsupported Fresh import: @netscript/fresh-runtime/internal/server',
+    );
+    await Deno.writeTextFile(join(dir, 'entry.client.ts'), "import 'rou3';");
+    const router = await build(dir, 'deno-server');
+    assert(!router.success);
+    assertStringIncludes(router.log, 'Server-only import in Fresh client: rou3');
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test('SSR transform handles anonymous components, aliases and erased types without string matching', async () => {
+  const source =
+    '/* 🥭 export const Fake = 0 */ export type Props = {}; export default function () {return 42} const fn = () => 2; export {fn as step};';
+  const result = transformIsland(source, 'Counter.tsx', 'routes/(_islands)/Counter.tsx');
+  assertEquals(JSON.parse(result.map).sources, ['Counter.tsx']);
+  const js = result.code.replace('export type Props = {};', '');
+  const module = await import('data:text/javascript,' + encodeURIComponent(js));
+  assertEquals(module.default(), 42);
+  for (const name of ['default', 'step']) {
+    assertEquals(module[name].__FRESH_SERIALIZABLE_FUNCTION, {
+      specifier: 'routes/(_islands)/Counter.tsx',
+      export: name,
+    });
+  }
+  assertThrows(
+    () => transformIsland('export * from "./nested.ts"', 'bad.ts', 'bad.ts'),
+    TypeError,
+    'wildcard',
+  );
+});
+
+Deno.test('scan rejects ambiguous patterns across route groups and additional roots', async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await fixture(dir);
+    await Deno.mkdir(join(dir, 'extra/(admin)'));
+    await Deno.writeTextFile(join(dir, 'extra/(admin)/[slug].tsx'), 'export default () => null;');
+    await assertRejects(() => scanRoutes(dir, ['extra']), Error, 'Duplicate route');
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

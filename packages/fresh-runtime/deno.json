@@ -6,14 +6,22 @@
   "exports": {
     ".": "./mod.ts",
     "./types": "./src/entrypoints/types.ts",
-    "./errors": "./src/entrypoints/errors.ts"
+    "./errors": "./src/entrypoints/errors.ts",
+    "./vite": "./src/entrypoints/vite.ts",
+    "./runtime": "./src/entrypoints/runtime.ts",
+    "./signals": "./src/entrypoints/signals.ts",
+    "./events": "./src/entrypoints/events.ts",
+    "./serializable": "./src/entrypoints/serializable.ts",
+    "./nitro": "./src/entrypoints/nitro.ts",
+    "./internal/client": "./src/entrypoints/internal-client.ts",
+    "./internal/server": "./src/entrypoints/internal-server.ts"
   },
   "tasks": {
     "check": "deno check --unstable-kv --frozen mod.ts src scripts tests",
     "test": "deno test --allow-all --frozen tests",
     "lint": "deno lint mod.ts src scripts tests",
     "fmt:check": "deno fmt --check mod.ts src scripts tests",
-    "doc-lint": "deno doc --lint mod.ts src/entrypoints/types.ts src/entrypoints/errors.ts",
+    "doc-lint": "deno doc --lint mod.ts src/entrypoints/*.ts",
     "publish:dry-run": "deno publish --dry-run --allow-dirty"
   },
   "imports": {
@@ -41,7 +49,11 @@
       "src/**/*.ts",
       "src/vendor/devalue/*.js"
     ],
-    "exclude": ["tests/", "scripts/", "**/*_test.ts"]
+    "exclude": [
+      "tests/",
+      "scripts/",
+      "**/*_test.ts"
+    ]
   },
   "compilerOptions": {
     "isolatedDeclarations": true,

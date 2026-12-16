@@ -9,6 +9,9 @@ import {
 import { createDefine } from '../mod.ts';
 import { verifyArchive } from '../scripts/check-upstream-delta.ts';
 import { HttpError, MethodNotAllowedError, NotFoundError } from '../src/entrypoints/errors.ts';
+import { add, setFromProp, setValue, toggle } from '../src/entrypoints/events.ts';
+import { signal } from '../src/entrypoints/signals.ts';
+import { bootScript } from '../src/server/serialization.ts';
 import type { HandlerContext, RouteConfig } from '../src/entrypoints/types.ts';
 
 const root = new URL('../', import.meta.url);
@@ -24,6 +27,14 @@ Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', asyn
     '.': './mod.ts',
     './types': './src/entrypoints/types.ts',
     './errors': './src/entrypoints/errors.ts',
+    './vite': './src/entrypoints/vite.ts',
+    './runtime': './src/entrypoints/runtime.ts',
+    './signals': './src/entrypoints/signals.ts',
+    './events': './src/entrypoints/events.ts',
+    './serializable': './src/entrypoints/serializable.ts',
+    './nitro': './src/entrypoints/nitro.ts',
+    './internal/client': './src/entrypoints/internal-client.ts',
+    './internal/server': './src/entrypoints/internal-server.ts',
   });
   assert(manifest.publish.include.includes('THIRD_PARTY_NOTICES.md'));
   for (
@@ -140,7 +151,22 @@ Deno.test('packed runtime includes its SSR dependency and all three verbatim not
       args: ['-xOzf', archive, 'package/package.json'],
     }).output();
     assertEquals(metadata.code, 0, decoder.decode(metadata.stderr));
-    const { dependencies } = JSON.parse(decoder.decode(metadata.stdout));
+    const { dependencies, exports } = JSON.parse(decoder.decode(metadata.stdout));
+    const manifest = JSON.parse(await Deno.readTextFile(new URL('deno.json', root)));
+    assertEquals(Object.keys(exports).sort(), Object.keys(manifest.exports).sort());
+    for (
+      const dep of ['vite', 'nitro', 'rolldown', 'magic-string', '@prefresh/vite', 'preact', 'rou3']
+    ) {
+      assert(dependencies[dep], 'Missing build dependency ' + dep);
+    }
+    const contents = await new Deno.Command('tar', { args: ['-tzf', archive] }).output();
+    assertEquals(contents.code, 0);
+    const paths = new Set(decoder.decode(contents.stdout).split('\n'));
+    for (const entry of Object.values<{ types: string; import: string }>(exports)) {
+      for (const path of [entry.import, entry.types]) {
+        assert(paths.has('package/' + path.slice(2)), path);
+      }
+    }
     assert(dependencies['preact-render-to-string'], 'SSR must install the optional Preact peer');
 
     const tar = await new Deno.Command('tar', {
@@ -214,4 +240,32 @@ Deno.test('upstream comparison rejects unverified bytes before invoking tar', as
     Error,
     'integrity mismatch',
   );
+});
+
+Deno.test('live event factories update, unsubscribe and serialize through the public bindings', () => {
+  const count = signal(3);
+  const updates: number[] = [];
+  const stop = count.subscribe((value) => updates.push(value));
+  const click = new Event('click');
+  const step = add(count, 2, { max: 4 });
+  step(click);
+  step(click);
+  stop();
+  setValue(count, 9)(click);
+  assertEquals(updates, [3, 4]);
+  assertEquals(count.peek(), 9);
+  const checked = signal(false);
+  toggle(checked)(click);
+  assertEquals(checked.value, true);
+  const input = Object.assign(new EventTarget(), { value: '15' });
+  input.addEventListener('input', setFromProp(count, 'value'));
+  input.dispatchEvent(new Event('input'));
+  assertEquals(count.value, 15);
+  const script = bootScript({
+    islands: [],
+    signals: [count],
+    events: [[{ event: 'onClick', handler: step }]],
+  }, { 'fresh/internal/client': '/boot.js', '@netscript/fresh-runtime/events': '/events.js' });
+  assertMatch(script, /import \{add as _\d+\} from "\/events.js"/);
+  assertMatch(script, /signal as _\d+/);
 });
