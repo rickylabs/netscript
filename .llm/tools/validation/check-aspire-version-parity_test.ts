@@ -176,6 +176,52 @@ for (
   });
 }
 
+Deno.test('comparison evidence belongs to its framework, while NetScript and prose stay checked', async () => {
+  const report = {
+    comparison: {
+      frameworks: [
+        { id: 'netscript', cells: [{ packages: ['.NET Aspire dashboard@17.0.0'] }] },
+        {
+          id: 'laravel',
+          version: '13.47.0',
+          cells: [{
+            summary: 'Historical record',
+            packages: ['laravel/framework@13.47.0'],
+            sources: ['https://example.org/laravel/framework/v13.47.0/src'],
+          }],
+        },
+        { id: 'aspnet', cells: [{ packages: ['Aspire.Hosting.AppHost@17.0.1'], sources: [] }] },
+      ],
+    },
+  };
+  const json = JSON.stringify(report);
+  const formats = new Map([
+    ['docs/site/comparisons/_pg18.json', JSON.stringify(report, null, 2)],
+    ['docs/presentation/brand/results.js', `globalThis.presentationReport=${json};`],
+    [
+      'docs/presentation/tour/benchmarks.html',
+      `<script id="report" type="application/json">${json}</script>`,
+    ],
+  ]);
+  const scan = async (path: string, source: string) =>
+    (await evaluateAspireVersionParity({
+      rows: [{ path, class: 'doc:public-page', owner: 'S11', disposition: 'enforce' }],
+      phase: 2,
+      expectedVersion: '17.0.0',
+      readText: () => Promise.resolve(source),
+    })).ok;
+  for (const [path, source] of formats) {
+    assertEquals(await scan(path, source), true, path);
+    assertEquals(await scan(path, source.replace('dashboard@17.0.0', 'dashboard@17.0.2')), false);
+    assertEquals(await scan(path, source.replace('Historical record', 'Aspire 13.5')), false);
+    assertEquals(await scan(path, source.replace('"aspnet"', '"netscript-preview"')), false);
+    assertEquals(await scan(path, source.replace('"frameworks"', '"unknown"')), false);
+    assertEquals(await scan(path, source.replace('"comparison"', 'bad JSON')), false);
+    assertEquals(await scan(path, source + '\nAspire SDK 17.0.2'), false);
+    assertEquals(await scan('docs/site/other.md', source), false);
+  }
+});
+
 Deno.test('manifest parser skips the TSV header and preserves owner/disposition fields', () => {
   assertEquals(parseManifest(manifest)[0], {
     path: 'scaffold.ts',

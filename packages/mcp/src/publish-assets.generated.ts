@@ -44,6 +44,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/cli-reference/index.md',
       'pages/comparisons/backend/index.md',
       'pages/comparisons/benchmarks/index.md',
+      'pages/comparisons/enterprise-recovery/index.md',
       'pages/comparisons/frontend/index.md',
       'pages/comparisons/index.md',
       'pages/create/index.md',
@@ -367,7 +368,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3802284,
-    documentCount: 346,
-    sha256: '4745665fc547cc3912d597574945fd05bf86783fb53e3c6cd77034e32d54f45d',
+    sourceBytes: 3813274,
+    documentCount: 347,
+    sha256: '3ef8fff46d0d6eaa5d3229474530ed7985670adb0c5c5230ec09c7fcac0ad087',
   };
