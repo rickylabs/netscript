@@ -201,3 +201,150 @@ Deno.test('first receipt claim sets and restores the prior wait in two statement
     await tx.completeReceipt({ receiptId: claim.id, responseJson: '{}', completedAt: new Date(1) });
   });
 });
+
+const request = { receiptClaimWaitMs: 25 };
+const message = {
+  id: 'event',
+  executionId: claim.id,
+  commandName: claim.commandName,
+  commandVersion: claim.commandVersion,
+  destination: 'worker',
+  topic: 'job',
+  payloadJson: '{}',
+  dedupeKey: 'stable',
+  correlationId: claim.correlationId,
+  availableAt: claim.createdAt,
+};
+const completion = { receiptId: claim.id, responseJson: '{}', completedAt: new Date(1) };
+
+Deno.test('combined completion hints once after commit even if the request aborts during commit', async () => {
+  const requestController = new AbortController();
+  const hints: boolean[] = [];
+  let committed = false;
+  const business: PostgresCommandClient = {
+    $queryRawUnsafe<T>(sql: string): Promise<T> {
+      const row = sql.includes('current_setting')
+        ? { value: '0' }
+        : sql.startsWith('INSERT')
+        ? { id: claim.id }
+        : { audits: 0, messages: 2 };
+      return Promise.resolve([row] as T);
+    },
+    $executeRawUnsafe: () => Promise.resolve(1),
+  };
+  const commands = createPostgresCommandStore({
+    async $transaction(work) {
+      const value = await work(business);
+      assertEquals(hints, []);
+      requestController.abort();
+      committed = true;
+      return value;
+    },
+  }, {
+    transactionTimeoutMs: 1000,
+    notifyCommitted(signal) {
+      hints.push(committed && !signal.aborted && signal !== requestController.signal);
+      return Promise.resolve();
+    },
+  });
+  await commands.transaction(request, async (tx) => {
+    await tx.claimReceipt(claim);
+    await tx.completeReceiptWithRecords!(completion, {
+      audit: [],
+      outbox: [message, { ...message, id: 'second' }],
+    });
+  }, requestController.signal);
+  assertEquals(hints, [true]);
+});
+
+Deno.test('legacy appends hint once per transaction without waiting for or surfacing hint failures', async () => {
+  const gate = Promise.withResolvers<void>();
+  let hints = 0, executions = 0;
+  const commands = createPostgresCommandStore(root({}), {
+    transactionTimeoutMs: 1000,
+    notifyCommitted() {
+      hints++;
+      if (hints === 1) return gate.promise;
+      if (hints === 2) throw new Error('synchronous failure');
+      return Promise.reject(new Error('asynchronous failure'));
+    },
+  });
+  for (let i = 0; i < 3; i++) {
+    const result = await commands.transaction(request, async (tx) => {
+      executions++;
+      await tx.appendOutbox([message]);
+      await tx.appendOutbox([{ ...message, id: 'second' }]);
+      await tx.appendOutbox([]);
+      return 'committed';
+    });
+    assertEquals(result, 'committed');
+  }
+  gate.reject(new Error('late failure'));
+  assertEquals([hints, executions], [3, 3]);
+});
+
+Deno.test('no hint for empty, refused, rolled back, busy or uncertain writes', async () => {
+  let hints = 0;
+  const options = {
+    transactionTimeoutMs: 1000,
+    notifyCommitted() {
+      hints++;
+      return Promise.resolve();
+    },
+  };
+  const commands = createPostgresCommandStore(root({}), options);
+  await commands.transaction(request, async (tx) => {
+    await tx.claimReceipt(claim);
+    await tx.completeReceiptWithRecords!(completion, { audit: [], outbox: [] });
+    await tx.appendOutbox([]);
+  });
+  await assertRejects(() =>
+    commands.transaction(request, async (tx) => {
+      await tx.appendOutbox([message]);
+      throw new Error('rollback');
+    })
+  );
+  await assertRejects(() =>
+    commands.transaction(request, async (tx) => {
+      await tx.claimReceipt(claim);
+      // The provider did not confirm the number of inserted rows.
+      await tx.completeReceiptWithRecords!(completion, { audit: [], outbox: [message] });
+    }), CommandStoreError);
+  const busy = createPostgresCommandStore(root({ insertError: postgresError('55P03') }), options);
+  await busy.transaction(request, async (tx) => {
+    await tx.appendOutbox([message]);
+    assertEquals((await tx.claimReceipt(claim)).kind, 'busy');
+  });
+  const uncertain = createPostgresCommandStore(
+    root({ commitError: new Error('unknown') }),
+    options,
+  );
+  await assertRejects(
+    () => uncertain.transaction(request, (tx) => tx.appendOutbox([message])),
+    CommandStoreError,
+  );
+  assertEquals(hints, 0);
+});
+
+Deno.test('receipt replay and a suppressed standalone insert produce no wake', async () => {
+  let hints = 0;
+  const business: PostgresCommandClient = {
+    $queryRawUnsafe<T>(sql: string): Promise<T> {
+      if (sql.includes('current_setting')) return Promise.resolve([{ value: '0' }] as T);
+      if (sql.startsWith('INSERT')) return Promise.resolve([] as T);
+      return Promise.resolve([{ ...claim, ...completion }] as T);
+    },
+    $executeRawUnsafe: () => Promise.resolve(0),
+  };
+  const commands = createPostgresCommandStore({ $transaction: (work) => work(business) }, {
+    transactionTimeoutMs: 1000,
+    notifyCommitted() {
+      hints++;
+      return Promise.resolve();
+    },
+  });
+  const decision = await commands.transaction(request, (tx) => tx.claimReceipt(claim));
+  assertEquals(decision.kind, 'replay');
+  await commands.transaction(request, (tx) => tx.appendOutbox([message]));
+  assertEquals(hints, 0);
+});

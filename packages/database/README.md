@@ -201,6 +201,13 @@ errors are retryable provider failures. The callback is never retried automatica
 receipt must complete before commit. All audit and outbox SQL derives from the callback client.
 The store refuses root business and lifecycle operations.
 
+Pass an optional `notifyCommitted(signal)` to `createPostgresCommandStore` to wake a relay.
+The store calls it once after PostgreSQL acknowledges a transaction that inserted outbox rows.
+A replay, empty write, rollback or uncertain commit sends no hint. The signal has its own 100 ms
+deadline, independent of request cancellation. The store never waits for a hint or retries a
+write because a hint failed. Use a bounded notifier on the existing root pool, retain periodic
+relay scans and drain the notifier after writes finish and before disconnecting the pool.
+
 For a new keyed command the executor can use `completeReceiptWithRecords` to write the owned
 receipt, audit and outbox together. This takes one statement after the business SQL. The two
 claim statements plus this write, `BEGIN`, Prisma's explicit isolation setting and `COMMIT`
