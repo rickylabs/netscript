@@ -117,10 +117,24 @@ declare function createReadCache<T>(kv: FencedKv, options: {
 }): ReadCache<T>;
 
 // D
-type RootOnly = '$transaction' | '$connect' | '$disconnect' | '$on' | '$use' | '$extends';
-type SafeTx<T> = Omit<T, RootOnly>;
+type RootOnly =
+  | '$transaction'
+  | '$connect'
+  | '$disconnect'
+  | '$on'
+  | '$use'
+  | '$extends'
+  | '$parent';
+type SafeTx<T> = {
+  [K in keyof T as K extends RootOnly ? never : K]: '$parent' extends keyof T[K]
+    ? Omit<T[K], RootOnly>
+    : T[K];
+};
+type PostgresOptions = Omit<TransactionOptions, 'isolationLevel'> & {
+  isolationLevel?: Exclude<TransactionOptions['isolationLevel'], 'Snapshot'>;
+};
 interface PrismaRoot<T> {
-  $transaction<R>(work: (tx: T) => Promise<R>, options?: TransactionOptions): Promise<R>;
+  $transaction<R>(work: (tx: T) => Promise<R>, options?: PostgresOptions): Promise<R>;
 }
 declare function prismaTransactions<T extends PostgresCommandClient>(
   client: PrismaRoot<T>,
@@ -217,7 +231,8 @@ type Note = z.infer<typeof Note>;
 type Id = z.infer<typeof Id>;
 type Change = Note & { tenant: string };
 interface Callback extends PostgresCommandClient {
-  note: { update(change: Change): Promise<Note> };
+  readonly $parent: PrismaRoot<Callback>;
+  note: { readonly $parent: PrismaRoot<Callback>; update(change: Change): Promise<Note> };
   $disconnect(): Promise<void>;
 }
 declare const prisma: PrismaRoot<Callback>;
@@ -301,6 +316,12 @@ const remove = os.notes.remove.handler(bindCommand(executor, deleteNote, {
 function probes(tx: SafeTx<Callback>, key: CacheKey, legacy: RateLimitStore) {
   // @ts-expect-error A transaction cannot disconnect the root.
   tx.$disconnect();
+  // @ts-expect-error The transaction must not expose a second transaction through its parent.
+  tx.$parent.$transaction;
+  // @ts-expect-error A model delegate must not return the raw parent client either.
+  tx.note.$parent.$transaction;
+  // @ts-expect-error The generated PostgreSQL root does not accept SQL Server isolation.
+  prisma.$transaction(() => Promise.resolve(1), { isolationLevel: 'Snapshot' });
   // @ts-expect-error An ordinary string cannot target arbitrary shared KV keys.
   notes.evict(['notes:1']);
   // @ts-expect-error A legacy store cannot advertise classified dynamic quota decisions.

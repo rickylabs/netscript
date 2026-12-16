@@ -315,8 +315,20 @@ Do not copy the opaque definition, relax codec validation or implement a second 
   lifecycle, extension and registration methods both statically and at runtime. Keep invocation
   binding intact. Reject callback reentry and use after completion. Do not retry the transaction,
   reuse a root pool for side records or patch Prisma globally. Exercise a stock generated client
-  without consumer casts and an adversarial fake that supplies the root. Share the implementation
-  with the generated RFC 0003 bridge. Keep its existing signature as a forwarding adapter.
+  without consumer casts and an adversarial fake that supplies the root.
+- At `070773b7f` the package ships the transaction port and PostgreSQL store. The
+  [consumer bridge](../packages/database/tests/fixtures/command-store/command-store.ts.template)
+  is a test fixture. The [database guide](../packages/database/README.md) and
+  [RFC 0003](0003-command-composition-kit.md#schema-and-bridge-ownership) describe a proposed
+  generator. Preserve the fixture's `transactionClient(root)` call shape as a compatibility
+  probe. If the generator ships, it can delegate to the accepted adapter. Reject `Snapshot`
+  before opening a PostgreSQL transaction.
+- Hiding root method names at the top level is insufficient. Test `tx.$parent` and
+  `tx.note.$parent` against a real generated client, including retained delegates and
+  extracted methods after settlement. Neither the callback nor its model delegates may expose
+  a root transaction through a parent reference. Verify property lookup, membership and
+  descriptor access as well as static types. Keep the model-specific inference and receiver
+  binding of supported operations. The type exhibit covers only the declared fixture shape.
 - `bindCommand(executor, definition, options)` returns an oRPC handler with the definition's
   input and output. It receives the validated input, verified procedure context and cancellation
   signal. Derive a principal actor from the verified identity, take the correlation ID from the
@@ -473,6 +485,15 @@ time. The 100 ms pickup goal applies only to healthy, unsaturated notification d
 Measure commit-to-first-claim p99, missed hints, idle statements and the cost of notification
 under write load. Count transaction control and listener setup separately.
 
+**Isolated evidence.** In [the PostgreSQL relay probe](https://github.com/rickylabs/netscript/pull/2969)
+at `123f010cb`, 20 empty claims produced 80 statements, 20 commits and 140 full-detail
+spans. Twenty due checks still produced 20 statements. Settling 64 rows individually
+required 256 statements and 64 commits. One experimental grouped update took four statements
+and one commit, including transaction control. The probe checked expiry, stale ownership and
+duplicate settlement. Counts held across three fresh processes per tracing mode. This measures
+store operations on one connection. It does not establish idle SQL per second, end-to-end
+pickup latency, worker crash recovery or HTTP capacity.
+
 **Lease and recovery rules**
 
 1. Claim at most the available publisher slots. Never queue eight rounds of work under one
@@ -566,6 +587,12 @@ on an independent root leaked SQL from two unsampled parents with always-on root
 and lost SQL for two sampled parents with always-off root sampling. Reject both outcomes.
 Require mixed HTTP bursts, both parent orders and root samplers, two clients, unsupported
 shapes, disabled overhead and generated-client type checks before release.
+
+A failed SQL operation must also report an error. [The status correction](https://github.com/rickylabs/netscript/pull/2970)
+at `5d1a97fca` reports that a PostgreSQL division by zero changed from `UNSET` to `ERROR`
+with both full and SQL-only tracing. Guard synchronous throws and rejected promises, end
+the span once and preserve the original exception. Never attach raw error details to the
+status. Verify that removing successful idle spans still exposes failures.
 
 Allow a dedicated cache-only Redis adapter to opt out of watch publication at construction.
 Reject watch subscriptions in that mode and require a separate compatible namespace. Preserve
