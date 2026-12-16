@@ -136,3 +136,48 @@ Deno.test('append and prepend bind only new controls and replacement releases de
   `,
   );
 });
+
+Deno.test('swaps retain ancestor events and signals, connected layout effects and SVG namespaces', async () => {
+  await browserFixture(
+    {
+      'routes/(_islands)/Measure.tsx': `
+      import {useLayoutEffect,useRef,useState} from 'preact/hooks';
+      export default function Measure({label,svg}){
+        const ref=useRef(null);
+        const [visible,show]=useState(false);
+        useLayoutEffect(()=>{
+          if(!svg)window.layout=[ref.current.isConnected,ref.current.getBoundingClientRect().width>0,label];
+        },[label]);
+        if(svg)return <g id="draw" onClick={()=>show(true)}>{visible?<circle r="5"/>:null}</g>;
+        return <button ref={ref}>{label}</button>;
+      }`,
+      'routes/index.tsx': `
+      import { Partial } from '@netscript/fresh-runtime/runtime';
+      import { signal } from '@netscript/fresh-runtime/signals';
+      import { add } from '@netscript/fresh-runtime/events';
+      import Measure from './(_islands)/Measure.tsx';
+      export default ({url})=>{
+        const count=signal(0);
+        return <main f-client-nav>
+          <a id="swap" href="/?next" f-partial="/?next">Swap</a>
+          <article title={count} onClick={add(count,1)}>
+            <Partial name="panel"><section><Measure key="persist" label={url.search?'after':'before'}/></section></Partial>
+          </article>
+          <svg><Measure svg /></svg>
+        </main>;
+      }`,
+    },
+    `
+    await page.goto(url);
+    await page.click('button');
+    assert.equal(await page.getAttribute('article','title'),'1');
+    await page.click('#swap');
+    await page.waitForFunction(()=>window.layout?.[2]==='after');
+    await page.click('button');
+    await page.dispatchEvent('#draw','click');
+    await page.waitForSelector('circle',{state:'attached'});
+    assert.deepEqual(await page.evaluate(()=>[document.querySelector('article').title,window.layout,
+      document.querySelector('circle').namespaceURI]),['2',[true,true,'after'],'http://www.w3.org/2000/svg']);
+  `,
+  );
+});

@@ -59,6 +59,7 @@ export class Slots {
   }
 
   #keep(target: Region, fragment: DocumentFragment, data: BootState) {
+    const updates: (() => void)[] = [];
     const live = range(target);
     const old = new Map<string, Binding>();
     for (const [node] of this.#cleanup) {
@@ -82,26 +83,32 @@ export class Slots {
       range(next).deleteContents();
       next.start.replaceWith(kept.extractContents());
       next.end.remove();
-      island.update(entry.props);
+      updates.push(() => island.update(entry.props));
     }
+    return updates;
   }
 
   swap(target: Region, incoming: Region, data: BootState): void {
     const fragment = range(incoming).extractContents();
+    let updates: (() => void)[] = [];
     if (incoming.mode === 'replace') {
-      this.#keep(target, fragment, data);
+      updates = this.#keep(target, fragment, data);
       this.dispose(range(target));
       range(target).deleteContents();
     }
     const nodes = Array.from(fragment.childNodes);
     if (incoming.mode === 'prepend') target.start.after(fragment);
     else target.end.before(fragment);
+    // Layout effects must see the new parent and a connected root.
+    for (const update of updates) update();
     this.bind(nodes, data);
   }
 
   dispose(bounds?: Range): void {
     for (const [node, stop] of this.#cleanup) {
-      if (bounds && !bounds.intersectsNode(node)) continue;
+      // Ranges between sibling markers also intersect every ancestor. Only
+      // descendants being removed have their own start inside these bounds.
+      if (bounds && !bounds.isPointInRange(node, 0)) continue;
       stop();
       this.#cleanup.delete(node);
     }

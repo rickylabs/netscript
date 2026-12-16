@@ -21,7 +21,10 @@ export function mountIsland(marker: Binding, entry: IslandStateEntry): {
   const { start, end } = marker;
   const parent = start.parentNode;
   if (!parent || end.parentNode !== parent) throw new TypeError('Split island boundary');
-  const fragment: ContainerNode = {
+  const fragment: ContainerNode & { readonly namespaceURI: string | null } = {
+    get namespaceURI() {
+      return start.parentElement?.namespaceURI ?? null;
+    },
     nodeType: 1,
     get parentNode() {
       return start.parentNode!;
