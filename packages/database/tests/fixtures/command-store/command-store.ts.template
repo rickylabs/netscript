@@ -7,22 +7,78 @@ export type CommandTransactionClient = Omit<
   '$transaction' | '$connect' | '$disconnect' | '$on' | '$use' | '$extends'
 >;
 
+const prohibited = new Set<PropertyKey>([
+  'constructor', '$parent', '$transaction', '$connect', '$disconnect', '$on', '$use', '$extends',
+]);
+
+function hidden(key: PropertyKey): boolean {
+  return prohibited.has(key) || (typeof key === 'string' && key.startsWith('_'));
+}
+
+/** Keep the generated delegate types while limiting calls to one callback lifetime. */
+async function invoke<T>(
+  tx: Prisma.TransactionClient,
+  work: (client: CommandTransactionClient) => Promise<T>,
+): Promise<T> {
+  let active = true;
+  function check() {
+    if (!active) throw new TypeError('inactive transaction client');
+  }
+  function guard<Target extends object>(target: Target, client: boolean): Target {
+    const bound = new Map<PropertyKey, unknown>();
+    function read(key: PropertyKey): unknown {
+      check();
+      if (hidden(key)) return undefined;
+      if (bound.has(key)) return bound.get(key);
+      const value = Reflect.get(target, key, target);
+      if (typeof value === 'function') {
+        bound.set(key, (...args: unknown[]) => {
+          check();
+          return Reflect.apply(value, target, args);
+        });
+      } else if (client && value && typeof value === 'object' && typeof key === 'string') {
+        // Prisma also exposes the unfiltered transaction through model.$parent.
+        bound.set(key, guard(value, false));
+      } else {
+        return value;
+      }
+      return bound.get(key);
+    }
+    return new Proxy(target, {
+      get: (_, key) => read(key),
+      getPrototypeOf: () => null,
+      has: (_, key) => !hidden(key) && Reflect.has(target, key),
+      ownKeys: () => Reflect.ownKeys(target).filter((key) => !hidden(key)),
+      getOwnPropertyDescriptor(_, key) {
+        if (hidden(key)) return undefined;
+        const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+        if (!descriptor?.configurable) return descriptor;
+        return { configurable: true, enumerable: descriptor.enumerable, get: () => read(key) };
+      },
+    });
+  }
+  try {
+    return await work(guard(tx, true));
+  } finally {
+    active = false;
+  }
+}
+
 export function transactionClient(
   root: PrismaClient,
 ): TransactionClientPort<CommandTransactionClient> {
   return {
     $transaction(work, options) {
       if (options?.isolationLevel === 'Snapshot') throw new TypeError('PostgreSQL isolation unsupported');
-      return root.$transaction((tx) => work(new Proxy(tx, {
-        get(target, key, receiver) {
-          if (typeof key === 'string' && ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends'].includes(key)) return undefined;
-          return Reflect.get(target, key, receiver);
-        },
-        has(target, key) {
-          if (typeof key === 'string' && ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends'].includes(key)) return false;
-          return Reflect.has(target, key);
-        },
-      })), { ...options, isolationLevel: options?.isolationLevel });
+      let entered = false;
+      return root.$transaction(async (tx) => {
+        if (entered) throw new TypeError('transaction callback reentry refused');
+        entered = true;
+        if (tx === root || typeof Reflect.get(tx, '$connect') === 'function') {
+          throw new TypeError('root client refused');
+        }
+        return await invoke(tx, work);
+      }, { ...options, isolationLevel: options?.isolationLevel });
     },
   };
 }
