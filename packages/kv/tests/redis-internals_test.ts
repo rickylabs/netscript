@@ -1,6 +1,11 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { deadline, delay } from '@std/async';
-import { decodeEnvelope, encodeEnvelope, encodeStoredValue } from '../adapters/redis/codec.ts';
+import {
+  decodeEnvelope,
+  encodeEnvelope,
+  encodeStoredValue,
+  encodeWatchSet,
+} from '../adapters/redis/codec.ts';
 import { WatchBatchQueue } from '../adapters/redis/watch-batch-queue.ts';
 import { BIGINT_VALUES, MARKER_SHAPED_VALUES } from '../src/testing/values.ts';
 
@@ -100,4 +105,18 @@ Deno.test('WatchBatchQueue resolves a pending wait with an empty batch on abort'
   assertEquals(await batch, []);
   queue.push('late');
   assertEquals(await queue.next(), ['late']);
+});
+
+Deno.test('watch set preserves the wire envelope with escaped keys and bigint metadata', () => {
+  const value = { n: [1n, 2n], bigints: ['data'], special: '"},\n' };
+  const stored = encodeStoredValue(value, 'version');
+  for (const key of [['a"b', 1], ['a', 1n]]) {
+    assertEquals(decodeEnvelope(encodeWatchSet(key, stored, 42)), {
+      key,
+      timestamp: 42,
+      type: 'set',
+      value,
+      versionstamp: 'version',
+    });
+  }
 });
