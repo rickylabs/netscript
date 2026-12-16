@@ -94,7 +94,7 @@ Deno.test('local workers rewrite accepts formatted real generator output and pre
   assertMatch(block, /\.withDenoConfig\(["']deno\.json["']\)/);
 
   const configured = configureLocalWorkersBlock(block, sourceRoot);
-  assertMatch(configured, /\.withDenoConfig\(['"]\.netscript-flow-b-deno\.json['"]\)/);
+  assertMatch(configured, /\.withDenoConfig\(['"]deno\.json['"]\)/);
   assertStringIncludes(configured, entrypoint.replaceAll('\\', '\\\\'));
   assertEquals(
     countOccurrences(configured, "'--minimum-dependency-age=0'") +
@@ -124,7 +124,7 @@ Deno.test('local workers rewrite keeps legacy JSR launch fixtures on the declare
     `['run', '--config', 'deno.json', 'jsr:@netscript/plugin-workers@0.0.8/services']`,
     '/workspace',
   );
-  assertStringIncludes(configured, "'--config', '.netscript-flow-b-deno.json'");
+  assertStringIncludes(configured, "'--config', 'deno.json'");
   assertStringIncludes(configured, "'@netscript/plugin-workers/services'");
   assertEquals(configured.includes('jsr:'), false);
 });
@@ -138,7 +138,19 @@ Deno.test('local workers rewrite resolves a Windows source root before checking 
     resolveWindows,
   );
   assertStringIncludes(configured, JSON.stringify(entrypoint));
-  assertStringIncludes(configured, "'.netscript-flow-b-deno.json'");
+  assertStringIncludes(configured, '"--config", "deno.json"');
+});
+
+Deno.test('local workers reject a renamed root config that bypasses package overrides', () => {
+  assertThrows(
+    () =>
+      configureLocalWorkersBlock(
+        "['run', '--config', '.netscript-flow-b-deno.json', '@netscript/plugin-workers/services']",
+        '/workspace',
+      ),
+    Error,
+    'expected Deno config argument',
+  );
 });
 
 Deno.test('local workers rewrite rejects missing config or a different service source', () => {
