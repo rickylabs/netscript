@@ -61,6 +61,7 @@ export interface CompileOptions {
   requireBundle?: boolean;
   /** An isolated single-service tree with a verified lock and pre-resolved includes. */
   service?: {
+    readonly runtimeConfig: string;
     readonly bundle: boolean;
     readonly declaredWorkers: boolean;
     readonly workerBundles: ReadonlyMap<string, string>;
@@ -228,9 +229,9 @@ export async function compileTarget(
       () => true,
       () => false,
     );
-    const configFlag = !options.service && compileConfigExists
-      ? compileConfigFilename
-      : 'deno.json';
+    const configFlag = options.service
+      ? (bundlePath ? options.service.runtimeConfig : 'deno.json')
+      : (compileConfigExists ? compileConfigFilename : 'deno.json');
 
     let resolvedIncludes: string[];
     try {
@@ -268,7 +269,6 @@ export async function compileTarget(
       ...(options.service
         ? [
           '--frozen',
-          '--lock=deno.lock',
           '--exclude-unused-npm',
           '--no-prompt',
           ...(options.service.unstableNet ? ['--unstable-net'] : []),

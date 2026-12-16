@@ -92,8 +92,8 @@ dist/app
 The compiler builds the reachable modules in a temporary directory with `nodeModulesDir: "none"`.
 It verifies locked versions, npm dependency edges and integrity metadata before bundling. If the
 lock is stale, run `deno install --entrypoint src/main.ts` with the worker paths appended, review
-the resulting lock and commit it. If the compiler reports an ambiguous override, align the
-conflicting dependency versions. A failed bundle leaves the previous binary in place. Use
+the resulting lock and commit it. If the compiler reports conflicting peer or external package
+resolutions, align the dependency versions. A failed bundle leaves the previous binary in place. Use
 `--no-bundle` to compile the original module graph directly. This usually increases binary size.
 
 - Use repeatable `--allow-*` options for the deployed process. Narrow network, environment and file

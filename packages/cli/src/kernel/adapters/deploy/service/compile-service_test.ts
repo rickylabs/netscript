@@ -210,7 +210,7 @@ async function workspaceFixture(root: string, names: string[], source: string): 
   return text;
 }
 
-Deno.test('frozen bundle runs when only the Prisma adapter imports external pg', () =>
+Deno.test('frozen bundle runs when only the Prisma adapter imports pg', () =>
   fixture(async (input) => {
     const lock = await workspaceFixture(
       input.root,
@@ -235,8 +235,16 @@ async function stagedLock(input: ServiceCompileInput, source: string) {
       false,
       Deno.build.target,
     );
-    await prepareServiceLock(stage, input.entry, {}, source, graph);
-    return JSON.parse(await Deno.readTextFile(join(stage, 'deno.lock')));
+    const { runtimeConfig } = await prepareServiceLock(stage, input.entry, {}, source, graph);
+    const runtime = JSON.parse(await Deno.readTextFile(runtimeConfig));
+    assertEquals(runtime.scopes, undefined);
+    assertEquals(runtime.lock.frozen, true);
+    const staged = JSON.parse(await Deno.readTextFile(join(stage, 'deno.lock')));
+    const bundled = JSON.parse(await Deno.readTextFile(runtime.lock.path));
+    for (const key of ['npm', 'jsr', 'remote', 'specifiers']) {
+      assertEquals(bundled[key], staged[key]);
+    }
+    return staged;
   } finally {
     await Deno.remove(stage, { recursive: true });
   }
@@ -255,6 +263,21 @@ Deno.test('isolated service keeps workspace peers and both same-major Prisma dep
     assert(ids.some((id) => id.startsWith('@prisma/client@') && id.includes('_prisma@')));
     assert(ids.filter((id) => id.startsWith('@prisma/get-platform@7.')).length >= 2);
     assert(!ids.some((id) => id.startsWith('@prisma/adapter-pg@')));
+  }));
+
+Deno.test('a transitive native external receives its own exact frozen specifier', () =>
+  fixture(async (input) => {
+    const source = await workspaceFixture(
+      input.root,
+      ['@durable-streams/server'],
+      'import "@durable-streams/server";',
+    );
+    const staged = await stagedLock(input, source);
+    const lmdb = Object.keys(staged.npm).find((id) => id.startsWith('lmdb@'));
+    assert(lmdb);
+    const key = 'npm:' + lmdb;
+    assert(!Object.hasOwn(JSON.parse(source).specifiers, key));
+    assertEquals(staged.specifiers[key], lmdb.slice('lmdb@'.length));
   }));
 
 Deno.test('a transitive JSR range keeps its older locked version during staging', () =>
@@ -336,5 +359,7 @@ Deno.test('JSONC workspace members keep local aliases and custom frozen lock pat
     );
     const artifact = await compileService(input);
     assertEquals(await run(artifact.path), 'member');
+    const direct = await compileService({ ...input, bundle: false });
+    assertEquals(await run(direct.path), 'member');
     assertEquals(await Deno.readTextFile(join(root, 'custom.lock')), '{"version":"5"}');
   }));

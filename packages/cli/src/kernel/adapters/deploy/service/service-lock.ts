@@ -29,6 +29,9 @@ function projectLock(source: LockedGraph, graph: ServiceGraph) {
   const npm: NonNullable<LockedGraph['npm']> = Object.create(null);
   const jsr: NonNullable<LockedGraph['jsr']> = Object.create(null);
   const externals: Record<string, string> = Object.create(null);
+  // Bundle oRPC and the JS PostgreSQL driver so unused exports can be removed.
+  // Keep pg external when an application needs the optional native driver.
+  const nativePg = Array.from(graph.npm.values()).some((pkg) => pkg.name === 'pg-native');
   for (const [id, { name, version }] of graph.npm) {
     const locked = source.npm?.[id];
     if (!locked?.integrity) throw new Error(`Missing locked npm integrity for ${id}`);
@@ -39,6 +42,9 @@ function projectLock(source: LockedGraph, graph: ServiceGraph) {
       throw new Error(`Ambiguous npm peer resolution for ${key}`);
     }
     specifiers[key] = resolution;
+    if (name === '@orpc/server' || name === '@orpc/contract' || (name === 'pg' && !nativePg)) {
+      continue;
+    }
     if (DEFAULT_BUNDLE_EXTERNAL.some((pkg) => pkg === name)) {
       if (externals[name] && externals[name] !== key) {
         throw new Error(`Ambiguous external resolution for ${name}`);
@@ -154,7 +160,7 @@ export async function prepareServiceLock(
   config: ServiceConfig,
   sourceLock: string,
   graph: ServiceGraph,
-): Promise<Record<string, string>> {
+): Promise<{ externals: Record<string, string>; runtimeConfig: string }> {
   const source: LockedGraph = JSON.parse(sourceLock);
   if (source.version !== '5') throw new Error('Use Deno 2.9 to generate a version 5 lockfile');
   const { externals, lock: initial } = projectLock(source, graph);
@@ -163,15 +169,15 @@ export async function prepareServiceLock(
   const entries = [entry, ...graph.workers];
   // Local-only graphs produce no install delta. Keep an explicit empty frozen lock.
   await Deno.writeTextFile(lock, JSON.stringify(initial));
-  const buildConfig = {
+  const runtimeConfig = {
     nodeModulesDir: 'none',
     minimumDependencyAge: config.minimumDependencyAge,
     compilerOptions: config.compilerOptions,
     unstable: config.unstable?.filter((name) => name !== 'net'),
     lock: { path: 'deno.lock', frozen: true },
-    scopes: graph.scopes,
     imports: externals,
   };
+  const buildConfig = { ...runtimeConfig, scopes: graph.scopes };
   await Deno.writeTextFile(join(dir, 'deno.json'), JSON.stringify(buildConfig));
   await Deno.writeTextFile(join(dir, 'package.json'), JSON.stringify({ private: true }));
   await denoGraphCommand(dir, [
@@ -222,5 +228,19 @@ export async function prepareServiceLock(
   if (remotes.size !== graph.remotes.size || !remotes.isSubsetOf(graph.remotes)) {
     throw new Error('The isolated graph changed a JSR or remote resolution');
   }
-  return externals;
+  // Once the entry and workers are bundled, their original TypeScript import
+  // scopes are dead weight. Only change the workspace roots in the runtime
+  // lock. Keep every verified resolution and hash for the frozen compiler.
+  const configPath = await Deno.makeTempFile({ dir, suffix: '.json' });
+  const dependencies = Object.values(externals).sort();
+  const workspace = dependencies.length ? { dependencies } : undefined;
+  await Deno.writeTextFile(configPath + '.lock', JSON.stringify({ ...staged, workspace }));
+  await Deno.writeTextFile(
+    configPath,
+    JSON.stringify({
+      ...runtimeConfig,
+      lock: { path: configPath + '.lock', frozen: true },
+    }),
+  );
+  return { externals, runtimeConfig: configPath };
 }

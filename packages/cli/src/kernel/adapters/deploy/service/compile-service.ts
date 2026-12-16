@@ -132,7 +132,7 @@ export async function compileService(input: ServiceCompileInput): Promise<Servic
       await Deno.mkdir(dirname(join(dir, asset)), { recursive: true });
       await Deno.copyFile(join(root, asset), join(dir, asset));
     }
-    const externals = await prepareServiceLock(
+    const { externals, runtimeConfig } = await prepareServiceLock(
       dir,
       entry,
       project.settings,
@@ -158,6 +158,7 @@ export async function compileService(input: ServiceCompileInput): Promise<Servic
         bundleExternal: Object.keys(externals),
         bundleExternalImports: externals,
         service: {
+          runtimeConfig,
           workerBundles,
           declaredWorkers: input.workers.length > 0,
           bundle: input.bundle,
