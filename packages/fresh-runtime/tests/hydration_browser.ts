@@ -2,17 +2,21 @@ import { browserFixture } from '../scripts/browser-fixture.ts';
 
 const files = {
   'routes/(_islands)/Editor.tsx': `
-    import {useState,useLayoutEffect} from 'preact/hooks';
-    export default function Editor({label}) {
+    import {useState,useLayoutEffect,useRef} from 'preact/hooks';
+    export default function Editor({label,adopt}) {
       const [value,change]=useState('');
       const [count,increment]=useState(0);
-      useLayoutEffect(()=>{document.body.dataset.ready='yes'},[]);
-      return <section><label>{label}<input value={value} onInput={e=>change(e.currentTarget.value)}/></label>
+      const field=useRef(null);
+      useLayoutEffect(()=>{
+        if(adopt) change(field.current.value);
+        document.body.dataset.ready='yes';
+      },[]);
+      return <section><label>{label}<input ref={field} value={value} onInput={e=>change(e.currentTarget.value)}/></label>
         <button onClick={()=>increment(n=>n+1)}>Count</button><output>{count}</output></section>;
     }`,
   'routes/index.tsx': `
     import Editor from './(_islands)/Editor.tsx';
-    export default () => <main><Editor label="Draft"/></main>;`,
+    export default ({url}) => <main><Editor label="Draft" adopt={url.searchParams.has('adopt')}/></main>;`,
 };
 
 for (const control of [false, true]) {
@@ -23,14 +27,14 @@ for (const control of [false, true]) {
       await browserFixture(
         files,
         `
-      for (const width of [390,1440]) {
+      for (const width of [390,1440]) for(const adopt of (${control} ? [false] : [false,true])) {
         await page.setViewportSize({width,height:820});
         const gate=Promise.withResolvers();
         await page.route('**/*.js', async route=>{await gate.promise;await route.continue()});
-        await page.goto(url,{waitUntil:'commit'});
+        await page.goto(url+(adopt?'/?adopt':''),{waitUntil:'commit'});
         const field=page.locator('input');
         await field.pressSequentially('SO-10480');
-        await field.evaluate(el=>{window.before=el;el.setSelectionRange(3,6)});
+        await field.evaluate(el=>{window.before=el;window.syntheticInputs=0;el.addEventListener('input',()=>window.syntheticInputs++);el.setSelectionRange(3,6)});
         const read=()=>field.evaluate(el=>[el===window.before,document.activeElement===el,el.value,el.selectionStart,el.selectionEnd]);
         const before=await read();
         assert.deepEqual(before,[true,true,'SO-10480',3,6]);
@@ -41,7 +45,14 @@ for (const control of [false, true]) {
         await page.click('button');
         await page.waitForFunction(()=>document.querySelector('output').textContent==='1');
         assert.equal(await page.textContent('output'),'1');
-        console.log({width,after,clicks:1});
+        const clicked=await read();
+        assert.equal(clicked[0],true);
+        assert.equal(clicked[2],adopt?'SO-10480':'');
+        assert.equal(await page.evaluate(()=>window.syntheticInputs),0);
+        console.log({width,adopt,after,clicks:1,clicked});
+        await field.fill('New value');
+        await page.click('button');
+        assert.equal(await field.inputValue(),'New value');
         await page.unroute('**/*.js');
       }
     `,
