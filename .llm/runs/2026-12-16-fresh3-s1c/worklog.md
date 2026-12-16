@@ -139,3 +139,45 @@ Each receipt's `gitHead` and `actualGitHead` match the implementation SHA. Each 
   (same node and focus, lost SO-10480 and selection [3, 6] at 390 and 1440 px) as a
   negative control. No build-time hydration patch. Leave the atomic catalog switch to
   S4, static-only website output to the output boundary and the RFC 0010 host seam to S7.
+
+## Integration after independent review
+
+The original measurements above belong to the historical local branch. The corrected
+S1c branch starts at S1b `c2c3097b2` on reviewed S1a `824665ba9`. Its last implementation
+commit is `f3a834cb24127a059ed15b32e67e1ea64c80aa5b`. The next commit changes this log only.
+The initial build, browser export repair, shell repair, JSR consumer repair and public
+documentation checks are separate commits. No catalog, peer or lock changes in this range.
+
+- F-S1c-1 moved the browser-condition fix forward to the first Vite implementation.
+  The S3d fixture cleanup stays in S3d. Keep the version and server-only controls.
+- F-S1c-2 and F-S1c-3 reproduced the missing async shell with assets and lost parent
+  streaming and shell options. Generated Deno and Node builds now check the shell, CSS,
+  entry module, streamed output and rendered island. The explicit file shell wins.
+  The first accessor used an exported mutable binding that failed A10. A symbol method
+  failed isolated declarations. The final version takes a rendering snapshot on the
+  App instance. It retains the root export names. The MCP root and internal server
+  entries were regenerated from the revised declarations.
+- F-S1c-4 incorporates the [offline consumer repair](../2026-12-16-fresh3-jsr-consumer/worklog.md).
+  The two loopback JSR builds pass in this stack. A public registry release is untested.
+- F-S1b-3 and F-S1c-5 follow the owner's decision to check all manifest entrypoints
+  together while preserving isolated results. Run
+  `deno task doc:lint --root packages/fresh-runtime --public-siblings --pretty`.
+  All eleven public roots pass together. The strict default still exits 1. Both reports
+  contain identical raw results, including 23 isolated private-type references in six
+  entrypoints. Only references resolved by the public graph qualify. Tests reject a
+  missing export, missing documentation and user-supplied entrypoint lists, and verify
+  the seven root values and sixteen contracts under `/types`. The first assets check
+  detected the changed CLI copy of the runner. The final generated copy matches.
+  Preserve this CLI asset when reconciling with Drizzle.
+- Run `deno task --cwd packages/fresh-runtime` with check, lint, fmt:check, test,
+  doc-lint and publish:dry-run. All passed, with 47 runtime tests. The runner and
+  CLI agent installation tests passed 38/38. No public JSR score or live CI claim.
+
+The following gate request hashes were recomputed against both recorded commit fields
+and a passing exit status on the integrated implementation.
+
+- `quality-gate`  `df1f83267e934e4ceb2ef27ba6ca2c1c4a8d81278f95f432f8012e5e3c12beb7`
+- `assets-barrel`  `cdfb5a0390b980c9eb2e5f326f5e5ee5151c04fb2e75ad410d312242130e43ed`
+- `deps-check`  `a2a89ac6aab99be9a8c370dd2e2dec5e60237eb94eccfa1ab0be806a5c9e4d40`
+- `mcp-export-corpus`  `c87ab459deb59b3e2517b72e2ecff8ec4954f4bbec3bc9630c57a478c391aecd`
+- `doc-lint`  `e5afbaa9179545a6e8a0401aba09f381cbdf0d03453f13b92acfd5507b119d1f`
