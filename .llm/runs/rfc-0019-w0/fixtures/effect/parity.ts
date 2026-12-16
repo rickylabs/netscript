@@ -1,3 +1,4 @@
+import { otel } from "drizzle-orm/postgres/client/telemetry";
 import { strict as assert } from "node:assert";
 import {
   BasicTracerProvider,
@@ -61,7 +62,39 @@ async function deadline<T>(p: Promise<T>): Promise<T> {
 }
 await cluster(async (url) => {
   const admin = createPool({ url: url("postgres"), max: 1 });
-  const pool = createPool({ url: url("tenant_runtime"), max: 1 });
+  let redactedError = false;
+  const plugin = otel({
+    captureText: false,
+    tracer: {
+      startSpan(name, opts) {
+        assert.equal(name, "pg.query");
+        assert(!Object.hasOwn(opts?.attributes ?? {}, "db.query.text"));
+        const span = tracer.startSpan(name, {
+          attributes: { "db.system.name": "postgresql" },
+        });
+        // An error may contain user data even with captureText disabled. Never forward
+        // exception payloads, SQL, bind values or resource addresses to the recording SDK.
+        return {
+          recordException(value) {
+            if (String(value).includes("tenant-sentinel-A")) {
+              redactedError = true;
+            }
+          },
+          setStatus(status) {
+            span.setStatus({ code: status.code });
+          },
+          end() {
+            span.end();
+          },
+        };
+      },
+    },
+  });
+  const pool = createPool({
+    url: url("tenant_runtime"),
+    max: 1,
+    plugins: [plugin],
+  });
   const native = drizzle({ client: pool });
   const runtime = ManagedRuntime.make(
     Pg.layer({ url: Redacted.make(url("tenant_runtime")), maxConnections: 1 }),
@@ -86,10 +119,40 @@ await cluster(async (url) => {
       async () => await pool.query("SELECT * FROM parity.items"),
       /permission denied/,
     );
+    await assert.rejects(
+      async () =>
+        await pool.query(
+          "DO $$ BEGIN RAISE EXCEPTION 'tenant-sentinel-A'; END $$",
+        ),
+      /tenant-sentinel-A/,
+    );
     const db = await runtime.runPromise(makeWithDefaults());
     const results = [];
     for (const driver of ["native", "effect"]) {
       let escaped: () => Promise<unknown> = () => Promise.resolve();
+      let direct: () => Promise<unknown> = () =>
+        Promise.reject(new Error("no tx"));
+      let probe: () => Promise<unknown> = direct;
+      // Deliberately bypass the facade in a negative control. A denied tenant read alone
+      // cannot demonstrate handle expiry, so separately try an unprivileged SELECT.
+      const raw = { reads: 0, denied: 0, usable: 0, closed: 0 };
+      const afterExit = async () => {
+        await assert.rejects(deadline(escaped()), /db.tx.closed/);
+        raw.reads++;
+        try {
+          await deadline(direct());
+        } catch (e) {
+          assert.doesNotMatch(String(e), /borrow deadline|no tx/);
+          raw.denied++;
+        }
+        try {
+          await deadline(probe());
+          raw.usable++;
+        } catch (e) {
+          assert.doesNotMatch(String(e), /borrow deadline|no tx/);
+          raw.closed++;
+        }
+      };
       const observed: Row[][] = [];
       const rows: Row[][] = [];
       const borrow: number[] = [];
@@ -105,6 +168,8 @@ await cluster(async (url) => {
                 if (!open) throw new Error("db.tx.closed");
                 return await tx.select().from(items);
               };
+              direct = async () => await tx.select().from(items);
+              probe = async () => await tx.execute(sql`SELECT 1`);
               escaped = read;
               const data = await read();
               if (rollback) {
@@ -129,6 +194,14 @@ await cluster(async (url) => {
                     })
                     : Effect.die(new Error("db.tx.closed"))
                 );
+                direct = () =>
+                  runtime.runPromise(Effect.gen(function* () {
+                    return yield* tx.select().from(items);
+                  }));
+                probe = () =>
+                  runtime.runPromise(Effect.gen(function* () {
+                    return yield* tx.execute(sql`SELECT 1`);
+                  }));
                 escaped = () => runtime.runPromise(read);
                 const data = yield* read;
                 if (rollback) {
@@ -154,13 +227,14 @@ await cluster(async (url) => {
       };
       for (let i = 0; i < 2; i++) {
         rows.push(await traced(driver, () => attempt(i, false)));
+        await afterExit();
       }
       assert.deepEqual(rows, expected);
       for (let i = 0; i < 100; i++) {
         await assert.rejects(traced(driver, () => attempt(i, true)), {
           name: "AbortError",
         });
-        await assert.rejects(deadline(escaped()), /db.tx.closed/);
+        await afterExit();
         const start = performance.now();
         const state = await deadline<readonly unknown[]>(
           driver === "native"
@@ -211,7 +285,9 @@ await cluster(async (url) => {
         !/tenant-sentinel|SELECT|INSERT|SET LOCAL|postgresql:\/\/|parity\.items|set_config/i
           .test(payload),
       );
+      assert.equal(raw.denied, 102);
       results.push({
+        raw,
         driver,
         rows,
         cycles: borrow.length,
@@ -232,9 +308,36 @@ await cluster(async (url) => {
         ],
       });
     }
+    const queries = exporter.getFinishedSpans().filter((s) =>
+      s.name === "pg.query"
+    );
+    const failures = queries.filter((s) => s.status.code === 2).length;
+    assert(queries.length > 100 && failures > 0 && redactedError);
+    const leaks = queries.filter((s) =>
+      /tenant-sentinel|SELECT|INSERT|SET LOCAL|postgresql:\/\/|parity\.items|set_config/i
+        .test(
+          JSON.stringify([
+            s.name,
+            s.attributes,
+            s.events,
+            s.status,
+            s.links,
+            s.resource.attributes,
+          ]),
+        )
+    ).length;
+    assert.equal(leaks, 0);
     console.log(
       JSON.stringify({
         postgres: "18.6",
+        nativeOtel: {
+          captureText: false,
+          filter: "metadata-only",
+          redactedError,
+          spans: queries.length,
+          failures,
+          leaks,
+        },
         denied: [
           "migration_owner",
           "replication_reader",

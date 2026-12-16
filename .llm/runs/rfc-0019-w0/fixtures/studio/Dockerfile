@@ -12,8 +12,6 @@ RUN command -v strace && command -v node && command -v npm && \
       mysql) command -v mysqld && command -v mysql ;; \
       mssql) test -x /opt/mssql/bin/sqlservr && command -v sqlcmd ;; \
       sqlite) command -v sqlite3 ;; *) exit 1 ;; esac && \
-    npm install --no-audit --no-fund --save-exact playwright@1.63.0 drizzle-kit@1.0.0-rc.6 \
-      drizzle-orm@1.0.0-rc.6 pg@8.23.1 mysql2@3.24.6 mssql@12.8.4 better-sqlite3@12.4.1 && \
-    ./node_modules/.bin/playwright install --with-deps chromium && \
-    test -d /opt/studio && test -s /opt/studio/index.html
+    npm ci --no-audit --no-fund && \
+    ./node_modules/.bin/playwright install --with-deps chromium
 ENTRYPOINT ["bash","boot.sh"]

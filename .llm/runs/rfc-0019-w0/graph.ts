@@ -3,14 +3,16 @@ import { base, checked, sha } from './evidence.ts';
 import { pathToFileURL } from 'node:url';
 
 import { cover, inventory, type Member, publicPaths } from './inventory.ts';
+type Resolution = { specifier?: string; error?: string };
 type Graph = {
+  redirects?: Record<string, string>;
   modules: {
     specifier: string;
     error?: string;
     dependencies?: {
       specifier: string;
-      code?: { specifier: string };
-      type?: { specifier: string };
+      code?: Resolution;
+      type?: Resolution;
     }[];
   }[];
 };
@@ -20,6 +22,39 @@ const adapters = ['postgres', 'mysql', 'mssql', 'turso', 'sqlite'].map((d) =>
   '@netscript/database-drizzle-' + d
 );
 
+const jsr = /^https:\/\/jsr\.io\/(@netscript\/[\w-]+)\/([^/]+)\/(.+)$/;
+function checkResolutions(graph: Graph, local = false) {
+  const modules = new Set(graph.modules.map((m) => m.specifier));
+  for (const mod of graph.modules) {
+    assert(!mod.error, mod.error);
+    for (const d of mod.dependencies ?? []) {
+      const req = packageName.exec(d.specifier);
+      if (req) assert(d.code || d.type, 'missing dependency resolution ' + d.specifier);
+      for (const edge of [d.code, d.type]) {
+        if (!edge) continue;
+        assert(!edge.error, edge.error);
+        assert(edge.specifier, 'missing dependency target');
+        const target = graph.redirects?.[edge.specifier] ?? edge.specifier;
+        if (local) continue;
+        const resolved = jsr.exec(target);
+        if (req || resolved || packageName.test(edge.specifier)) {
+          assert(resolved && modules.has(target), 'unresolved module ' + target);
+          if (req) {
+            assert.equal(req[1], resolved[1]);
+            const declared = packageName.exec(edge.specifier);
+            if (declared) assert.equal(declared[1], req[1]);
+          } else {
+            assert.equal(
+              jsr.exec(mod.specifier)?.[1],
+              resolved[1],
+              'undeclared cross-package edge',
+            );
+          }
+        }
+      }
+    }
+  }
+}
 export function audit(
   graph: Graph,
   pin: string,
@@ -30,6 +65,7 @@ export function audit(
   nonExactOrWrong: string[];
   accepted: boolean;
 } {
+  checkResolutions(graph);
   const versions: Record<string, number> = {};
   const requirements = new Set<string>(), wrong = new Set<string>();
   let modules = 0;
@@ -46,8 +82,11 @@ export function audit(
       }
     }
     for (const dep of mod.dependencies ?? []) {
-      const m = packageName.exec(dep.specifier);
-      if (m && (!dep.specifier.startsWith('jsr:') || m[2] !== pin)) requirements.add(dep.specifier);
+      for (const spec of [dep.specifier, dep.code?.specifier, dep.type?.specifier]) {
+        if (!spec) continue;
+        const m = packageName.exec(spec);
+        if (m && (!spec.startsWith('jsr:') || m[2] !== pin)) requirements.add(spec);
+      }
     }
   }
   assert(
@@ -79,6 +118,35 @@ export function order(edges: Record<string, string[]>): string[] {
   }
   return ordered;
 }
+export function project(
+  edges: Record<string, string[]>,
+): { projected: string[]; candidateOrder: string[] } {
+  const core = '@netscript/database-drizzle';
+  const projected = [core, ...adapters].filter((x) => !edges[x]);
+  if (projected.length) {
+    (edges[core] ??= []).push('@netscript/database');
+    for (const a of adapters) (edges[a] ??= []).push(core);
+    for (
+      const consumer of [
+        'cli',
+        'service',
+        'auth-better-auth',
+        'plugin-auth',
+        'plugin-sagas',
+        'plugin-streams',
+        'plugin-workers',
+        'plugin-triggers',
+      ]
+    ) {
+      edges['@netscript/' + consumer].push(...adapters);
+    }
+  }
+  const candidateOrder = order(edges);
+  assert(candidateOrder.indexOf('@netscript/mcp') < candidateOrder.indexOf('@netscript/cli'));
+  assert(candidateOrder.indexOf('@netscript/database') < candidateOrder.indexOf(core));
+  for (const a of adapters) assert(candidateOrder.indexOf(core) < candidateOrder.indexOf(a));
+  return { candidateOrder, projected };
+}
 function source() {
   const index = new Map<string, string>();
   const entrypoints: string[] = [];
@@ -101,6 +169,7 @@ function source() {
     const graph: Graph = JSON.parse(
       checked('deno', ['info', '--frozen', '--json', '--config', 'deno.json', root]),
     );
+    checkResolutions(graph, true);
     const owner = (url: string) =>
       index.get(url.slice(0, url.lastIndexOf('/')) + '/') ??
         [...index].find(([k]) => url.startsWith(k))?.[1];
@@ -114,7 +183,8 @@ function source() {
       for (const dep of mod.dependencies ?? []) {
         for (const target of [dep.code, dep.type]) {
           if (!target) continue;
-          const to = owner(target.specifier);
+          assert(target.specifier);
+          const to = owner(graph.redirects?.[target.specifier] ?? target.specifier);
           const m = packageName.exec(dep.specifier);
           if (m) assert.equal(to, m[1], dep.specifier);
           if (to && to !== from) imports[from].push(m ? to + (m[3] ?? '') : to);
@@ -133,14 +203,7 @@ function source() {
       ]),
     );
     const currentOrder = order(edges);
-    // The following edges describe the RFC overlay only. These packages don't exist at the base.
-    (edges['@netscript/database-drizzle'] ??= []).push('@netscript/database');
-    for (const name of adapters) (edges[name] ??= []).push('@netscript/database-drizzle');
-    for (const plugin of ['auth', 'sagas', 'streams', 'workers', 'triggers']) {
-      edges['@netscript/plugin-' + plugin].push(...adapters);
-    }
-    const candidateOrder = order(edges);
-    assert(candidateOrder.indexOf('@netscript/mcp') < candidateOrder.indexOf('@netscript/cli'));
+    const { projected, candidateOrder } = project(edges);
     const pins = Object.fromEntries(
       candidates.map((pin) => [pin, candidateOrder.map((pkg) => 'jsr:' + pkg + '@' + pin)]),
     );
@@ -151,18 +214,27 @@ function source() {
       candidateOrder,
       candidates,
       pins,
-      projected: adapters.filter((x) => !currentOrder.includes(x)),
+      projected,
     };
   } finally {
     Deno.removeSync(root);
   }
 }
 export function published(graph: Graph, pin: string, members: Member[]): string[] {
+  assert(audit(graph, pin).accepted, 'incorrect emitted graph');
   const root = graph.modules.find((m) => m.specifier.endsWith('/candidate.ts'));
   assert(root?.dependencies);
   const paths = root.dependencies.map((d) => {
     const m = packageName.exec(d.specifier);
     assert(m && m[2] === pin && d.specifier.startsWith('jsr:'), d.specifier);
+    const entry = members.find((x) => x.name === m[1])?.exports['.' + (m[3] ?? '')];
+    assert(entry);
+    const spec = d.code?.specifier;
+    assert(spec);
+    assert.equal(
+      graph.redirects?.[spec] ?? spec,
+      'https://jsr.io/' + m[1] + '/' + pin + '/' + entry.replace(/^\.\//, ''),
+    );
     return m[1] + (m[3] ?? '');
   });
   cover(members, paths);
@@ -177,6 +249,16 @@ export function published(graph: Graph, pin: string, members: Member[]): string[
       const req = packageName.exec(d.specifier);
       if (!req) continue;
       assert.equal(req[2], pin, d.specifier);
+      const target = members.find((m) => m.name === req[1])?.exports['.' + (req[3] ?? '')];
+      assert(target);
+      for (const edge of [d.code, d.type]) {
+        if (!edge) continue;
+        assert(edge.specifier);
+        assert.equal(
+          graph.redirects?.[edge.specifier] ?? edge.specifier,
+          'https://jsr.io/' + req[1] + '/' + pin + '/' + target.replace(/^\.\//, ''),
+        );
+      }
       assert(paths.includes(req[1] + (req[3] ?? '')), d.specifier);
       if (req[1] !== name) row.push(req[1]);
     }
@@ -184,7 +266,8 @@ export function published(graph: Graph, pin: string, members: Member[]): string[
   assert.deepEqual(Object.keys(edges).sort(), members.map((x) => x.name).sort());
   const result = order(edges);
   assert(
-    result.includes('@netscript/mcp') &&
+    edges['@netscript/cli'].includes('@netscript/mcp') &&
+      result.includes('@netscript/mcp') &&
       result.indexOf('@netscript/mcp') < result.indexOf('@netscript/cli'),
   );
   return result;
@@ -208,9 +291,23 @@ function consumer(pin: string, members?: Member[]) {
     const graphs = [];
     for (const mode of ['--no-lock', '--frozen']) {
       if (mode === '--frozen') {
-        checked('deno', ['install', '--lockfile-only', '--entrypoint', cli], cwd);
+        checked('deno', [
+          'install',
+          '--minimum-dependency-age=0',
+          '--lockfile-only',
+          '--entrypoint',
+          cli,
+        ], cwd);
       }
-      const args = ['info', '--json', mode, '--config', 'deno.json', cli];
+      const args = [
+        'info',
+        '--json',
+        '--minimum-dependency-age=0',
+        mode,
+        '--config',
+        'deno.json',
+        cli,
+      ];
       const raw = checked('deno', args, cwd);
       const graph: Graph = JSON.parse(raw);
       graphs.push({
@@ -230,7 +327,7 @@ if (import.meta.main) {
   const pin = Deno.args[0];
   if (pin) {
     assert(candidates.includes(pin));
-    const results = consumer(pin, inventory());
+    const results = [...consumer(pin, inventory()), ...consumer(pin)];
     console.log(JSON.stringify(results));
     assert(results.every((x) => x.accepted));
     assert.deepEqual(results[0].order, results[1].order);

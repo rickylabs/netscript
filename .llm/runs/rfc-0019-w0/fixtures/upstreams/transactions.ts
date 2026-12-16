@@ -110,21 +110,43 @@ await cluster(async (url) => {
       });
     }
     const failures = [];
-    for (const code of ["40001", "40P01", "23505"]) {
-      let attempts = 0;
-      await assert.rejects(
-        pool.transaction(async (tx) => {
-          attempts++;
-          await tx.query("INSERT INTO attempts VALUES (1)");
-          await tx.query(
-            `DO $$ BEGIN RAISE EXCEPTION 'controlled' USING ERRCODE='${code}'; END $$`,
-          );
-        }),
-        (e: unknown) => e instanceof Error && "code" in e && e.code === code,
-      );
-      assert.equal(attempts, 1);
-      assert.equal((await pool.query("SELECT * FROM attempts")).rows.length, 0);
-      failures.push({ code, attempts });
+    for (const api of ["pool", "orm"]) {
+      for (const code of ["40001", "40P01", "23505"]) {
+        let attempts = 0, depth = -1;
+        const raise =
+          `DO $$ BEGIN RAISE EXCEPTION 'controlled' USING ERRCODE='${code}'; END $$`;
+        await assert.rejects(
+          api === "orm"
+            ? db.transaction(async (tx) => {
+              attempts++;
+              await tx.execute(sql`INSERT INTO attempts VALUES (1)`);
+              await tx.execute(sql.raw(raise));
+            })
+            : pool.transaction(async (tx) => {
+              attempts++;
+              await tx.query("INSERT INTO attempts VALUES (1)");
+              await tx.query(raise);
+            }),
+          (e: unknown) => {
+            for (
+              let cause = e;
+              cause instanceof Error && depth < 4;
+              cause = cause.cause
+            ) {
+              depth++;
+              if ("code" in cause && cause.code === code) {
+                return true;
+              }
+            }
+            return false;
+          },
+        );
+        assert.equal(attempts, 1);
+        const remaining =
+          (await pool.query("SELECT * FROM attempts")).rows.length;
+        assert.equal(remaining, 0);
+        failures.push({ api, code, attempts, depth, remaining });
+      }
     }
     console.log(JSON.stringify({ cases, failures }));
   } finally {

@@ -5,34 +5,18 @@ import { commands } from './commands.ts';
 import { base, companion, dir, hashFile, pinnedMain, sha } from './evidence.ts';
 import * as check from './thresholds.ts';
 
-const doctrine = [
-  'docs/architecture/doctrine/06-archetypes.md',
-  'docs/architecture/doctrine/10-codebase-verdict-and-handoff.md',
-  '.llm/harness/debt/arch-debt.md',
-];
-export function inputs(): Record<string, string> {
-  const paths = [
-    ...doctrine,
-    'rfcs/0019-drizzle-v1-database-architecture.md',
-    dir + '/research.md',
-    'deno.lock',
-    'deno.json',
-  ];
-  function walk(path: string) {
-    for (const e of Deno.readDirSync(path)) {
-      if (e.name === 'node_modules') continue;
-      if (path === dir && e.name !== 'fixtures' && !e.name.endsWith('.ts')) continue;
-      const child = path + '/' + e.name;
-      if (e.isDirectory) walk(child);
-      else {
-        assert(e.isFile, child);
-        paths.push(child);
-      }
-    }
-  }
-  walk(dir);
-  return Object.fromEntries(paths.sort().map((p) => [p, hashFile(p)]));
-}
+import {
+  ancestor,
+  checkHistory,
+  clean,
+  committed,
+  dependencies,
+  equivalent,
+  evaluated,
+  git,
+  inputs,
+  original,
+} from './provenance.ts';
 export const policy: Record<string, unknown> = {
   branch: 'next-drizzle-v1',
   target: 'next',
@@ -58,6 +42,8 @@ export function raw(
   hash: string,
 ): {
   revision: string;
+  dependencyDigest: string;
+  originMain: string;
   tree: string;
   argv: string[];
   time: string;
@@ -72,14 +58,48 @@ export function raw(
   assert.equal(hashFile(path), hash, 'raw artifact hash mismatch');
   return JSON.parse(Deno.readTextFileSync(path));
 }
-export function verify(text: string, store?: string, reviewText?: string): string[] {
+export function verify(
+  text: string,
+  store?: string,
+  reviewText?: string,
+  companionRoot?: string,
+): string[] {
   const r = JSON.parse(text);
-  assert.equal(r.schema, 'rfc0019.w0.v1');
+  if (r.schema === 'rfc0019.w0.v1') assert.equal(sha(text), original);
+  else assert.equal(hashFile(dir + '/reruns/' + sha(text) + '.json'), sha(text));
+  const canRun = Deno.permissions.querySync({ name: 'run', command: 'git' }).state === 'granted';
+  const head = canRun ? clean() : undefined;
+  checkHistory(head);
+  if (r.schema === 'rfc0019.w0.v1') {
+    return [
+      'historical blocked receipt only, no command dependency digests',
+      ...(!head ? ['Git verification requires --allow-run=git'] : []),
+    ];
+  }
+  assert.equal(r.schema, 'rfc0019.w0.v2');
+  assert.equal(r.original, original);
+  const filename = dir + '/reruns/' + sha(text) + '.json';
+
+  revision(r.revision);
+  revision(r.originMain);
+  revision(r.tree);
+  if (head) {
+    evaluated(r.revision, r.tree, head);
+    ancestor(base, r.originMain);
+    ancestor(r.originMain, git('rev-parse', 'origin/main'));
+    committed(head, filename, sha(text));
+    assert.deepEqual(r.inputs, inputs(head), 'input or research digest mismatch');
+  } else {
+    digest(r.inputs.workspace);
+    for (const [p, h] of Object.entries(r.inputs)) {
+      if (p !== 'workspace') assert.equal(hashFile(p), h, p);
+    }
+  }
   assert.equal(r.base, base);
-  assert.equal(r.originMain, base);
+
   assert.equal(r.pinnedMain, pinnedMain);
   assert.equal(r.companion, companion);
-  assert.deepEqual(r.inputs, inputs(), 'input or research digest mismatch');
+
   assert.deepEqual(r.policy, policy, 'missing or changed W0 decision');
   assert.deepEqual(Object.keys(r.commands).sort(), Object.keys(commands).sort());
   const issues: string[] = [];
@@ -92,13 +112,24 @@ export function verify(text: string, store?: string, reviewText?: string): strin
     const run = raw(hash);
     revision(run.revision);
     revision(run.tree);
-    assert.equal(r.evaluated[run.revision], run.tree);
+    assert.equal(run.revision, r.revision);
+    assert.equal(run.tree, r.tree);
+    assert.equal(run.originMain, r.originMain);
+    assert.equal(run.dependencyDigest, dependencies(id, r.inputs), id + ' dependency mismatch');
+    if (head) committed(head, dir + '/raw/' + hash + '.json', hash);
     assert.equal(run.deno, '2.9.8');
     assert(Number.isFinite(Date.parse(run.time)));
     assert.deepEqual(run.argv, ['deno', ...args], id + ' command');
     assert(typeof run.stderr === 'string' && typeof run.stdout === 'string' && run.stdout.trim());
     if (id === 'upstreams') {
-      const missing = check.upstreams(run.stdout, run.revision, run.tree, store);
+      const missing = check.upstreams(
+        run.stdout,
+        run.revision,
+        run.tree,
+        store,
+        r.originMain,
+        companionRoot,
+      );
       assert.equal(run.exit, missing.length ? 1 : 0);
       issues.push(...missing);
       continue;
@@ -112,7 +143,7 @@ export function verify(text: string, store?: string, reviewText?: string): strin
         assert.equal(check.dto(run.stdout), r.dto);
         break;
       case 'effect':
-        check.effect(run.stdout);
+        issues.push(...check.effect(run.stdout));
         break;
       case 'transactions':
         check.transactions(run.stdout);
@@ -133,15 +164,24 @@ export function verify(text: string, store?: string, reviewText?: string): strin
   }
   if (r.commands.studio === null) assert.equal(r.studio, 'pending');
   assert.equal(r.status, issues.length ? 'blocked' : 'measured');
+  if (!head) issues.push('Git verification requires --allow-run=git');
   if (!reviewText) issues.push('independent PLAN-EVAL on this receipt');
   else {
     const review = JSON.parse(reviewText);
+    assert.equal(r.status, 'measured', 'cannot approve a blocked run');
     assert.equal(review.receipt, sha(text));
     assert.equal(review.plan, r.inputs[dir + '/research.md']);
     assert.equal(review.phase, 'PLAN-EVAL');
     assert.equal(review.verdict, 'APPROVED');
     assert.equal(review.base, base);
+    assert(head, 'Git verification requires --allow-run=git');
     revision(review.reviewedCommit);
+    ancestor(r.revision, review.reviewedCommit);
+    equivalent(review.reviewedCommit, head);
+    committed(review.reviewedCommit, filename, review.receipt);
+    for (const hash of Object.values<string>(r.commands)) {
+      if (hash) committed(review.reviewedCommit, dir + '/raw/' + hash + '.json', hash);
+    }
     assert.equal(review.doctrineAccepted, true);
     assert.equal(review.orderAccepted, true);
     assert.equal(review.unresolved, 0);
@@ -153,6 +193,7 @@ export function verify(text: string, store?: string, reviewText?: string): strin
     digest(review.report);
     const report = dir + '/raw/' + review.report + '.md';
     assert.equal(hashFile(report), review.report);
+    committed(head, report, review.report);
     const content = Deno.readTextFileSync(report);
     for (
       const marker of [
@@ -169,15 +210,25 @@ export function verify(text: string, store?: string, reviewText?: string): strin
 if (import.meta.main) {
   try {
     const original = Deno.readTextFileSync(dir + '/verification-receipt.json');
-    const [attempt, store, review] = Deno.args;
+    const [
+      attempt = Deno.readTextFileSync(dir + '/current.sha256').trim(),
+      store,
+      review,
+      companionRoot,
+    ] = Deno.args;
     let text = original;
-    if (attempt && attempt !== 'original') {
+    if (attempt !== 'original') {
       digest(attempt);
       text = Deno.readTextFileSync(dir + '/reruns/' + attempt + '.json');
       assert.equal(sha(text), attempt);
       assert.equal(JSON.parse(text).original, sha(original));
     }
-    const blockers = verify(text, store, review ? Deno.readTextFileSync(review) : undefined);
+    const blockers = verify(
+      text,
+      store,
+      review && review !== '-' ? Deno.readTextFileSync(review) : undefined,
+      companionRoot,
+    );
     console.log(JSON.stringify({ receipt: sha(text), blockers }));
     if (blockers.length) Deno.exitCode = 1;
   } catch (e) {

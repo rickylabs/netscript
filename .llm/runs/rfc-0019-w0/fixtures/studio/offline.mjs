@@ -1,3 +1,4 @@
+import { offline, ready, ui } from "./policy.mjs";
 import { chromium } from "playwright";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -11,13 +12,30 @@ writeFileSync(
   `module.exports={dialect:"${dialect}",dbCredentials:{url:process.env.DATABASE_URL}}`,
 );
 const browser = await chromium.launch({ args: ["--no-sandbox"] });
-const page = await browser.newPage({ ignoreHTTPSErrors: true });
+const page = await browser.newPage({
+  ignoreHTTPSErrors: true,
+  serviceWorkers: "block",
+});
 const requests = [];
 await page.route("**/*", (route) => {
   const url = new URL(route.request().url());
-  const blocked = !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
-  requests.push({ host: url.hostname, blocked });
-  return blocked ? route.abort() : route.continue();
+  const blocked = !offline(url.href);
+  requests.push({ host: url.hostname, blocked, ui: url.href === ui(pgweb) });
+  if (blocked) return route.abort();
+  if (!pgweb && url.origin === "http://127.0.0.1:4984") {
+    const path = decodeURIComponent(url.pathname);
+    if (path.includes("..") || path.includes("\\")) return route.abort();
+    return route.fulfill({
+      path: "/opt/studio" + (path === "/" ? "/index.html" : path),
+    }).catch(() => route.abort());
+  }
+  return route.continue();
+});
+await page.routeWebSocket("**/*", (ws) => {
+  const url = new URL(ws.url()), blocked = !offline(url.href);
+  requests.push({ host: url.hostname, blocked, ui: false });
+  if (blocked) return ws.close();
+  ws.connectToServer();
 });
 const cmd = pgweb
   ? ["pgweb", "--bind=127.0.0.1", "--listen=8081", "--skip-open"]
@@ -42,38 +60,28 @@ const processGroup = spawn("strace", [
 ], { detached: true, stdio: "ignore" });
 let status = 0, readyMs = null, schema = false, read = false;
 try {
-  // The runner serves the vendored Studio UI at / via its own offline static server.
-  const endpoint = pgweb ? "http://127.0.0.1:8081/" : "http://127.0.0.1:4983/";
-  while (performance.now() - start < 5000) {
-    try {
+  const elapsed = () => performance.now() - start;
+  ({ status, readyMs } = await ready(
+    pgweb,
+    elapsed,
+    async (endpoint, timeout) => {
       const response = await page.goto(endpoint, {
-        timeout: Math.max(1, 5000 - (performance.now() - start)),
+        timeout,
         waitUntil: "commit",
       });
-      status = response.status();
-      if (status === 200) {
-        readyMs = performance.now() - start;
-        break;
-      }
-    } catch {
-      await new Promise((r) => setTimeout(r, 75));
-    }
-  }
-  if (status === 200) {
-    if (!pgweb) {
-      await page.route("http://127.0.0.1:4984/**", async (route) => {
-        const path = decodeURIComponent(
-          new URL(route.request().url()).pathname,
-        );
-        if (path.includes("..")) return route.abort();
-        await route.fulfill({
-          path: "/opt/studio" + (path === "/" ? "/index.html" : path),
+      if (response.status() === 200) {
+        await page.getByText("w0_probe", { exact: true }).first().waitFor({
+          timeout: Math.max(1, 5000 - elapsed()),
         });
-      });
-      await page.goto("http://127.0.0.1:4984/?host=127.0.0.1&port=4983", {
-        timeout: 5000,
-      });
-    }
+      }
+      return response.status();
+    },
+    async () => {
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      return true;
+    },
+  ));
+  if (readyMs !== null) {
     await page.getByText("w0_probe", { exact: true }).first().click({
       timeout: 5000,
     });
@@ -112,6 +120,6 @@ console.log(
     requests,
     server,
     lock: hash("package-lock.json"),
-    assets: hash("/opt/studio/index.html"),
+    assets: pgweb ? null : hash("/opt/studio/index.html"),
   }),
 );

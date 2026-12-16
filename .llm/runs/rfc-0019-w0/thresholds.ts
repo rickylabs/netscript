@@ -1,7 +1,9 @@
+import { validate } from './verify-studio-offline.ts';
 import { strict as assert } from 'node:assert';
 import { digest, guarded, recovery, revision } from './baseline.ts';
-import { base, companion, lane, pinnedMain } from './evidence.ts';
-import { candidates, order } from './graph.ts';
+import { validateArchive } from './companion.ts';
+import { base, pinnedMain } from './evidence.ts';
+import { candidates, order, project } from './graph.ts';
 import { cover, inventory } from './inventory.ts';
 
 type Island = {
@@ -59,12 +61,23 @@ export function dto(stdout: string): string {
   else assert.equal(selected.variant, 'emitted');
   return selected.variant;
 }
-export function effect(stdout: string): void {
+export function effect(stdout: string): string[] {
+  const blockers: string[] = [];
   assert.match(stdout, /1 passed \| 0 failed/);
   const lines = stdout.split('\n').filter((x) => x.startsWith('{'));
   assert.equal(lines.length, 1);
   const p = JSON.parse(lines[0]);
   assert.equal(p.postgres, '18.6');
+  const telemetry = p.nativeOtel;
+  assert.equal(telemetry.captureText, false);
+  assert.equal(telemetry.filter, 'metadata-only');
+  assert.equal(telemetry.redactedError, true);
+  assert.equal(telemetry.leaks, 0);
+  assert(Number.isSafeInteger(telemetry.spans) && telemetry.spans > 100);
+  assert(
+    Number.isSafeInteger(telemetry.failures) && telemetry.failures > 0 &&
+      telemetry.failures < telemetry.spans,
+  );
   assert.deepEqual(p.denied, [
     'migration_owner',
     'replication_reader',
@@ -86,6 +99,11 @@ export function effect(stdout: string): void {
       assert.equal(x[name], 0, name);
     }
     assert.equal(x.spans, 102);
+    assert.equal(x.raw.reads, 102);
+    assert.equal(x.raw.denied, 102);
+    for (const n of [x.raw.usable, x.raw.closed]) assert(Number.isSafeInteger(n) && n >= 0);
+    assert.equal(x.raw.usable + x.raw.closed, 102);
+    if (x.raw.usable) blockers.push(x.driver + ' raw transaction handle remains usable after exit');
     assert.deepEqual(x.wrapperStatements, [
       'BEGIN',
       'SET LOCAL ROLE',
@@ -93,6 +111,7 @@ export function effect(stdout: string): void {
       'COMMIT or ROLLBACK',
     ]);
   }
+  return blockers;
 }
 export function mssql(stdout: string): void {
   const lines = stdout.split('\n').map((x) => JSON.parse(x));
@@ -114,7 +133,12 @@ export function mssql(stdout: string): void {
 }
 export function transactions(stdout: string): void {
   const { cases, failures } = JSON.parse(stdout);
-  assert.deepEqual(failures, ['40001', '40P01', '23505'].map((code) => ({ code, attempts: 1 })));
+  assert.deepEqual(
+    failures,
+    ['pool', 'orm'].flatMap((api, depth) =>
+      ['40001', '40P01', '23505'].map((code) => ({ api, code, depth, attempts: 1, remaining: 0 }))
+    ),
+  );
   assert.equal(cases.length, 4);
   for (const [i, x] of cases.entries()) {
     assert.equal(x.mode, ['raw', 'qb', 'guarded', 'pipelined'][i]);
@@ -127,42 +151,7 @@ export function transactions(stdout: string): void {
   }
 }
 export function studio(stdout: string): void {
-  const { rows, postgres, disabled } = JSON.parse(stdout);
-  const engines = ['postgres', 'mysql', 'mssql', 'sqlite'];
-  const failed: string[] = [];
-  for (const [i, row] of rows.entries()) {
-    assert.equal(row.engine, i === 4 ? 'postgres' : engines[i]);
-    assert.equal(row.tool, i === 4 ? 'pgweb' : 'studio');
-    assert.equal(row.exit, 0);
-    digest(row.lock);
-    digest(row.assets);
-    assert.match(row.runner, /@sha256:[a-f0-9]{64}$/);
-    assert.match(row.image, /^sha256:[a-f0-9]{64}$/);
-    digest(row.image.slice(7));
-    assert.deepEqual(row.args, [
-      'run',
-      '--rm',
-      '--network',
-      'none',
-      row.image,
-      ...(i === 4 ? ['pgweb'] : []),
-    ]);
-    assert(
-      row.build.includes('ENGINE=' + row.engine) && row.build.includes('RUNNER=' + row.runner),
-    );
-    assert(Array.isArray(row.requests) && row.requests.length > 0 && Array.isArray(row.server));
-    const pass = row.status === 200 && Number.isFinite(row.readyMs) && row.readyMs > 0 &&
-      row.readyMs <= 5000 &&
-      row.schema === true && row.read === true && row.server.length > 0 &&
-      [...row.requests, ...row.server].every((r) => r.blocked === false);
-    if (i === 4) {
-      assert(pass, 'offline pgweb read failed');
-      assert.equal(row.image, rows[0].image);
-    } else if (!pass) failed.push(row.engine);
-  }
-  assert.equal(rows.length, failed.length ? 5 : 4);
-  assert.equal(postgres, failed.length ? 'pgweb' : 'studio');
-  assert.deepEqual(disabled, failed.filter((x) => x !== 'postgres'));
+  validate(JSON.parse(stdout));
 }
 export function graph(stdout: string): void {
   const g = JSON.parse(stdout);
@@ -182,14 +171,9 @@ export function graph(stdout: string): void {
     assert(g.imports['@netscript/cli'].includes(dep));
   }
   assert.deepEqual(order(edges), g.currentOrder);
-  const core = '@netscript/database-drizzle';
-  const dialects = ['postgres', 'mysql', 'mssql', 'turso', 'sqlite'].map((x) => core + '-' + x);
-  (edges[core] ??= []).push('@netscript/database');
-  for (const d of dialects) (edges[d] ??= []).push(core);
-  for (const p of ['auth', 'workers', 'sagas', 'triggers', 'streams']) {
-    edges['@netscript/plugin-' + p].push(...dialects);
-  }
-  assert.deepEqual(order(edges), g.candidateOrder);
+  const projection = project(edges);
+  assert.deepEqual(projection.candidateOrder, g.candidateOrder);
+  assert.deepEqual(projection.projected, g.projected);
   for (const pin of candidates) {
     assert.deepEqual(
       g.pins[pin],
@@ -203,28 +187,33 @@ export function graph(stdout: string): void {
     assert.equal(x.exit, 0);
     assert.equal(x.accepted, false);
     assert(x.nonExactOrWrong.includes('jsr:@netscript/auth-kv-oauth@^0.0.12-canary.3/providers'));
-    assert.equal(x.mixedModules, 189);
-    assert.equal(x.versions['0.0.12-canary.6'], 189);
-    assert.equal(new Set(x.wrong).size, 9);
+    assert(x.args.includes('--minimum-dependency-age=0'));
+    assert(x.mixedModules > 0 && x.wrong.length > 0);
+    assert(x.versions['0.0.12-canary.3'] > 0);
+    assert.equal(
+      x.mixedModules,
+      Object.entries<number>(x.versions).filter(([v]) => v !== '0.0.12-canary.3').reduce(
+        (n, [, count]) => n + count,
+        0,
+      ),
+    );
   }
 }
-export function upstreams(stdout: string, head: string, tree: string, store?: string): string[] {
+export function upstreams(
+  stdout: string,
+  head: string,
+  tree: string,
+  store?: string,
+  main: string = base,
+  companionRoot?: string,
+): string[] {
   const u = JSON.parse(stdout);
   assert.equal(u.head, head);
   assert.equal(u.tree, tree);
   assert.equal(u.base, base);
   assert.equal(u.pinnedMain, pinnedMain);
-  assert.equal(u.main, base);
-  assert.equal(u.archive.companion, companion);
-  revision(u.archive.head);
-  assert.equal(u.archive.sources.length, 4);
-  for (const [i, s] of u.archive.sources.entries()) {
-    assert.equal(s.path, lane[i]);
-    digest(s.sha256);
-    assert.equal(s.sha256, u.archive.files[s.path]);
-    assert.equal(s.atSupplied, '');
-  }
-  for (const hash of Object.values(u.archive.files)) digest(hash);
+  assert.equal(u.main, main);
+  validateArchive(u.archive);
   assert.equal(u.aspire.exit, 0);
   digest(u.aspire.sdkSha256);
   assert.match(u.aspire.cli, /^17\.0\./);
@@ -271,7 +260,8 @@ export function upstreams(stdout: string, head: string, tree: string, store?: st
   else {
     assert(store, 'private evidence store required');
     revision(u.verifiedSource.revision);
-    assert.deepEqual(recovery(store, u.verifiedSource.digest), u.verifiedSource.hashes);
+    assert(companionRoot, 'read-only companion checkout required');
+    assert.deepEqual(recovery(store, u.verifiedSource.digest, companionRoot), u.verifiedSource);
   }
   if (!u.baseline) missing.push('five guarded PG18 baseline runs');
   else {

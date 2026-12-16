@@ -44,11 +44,20 @@ Deno.test('both exact emitted requirements and actual module URLs are mandatory'
     modules: [
       {
         specifier: 'file:///candidate.ts',
-        dependencies: members.map((m) => ({ specifier: 'jsr:' + m.name + '@' + pin })),
+        dependencies: members.map((m) => ({
+          specifier: 'jsr:' + m.name + '@' + pin,
+          code: {
+            specifier: 'https://jsr.io/' + m.name + '/' + (m.name.endsWith('cli') ? pin : actual) +
+              '/mod.ts',
+          },
+        })),
       },
       {
         specifier: 'https://jsr.io/@netscript/cli/' + pin + '/mod.ts',
-        dependencies: [{ specifier: 'jsr:@netscript/mcp@' + requirement }],
+        dependencies: [{
+          specifier: 'jsr:@netscript/mcp@' + requirement,
+          code: { specifier: 'https://jsr.io/@netscript/mcp/' + actual + '/mod.ts' },
+        }],
       },
       { specifier: 'https://jsr.io/@netscript/mcp/' + actual + '/mod.ts' },
     ],
@@ -91,6 +100,22 @@ Deno.test('workspace discovery observes a new member even when a candidate list 
     assert.equal(updated.length, 3);
     assert.throws(() => cover(updated, old));
     assert.throws(() => cover(updated, publicPaths(updated).filter((s) => s !== '@netscript/cli')));
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+Deno.test('candidate discovery fails explicitly on conditional and wildcard exports', () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    Deno.mkdirSync(root + '/packages/demo', { recursive: true });
+    Deno.writeTextFileSync(root + '/deno.json', JSON.stringify({ workspace: ['packages/*'] }));
+    for (const exports of [{ '.': { default: './mod.ts' } }, { './*': './mod.ts' }]) {
+      Deno.writeTextFileSync(
+        root + '/packages/demo/deno.json',
+        JSON.stringify({ name: '@netscript/demo', exports }),
+      );
+      assert.throws(() => inventory(root), /explicit expansion/);
+    }
   } finally {
     Deno.removeSync(root, { recursive: true });
   }

@@ -2,8 +2,8 @@
 
 **Blocked on 2026-12-16.** Issue #2790, part of #2789. W1 requires authenticated Lane 8 inputs or an
 accepted replacement run, five guarded comparisons, the offline matrix including any required
-fallback, and independent PLAN-EVAL on the receipt and these decisions. The coordinator owns branch
-protection and missing CI coverage for `next`.
+fallback, transaction handle containment, and independent PLAN-EVAL on the receipt and these
+decisions. The coordinator owns branch protection and missing CI coverage for `next`.
 
 ## Scope and provenance
 
@@ -14,27 +14,32 @@ protection and missing CI coverage for `next`.
   doctrine 10 and the debt registry. The six doctrine tests passed. W1 checks the narrow ports and
   composition root. W9 closes AP-17 and removes AP-3. Each new database member joins both doctrine
   tables when its manifest lands.
-- All commands ran on CPU 0. The two evaluated commits, Git trees, fixture digests, exact commands
-  and raw exits are indexed by [the blocked snapshot](verification-receipt.json). Each command hash
-  addresses `raw/<sha256>.json`. The fixture [lock](fixtures/deno.lock) supplies dependency
-  integrities. No root catalog, CLI, shared lock, workflow or version edit.
-- The read-only companion's supplied commit `47538f705e862a155c77f638816332f05ae78c3a`, local HEAD
-  `d2bd8c108652ae8bfb0bcde90434209bd608a6e6` and reachable path histories contain none of the four
-  named files. [Inspection](companion.ts) records the missing entries, hashes the local bytes,
-  compares DX and feature JSON with the summary, and checks the companion diagnostics against their
-  receipts. The upstream record contains all four hashes. A separate private SHA-256 store retains
-  the original bytes and the supporting reports and trials. No private measurements are included
-  here.
-- Independent replay used analyzer blob `b1d0107e965321f19e90487237836052315c92b6`. The private
-  reanalysis digest is `132cd1929d8babb8cbc75bb5836e24f4497ea1adc422a956d441de218d927c91` (65 input
-  hashes). All five archived analyses matched. Original revision and image identity remain unknown.
-  Retire all four ceilings. All failed whole-run checks. The best ten seconds dropped 56 PG native
-  QB and 701 MySQL iterations. The two other ceilings still had full-load HTTP failures. The passing
-  PG steady trial's selected-window p99 was 13.76 ms and its full-load expected-response p99 was
-  6.84 ms. Comparing those intervals would misstate tail behavior. S9's seven stored correctness
-  results, two cold-start series, DX, compiler error counts, Kit pull/filter hazards, image sizes
-  and Prisma 7/8 comparisons require provenance or a pinned rerun before citation. No speedup or
-  memory claim survives this gate.
+- CPU 0 only. [The original blocked snapshot](verification-receipt.json) at
+  `258b23c8c149250a85c3b3a4499434d525908923` retains its nine raw observations, including two
+  superseded files. It mixed revisions and lacked command dependency digests. The verifier checks it
+  against that commit for history only. New evidence uses one clean revision and a separate
+  content-addressed receipt. No root catalog, CLI, shared lock, workflow or version edit.
+- In the
+  [read-only companion](https://github.com/rickylabs/laravel-framework-benchmarking-2026/tree/47538f705e862a155c77f638816332f05ae78c3a),
+  the supplied commit and the pinned observation `d2bd8c108652ae8bfb0bcde90434209bd608a6e6` lack
+  blobs for the four mandatory Lane 8 paths and all 14 supplementary paths.
+  [The historical hash index](context.json) and private byte archive preserve both groups.
+  [Inspection](companion.ts) checks path history and tree membership and can replay local checksum,
+  claim aggregate, conformance and trial consistency checks. These local diagnostics cannot prove
+  provenance. Supplementary reports, traces, claims and the combined preview checkpoint are excluded
+  from accepted evidence, figures and decisions. Their recovery is optional.
+- Independent replay used
+  [the analyzer](https://github.com/rickylabs/laravel-framework-benchmarking-2026/blob/47538f705e862a155c77f638816332f05ae78c3a/harness/analyze.ts)
+  at Git blob `b1d0107e965321f19e90487237836052315c92b6`. The private reanalysis digest is
+  `132cd1929d8babb8cbc75bb5836e24f4497ea1adc422a956d441de218d927c91` (65 input hashes). All five
+  archived analyses matched. Original revision and image identity remain unknown. Retire all four
+  ceilings. All failed whole-run checks. The best ten seconds dropped 56 PG native QB and 701 MySQL
+  iterations. The two other ceilings still had full-load HTTP failures. The passing PG steady
+  trial's selected-window p99 was 13.76 ms and its full-load expected-response p99 was 6.84 ms.
+  Comparing those intervals would misstate tail behavior. S9's seven stored correctness results, two
+  cold-start series, DX, compiler error counts, Kit pull/filter hazards, image sizes and Prisma 7/8
+  comparisons require provenance or a pinned rerun before citation. No speedup or memory claim
+  survives this gate.
 
 ## What the controls establish
 
@@ -48,37 +53,22 @@ proxy observation. SQL counts alone cannot establish round trips. Keep transacti
 sequential on the checked-out connection. RC.6's transaction API must not assume batch support.
 
 The server raised controlled 40001, 40P01 and 23505 after a write. Every callback ran once and
-rolled back. This checks propagation, not real lock contention. Only a known rollback and
-replay-safe work allow bounded whole-transaction retries of serialization failures or deadlocks.
+rolled back. The pool exposes the SQLSTATE directly. The ORM wraps it one level down in `cause`. The
+fixture injects SQLSTATEs and cannot establish behavior under real contention. Only a known rollback
+and replay-safe work allow bounded whole-transaction retries of serialization failures or deadlocks.
 Never retry a unique violation generically. A timeout or lost commit response requires inspecting
 the receipt and durable effects before retry. Keep `db.tx.unknown_commit_outcome` non-retryable.
-Restore the prior lock timeout on duplicate claims and enforce the finite transaction lifetime. A
-rollback-only draft claim comparison (220 attempts each, prior timeout 137 ms) reduced the observed
-claim from four statements to two excluding control, setup and verification. It cannot establish an
-HTTP gain.
+Restore the prior lock timeout on duplicate claims and enforce the finite transaction lifetime.
 
-The following counts were recomputed from the companion's
-`runs/2026-12-16-netscript-nestjs-profile/netscript-aspire-full.json` and
-`runs/2026-12-16-drizzle-overhead/{drizzle,preview}-aspire-full.json`. Their two sibling REPORT
-files describe one warm-up create, one sampled request per operation, worker stopped during SQL
-attribution, then four audited writes including warm-up. The initial incomplete worker capture was
-excluded. The Drizzle control combines isolation with BEGIN. A keyed creation still reads, sets and
-restores its lock timeout.
-
-| Web statements        | Released Prisma 7.10.1 | 0.0.11 with Drizzle | Combined preview |
-| --------------------- | ---------------------: | ------------------: | ---------------: |
-| Keyed create / replay |                 12 / 9 |              11 / 8 |           11 / 8 |
-| Update / delete       |                  7 / 6 |               6 / 5 |            6 / 5 |
-| Detail miss / hit     |                  2 / 1 |               2 / 1 |            2 / 1 |
-
-The combined preview changes instrumentation, oRPC 2.0.0-beta.55 and Hono 5.0.3 as well as the
-database. The PG18 `major-1cpu-checkpoint.json` has one counted trial per mode under `pending`. Each
-had four 15 s warm-up windows at 64 connections. Raw passed 13 conformance checks and Batteries
-passed 25 including replay/conflict/concurrent duplicates, commit with event, poison, worker death,
-revocation, cache and trace correlation. Their separate 50 RPS checks counted 1.19 and 6.13
-statements/request including control and polling. The 200 RPS 20 s steps each had 4,000 responses.
-Batteries reconciled 1,008 writes exactly once. This screening cannot isolate a Drizzle CPU effect.
-Smoke trials and the local keyed trace are excluded from ranking.
+The historic workflow profiles in `runs/2026-12-16-drizzle-overhead/` and
+`runs/2026-12-16-netscript-nestjs-profile/` describe a worker-paused, warmed-up request trace. The
+claim log groups statements and omits bind values. It cannot verify timeout restoration. Require a
+direct binding and state check before using any such optimization. The
+`pg18-matrix/major-1cpu-checkpoint.json` preview changes instrumentation, oRPC and Hono as well as
+the database. Its pending trials cannot isolate Drizzle. Keep raw-driver, ORM-only and combined
+scenarios separate, match transaction isolation, hooks and retry behavior, reconcile event delivery,
+and check replay, conflict, concurrency, worker death, poison, revocation and cache isolation before
+interpreting complete windows. No ranking or HTTP gain is established.
 
 Reserve the guarded comparison for an approved slot. Freeze dataset, workload, concurrency, image
 and revisions, run five distinct PG18 one-application-CPU trials, record warm-up and cache/policy
@@ -107,41 +97,54 @@ reconnect/refresh tests.
   dependency once. Control 29,369 bytes, derived 115,099 (+85,730, 84 forbidden entries), emitted
   29,365 (−4, zero forbidden entries). All hydrated SSR and rejected lengths 1 and 13 while
   accepting 2 and 12. Select automatic pure-Zod `dto-emit` under the unchanged `@database/dto` alias
-  on scaffold and schema changes. The isolated emitter exercises this schema only. Product wiring
-  belongs to W2/W6. Keep W5 public contracts free of policy and runtime imports.
+  on scaffold and schema changes. The fixture hand-emits a single name field with length bounds.
+  Dates, decimals, enums and JSONB remain untested. Product wiring belongs to W2/W6. Keep W5 public
+  contracts free of policy and runtime imports.
 - Effect and @effect/sql-pg **4.2.0** are stable pins (registry stable 4.2.1). PG 18.6 ran on Linux
   x64 with one connection per pool, forced RLS, distinct principals and tenant role. Both native and
   `drizzle-orm/effect-postgres` returned the same typed tenant rows, rolled back 100 alternating
   cancellation/interruption writes each, refused escaped wrapper reads, and returned clean borrowers
-  in under 2 s with zero used slots. Each path exported 102 metadata-only transaction spans with
-  zero sentinels. This tests cancellation after the insert, wrapper lifetime and recording exporter,
-  without proving in-flight socket cancellation or native driver redaction. W3 verifies those edges,
-  execution-time fiber context, injected tracer with captureText false and a single physical bridge.
-  Keep `/effect` preview and reject mixed sessions with `db.tx.context_mismatch`.
+  in under 2 s with zero used slots. **The direct escape control failed on both drivers.** Bypassing
+  the guard after two commits and 100 rollbacks denied every tenant-table read, yet every raw
+  transaction handle could still run `SELECT 1`. The verifier keeps each path blocked. Do not expose
+  raw handles. Require a scoped adapter that revokes all operations and a rerun proving containment.
+  The assertion about the wrapper alone cannot clear this gate.
+- Each driver exports 102 sanitized fixture transaction spans. The native pool also uses the RC.6
+  `otel` plugin with `captureText: false` and an injected tracer. A server error containing a tenant
+  sentinel reaches the plugin's exception callback. The tracer drops exception text, status messages
+  and unapproved attributes before export. The probe checks actual query spans and error status.
+  Disabling SQL capture alone offers no error redaction guarantee. Effect telemetry remains
+  wrapper-only. Cancellation occurs between statements. In-flight socket cancellation, fiber context
+  and the physical bridge remain W3 verification. Keep `/effect` preview and reject mixed sessions
+  with `db.tx.context_mismatch`.
 - MSSQL remains first-class. RC.6 with mssql 12.8.4 compiled QB joins and relational SQL including
   nested filtering and paging. No SQL Server execution or GA parity is claimed. Keep RQBv2 disabled
   with `db.capability.unsupported` and require QB/joins including auth. W7 repeats with SQL Server
   2022 and the exact GA driver, and tests each Better Auth provider or supplies a conformance-tested
   QB binding.
 - The PG logical replication fixture observed relation, insert, update and delete in a single
-  transaction. Embedded Pulse returned only tenant A. The HTTP router exposes POST subscribe, pull
-  and load-more, and the registry rejected a Standard Schema without parse. Wrap validation and use
-  Streams with the authorized proxy. Keep standalone polling disabled. W4 must prove snapshot/resume
-  and durable delivery. Acknowledge only after every target reports delivered. Rejected, cancelled
-  and unknown outcomes retain work. Deduplicate by generation, commit LSN and change ordinal and by
-  (PK, LSN) within each projection. Fence tenant-scoped cache loads and writes with monotonic Redis
-  generations. Discard stale results, forget local flights, bypass unavailable Redis and retain
-  invalidations. Refresh dirty materialized views under a lock and publish only after commit.
-  Native/serverless Turso and node-sqlite remain the intended paths. Gate PGlite on raw stream
-  support, Turso WASM on a working runtime, and Bun on W7.
+  transaction. Embedded Pulse returned only tenant A. The HTTP router probe inspects route
+  declarations on a stub with Hono 4.13.23. It does not execute a request or test the combined
+  preview. The router declares POST subscribe, pull and load-more, and the registry rejected a
+  Standard Schema without parse. Wrap validation and use Streams with the authorized proxy. Keep
+  standalone polling disabled. W4 must prove snapshot/resume and durable delivery. Acknowledge only
+  after every target reports delivered. Rejected, cancelled and unknown outcomes retain work.
+  Deduplicate by generation, commit LSN and change ordinal and by (PK, LSN) within each projection.
+  Fence tenant-scoped cache loads and writes with monotonic Redis generations. Discard stale
+  results, forget local flights, bypass unavailable Redis and retain invalidations. Refresh dirty
+  materialized views under a lock and publish only after commit. Native/serverless Turso and
+  node-sqlite remain the intended paths. Gate PGlite on raw stream support, Turso WASM on a working
+  runtime, and Bun on W7.
 - Studio remains pending. The isolated harness requires digest-pinned Linux runner images via
   W0_POSTGRES, W0_MYSQL, W0_MSSQL and W0_SQLITE. Each supplies Node 22, npm, openssl, strace, an
-  approved vendored Studio UI in /opt/studio, and the engine server/client in PATH (also pgweb on
-  PG). SQL Server requires an appropriately licensed 2022 runner. The Dockerfile installs pinned
-  drivers and Chromium during build. Each disposable run uses network none, an authenticated fixture
-  or local file and server/browser request capture. Require HTTP 200 in 5 s, schema and row read and
-  no external attempts. Use PgWeb provisionally for PG, withhold Studio elsewhere. Any failed lane
-  requires a passing PgWeb read and disables failed non-PG lanes. No Docker command ran here.
+  approved vendored UI in /opt/studio for Studio, and the engine server/client in PATH (also pgweb
+  on PG). PgWeb is independent of Studio assets. SQL Server requires an appropriately licensed 2022
+  runner. The Dockerfile runs npm ci against its isolated lock, then installs Chromium. Each
+  disposable run uses network none, an authenticated fixture or local file and server/browser
+  request capture. Require HTTP 200 in 5 s, schema and row read and no external attempts. Use PgWeb
+  provisionally for PG, withhold Studio elsewhere. Any failed lane requires a passing PgWeb read and
+  disables failed non-PG lanes. The five-second clock covers the actual browser UI and visible
+  schema. Simulated crash and URL controls exercise the policy. No Docker command ran here.
 
 ## Exact Drizzle candidate order
 
@@ -157,33 +160,53 @@ are exact planning pins, neither reserved nor published. Through OIDC place data
 core, then dialect adapters before dependent plugins. Keep the existing Prisma MySQL dependency
 while present. Follow actual SDK and plugin-core edges. **MCP must precede CLI**, correcting the RFC
 sketch. CLI imports MCP root, /cli, /docs and SDK /auto-update. The deterministic tie break leaves
-MCP then CLI last.
+MCP then CLI last. The overlay conservatively schedules adapters before service, auth-better-auth
+and CLI as well as dependent plugins. Inspect actual edges again once these packages exist.
 
-Recompute membership and all subpaths from the selected integration workspace after each change. A
-synthetic Fresh runtime tests expansion and omission without importing another feature. Replaying
-CLI 0.0.12-canary.3 in an empty workspace found 189 later canary.6 modules across nine packages both
-unlocked and frozen. The emitted caret edge to auth-kv-oauth/providers illustrates the leak. Check
-emitted requirements and actual module URLs independently. `graph.ts <exact-pin>` exercises both
-graphs for all real public paths once an approved candidate exists. A future candidate, its reviewed
-source SHA, independent acceptance and a matching published graph remain unverified.
+Recompute membership and all subpaths from the selected integration workspace after each change. The
+coordinator's simulated #2990 tree has 47 members and 388 exports. It is outside this draft. The
+integration owner must select a later reviewed SHA, update the base guard, and recapture all probes
+because manifests, lock or doctrine changes invalidate this evidence. Synthetic Fresh membership and
+omission controls exercise growth without taking Fresh changes. Replaying CLI 0.0.12-canary.3 in an
+empty workspace found 189 later canary.6 modules across nine packages both unlocked and frozen. The
+emitted caret edge to auth-kv-oauth/providers illustrates the leak. Check emitted requirements and
+actual module URLs independently. `graph.ts <exact-pin>` exercises both graphs for the standalone
+CLI and all real public paths in separate temporary workspaces with zero minimum dependency age once
+an approved candidate exists. Conditional and wildcard exports fail closed pending explicit
+expansion. A future candidate, its reviewed source SHA, independent acceptance and a matching
+published graph remain unverified.
 
 ## Reproduction and immutable handoff
 
-Run from the repo root on CPU 0. Set W0_COMPANION to the read-only companion directory. Use the
-[command list](commands.ts) directly or run
-`deno run --frozen -A .llm/runs/rfc-0019-w0/capture.ts <id>` once per authorized case. The isolated
-dependency lock and matching Playwright browser are required. The parent workspace warning is
-expected. No capture command launches Studio unless named explicitly. The upstream command returns 1
-while source provenance or guarded receipts are missing. Use W0_PRIVATE for a private content store,
-W0_SOURCE and W0_BASELINE for SHA-256 manifest keys. [Baseline validation](baseline.ts) checks raw
-file identities and distinct runs. For original recovery upstream validation compares each byte
-stream with its Git object. A rerun needs the pinned baseline, source revision, images, command, raw
-output and replacements.
+From the repo root on CPU 0, set W0_COMPANION to the read-only companion checkout. Use the
+[command list](commands.ts) or run `deno run --frozen -A .llm/runs/rfc-0019-w0/capture.ts <id>` for
+one authorized case. The isolated Deno lock and matching Playwright browser are required. Each
+capture checks the entire checkout before and after execution. Only new hash-matching raw JSON files
+may be untracked. Every command digest covers argv, workspace Git trees, tools, manifests, locks,
+doctrine, research and all fixture bytes. Any change invalidates all seven captures and the deferred
+Studio run. Accumulate stdout in a private NDJSON file outside the checkout. Run
+`deno run --frozen -A .llm/runs/rfc-0019-w0/assemble.ts <ndjson>` and commit the new raw files,
+`reruns/<sha256>.json` and `current.sha256` separately. Never overwrite the original.
 
-Run `deno run --allow-read .llm/runs/rfc-0019-w0/verify-receipt.ts` to inspect the snapshot. Keep it
-intact. A subsequent receipt lives at `reruns/<sha256>.json` with `original` set to the original
-receipt digest. Pass the new digest, private store directory and separate review JSON path to the
-same verifier. Review binds the measured receipt and research hashes, Git commit, reviewer,
-decisions and a hashed report. The reviewer must independently authenticate provenance, review
-identity and trust of private records. Local digest checks cannot authenticate an author. No review
-was performed by the implementer.
+Set W0_CHECK_CONTEXT=1 only to recheck optional local files against the historical hashes. An
+upstream exit of 1 records missing required evidence. Use W0_PRIVATE for the private store and
+W0_SOURCE and W0_BASELINE for manifest keys. [Private verification](baseline.ts) checks original Git
+bytes or rerun output tied to the source, images, command and pinned baseline. Each guarded block
+needs distinct raw JSON and run IDs. The private raw full-window record must match the summary
+exactly except for its own hash. Match dataset, workload, clients, warm-up duration and window
+count, separate application and PG18 image digests, cache state, RLS, hooks, views and sanitized
+OTel. Record drift and reject drops, errors and failed conformance. No private values belong in a
+public receipt.
+
+Use `deno run --allow-read .llm/runs/rfc-0019-w0/verify-receipt.ts` for offline inspection. Add
+`--allow-run=git` before the script to verify Git objects, cleanliness and ancestry, which are
+mandatory for acceptance. Pass `original` for the historical snapshot. For a measured rerun, pass
+the digest, private store, separate review JSON path (or `-`) and companion root. The reviewed
+commit must contain the same receipt and raw files. An independent PLAN-EVAL must bind the receipt
+and research hashes, reviewed commit, reviewer, decisions and a hashed report. The reviewer must
+authenticate the private records and identity. The interim static challenge is not PLAN-EVAL.
+
+The initial negative controls reproduced dirty capture, forged evaluated metadata, accepted
+dependency resolution errors, incomparable private blocks and unchecked supplementary drift. The
+isolated tests also exercise missing Studio assets, denial of external requests, HTTP status,
+readiness deadlines, crash handling and failure of the mandatory PgWeb fallback.

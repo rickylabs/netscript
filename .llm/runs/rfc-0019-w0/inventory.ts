@@ -16,6 +16,10 @@ export function inventory(root: string = Deno.cwd()): Member[] {
       assert(exports && Object.keys(exports).length > 0, cfg.name);
       for (const key in exports) {
         assert(key === '.' || key.startsWith('./'));
+        assert(
+          !key.includes('*') && typeof exports[key] === 'string' && !exports[key].includes('*'),
+          'conditional or wildcard exports need explicit expansion: ' + cfg.name + ' ' + key,
+        );
         assert(Deno.statSync(resolve(dirname(path), exports[key])).isFile);
       }
       const member = { path: dirname(path), name: cfg.name, exports };

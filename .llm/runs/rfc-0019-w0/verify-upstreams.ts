@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { base, checked, dir, hashFile, pinnedMain, run, sha } from './evidence.ts';
+import { base, checked, dir, hashFile, pinnedMain, run } from './evidence.ts';
 import { guarded, recovery } from './baseline.ts';
 import { inspect } from './companion.ts';
 const git = (...args: string[]) => checked('git', args);
@@ -9,7 +9,9 @@ assert.equal(git('rev-parse', pinnedMain + '^{commit}'), pinnedMain);
 checked('git', ['merge-base', '--is-ancestor', base, head]);
 const root = Deno.env.get('W0_COMPANION');
 assert(root, 'W0_COMPANION must point to a read-only companion checkout');
-const archive = inspect(root);
+// Inspect Git paths at both pinned commits. Local screening is optional and supplies
+// no accepted inputs. A recovered or regenerated Lane 8 result goes through recovery().
+const archive = inspect(root, undefined, Deno.env.get('W0_CHECK_CONTEXT') === '1');
 const config = dir + '/fixtures';
 const registry = ['drizzle-*', 'effect', '@effect/sql-pg'].flatMap((pattern) => {
   const output = checked('deno', [
@@ -32,6 +34,7 @@ const ga = ['drizzle-orm', 'drizzle-kit'].map((name) => {
     '--no-config',
     'npm:' + name + '@1.0.0',
   ]);
+  assert.equal(exit, 1, 'GA changed. Repeat GA gates and review the pinned preview.');
   if (exit) {
     assert(stderr.includes(`Could not find npm package '${name}' matching '1.0.0'.`), stderr);
   }
@@ -86,24 +89,10 @@ const raw = JSON.parse(wal.stdout.split('\n').at(-1)!);
 const store = Deno.env.get('W0_PRIVATE');
 const baseline = Deno.env.get('W0_BASELINE');
 const source = Deno.env.get('W0_SOURCE');
+assert(!baseline || store, 'baseline requires private store');
+assert(!source || store, 'source requires private store');
 if (store && baseline) guarded(store, baseline);
-let verifiedSource;
-if (store && source) {
-  const hashes = recovery(store, source);
-  const meta = JSON.parse(Deno.readTextFileSync(store + '/' + source));
-  assert.equal(checked('git', ['rev-parse', meta.revision + '^{commit}'], root), meta.revision);
-  if (meta.kind === 'original') {
-    for (const [path, hash] of Object.entries(hashes)) {
-      const bytes = new Deno.Command('git', {
-        args: ['show', meta.revision + ':' + path],
-        cwd: root,
-      }).outputSync();
-      assert(bytes.success);
-      assert.equal(sha(bytes.stdout), hash);
-    }
-  }
-  verifiedSource = { kind: meta.kind, revision: meta.revision, hashes, digest: source };
-}
+const verifiedSource = store && source ? recovery(store, source, root) : undefined;
 console.log(
   JSON.stringify({
     verifiedSource,

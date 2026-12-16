@@ -1,15 +1,22 @@
 import { strict as assert } from 'node:assert';
-import { dir } from './evidence.ts';
+import { dir, hashFile } from './evidence.ts';
 import { raw, verify } from './verify-receipt.ts';
 import * as check from './thresholds.ts';
-const text = Deno.readTextFileSync(dir + '/verification-receipt.json');
+const text = Deno.readTextFileSync(
+  dir + '/reruns/' + Deno.readTextFileSync(dir + '/current.sha256').trim() + '.json',
+);
 const receipt = JSON.parse(text);
 const output = (id: string) => raw(receipt.commands[id]).stdout;
 Deno.test('a partial snapshot is readable but cannot authorize W1', () => {
   assert.deepEqual(verify(text), [
+    'native raw transaction handle remains usable after exit',
+    'effect raw transaction handle remains usable after exit',
     'Lane 8 immutable revision or pinned rerun',
     'five guarded PG18 baseline runs',
     'Studio offline matrix and PostgreSQL fallback',
+    ...Deno.permissions.querySync({ name: 'run', command: 'git' }).state === 'granted'
+      ? []
+      : ['Git verification requires --allow-run=git'],
     'independent PLAN-EVAL on this receipt',
   ]);
 });
@@ -18,7 +25,7 @@ Deno.test('missing provenance, swapped commands, inexact policy and invented suc
     const patch of [
       { status: 'measured' },
       { inputs: {} },
-      { evaluated: {} },
+      { revision: 'a2'.repeat(20) },
       { base: null },
       { companion: null },
       { commands: {} },
@@ -75,11 +82,20 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
     readyMs: 5000,
     schema: true,
     read: true,
-    lock: 'ab'.repeat(32),
-    assets: 'cd'.repeat(32),
+    lock: hashFile(dir + '/fixtures/studio/package-lock.json'),
+    assets: 'cd'.repeat(32) as string | null,
     runner: 'runner@' + image,
-    build: ['RUNNER=runner@' + image, 'ENGINE=' + engine],
-    requests: [{ blocked: false }],
+    build: [
+      'build',
+      '--build-arg',
+      'RUNNER=runner@' + image,
+      '--build-arg',
+      'ENGINE=' + engine,
+      '-t',
+      'rfc0019-studio-' + engine,
+      dir + '/fixtures/studio',
+    ],
+    requests: [{ blocked: false, ui: true }],
     server: [{ blocked: false }],
   });
   const rows = ['postgres', 'mysql', 'mssql', 'sqlite'].map(row);
@@ -87,10 +103,23 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
   check.studio(JSON.stringify(test));
   rows[1].server[0].blocked = true;
   assert.throws(() => check.studio(JSON.stringify(test)));
-  rows.push({ ...rows[0], tool: 'pgweb', args: [...rows[0].args, 'pgweb'] });
+  rows.push({ ...rows[0], assets: null, tool: 'pgweb', args: [...rows[0].args, 'pgweb'] });
   test.postgres = 'pgweb';
   test.disabled = ['mysql'];
   check.studio(JSON.stringify(test));
   rows[4].readyMs = 5001;
   assert.throws(() => check.studio(JSON.stringify(test)));
+});
+Deno.test('raw handle reuse stays blocked even when facade and native plugin checks pass', () => {
+  const original = output('effect');
+  assert.equal(check.effect(original).length, 2);
+  const line = original.split('\n').find((l) => l.startsWith('{'))!;
+  for (const field of ['captureText', 'redactedError', 'leaks']) {
+    const row = JSON.parse(line);
+    row.nativeOtel[field] = field === 'leaks' ? 1 : !row.nativeOtel[field];
+    assert.throws(() => check.effect(original.replace(line, JSON.stringify(row))));
+  }
+  const result = JSON.parse(output('transactions'));
+  result.failures.at(-1).depth = 0;
+  assert.throws(() => check.transactions(JSON.stringify(result)));
 });
