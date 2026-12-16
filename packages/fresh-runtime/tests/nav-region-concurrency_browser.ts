@@ -90,3 +90,108 @@ Deno.test('controls in one parent can address separate children and late answers
   `,
   );
 });
+
+Deno.test('a slow outer replace cannot delete a newer live child and a missing target cannot run bindings', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      export default ()=><main f-client-nav>
+        {['outer','inner','missing'].map(id=><a id={id} f-partial={'/'+id} href={'/?'+id}>{id}</a>)}
+        <Partial name="shell"><Partial name="child"><p>initial</p></Partial></Partial>
+      </main>`,
+    },
+    `
+    const hold=Promise.withResolvers();
+    await page.route('**/{outer,inner,missing}',async route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==='/outer')await hold.promise;
+      const [name,label]=path==='/outer'?['shell','obsolete']:path==='/inner'?['child','current']:['unknown','absent'];
+      const extra=path==='/missing'?'<script type="module" data-fresh-partial>const data=(window.executed=true,{});</script>':'';
+      await route.fulfill({contentType:'text/html',body:'<!--fresh-head--><!--/fresh-head--><!--fresh-partial:replace:'+name+'--><p>'+label+'</p><!--/fresh-partial-->'+extra});
+    });
+    await page.goto(url);
+    const drained=page.waitForResponse('**/outer').then(res=>res.finished());
+    try{
+      await Promise.all([page.waitForRequest('**/outer'),page.locator('#outer').click({noWaitAfter:true})]);
+      await page.click('#inner');
+      await page.waitForFunction(()=>document.querySelector('p')?.textContent==='current');
+    }finally{hold.resolve()}
+    await drained;
+    await page.click('#missing');
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.deepEqual(await page.evaluate(()=>[document.querySelector('p').textContent,!!window.executed]),['current',false]);
+  `,
+  );
+});
+
+Deno.test('a head and mixed row and ordinary regions preserve table context', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial, Head} from '@netscript/fresh-runtime/runtime';
+      export default ({url})=><main f-client-nav>
+        <a id="next" href="/?next" f-partial="/?next">next</a>
+        <Head><title>{url.search?'orders':'list'}</title></Head>
+        <Partial name="status"><output>{url.search?'ready':'idle'}</output></Partial>
+        <table><tbody><Partial name="rows" mode="append"><tr><td>{url.search?'two':'one'}</td></tr></Partial></tbody></table>
+      </main>`,
+    },
+    `
+    await page.goto(url);
+    await page.click('#next');
+    await page.waitForFunction(()=>document.title==='orders');
+    assert.equal(await page.textContent('output'),'ready');
+    assert.deepEqual(await page.locator('tbody > tr > td').allTextContents(),['one','two']);
+  `,
+  );
+});
+
+Deno.test('malformed, rejected and insecure-context binding handoffs release form ownership', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      export default ()=><main f-client-nav>
+        <form action="/write" method="post"><button>Submit</button></form>
+        <Partial name="result"><p>initial</p></Partial>
+      </main>`,
+    },
+    `
+    let i=0;
+    await page.route('**/write',async route=>{
+      const code=['const data=(()=>{throw Error("bad data")})();','const data=;','const data={events:[],signals:[],islands:[]};'][i++];
+      await route.fulfill({contentType:'text/html',body:'<!--fresh-head--><!--/fresh-head--><!--fresh-partial:replace:result--><p>saved</p><script>window.unmarked=true</script><!--/fresh-partial--><script type="module" data-fresh-partial>'+code+'</script>'});
+    });
+    await page.goto(url);
+    await page.evaluate(()=>{
+      window.states=[];
+      document.addEventListener('fresh:submission',e=>window.states.push(e.detail.state));
+    });
+    for(let attempt=0;attempt<3;attempt++){
+      if(attempt===2)await page.evaluate(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined}));
+      await page.click('button');
+      await page.waitForFunction(n=>window.states.length===2*n,attempt+1);
+      assert.equal(await page.textContent('p'),attempt===2?'saved':'initial');
+    }
+    assert.deepEqual(await page.evaluate(()=>[window.states,!!window.unmarked,document.head.querySelectorAll('script[type=module]:not([src])').length]),
+      [['pending','uncertain','pending','uncertain','pending','complete'],false,0]);
+    assert.equal(i,3);
+    // A genuine inline parse error bypasses both the wrapper and the script
+    // element's onerror in Chromium. Verify the diagnostic and bounded cleanup.
+    const broken=await browser.newPage();
+    try{
+      await broken.clock.install();
+      await broken.route('**/write',route=>route.fulfill({contentType:'text/html',body:
+        '<!--fresh-head--><!--/fresh-head--><!--fresh-partial:replace:result--><p>bad</p><!--/fresh-partial--><script type="module" data-fresh-partial>const data={name:};</script>'}));
+      await broken.goto(url);
+      const [diagnostic]=await Promise.all([broken.waitForEvent('pageerror',{timeout:5000}),broken.click('button')]);
+      assert.equal(diagnostic.name,'SyntaxError');
+      await broken.clock.fastForward(15100);
+      assert.equal(await broken.getAttribute('form','data-fresh-state'),'uncertain');
+      assert.equal(await broken.textContent('p'),'initial');
+      assert.equal(await broken.locator('head script[type=module]:not([src])').count(),0);
+    }finally{await broken.close()}
+  `,
+  );
+});
