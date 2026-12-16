@@ -61,7 +61,12 @@ same `Request` object to `app.fetch`. NetScript can then add service attributes 
 flag 4xx responses on the native server span.
 
 ```ts
-import { captureDenoServerSpan } from '@netscript/telemetry/hono';
+import { Hono } from 'hono';
+import { captureDenoServerSpan, createHonoTracingMiddleware } from '@netscript/telemetry/hono';
+
+const app = new Hono();
+app.use('*', createHonoTracingMiddleware({ serviceName: 'orders', traceDetail: 'compact' }));
+app.get('/health', (c) => c.text('ok'));
 
 Deno.serve((request) => {
   captureDenoServerSpan(request);
