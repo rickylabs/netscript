@@ -36,7 +36,7 @@ function pending(
     ...delivery(claimToken),
     failure: 'rejected',
     notificationAttempts,
-    ...{ replacedExpired },
+    replacedExpired,
   };
 }
 
@@ -172,6 +172,28 @@ Deno.test('typed cancellation of scan, listener and both claim paths stops clean
   }
 });
 
+Deno.test('acquisition honors the exact host reason and platform abort exceptions only on stop', async () => {
+  for (const platform of [false, true]) {
+    const f = fixture();
+    f.store.nextDue = (_, signal) => {
+      f.host.abort(new Error('host shutdown'));
+      if (platform) throw new DOMException('interrupted', 'AbortError');
+      signal.throwIfAborted();
+      throw new Error('missing host signal');
+    };
+    await runCommandRelay(f.options);
+    assertEquals(f.events, []);
+  }
+  const f = fixture();
+  const scan = f.store.nextDue;
+  f.store.nextDue = () => {
+    f.store.nextDue = scan;
+    throw new CommandStoreError({ kind: 'aborted', retryable: true });
+  };
+  await runCommandRelay({ ...f.options, maxRetryDelayMs: 1 });
+  assertEquals(f.events, ['database', 'publish', 'published']);
+});
+
 Deno.test('abort-like strings, real failures and unsupported configuration stay visible during stop', async () => {
   for (
     const error of [
@@ -218,12 +240,16 @@ Deno.test('settlement failures including AbortError cannot be mistaken for scan 
       new Error('commit failed'),
     ]
   ) {
-    const f = fixture();
-    f.store.settle = () => {
-      f.host.abort();
-      throw error;
-    };
-    assertStrictEquals(await assertRejects(() => runCommandRelay(f.options)), error);
+    for (const isPending of [false, true]) {
+      const f = fixture();
+      f.store.nextDue = () =>
+        Promise.resolve({ deliveryInMs: isPending ? null : 0, pendingInMs: isPending ? 0 : null });
+      f.store.settle = f.store.settlePending = () => {
+        f.host.abort();
+        throw error;
+      };
+      assertStrictEquals(await assertRejects(() => runCommandRelay(f.options)), error);
+    }
   }
 });
 
@@ -294,20 +320,45 @@ Deno.test('notification threshold is charged once for a third error or a third e
   }
 });
 
-Deno.test('park-only progress rescans immediately, a lost claim tries the other due queue before throttling', async () => {
-  for (const kind of ['park', 'both', 'empty', 'pending-only']) {
+Deno.test('a spent dispatch budget refunds the claim and a lost retry fence cannot double charge', async () => {
+  for (const budget of [500, 30000]) {
     const f = fixture();
     let scans = 0;
     f.store.nextDue = () => {
       if (scans++) f.host.abort();
+      return Promise.resolve({ deliveryInMs: null, pendingInMs: 0 });
+    };
+    f.store.claimPending = ({ claimToken }) =>
+      Promise.resolve([{ ...pending(claimToken, 3), remainingMs: budget }]);
+    const settle = f.store.settlePending;
+    f.store.settlePending = (lease, outcome, signal) =>
+      budget === 500 ? settle(lease, outcome, signal) : Promise.resolve(false);
+    await runCommandRelay({
+      ...f.options,
+      terminalPolicy: 'letters',
+      onTerminal() {
+        f.events.push('callback');
+        return Promise.reject(new Error('callback failed'));
+      },
+    });
+    assertEquals(f.events, budget === 500 ? ['unstarted'] : ['callback', 'lost-lease']);
+  }
+});
+
+Deno.test('park-only progress rescans immediately, a lost claim tries the other due queue before throttling', async () => {
+  for (const kind of ['park', 'both', 'empty', 'pending-only', 'reverse']) {
+    const f = fixture();
+    let scans = 0;
+    f.store.nextDue = () => {
+      if (scans++ === (kind === 'reverse' ? 2 : 1)) f.host.abort();
       return Promise.resolve({
         deliveryInMs: kind === 'pending-only' ? null : 0,
         pendingInMs: kind === 'park' ? null : 0,
       });
     };
-    f.store.claimPending = () => {
+    f.store.claimPending = ({ claimToken }) => {
       f.events.push('pending');
-      return Promise.resolve([]);
+      return Promise.resolve(kind === 'reverse' ? [pending(claimToken)] : []);
     };
     f.store.claimDue = ({ claimToken, onParked }) => {
       f.events.push('delivery');
@@ -335,6 +386,7 @@ Deno.test('park-only progress rescans immediately, a lost claim tries the other 
         park: ['delivery', 'parked'],
         both: ['pending', 'delivery', 'publish', 'published'],
         empty: ['pending', 'delivery', 'throttle'],
+        reverse: ['pending', 'callback', 'ack', 'delivery', 'pending', 'callback', 'ack'],
         'pending-only': ['pending', 'throttle'],
       }[kind],
     );

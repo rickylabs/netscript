@@ -122,22 +122,27 @@ export async function notifyTerminal(
   settlement: AbortSignal,
 ): Promise<void> {
   const expired = () => signal.aborted || runner.now() >= deadline;
-  if (row.notificationAttempts > 3) runner.alert('notification');
+  // The fourth claim can be the first observer of a third expired lease.
+  // Prior callback errors were already reported after their retry committed.
+  if (row.notificationAttempts === 4 && row.replacedExpired) runner.alert('notification');
   const event = terminalEvent(row);
-  let outcome: 'ack' | { retryDelayMs: number };
+  let outcome: 'ack' | 'unstarted' | { retryDelayMs: number };
   if (runner.signal.aborted || expired()) {
-    outcome = { retryDelayMs: 1 };
+    outcome = 'unstarted';
   } else {
     try {
       await runner.onTerminal!(event, signal);
       outcome = 'ack';
     } catch {
-      if (row.notificationAttempts >= 3) runner.alert('notification');
+      if (expired()) return;
       outcome = { retryDelayMs: runner.delay(row.notificationAttempts) };
     }
     if (expired()) return;
   }
-  if (!settlement.aborted && !await runner.store.settlePending(lease(row), outcome, settlement)) {
+  if (settlement.aborted) return;
+  if (!await runner.store.settlePending(lease(row), outcome, settlement)) {
     runner.alert('lost-lease');
+  } else if (typeof outcome === 'object' && row.notificationAttempts === 3) {
+    runner.alert('notification');
   }
 }

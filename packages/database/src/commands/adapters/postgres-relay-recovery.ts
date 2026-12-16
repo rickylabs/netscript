@@ -129,13 +129,13 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
         }
         throw error;
       }
-      signal.throwIfAborted();
       if (!due.migrated) {
         throw new CommandRecoveryConfigurationError('Missing outbox recovery migration');
       }
       if (!due.compatible) {
         throw new CommandRecoveryConfigurationError('Pending terminal policy mismatch');
       }
+      signal.throwIfAborted();
       return { deliveryInMs: due.deliveryInMs, pendingInMs: due.pendingInMs };
     },
     async claimDue(input, signal) {
@@ -188,7 +188,10 @@ export function postgresRelayRecovery<TTx extends PostgresCommandClient>(
         identity(lease.id),
         identity(lease.claimToken),
         instant(lease.claimUntil).toISOString(),
-        outcome === 'ack' ? null : bounded(outcome.retryDelayMs, 86400000),
+        outcome === 'ack' || outcome === 'unstarted'
+          ? null
+          : bounded(outcome.retryDelayMs, 86400000),
+        outcome === 'unstarted',
       ];
       return await transaction((tx) => tx.$executeRawUnsafe(SETTLE_PENDING, ...values), signal) ===
         1;

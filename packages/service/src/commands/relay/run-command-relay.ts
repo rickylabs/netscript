@@ -3,11 +3,26 @@ import {
   type CommandPendingRow,
   CommandRecoveryConfigurationError,
   type CommandRecoveryRow,
+  CommandStoreError,
 } from '@netscript/database/commands';
 import { commandString } from '../application/command-identity.ts';
 import { notifyTerminal, publish } from './runner-delivery.ts';
 import { type Runner, runnerPolicy } from './runner-policy.ts';
 import type { RunCommandRelayOptions } from './runner-ports.ts';
+
+// Only acquisition is cancelled by the host. A settlement uses the independent
+// drain signal, so even an AbortError there must surface during shutdown.
+function cancelledAcquisition(signal: AbortSignal, error: unknown): boolean {
+  if (!signal.aborted || error instanceof CommandRecoveryConfigurationError) return false;
+  if (error instanceof CommandStoreError) return error.failure.kind === 'aborted';
+  return error === signal.reason ||
+    (error instanceof DOMException && error.code === DOMException.ABORT_ERR);
+}
+
+function fatal(error: unknown): boolean {
+  return error instanceof CommandRecoveryConfigurationError ||
+    (error instanceof CommandStoreError && !error.failure.retryable);
+}
 
 function validateClaims(
   rows: readonly CommandRecoveryRow[],
@@ -53,14 +68,27 @@ async function wave(runner: Runner, pending: boolean, signal: AbortSignal): Prom
   const claim = { limit: runner.concurrency, leaseMs: runner.leaseMs, claimToken: runner.token() };
   const start = runner.now();
   if (runner.signal.aborted || signal.aborted) return 0;
-  const rows = pending
-    ? await runner.store.claimPending({ ...claim, terminalPolicy: runner.terminalPolicy! }, signal)
-    : await runner.store.claimDue({
-      ...claim,
-      maxRecoveries: runner.maxRecoveries,
-      onParked: (id) => runner.alert('parked', id),
-    }, signal);
-  if (!rows.length || signal.aborted) return 0;
+  let parked = 0;
+  let rows: readonly CommandRecoveryRow[];
+  try {
+    rows = pending
+      ? await runner.store.claimPending(
+        { ...claim, terminalPolicy: runner.terminalPolicy! },
+        runner.signal,
+      )
+      : await runner.store.claimDue({
+        ...claim,
+        maxRecoveries: runner.maxRecoveries,
+        onParked(id) {
+          parked++;
+          runner.alert('parked', id);
+        },
+      }, runner.signal);
+  } catch (error) {
+    if (cancelledAcquisition(runner.signal, error)) return 0;
+    throw error;
+  }
+  if (!rows.length || signal.aborted) return parked;
   validateClaims(rows, runner, claim.claimToken, pending);
 
   const deadline = start + Math.min(...rows.map((row) => row.remainingMs)) - 500;
@@ -68,9 +96,11 @@ async function wave(runner: Runner, pending: boolean, signal: AbortSignal): Prom
   const dispatch = AbortSignal.any([signal, budget.signal]);
   const wait = deadline - runner.now();
   if (wait <= 0) budget.abort();
-  const timeout = wait <= 0 ? undefined : runner.sleep(wait, timer.signal).then(() => {
-    if (!timer.signal.aborted) budget.abort();
-  });
+  const timeout = wait <= 0
+    ? undefined
+    : runner.sleep(wait, AbortSignal.any([timer.signal, signal])).then(() => {
+      if (!timer.signal.aborted) budget.abort();
+    });
   try {
     if (pending) {
       const results = await Promise.allSettled((rows as readonly CommandPendingRow[]).map(
@@ -92,78 +122,89 @@ async function wave(runner: Runner, pending: boolean, signal: AbortSignal): Prom
     timer.abort();
     await timeout;
   }
-  return rows.length;
+  return rows.length + parked;
 }
 
-async function supervise(runner: Runner, active: AbortSignal) {
+async function supervise(runner: Runner, active: AbortSignal, listener: AsyncDisposableStack) {
   const { signal, store, wakeup, terminalPolicy } = runner;
-  let close: (() => Promise<void>) | undefined;
+  let subscribed = false;
   let idle: AbortController | undefined;
   let notified = false, pendingFirst = true, failures = 0, subscribeAfter = 0;
   function wake() {
     notified = true;
     idle?.abort();
   }
-  try {
-    while (!signal.aborted) {
-      if (wakeup && !close && runner.now() >= subscribeAfter) {
-        try {
-          close = await wakeup.listen(wake, signal);
-          if (typeof close !== 'function') {
-            throw new CommandRecoveryConfigurationError('Invalid listener cleanup');
-          }
-        } catch (error) {
-          if (error instanceof CommandRecoveryConfigurationError) throw error;
-          if (signal.aborted) return;
-          runner.alert('subscription');
-          subscribeAfter = runner.now() + 1000;
-        }
-      }
-      if (signal.aborted) return;
-      notified = false;
-      let pause = 1000;
+  while (!signal.aborted) {
+    if (wakeup && !subscribed && runner.now() >= subscribeAfter) {
       try {
-        const { deliveryInMs, pendingInMs } = await store.nextDue(terminalPolicy, signal);
-        if (signal.aborted) return;
-        if (pendingInMs !== null && !terminalPolicy) {
-          throw new CommandRecoveryConfigurationError('Missing terminal policy');
+        const close = await wakeup.listen(wake, signal);
+        if (typeof close !== 'function') {
+          throw new CommandRecoveryConfigurationError('Invalid listener cleanup');
         }
-        for (const ms of [deliveryInMs, pendingInMs]) {
-          if (ms !== null && (!Number.isFinite(ms) || ms < 0)) {
-            throw new CommandRecoveryConfigurationError('Invalid due delay');
-          }
-        }
-        if (deliveryInMs === 0 || pendingInMs === 0) {
-          const pending: boolean = pendingInMs === 0 && (deliveryInMs !== 0 || pendingFirst);
-          pendingFirst = !pending;
-          pause = await wave(runner, pending, active) ? 0 : 50;
-        } else {
-          pause = Math.min(pause, deliveryInMs ?? Infinity, pendingInMs ?? Infinity);
-        }
-        failures = 0;
-      } catch (error) {
-        if (error instanceof CommandRecoveryConfigurationError) throw error;
-        if (signal.aborted) {
-          if (
-            !active.aborted && error !== signal.reason &&
-            !(error instanceof DOMException && error.name === 'AbortError')
-          ) {
-            throw error;
+        // A listener may ignore cancellation and resolve after the runner rejected.
+        if (listener.disposed) {
+          try {
+            await close();
+          } catch {
+            runner.alert('subscription');
           }
           return;
         }
-        runner.alert('database');
-        await runner.sleep(runner.delay(++failures, false), signal);
-        continue;
-      }
-      if (!notified && pause && !signal.aborted) {
-        idle = new AbortController();
-        await runner.sleep(pause, AbortSignal.any([signal, idle.signal]));
-        idle = undefined;
+        listener.defer(close);
+        subscribed = true;
+      } catch (error) {
+        if (cancelledAcquisition(signal, error)) return;
+        if (fatal(error) || signal.aborted) throw error;
+        runner.alert('subscription');
+        subscribeAfter = runner.now() + 1000;
       }
     }
-  } finally {
-    await close?.();
+    if (signal.aborted) return;
+    notified = false;
+    let pause = 1000;
+    try {
+      let due;
+      try {
+        due = await store.nextDue(terminalPolicy, signal);
+      } catch (error) {
+        if (cancelledAcquisition(signal, error)) return;
+        throw error;
+      }
+      const { deliveryInMs, pendingInMs } = due;
+      if (pendingInMs !== null && !terminalPolicy) {
+        throw new CommandRecoveryConfigurationError('Missing terminal policy');
+      }
+      for (const ms of [deliveryInMs, pendingInMs]) {
+        if (ms !== null && (!Number.isFinite(ms) || ms < 0)) {
+          throw new CommandRecoveryConfigurationError('Invalid due delay');
+        }
+      }
+      if (signal.aborted) return;
+      if (deliveryInMs === 0 || pendingInMs === 0) {
+        const pending: boolean = pendingInMs === 0 && (deliveryInMs !== 0 || pendingFirst);
+        pendingFirst = !pending;
+        let progress = await wave(runner, pending, active);
+        if (!progress && !signal.aborted && deliveryInMs === 0 && pendingInMs === 0) {
+          progress = await wave(runner, !pending, active);
+        }
+        // Only a complete loss to competing claimers calls for throttling.
+        if (!progress && !signal.aborted) await runner.sleep(50, signal);
+        pause = 0;
+      } else {
+        pause = Math.min(pause, deliveryInMs ?? Infinity, pendingInMs ?? Infinity);
+      }
+      failures = 0;
+    } catch (error) {
+      if (fatal(error) || signal.aborted) throw error;
+      runner.alert('database');
+      await runner.sleep(runner.delay(++failures, false), signal);
+      continue;
+    }
+    if (!notified && pause && !signal.aborted) {
+      idle = new AbortController();
+      await runner.sleep(pause, AbortSignal.any([signal, idle.signal]));
+      idle = undefined;
+    }
   }
 }
 
@@ -182,6 +223,8 @@ async function supervise(runner: Runner, active: AbortSignal) {
 export async function runCommandRelay(options: RunCommandRelayOptions): Promise<void> {
   const runner = runnerPolicy(options);
   if (runner.signal.aborted) return;
+  // Lifetime belongs to the runner, independent of a blocked or late wave.
+  await using listener = new AsyncDisposableStack();
   const active = new AbortController(), cancel = new AbortController();
   const timeout = Promise.withResolvers<never>();
   function stop() {
@@ -195,7 +238,7 @@ export async function runCommandRelay(options: RunCommandRelayOptions): Promise<
   runner.signal.addEventListener('abort', stop, { once: true });
   try {
     if (!options.retentionConfigured) runner.alert('retention-unconfigured');
-    await Promise.race([supervise(runner, active.signal), timeout.promise]);
+    await Promise.race([supervise(runner, active.signal, listener), timeout.promise]);
   } finally {
     runner.signal.removeEventListener('abort', stop);
     cancel.abort();

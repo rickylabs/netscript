@@ -997,17 +997,34 @@ A sink receives the frozen canonical payload, dedupe key, correlation, trace con
 topic and payload. The callback's attempt field always refers to the original delivery.
 Omit both callback options to retain terminal reasons without scheduling a callback.
 
-The defaults allow four concurrent publishers, a batch ceiling of 32, a 30 second lease with
-500 ms reserved for settlement and a ten second drain. Each claim fits the available slots.
-Three verified failures exhaust the default retry budget. Delays use jittered exponential backoff
+`batchSize` sets an upper bound on `concurrency`. Both accept 1 through 64 and default to
+32 and 4 respectively. Each wave claims at most `concurrency` rows, with no prefetch. Raising
+`batchSize` alone leaves the wave size unchanged. A delivery wave uses one batch settlement.
+Pending callbacks settle independently and can request up to `concurrency` transactions at once
+from the relay pool. Budget for pool waits within the lease and reserve a separate listener session.
+
+Leases default to 30 seconds with 500 ms reserved for settlement. Three verified failures
+exhaust the default retry budget. Delays use jittered exponential backoff
 with a 30 second ceiling. Expired, ambiguous deliveries have an independent budget of three
 replacements before parking for operator reconciliation. Never assume a timeout means the
 effect failed. Inspect `onAlert` for a parked ID, notification problems or a lost lease.
 Set `retentionConfigured` only when a separate host job is pruning settled rows.
 
+Callback claims are provisional. Returning a never-started callback under a live lease refunds
+only that claim. Previous callback errors and expired leases still count toward backoff.
+The runner alerts on the third committed retry or when it first replaces a third expired lease,
+counting errors and expiries together. Pending work continues until acknowledged.
+
 Optional `wakeup` subscriptions complement the one-second idle scan. Known due times can wake
-the loop sooner. Database errors back off and rescan. Missing schema and incompatible pending
-policies reject startup. Shutdown stops claims immediately and allows active work to finish.
-An incomplete drain rejects and requires supervision. Join this promise before exiting a shared
-service process or disconnecting the database. The PostgreSQL adapter README describes the
-upgrade, rollback, listener connection and producer responsibilities.
+the loop sooner. When both queues are due, an empty claim immediately tries the other queue.
+Parking counts as progress. The runner waits 50 ms after losing all due claims to other replicas.
+Transient database errors back off and rescan. Missing schema and incompatible pending policies
+reject startup.
+
+Shutdown cancels acquisition. Active work and fenced returns get a separate drain signal and
+ten seconds by default. The runner awaits registered listener cleanup even on incomplete drain.
+`drainMs` bounds the work drain only. A subscription that ignores cancellation and finishes
+after the runner rejects must still close when it resolves. Use finite driver timeouts and
+supervise handlers that ignore cancellation. An incomplete stop rejects and leaves uncertain
+effects for lease recovery. Join the runner before exiting a shared process or disconnecting
+the database. The PostgreSQL adapter README describes upgrade, rollback and producer duties.

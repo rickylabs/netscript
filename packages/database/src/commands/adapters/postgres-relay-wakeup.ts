@@ -12,7 +12,7 @@ export interface PostgresOutboxNotifier {
   (signal: AbortSignal): Promise<void>;
   /** Drop queued hints and await the physical in-flight query before disconnecting. */
   close(): Promise<void>;
-  /** Count failed or timed out hint batches without recording payloads. */
+  /** Count batches dropped by shutdown, failure or timeout without recording payloads. */
   readonly dropped: number;
 }
 
@@ -45,12 +45,16 @@ export function createPostgresRelayListener(
       const { default: postgres } = await import('npm:postgres@4.2.0');
       signal.throwIfAborted();
       const sql = postgres(connectionString, { max: 1, connect_timeout: 2, fetch_types: false });
+      const cancelled = Promise.withResolvers<never>();
       let closed: Promise<void> | undefined;
       function close() {
         signal.removeEventListener('abort', cancel);
         return closed ??= sql.end({ timeout: 0 });
       }
       function cancel() {
+        // Settle acquisition before ending the socket rejects the pending LISTEN.
+        // The catch below still awaits shutdown and propagates cleanup failures.
+        cancelled.reject(signal.reason);
         void close().catch(() => {});
       }
       function hint() {
@@ -58,7 +62,7 @@ export function createPostgresRelayListener(
       }
       signal.addEventListener('abort', cancel, { once: true });
       try {
-        await sql.listen(channel, hint, hint);
+        await Promise.race([sql.listen(channel, hint, hint), cancelled.promise]);
         signal.throwIfAborted();
         return close;
       } catch (error) {
@@ -97,6 +101,8 @@ export function createPostgresOutboxNotifier(
     const batch = queued;
     queued = undefined;
     running = Promise.resolve().then(async () => {
+      // close() can run after reserving the slot but before this microtask.
+      if (closed) return batch.finish(true);
       try {
         await root.$queryRawUnsafe("SELECT pg_notify($1::text, '')::text", channel);
         batch.finish(false);

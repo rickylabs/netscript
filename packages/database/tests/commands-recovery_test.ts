@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
 import {
   createPostgresCommandOutboxRelayStore,
   createPostgresOutboxNotifier,
@@ -123,4 +123,66 @@ Deno.test('same-turn notifier close drops scheduled and coalesced hints before p
   const done = [notify(signal), notify(signal), notify(signal), notify.close(), notify.close()];
   await Promise.all(done);
   assertEquals([calls, notify.dropped], [0, 2]);
+});
+
+Deno.test('stop during the root query cannot conceal migration, policy or database errors', async () => {
+  for (const state of ['migration', 'policy', 'database', 'compatible']) {
+    const host = new AbortController();
+    const root = {
+      $transaction(): never {
+        throw new Error('unexpected transaction');
+      },
+      $queryRawUnsafe<T>(): Promise<T> {
+        host.abort();
+        if (state === 'database') return Promise.reject(new Error('database unavailable'));
+        return Promise.resolve([{
+          migrated: state !== 'migration',
+          compatible: state !== 'policy',
+          deliveryInMs: null,
+          pendingInMs: null,
+        }] as T);
+      },
+    };
+    const store = createPostgresCommandOutboxRelayStore(root, {
+      transactionTimeoutMs: 5000,
+      root,
+      recovery: true,
+    });
+    const query = () => store.nextDue('letters', host.signal);
+    if (state === 'compatible') await assertRejects(query, DOMException);
+    else await assertRejects(query, Error, state);
+  }
+});
+
+Deno.test({
+  name: 'cancelling a PostgreSQL subscription during startup preserves the host reason',
+  ignore: Deno.build.os === 'windows',
+  async fn() {
+    // Hold the startup handshake open until the listener has really connected.
+    const socket = await Deno.makeTempDir();
+    const url = new URL('postgres://postgres@localhost/postgres');
+    url.searchParams.set('host', socket);
+    url.searchParams.set('port', '5432');
+    try {
+      using server = Deno.listen({ transport: 'unix', path: socket + '/.s.PGSQL.5432' });
+      const host = new AbortController();
+      const listener = createPostgresRelayListener({
+        connectionString: url.href,
+        channel: 'events',
+      });
+      const result = listener.listen(() => {}, host.signal);
+      using client = await Promise.race([
+        server.accept(),
+        result.then(() => {
+          throw new Error('Subscription resolved without a handshake');
+        }),
+      ]);
+      host.abort(new Error('host shutdown'));
+      client.close();
+      const error = await assertRejects(() => result);
+      assertStrictEquals(error, host.signal.reason);
+    } finally {
+      await Deno.remove(socket, { recursive: true });
+    }
+  },
 });

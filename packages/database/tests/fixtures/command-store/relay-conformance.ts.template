@@ -1,7 +1,7 @@
 import { PrismaClient } from './.generated/client.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { createPostgresCommandOutboxRelayStore, createPostgresOutboxNotifier, createPostgresRelayListener } from '../../../commands-postgres.ts';
+import { createPostgresCommandOutboxRelayStore, createPostgresOutboxNotifier, createPostgresRelayListener, type PostgresCommandClient } from '../../../commands-postgres.ts';
 import { transactionClient } from './command-store.ts';
 const socket = Deno.env.get('COMMAND_POSTGRES_SOCKET');
 if (!socket) throw new Error('real PostgreSQL socket required');
@@ -234,6 +234,52 @@ if (Deno.env.get('COMMAND_POSTGRES_RECOVERY') === '1') {
     await root.$disconnect();
   });
 
+  Deno.test('Host cancellation after claim SQL rolls back delivery and callback ownership', async () => {
+    await reset();
+    await root.netScriptCommandOutbox.create({ data: { ...base, id: 'cancel' } });
+    const bridge = transactionClient(root);
+    function interrupt(host: AbortController) {
+      return createPostgresCommandOutboxRelayStore<PostgresCommandClient>({
+        $transaction(work, options) {
+          return bridge.$transaction((tx) => work({
+            async $queryRawUnsafe<T>(sql: string, ...values: unknown[]) {
+              const result = await tx.$queryRawUnsafe<T>(sql, ...values);
+              // Stop between the statement taking ownership and the commit checkpoint.
+              host.abort();
+              return result;
+            },
+            $executeRawUnsafe: (sql, ...values) => tx.$executeRawUnsafe(sql, ...values),
+          }), options);
+        },
+      }, { root, recovery: true, transactionTimeoutMs: 5000 });
+    }
+    const stopDelivery = new AbortController();
+    await assertRejects(() =>
+      interrupt(stopDelivery).claimDue(generation('abort-delivery'), stopDelivery.signal),
+      DOMException,
+    );
+    assertEquals(await due(), { deliveryInMs: 0, pendingInMs: null });
+    const [row] = await recovery.claimDue(generation('delivery'), signal);
+    assertEquals([row.attemptCount, row.failureCount], [1, 0]);
+    await recovery.settle([{
+      ...row, result: 'failed', failure: 'misconfigured', retryDelayMs: null,
+    }], policy, signal);
+    const stopCallback = new AbortController();
+    await assertRejects(() =>
+      interrupt(stopCallback).claimPending({
+        ...generation('abort-callback'), terminalPolicy: policy.terminalPolicy,
+      }, stopCallback.signal),
+      DOMException,
+    );
+    assertEquals(await due(), { deliveryInMs: null, pendingInMs: 0 });
+    assertEquals((await prune()).deleted, 0);
+    const [callback] = await pending('callback');
+    assertEquals([callback.notificationAttempts, callback.replacedExpired], [1, false]);
+    assertEquals(await recovery.settlePending(callback, 'ack', signal), true);
+    assertEquals((await prune()).deleted, 1);
+    await root.$disconnect();
+  });
+
   Deno.test('Pending shutdown refunds only its live claim and retains prior expiry and retry history', async () => {
     await reset();
     await root.netScriptCommandOutbox.create({ data: { ...base, id: 'shutdown' } });
@@ -242,7 +288,7 @@ if (Deno.env.get('COMMAND_POSTGRES_RECOVERY') === '1') {
       ...delivery, result: 'failed', failure: 'misconfigured', retryDelayMs: null,
     }], policy, signal);
     const release = (lease: typeof delivery) =>
-      Reflect.apply(recovery.settlePending, recovery, [lease, 'unstarted', signal]);
+      recovery.settlePending(lease, 'unstarted', signal);
     for (let i = 0; i < 4; i++) {
       const [unused] = await pending('shutdown-' + i);
       assertEquals(unused.notificationAttempts, 1);
@@ -266,13 +312,13 @@ if (Deno.env.get('COMMAND_POSTGRES_RECOVERY') === '1') {
     assertEquals(await release({ ...interrupted, claimUntil: expired.claimUntil }), false);
     const [replacement] = await pending('replacement');
     assertEquals(replacement.notificationAttempts, 3);
-    assertEquals(Reflect.get(replacement, 'replacedExpired'), true);
+    assertEquals(replacement.replacedExpired, true);
     assertEquals(await release(interrupted), false);
     assertEquals(await release(replacement), true);
     assertEquals((await prune()).deleted, 0);
     const [actual] = await pending('actual');
     assertEquals(actual.notificationAttempts, 3);
-    assertEquals(Reflect.get(actual, 'replacedExpired'), false);
+    assertEquals(actual.replacedExpired, false);
     assertEquals(await recovery.settlePending(actual, 'ack', signal), true);
     assertEquals((await prune()).deleted, 1);
     await root.$disconnect();
