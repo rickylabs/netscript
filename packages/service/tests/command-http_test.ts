@@ -224,6 +224,31 @@ Deno.test('HTTP detailed PATCH/DELETE reject ambiguous inputs, detached key and 
   }
 });
 
+Deno.test('HTTP correlation IDs respect the UTF-8 byte budget without breaking replay', async () => {
+  for (const value of ['r'.repeat(256), 'r'.repeat(257), 'é'.repeat(128), 'é'.repeat(129)]) {
+    const { app, store } = fixture();
+    for (const id of [value, 'retry']) {
+      const response = await app.request('/api/notes/5', {
+        method: 'PATCH',
+        body: good,
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'editor',
+          'idempotency-key': 'same-write',
+          'x-request-id': id,
+        },
+      });
+      assertEquals(response.status, 200);
+    }
+    const { receipts, outbox } = store.snapshot();
+    assertEquals([receipts.length, outbox.length], [1, 1]);
+    const id = receipts[0].correlationId;
+    if (new TextEncoder().encode(value).length <= 256) assertEquals(id, value);
+    else assert(/^[0-9a-f-]{36}$/.test(id));
+    assertEquals(outbox[0].correlationId, id);
+  }
+});
+
 Deno.test('custom context cannot inject a principal, replace HTTP key or shadow request ID', async () => {
   const init = {
     method: 'PATCH',
