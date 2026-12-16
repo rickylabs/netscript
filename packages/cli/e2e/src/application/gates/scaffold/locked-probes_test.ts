@@ -69,7 +69,9 @@ Deno.test('scratch probe commands declare a frozen lock and never bypass it', as
     assertEquals(source.includes('--no-lock'), false, name);
     if (name === 'verify-clean-clone-readme.ts') {
       assertStringIncludes(source, 'runLockedProbe');
-      assertStringIncludes(source, 'installGeneratedProbe');
+      assertStringIncludes(source, "installGeneratedProbe(projectRoot, entrypoints, 'frozen')");
+      assertStringIncludes(source, 'join(repoRoot, README_REFERENCE_LOCK)');
+      assertEquals(source.includes("join(repoRoot, 'deno.lock')"), false);
       assertStringIncludes(source, "config.lock = { path: 'deno.lock', frozen: true }");
     } else if (name === 'probe-generated-guarded-service.ts') {
       assertStringIncludes(source, 'runLockedProbe');

@@ -94,7 +94,11 @@ Deno.test('desktop scratch reference lock matches its prepared source and catalo
   assertEquals(await Deno.readTextFile(lockPath), locked);
 });
 
-Deno.test('reference freshness command checks all three committed resolution contexts', async () => {
+Deno.test('reference freshness command checks every committed resolution context', async () => {
+  const readme = fromFileUrl(
+    new URL('../../../packages/cli/e2e/fixtures/clean-clone-readme/deno.lock', import.meta.url),
+  );
+  const locked = await Deno.readTextFile(readme);
   const result = await new Deno.Command(Deno.execPath(), {
     args: [
       'run',
@@ -110,7 +114,8 @@ Deno.test('reference freshness command checks all three committed resolution con
   const stdout = new TextDecoder().decode(result.stdout);
   const stderr = new TextDecoder().decode(result.stderr);
   assertEquals(result.code, 0, stderr);
-  assertStringIncludes(stdout, 'reference-lock PASS locks=3');
+  assertStringIncludes(stdout, 'reference-lock PASS locks=4');
+  assertEquals(await Deno.readTextFile(readme), locked);
 });
 
 Deno.test('dry-run coordinated bump preserves all frozen reference installs in a disposable copy', async () => {
@@ -157,7 +162,7 @@ Deno.test('dry-run coordinated bump preserves all frozen reference installs in a
       stderr: 'piped',
     }).output();
     assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
-    assertStringIncludes(new TextDecoder().decode(result.stdout), 'reference-lock PASS locks=3');
+    assertStringIncludes(new TextDecoder().decode(result.stdout), 'reference-lock PASS locks=4');
   } finally {
     await Deno.remove(copy, { recursive: true });
   }

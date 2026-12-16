@@ -67,10 +67,15 @@ Deno.test('dependency mutation installs into the existing lock before frozen con
     await assertRejects(() => runLockedProbe([probe], root, root), Error);
     assertEquals(await Deno.readTextFile(lock), before);
 
+    // A static README reference must reject the same change before the clone is made.
+    await assertRejects(() => installGeneratedProbe(root, [probe], 'frozen'), Error);
+    assertEquals(await Deno.readTextFile(lock), before);
+
     await installGeneratedProbe(root, [probe]);
     const installed = await Deno.readTextFile(lock);
     assertNotEquals(installed, before);
     assertEquals(JSON.parse(installed).specifiers[dependency], resolution);
+    await installGeneratedProbe(root, [probe], 'frozen');
     await runLockedProbe([probe], root, root);
     await runLockedProbe([probe], root, root);
     assertEquals(await Deno.readTextFile(lock), installed);
