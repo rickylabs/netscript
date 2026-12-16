@@ -137,3 +137,25 @@ probe results separate from the gate receipts. The root lock digest remained
 | `verified-fresh-ui-modal-browser.json` | `b976abeb60dedeab149e9b17c690165d7fbc6c3b8726cc858ecd71510c7bcd29` |
 | `verified-route-purity-browser.json` | `cdc28152a81eaea6398aa788d9414a2fa9d545006c9465b7bd643621d9ad649c` |
 | `audited` | `c4ce8ac180313eed268bffca1d1f6b96cdef7d3759c3b2d8033e895295f797ee` |
+
+## Integration on the corrected S2 and S3 stack
+
+The local S4a tip `d76581589` follows `56e236048`. S4b follows it at
+`7d08e4b782307033b365d8713b10bc4a933cec36`. The integrated Fresh tree matches
+the original `a661b090b` tree. The runtime, Fresh UI, CLI, root manifest and
+locks remain unchanged from the corrected base.
+
+At this integrated commit the Fresh member check, lint, formatting, 382 tests
+with six steps and the publish dry run passed. The shared workspace browser
+task passed 11 tests in all eight files using Playwright CLI 0.1.17 and the
+headless Chrome for Testing executable. The launch options used the same
+process-local sandbox setting as S4b. The Fresh 3 runtime was present.
+These results cover both steps together. The catalog cutover remains separate.
+
+Recomputed request hashes against the implementation and execution commits.
+
+- `quality-gate`  `beb75197fda5bd0bd953a9fec2aadcfed3a4cb78aeda327142daced23321dbbc`
+- `assets-barrel`  `23f1c3f645fdc16935687cbff08801158e021147143440047d92875eb94c8078`
+- `deps-check`  `e6c77297e8ce43de8c6302653fa3c57b0228bbc9f2a848705f626fb39c63cd7b`
+- `mcp-export-corpus`  `0d46cb8a0b8c9fcdd172bae93e291adf2329403a1f2d3d024af1f93eace920e3`
+- `fresh-browser`  `315f696e8879dcc0d03861369ada6695303319b6d2a16a69b3e99856b50a19a0`
