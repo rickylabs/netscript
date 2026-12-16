@@ -93,7 +93,11 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
             const key of ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']
           ) {
             if (typeof Reflect.get(business, key) === 'function') {
-              throw new TypeError('[netscript.command.store] root operation in callback client');
+              const cause = new TypeError(
+                '[netscript.command.store] root operation in callback client. Use prismaTransactions(prisma) from @netscript/database/commands/prisma with stock Prisma.',
+              );
+              callbackError = { cause };
+              throw cause;
             }
           }
           let active = true, busy = false;

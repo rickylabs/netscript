@@ -24,6 +24,7 @@ migrations, and persist command receipts and outbox rows.
 | `@netscript/database/scripts` | `./scripts/mod.ts` | [Prisma/Zod codegen and migration runners](#scripts). |
 | `@netscript/database/tracing` | `./prisma-tracing.ts` | [Prisma OpenTelemetry tracing helpers](#tracing). |
 | `@netscript/database/commands` | `./commands.ts` | [Bound command port and logical rows](#command-persistence). |
+| `@netscript/database/commands/prisma` | `./src/commands/adapters/prisma-transactions.ts` | [Stock Prisma transaction bridge](#postgresql-command-adapter). |
 | `@netscript/database/commands/postgres` | `./commands-postgres.ts` | [Callback-bound PostgreSQL command store](#postgresql-command-adapter). |
 | `@netscript/database/pg-fast` | `./pg-fast.ts` | [Opt-in high-throughput `postgres` client (`createPgFastClient`, PgBouncer-safe config)](#opt-in-pg-fast-client). |
 | `@netscript/database/testing` | `./testing/mod.ts` | [Mock adapter and shared port contract tests](#testing). |
@@ -238,11 +239,21 @@ and messages solely in the trusted cause and preserve arbitrary callback errors.
 preserves this callback type independently of the root type without a root-client assertion.
 
 `@netscript/database/commands/postgres` exports `createPostgresCommandStore`,
-`PostgresCommandStoreOptions` and `PostgresCommandClient`. Supply the consumer's generated callback
-bridge and a finite `transactionTimeoutMs`. The consumer owns Prisma models, generated client,
-migrations and connections. The fixture in `packages/database/tests/fixtures/command-store/`
-provides the schema, SQL checks/indexes and explicit bridge. The bridge excludes and hides nested
-transaction and root lifecycle methods.
+`PostgresCommandStoreOptions` and `PostgresCommandClient`. Supply a bridge and a finite
+`transactionTimeoutMs`. The consumer owns Prisma models, generated client, migrations and
+connections. The fixture in `packages/database/tests/fixtures/command-store/` provides the
+schema, SQL checks and indexes.
+
+`@netscript/database/commands/prisma` exports `prismaTransactions(client)` with the structural
+`PrismaTransactionPort<T>` for the interactive PostgreSQL overload. `PrismaTransactionClient<T>`
+restricts the generated callback and `PrismaTransactionOptions` excludes SQL Server's Snapshot
+isolation level. Pass an unextended generated
+Prisma 7 client. The [command store](/services-sdk/commands/#put-every-database-write-on-the-supplied-transaction)
+and [outbox relay](/services-sdk/command-relay/#compose-one-relay-in-your-existing-backend)
+both accept this bridge. Generated model delegates and raw SQL methods stay bound to the callback.
+Nested transactions, registration, lifecycle and parent operations are unavailable. The adapter
+checks extension metadata on Prisma 7.10.1. Extended clients and TypedSQL are unsupported.
+Use this boundary for trusted application code and await every query before returning.
 
 Every claim, completion, audit and outbox insert uses that same callback. Receipt claims use
 `ON CONFLICT DO NOTHING RETURNING` and one indexed winner read. Claim wait must be 1–60,000
