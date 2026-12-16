@@ -111,8 +111,9 @@ reconnect/refresh tests.
   The assertion about the wrapper alone cannot clear this gate.
 - Each driver exports 102 sanitized fixture transaction spans. The native pool also uses the RC.6
   `otel` plugin with `captureText: false` and an injected tracer. A server error containing a tenant
-  sentinel reaches the plugin's exception callback. The tracer drops exception text, status messages
-  and unapproved attributes before export. The probe checks actual query spans and error status.
+  sentinel reaches both the exception callback and the status message. The probe checks the
+  raw span name, attribute names and values before filtering. The tracer passes only the database
+  system and status code to the exporter. The probe scans the resulting spans for leaks.
   Disabling SQL capture alone offers no error redaction guarantee. Effect telemetry remains
   wrapper-only. Cancellation occurs between statements. In-flight socket cancellation, fiber context
   and the physical bridge remain W3 verification. Keep `/effect` preview and reject mixed sessions
@@ -141,7 +142,10 @@ reconnect/refresh tests.
   on PG). PgWeb is independent of Studio assets. SQL Server requires an appropriately licensed 2022
   runner. The Dockerfile runs npm ci against its isolated lock, then installs Chromium. Each
   disposable run uses network none, an authenticated fixture or local file and server/browser
-  request capture. Require HTTP 200 in 5 s, schema and row read and no external attempts. Use PgWeb
+  request capture. Pin the path and digest of every file served from the vendored UI and reject
+  off-host or opaque blob origins. Require the SQLite server's successful loopback bind even when
+  it makes no outbound calls. The other engines must show a server connection. Require HTTP 200
+  in 5 s, schema and row read and no external attempts. Use PgWeb
   provisionally for PG, withhold Studio elsewhere. Any failed lane requires a passing PgWeb read and
   disables failed non-PG lanes. The five-second clock covers the actual browser UI and visible
   schema. Simulated crash and URL controls exercise the policy. No Docker command ran here.
@@ -184,19 +188,24 @@ one authorized case. The isolated Deno lock and matching Playwright browser are 
 capture checks the entire checkout before and after execution. Only new hash-matching raw JSON files
 may be untracked. Every command digest covers argv, workspace Git trees, tools, manifests, locks,
 doctrine, research and all fixture bytes. Any change invalidates all seven captures and the deferred
-Studio run. Accumulate stdout in a private NDJSON file outside the checkout. Run
+Studio run. Each Deno driver probe runs in a fresh copy of tracked fixture files with its own
+frozen install. Accumulate stdout in a private NDJSON file outside the checkout. Run
 `deno run --frozen -A .llm/runs/rfc-0019-w0/assemble.ts <ndjson>` and commit the new raw files,
 `reruns/<sha256>.json` and `current.sha256` separately. Never overwrite the original.
 
 Set W0_CHECK_CONTEXT=1 only to recheck optional local files against the historical hashes. An
 upstream exit of 1 records missing required evidence. Use W0_PRIVATE for the private store and
 W0_SOURCE and W0_BASELINE for manifest keys. [Private verification](baseline.ts) checks original Git
-bytes or rerun output tied to the source, images, command and pinned baseline. Each guarded block
-needs distinct raw JSON and run IDs. The private raw full-window record must match the summary
-exactly except for its own hash. Match dataset, workload, clients, warm-up duration and window
-count, separate application and PG18 image digests, cache state, RLS, hooks, views and sanitized
-OTel. Record drift and reject drops, errors and failed conformance. No private values belong in a
-public receipt.
+bytes or a Lane 8 rerun descending from the pinned companion commit. Bind the raw rerun to
+the command, baseline and three distinct `sha256:` image digests for the application, PostgreSQL
+and MySQL. Each guarded block needs distinct raw JSON and run IDs. The private raw full-window
+record must match the summary exactly except for its own hash. Freeze positive measurement
+duration in seconds (`durationSeconds`) and an absolute warm-up drift limit
+(`maxWarmupDriftPct`, from 0 up to but excluding 100) before starting. Match these across
+all five runs along with dataset, workload, clients, warm-up duration and window count,
+application and PG18 image digests. The exact policy records cold or warm cache, RLS, hooks,
+views, enabled SDK caching and sanitized OTel. Reject drift outside the declared bound, drops,
+errors and failed conformance. Keep private results outside the public receipt.
 
 Use `deno run --allow-read .llm/runs/rfc-0019-w0/verify-receipt.ts` for offline inspection. Add
 `--allow-run=git` before the script to verify Git objects, cleanliness and ancestry, which are

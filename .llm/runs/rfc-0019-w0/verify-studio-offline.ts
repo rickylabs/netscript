@@ -9,6 +9,7 @@ type Observation = {
   read: boolean;
   requests: { blocked: boolean; ui: boolean }[];
   server: { blocked: boolean }[];
+  bound: boolean;
   assets: string | null;
   lock: string;
 };
@@ -38,7 +39,7 @@ function passed(x: Row) {
   return x.exit === 0 && x.status === 200 && typeof x.readyMs === 'number' && x.readyMs > 0 &&
     x.readyMs <= 5000 &&
     x.schema === true && x.read === true && x.requests?.some((r) => r.ui === true) &&
-    !!x.server?.length &&
+    Array.isArray(x.server) && (x.engine === 'sqlite' ? x.bound === true : x.server.length > 0) &&
     [...x.requests, ...x.server].every((r) => r.blocked === false);
 }
 function selection(rows: Row[]) {
@@ -98,6 +99,7 @@ export function matrix(runners: string[], invoke: Invoke): Result {
     if (exit !== 0) return { ...metadata, diagnostic: sha(JSON.stringify([stdout, stderr])) };
     const data = JSON.parse(stdout.split('\n').at(-1)!);
     assert.equal(data.tool, tool);
+    assert.equal(data.engine, engine);
     return { ...data, ...metadata };
   }
   const rows = engines.map((engine, i) => {

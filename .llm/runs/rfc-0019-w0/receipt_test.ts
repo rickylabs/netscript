@@ -80,6 +80,7 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
     status: 200,
     exit: 0,
     readyMs: 5000,
+    bound: true,
     schema: true,
     read: true,
     lock: hashFile(dir + '/fixtures/studio/package-lock.json'),
@@ -101,6 +102,18 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
   const rows = ['postgres', 'mysql', 'mssql', 'sqlite'].map(row);
   const test = { rows, postgres: 'studio', disabled: [] as string[] };
   check.studio(JSON.stringify(test));
+  // The SQLite server reads a file. It need not dial a database server.
+  rows[3].server = [];
+  check.studio(JSON.stringify(test));
+  rows[3].bound = false;
+  assert.throws(() => check.studio(JSON.stringify(test)));
+  rows[3].bound = true;
+  const external = structuredClone(test);
+  external.rows[3].server = [{ blocked: true }];
+  assert.throws(() => check.studio(JSON.stringify(external)));
+  const missing = structuredClone(test);
+  missing.rows[0].server = [];
+  assert.throws(() => check.studio(JSON.stringify(missing)));
   rows[1].server[0].blocked = true;
   assert.throws(() => check.studio(JSON.stringify(test)));
   rows.push({ ...rows[0], assets: null, tool: 'pgweb', args: [...rows[0].args, 'pgweb'] });
@@ -114,9 +127,18 @@ Deno.test('raw handle reuse stays blocked even when facade and native plugin che
   const original = output('effect');
   assert.equal(check.effect(original).length, 2);
   const line = original.split('\n').find((l) => l.startsWith('{'))!;
-  for (const field of ['captureText', 'redactedError', 'leaks']) {
+  assert.throws(() => check.effect(original.replace('wrapper-only', 'driver')));
+  for (
+    const field of [
+      'captureText',
+      'redactedError',
+      'redactedStatus',
+      'leaks',
+      'attributeViolations',
+    ]
+  ) {
     const row = JSON.parse(line);
-    row.nativeOtel[field] = field === 'leaks' ? 1 : !row.nativeOtel[field];
+    row.nativeOtel[field] = typeof row.nativeOtel[field] === 'number' ? 1 : !row.nativeOtel[field];
     assert.throws(() => check.effect(original.replace(line, JSON.stringify(row))));
   }
   const result = JSON.parse(output('transactions'));

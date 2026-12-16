@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { base, checked, dir, hashFile, pinnedMain, run } from './evidence.ts';
 import { guarded, recovery } from './baseline.ts';
 import { inspect } from './companion.ts';
+import { inFixture } from './fixture.ts';
 const git = (...args: string[]) => checked('git', args);
 const head = git('rev-parse', 'HEAD');
 const main = git('rev-parse', 'origin/main');
@@ -83,7 +84,9 @@ try {
 } finally {
   Deno.removeSync(scratch, { recursive: true });
 }
-const wal = run('deno', ['run', '--frozen', '-A', 'upstreams/wal.ts'], config);
+const wal = await inFixture((cwd) =>
+  run('deno', ['run', '--frozen', '-A', 'upstreams/wal.ts'], cwd)
+);
 assert.equal(wal.exit, 0, wal.stderr);
 const raw = JSON.parse(wal.stdout.split('\n').at(-1)!);
 const store = Deno.env.get('W0_PRIVATE');

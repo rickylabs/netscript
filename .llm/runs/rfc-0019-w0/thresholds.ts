@@ -69,6 +69,9 @@ export function effect(stdout: string): string[] {
   const p = JSON.parse(lines[0]);
   assert.equal(p.postgres, '18.6');
   const telemetry = p.nativeOtel;
+  assert.equal(p.effectOtel, 'wrapper-only');
+  assert.equal(telemetry.redactedStatus, true);
+  assert.equal(telemetry.attributeViolations, 0);
   assert.equal(telemetry.captureText, false);
   assert.equal(telemetry.filter, 'metadata-only');
   assert.equal(telemetry.redactedError, true);

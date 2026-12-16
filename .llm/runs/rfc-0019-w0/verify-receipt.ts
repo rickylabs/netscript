@@ -185,11 +185,7 @@ export function verify(
     assert.equal(review.doctrineAccepted, true);
     assert.equal(review.orderAccepted, true);
     assert.equal(review.unresolved, 0);
-    assert(
-      typeof review.reviewer === 'string' && review.reviewer.trim() &&
-        review.reviewer !== review.author,
-    );
-    assert(typeof review.author === 'string' && review.author.trim());
+    independent(review.author, review.reviewer);
     digest(review.report);
     const report = dir + '/raw/' + review.report + '.md';
     assert.equal(hashFile(report), review.report);
@@ -206,6 +202,11 @@ export function verify(
     ) assert(content.includes(marker));
   }
   return issues;
+}
+export function independent(author: unknown, reviewer: unknown): void {
+  assert(typeof author === 'string' && author.trim());
+  assert(typeof reviewer === 'string' && reviewer.trim());
+  assert(author.trim().toLowerCase() !== reviewer.trim().toLowerCase(), 'self-review');
 }
 if (import.meta.main) {
   try {

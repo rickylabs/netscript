@@ -1,11 +1,12 @@
-import { offline, ready, ui } from "./policy.mjs";
+import { networkEvidence, offline, ready, ui } from "./policy.mjs";
 import { chromium } from "playwright";
-import { createHash } from "node:crypto";
+import { hash, studioAssets } from "./assets.mjs";
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 const engine = process.env.ENGINE;
 const pgweb = process.argv[2] === "pgweb";
+const assets = pgweb ? null : studioAssets("/opt/studio");
 const dialect = engine === "postgres" ? "postgresql" : engine;
 writeFileSync(
   "drizzle.config.js",
@@ -24,9 +25,24 @@ await page.route("**/*", (route) => {
   if (blocked) return route.abort();
   if (!pgweb && url.origin === "http://127.0.0.1:4984") {
     const path = decodeURIComponent(url.pathname);
-    if (path.includes("..") || path.includes("\\")) return route.abort();
+    const name = path === "/" ? "/index.html" : path;
+    const body = assets.files.get(name);
+    if (!body) return route.abort();
     return route.fulfill({
-      path: "/opt/studio" + (path === "/" ? "/index.html" : path),
+      body,
+      contentType: name.endsWith(".js") || name.endsWith(".mjs")
+        ? "text/javascript"
+        : name.endsWith(".css")
+        ? "text/css"
+        : name.endsWith(".html")
+        ? "text/html"
+        : name.endsWith(".wasm")
+        ? "application/wasm"
+        : name.endsWith(".json")
+        ? "application/json"
+        : name.endsWith(".svg")
+        ? "image/svg+xml"
+        : undefined,
     }).catch(() => route.abort());
   }
   return route.continue();
@@ -51,7 +67,7 @@ const processGroup = spawn("strace", [
   "-f",
   "-qq",
   "-e",
-  "trace=connect,sendto,sendmsg",
+  "trace=bind,connect,sendto,sendmsg",
   "-s",
   "0",
   "-o",
@@ -100,15 +116,7 @@ try {
     await exit;
   }
 }
-const network = readFileSync("/tmp/network", "utf8").split("\n").filter((l) =>
-  l.includes("AF_INET")
-);
-const server = network.map((line) => ({
-  call: line.match(/(connect|sendto|sendmsg)\(/)?.[1],
-  blocked: !/"(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)"/.test(line),
-}));
-const hash = (file) =>
-  createHash("sha256").update(readFileSync(file)).digest("hex");
+const { bound, server } = networkEvidence(readFileSync("/tmp/network", "utf8"));
 console.log(
   JSON.stringify({
     engine,
@@ -119,7 +127,8 @@ console.log(
     read,
     requests,
     server,
-    lock: hash("package-lock.json"),
-    assets: pgweb ? null : hash("/opt/studio/index.html"),
+    bound,
+    lock: hash(readFileSync("package-lock.json")),
+    assets: assets?.digest ?? null,
   }),
 );

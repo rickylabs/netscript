@@ -62,13 +62,32 @@ async function deadline<T>(p: Promise<T>): Promise<T> {
 }
 await cluster(async (url) => {
   const admin = createPool({ url: url("postgres"), max: 1 });
-  let redactedError = false;
+  let redactedError = false, redactedStatus = false, attributeViolations = 0;
   const plugin = otel({
     captureText: false,
     tracer: {
       startSpan(name, opts) {
-        assert.equal(name, "pg.query");
-        assert(!Object.hasOwn(opts?.attributes ?? {}, "db.query.text"));
+        // Inspect the raw plugin boundary separately from the exported spans. Do
+        // not rely on assertions inside a callback the driver can swallow.
+        const attrs = opts?.attributes ?? {};
+        if (
+          name !== "pg.query" || attrs["db.system.name"] !== "postgresql" ||
+          attrs["db.namespace"] !== "postgres" ||
+          (attrs["server.address"] !== undefined &&
+            attrs["server.address"] !== "127.0.0.1") ||
+          !/^(DO|BEGIN|SET|SELECT|INSERT|COMMIT|ROLLBACK|RESET|SHOW|SAVEPOINT|RELEASE)$/
+            .test(String(attrs["db.operation.name"])) ||
+          Object.keys(attrs).some((k) =>
+            ![
+              "db.system.name",
+              "db.namespace",
+              "server.address",
+              "db.operation.name",
+            ].includes(k)
+          )
+        ) {
+          attributeViolations++;
+        }
         const span = tracer.startSpan(name, {
           attributes: { "db.system.name": "postgresql" },
         });
@@ -81,6 +100,9 @@ await cluster(async (url) => {
             }
           },
           setStatus(status) {
+            if (status.message?.includes("tenant-sentinel-A")) {
+              redactedStatus = true;
+            }
             span.setStatus({ code: status.code });
           },
           end() {
@@ -313,6 +335,11 @@ await cluster(async (url) => {
     );
     const failures = queries.filter((s) => s.status.code === 2).length;
     assert(queries.length > 100 && failures > 0 && redactedError);
+    assert(
+      redactedStatus,
+      "missing status message sentinel on the pre-filter path",
+    );
+    assert.equal(attributeViolations, 0);
     const leaks = queries.filter((s) =>
       /tenant-sentinel|SELECT|INSERT|SET LOCAL|postgresql:\/\/|parity\.items|set_config/i
         .test(
@@ -330,10 +357,13 @@ await cluster(async (url) => {
     console.log(
       JSON.stringify({
         postgres: "18.6",
+        effectOtel: "wrapper-only",
         nativeOtel: {
           captureText: false,
           filter: "metadata-only",
           redactedError,
+          redactedStatus,
+          attributeViolations,
           spans: queries.length,
           failures,
           leaks,

@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { matrix } from './verify-studio-offline.ts';
-import { offline, ready, ui } from './fixtures/studio/policy.mjs';
+import { studioAssets } from './fixtures/studio/assets.mjs';
+import { networkEvidence, offline, ready, ui } from './fixtures/studio/policy.mjs';
 import { studio } from './thresholds.ts';
 import { dir, hashFile } from './evidence.ts';
 
@@ -17,6 +18,8 @@ Deno.test('offline policy logs the actual UI and permits local browser resources
     const uri of [
       'https://cdn.example.org/pixel',
       'wss://tracker.example.org',
+      'blob:https://cdn.example.org/id',
+      'blob:null/id',
       'file:///etc/passwd',
     ]
   ) assert(!offline(uri));
@@ -36,6 +39,7 @@ Deno.test('Studio crashes select an independent PgWeb read without Studio assets
     const result = matrix(Array(4).fill(runner), (args) => {
       const pgweb = args.at(-1) === 'pgweb';
       const data = {
+        engine: 'postgres',
         tool: pgweb ? 'pgweb' : 'studio',
         status: 200,
         schema: true,
@@ -56,6 +60,49 @@ Deno.test('Studio crashes select an independent PgWeb read without Studio assets
     assert.deepEqual(result.disabled, ['mysql', 'mssql', 'sqlite']);
     if (pgExit) assert.throws(() => studio(JSON.stringify(result)));
     else studio(JSON.stringify(result));
+  }
+});
+Deno.test('SQLite listener evidence distinguishes a bind from an outbound call', () => {
+  const bind =
+    '41 bind(8, {sa_family=AF_INET, sin_port=htons(4983), sin_addr=inet_addr("127.0.0.1")}, 16) = 0';
+  assert.deepEqual(networkEvidence(bind), { bound: true, server: [] });
+  for (
+    const wrong of [
+      bind.replace('4983', '4984'),
+      bind.replace('127.0.0.1', '0.0.0.0'),
+      bind.replace('= 0', '= -1 EADDRINUSE'),
+    ]
+  ) {
+    assert.equal(networkEvidence(wrong).bound, false);
+  }
+  const call = bind.replace('bind(', 'connect(').replace('4983', '5432');
+  const remote = call.replace('127.0.0.1', '192.0.2.1');
+  assert.deepEqual(networkEvidence([bind, call, remote].join('\n')), {
+    bound: true,
+    server: [
+      { call: 'connect', blocked: false },
+      { call: 'connect', blocked: true },
+    ],
+  });
+});
+Deno.test('Studio digest covers the complete asset tree and rejects links', () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    Deno.mkdirSync(root + '/assets');
+    Deno.writeTextFileSync(root + '/index.html', 'index');
+    const path = root + '/assets/ui.js';
+    Deno.writeTextFileSync(path, 'one');
+    const first = studioAssets(root);
+    Deno.writeTextFileSync(path, 'two');
+    assert.equal(first.files.get('/assets/ui.js').toString(), 'one');
+    const second = studioAssets(root);
+    assert.notEqual(first.digest, second.digest);
+    Deno.renameSync(path, path + '.old');
+    assert.notEqual(second.digest, studioAssets(root).digest);
+    Deno.symlinkSync(path + '.old', path);
+    assert.throws(() => studioAssets(root));
+  } finally {
+    Deno.removeSync(root, { recursive: true });
   }
 });
 Deno.test('UI success at the deadline is inclusive and late responses fail', async () => {

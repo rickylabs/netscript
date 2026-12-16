@@ -9,7 +9,8 @@ import {
 } from './provenance.ts';
 import { strict as assert } from 'node:assert';
 import { checked, dir, pinnedMain, run, sha } from './evidence.ts';
-import { guarded } from './baseline.ts';
+import { guarded, recovery } from './baseline.ts';
+import { inFixture } from './fixture.ts';
 import { audit, published } from './graph.ts';
 import * as gate from './verify-receipt.ts';
 import * as check from './thresholds.ts';
@@ -112,17 +113,28 @@ Deno.test('PG18 guarded blocks reject incomparable metadata and unsupported raw 
       steadyRps: 50,
       warmupSeconds: 60,
       warmupWindows: 4,
-      policy: { rls: true, hooks: true, otel: 'sanitized', cache: 'warm', views: true },
+      durationSeconds: 300,
+      maxWarmupDriftPct: 5,
+      policy: {
+        rls: true,
+        hooks: true,
+        otel: 'sanitized',
+        cache: 'warm',
+        views: true,
+        sdkCaching: true,
+      },
       appImage: 'sha256:' + sha('app'),
       pgImage: 'sha256:' + sha('postgres'),
     };
     const verify = (
       patch: Record<string, unknown> = {},
       rawPatch: Record<string, unknown> = {},
+      all: Record<string, unknown> = {},
     ) => {
       const runs = Array.from({ length: 5 }, (_, i) => {
         const trial = {
           ...controls,
+          ...all,
           id: 'trial-' + i,
           revision: pinnedMain,
           argv: ['bench', 'guarded'],
@@ -138,14 +150,26 @@ Deno.test('PG18 guarded blocks reject incomparable metadata and unsupported raw 
         const raw = save({ ...trial, ...(i ? {} : rawPatch) });
         return save({ ...trial, raw, ...(i ? {} : patch) });
       });
-      guarded(root, save({ ...controls, baseline: pinnedMain, runs }));
+      guarded(root, save({ ...controls, ...all, baseline: pinnedMain, runs }));
     };
     verify();
+    for (
+      const all of [
+        { policy: { ...controls.policy, sdkCaching: false } },
+        { policy: { ...controls.policy, bypass: true } },
+        { durationSeconds: 0 },
+        { maxWarmupDriftPct: -1 },
+      ]
+    ) assert.throws(() => verify({}, {}, all));
+    for (const drift of [-5, 5]) verify({ warmupDriftPct: drift }, { warmupDriftPct: drift });
     for (
       const p of [
         { window: 'selected' },
         { warmupWindows: 0 },
         { warmupDriftPct: null },
+        { warmupDriftPct: 99999 },
+        { warmupDriftPct: -5.01 },
+        { durationSeconds: 1 },
         { warmupSeconds: 1 },
         { postgresMajor: 17 },
         { policy: { ...controls.policy, rls: false } },
@@ -166,6 +190,55 @@ Deno.test('PG18 guarded blocks reject incomparable metadata and unsupported raw 
         'clients',
       ]
     ) assert.throws(() => verify({}, { [key]: 99 }));
+  });
+});
+Deno.test('Lane 8 reruns bind images, command and companion ancestry', () => {
+  temporary((store) => {
+    function save(value: unknown) {
+      const text = JSON.stringify(value), hash = sha(text);
+      Deno.writeTextFileSync(store + '/' + hash, text);
+      return hash;
+    }
+    const images = { postgres: 'sha256:' + sha('p'), mysql: 'sha256:' + sha('m') };
+    const record = {
+      kind: 'rerun',
+      baseline: pinnedMain,
+      revision: git('rev-parse', 'HEAD'),
+      exit: 0,
+      appImage: 'sha256:' + sha('app'),
+      images,
+      argv: ['bench', 'rerun'],
+      files: {},
+    };
+    const check = (patch: Record<string, unknown> = {}, rawPatch: Record<string, unknown> = {}) => {
+      const run = { ...record, ...patch };
+      recovery(store, save({ ...run, raw: save({ ...run, ...rawPatch }) }), Deno.cwd());
+    };
+    assert.throws(() => check({ argv: ['bench', '  '] }), /blank argument/);
+    assert.throws(() => check({ appImage: undefined }), /missing image/);
+    assert.throws(() => check({ appImage: images.postgres }), /distinct/);
+    assert.throws(() => check({ images: { ...images, mysql: images.postgres } }), /distinct/);
+    assert.throws(() => check({}, { appImage: 'sha256:' + sha('different') }), /appImage/);
+    // The framework commit resolves in this repo, but cannot be a companion rerun.
+    assert.throws(() => check(), /companion ancestry/);
+  });
+});
+Deno.test('independent review identities are nonblank and compared without case or padding', () => {
+  gate.independent('alice', 'bob');
+  for (const reviewer of [' ALIce ', '  ', undefined]) {
+    assert.throws(() => gate.independent('alice', reviewer));
+    assert.throws(() => gate.independent(reviewer, 'alice'));
+  }
+});
+Deno.test('probe workspaces only copy tracked inputs and discard private installs', async () => {
+  const first = await inFixture((cwd) => {
+    assert(Deno.statSync(cwd + '/deno.lock').isFile);
+    Deno.mkdirSync(cwd + '/node_modules');
+    return cwd;
+  });
+  assert.throws(() => Deno.statSync(first), Deno.errors.NotFound);
+  await inFixture((cwd) => {
+    assert.throws(() => Deno.statSync(cwd + '/node_modules'), Deno.errors.NotFound);
   });
 });
 Deno.test('supplementary file drift cannot enter a rerun unnoticed', () => {
