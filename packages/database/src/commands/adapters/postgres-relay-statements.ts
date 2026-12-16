@@ -49,7 +49,7 @@ RETURNING ${fields}, due.park`;
 
 export const CLAIM_PENDING: string = `
 WITH due AS (
- SELECT id FROM netscript_command_outbox
+ SELECT id, claim_until IS NOT NULL AS interrupted FROM netscript_command_outbox
  WHERE terminal_policy IS NOT NULL AND terminal_policy=$4
  AND terminal_at IS NOT NULL AND published_at IS NULL AND parked_at IS NULL
  AND greatest(notification_at, claim_until) <= statement_timestamp()
@@ -59,7 +59,8 @@ UPDATE netscript_command_outbox m
 SET notification_attempts = notification_attempts + 1, claim_token=$2,
  claim_until = clock_timestamp() + $3::int * interval '1 ms'
 FROM due WHERE m.id=due.id
-RETURNING ${fields}, m.last_failure AS failure, m.notification_attempts AS "notificationAttempts"`;
+RETURNING ${fields}, m.last_failure AS failure, due.interrupted AS "replacedExpired",
+ m.notification_attempts AS "notificationAttempts"`;
 
 // Lock before testing live expiry. A delayed statement, stale generation or competing
 // settlement may omit individual IDs. No application timestamp can extend a lease.
@@ -87,6 +88,8 @@ FROM locked s WHERE m.id=s.id AND m.claim_token=s.token AND m.claim_until=s.expi
  AND m.claim_until > clock_timestamp()
 RETURNING m.id`;
 
+// $5 returns only this provisional notification attempt. Keep the due instant and
+// previous attempts (including expired leases) intact under the same live fence.
 export const SETTLE_PENDING: string = `
 WITH locked AS MATERIALIZED (
  SELECT id FROM netscript_command_outbox WHERE id=$1 AND claim_token=$2 AND claim_until=$3::timestamptz
@@ -95,7 +98,9 @@ WITH locked AS MATERIALIZED (
 )
 UPDATE netscript_command_outbox m
 SET claim_token=NULL, claim_until=NULL,
- terminal_policy=CASE WHEN $4::int IS NOT NULL THEN terminal_policy END,
- notification_at=clock_timestamp() + $4::int * interval '1 ms'
+ notification_attempts=m.notification_attempts - ($5::boolean)::int,
+ terminal_policy=CASE WHEN $5::boolean OR $4::int IS NOT NULL THEN m.terminal_policy END,
+ notification_at=CASE WHEN $5::boolean THEN m.notification_at
+  ELSE clock_timestamp() + $4::int * interval '1 ms' END
 FROM locked WHERE m.id=locked.id AND m.claim_token=$2 AND m.claim_until=$3::timestamptz
  AND m.claim_until > clock_timestamp()`;

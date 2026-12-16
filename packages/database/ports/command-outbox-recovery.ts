@@ -30,7 +30,10 @@ export type CommandPendingRow =
   & CommandRecoveryRow
   & Readonly<{
     /** Persisted terminal reason. */ failure: CommandRelayFailureClass;
-    /** Includes this notification claim. */ notificationAttempts: number;
+    /** Includes this provisional claim. A fenced unstarted return refunds it. */
+    notificationAttempts: number;
+    /** This claim replaced an expired notification lease, counting one interruption. */
+    replacedExpired?: boolean;
   }>;
 
 /** Null delay denotes a permanent failure. Unstarted work consumes no failure budget. */
@@ -65,10 +68,10 @@ export interface CommandOutboxRecoveryStore extends CommandOutboxRetentionStore 
     options: Omit<CommandRecoveryClaim, 'maxRecoveries' | 'onParked'> & { terminalPolicy: string },
     signal: AbortSignal,
   ): Promise<readonly CommandPendingRow[]>;
-  /** Acknowledge a successful callback or schedule a store-relative retry. */
+  /** Acknowledge, retry, or refund a never-started callback under its live generation. */
   settlePending(
     lease: CommandOutboxLease,
-    outcome: 'ack' | { retryDelayMs: number },
+    outcome: 'ack' | 'unstarted' | { retryDelayMs: number },
     signal: AbortSignal,
   ): Promise<boolean>;
 }

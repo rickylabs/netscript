@@ -277,8 +277,9 @@ const due = await store.nextDue('dead-letter-v1', new AbortController().signal);
 2. Start only recovery claimers. Use the same callback policy ID on all replicas. The single
    autocommit due query checks migration and policy compatibility and returns delivery and
    callback delays in milliseconds. PostgreSQL owns lease expiry and retry times. Each settlement
-   transaction returns the exact IDs that still had live ownership. Keep the provider's network,
-   query and transaction timeouts finite.
+   transaction for delivery returns the exact IDs that still had live ownership. A pending
+   callback settles in its own transaction. Concurrent callbacks can occupy one pool slot each.
+   Keep the provider's network, query and transaction timeouts finite.
 3. Investigate parked IDs against the sink's durable deduplication records. Explicitly reconcile
    the effect before redrive. Terminal callbacks remain pending across restarts until acknowledged.
    Schedule pruning independently. Retain outbox history beyond the downstream deduplication window.
@@ -288,11 +289,20 @@ const due = await store.nextDue('dead-letter-v1', new AbortController().signal);
    [relay-recovery-rollback.sql](https://github.com/rickylabs/netscript/blob/main/packages/database/tests/fixtures/command-store/relay-recovery-rollback.sql).
    Start legacy consumers only after rollback succeeds.
 
+If the host stops before a claimed callback starts, use `settlePending(lease, 'unstarted', signal)`
+with a separate drain signal. Only a live matching generation can clear the lease and refund
+that provisional claim. The callback stays due with its original policy, prior retry count and
+due time. An expired generation cannot be refunded. Its replacement reports `replacedExpired`
+so the runner can count that interruption once. A callback with an unknown effect must await
+lease recovery.
+
 For wake hints, reserve one separate session per active
 `createPostgresRelayListener({ connectionString, channel })`. Grant the driver network and
 environment permissions. Use a simple channel identifier of at most 63 ASCII characters.
 `createPostgresOutboxNotifier(root, channel)` uses the producer's existing pool. Arrange one
 call after each acknowledged commit with events. If a store already sends the hint, avoid a
 second call. Monitor `notify.dropped` for lost hints and await `notify.close()` after draining
-writes and before disconnecting the root. A 100 ms timeout releases the caller while the original
-query continues to occupy its slot. The periodic scan remains necessary.
+writes and before disconnecting the root. Closing drops and counts each queued or scheduled
+batch that has yet to issue SQL, including a same-turn close. Close waits for any physical query
+already in flight. A 100 ms timeout releases the caller while the original query continues to
+occupy its slot. The periodic scan remains necessary.

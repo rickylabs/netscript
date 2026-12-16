@@ -62,10 +62,12 @@ export type RunCommandRelayOptions =
     /** One to 64 distinct registered destinations. */ sinks: ReadonlyMap<string, CommandRelaySink>;
     /** Stops claims before starting the graceful drain. */ signal: AbortSignal;
     /** Optional wake hints, always backed by periodic scans. */ wakeup?: CommandRelayWakeup;
-    /** Default 32. */ batchSize?: number;
-    /** Default four. */ concurrency?: number;
+    /** Cap on concurrency, 1–64, default 32. No prefetch. */ batchSize?: number;
+    /** Claim limit per wave, default four. Pending callbacks each settle separately. */
+    concurrency?: number;
     /** Default 30 seconds. */ leaseMs?: number;
-    /** Default ten seconds. */ drainMs?: number;
+    /** In-flight work budget, default ten seconds. Listener cleanup is awaited separately. */
+    drainMs?: number;
     /** Verified failures before terminal settlement, default three. */ maxFailures?: number;
     /** Interrupted lease replacements before parking, default three. */ maxRecoveries?: number;
     /** Relative milliseconds for this failure or notification attempt. */ retryDelayMs?: (
