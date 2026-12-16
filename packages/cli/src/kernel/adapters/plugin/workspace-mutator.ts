@@ -152,6 +152,7 @@ const PLUGIN_KIND_SOURCE_IMPORTS: Readonly<Record<string, Readonly<Record<string
     '@netscript/plugin-ai': netscriptJsrSpecifier('plugin-ai'),
     '@netscript/plugin-ai-core': netscriptJsrSpecifier('plugin-ai-core'),
     '@netscript/fresh': netscriptJsrSpecifier('fresh'),
+    '@netscript/fresh-runtime': netscriptJsrSpecifier('fresh-runtime'),
   },
   auth: {
     '@netscript/plugin-auth-core': netscriptJsrSpecifier('plugin-auth-core'),
@@ -162,6 +163,7 @@ const PLUGIN_KIND_SOURCE_IMPORTS: Readonly<Record<string, Readonly<Record<string
   },
   stream: {
     '@netscript/plugin-streams': netscriptJsrSpecifier('plugin-streams'),
+    '@netscript/fresh-runtime': netscriptJsrSpecifier('fresh-runtime'),
   },
   trigger: {
     '@netscript/plugin-triggers': netscriptJsrSpecifier('plugin-triggers'),

@@ -172,7 +172,7 @@ describe('generateAppDenoJson', () => {
       'update',
     ]);
     assertEquals(config.exclude, ['**/_fresh/*']);
-    assertEquals(Object.keys(config.imports).slice(0, 12), [
+    assertEquals(Object.keys(config.imports).slice(0, 15), [
       '@app/',
       '@my-project/contracts',
       '@netscript/sdk/discovery',
@@ -180,6 +180,9 @@ describe('generateAppDenoJson', () => {
       '@netscript/plugin-streams-core',
       '@netscript/config',
       '@netscript/fresh',
+      '@netscript/fresh-runtime',
+      '@netscript/fresh-runtime/runtime',
+      '@netscript/fresh-runtime/vite',
       '@netscript/fresh/defer/island',
       '@netscript/fresh-ui',
       '@netscript/sdk',
@@ -302,6 +305,12 @@ describe('generateAppDenoJson', () => {
                 specifier,
                 specifier === '@netscript/fresh/defer/island'
                   ? jsr('fresh', CANARY_VERSION, '/defer/island')
+                  : specifier.startsWith('@netscript/fresh-runtime')
+                  ? jsr(
+                    'fresh-runtime',
+                    NETSCRIPT_RELEASE_VERSION,
+                    specifier.slice('@netscript/fresh-runtime'.length),
+                  )
                   : specifier.startsWith('@netscript/fresh')
                   ? jsr(
                     'fresh',
@@ -343,7 +352,13 @@ describe('generateAppDenoJson', () => {
             resolveImports: (specifiers) =>
               Object.fromEntries(specifiers.map((specifier) => [
                 specifier,
-                specifier.startsWith('@netscript/fresh')
+                specifier.startsWith('@netscript/fresh-runtime')
+                  ? jsr(
+                    'fresh-runtime',
+                    NETSCRIPT_RELEASE_VERSION,
+                    specifier.slice('@netscript/fresh-runtime'.length),
+                  )
+                  : specifier.startsWith('@netscript/fresh')
                   ? jsr(
                     'fresh',
                     `^${NETSCRIPT_RELEASE_VERSION}`,

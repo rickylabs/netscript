@@ -38,6 +38,7 @@ const SKIP_DIRS: readonly string[] = [
   '.deno',
   '__snapshots__',
   '_fresh',
+  '.output',
 ];
 
 const TEST_FILE_SUFFIXES: readonly string[] = [

@@ -18,6 +18,7 @@ Deno.test('generated closure verifier rejects split JSR identities with version-
     '@netscript/fresh': jsr('fresh', NETSCRIPT_RELEASE_VERSION),
     '@netscript/fresh/defer': jsr('fresh', CANARY_VERSION, '/defer'),
     '@netscript/sdk': jsr('sdk', NETSCRIPT_RELEASE_VERSION),
+    '@netscript/fresh-runtime': jsr('fresh-runtime', NETSCRIPT_RELEASE_VERSION),
   });
   try {
     const output = await runVerifier(fixture);
@@ -41,6 +42,7 @@ Deno.test('generated closure verifier accepts a coherent full canary closure', a
   const version = CANARY_VERSION;
   const fixture = await createFixture({
     '@netscript/fresh': jsr('fresh', version),
+    '@netscript/fresh-runtime': jsr('fresh-runtime', version),
     '@netscript/sdk': jsr('sdk', version),
     '@netscript/telemetry': jsr('telemetry', version),
   });
@@ -61,6 +63,7 @@ Deno.test('generated closure verifier fails closed on a range pin', async () => 
   const fixture = await createFixture({
     '@netscript/fresh': jsr('fresh', `^${NETSCRIPT_RELEASE_VERSION}`),
     '@netscript/sdk': jsr('sdk', NETSCRIPT_RELEASE_VERSION),
+    '@netscript/fresh-runtime': jsr('fresh-runtime', NETSCRIPT_RELEASE_VERSION),
   });
   try {
     const output = await runVerifier(fixture);
@@ -169,3 +172,34 @@ async function runVerifier(
     stderr: 'piped',
   }).output();
 }
+
+Deno.test('generated verifier rejects a missing, split or misdirected Fresh runtime', async () => {
+  const version = NETSCRIPT_RELEASE_VERSION;
+  const root = '@netscript/fresh-runtime';
+  const base = {
+    '@netscript/fresh': jsr('fresh', version),
+    '@netscript/sdk': jsr('sdk', version),
+  };
+  for (
+    const [runtime, reason] of [
+      [{}, root + ' could not be resolved'],
+      [{
+        [root]: jsr('fresh-runtime', version),
+        [root + '/vite']: jsr('fresh-runtime', CANARY_VERSION, '/vite'),
+      }, 'different exact versions'],
+      [{
+        [root]: jsr('fresh-runtime', version),
+        [root + '/runtime']: jsr('fresh', version, '/runtime'),
+      }, 'expected @netscript/fresh-runtime'],
+    ] as const
+  ) {
+    const fixture = await createFixture({ ...base, ...runtime });
+    try {
+      const output = await runVerifier(fixture);
+      assert(!output.success, reason);
+      assertStringIncludes(new TextDecoder().decode(output.stderr), reason);
+    } finally {
+      await Deno.remove(fixture.root, { recursive: true });
+    }
+  }
+});

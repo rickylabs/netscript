@@ -55,7 +55,7 @@ for (const specifier of specifiers) {
     continue;
   }
 
-  const jsr = /^jsr:\\/?(@netscript\\/(?:fresh|sdk|telemetry))@([^/]+)(?:\\/.*)?$/.exec(resolution);
+  const jsr = /^jsr:\\/?(@netscript\\/(?:fresh|fresh-runtime|sdk|telemetry))@([^/]+)(?:\\/.*)?$/.exec(resolution);
   if (jsr) {
     const version = jsr[2];
     if (!EXACT_VERSION.test(version)) {
@@ -113,13 +113,13 @@ const sources = new Set(supported.map((identity) => identity.source));
 if (sources.size > 1) reasons.push('closure members mix local and JSR module identities.');
 
 // Version equality is a deliberate proxy for the real Fresh -> SDK graph edge. It is sound only
-// while NetScript publishes Fresh, SDK, and telemetry in lockstep.
+// while NetScript publishes Fresh, its runtime, SDK, and telemetry in lockstep.
 const versions = new Set(supported.map((identity) => identity.version));
 if (versions.size > 1) {
   reasons.push('closure members resolve to different exact versions: ' + [...versions].join(', ') + '.');
 }
 
-for (const packageName of ['@netscript/fresh', '@netscript/sdk', '@netscript/telemetry']) {
+for (const packageName of new Set(supported.map((identity) => identity.packageName))) {
   const roots = new Set(
     supported.filter((identity) => identity.packageName === packageName).map((identity) =>
       identity.originRoot
@@ -135,7 +135,7 @@ if (reasons.length > 0) {
   }
   for (const reason of reasons) console.error('  reason: ' + reason);
   console.error(
-    'Pin @netscript/fresh, all @netscript/fresh/* and @netscript/sdk/* imports, and any direct @netscript/telemetry import to one exact release, then rerun.',
+    'Pin @netscript/fresh, @netscript/fresh-runtime and its subpaths, all @netscript/fresh/* and @netscript/sdk/* imports, and any direct @netscript/telemetry import to one exact release, then rerun.',
   );
   throw new Error('NetScript dependency closure is incoherent.');
 }
@@ -145,8 +145,7 @@ const source = supported[0]?.source ?? '<unknown>';
 console.log('NetScript dependency closure verified: exact release ' + release + ' (' + source + ').');
 
 function expectedPackage(specifier: string): string {
-  if (specifier === TELEMETRY_SPECIFIER) return TELEMETRY_SPECIFIER;
-  return specifier.startsWith('@netscript/fresh') ? '@netscript/fresh' : '@netscript/sdk';
+  return specifier.split('/').slice(0, 2).join('/');
 }
 
 async function findPackageManifest(path: string): Promise<

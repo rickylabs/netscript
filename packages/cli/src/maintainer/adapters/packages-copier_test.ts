@@ -2,6 +2,7 @@ import { assertEquals } from 'jsr:@std/assert@^1';
 import { join } from '@std/path';
 import { SCAFFOLD_WORKSPACE_PACKAGES } from '../../kernel/constants/scaffold/scaffold-workspace-packages.ts';
 import { copyLocalPackages } from './packages-copier.ts';
+import { copyPluginDirectory, copyWorkspaceDirectory } from './plugin-file-collector.ts';
 
 // The fixture monorepo mirrors the real local-scaffold inventory, so a package added there is
 // created here too instead of tripping the copier's missing-source check.
@@ -188,3 +189,36 @@ async function exists(path: string): Promise<boolean> {
     throw error;
   }
 }
+
+Deno.test('local package, plugin and workspace copies omit only exact Fresh build directories', async () => {
+  const root = await Deno.makeTempDir();
+  const sourceRoot = join(root, 'source');
+  const targetPath = join(root, 'target');
+  try {
+    await Deno.mkdir(targetPath);
+    await Deno.mkdir(sourceRoot);
+    await writeRootDenoJson(targetPath);
+    await writeSourceRootDenoJson(sourceRoot);
+    for (const name of LOCAL_PACKAGES) await writePackage(sourceRoot, name);
+    const sources = ['packages/fresh-runtime', 'plugins/streams', 'apps/web'];
+    for (const source of sources) {
+      for (const dir of ['_fresh', '.output', '.output-preview']) {
+        const path = join(sourceRoot, source, 'nested', dir);
+        await Deno.mkdir(path, { recursive: true });
+        await Deno.writeTextFile(join(path, 'index.js'), 'export {};');
+      }
+    }
+    await copyLocalPackages({ sourceRoot, targetPath });
+    await copyPluginDirectory(sourceRoot, targetPath, 'streams', false);
+    await copyWorkspaceDirectory(sourceRoot, targetPath, 'apps/web', false);
+    for (const source of sources) {
+      const nested = join(targetPath, source, 'nested');
+      assertEquals(await exists(join(nested, '.output-preview/index.js')), true, source);
+      assertEquals(await exists(join(nested, '.output')), false, source);
+      assertEquals(await exists(join(nested, '_fresh')), false, source);
+    }
+    assertEquals(await exists(join(targetPath, 'packages/fresh-runtime/deno.json')), true);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
