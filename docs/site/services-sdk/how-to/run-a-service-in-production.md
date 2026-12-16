@@ -38,6 +38,13 @@ port sharing, drains on `netscript:cluster:shutdown` and replies with
 `netscript:cluster:shutdown-complete`. Include it with `deno compile --include`. Avoid combining
 both launch strategies by accident. Windows does not support this multi-listener mode.
 
+For supervised Web Workers, append `#netscript-cluster-v1` to the module URL. Each sibling
+must check the shared admission flag before every request, report readiness after binding,
+and answer heartbeat probes. Follow the protocol in the
+[service package](https://jsr.io/@netscript/service). Test a silent sibling exit and verify
+that the primary stops admitting requests before it drains the group. Existing worker modules
+without this opt-in only receive listen and shutdown messages.
+
 Send requests over multiple fresh connections and check per-process counts. A persistent
 connection can stay on one listener. Stop one replica and verify drain and recovery. Increase
 the count only while throughput improves without exhausting memory or the database.
@@ -49,7 +56,28 @@ budget for five. Set each PostgreSQL driver's maximum explicitly, keep any minim
 maximum, and budget Redis connections separately. Check peak sessions in `pg_stat_activity`
 during load and restart. Confirm that the relay can still write while HTTP is saturated.
 
-## Compile for the container
+Use `allocateConnections` from `@netscript/database/adapters/postgres` to split this budget.
+For example, with `{ total: 32, web: 4, relays: 1, relayTotal: 2, reserve: 2 }`, each web
+process gets seven slots. Give each process a unique zero-based index and pass
+`limits.limitFor('web', index)` as its pool size. Count a dedicated LISTEN connection in
+the reserve.
+
+## Compile one service
+
+Run the compiler from the project root after generating any Prisma client. Commit the lockfile
+and declare the permissions the service needs. For a service that listens on a port from
+`PORT` and uses native tracing, run the following command.
+
+```sh
+netscript compile src/main.ts --out dist/app --target x86_64-unknown-linux-gnu --otel --allow-net --allow-env=PORT
+```
+
+For clustered listeners add `--unstable-net`. Declare dynamically selected worker entrypoints
+with `--worker src/worker.ts`. Use `--include` for assets. The build fails if the bundler
+cannot complete. Try the binary without its source directory and check the reported permissions
+and tracing settings before deploying.
+
+## Build the workspace for the container
 
 The current `netscript deploy build` command reads its binary target from
 `deploy.targets.windows.compileTarget` in `netscript.config.ts`, even for a Linux container.
@@ -121,6 +149,11 @@ Call it on a cache miss. Count database reads during a burst on one cold key, th
 a different tenant. Without a soft TTL the group shares an in-flight load only. It does not
 coordinate processes or invalidate values after writes.
 
+For ordinary Redis cache writes, `new RedisKvAdapter({ namespace: 'feed-cache', watch: false })`
+skips publication. Give that cache its own namespace across every process. Keep publication on
+when any client watches those keys. For reads that must survive a concurrent mutation, use
+`createReadCache` with fenced fills and evict affected keys after a confirmed commit or replay.
+
 ## Disable redundant RPC plugins
 
 If an upstream gateway enforces CORS and your contracts handle path and query parsing, skip
@@ -147,6 +180,12 @@ compiled instrumentation. Compare a traced and an untraced build with the same w
 Inspect one successful request, one failing request and the background delivery. Count exported
 spans per sampled request and during idle polling. Check that SQL belongs to the right request
 under concurrency before relying on those traces.
+
+Verbose tracing is the default. To reduce span volume, set `traceDetail: 'compact'` on
+`withRPC` and `enablePrismaTracing`. Attach each Prisma client with `attachPrismaTracing`
+and await disposal after its last query. Verify that successful empty recovery polls emit
+no spans while failed queries remain visible. Redact `url.full` and `url.query` at the
+collector because native Deno can capture the URL before middleware runs.
 
 Prisma tracing accepts `ignoreSpanTypes` for explicit exclusions. Keep SQL and error evidence,
 and check that a filter leaves the expected trace structure. Use full detail when diagnosing a
