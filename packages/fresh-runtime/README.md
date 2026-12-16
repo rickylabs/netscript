@@ -3,7 +3,7 @@
 Experimental Fresh 3 runtime contracts for NetScript. This first slice provides definitions for
 route modules and HTTP errors. Existing applications continue to use `@netscript/fresh`.
 
-## Installation
+## Install
 
 Within the NetScript workspace, Deno resolves this package by name. Once the package is published,
 install it with `deno add jsr:@netscript/fresh-runtime` alongside the matching NetScript release.
@@ -26,6 +26,24 @@ export const handlers = define.handlers({
 export default define.page<typeof handlers>(({ data }) => data.greeting);
 ```
 
+## Guard a route
+
+The middleware below lets authenticated requests continue and stops other requests with a
+status-bearing error. The route opts out of its parent layouts.
+
+```ts
+import { createDefine } from '@netscript/fresh-runtime';
+import { HttpError } from '@netscript/fresh-runtime/errors';
+import type { RouteConfig } from '@netscript/fresh-runtime/types';
+
+const define = createDefine<{ userId?: string }>();
+export const config: RouteConfig = { skipInheritedLayouts: true };
+export const guard = define.middleware((ctx) => {
+  if (!ctx.state.userId) throw new HttpError(401);
+  return ctx.next();
+});
+```
+
 ## Public surface
 
 | Import | Use |
@@ -44,7 +62,7 @@ can return a response immediately or await `ctx.next()`.
 Server startup, graceful shutdown, rendering and standalone `.output/` generation are planned
 separately. This package currently provides no listener, delivery guarantee or retry policy.
 
-## See also
+## Docs
 
 - `@netscript/fresh` provides the application builders and integrations.
 - [Upstream baseline and maintenance](./UPSTREAM.md)
