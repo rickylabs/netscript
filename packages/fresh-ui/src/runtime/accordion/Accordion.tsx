@@ -1,5 +1,5 @@
 import { createContext } from 'preact';
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, VNode } from 'preact';
 import { useContext } from 'preact/hooks';
 import { requireFreshUiContext } from '../_internal/context-error.ts';
 import type {
@@ -43,7 +43,7 @@ function AccordionItem({ children, disabled, value, ...props }: AccordionItemPro
 
   return (
     <AccordionItemContext.Provider value={item}>
-      <details {...(accordion.getItemProps(item, props) as JSX.HTMLAttributes<HTMLDetailsElement>)}>
+      <details {...accordion.getItemProps(item, props)}>
         {withChildren(children)}
       </details>
     </AccordionItemContext.Provider>
@@ -58,7 +58,7 @@ function AccordionItemTrigger({ children, ...props }: AccordionItemTriggerProps)
 
   return (
     <summary
-      {...(summaryProps as JSX.HTMLAttributes<HTMLElement>)}
+      {...summaryProps}
       onClick={(event) => {
         event.preventDefault();
         onClick?.(event);

@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, CSSProperties, TargetedEvent, TargetedMouseEvent } from 'preact';
 import { cn } from '../../registry/lib/cn.ts';
 import { Icon } from './primitives.tsx';
 import type {
@@ -70,7 +70,7 @@ export function DataGrid<T>(
       : [DEFAULT_COLUMN_TRACK]),
     renderRowActions ? 'auto' : '',
   ].filter(Boolean).join(' ');
-  const gridStyle: JSX.CSSProperties = { gridTemplateColumns: tracks };
+  const gridStyle: CSSProperties = { gridTemplateColumns: tracks };
   const columnCount = Math.max(
     1,
     Math.max(1, columns.length) + Number(selectionEnabled) + Number(Boolean(renderRowActions)),
@@ -243,7 +243,7 @@ function selectionCell(options: SelectionOptions): DataGridNode {
         if (element) element.indeterminate = options.indeterminate;
       },
       onClick: (event: Event) => event.stopPropagation(),
-      onChange: (event: JSX.TargetedEvent<HTMLInputElement>) => {
+      onChange: (event: TargetedEvent<HTMLInputElement>) => {
         event.currentTarget.checked = options.checked;
         event.currentTarget.indeterminate = options.indeterminate;
         options.onChange();
@@ -255,7 +255,7 @@ function selectionCell(options: SelectionOptions): DataGridNode {
 function dataRow<T>(
   row: DataGridRow<T>,
   columns: readonly DataGridColumn<T>[],
-  gridStyle: JSX.CSSProperties,
+  gridStyle: CSSProperties,
   selectedIds: ReadonlySet<string>,
   onSelectionChange: DataGridProps<T>['onSelectionChange'],
   selectionEnabled: boolean,
@@ -334,7 +334,7 @@ function dataRow<T>(
 }
 
 /** Body clicks use the real control without intercepting native text selection or child controls. */
-function activateRowFromPointer(event: JSX.TargetedMouseEvent<HTMLTableRowElement>): void {
+function activateRowFromPointer(event: TargetedMouseEvent<HTMLTableRowElement>): void {
   if (!event.isTrusted || event.defaultPrevented) return;
   if (event.type !== 'click' || event.button !== 0) return;
   if (event.shiftKey || event.altKey || (event.ctrlKey && event.metaKey)) return;

@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { HTMLAttributes, TargetedEvent, TargetedKeyboardEvent } from 'preact';
 import { useCallback, useEffect, useId, useRef } from 'preact/hooks';
 import { composeEventHandlers } from '../_internal/compose-event-handlers.ts';
 import { composeRefs } from '../_internal/compose-refs.ts';
@@ -99,7 +99,7 @@ export function useCombobox({
   }, [setOpen, setSelectedValue]);
 
   const getRootProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): ComboboxRootElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): ComboboxRootElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -114,7 +114,7 @@ export function useCombobox({
   );
 
   const getInputProps = useCallback(
-    (props: JSX.InputHTMLAttributes<HTMLInputElement> = {}): ComboboxInputElementProps => ({
+    (props: ComboboxInputElementProps = {}): ComboboxInputElementProps => ({
       ...props,
       role: props.role ?? 'combobox',
       'aria-expanded': openState,
@@ -132,7 +132,7 @@ export function useCombobox({
       value: props.value ?? query,
       onInput: composeEventHandlers(
         props.onInput,
-        (event: JSX.TargetedEvent<HTMLInputElement, Event>) => {
+        (event: TargetedEvent<HTMLInputElement, Event>) => {
           setHighlighted('');
           setQuery(event.currentTarget.value);
           if (!openState) setOpen(true);
@@ -140,7 +140,7 @@ export function useCombobox({
       ),
       onKeyDown: composeEventHandlers(
         props.onKeyDown,
-        (event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
+        (event: TargetedKeyboardEvent<HTMLInputElement>) => {
           // Composition keys belong to the IME, including its Enter commit.
           if (event.isComposing) return;
           switch (event.key) {
@@ -186,7 +186,7 @@ export function useCombobox({
   );
 
   const getContentProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): ComboboxContentElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): ComboboxContentElementProps => ({
       ...props,
       role: props.role ?? 'listbox',
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
@@ -205,7 +205,7 @@ export function useCombobox({
   const getItemProps = useCallback(
     (
       itemValue: string,
-      props: JSX.HTMLAttributes<HTMLDivElement> = {},
+      props: HTMLAttributes<HTMLDivElement> = {},
     ): ComboboxItemElementProps => {
       const selected = selectedValue === itemValue;
       const isHighlighted = highlighted === itemValue;

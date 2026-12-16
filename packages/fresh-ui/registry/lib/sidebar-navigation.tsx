@@ -1,4 +1,4 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import type { Renderable } from './public-types.ts';
 
 /** App-owned navigation metadata; callback predicates require a shared island boundary. */
@@ -144,7 +144,7 @@ export function SidebarNavigation(
     variant,
     idPrefix,
     ...props
-  }: SidebarNavigationProps & JSX.HTMLAttributes<HTMLElement>,
+  }: SidebarNavigationProps & Omit<HTMLAttributes<HTMLElement>, 'role'>,
 ): VNode {
   return (
     <aside

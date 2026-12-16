@@ -1,24 +1,25 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, DialogHTMLAttributes, HTMLAttributes } from 'preact';
 import type { MachineDataAttributes } from '../_internal/dom-types.ts';
 import type { FreshUiChildren } from '../_internal/public-props.ts';
 
 export type DialogTriggerElementProps =
-  & JSX.ButtonHTMLAttributes<HTMLButtonElement>
+  & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;
 export type DialogContentElementProps =
-  & JSX.HTMLAttributes<HTMLDialogElement>
+  & Omit<DialogHTMLAttributes<HTMLDialogElement>, 'role' | 'open'>
   & MachineDataAttributes
   & {
+    readonly role?: 'dialog' | 'alertdialog';
     open?: boolean;
   };
 export type DialogTitleElementProps =
-  & JSX.HTMLAttributes<HTMLHeadingElement>
+  & Omit<HTMLAttributes<HTMLHeadingElement>, 'role'>
   & MachineDataAttributes;
 export type DialogDescriptionElementProps =
-  & JSX.HTMLAttributes<HTMLParagraphElement>
+  & HTMLAttributes<HTMLParagraphElement>
   & MachineDataAttributes;
 export type DialogCloseElementProps =
-  & JSX.ButtonHTMLAttributes<HTMLButtonElement>
+  & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;
 
 export type DialogOpenChangeReason =
@@ -55,14 +56,16 @@ export interface UseDialogOptions {
 }
 
 export interface UseDialogReturn {
-  getCloseProps: (props?: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => DialogCloseElementProps;
-  getContentProps: (props?: JSX.HTMLAttributes<HTMLDialogElement>) => DialogContentElementProps;
+  getCloseProps: (props?: ButtonHTMLAttributes<HTMLButtonElement>) => DialogCloseElementProps;
+  getContentProps: (props?: DialogContentElementProps) => DialogContentElementProps;
   getDescriptionProps: (
-    props?: JSX.HTMLAttributes<HTMLParagraphElement>,
+    props?: HTMLAttributes<HTMLParagraphElement>,
   ) => DialogDescriptionElementProps;
-  getTitleProps: (props?: JSX.HTMLAttributes<HTMLHeadingElement>) => DialogTitleElementProps;
+  getTitleProps: (
+    props?: Omit<HTMLAttributes<HTMLHeadingElement>, 'role'>,
+  ) => DialogTitleElementProps;
   getTriggerProps: (
-    props?: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    props?: ButtonHTMLAttributes<HTMLButtonElement>,
   ) => DialogTriggerElementProps;
   ids: {
     content: string;

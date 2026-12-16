@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, DialogHTMLAttributes, HTMLAttributes } from 'preact';
 import type { MachineDataAttributes } from '../_internal/dom-types.ts';
 import type { FreshUiChildren } from '../_internal/public-props.ts';
 
@@ -7,21 +7,24 @@ import type { FreshUiChildren } from '../_internal/public-props.ts';
 // ---------------------------------------------------------------------------
 
 export type SheetTriggerElementProps =
-  & JSX.ButtonHTMLAttributes<HTMLButtonElement>
+  & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;
 export type SheetContentElementProps =
-  & JSX.HTMLAttributes<HTMLDialogElement>
+  & Omit<DialogHTMLAttributes<HTMLDialogElement>, 'role' | 'open'>
   & MachineDataAttributes
   & {
     'data-side'?: SheetSide;
+    readonly role?: 'dialog' | 'alertdialog';
     open?: boolean;
   };
-export type SheetTitleElementProps = JSX.HTMLAttributes<HTMLHeadingElement> & MachineDataAttributes;
+export type SheetTitleElementProps =
+  & Omit<HTMLAttributes<HTMLHeadingElement>, 'role'>
+  & MachineDataAttributes;
 export type SheetDescriptionElementProps =
-  & JSX.HTMLAttributes<HTMLParagraphElement>
+  & HTMLAttributes<HTMLParagraphElement>
   & MachineDataAttributes;
 export type SheetCloseElementProps =
-  & JSX.ButtonHTMLAttributes<HTMLButtonElement>
+  & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;
 
 // ---------------------------------------------------------------------------
@@ -60,14 +63,16 @@ export interface UseSheetOptions {
 }
 
 export interface UseSheetReturn {
-  getCloseProps: (props?: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => SheetCloseElementProps;
-  getContentProps: (props?: JSX.HTMLAttributes<HTMLDialogElement>) => SheetContentElementProps;
+  getCloseProps: (props?: ButtonHTMLAttributes<HTMLButtonElement>) => SheetCloseElementProps;
+  getContentProps: (props?: SheetContentElementProps) => SheetContentElementProps;
   getDescriptionProps: (
-    props?: JSX.HTMLAttributes<HTMLParagraphElement>,
+    props?: HTMLAttributes<HTMLParagraphElement>,
   ) => SheetDescriptionElementProps;
-  getTitleProps: (props?: JSX.HTMLAttributes<HTMLHeadingElement>) => SheetTitleElementProps;
+  getTitleProps: (
+    props?: Omit<HTMLAttributes<HTMLHeadingElement>, 'role'>,
+  ) => SheetTitleElementProps;
   getTriggerProps: (
-    props?: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    props?: ButtonHTMLAttributes<HTMLButtonElement>,
   ) => SheetTriggerElementProps;
   ids: {
     content: string;

@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { HTMLAttributes } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { ComponentResult, Renderable } from '../../lib/public-types.ts';
 import { SidebarNavigation } from '../../lib/sidebar-navigation.tsx';
@@ -13,7 +13,7 @@ export type { SidebarNavItem, SidebarNavSection } from '../../lib/sidebar-naviga
  * owns the drawer state, focus, Escape and backdrop behavior.
  */
 export interface SidebarShellProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   /** Main content; also the default chat thread. */
   children: Renderable;
   class?: string;

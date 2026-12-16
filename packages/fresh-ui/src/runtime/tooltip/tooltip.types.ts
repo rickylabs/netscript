@@ -1,17 +1,17 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, HTMLAttributes } from 'preact';
 import type { MachineDataAttributes } from '../_internal/dom-types.ts';
 import type { FreshUiChildren } from '../_internal/public-props.ts';
 
 export type TooltipTriggerElementProps =
-  & JSX.ButtonHTMLAttributes<HTMLButtonElement>
+  & ButtonHTMLAttributes<HTMLButtonElement>
   & MachineDataAttributes;
 export type TooltipPositionerElementProps =
-  & JSX.HTMLAttributes<HTMLDivElement>
+  & HTMLAttributes<HTMLDivElement>
   & MachineDataAttributes;
-export type TooltipContentElementProps = JSX.HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
-export type TooltipArrowElementProps = JSX.HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type TooltipContentElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type TooltipArrowElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
 export type TooltipArrowTipElementProps =
-  & JSX.HTMLAttributes<HTMLDivElement>
+  & HTMLAttributes<HTMLDivElement>
   & MachineDataAttributes;
 
 export type TooltipOpenChangeReason =
@@ -43,12 +43,12 @@ export interface UseTooltipOptions {
 }
 
 export interface UseTooltipReturn {
-  getArrowProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => TooltipArrowElementProps;
-  getArrowTipProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => TooltipArrowTipElementProps;
-  getContentProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => TooltipContentElementProps;
-  getPositionerProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => TooltipPositionerElementProps;
+  getArrowProps: (props?: HTMLAttributes<HTMLDivElement>) => TooltipArrowElementProps;
+  getArrowTipProps: (props?: HTMLAttributes<HTMLDivElement>) => TooltipArrowTipElementProps;
+  getContentProps: (props?: HTMLAttributes<HTMLDivElement>) => TooltipContentElementProps;
+  getPositionerProps: (props?: HTMLAttributes<HTMLDivElement>) => TooltipPositionerElementProps;
   getTriggerProps: (
-    props?: JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    props?: ButtonHTMLAttributes<HTMLButtonElement>,
   ) => TooltipTriggerElementProps;
   ids: {
     content: string;

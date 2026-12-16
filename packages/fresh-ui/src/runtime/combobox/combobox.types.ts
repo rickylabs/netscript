@@ -1,15 +1,18 @@
-import type { JSX, Ref } from 'preact';
+import type { HTMLAttributes, InputHTMLAttributes, Ref } from 'preact';
 import type { MachineDataAttributes } from '../_internal/dom-types.ts';
 import type { FreshUiChildren } from '../_internal/public-props.ts';
 
-export type ComboboxRootElementProps = JSX.HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type ComboboxRootElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+// Preact 11 permits role="combobox" on search, email, tel and url only with a datalist.
 export type ComboboxInputElementProps =
-  & JSX.InputHTMLAttributes<HTMLInputElement>
-  & MachineDataAttributes;
+  & InputHTMLAttributes<HTMLInputElement>
+  & MachineDataAttributes
+  & { role?: 'combobox' }
+  & ({ type?: 'text' } | { type: 'search' | 'email' | 'tel' | 'url'; list: string });
 export type ComboboxContentElementProps =
-  & JSX.HTMLAttributes<HTMLDivElement>
+  & HTMLAttributes<HTMLDivElement>
   & MachineDataAttributes;
-export type ComboboxItemElementProps = JSX.HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
+export type ComboboxItemElementProps = HTMLAttributes<HTMLDivElement> & MachineDataAttributes;
 
 export interface UseComboboxOptions {
   id?: string;
@@ -30,14 +33,12 @@ export interface UseComboboxOptions {
 }
 
 export interface UseComboboxReturn {
-  getRootProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => ComboboxRootElementProps;
-  getInputProps: (
-    props?: JSX.InputHTMLAttributes<HTMLInputElement>,
-  ) => ComboboxInputElementProps;
-  getContentProps: (props?: JSX.HTMLAttributes<HTMLDivElement>) => ComboboxContentElementProps;
+  getRootProps: (props?: HTMLAttributes<HTMLDivElement>) => ComboboxRootElementProps;
+  getInputProps: (props?: ComboboxInputElementProps) => ComboboxInputElementProps;
+  getContentProps: (props?: HTMLAttributes<HTMLDivElement>) => ComboboxContentElementProps;
   getItemProps: (
     value: string,
-    props?: JSX.HTMLAttributes<HTMLDivElement>,
+    props?: HTMLAttributes<HTMLDivElement>,
   ) => ComboboxItemElementProps;
   open: boolean;
   inputValue: string;
@@ -52,23 +53,23 @@ export type ComboboxRootProps = UseComboboxOptions & {
 };
 
 /** Props for the combobox input. */
-export type ComboboxInputProps = JSX.InputHTMLAttributes<HTMLInputElement> & {
+export type ComboboxInputProps = ComboboxInputElementProps & {
   /** Ref forwarded to the underlying native `<input>` element. */
   inputRef?: Ref<HTMLInputElement>;
 };
 
 /** Props for the combobox listbox content. */
-export type ComboboxContentProps = JSX.HTMLAttributes<HTMLDivElement> & {
+export type ComboboxContentProps = HTMLAttributes<HTMLDivElement> & {
   children: FreshUiChildren;
 };
 
 /** Props for a combobox option. */
-export type ComboboxItemProps = JSX.HTMLAttributes<HTMLDivElement> & {
+export type ComboboxItemProps = HTMLAttributes<HTMLDivElement> & {
   children: FreshUiChildren;
   value: string;
 };
 
 /** Props for the empty-state slot shown when no options match. */
-export type ComboboxEmptyProps = JSX.HTMLAttributes<HTMLDivElement> & {
+export type ComboboxEmptyProps = HTMLAttributes<HTMLDivElement> & {
   children: FreshUiChildren;
 };

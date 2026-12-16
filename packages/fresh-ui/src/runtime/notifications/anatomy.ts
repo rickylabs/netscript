@@ -1,19 +1,23 @@
-import type { JSX } from 'preact';
+import type { ButtonHTMLAttributes, FieldsetHTMLAttributes, HTMLAttributes } from 'preact';
 import type { InboxNotificationItem, PushEnrollmentState } from './types.ts';
 import { notificationFeedKey, notificationParts } from './parts.tsx';
 
 type Part = { 'data-scope': string; 'data-part': string };
-type Attributes<T extends HTMLElement = HTMLElement> = Part & JSX.HTMLAttributes<T>;
-type Control = Part & JSX.ButtonHTMLAttributes<HTMLButtonElement>;
+type Attributes<T extends HTMLElement = HTMLElement> = Part & HTMLAttributes<T>;
+type Control = Part & ButtonHTMLAttributes<HTMLButtonElement>;
 
 /** Headless semantics for the copy-owned controls. Native buttons retain Enter and Space. */
 export interface NotificationAnatomy {
   bell(open: boolean, label: string, onClick: () => void): Control;
   feed(loading: boolean): Attributes<HTMLDivElement>;
-  item(item: InboxNotificationItem, label: string, actions: NotificationRowActions): Attributes;
+  item(
+    item: InboxNotificationItem,
+    label: string,
+    actions: NotificationRowActions,
+  ): Omit<Attributes, 'role'>;
   actions(): Attributes<HTMLDivElement>;
   quietDay(label: string, selected: boolean, toggle: () => void): Control;
-  preferences(saving: boolean): JSX.FieldsetHTMLAttributes<HTMLFieldSetElement>;
+  preferences(saving: boolean): FieldsetHTMLAttributes<HTMLFieldSetElement>;
   permission(state: PushEnrollmentState, busy: boolean): Attributes;
   devices(busy: boolean): Attributes;
 }

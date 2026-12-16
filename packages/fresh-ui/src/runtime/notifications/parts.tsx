@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, TargetedKeyboardEvent, VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useTabs } from '../tabs/use-tabs.ts';
 import type { InboxCounts, InboxTab } from './types.ts';
@@ -74,7 +74,7 @@ export function NotificationLayer(
     ...part('content'),
     'aria-label': 'Notifications',
     tabIndex: -1,
-    onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+    onKeyDown: (e: TargetedKeyboardEvent<HTMLElement>) => {
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
         onClose();
@@ -151,7 +151,7 @@ export function NotificationTabList<K extends string = InboxTab>(
 }
 
 /** Feed navigation never intercepts typing or commands inside child controls. */
-export function notificationFeedKey(event: JSX.TargetedKeyboardEvent<HTMLElement>): void {
+export function notificationFeedKey(event: TargetedKeyboardEvent<HTMLElement>): void {
   const rows = [
     ...event.currentTarget.querySelectorAll<HTMLElement>('article[data-scope="notification-item"]'),
   ];

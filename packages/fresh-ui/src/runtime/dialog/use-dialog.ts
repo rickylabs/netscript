@@ -1,4 +1,9 @@
-import type { JSX } from 'preact';
+import type {
+  ButtonHTMLAttributes,
+  HTMLAttributes,
+  TargetedEvent,
+  TargetedMouseEvent,
+} from 'preact';
 import { useSignal } from '@preact/signals';
 import { useCallback, useId } from 'preact/hooks';
 import { composeEventHandlers } from '../_internal/compose-event-handlers.ts';
@@ -54,7 +59,7 @@ export function useDialog({
   const attachContent = useNativeDialogSync(open, modal);
 
   const getTriggerProps = useCallback(
-    (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {}): DialogTriggerElementProps => ({
+    (props: ButtonHTMLAttributes<HTMLButtonElement> = {}): DialogTriggerElementProps => ({
       ...props,
       'aria-controls': contentId,
       'aria-expanded': open,
@@ -72,7 +77,7 @@ export function useDialog({
   );
 
   const getContentProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDialogElement> = {}): DialogContentElementProps => ({
+    (props: DialogContentElementProps = {}): DialogContentElementProps => ({
       ...props,
       'aria-describedby': props['aria-describedby'] ?? descriptionId,
       'aria-labelledby': props['aria-labelledby'] ?? titleId,
@@ -87,7 +92,7 @@ export function useDialog({
       id: props.id ?? contentId,
       onCancel: composeEventHandlers(
         props.onCancel,
-        (event: JSX.TargetedEvent<HTMLDialogElement, Event>) => {
+        (event: TargetedEvent<HTMLDialogElement, Event>) => {
           // A non-cancelable request is the platform's escape hatch; its close event owns the report.
           if (!event.cancelable) return;
           event.preventDefault();
@@ -96,7 +101,7 @@ export function useDialog({
       ),
       onClick: composeEventHandlers(
         props.onClick,
-        (event: JSX.TargetedMouseEvent<HTMLDialogElement>) => {
+        (event: TargetedMouseEvent<HTMLDialogElement>) => {
           if (!closeOnInteractOutside) {
             return;
           }
@@ -108,7 +113,7 @@ export function useDialog({
       ),
       onClose: composeEventHandlers(
         props.onClose,
-        (event: JSX.TargetedEvent<HTMLDialogElement, Event>) => {
+        (event: TargetedEvent<HTMLDialogElement, Event>) => {
           if (isNativeDialogClosed(event.currentTarget)) {
             setOpen(false, 'native-close');
           }
@@ -132,7 +137,7 @@ export function useDialog({
   );
 
   const getTitleProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLHeadingElement> = {}): DialogTitleElementProps => ({
+    (props: Omit<HTMLAttributes<HTMLHeadingElement>, 'role'> = {}): DialogTitleElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -146,7 +151,7 @@ export function useDialog({
   );
 
   const getDescriptionProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLParagraphElement> = {}): DialogDescriptionElementProps => ({
+    (props: HTMLAttributes<HTMLParagraphElement> = {}): DialogDescriptionElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
@@ -160,7 +165,7 @@ export function useDialog({
   );
 
   const getCloseProps = useCallback(
-    (props: JSX.ButtonHTMLAttributes<HTMLButtonElement> = {}): DialogCloseElementProps => ({
+    (props: ButtonHTMLAttributes<HTMLButtonElement> = {}): DialogCloseElementProps => ({
       ...props,
       'data-part': 'data-part' in props && typeof props['data-part'] === 'string'
         ? props['data-part']
