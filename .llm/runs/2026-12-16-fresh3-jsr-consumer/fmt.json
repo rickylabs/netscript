@@ -1,0 +1,1 @@
+{"command":"deno fmt --check","cwd":"/home/agent/.t3/worktrees/repo/t3-546349b8-cdb349b8563b56dc","mode":"check","summary":{"filesSelected":54,"batches":1,"failedBatches":0,"findings":0,"ignoredFindings":0},"coverage":{"filesSelected":54,"filesProcessed":54,"droppedFiles":[],"refusals":[]},"findings":[]}
