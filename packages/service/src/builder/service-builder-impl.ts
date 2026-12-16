@@ -12,7 +12,7 @@
 import { type Context, Hono } from 'hono';
 import { ensureLogging } from '@netscript/logger';
 import { loggerMiddleware, type LoggerMiddlewareOptions } from '@netscript/logger/middleware';
-import { createHonoTracingMiddleware } from '@netscript/telemetry/hono';
+import { captureDenoServerSpan, createHonoTracingMiddleware } from '@netscript/telemetry/hono';
 import { createAuthnMiddleware, createAuthzMiddleware } from '../auth/auth-middleware.ts';
 import {
   createProcedurePipelineCache,
@@ -156,12 +156,15 @@ export class ServiceBuilderImpl<
   private readonly procedureRateLimitStages: PreparedProcedureRateLimitStage[] = [];
   private readonly pipelineCache = createProcedurePipelineCache();
 
+  private httpTracing: ReturnType<typeof createHonoTracingMiddleware>;
+
   constructor(router: TRouter, config: ServiceConfig) {
     this.app = new Hono();
     this.router = router;
     this.config = config;
     this.serviceId = Symbol(`netscript:service:${config.name}`);
-    this.app.use('*', createHonoTracingMiddleware({ serviceName: this.config.name }));
+    this.httpTracing = createHonoTracingMiddleware({ serviceName: this.config.name });
+    this.app.use('*', (c, next) => this.httpTracing(c, next));
   }
 
   /**
@@ -314,6 +317,8 @@ export class ServiceBuilderImpl<
       debug?: boolean;
       redactFields?: readonly string[];
       traceContext?: boolean;
+      /** Keep the HTTP and procedure spans only, or preserve verbose oRPC steps (default). */
+      traceDetail?: 'compact' | 'verbose';
       rpcAliases?: readonly string[];
       deprecatedRpcRoutes?: readonly {
         readonly pathPrefix: string;
@@ -325,6 +330,14 @@ export class ServiceBuilderImpl<
     },
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.rpcConfigured) return this;
+    if (options?.traceDetail === 'compact') {
+      this.httpTracing = createHonoTracingMiddleware({
+        serviceName: this.config.name,
+        traceDetail: 'compact',
+      });
+    } else if (options?.traceDetail !== undefined && options.traceDetail !== 'verbose') {
+      throw new TypeError('traceDetail must be compact or verbose');
+    }
     this.rpcConfigured = true;
     this.rpcOptions = options
       ? {
@@ -797,6 +810,7 @@ export class ServiceBuilderImpl<
       options?.disposeDatabaseOnSignal === false
         ? []
         : [() => disconnectServiceDatabases(this.databaseResources)],
+      this.rpcOptions?.traceDetail === 'compact' ? captureDenoServerSpan : undefined,
     );
   }
 }

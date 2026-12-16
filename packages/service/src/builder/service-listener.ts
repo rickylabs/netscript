@@ -135,6 +135,7 @@ export function startServiceListener(
   options?: ServeOptions,
   shutdownHooks: readonly ShutdownHook[] = [],
   processCleanupHooks: readonly ShutdownHook[] = [],
+  captureServerSpan?: (request: Request) => void,
 ): RunningService {
   const serviceLogger = createServiceLogger(serviceName);
   const port = options?.port ?? defaultPort;
@@ -216,6 +217,7 @@ export function startServiceListener(
 
     let transferredOwnership = false;
     try {
+      captureServerSpan?.(request);
       const response = app.fetch(request, {
         remoteAddr: info.remoteAddr,
         shutdownSignal: controller.signal,
