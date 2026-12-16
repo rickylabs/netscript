@@ -26,12 +26,18 @@
  * @module
  */
 
+import { createServiceLogger } from '@netscript/logger';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
-import { type OpenAPI, OpenAPIGenerator } from '@orpc/openapi';
-import { traverseContractProcedures } from '@orpc/server';
+import { type ConditionalSchemaConverter, type OpenAPI, OpenAPIGenerator } from '@orpc/openapi';
+import { type ErrorMap, getEventIteratorSchemaDetails } from '@orpc/contract';
+import {
+  type TraverseContractProcedureCallbackOptions,
+  traverseContractProcedures,
+} from '@orpc/server';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
+import type { TypeBoxContractSchema } from '@netscript/contracts/typebox';
 import type { ServiceHandler, ServiceRouter } from '../types.ts';
-import { isOrpcRouter, type OrpcRouter } from './orpc-router.ts';
+import { isOrpcRouter } from './orpc-router.ts';
 import { SCALAR_MIN_JS } from './scalar.generated.ts';
 
 const DEFAULT_OPENAPI_SERVER_URL = '/api';
@@ -87,36 +93,59 @@ export interface ScalarDocsOptions {
   theme?: 'default' | 'kepler' | 'moon' | 'purple' | 'saturn';
 }
 
-// Shared OpenAPI generator instance
+// Read the schema's own Standard JSON Schema adapter. A runtime import of
+// @netscript/contracts/typebox would bundle its compiler even in Zod-only apps.
+function typeBoxJson(schema: unknown) {
+  const standard = (schema as TypeBoxContractSchema | undefined)?.['~standard'];
+  return standard?.vendor === 'typebox' ? standard.jsonSchema : undefined;
+}
+const typeBox: ConditionalSchemaConverter = {
+  condition: (schema, { strategy }) => typeof typeBoxJson(schema)?.[strategy] === 'function',
+  convert(schema, { strategy }) {
+    return [true, typeBoxJson(schema)![strategy]({ target: 'draft-2020-12' })];
+  },
+};
+
+const zod = new ZodToJsonSchemaConverter();
 const openApiGenerator = new OpenAPIGenerator({
-  schemaConverters: [new ZodToJsonSchemaConverter()],
+  schemaConverters: [zod, typeBox],
 });
 
 function routeKey(method: string, path: string): string {
   return `${method.toLowerCase()} ${path}`;
 }
 
-function indexProcedureAccess(router: OrpcRouter): ProcedureAccessIndex {
-  const byOperationId = new Map<string, ProcedureAccess>();
-  const byRoute = new Map<string, ProcedureAccess>();
-
-  traverseContractProcedures({ router, path: [] }, ({ contract, path }) => {
-    const meta: NetScriptProcedureMeta = contract['~orpc'].meta;
-    const access = meta.access;
-    if (!access?.authentication) {
-      return;
+// Inspect eager contracts at registration. The generator visits any lazy
+// contracts as they resolve. A handler keeps one warning pass per path even
+// when multiple document requests resolve the same router concurrently.
+function schemaInspector(title: string) {
+  const inspected = new Set<string>();
+  return ({ contract, path }: TraverseContractProcedureCallbackOptions) => {
+    const key = JSON.stringify(path);
+    if (inspected.has(key)) return;
+    inspected.add(key);
+    const { inputSchema, outputSchema, route, errorMap } = contract['~orpc'];
+    function check(schema: typeof inputSchema, strategy: 'input' | 'output') {
+      // oRPC converts the yielded and returned data separately, never the iterator itself.
+      const stream = getEventIteratorSchemaDetails(schema);
+      for (const item of stream ? [stream.yields, stream.returns] : [schema]) {
+        if (!item || zod.condition(item) || typeBox.condition(item, { strategy })) continue;
+        createServiceLogger(title).warn(
+          'Missing OpenAPI schema converter for {route} ({strategy}, {vendor})',
+          {
+            procedure: path.join('.'),
+            route: route.path ?? '/' + path.join('/'),
+            strategy,
+            vendor: item['~standard'].vendor,
+          },
+        );
+      }
     }
-
-    const route = contract['~orpc'].route;
-    const operationId = route.operationId ?? path.join('.');
-    const operationPath = route.path ?? `/${path.join('/')}`;
-    const operationMethod = route.method ?? 'POST';
-
-    byOperationId.set(operationId, access);
-    byRoute.set(routeKey(operationMethod, operationPath), access);
-  });
-
-  return { byOperationId, byRoute };
+    check(inputSchema, 'input');
+    check(outputSchema, 'output');
+    const errors: ErrorMap = errorMap;
+    for (const error of Object.values(errors)) check(error?.data, 'output');
+  };
 }
 
 function projectProcedureAccess(
@@ -200,12 +229,27 @@ export function createOpenAPISpec<T extends ServiceRouter>(
   router: T,
   config: OpenAPIConfig,
 ): ServiceHandler {
+  const inspect = schemaInspector(config.title);
+  if (isOrpcRouter(router)) traverseContractProcedures({ router, path: [] }, inspect);
   return async (c): Promise<Response> => {
     if (!isOrpcRouter(router)) {
       return c.json({ error: 'INVALID_ROUTER', message: 'Service router is not an object' }, 500);
     }
 
+    const byOperationId = new Map<string, ProcedureAccess>();
+    const byRoute = new Map<string, ProcedureAccess>();
     const spec = await openApiGenerator.generate(router, {
+      filter(options) {
+        inspect(options);
+        const { contract, path } = options;
+        const { route, meta } = contract['~orpc'];
+        const access: NetScriptProcedureMeta['access'] = meta.access;
+        if (access?.authentication) {
+          byOperationId.set(route.operationId ?? path.join('.'), access);
+          byRoute.set(routeKey(route.method ?? 'POST', route.path ?? '/' + path.join('/')), access);
+        }
+        return true;
+      },
       info: {
         title: config.title,
         version: config.version,
@@ -213,7 +257,7 @@ export function createOpenAPISpec<T extends ServiceRouter>(
       },
       servers: config.servers ?? [{ url: DEFAULT_OPENAPI_SERVER_URL }],
     });
-    projectProcedureAccess(spec, indexProcedureAccess(router));
+    projectProcedureAccess(spec, { byOperationId, byRoute });
     return c.json(spec);
   };
 }
