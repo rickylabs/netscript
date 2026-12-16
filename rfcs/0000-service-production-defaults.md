@@ -32,7 +32,8 @@ itself. The three largest files are the service wiring (177), relay worker (81) 
 (53). The domain queries, schemas and authorization decisions should still be easy to find.
 
 The same run recorded 7.36 SQL statements per request in the 50 requests/s diagnostic mix and 36
-spans for one sampled create. Neither figure tells us how much CPU a particular change will save.
+spans for one sampled create. The SQL count includes transaction control and background polling.
+A per-command saving cannot be inferred from the aggregate.
 The separate 0.1.0 preview memory screen used a different stack. Its 835 MiB at 200 requests/s on
 four vCPUs motivates a new measurement by role. Establish the 0.0.11 baseline independently.
 
@@ -40,21 +41,22 @@ four vCPUs motivates a new measurement by role. Establish the 0.0.11 baseline in
 | --- | --- | --- | --- |
 | A. Build and start | Entrypoints, permissions, role and replica count | Bundle, compile, required assets and lifecycle | #2946, #2738 |
 | B. Connections | Total budget and role overrides | Deterministic allocation and validation | #2955 |
-| C. Admission | Verified identity, limit and bucket scope | Validation, atomic reservation and response | #2953, #2935 |
-| D. Writes | Command, authorization, transaction body and event | Bridge, envelope, replay and error projection | #2947, #2949 |
+| C. Admission | Verified identity, limit and bucket scope | Validation, atomic reservation and response | #2953, #2935, #2940 |
+| D. Writes | Command, authorization, transaction body and event | Bridge, envelope, replay and error projection | #2947, #2949, #2939, #2943 |
 | E. Reads | Visibility partition, key, lifetime and data loader | Read-through, local coalescing and post-commit eviction | #2954, #2949 |
 | F. Delivery | Sink effects, deduplication and terminal action | Bounded relay, recovery and trace propagation | #2937, #2944, #2948 |
-| G. Diagnostics | Sampling, verbosity and operator policy | Correct attribution and minimal idle work | #2936, #2941, #2942, #2945, #2952, #2956 |
+| G. Diagnostics | Sampling, verbosity and operator policy | Correct attribution and minimal idle work | #2936, #2938, #2941, #2942, #2945, #2950, #2952, #2956 |
 
 ## Guide-level explanation
 
 ### Compile one service
 
-After generating the application's Prisma client, build the entrypoint directly. The same binary
-can select a web or relay role before importing its role-specific dependencies.
+After generating the application's Prisma client, build the entrypoint directly. A shared
+binary selects the role before constructing clients. Both processes inherit the same compiled
+heap policy. Use separate web and relay entrypoints when their heap or permission needs differ.
 
 ```sh
-netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env --allow-read=/proc/self/limits
 dist/app web
 # In a separate process
 dist/app relay
@@ -77,9 +79,9 @@ const service = createService(router, { name: 'notes', version: '1.0.0' })
   .withProcedureRateLimit({
     store: createKvRateLimitStore(kv, { prefix: ['notes-quota-v1'] }),
     windowMs: 60_000,
-    resolveLimit: ({ principal }) => quotaFrom(principal),
+    limit: ({ principal }) => quotaFrom(principal),
   })
-  .withRPC({ validationStatus: 422, smartCoercion: 'path-and-query' });
+  .withRPC({ validationStatus: 422, smartCoercion: false });
 ```
 
 A numeric `limit` still works. Only services selecting the new resolver need to handle a missing
@@ -95,19 +97,34 @@ tenant and normalized note ID as the authenticated write.
 
 ```ts
 const transactions = prismaTransactions(prisma);
-const store = createPostgresCommandStore(transactions, { transactionTimeoutMs: 10_000 });
-const executor = createCommandExecutor({ store, receiptClaimWaitMs: 5_000 });
-const notes = createReadCache(kv, { namespace: 'notes-v1', ttlMs: 30_000 });
-const update = commandHandler(executor, updateNote, {
+const store = createPostgresCommandStore(transactions, { transactionTimeoutMs: 5_000 });
+const executor = createCommandExecutor({
+  store, transactionTimeoutMs: 5_000, receiptClaimWaitMs: 1_000,
+});
+const notes = createReadCache<Note>(kv, { namespace: 'notes-v1', ttlMs: 30_000 });
+const writePolicy = {
   keyMode: 'sha256-hex',
-  invalidate: ({ input, principal }) => [notes.key(tenantOf(principal), String(input.id))],
+  mapConflict: throwCommandContractError,
+  invalidate: ({ value, principal }: { value: Id; principal: Principal }) => [
+    notes.key(tenantOf(principal), String(value.id)),
+  ],
+} as const;
+const update = bindCommand(executor, updateNote, {
+  ...writePolicy,
+  input: (input: Note, principal) => ({ ...input, tenant: tenantOf(principal) }),
 });
 const edit = os.notes.edit.handler(update);
+const remove = os.notes.remove.handler(bindCommand(executor, deleteNote, {
+  ...writePolicy,
+  input: (input: Id, principal) => ({ ...input, tenant: tenantOf(principal) }),
+  output: () => undefined,
+}));
 ```
 
-The key mode shown matches the example's existing HTTP adapter. Existing services passing keys
-directly use the default literal mode. A second write can reuse the same bindings. It does not need
-its own trace carrier, header parser, transaction adapter, conflict mapper or polling loop.
+Both commands return an object containing the note ID. DELETE projects that receipt to an
+empty 204 after deriving the cache key. Both operations use the example's existing HTTP
+key encoding. Existing services passing keys directly keep literal mode. A second write
+reuses the trace carrier, header parser, transaction adapter, conflict mapper and relay.
 
 ### Run a relay
 
@@ -115,20 +132,30 @@ its own trace carrier, header parser, transaction adapter, conflict mapper or po
 await runCommandRelay({
   store: relayStore,
   sinks: new Map([['audit', auditSink]]),
-  maxAttempts: 3,
+  wakeup: postgresListener,
+  maxFailures: 3,
+  terminalPolicy: 'dead-letter-v1',
   onTerminal: saveDeadLetter,
   signal: shutdown.signal,
 });
 ```
 
 The host owns the shutdown signal. The audit sink deduplicates on the stable event ID. It receives
-the delivery attempt and the trace parent without querying the outbox. A sink that also repairs
-evictions uses the original event's tenant and record ID. A relay can share a process with the
-web service when the application explicitly starts both and awaits both shutdowns.
+the claim number and the trace parent without querying the outbox. The listener uses one
+reserved connection. A terminal callback records the stable ID and failure even if decoding
+failed. A relay can share a process with the web service when the application explicitly
+starts both and awaits both shutdowns.
 
 ## Reference-level explanation
 
-### Boundaries
+### Contracts and boundaries
+
+The [compile-only consumer](../.llm/runs/2026-12-16-service-production-defaults/consumer.ts)
+specifies the TypeScript signatures for B–G. It uses the current command definition, contract
+mapper, PostgreSQL store and oRPC handler types. Proposed APIs are declarations. The callback
+fixture models a generated client. It cannot establish runtime behavior or Prisma compatibility.
+Check it with `deno check --unstable-kv --cached-only --frozen .llm/runs/2026-12-16-service-production-defaults/consumer.ts`.
+The implementation gate must repeat these probes with actual exports and a generated Prisma client.
 
 Use the existing [public surface](../docs/architecture/doctrine/02-public-surface.md),
 [composition rules](../docs/architecture/doctrine/07-composition-and-extension.md) and
@@ -138,14 +165,16 @@ global service registry, implicit transaction, or second command definition lang
 | Proposed addition | Location | Contract owner |
 | --- | --- | --- |
 | Single-entrypoint compile action | `@netscript/cli` | CLI tooling, archetype 6 |
-| `allocateConnections` | `@netscript/database/pool` | Allocation policy, archetype 1 |
-| Fixed-window resolver overload | `@netscript/service/rate-limit` and the existing builder | Builder, archetype 4 |
+| `allocateConnections` | `@netscript/database/adapters/postgres` | Allocation policy, archetype 1 |
+| Fixed-window resolver | `@netscript/service/rate-limit` and the existing builder | Builder, archetype 4 |
 | `prismaTransactions` | `@netscript/database/commands/prisma` | Adapter, archetype 2 |
-| `commandHandler` | `@netscript/service/commands` | Procedure bridge, archetype 4 |
+| Optional `reserveFixedWindow`, `openFill`, `fill`, `evict` | `@netscript/kv` ports and capable adapters | Storage, archetypes 1 and 2 |
+| `bindCommand` | `@netscript/service/commands` | Procedure bridge, archetype 4 |
 | `createReadCache` | `@netscript/kv/singleflight` | Cache lifecycle, archetype 3 |
+| `attachPrismaTracing` | `@netscript/database/tracing` | Adapter, archetype 2 |
 | `runCommandRelay` | `@netscript/service/commands/relay` | Runtime, archetype 3 |
 
-Prefer the dedicated `@netscript/database/pool` subpath for executable policy. Keep ports type-only.
+Place allocation in the existing PostgreSQL adapter. Keep ports type-only.
 Expose named types alongside the functions. No new root re-exports. Service composition receives
 ports. The database package never imports service or the application's generated client. Keep
 Prisma, Redis and collector code out of consumers that do not select them. Construction does no
@@ -157,17 +186,28 @@ network I/O, DDL or scheduling. Starting a role is explicit.
 entrypoint. It works with a Deno config with or without a NetScript workspace. Reuse the
 [deploy compiler](../packages/cli/src/kernel/adapters/deploy/compile/) for CommonJS interop,
 assets, worker includes and Prisma support. Rewrite generated imports only in a temporary build
-tree. Leave source, generated clients and lock files unchanged. Respect the pinned dependency
-graph and fail with a path and remediation if a required runtime asset is missing. A bundle failure
+tree. Leave source, generated clients and lock files unchanged. The current compiler's
+`--no-lock`, `--minimum-dependency-age=0` and ranged external rewrites are unsuitable defaults.
+Require a frozen input graph. Derive an isolated lock for the reachable modules, including
+exact external versions, transitive resolutions and integrity metadata. Bundle and compile
+against it with the original dependency age policy. Reject missing, conflicting or changed
+resolutions. Test offline with a newer matching version in cache and compare lock digests
+before and after. Fail with a path and remediation if a required runtime asset is missing. A bundle failure
 is fatal unless the caller explicitly selected unbundled compilation. Write output atomically.
 
 Pass explicit runtime permissions and worker assets via repeatable Deno-compatible allow flags,
-`--include <path>` and `--unstable-net` as needed. The sample grants network and environment access.
+`--include <path>` and `--unstable-net` as needed. The sample grants network, environment and
+limited Linux file access.
 Narrow those grants for the deployment. No implicit allow-all. Show the permission set and never widen
 it as a fallback. Do not copy build secrets into a binary or its manifest. Build-time Deno tracing
 is selected by `--otel`, independent of the ambient build environment. Report the effective flag.
 Runtime sampling and exporter configuration cannot add a capability omitted at compile time.
-Verify both minified artifacts by sending a request to each and inspecting the collector.
+Check requests and relay deliveries on minified builds in the collector. On Linux the descriptor
+probe reads `/proc/self/limits`. Without access warn once that descriptor-based load shedding
+is unavailable. Test the minimal permissions, denied probe and explicit limits.
+V8 flags are fixed when compiling. Print effective heap settings. Measure each role's evaluated
+modules and PSS with both shared and separate builds. Detect hoisted externals with an
+initialization sentinel per role. Never assume a branch removes startup work.
 
 Keep the [existing cluster listener](../packages/service/src/builder/service-listener.ts).
 Use a single listener by default. On supported POSIX deployments, a declared `cluster.workerUrl`
@@ -207,7 +247,8 @@ declare function allocateConnections(plan: ConnectionPlan): Allocation;
    allocations for an absent role, negative remainders or fewer slots than owners in either role.
 3. Within each role, divide by its count and give one extra slot to each lowest index until the
    remainder is exhausted. Return frozen arrays. With 32 slots, four web owners and one dedicated
-   relay assigned two, web limits are 8, 8, 7 and 7. Set actual driver maxima, including any pool
+   relay assigned two, reserve one more for its notification listener. The 29 web slots split
+   into 8, 7, 7 and 7. Set actual driver maxima, including any pool
    minimum. The minimum cannot exceed its assigned maximum.
 4. The supervisor supplies a stable, unique role index. A replacement must wait for the previous
    owner to release its slot or have a separate reserved index. Refuse an unknown index. External
@@ -221,31 +262,45 @@ opt-in allocator.
 
 ### C. Resolve quota without changing identity
 
-[Quota decision](https://github.com/rickylabs/netscript/issues/2953). Keep the existing numeric
-[procedure options](../packages/service/src/rate-limit/middleware/options.ts) intact. Add a
-builder overload taking the same options with `limit` omitted and a synchronous
-`resolveLimit(context: ProcedureRateLimitKeyContext): number`. Require exactly one form at
-construction. Dynamic limits require a store explicitly advertising fixed-window support for
-changing limits. The first-party fixed-window stores advertise this capability. Reject unknown
-stores and rolling GCRA at construction for the dynamic form. Add an optional read-only `supportsVariableFixedWindow?: true` capability
-to the store port. Only stores that preserve the consumed count and distinguish contention from
-exhaustion may set it. The static form keeps all existing
-[RFC 0008](0008-rolling-service-quotas.md) behavior.
+[Quota decision](https://github.com/rickylabs/netscript/issues/2953). Preserve the numeric
+[options](../packages/service/src/rate-limit/middleware/options.ts) type. The builder accepts
+either those options or `VariableOptions` with a synchronous `limit(context)` and a store
+whose `supportsVariableFixedWindow` is literally `true`. A single policy field prevents
+conflicting settings. Reject dynamic rolling GCRA and unknown stores at construction.
+For example, a static `limit: 120` uses the old path. A policy returning 20 for one
+verified principal and 100 for another reserves independent budgets. If the claim is absent
+or invalid, reject the call before consuming a slot. Existing static consumers keep [RFC 0008](0008-rolling-service-quotas.md) behavior.
 
-Run once in the [RFC 0012](0012-orpc-router-client-pipeline.md) procedure stage after authentication
-and authorization, before input validation. HTTP and in-process calls use the same verified
-context. A transport-only limiter keeps its separate namespace. Validate the window at startup
-and each resolved positive safe integer against the store before I/O, including the existing synchronous validation hook. A thrown or invalid policy
-result fails closed with a redacted configuration error, never a synthetic quota denial. A store
-failure or exhausted contention budget returns 503 without executing the procedure. Only a real denial returns 429 and the existing integer Retry-After.
+Today [the decision](../packages/service/src/rate-limit/domain/rate-limit.ts) cannot distinguish
+quota from resource exhaustion. **#2935 is a prerequisite.** Only advertise support after
+every denial carries an explicit reason and cross-process contention tests pass. Capable stores
+return `{ allowed: true, resetAt }` on admission and
+`{ allowed: false, reason: 'quota' | 'contention' | 'capacity', resetAt, retryAt? }` otherwise.
+Only `quota` yields 429 and an integer Retry-After. Missing reasons, store failures, contention
+and capacity fail closed with 503. Never retry an ambiguous reservation automatically.
 
-Default the new form to an unambiguous, versioned encoding of tenant and subject, with a
-disjoint namespace for anonymous callers. Reject malformed or unbounded components. Custom
-keys must preserve these boundaries. The budget value never enters the key. For each reservation
-atomically admit if `consumed < resolvedLimit`, increment only on admission and retain the same
-window end. A decrease can block the next call. An increase permits only the unused difference.
-Stale claims remain subject to the stated authentication cache bound. Use one Redis operation
-with expiry and a bounded contention policy elsewhere. Preserve static custom store behavior.
+Run once in the [RFC 0012](0012-orpc-router-client-pipeline.md) procedure stage after
+authentication and authorization, before input validation for HTTP and local calls. Validate
+the window at startup. Validate the resolved positive safe integer and the store's policy
+before reservation. Reject throws, promises and invalid limits as redacted configuration
+failures. Dynamic public procedures require an explicit anonymous policy. Use the same verified
+identity for quota, receipt scope and cache partitions. Encode versioned, length-delimited
+UTF-8 tuples with distinct purposes and a separate tag for absent tenant and anonymous address.
+Reject invalid strings and components over 256 bytes. Test delimiter collisions and reused
+tenant-local subjects. Custom keys must preserve these boundaries. Never key on the budget.
+
+For fixed windows use a disjoint versioned counter namespace and the epoch-aligned window
+end. A lower limit blocks further admissions once the consumed count reaches it. A higher
+one grants only the remaining difference. The optional KV operation
+`reserveFixedWindow(key, limit, endMs, signal?)` returns true only on a committed increment,
+false only at quota and throws on error. In one atomic Redis operation validate the existing
+counter, admit only below the limit and set expiry without moving the window end. Do not
+coerce malformed counters to zero. Hold a single window duration and clock policy across
+replicas. Bound clock skew and retention. A bounded compare-and-set implementation elsewhere
+must distinguish a failed comparison budget from a real denial. No watch traffic for private
+counters. Coordinate namespace cutover at a window boundary. Never run two active counters
+for a principal in one window. Test 256 reservations from multiple processes against
+100 available slots. Require exactly 100 successes, 156 quota denials and no false 429s.
 
 ### D. Bind an authenticated procedure to a command
 
@@ -260,8 +315,9 @@ Do not copy the opaque definition, relax codec validation or implement a second 
   lifecycle, extension and registration methods both statically and at runtime. Keep invocation
   binding intact. Reject callback reentry and use after completion. Do not retry the transaction,
   reuse a root pool for side records or patch Prisma globally. Exercise a stock generated client
-  without consumer casts and an adversarial fake that supplies the root.
-- `commandHandler(executor, definition, options?)` returns an oRPC handler with the definition's
+  without consumer casts and an adversarial fake that supplies the root. Share the implementation
+  with the generated RFC 0003 bridge. Keep its existing signature as a forwarding adapter.
+- `bindCommand(executor, definition, options)` returns an oRPC handler with the definition's
   input and output. It receives the validated input, verified procedure context and cancellation
   signal. Derive a principal actor from the verified identity, take the correlation ID from the
   bounded request context or generate one, inject active W3C trace context and pass the signal to
@@ -269,7 +325,11 @@ Do not copy the opaque definition, relax codec validation or implement a second 
   The application defines a tenant-safe receipt scope and supplies a validated expected version
   when applicable. For tenant-local subjects, derive a stable tenant-qualified actor or include
   the verified tenant in the command scope and fingerprint before execution. A client field cannot
-  select a different tenant. Offer an explicit typed input projection for that enrichment.
+  select a different tenant. The synchronous `input` projection builds command input before
+  fingerprinting. `expectedVersion` returns a normalized string token. The HTTP middleware
+  detaches one `Idempotency-Key` and the correlation ID from the header collection into the
+  verified context. In-process ingress supplies those fields explicitly through the same
+  trusted context. Neither body fields nor caller-provided claims override it.
 - `keyMode` defaults to `'literal'` with the [existing 16–256 byte contract](../packages/service/src/commands/application/command-identity.ts).
   The optional `'sha256-hex'` mode accepts a single nonempty 1–256 byte UTF-8 header and converts
   **every** key to lowercase SHA-256 hex before handing it to the unchanged executor. Reject
@@ -278,107 +338,197 @@ Do not copy the opaque definition, relax codec validation or implement a second 
   based on length. The executor still hashes its input for storage. This preserves the example's
   previous double digest. Missing optional keys stay absent. Missing required keys fail before
   a transaction. Do not log keys, tokens, payloads or tenant identifiers.
-- Return the stored or newly committed value. Translate only `idempotency_key_reuse` and
-  `in_progress` to distinct 409 errors under the selected projection, retaining any bounded retry
-  advice for the latter. Keep business errors and other command failures distinct. A lost response
-  after commit is resolved by replay with the same scope and key. Never rerun the handler to fix
-  a failed cache operation.
-- Add `validationStatus?: 400 | 422` and the `'path-and-query'` coercion mode to the RPC
-  configuration. Apply the status to input schema failures only. Keep malformed JSON, body size,
-  authorization, output validation and domain errors distinct. Coerce only values with known path
-  or query provenance. JSON bodies and typed in-process input remain strict in this mode. Reject
-  ambiguous field origins. Existing booleans, status defaults and error declarations keep their
-  meaning. Map error bodies through the declared contract, including the example's
-  `{"code":"VALIDATION_ERROR"}`, without rewriting arbitrary HTTP 400 responses.
+- Return the stored or newly committed value through the same pure `output` projection on
+  both paths. For DELETE persist the ID and project to `undefined` after cache key derivation.
+  A projection failure after commit is a server error. Never repeat the mutation to fix it.
+- The current executor supplies a 5,000 ms timeout and overrides the store fallback. Add
+  `transactionTimeoutMs?: number` to its options, default 5,000, range 1–60,000 ms.
+  For explicit settings require a store-valid claim wait plus 500 ms headroom strictly below
+  the selected timeout before starting. Keep old implicit configurations compatible. The
+  sample uses a 1,000 ms wait and 5,000 ms for both the override and the store fallback.
+  Block a leader and verify an admitted duplicate gets `COMMAND_IN_PROGRESS` without running
+  the handler. Each waiting transaction holds a connection. Separately saturate the pool
+  and verify bounded admission and a retryable service failure on checkout exhaustion.
+- `mapConflict` receives only the three recognized command conflicts and the handler's
+  typed constructors. Pass [the current mapper](../packages/contracts/src/application/command-contract.ts)
+  on routes declaring command errors. Keep the dependency at the composition root. Preserve
+  legacy wire codes through existing routes. The matrix checks status 409 for key reuse.
+
+| Outcome | Procedure behavior |
+| --- | --- |
+| `optimistic_conflict` | 409 `COMMAND_CONFLICT` |
+| `idempotency_key_reuse` | 409 `IDEMPOTENCY_KEY_REUSE` |
+| `in_progress` | 409 `COMMAND_IN_PROGRESS` including bounded retry advice when present |
+| Missing credentials or denied role | 401 or 403 before command execution |
+| Invalid client key or required key absent | Input validation failure before transaction |
+| `invalid_envelope` from malformed internal actor, correlation or trace | Redacted 500, no store call |
+| `aborted` | Propagate cancellation. If still connected at a server deadline return 504. Never infer rollback. |
+| `store_failure` | Redacted 503 if retryable, otherwise 500. Resolve uncertain commit by replaying the same key. |
+| `receipt_corrupt`, `codec_failure`, `unsupported_capability` | Fail closed with 500 and bounded diagnostic. Never rerun a handler on a corrupt receipt. |
+| Declared business rejection | Preserve its typed error and status. Unknown exceptions yield a redacted 500. |
+
+Add `validationStatus?: 400 | 422` to RPC options. When selected, recognize both malformed
+JSON at the body parser and input-schema rejection and project the declared
+`{"code":"VALIDATION_ERROR"}` response. Keep size violations at 413. Never rewrite unrelated
+400s, output validation or domain errors. Leave existing defaults untouched. oRPC merges
+input sources before interceptors run. Defer a path-only mode. Use `smartCoercion: false`,
+explicit numeric coercion on the route's path/query schemas and strict JSON body schemas.
+Reject conflicting path/body identities at ingress before the merge. Check malformed JSON,
+numeric strings, booleans, fractions, overflow and unknown authors with no writes.
 
 ### E. Bound stale reads and make failed eviction observable
 
-[Invalidation decision](https://github.com/rickylabs/netscript/issues/2954). Use a read cache
-bound to an injected KV port, namespace, positive finite TTL and bounded load deadline.
-`cache.key(partition, ...components)` returns an opaque key bound to that cache. Encode the
-versioned tuple unambiguously before handing it to KV or singleflight. Reject unsupported or
-oversized components. Normalize IDs through the same validated schema on reads and writes.
-Partition on every dimension that affects visibility, including tenant and permission scope.
-Authentication and authorization precede cache access on every request.
+[Invalidation decision](https://github.com/rickylabs/netscript/issues/2954). Bind a typed cache
+to a capable KV store, versioned namespace and explicit TTL (1–86,400,000 ms). Keys are opaque,
+bound to their cache and encoded as in C. Normalize IDs with the route schema. Partition on
+every dimension affecting visibility, including permission scope. Authorize every read before
+entering the cache. Use the authoritative database for cache misses. A lagging replica can
+refill a stale value even after a successful eviction.
 
-`cache.read(key, load, { signal })` returns `{ value, hit }`. A KV value or shared successful
-in-flight result counts as a hit. The caller that loaded from the origin reports a miss.
-Use [singleflight](../packages/kv/singleflight.ts) per cache instance with no additional soft TTL.
-A null result, exception or timeout never becomes a cache entry. Bound concurrent loaders and
-waiters, detach cancelled waiters, clear rejected flights and never let a late result outlive
-its deadline. This offers one overlapping load per key per process. It promises no distributed
-lock. Redis outages cannot bypass authentication or quota. An explicit read fallback may use
-a bounded origin load subject to the same controls.
+**Proposed limits, subject to load tests.** Default to 64 concurrent loaders (1–1,024),
+512 waiters per key (1–4,096), 2,000 ms per load (1–30,000), 100 ms for the entire inline
+eviction (1–1,000) and 1,024 repair keys (1–16,384). Require safe integers. Cap each complete
+key at 1,024 bytes. Reject unsupported storage at construction. No unguarded fallback to
+`get` followed by `set`. Clock values ending in `AtMs` and `deadlineMs` are epoch milliseconds.
 
-`invalidate` returns a bounded list of opaque keys derived synchronously from the verified
-principal and validated input before executing a command. Validate and deduplicate the list
-before opening a transaction. Only a confirmed commit or successful replay triggers eviction.
-Await one deadline-bounded eviction attempt before returning. Forget local flights and delete
-the shared keys. Keep Redis calls outside the business transaction. Do not expose a general
-post-commit callback for arbitrary external effects.
+1. On **every** read, `openFill` atomically returns the value or a live, unique generation
+   for that miss. Create a random 128-bit generation when none exists. Its expiry cannot be
+   extended by another reader. Use one atomic register per key or colocate both records in
+   the same Redis slot. Never reuse an absent-key sentinel as a generation.
+2. On a miss [coalesce](../packages/kv/singleflight.ts) by **key and generation** locally.
+   A new request in a second replica cannot join a pre-eviction flight in that replica.
+   Bound admission and detach cancelled waiters. The shared loader owns its deadline. Release
+   rejected flights and cancel unused work. Reject overflow with 503. There is no distributed
+   singleflight guarantee. A shared successful result or storage hit sets `hit: true`. The
+   origin caller reports a miss. Null, errors and timed-out loads are never cached.
+3. `fill` writes only if the exact marker is still live and consumes it atomically. Check
+   expiry at storage execution time. Set absolute expiry from load start plus TTL. Drop
+   late or mismatched writes, including operations delayed in transit. An already running
+   reader may see its prior snapshot. It cannot repopulate the next generation. An explicit
+   origin fallback during storage failure skips all fills and shares the loader limits.
+4. Immediately after a confirmed commit or replay, derive up to 16 keys synchronously
+   from **command** input, decoded output and verified principal. The same pure mapping
+   applies on replay. Validate, deduplicate and group by owner. Await one bounded eviction
+   attempt per key in parallel. Each atomic `evict` removes both value and live marker,
+   even if no value exists. Forget local flights for the old generation. Successful eviction
+   prevents a later ordinary read from returning the pre-commit value. This assumes one
+   authoritative KV history and fresh origin reads. Test delayed fills, expiry, a second
+   replica, missing keys and a paused loader crossing two mutations.
+5. A rollback, conflict or refused claim never evicts. A lost commit reply is uncertain.
+   Resolve it by keyed replay. A failure in the post-commit key mapper, eviction or repair
+   cannot convert an acknowledged write to a rollback or run the command again. Record
+   separate redacted metrics for mapping errors, queued repairs, successful retries, drops
+   and expiry. If the mapping itself fails there may be no key to repair.
 
-| Outcome | Action and caller-visible result |
-| --- | --- |
-| Rollback, refusal or key conflict | No eviction. Propagate the original failure. |
-| Acknowledged commit and successful eviction | Return the command value. Subsequent ordinary reads reload. |
-| Commit acknowledged, eviction failed | Keep success, record a bounded failure metric and a trace event. Rely on the repair path and finite TTL. |
-| Process death or uncertain commit | Never infer rollback from a missing reply. The committed event can repair eviction. A keyed retry resolves the receipt. |
-| Replay or duplicate delivery | Deletion is idempotent. It may evict a newer cache value, but cannot overwrite one or create another business event. |
+For failed evictions enqueue local retries by opaque key, deduplicated with a monotonic
+revision per queued key. A successful old attempt cannot clear a later failed eviction.
+Use one scheduler per cache with at most four concurrent retries, jittered exponential
+backoff starting at 100 ms and capped at 1 s. Stop at success or acknowledgement time plus
+the TTL. Saturation drops new keys with a metric. `close()` stops timers, cancels in-flight
+work, reports abandoned repairs and releases references. It leaves caller-owned KV open.
+Test a five-second Redis outage after commit with a 30-second detail TTL. Require observable
+repair after reconnection and before expiry, even if the audit has already succeeded.
 
-For the example, the existing business event carries the key material needed by the relay. A
-registered sink attempts the same bounded eviction on delivery, before the business effect.
-Failure of that optional repair is reported separately and does not poison an audit delivery or
-consume its retry budget. A crash after commit still leaves the original durable event. A
-terminal delivery or prolonged outage can prevent repair. The ultimate bound is expiration.
-An application without that event has only the inline attempt and TTL. An application requiring
-durable external work must publish a proper outbox intent.
-
-The selected cache-aside policy permits a read already in progress to fill a stale entry.
-Compute remaining TTL from the start of the load and skip expired fills. Bound the underlying
-write deadline and account for delayed server-side completion. Never claim linearizable reads or
-a hard wall-clock staleness guarantee under unbounded transport delay. Ordinary detail TTL is
-30 seconds and list TTL is one second in the workload. A stronger policy would need version
-fencing across writers and loaders. Keep it out of this fast path.
+A process crash, invalid mapping, full queue or prolonged outage can leave only finite TTL
+protection. Detail TTL is 30 seconds and page TTL one second in this workload. No promise
+of immediate consistency during an outage. An existing durable event may also carry enough
+information for a best-effort eviction after a crash. Never charge an audit attempt for a
+cache failure. Applications requiring durable repair need an independent outbox destination
+and retry policy. Do not add a second event to the single-event workload.
 
 ### F. Run and stop a relay safely
 
-Build `runCommandRelay` on the existing [relay](../packages/service/commands-relay.ts). Accept
-the raw store and an explicit finite sink registry. Require a stop signal. Return a promise that
-settles after draining or a fatal configuration failure. The host maps SIGTERM to that signal.
-No auto-discovery via module side effects. Expose the one-based attempt from the claimed row to
-the runner's sink without a per-delivery SQL query. Retain trace context, delivery ID, dedupe key
-and checked sink acceptance. Each handler is responsible for its idempotent business effect.
+Use the [relay](../packages/service/commands-relay.ts) decoder, acceptance checks and stable
+identities. The new runner requires an enhanced store. It fails before I/O on a legacy
+store. Existing `drainOnce` callers and the meaning of `attemptCount` remain unchanged.
+Copy a finite registry of 1–256 distinct sinks and verify map keys against sink IDs. Start
+only on `runCommandRelay(options)`. A sink deduplicates by stable event ID. Include claim
+number, correlation, dedupe key and trace parent without another query. The runner restores
+the validated parent and starts the worker span around each delivery, including retries.
 
-Use the current option bounds. Proposed defaults are batch 32, concurrency 4, a 30 s lease,
-three attempts and capped exponential backoff with jitter. Validate overrides at startup.
-Bound sink work to the lease interval with a safety margin. Reject impossible concurrency and
-lease combinations. Keep `drainOnce` and its existing callers working.
+| Option | Proposed default and range |
+| --- | --- |
+| `batchSize`, `concurrency` | 32 and 4. Allow 1–64 and concurrency at most batch size. |
+| `leaseMs`, `drainMs` | 30,000 and 10,000. Allow leases 2,000–60,000 and drain 1–60,000. Reserve 500 ms for settlement. |
+| `maxFailures`, `maxRecoveries` | Three each, independently in 1–10,000. |
+| Retry delay | Exponential from 250 ms with jitter and a 30 s ceiling. Validate all overrides at startup. |
 
-1. Claim due rows under a fresh generation. Use a notification listener with reconnect and
-   a periodic catch-up scan where available. Subscribe before scanning. A wakeup is a hint.
-   Include the listener in decision B. Use due-time scheduling for retries and a bounded fallback
-   on disconnect. Record latency in both connected and degraded modes.
-2. Deliver only under a valid lease. Settle successes and retry dispositions in bounded batches
-   when the store advertises support. Each row compares its own ID, claim token, unexpired lease
-   and unsettled state. Check affected IDs individually. Do not release on ambiguous settlement.
-   Preserve per-event acceptance. A crash can cause redelivery with the same identity.
-3. On stop, cease claims and wait for active work up to the configured deadline. Relinquish
-   unstarted or interrupted deliveries under ownership checks without charging a sink failure.
-   A crash during the final lease cannot establish that the handler failed. Recover it under a
-   new lease with the original identity, without incrementing an exhausted failure budget or
-   fabricating a configuration error. Bound repeated crash recovery and surface exhausted
-   recovery to operators. A verified third sink failure still goes to dead letters.
-4. Persist terminal state before invoking `onTerminal`. A store offering this option must retain
-   pending terminal notifications, lease them across replicas and record acknowledgement under
-   a live token. A crash before acknowledgement retries the same callback with the same event ID.
-   Retention must not delete pending notifications. Record idempotent dead letters by event ID.
-   Reject a store without this capability when the callback is requested. Never rely solely on
-   a process-local callback. Restart after transient database outages with bounded backoff.
+**Wake and pool ownership.** For low-latency pickup the application injects a PostgreSQL listener using
+one reserved connection outside Prisma's transaction handle. `listen(wake, signal)` resolves
+to an async cleanup function after subscription. The adapter owns reconnection, re-subscribes
+and wakes on reconnect. Subscribe before scanning, coalesce concurrent hints and remember a
+wake received during a scan. A failed listener starts degraded polling and records the outage.
+The producer can give the PostgreSQL
+store a `notifyCommitted(signal: AbortSignal): Promise<void>` option. After an
+acknowledged commit with buffered events it coalesces a constant-channel, payload-free
+`pg_notify` on a budgeted connection. Cap pending hints at one plus one in flight and bound
+I/O to 100 ms. A lost hint cannot fail a write. Drain or cancel pending hints before pool
+shutdown. Do not assume possession of a listener from an interactive transaction.
 
-The PostgreSQL adapter may need an additive, explicitly applied migration for interruption
-accounting and terminal acknowledgements. Require a reviewed migration, compatibility tests,
-upgrade order and rollback before enabling those options. No startup DDL. A custom store can
-continue to use the existing [single-row port](../packages/database/ports/command-outbox-relay.ts).
+Run a single autocommit due check once per second when idle, including terminal
+work, and schedule earlier for a known retry. No empty multi-statement claim loop.
+An index on due rows supports the check. Race-safe claims remain authoritative. With no
+listener, packet loss or a crashed producer expect the fallback interval plus service
+time. The 100 ms pickup goal applies only to healthy, unsaturated notification delivery.
+Measure commit-to-first-claim p99, missed hints, idle statements and the cost of notification
+under write load. Count transaction control and listener setup separately.
+
+**Lease and recovery rules**
+
+1. Claim at most the available publisher slots. Never queue eight rounds of work under one
+   lease. Establish ownership using store time and a fresh claim token. Deduct elapsed
+   claim/transport time before starting a sink. Abort at the remaining budget less 500 ms.
+   Settle every row against ID, token, live expiry and unsettled state in the database.
+   A stale or ambiguous response never authorizes release. Only settle acknowledged sink
+   acceptance. A crash can cause redelivery. Check every affected ID in batch settlements.
+   Test the four-transactions-per-64 target with at least 16 free slots and enough due work.
+   Report the four-slot default separately.
+2. A claim increments `attempt_count`, including replacement of expired leases. On a
+   verified retryable publication failure atomically increment `failure_count`, record the
+   classification and schedule the retry, or transition to terminal on failure three.
+   Permanent decode or configuration errors go directly to terminal with their own class.
+   A deadline with unknown effect leaves the lease for recovery. It is unsafe to claim
+   that the sink failed when the acknowledgement was lost.
+3. Expiry of an unsettled lease records an interruption under a row lock. Permit three
+   replacement claims by default **even after the last ordinary claim**. On the next
+   expiry park the event for operator reconciliation, alert and preserve it. Never label
+   an interruption as confirmed failure or acknowledge a parked event. Reconcile by
+   stable ID before explicit redrive. This bounds a repeatedly crashing handler. The
+   interruption fix in #2960 alone does not provide this separate accounting.
+4. Terminal settlement must persist the final reason and, if configured, **pending**
+   notification in the same transaction. Expose only stable ID, destination, claim number
+   and failure class to `onTerminal`. A separate claim uses an expiring token and the same
+   fencing rules. Acknowledge only after the idempotent handler succeeds. On failure retry
+   independently with bounded backoff and at most one live notification lease per ID.
+   Alert after three errors or expired notification leases. Keep retrying until acknowledged,
+   including after a crash before the first invocation. Never republish a terminal event.
+   A crash after the callback but before acknowledgement repeats it with the same ID.
+   Require the same `terminalPolicy` ID (1–128 UTF-8 bytes) on every replica and persist
+   it with pending work. Require it and `onTerminal` together. Without both, settlement
+   stores the terminal reason alone.
+   A restart with a missing callback cannot silently acknowledge or drop pending work.
+5. On shutdown stop claims first. Allow active deliveries, terminal work and settlements to
+   finish within the drain budget and their individual leases. Then abort unfinished work,
+   leave ambiguous leases to expire and call the lower-level `stop()`. Never race it
+   against successful drains. A sink ignoring cancellation requires supervised process
+   termination. Mark the stop incomplete and never report it as drained. For co-hosting,
+   join the runner before the service listener can call `Deno.exit`. Close subscriptions
+   and pools in ownership order. Fault-test shutdown at every boundary.
+
+At startup validate limits and secure unique token generation. Use UTC store time for
+lease ownership and bounded local timers for I/O. Classify unknown publication failures as
+`unavailable`. On transient database errors keep the runner alive with the same bounded
+backoff, reconnect, rescan and respect outstanding leases. Unsupported schema or policy
+is a startup error. A normal stop resolves the returned promise. A fatal failure rejects it.
+
+Require an explicit additive migration for failure counts, recoveries, parked rows and
+terminal notification ownership before enabling the runner. No startup DDL. Prove
+upgrade, rollback, two competing replicas and recovery from a database outage. Existing
+rows cannot reveal their historical failure counts. Drain or reconcile them first.
+Retention excludes all pending, leased and parked work until acknowledged or explicitly
+reconciled. Configure receipt retention beyond the client retry horizon, outbox retention
+beyond downstream dedupe needs and audit retention per operator policy. Warn when pruning
+is unconfigured. Never imply that the service schedules it automatically.
 
 ### G. Make each performance change measurable
 
@@ -389,6 +539,33 @@ decisions. Suppress internal serialization spans and empty successful polls. Ret
 A real SQL statement cannot be attributed to the first request in an unrelated concurrent group.
 Test mixed sampled and unsampled requests, including ORM batching. A provider detector must
 work after minification and cannot infer global availability from one unsampled span.
+
+**Prisma attachment (#2941).** Call the existing `enablePrismaTracing` before constructing
+clients. The opt-in `attachPrismaTracing(client)` binds a constructed client before its first
+query. Apply once in generated wiring or explicitly to a consumer-owned client. Ordinary reads
+also pass through the loader, so keep attachment independent of the transaction bridge. Preserve
+the client type. Prefer an upstream hook. Isolate any private compatibility layer behind version
+and capability checks. Fail before mutation on unsupported shapes. Never patch global prototypes,
+synthesize SQL spans or repeat queries. Reject duplicate ownership. An idempotent `dispose()`
+removes only its own wrapper after draining, preserves later replacements and permits reattachment.
+The application still disconnects the client.
+
+Restore each independent job's captured parent and sampling decision. For a genuinely shared
+statement an independent linked root cannot satisfy per-request SQL attribution. Reject that
+design. Partition eligible work by owning context before batching only where transaction
+semantics, ordering and result correspondence survive. Never split an explicit transaction.
+If this cannot be guaranteed, reject the per-request profile with a clear unsupported-case
+diagnostic. Count lost batching and any added statements. Never issue SQL for tracing alone.
+
+The [isolated experiment](https://github.com/rickylabs/netscript/pull/2965) at `68662e660`
+reported 1 of 50 correct parents before attachment, 50 after, 1 after disposal and 50 after
+reattachment on Prisma 7.10.1 and PostgreSQL 18.6, in source and minified builds.
+At `7f823a4cf`, 25 of 25 sampled independent queries had their correct parents and zero
+of 25 unsampled queries were exported. One physical batched query recorded
+on an independent root leaked SQL from two unsampled parents with always-on root sampling
+and lost SQL for two sampled parents with always-off root sampling. Reject both outcomes.
+Require mixed HTTP bursts, both parent orders and root samplers, two clients, unsupported
+shapes, disabled overhead and generated-client type checks before release.
 
 Allow a dedicated cache-only Redis adapter to opt out of watch publication at construction.
 Reject watch subscriptions in that mode and require a separate compatible namespace. Preserve
@@ -401,6 +578,21 @@ Test reuse within one validation boundary only. Keep schema checks on both sides
 item, depth, Unicode and replay rules. For receipt SQL preserve lock timeout scope and restoration,
 contention diagnostics, transaction isolation and single invocation. Reject changes that save
 round trips by changing those guarantees.
+
+### Optimization experiments from design review
+
+These are hypotheses. Test the first four independently before adding more tuning options.
+
+| Order | Experiment | Evidence and stop condition |
+| --- | --- | --- |
+| 1 | Combine receipt completion, audit and outbox inserts in one PostgreSQL statement where applicable. Inspect redundant isolation setup. | Count protocol exchanges and statements for keyed writes. Restore timeouts, preserve isolation and kill at commit boundaries. |
+| 2 | Batch same-database effects and settlement in a transaction. | Measure 64-event drain time and poison-event isolation. Fall back per event on batch failure. Preserve per-event ancestry and dedupe. |
+| 3 | Opt into bounded authentication caching and coalesce identical lookups. | Check SQL and p99 for repeated and distinct principals. Start TTL before lookup. Never cache failures. Reject any revocation beyond two seconds on any replica. |
+| 4 | Compare shared binary, per-role builds and code cache. Separately test a co-hosted relay. | Measure readiness, PSS, cgroup peak, GC pauses and crash isolation. Reject apparent savings from lower completed work. |
+| 5 | Reuse validated JSON snapshots and test small-input hashing. | Measure allocations and CPU. Require byte-identical digests, mutation tests and replay of old receipts. |
+| 6 | Bound prepared statement names on compatible connections. | Compare PostgreSQL CPU and tail latency. Disable where pooler semantics cannot preserve statements. |
+| 7 | Profile repeated list serialization before caching encoded output. | Require equal bytes, schema-versioned entries, intact output validation, authorization and quota. Stop if any check is lost. |
+| 8 | Reuse explicit command defaults, partition encoding and per-role connection limits. | Count the cost of a second mutation, test tenant collisions and extra replicas, and preserve migration headroom. |
 
 ## Evidence required for 0.0.12
 
@@ -419,12 +611,44 @@ unpublished. Label all candidate runs as unreleased. These targets still require
 | Latency and CPU | Report p50, p99, errors, CPU per completed request and queue drain at the same offered load, including 200 requests/s. Report closed-loop capacity at 64 clients separately. Measure SQL at 50 requests/s outside timing. Preserve sampling. Separate diagnostic profiling from timing. |
 | Work per operation | Target at most five extra round trips per keyed write, four transactions per 64 successful settlements, two idle SQL statements/s, pickup within 100 ms under healthy notification delivery and at most 18 spans on a sampled create in compact mode. Retain error spans and test idle exports. |
 | Memory | At 1 and 4 vCPU measure web only, relay only and both. Record readiness, warm, 200 requests/s, 64 clients and drain. Report cgroup usage less inactive file, per-process PSS, V8 used and committed heap, external buffers, GC pauses, connections, restarts and OOM events. Keep backing services separate. |
-| Startup | Record 30 fresh process launches per compared build on the same host, with image pulls excluded and readiness defined by the same successful probe. Report median and p95, failures, binary bytes and image bytes. |
+| Startup | Record 30 fresh process launches per compared build on the same host, with image pulls excluded and readiness defined by the same successful probe. Report median, exploratory p95, failures, binary bytes and image bytes. |
 
-For each claimed improvement, vary one factor first and repeat the combined configuration at
+**Line budget for the same Prisma application.** These are hypothetical ceilings.
+They provide no evidence that the implementation will fit.
+
+| Consumer responsibility | 0.0.11 | Proposed budget | Decision |
+| --- | ---: | ---: | --- |
+| Database queries, contracts and schema | 53 + 36 + 33 | 122 | B, D |
+| Role entrypoint | 17 | 17 | A, B |
+| Service, authorization, cache, writes and tracing | 177 + 16 | 86 | C, D, E, G |
+| Worker and terminal handling | 81 | 24 | F |
+| Application total | 413 | 249 | All |
+| Configuration and counted scaffold | 63 + 0 | 100 | All |
+| Application-specific build scripts | 195 + 7 | 0 | A |
+| Total | 678 | 349 | All |
+
+Count scaffold retained by the clean consumer, including unedited active files. Identify
+generated, edited and handwritten files. Explain differences from the baseline file list.
+Repeat the count with a second mutation. Never move required logic into uncounted deployment
+files or omit the worker. Publish the actual counts if the targets prove too tight.
+
+**SQL accounting.** A round trip is a client-to-server exchange that waits for a result.
+Use driver or protocol evidence alongside `pg_stat_statements`. Report BEGIN, isolation
+setup, claim and lock-timeout restoration, domain queries, receipt and side-record flush,
+COMMIT and notifications. Extra trips are all foreground waits beyond the identical domain
+queries. Separate web statements per request, delivery statements per event and idle
+statements per second. Report duplicate amplification separately. A smaller statement
+count alone does not establish fewer round trips.
+
+**Claims.** Two matched blocks are exploratory. Show median, range, provenance and faults
+without ranking. Confirmation requires a frozen hashed plan, at least eight randomized paired
+blocks at different times, all planned receipts and the suite's analysis. Apply the SPEC's
+95% paired interval and Holm-adjusted test above 1.10, including search bounds for capacity.
+Keep releases and previews separate in public claims.
+
+For each proposed improvement, vary one factor first and repeat the combined configuration at
 the end. Preserve identical sampling, workload and resource accounting. If the effect is within
-run-to-run spread, report it as inconclusive. A lower peak caused by less completed work is
-insufficient. A repeatable tail-latency, capacity, recovery or memory regression requires a
+run-to-run spread, report it as inconclusive. Reject a lower peak caused by less completed work. A repeatable tail-latency, capacity, recovery or memory regression requires a
 documented trade-off and an explicit maintainer decision before changing a default.
 
 ### Negative controls and delivery sequence
@@ -450,7 +674,7 @@ documented trade-off and an explicit maintainer decision before changing a defau
 
 ## Drawbacks
 
-An extra overload, optional store capabilities and a durable terminal notification all have
+A wider builder input, optional store capabilities and a durable terminal notification all have
 maintenance cost. A budget based on explicit topology cannot adapt to an unannounced replica.
 Inline deletion adds a cache round trip to writes. Delivery repair can evict a fresh value.
 Separating web and relay entrypoints may increase aggregate artifact size. A shorter example is
@@ -467,6 +691,10 @@ only valuable if an operator can still discover defaults, understand failures an
 - Inline eviction alone loses the repair opportunity after a process crash. A separate
   invalidation event adds another durable write. Reusing an existing event is appropriate
   when it carries the required key and the application accepts finite TTL consistency.
+- A same-database dead letter can be written in the settlement transaction. An arbitrary
+  callback cannot commit atomically with a remote effect. Persisting pending work also
+  prevents a callback error from rolling back the failure decision and repeatedly invoking
+  the original publisher.
 - A blanket heap cap can exchange memory for GC time. Compare allocation owners before
   selecting limits. Keep a production tuning change reversible.
 
@@ -497,17 +725,17 @@ later Drizzle transition. Its CDC invalidation path has different ordering requi
 
 ## Unresolved questions
 
-- Is a dedicated pool subpath justified over a pure function in the current PostgreSQL adapter?
-  Compare import cost and the second deployment's requirements before adding an export.
+- Does the pure allocation helper materially increase adapter import or bundle cost? Measure
+  this before considering a dedicated subpath.
 - What is the smallest durable representation of terminal callback acknowledgement and crash
   recovery that supports rollback with the current PostgreSQL migration?
 - Can compact tracing meet the span budget and still retain every required statement on the
   supported Prisma version? Keep verbose mode while testing actual concurrent traces.
-- What bounds on cache waiters, load deadlines and eviction deadlines fit real workloads?
-  Document the defaults and a reproducible saturation test before enabling the preset.
+- Do the proposed cache limits survive saturation and meet the intended tail latency?
+  Require a reproducible saturation and outage test before enabling the preset.
 
 ## Future possibilities
 
-A version-fenced cache, a distributed singleflight lease, dynamically changing rolling quotas,
+Distributed singleflight leases, dynamically changing rolling quotas,
 non-PostgreSQL adapters and other runtimes can build on separate evidence. None is required to
 prove the current Deno and Prisma path.
