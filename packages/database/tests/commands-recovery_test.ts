@@ -107,3 +107,20 @@ function contracts(
   createPostgresOutboxNotifier(tx, 'events');
 }
 void contracts;
+
+Deno.test('same-turn notifier close drops scheduled and coalesced hints before physical dispatch', async () => {
+  let calls = 0;
+  const notify = createPostgresOutboxNotifier({
+    $transaction() {
+      throw new Error('unexpected transaction');
+    },
+    $queryRawUnsafe() {
+      calls++;
+      return Promise.reject(new Error('unexpected dispatch'));
+    },
+  }, 'events');
+  const signal = new AbortController().signal;
+  const done = [notify(signal), notify(signal), notify(signal), notify.close(), notify.close()];
+  await Promise.all(done);
+  assertEquals([calls, notify.dropped], [0, 2]);
+});

@@ -234,6 +234,50 @@ if (Deno.env.get('COMMAND_POSTGRES_RECOVERY') === '1') {
     await root.$disconnect();
   });
 
+  Deno.test('Pending shutdown refunds only its live claim and retains prior expiry and retry history', async () => {
+    await reset();
+    await root.netScriptCommandOutbox.create({ data: { ...base, id: 'shutdown' } });
+    const [delivery] = await recovery.claimDue(generation('delivery'), signal);
+    await recovery.settle([{
+      ...delivery, result: 'failed', failure: 'misconfigured', retryDelayMs: null,
+    }], policy, signal);
+    const release = (lease: typeof delivery) =>
+      Reflect.apply(recovery.settlePending, recovery, [lease, 'unstarted', signal]);
+    for (let i = 0; i < 4; i++) {
+      const [unused] = await pending('shutdown-' + i);
+      assertEquals(unused.notificationAttempts, 1);
+      assertEquals(await release(unused), true);
+      assertEquals(await release(unused), false);
+      assertEquals(await due(), { deliveryInMs: null, pendingInMs: 0 });
+      assertEquals((await prune()).deleted, 0);
+    }
+    const [failure] = await pending('real-error');
+    assertEquals(await recovery.settlePending(failure, { retryDelayMs: 60000 }, signal), true);
+    await root.$executeRawUnsafe(
+      "UPDATE netscript_command_outbox SET notification_at=clock_timestamp()-interval '1 second'",
+    );
+    const [interrupted] = await pending('interrupted');
+    assertEquals(interrupted.notificationAttempts, 2);
+    await expire(interrupted.id);
+    const [expired] = await root.$queryRawUnsafe<{ claimUntil: Date }[]>(
+      `SELECT claim_until AT TIME ZONE 'UTC' AS "claimUntil" FROM netscript_command_outbox WHERE id=$1`,
+      interrupted.id,
+    );
+    assertEquals(await release({ ...interrupted, claimUntil: expired.claimUntil }), false);
+    const [replacement] = await pending('replacement');
+    assertEquals(replacement.notificationAttempts, 3);
+    assertEquals(Reflect.get(replacement, 'replacedExpired'), true);
+    assertEquals(await release(interrupted), false);
+    assertEquals(await release(replacement), true);
+    assertEquals((await prune()).deleted, 0);
+    const [actual] = await pending('actual');
+    assertEquals(actual.notificationAttempts, 3);
+    assertEquals(Reflect.get(actual, 'replacedExpired'), false);
+    assertEquals(await recovery.settlePending(actual, 'ack', signal), true);
+    assertEquals((await prune()).deleted, 1);
+    await root.$disconnect();
+  });
+
   Deno.test('PostgreSQL listener subscribes, receives a payload-free root hint and closes', async () => {
     const channel = 'private_relay';
     await root.$connect();
