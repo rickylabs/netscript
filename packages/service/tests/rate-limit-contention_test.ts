@@ -130,3 +130,56 @@ Deno.test('a stalled read times out and cannot submit a late write', async () =>
   await Promise.resolve();
   assertEquals((await store.consume(req)).allowed, true);
 });
+
+Deno.test('staggered same-key calls share a successor while KV is busy', async () => {
+  await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
+  const read = kv.get.bind(kv);
+  let reads = 0;
+  kv.get = (key) => {
+    reads++;
+    return read(key);
+  };
+  for (const kind of ['fixed-window', 'gcra'] as const) {
+    for (const every of [1, 8]) {
+      for (const limit of [1_000_000, 100]) {
+        const store = createKvRateLimitStore(kv, {
+          prefix: ['stagger', kind, every, limit],
+          policy: { kind },
+        });
+        const calls = [];
+        reads = 0;
+        for (let i = 1; i <= 256; i++) {
+          calls.push(store.consume({ key: 'one', windowMs: 60000, now: 1000, limit }));
+          if (i % every === 0) await Promise.resolve();
+        }
+        const results = await Promise.all(calls);
+        assertEquals(results.filter((r) => r.allowed).length, Math.min(limit, 256), kind);
+        assertEquals(reads, 2);
+      }
+    }
+  }
+});
+
+Deno.test('a full stalled lane bounds work and lets queued callers abort promptly', async () => {
+  await using kv = new MemoryKvAdapter();
+  const head = Promise.withResolvers<null>();
+  let calls = 0;
+  kv.get = () => {
+    calls++;
+    return head.promise;
+  };
+  const store = createKvRateLimitStore(kv, { prefix: ['blocked'] });
+  const req = { key: 'one', limit: 1000000, windowMs: 60000, now: 1000 };
+  const abort = new AbortController();
+  const work = Array.from(
+    { length: 768 },
+    () =>
+      assertRejects(() => store.consume({ ...req, signal: abort.signal }), DOMException, 'abort'),
+  );
+  assertEquals((await store.consume(req)).allowed, false);
+  abort.abort();
+  await Promise.all(work);
+  assertEquals(calls, 2);
+  head.resolve(null);
+  await Promise.resolve();
+});

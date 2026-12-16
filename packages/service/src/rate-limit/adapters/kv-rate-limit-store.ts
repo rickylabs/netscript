@@ -36,8 +36,9 @@ export interface KvRateLimitStoreOptions {
  * Defaults to epoch-aligned fixed windows; pass `policy: { kind: 'gcra', burst? }`
  * for alignment-independent rolling quotas with single-key CAS and fixed skew-bounded
  * retention. The caller owns the KV connection. Failed CAS attempts are retried within a
- * fixed budget, then rejected conservatively. Same-turn groups of at most 256
- * reservations share one CAS. Unconfirmed IO rejects after one second. A
+ * fixed budget, then rejected conservatively. Up to 256 reservations share one
+ * CAS. Each key has one waiting group and up to two in flight. Excess work is
+ * denied conservatively. Unconfirmed IO rejects after one second. A
  * timed-out write may have committed and is never automatically retried.
  * Missing atomic support fails at construction.
  *
@@ -71,8 +72,6 @@ export function createKvRateLimitStore(
   const policy = normalizeRateLimitPolicy(options.policy);
   const atomic = kv.atomic.bind(kv);
 
-  // Close each group before IO. Only same-turn requests share a read and a CAS,
-  // so a stalled operation cannot serialize later arrivals behind it.
   type Waiter = {
     request: RateLimitRequest;
     prepared?: PreparedGcraRequest;
@@ -80,17 +79,16 @@ export function createKvRateLimitStore(
     resolve: (result: RateLimitDecision) => void;
     reject: (error: unknown) => void;
   };
-  const pending = new Map<string, Set<Waiter>>();
+  type Group = { waiters: Set<Waiter>; start: () => void };
+  type Lane = { active: number; waiting?: Group };
+  const pending = new Map<string, Lane>();
+
+  function fail(group: Set<Waiter>, error: unknown) {
+    for (const waiter of group) waiter.reject(error);
+    group.clear();
+  }
 
   async function reserve(key: KvKey, group: Set<Waiter>) {
-    const fail = (error: unknown) => {
-      for (const waiter of group) waiter.reject(error);
-      group.clear();
-    };
-    const timer = setTimeout(
-      () => fail(new DOMException('KV reservation timed out', 'TimeoutError')),
-      1000,
-    );
     try {
       for (let attempt = 0; attempt < maxAttempts && group.size; attempt++) {
         const entry = await kv.get<unknown>(key);
@@ -157,10 +155,40 @@ export function createKvRateLimitStore(
         );
       }
     } catch (error) {
-      fail(error);
-    } finally {
-      clearTimeout(timer);
+      fail(group, error);
     }
+  }
+
+  // Seal a snapshot before its read. Arrivals during IO share a single
+  // successor so independent microtasks and HTTP handlers do not race for the
+  // same version. A stalled head can be bypassed after 20 ms. Keep counting
+  // outstanding IO even after a timeout: a KV read/write cannot be cancelled.
+  function enqueue(bucket: string, key: KvKey, lane: Lane): Group {
+    const waiters = new Set<Waiter>();
+    const group = { waiters, start };
+    lane.waiting = group;
+    const bypass = setTimeout(start, 20);
+    const deadline = setTimeout(() => {
+      fail(waiters, new DOMException('KV reservation timed out', 'TimeoutError'));
+      if (lane.waiting === group) delete lane.waiting;
+    }, 1000);
+    queueMicrotask(() => {
+      if (!lane.active) start();
+    });
+
+    function start() {
+      if (lane.waiting !== group || lane.active >= 2) return;
+      delete lane.waiting;
+      clearTimeout(bypass);
+      lane.active++;
+      void reserve(key, waiters).finally(() => {
+        clearTimeout(deadline);
+        lane.active--;
+        if (lane.waiting) lane.waiting.start();
+        else if (!lane.active) pending.delete(bucket);
+      });
+    }
+    return group;
   }
 
   return {
@@ -180,19 +208,21 @@ export function createKvRateLimitStore(
         ? ['v1', 'gcra', key, windowMs, limit, prepared.effectiveBurst]
         : [key, windowMs, resetAt];
       const bucket = JSON.stringify(parts);
-      const waiting = pending.get(bucket);
-      const group = waiting ?? new Set<Waiter>();
-      if (!waiting) {
-        pending.set(bucket, group);
-        queueMicrotask(() => {
-          if (pending.get(bucket) === group) pending.delete(bucket);
-          if (group.size) void reserve([...prefix, ...parts], group);
-        });
+      let lane = pending.get(bucket);
+      if (!lane) {
+        lane = { active: 0 };
+        pending.set(bucket, lane);
       }
+      if (lane.waiting?.waiters.size === 256) {
+        lane.waiting.start();
+        if (lane.waiting) {
+          return prepared ? gcraContentionFallback(prepared, resetAt) : { allowed: false, resetAt };
+        }
+      }
+      const group = (lane.waiting ?? enqueue(bucket, [...prefix, ...parts], lane)).waiters;
       const { promise, resolve, reject } = Promise.withResolvers<RateLimitDecision>();
       const waiter = { request, prepared, resetAt, resolve, reject };
       group.add(waiter);
-      if (group.size === 256) pending.delete(bucket);
       const abort = () => {
         group.delete(waiter);
         reject(signal?.reason);
