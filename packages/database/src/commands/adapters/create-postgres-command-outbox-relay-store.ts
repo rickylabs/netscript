@@ -1,4 +1,7 @@
-import type { CommandOutboxRecoveryStore } from '../../../ports/command-outbox-recovery.ts';
+import {
+  type CommandOutboxRecoveryStore,
+  CommandRecoveryConfigurationError,
+} from '../../../ports/command-outbox-recovery.ts';
 import { identity, instant } from './postgres-relay-values.ts';
 import {
   type PostgresCommandRecoveryOptions,
@@ -59,8 +62,21 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
     throw new TypeError('Invalid command relay transaction boundary');
   }
   const timeout = options.transactionTimeoutMs;
+  const BoundaryError = options.recovery ? CommandRecoveryConfigurationError : TypeError;
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new TypeError('[netscript.command.relay.store] finite transaction timeout required');
+  }
+  const bridgeHint =
+    '[netscript.command.relay.store] root client refused. Use prismaTransactions(prisma) from @netscript/database/commands/prisma with stock Prisma.';
+  // An idle recovery poll only uses options.root, so the callback guard may never run.
+  // A custom transaction port can share the query client without being a Prisma root.
+  if (
+    options.recovery &&
+    ['$extends', '$connect', '$disconnect', '$queryRawUnsafe'].every((key) =>
+      typeof Reflect.get(root, key) === 'function'
+    )
+  ) {
+    throw new CommandRecoveryConfigurationError(bridgeHint);
   }
   function checkpoint(signal?: AbortSignal): void {
     signal?.throwIfAborted();
@@ -71,9 +87,10 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
     return await root.$transaction(async (tx) => {
       if (entered) throw new TypeError('[netscript.command.relay.store] callback reentry refused');
       entered = true;
+      if (Object.is(tx, root)) throw new BoundaryError(bridgeHint);
       for (const key of ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']) {
         if (typeof Reflect.get(tx, key) === 'function') {
-          throw new TypeError('[netscript.command.relay.store] root client refused');
+          throw new BoundaryError(bridgeHint);
         }
       }
       checkpoint(signal);

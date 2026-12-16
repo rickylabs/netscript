@@ -248,6 +248,8 @@ See the [outbox reference](https://rickylabs.github.io/netscript/reference/datab
 ### Opt into PostgreSQL relay recovery
 
 Use the same consumer-owned pool for the root query and the transaction bridge.
+With stock Prisma, pass `prismaTransactions(prisma)` as the first argument and `prisma`
+as `root`. The recovery store rejects an unbridged Prisma root before the first idle poll.
 The recovery protocol needs a separate migration. It never installs schema at startup.
 
 ```ts
@@ -297,9 +299,9 @@ lease recovery.
 For wake hints, reserve one separate session per active
 `createPostgresRelayListener({ connectionString, channel })`. Grant the driver network and
 environment permissions. Use a simple channel identifier of at most 63 ASCII characters.
-`createPostgresOutboxNotifier(root, channel)` uses the producer's existing pool. The producer
-must call it after an acknowledged commit with events. The command store does not call it
-automatically. Monitor `notify.dropped` for lost hints and await `notify.close()` after draining
+`createPostgresOutboxNotifier(root, channel)` uses the producer's existing pool. Arrange one
+call after each acknowledged commit with events. If a store already sends the hint, avoid a
+second call. Monitor `notify.dropped` for lost hints and await `notify.close()` after draining
 writes and before disconnecting the root. Closing drops and counts each queued or scheduled
 batch that has yet to issue SQL, including a same-turn close. Close waits for any physical query
 already in flight. A 100 ms timeout releases the caller while the original query continues to

@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
+import { CommandRecoveryConfigurationError } from '../commands.ts';
 import {
   createPostgresCommandOutboxRelayStore,
   createPostgresOutboxNotifier,
@@ -7,6 +8,42 @@ import {
   type PostgresCommandRecoveryOptions,
   type TransactionClientPort,
 } from '../commands-postgres.ts';
+
+Deno.test('both relay modes name the Prisma bridge before issuing SQL on a root-like callback', async () => {
+  let queries = 0;
+  const client = {
+    $transaction() {
+      throw new Error('nested transaction');
+    },
+    $queryRawUnsafe(): never {
+      queries++;
+      throw new Error('unexpected SQL');
+    },
+    $executeRawUnsafe(): never {
+      queries++;
+      throw new Error('unexpected SQL');
+    },
+  };
+  const transactions: TransactionClientPort<PostgresCommandClient> = {
+    $transaction: (work) => work(client),
+  };
+  const options = { transactionTimeoutMs: 5000 };
+  const legacy = createPostgresCommandOutboxRelayStore(transactions, options);
+  const recovery = createPostgresCommandOutboxRelayStore(transactions, {
+    ...options,
+    recovery: true,
+    root: client,
+  });
+  const claim = { limit: 1, leaseMs: 5000, claimToken: 'one' };
+  const hint = 'prismaTransactions(prisma) from @netscript/database/commands/prisma';
+  await assertRejects(() => legacy.claim({ ...claim, now: new Date() }), TypeError, hint);
+  await assertRejects(
+    () => recovery.claimDue({ ...claim, maxRecoveries: 1 }, new AbortController().signal),
+    CommandRecoveryConfigurationError,
+    hint,
+  );
+  assertEquals(queries, 0);
+});
 
 Deno.test('recovery nextDue uses one root query and rejects unapplied schema before claiming', async () => {
   let calls = 0;

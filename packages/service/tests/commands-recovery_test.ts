@@ -117,6 +117,32 @@ Deno.test('runner rejects legacy stores, unmatched policy, invalid budgets and r
   assertEquals(calls, 1);
 });
 
+Deno.test('runner surfaces a missing bridge on claim without a database retry', async () => {
+  const f = fixture();
+  const cause = new CommandRecoveryConfigurationError('Use prismaTransactions(prisma)');
+  let claims = 0;
+  f.store.claimDue = () => {
+    claims++;
+    throw cause;
+  };
+  const error = await assertRejects(
+    () =>
+      runCommandRelay({
+        ...f.options,
+        onAlert(code) {
+          f.alerts.push(code);
+          f.host.abort();
+        },
+      }),
+    CommandRecoveryConfigurationError,
+    'prismaTransactions(prisma)',
+  );
+  assert(error === cause);
+  assertEquals(claims, 1);
+  assertEquals(f.alerts, []);
+  assertEquals(f.delivered, []);
+});
+
 Deno.test('runner settles 64 successes in four 16-slot waves or sixteen default waves', async () => {
   for (const concurrency of [16, 4]) {
     const f = fixture(Array.from({ length: 64 }, (_, i) => row(String(i))));
