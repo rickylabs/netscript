@@ -12,7 +12,12 @@ interface Batch {
   resourceSpans: { scopeSpans: { scope: { name: string }; spans: Exported[] }[] }[];
 }
 
-async function run(entry: string, compact: boolean, nested = false) {
+async function run(
+  entry: string,
+  compact: boolean,
+  mode: 'direct' | 'nested' | 'wrapped' | 'managed' = 'direct',
+) {
+  const nested = mode === 'nested';
   const spans: Exported[] = [];
   const counts: Record<string, number> = {};
   const collector = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async (r) => {
@@ -38,7 +43,7 @@ async function run(entry: string, compact: boolean, nested = false) {
         '--frozen',
         entry,
         ...(compact ? ['--compact'] : []),
-        ...(nested ? ['--nested'] : []),
+        '--' + mode,
       ],
       clearEnv: true,
       env: {
@@ -60,7 +65,7 @@ async function run(entry: string, compact: boolean, nested = false) {
   for (const id of ['1', '2']) {
     const exported = group(id);
     if (compact) {
-      assertEquals(exported.length, nested ? 7 : 3);
+      assertEquals(exported.length, nested ? 7 : mode === 'wrapped' ? 4 : 3);
       const server = exported.find((s) => s.kind === 2 && s.parentSpanId === '1111111111111111')!;
       const procedure = exported.find((s) => s.name === 'orpc.save')!;
       const command = exported.find((s) => s.name === 'command')!;
@@ -77,7 +82,15 @@ async function run(entry: string, compact: boolean, nested = false) {
         }
       }
       assertEquals(server.parentSpanId, '1111111111111111');
-      assertEquals(procedure.parentSpanId, server.spanId);
+      if (mode === 'managed') assert(JSON.stringify(server).includes('netscript.http.service'));
+      const host = exported.find((s) => s.name === 'host');
+      if (mode === 'wrapped') {
+        assert(host);
+        assertEquals(host.parentSpanId, server.spanId);
+        assert(!JSON.stringify(host).includes('netscript.http'));
+        assertEquals(host.status.code, 0);
+      }
+      assertEquals(procedure.parentSpanId, host?.spanId ?? server.spanId);
       assertEquals(command.parentSpanId, procedure.spanId);
       assertEquals(server.status.code, id === '2' ? 2 : 0);
       assertEquals(procedure.status.code, id === '2' ? 2 : 0);
@@ -89,7 +102,7 @@ async function run(entry: string, compact: boolean, nested = false) {
   console.log({
     entry,
     compact,
-    nested,
+    mode,
     success: group('1').length,
     failure: group('2').length,
     unsampled: 0,
@@ -99,5 +112,7 @@ async function run(entry: string, compact: boolean, nested = false) {
 for (const entry of Deno.args) {
   await run(entry, false);
   await run(entry, true);
-  await run(entry, true, true);
+  await run(entry, true, 'nested');
+  await run(entry, true, 'wrapped');
+  await run(entry, true, 'managed');
 }

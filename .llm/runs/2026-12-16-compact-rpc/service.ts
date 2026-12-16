@@ -9,7 +9,7 @@ const callee = nested
     child: os.handler(() => ({ ok: true })),
   }, { name: 'callee' }).withRPC({ traceDetail: 'compact' }).build()
   : undefined;
-const app = createService({
+const builder = createService({
   save: os.route({ method: 'POST', path: '/items' }).handler(async ({ input }) => {
     if (callee) {
       const parent = trace.getActiveSpan()!;
@@ -32,11 +32,24 @@ const app = createService({
   }),
 }, { name: 'local-trace-probe' }).withRPC({
   traceDetail: Deno.args.includes('--compact') ? 'compact' : 'verbose',
-}).build();
-const server = Deno.serve(
-  { hostname: '127.0.0.1', port: 0, onListen() {} },
-  (request) => app.fetch(request),
-);
+});
+const managed = Deno.args.includes('--managed');
+const wrapped = Deno.args.includes('--wrapped');
+const address = { hostname: '127.0.0.1', port: 0 };
+function listen() {
+  const app = builder.build();
+  return Deno.serve({ ...address, onListen() {} }, (request) => {
+    if (!wrapped) return app.fetch(request);
+    return trace.getTracer('probe').startActiveSpan('host', async (span) => {
+      try {
+        return await app.fetch(request);
+      } finally {
+        span.end();
+      }
+    });
+  });
+}
+const server = managed ? await builder.serve({ ...address, raiseNofileLimit: false }) : listen();
 try {
   for (const [id, scope] of [['1', 'ok'], ['2', 'fail'], ['3', 'unsampled']]) {
     const body = JSON.stringify({ json: scope });
@@ -59,5 +72,6 @@ try {
     );
   }
 } finally {
-  await server.shutdown();
+  if ('stop' in server) await server.stop();
+  else await server.shutdown();
 }
