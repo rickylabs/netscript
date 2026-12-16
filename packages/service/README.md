@@ -222,6 +222,30 @@ services. Browser-to-service credentialed CORS is not part of this topology. Gen
 and a real browser session round trip are follow-up scope of
 [#1386](https://github.com/rickylabs/netscript/issues/1386).
 
+## Supervised cluster listeners
+
+One listener remains the default. On supported POSIX hosts with `--unstable-net`,
+`cluster: { workers: 3 }` enables port sharing for externally managed replicas. Adding
+`workerUrl` starts two Web Workers alongside the primary. Existing worker URLs keep the
+listen/shutdown protocol without a readiness or heartbeat requirement.
+
+To require supervision, use `workerUrl: new URL('./worker.ts#netscript-cluster-v1', import.meta.url)`.
+The primary strips the fragment before loading the module. Include the worker in compiled builds.
+Use these messages in the worker, all prefixed with `netscript:cluster:`.
+
+1. On `listen`, use the supplied `workerIndex` (1 through `workers - 1`) to initialize the role.
+   Bind `hostname` and `port` with `reusePort: true`. Omit `workerUrl` in the sibling. Before
+   dispatching **every** request including health probes, return 503 unless
+   `Atomics.load(listen.accepting, 0) === 1`. After binding, post
+   `{ type: 'netscript:cluster:ready', workerIndex }` within 10 seconds.
+2. Answer each `ping` with `{ type: 'netscript:cluster:pong', workerIndex, probe: ping.probe }`.
+   The primary opens the shared gate and resolves `serve()` after all workers answer the first
+   probe. It probes again one second after each round. A worker error or a missing reply after
+   three seconds closes admission and triggers shutdown. Startup failures reject `serve()`.
+3. On `shutdown`, stop listening, drain in-flight work, release owned resources and post
+   `{ type: 'netscript:cluster:shutdown-complete' }`. The primary terminates remaining workers
+   after `drainTimeoutMs` (default sibling budget 5 seconds) or when the service budget expires.
+
 ## Runtime shutdown
 
 A service started through `serve()` owns its installed OS signal handlers by default. After a signal

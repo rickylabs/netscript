@@ -36,6 +36,7 @@ import {
   raiseNofileLimit,
   readNofileLimits,
 } from './runtime-limits.ts';
+import { ClusterListeners } from '../runtime/cluster-listener.ts';
 import { ServiceShutdownCoordinator } from './service-shutdown.ts';
 
 const POSIX_SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
@@ -128,7 +129,7 @@ type RegisteredSignal =
  * @param options - Serve options (port, bind hostname, external abort signal, TLS).
  * @returns The running service handle with address and `stop()`.
  */
-export function startServiceListener(
+export async function startServiceListener(
   app: ServiceApp,
   serviceName: string,
   defaultPort: number,
@@ -136,7 +137,7 @@ export function startServiceListener(
   shutdownHooks: readonly ShutdownHook[] = [],
   processCleanupHooks: readonly ShutdownHook[] = [],
   captureServerSpan?: (request: Request) => void,
-): RunningService {
+): Promise<RunningService> {
   const serviceLogger = createServiceLogger(serviceName);
   const port = options?.port ?? defaultPort;
   const hostname = options?.hostname;
@@ -176,7 +177,16 @@ export function startServiceListener(
     readonly signal: RegisteredSignal;
     readonly handler: () => void;
   }> = [];
-  const clusterWorkers: Worker[] = [];
+  const siblings = cluster?.workerUrl !== undefined && cluster.workers > 1
+    ? new ClusterListeners(cluster.workerUrl, cluster.workers, (workerIndex, error) => {
+      serviceLogger.error('Shutting down service. {error}', {
+        service: serviceName,
+        workerIndex,
+        error: error.message,
+      });
+      requestStop();
+    })
+    : undefined;
   let removeExternalAbortListener: (() => void) | undefined;
   let listenersRemoved = false;
   let shutdownLogged = false;
@@ -197,6 +207,12 @@ export function startServiceListener(
     return pathname === '/health' || pathname === '/health/live';
   };
   const handler = (request: Request, info: Deno.ServeHandlerInfo): Response | Promise<Response> => {
+    if (siblings && !siblings.accepting) {
+      return Response.json({ ready: false }, {
+        status: 503,
+        headers: { 'retry-after': '1', connection: 'close' },
+      });
+    }
     if (activeRequests >= maxConcurrentRequests && !isHealthProbePath(request.url)) {
       return createOverloadResponse(
         'OVERLOAD_SHEDDING',
@@ -273,35 +289,17 @@ export function startServiceListener(
   const serveOptions: Deno.ServeTcpOptions & { reusePort?: boolean } = {
     hostname,
     port,
-    onListen,
+    onListen: siblings ? () => {} : onListen,
     ...(tls ? { cert: tls.cert, key: tls.key } : {}),
     ...(cluster?.reusePort ? { reusePort: true } : {}),
   };
 
-  let server: ReturnType<typeof Deno.serve> | undefined;
+  let server: Deno.HttpServer<Deno.NetAddr>;
   try {
     // Passing `cert`/`key` makes Deno serve HTTPS and auto-negotiate HTTP/2 via
     // ALPN; the plain-TCP branch keeps the unchanged HTTP/1.1 default.
     server = Deno.serve(serveOptions, handler);
-    if (cluster?.workerUrl !== undefined && cluster.workers > 1) {
-      for (let workerIndex = 1; workerIndex < cluster.workers; workerIndex += 1) {
-        const sibling = new Worker(cluster.workerUrl, { type: 'module' });
-        clusterWorkers.push(sibling);
-        sibling.postMessage({
-          type: 'netscript:cluster:listen',
-          workerIndex,
-          workers: cluster.workers,
-          hostname: server.addr.hostname,
-          port: server.addr.port,
-          reusePort: true,
-        });
-      }
-    }
   } catch (error) {
-    for (const sibling of clusterWorkers) {
-      sibling.terminate();
-    }
-    void server?.shutdown().catch(() => {});
     const message = error instanceof Error ? error.message : String(error);
     if (
       cluster?.reusePort && (message.includes('--unstable-net') || message.includes('reusePort'))
@@ -314,72 +312,20 @@ export function startServiceListener(
     throw error;
   }
 
-  const terminateClusterWorkers = (): void => {
-    while (clusterWorkers.length > 0) {
-      clusterWorkers.pop()?.terminate();
-    }
-  };
-
-  const clusterDrainTimeoutMs = Math.max(0, options?.drainTimeoutMs ?? 5_000);
-  const drainClusterWorkers = async (): Promise<void> => {
-    const workersToDrain = clusterWorkers.splice(0, clusterWorkers.length);
-    if (workersToDrain.length === 0) return;
-    await Promise.all(
-      workersToDrain.map((worker) =>
-        new Promise<void>((resolve) => {
-          let settled = false;
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          const finish = (): void => {
-            if (settled) return;
-            settled = true;
-            worker.removeEventListener('message', onMessage);
-            worker.removeEventListener('error', onError);
-            if (timer !== undefined) {
-              clearTimeout(timer);
-              timer = undefined;
-            }
-            try {
-              worker.terminate();
-            } catch {
-              // Ignore already-closed worker.
-            }
-            resolve();
-          };
-          const onMessage = (event: MessageEvent<unknown>): void => {
-            const data = event.data;
-            if (
-              typeof data === 'object' &&
-              data !== null &&
-              'type' in data &&
-              (data as { type?: unknown }).type === 'netscript:cluster:shutdown-complete'
-            ) {
-              finish();
-            }
-          };
-          const onError = (event: ErrorEvent): void => {
-            event.preventDefault?.();
-            finish();
-          };
-          if (clusterDrainTimeoutMs > 0) {
-            timer = setTimeout(finish, clusterDrainTimeoutMs);
-          }
-          worker.addEventListener('message', onMessage);
-          worker.addEventListener('error', onError);
-          try {
-            worker.postMessage({
-              type: 'netscript:cluster:shutdown',
-              drainTimeoutMs: clusterDrainTimeoutMs,
-            });
-            if (clusterDrainTimeoutMs === 0) {
-              finish();
-            }
-          } catch {
-            finish();
-          }
-        })
-      ),
-    );
-  };
+  const terminateClusterWorkers = (): void => siblings?.terminate();
+  let clusterClosing: Promise<[void, void]> | undefined;
+  if (siblings) {
+    // The coordinator always aborts, even when no work budget remains.
+    // Revoke admission and start closing both sides before waiting for drain.
+    const timeout = options?.drainTimeoutMs ?? 5_000;
+    const drainMs = Number.isFinite(timeout) ? Math.max(0, timeout) : 5_000;
+    controller.signal.addEventListener('abort', () => {
+      clusterClosing = Promise.all([siblings.drain(drainMs), server.shutdown()]);
+      void clusterClosing.catch((error: unknown) => {
+        serviceLogger.error('Cluster drain failed. {error}', { service: serviceName, error });
+      });
+    }, { once: true });
+  }
 
   const removeListeners = (): void => {
     if (listenersRemoved) return;
@@ -393,7 +339,7 @@ export function startServiceListener(
   const coordinator = new ServiceShutdownCoordinator({
     controller,
     shutdownServer: async () => {
-      await Promise.all([drainClusterWorkers(), server.shutdown()]);
+      await (clusterClosing ?? server.shutdown());
     },
     awaitServerFinished: async () => {
       await server.finished;
@@ -416,6 +362,7 @@ export function startServiceListener(
     try {
       return await coordinator.runShutdown(reason, signal);
     } finally {
+      terminateClusterWorkers();
       removeListeners();
     }
   };
@@ -431,22 +378,16 @@ export function startServiceListener(
     }
   };
 
-  if (options?.signal?.aborted) {
-    queueMicrotask(() => {
-      void stopAndLog('manual').catch((error: unknown) => {
-        serviceLogger.error('Service shutdown failed', { service: serviceName, error });
-      });
+  const requestStop = (): void => {
+    void stopAndLog('manual').catch((error: unknown) => {
+      serviceLogger.error('Service shutdown failed', { service: serviceName, error });
     });
+  };
+  if (options?.signal?.aborted) {
+    queueMicrotask(requestStop);
   } else if (options?.signal) {
-    const abortListener = (): void => {
-      void stopAndLog('manual').catch((error: unknown) => {
-        serviceLogger.error('Service shutdown failed', { service: serviceName, error });
-      });
-    };
-    options.signal.addEventListener('abort', abortListener, { once: true });
-    removeExternalAbortListener = () => {
-      options.signal?.removeEventListener('abort', abortListener);
-    };
+    options.signal.addEventListener('abort', requestStop, { once: true });
+    removeExternalAbortListener = () => options.signal?.removeEventListener('abort', requestStop);
   }
 
   if (options?.handleSignals !== false) {
@@ -463,6 +404,16 @@ export function startServiceListener(
       };
       Deno.addSignalListener(signal, handler);
       registeredSignals.push({ signal, handler });
+    }
+  }
+
+  if (siblings) {
+    try {
+      await siblings.start(server.addr);
+      onListen(server.addr);
+    } catch (error) {
+      await stopAndLog('manual');
+      throw error;
     }
   }
 
