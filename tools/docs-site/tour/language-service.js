@@ -44,9 +44,11 @@ export function compileSnippets(ts, { files, imports, context }, html) {
     ],
   ));
   const deps = {
+    'key.ts': ['contract.ts'],
     'local.ts': ['contract.ts'],
     'http.ts': ['contract.ts'],
     'loop.ts': ['tool.ts'],
+    'agent.ts': ['tool.ts'],
     'main.ts': ['orders.ts'],
     'Factory': ['orders.ts'],
     'queries.ts': ['contract.ts', 'sdk.ts'],

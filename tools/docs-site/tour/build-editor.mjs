@@ -1,6 +1,7 @@
 // Run from the repository root with:
 // deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
 // Resolve TypeScript Quick Info at build time. No compiler or player runs on the page.
+import { excerpts, inventory } from './catalog.mjs';
 import ts from 'npm:typescript@5.9.3';
 import { transformSync } from 'npm:esbuild@0.27.7';
 import { dirname, join, relative } from 'node:path';
@@ -165,11 +166,24 @@ const extra = compileSnippets(
     example('review.ts', samples['review.ts']),
 );
 const supplement = { 'module.ts': extra['local.ts'], 'review.ts': extra['review.ts'] };
+const labs = excerpts(read(join(here, 'experiments.ts')));
+Object.assign(samples, labs);
+Object.assign(
+  supplement,
+  compileSnippets(
+    ts,
+    config,
+    example('contract.ts', samples['contract.ts']) + example('tool.ts', samples['tool.ts']) +
+      Object.entries(labs).map(([k, s]) => example(k, s)).join(''),
+  ),
+);
 for (const [name, info] of Object.entries({ ...snippets, ...supplement })) {
   if (samples[name]?.length !== info.length) throw Error('Source mismatch for ' + name);
 }
 const brand = 'docs/presentation/brand/';
 const data = {
+  plans: JSON.parse(read(brand + 'scaffold.json')),
+  catalog: inventory(read),
   logo: read(brand + 'netscript-carbon.svg'),
   signature: read(brand + 'netscript-carbon-signature.svg'),
   spans: JSON.parse(read(brand + 'spans.json')),

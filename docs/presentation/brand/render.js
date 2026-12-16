@@ -76,7 +76,7 @@ globalThis.compare = function (id) {
   const ns = assets.apps.find((a) => a.id.startsWith('netscript')),
     peer = assets.apps.find((a) => a.id === id) ||
       assets.apps.find((a) => a.label.includes('PHP-FPM') && a.label.includes('Laravel'));
-  return '<h3>Who provides each feature?</h3><p>Default implementations on PostgreSQL. These labels describe the code in the test. Some implementations have no timing results.</p><label for="peer">Compare NetScript with</label><select id="peer">' +
+  return '<h3>What ran in the test?</h3><p>Default implementations on PostgreSQL. These labels describe the code in the test. Some implementations have no timing results.</p><label for="peer">Compare NetScript with</label><select id="peer">' +
     assets.apps.filter((a) => a !== ns).map((a) =>
       '<option value="' + esc(a.id) + '" ' + (peer === a ? 'selected' : '') + '>' + esc(a.label) +
       '</option>'

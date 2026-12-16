@@ -855,3 +855,29 @@
 #ns-matrix .pg-notes dl {
   margin-top: 12px;
 }
+#ns-matrix .pg-cap{margin-top:52px}
+#ns-matrix .pg-cap h3{font-weight:550;font-size:clamp(25px,3vw,38px);line-height:1.16;letter-spacing:-.034em;margin-bottom:14px}
+#ns-matrix .pg-cap-pick,#ns-matrix .pg-proof>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:22px 0}
+#ns-matrix .pg-cap select{width:100%;display:block;background:var(--pg-sheet);color:var(--pg-type);font:inherit;font-size:16px;padding:8px 12px;border:1px solid var(--pg-hair);min-height:46px;margin-top:8px}
+#ns-matrix .pg-cap-line{display:grid;grid-template-columns:1.3fr 1fr 1fr;align-items:center;gap:14px;width:100%;padding:14px 0;font-size:16px;text-align:left;line-height:1.35;overflow-wrap:anywhere}
+#ns-matrix .pg-cap details{border-top:1px solid var(--pg-hair);margin:0;padding:0}
+#ns-matrix .pg-cap summary{display:block;color:var(--pg-type);width:100%;padding:0;list-style:none}
+#ns-matrix .pg-cap summary::after,#ns-matrix .pg-cap summary::before{display:none}
+#ns-matrix .pg-cap summary .pg-cap-line>span:first-child:before{content:"+";color:var(--pg-accent);margin-right:10px}
+#ns-matrix .pg-cap details[open] summary .pg-cap-line>span:first-child:before{content:"−"}
+#ns-matrix .pg-level{font-size:15px;color:var(--pg-caption)}
+#ns-matrix .pg-level[data-level=included],#ns-matrix .pg-level[data-level=first-party]{color:var(--pg-type)}
+#ns-matrix .pg-level:before{content:"";display:inline-block;border:1px solid currentColor;width:9px;height:9px;margin-right:8px}
+#ns-matrix .pg-level[data-level=included]:before{background:currentColor}
+#ns-matrix .pg-level[data-level=first-party]:before{background:linear-gradient(135deg,currentColor 50%,transparent 50%)}
+#ns-matrix .pg-proof{padding:16px 18px;background:var(--pg-detail);overflow-wrap:anywhere}
+#ns-matrix .pg-proof code{white-space:normal;overflow-wrap:anywhere}
+#ns-matrix .pg-proof aside{border-top:1px solid var(--pg-hair);padding-top:14px}
+#ns-matrix .pg-cites a{display:inline-flex;align-items:center;min-height:44px;font-size:15px;margin-right:18px;color:var(--pg-accent)}
+@media(max-width:680px){
+ #ns-matrix .pg-cap-pick,#ns-matrix .pg-proof>div{grid-template-columns:100%;gap:12px}
+ #ns-matrix .pg-cap-line{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ #ns-matrix .pg-cap-line>:first-child{grid-column:1/-1}
+ #ns-matrix .pg-cap-sheet>div>span{display:none}
+ #ns-matrix .pg-level{font-size:14px}
+}

@@ -216,7 +216,7 @@ globalThis.toolView = function (i) {
       pin(240, 159) + slab(111, 192, 258, 52, 8, mid, rim) +
       label(240, 225, 'order-status', white, 21, 'middle', true),
   ) +
-    '<div class="toolReturn"><span>Returned to model</span><code class="answer" role="status">…</code></div>' +
+    '<div class="toolReturn"><span>Tool output</span><code class="answer" role="status">…</code></div>' +
     (index
       ? '<div class="argument"><button data-argument>Try adding <code>customerId: "C-17"</code>' +
         arrow +

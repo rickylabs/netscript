@@ -1,3 +1,4 @@
+import { capabilities, type CapabilityReport } from '../../../tools/docs-site/capabilities.ts';
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import {
   embed,
@@ -170,4 +171,57 @@ Deno.test('Preview identity and repeated start samples are checked independently
   cpu.repeatedStarts.failedBlocks = 0;
   stat.trials = 29;
   assertEquals(reads()['starts.warmMs'], undefined);
+});
+
+Deno.test('The capability review preserves version boundaries, sources and unknowns separately from timings', async () => {
+  const file = new URL('../../site/comparisons/_pg18.json', import.meta.url);
+  const { comparison } = JSON.parse(await Deno.readTextFile(file));
+  assert(comparison.frameworks.length >= 2);
+  const [ns] = comparison.frameworks;
+  const push = comparison.items.findIndex((item: { id: string }) =>
+    item.id === 'push.notifications'
+  );
+  assertEquals(ns.version, '0.0.11');
+  assertEquals(ns.cells[push].upcoming.version, '0.0.12');
+  assert(!ns.cells[push].timed);
+  for (const f of comparison.frameworks) {
+    assertEquals(f.cells.length, comparison.items.length);
+    for (const cell of f.cells) {
+      assert(!('quote' in cell));
+      if (cell.level === 'unverified') assertEquals(cell.verification, 'none');
+      for (const url of cell.sources) assertEquals(new URL(url).protocol, 'https:');
+    }
+  }
+});
+
+Deno.test('Unreviewed peers and failed conformance are excluded from capability evidence', () => {
+  const cell = {
+    level: 'integration',
+    packages: [],
+    evidence: [{ url: 'https://example.org/reference' }],
+    timedPath: { what: 'test', by: 'custom', passed: false, checks: [] },
+  };
+  const report: CapabilityReport = {
+    schemaVersion: 'capability-matrix/1.1.0',
+    generatedAt: '2026-12-16T00:00:00Z',
+    groups: { api: 'API' },
+    capabilities: [{
+      id: 'validation',
+      title: 'Validation',
+      group: 'api',
+      question: 'What validates the input?',
+    }],
+    frameworks: ['netscript', 'checked', 'pending'].map((id) => ({
+      id,
+      label: id,
+      version: '1',
+      checked: id !== 'pending',
+      cells: { validation: cell },
+    })),
+  };
+  const result = capabilities(report);
+  assertEquals(result.frameworks.map((f) => f.id), ['netscript', 'checked']);
+  assertEquals(result.frameworks[1].cells[0].timed, undefined);
+  cell.evidence[0].url = 'file:///private/local-report';
+  assertThrows(() => capabilities(report), Error, 'Invalid evidence link');
 });

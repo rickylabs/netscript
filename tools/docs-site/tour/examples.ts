@@ -1,4 +1,6 @@
 // These examples run locally on fixed data.
+import './experiments.ts';
+import './inspect-runs.ts';
 import type { AnyContractProcedure } from '@orpc/contract';
 import { jobRetryDelay } from '../../../packages/plugin-workers-core/src/domain/job-retry-policy.ts';
 import { createSingleflight } from '@netscript/kv/singleflight';
@@ -8,6 +10,7 @@ const orders = [{ orderId: 'SO-10480', customerId: 'C-17', status: 'Confirmed' }
 // Import the implementation directly so the offline tour avoids the service runtime.
 import { createContractAuthorizer } from '../../../packages/service/src/auth/contract/contract-authorizer.ts';
 import { baseContract } from '@netscript/contracts';
+import { defineServices } from '@netscript/sdk/presets';
 import { createRedactedSecretHandle } from '@netscript/plugin-frontend-core';
 import { definePlugin } from '@netscript/plugin';
 import { z } from 'zod';
@@ -90,6 +93,11 @@ Object.assign(globalThis, {
   orderExamples: {
     checkout: orderSaga,
     access,
+    key(region: string) {
+      const { queryUtils } = defineServices({ orders: { contract: ordersContract } });
+      const input = { id: 'SO-10480', region };
+      return queryUtils.orders.get.queryKey({ input });
+    },
     hooks: webhooksPlugin,
     createRedactedSecretHandle,
     createSingleflight,

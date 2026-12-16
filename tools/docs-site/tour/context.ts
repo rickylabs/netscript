@@ -91,3 +91,33 @@ const importOrders = defineJob('import-orders')
   .payload(z.object({ source: z.string() }))
   .handler(() => Promise.resolve(createSuccessResult({ imported: true })))
   .build();
+import { DEVTOOLS_FAMILY, negotiateEnvelope } from '@netscript/devtools-core';
+import { encryptWebPushPayload } from '@netscript/push-webpush';
+import { openA2uiStream } from '@netscript/ai/a2ui/express';
+import { assertToolCallableByCaller, filterModelVisibleTools } from '@netscript/ai/mcp-apps';
+import { createSkillLoader, type SkillContentSource } from '@netscript/ai/skills';
+import { projectHistoryForModel } from '@netscript/fresh/ai';
+import { createCommandExecutor } from '@netscript/service/commands';
+import { createMemoryCommandStore } from '@netscript/service/commands/testing';
+declare const auth: string,
+  p256dh: string,
+  major: number,
+  maxSteps: number,
+  tag: string,
+  skillSource: SkillContentSource;
+declare const incoming: string[];
+import type { CommandDefinition } from '@netscript/service/commands';
+import type { MemoryCommandBusiness } from '@netscript/service/commands/testing';
+import type { DefineServiceOptions } from '@netscript/service';
+declare const reserve: CommandDefinition<
+  'orders.reserve',
+  { units: number },
+  { units: number },
+  MemoryCommandBusiness
+>;
+declare const authentication: DefineServiceOptions['auth'];
+
+import { defineCommand, jsonCodec } from '@netscript/service/commands';
+declare const orderId: string, fail: boolean, interruption: Error;
+declare let calls: number;
+const codec = jsonCodec(z.object({ units: z.number() }));

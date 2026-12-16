@@ -439,8 +439,96 @@
     }
     root.addEventListener('pointermove', scrub);
     root.addEventListener('pointerdown', scrub);
+    if (report.comparison) showCapabilities(root, report.comparison);
     refresh();
   }
+  function showCapabilities(parent, data) {
+    const text = escape;
+    const { groups, items, frameworks } = data;
+    const [ns, ...peers] = frameworks;
+    const root = document.createElement('section');
+    root.className = 'pg-cap';
+    const names = {
+      included: 'Built in',
+      'first-party': 'First-party option',
+      integration: 'Integration',
+      'third-party': 'Third party',
+      custom: 'Custom code',
+      unsupported: 'Unsupported',
+      'not-applicable': 'N/A',
+      unverified: 'Not checked',
+    };
+    const title = (f) => text(f.label) + ' ' + text(f.version);
+    root.innerHTML = `<h3>What comes with each framework?</h3>
+ <p>The NetScript project reviewed ${items.length} capabilities across ${frameworks.length} frameworks. Most entries come from documentation. Open a row for versions, limits and sources.</p>
+ <div class="pg-cap-pick"><label>Compare with<select>${
+      peers.map((f, i) => `<option value="${i}">${title(f)}</option>`).join('')
+    }</select></label>
+ <label>Topic<select>${
+      Object.entries(groups).map(([id, label]) =>
+        `<option value="${text(id)}">${text(label)}</option>`
+      ).join('')
+    }<option value="all">All topics</option></select></label></div>
+ <div class="pg-cap-sheet"></div><div class="pg-foot">Capability review / ${
+      text(data.generatedAt.slice(0, 10))
+    }</div>`;
+    parent.append(root);
+    const [other, group] = root.querySelectorAll('select');
+    const kind = (c) =>
+      `<span class="pg-level" data-level="${text(c.level)}">${names[c.level]}</span>`;
+    const verification = {
+      exercised: 'Benchmark app',
+      tested: 'Separate test',
+      source: 'Source code',
+      documented: 'Documentation',
+    };
+    function fact(c) {
+      return (verification[c.verification]
+        ? '<div class="pg-foot">' + text(verification[c.verification]) + '</div>'
+        : '') +
+        `<p>${text(c.summary || c.reason || 'Not checked')}</p>` +
+        (c.limits ? `<p>${text(c.limits)}</p>` : '') +
+        (c.packages.length ? `<code>${c.packages.map(text).join(', ')}</code>` : '') +
+        (c.timed
+          ? `<p>Full application test · ${text(c.timed.by)}<br>${text(c.timed.what)}</p>`
+          : '') +
+        (c.sources.length
+          ? `<div class="pg-cites">${
+            c.sources.map((s, i) =>
+              `<a target="_blank" rel="noopener noreferrer" href="${text(s)}">Source ${i + 1} ↗</a>`
+            ).join('')
+          }</div>`
+          : '');
+    }
+    function update() {
+      const peer = peers[other.value];
+      const pair = [ns, peer];
+      root.querySelector('.pg-cap-sheet').innerHTML =
+        `<div class="pg-cap-line"><span>Capability</span>${
+          pair.map((f) => '<strong>' + title(f) + '</strong>').join('')
+        }</div>` +
+        items.map((item, i) => {
+          if (group.value !== 'all' && item.group !== group.value) return '';
+          const next = ns.cells[i].upcoming;
+          return `<details><summary><span class="pg-cap-line"><span>${text(item.title)}</span>${
+            pair.map((f) => kind(f.cells[i])).join('')
+          }</span></summary>
+     <div class="pg-proof"><strong>${text(item.question)}</strong><div>${
+            pair.map((f) => `<section><strong>${title(f)}</strong>${fact(f.cells[i])}</section>`)
+              .join('')
+          }</div>` +
+            (next
+              ? `<aside><strong>Upcoming in NetScript ${text(next.version)} · Preview</strong>${
+                fact(next)
+              }</aside>`
+              : '') +
+            '</div></details>';
+        }).join('');
+    }
+    root.addEventListener('change', update);
+    update();
+  }
+
   globalThis.renderNetScriptBench = mount;
   const node = document.getElementById('ns-matrix');
   if (node) {

@@ -8,6 +8,15 @@ The prototype runs without a server. Documentation links open the published manu
 
 ### Interactive examples
 
+[Coverage and limitations](coverage.md) lists what runs, what the tour simulates and which
+topics still rely on references. The [package index](index.html#packages) follows the workspace
+manifests. The [Fresh UI browser](index.html#components) reads the registry.
+
+Start with the [agent loop](index.html#assistant). Set a one-turn limit and check whether the
+customer gets an answer. In [commands](index.html#commands), lose the response after the commit.
+Repeat the request and inspect the handler count. The [editable motion studies](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=78-3147)
+cover both experiments.
+
 On the landing page, switch from **In process** to **HTTP** and compare the last
 four lines of the client call. Hover over a symbol or tap it for its TypeScript
 signature. With a keyboard, focus a code block and use the left and right arrow
@@ -113,17 +122,25 @@ ranges without rankings. Preview builds stay out of the released comparisons.
 ### Rebuild and verify
 
 Run from the repository root. Pass the generated benchmark index as the final
-argument to the importer. Append `--check` to any generator to verify its output without writing it.
+positional argument to the importer. The optional `--capabilities` file refreshes the
+[capability review](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=79-3147).
+Omit it to keep the last review when refreshing timings alone. Append `--check` to any generator to verify its output without writing it.
 
 ```sh
 deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
 deno run --frozen --allow-env --allow-write=docs/presentation/tour/orders.openapi.json tools/docs-site/tour/order-spec.ts
-deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json
+deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json --capabilities=/path/to/capabilities/matrix.json
 deno test --frozen --unstable-kv --allow-read=docs/presentation,docs/site/comparisons docs/presentation/tour
 deno run --frozen --allow-read=docs --allow-write=NetScript-review.html tools/docs-site/tour/build-offline.ts NetScript-review.html
 ```
 
 The generated browser bundle uses the same service authorizer as the server.
+To refresh [the CLI fixture](brand/scaffold.json), run the public binary with
+`init order-desk --yes --dry-run --db postgres` and repeat with `--db none`.
+Run both commands again with `--no-aspire`. Record the file count, then the directory count.
+The [Scalar capture](assets/orders-scalar.png) uses the generated order document, the
+service's bundled Scalar runtime, a 1290 × 760 viewport and a local example origin.
+
 Keep [the dependency notices](tour/editor-notices.txt) with the tour.
 
 ### Design references

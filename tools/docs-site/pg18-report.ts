@@ -1,3 +1,4 @@
+import { capabilities } from './capabilities.ts';
 // Build the offline dashboard. Application manifests describe design choices.
 // Only the protocol-specific results index can supply comparative measurements.
 import {
@@ -285,7 +286,13 @@ if (import.meta.main) {
   if (!index.generatedAt || !Number.isFinite(Date.parse(index.generatedAt))) {
     throw Error('Missing snapshot timestamp');
   }
-  const snapshot = { protocol, generatedAt: index.generatedAt, cells, preview };
+  const matrixPath = Deno.args.find((s) => s.startsWith('--capabilities='))?.slice(
+    '--capabilities='.length,
+  );
+  const comparison = matrixPath
+    ? capabilities(JSON.parse(await Deno.readTextFile(matrixPath)))
+    : JSON.parse(await Deno.readTextFile('docs/site/comparisons/_pg18.json')).comparison;
+  const snapshot = { protocol, generatedAt: index.generatedAt, cells, preview, comparison };
   const pathData = 'docs/site/comparisons/_pg18.json';
   const serialized = JSON.stringify(snapshot, null, 2) + '\n';
   const apps = implementations(index);

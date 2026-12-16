@@ -6,7 +6,7 @@ const arrow =
   '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M2 10h15m-7-7 7 7-7 7" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>';
 let chapter, index, state, file, active, delay;
 $('header').innerHTML = '<nav><a aria-label="NetScript home" href="#start">' + assets.signature +
-  '</a><a class="top" href="#ai">AI</a><a class="top" href="#bench">Benchmarks</a><a class="top" href="' +
+  '</a><a class="top" href="#assistant">AI</a><a class="top" href="#bench">Benchmarks</a><a class="top" href="' +
   docs +
   '">Docs ↗</a><button id="open" aria-haspopup="dialog">Framework <svg width="17" height="16" viewBox="0 0 17 16" aria-hidden="true"><path d="M0 3H17M0 8H17M0 13H11" stroke="currentColor" stroke-width="1.6"/></svg></button></nav>';
 drawer.innerHTML =
@@ -132,11 +132,14 @@ document.addEventListener('scroll', (e) => {
 addEventListener('resize', hide);
 function intro() {
   const [, title, q, lead] = chapter;
-  return '<section class="intro"><div class="eyebrow">' + title + '</div><h1>' + q + '</h1><p>' +
+  return '<section class="intro"><div class="eyebrow">' + title +
+    (['notify', 'push'].includes(chapter[0]) ? ' · Upcoming in 0.0.12' : '') + '</div><h1>' + q +
+    '</h1><p>' +
     lead + '</p></section>';
 }
 function stage() {
   const [k, title, , , controls, , out] = chapter;
+  if (labs[k]) return '<div class="lab"></div>';
   if (scenes[k]) {
     return '<div class="matter">' + player(k) +
       '</div><div class="outcome" aria-live="polite"></div>';
@@ -176,6 +179,7 @@ function turn() {
     home();
     return;
   }
+  if (catalogPages[k]) return catalogPages[k]();
   if (k === 'bench') {
     main.innerHTML =
       '<article><h1>NetScript benchmarks</h1><div id="ns-matrix"></div><section id="compare">' +
@@ -185,7 +189,8 @@ function turn() {
     globalThis.scrollTo(0, 0);
     return;
   }
-  main.innerHTML = '<article><div class="spread">' + intro() + '<div class="example">' + stage() +
+  main.innerHTML = '<article>' + topicNav(k) + '<div class="spread">' + intro() +
+    '<div class="example">' + stage() +
     '<section id="proof">' + boundary() + '</section>' + (k === 'auth' ? apiReference() : '') +
     manualLink(k) + '</div>' +
     (files().length
@@ -198,6 +203,7 @@ function turn() {
       : '<span></span>') +
     '<a class="next" href="#' + next[0] + '">' + next[1] + arrow + '</a></footer></article>';
   renderSource();
+  if (labs[k]) mountLab(k, $('.lab'));
   exercise();
   if (k === 'trace') mountTrace($('.waterfall'));
   if (k === 'saga') mountHold($('.reservation'));
@@ -294,6 +300,7 @@ main.onclick = async (e) => {
   }
 };
 main.onchange = (e) => {
+  if (e.target.hasAttribute('data-topic')) location.hash = e.target.value;
   if (e.target.id === 'peer') {
     $('#compare').innerHTML = compare(e.target.value);
     $('#peer').focus({ preventScroll: true });

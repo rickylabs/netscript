@@ -156,3 +156,142 @@ self.onmessage=async()=>{
     worker.terminate();
   }
 });
+
+async function executeDemo(code: string) {
+  const worker = workerFrom(
+    (await read('examples.js')) + '\nself.onmessage=async()=>{const e=globalThis.experiments;' +
+      code + '};',
+  );
+  try {
+    return await new Promise<unknown>((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = (e) => reject(new Error(e.message));
+      worker.postMessage({});
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
+Deno.test('Local agent spends a turn on a tool, can hit the limit and enforces caller visibility', async () => {
+  const result = await executeDemo(`
+   const runs=[];
+   for (const steps of [1,2]){
+     const a=e.orderAgent(steps);
+     const out=[];
+     for await (const event of a.events){
+       if(event.type==='tool-result')out.push(JSON.parse(event.result.content).status);
+       if(event.type==='error')out.push(event.cause.name);
+       if(event.type==='text')out.push(event.delta);
+     }
+     runs.push([a.turns(),out]);
+   }
+   const m=e.mcpDesk(true);
+   self.postMessage([runs,m.advertised,m.check('model'),m.check('app'),e.mcpDesk(false).check('model'),
+    (await e.skills('delivery')).document.id,(await e.skills('missing')).document]);
+  `);
+  assertEquals(result, [
+    [[1, ['Confirmed', 'AgentMaxStepsExceededError']], [2, ['Confirmed', 'Order confirmed.']]],
+    ['order-status'],
+    'MCP_UI_TOOL_VISIBILITY_DENIED',
+    'Allowed',
+    'Allowed',
+    'shipping',
+    undefined,
+  ]);
+});
+
+Deno.test('A truncated surface keeps the prior value. Replay deduplicates and keeps host-only data private', async () => {
+  const result = await executeDemo(`
+ const s=e.trackingStream();s.read(false);const before=s.read(false),cut=s.read(true);
+ const c=e.chatSession();c.append(2,false);const disconnected=c.read(false);c.replay();c.append(2,true);
+ const after=c.read(true);
+ self.postMessage([before.values,cut.values,cut.parts.some(p=>p.truncated),disconnected.seq,after.seq,
+  after.host.bin,after.history[0].parts.length,after.history[0].parts[0].modelVisibleData,c.read(false).history[0].parts[0].modelVisibleData]);
+ `);
+  assertEquals(result, [['SO-10480', 'Packed'], ['SO-10480', 'Packed'], true, 1, 2, 'B-09', 1, {
+    status: 'Packed',
+  }, undefined]);
+});
+
+Deno.test('Command retries preserve a single commit and reject key reuse for changed input', async () => {
+  const result = await executeDemo(`
+ const run=e.commandDesk(),out=[];
+ for(const args of [[1,true],[1],[1],[2]]){
+   const s=await run(...args);
+   out.push([s.result,s.calls,s.units,s.receipts,s.audit,s.outbox]);
+ }
+ const retry=e.commandDesk();await retry(1);
+ out.push((await retry(1)).calls);
+ self.postMessage(out);
+ `);
+  assertEquals(result, [
+    ['rolled back', 1, 0, 0, 0, 0],
+    ['applied', 2, 1, 1, 1, 1],
+    ['replayed', 2, 1, 1, 1, 1],
+    ['idempotency_key_reuse', 2, 1, 1, 1, 1],
+    1,
+  ]);
+});
+
+Deno.test('Web Push keys, DevTools versions and SDK query keys affect real operations', async () => {
+  const result = await executeDemo(`
+ const p=await e.pushDesk();
+ self.postMessage([await p.open('laptop'),await p.open('phone'),e.consolePanel(1).decision.outcome,e.consolePanel(2).decision.outcome,
+ globalThis.orderExamples.key('FR')[1].input,globalThis.orderExamples.key('CH')[1].input]);
+ `);
+  assertEquals(result, [null, 'SO-10480 has shipped.', 'accepted', 'window-mismatch', {
+    id: 'SO-10480',
+    region: 'FR',
+  }, { id: 'SO-10480', region: 'CH' }]);
+});
+
+Deno.test('All chapter excerpts have matching files, type information and navigable references', async () => {
+  const worker = workerFrom(
+    (await read('../brand/samples.js')) +
+      '\nglobalThis.presentationReport={};globalThis.tourSymbols=' + JSON.stringify(metadata) +
+      ';\n' + (await read('../brand/scenarios.js')) + `
+ self.onmessage=()=>{
+ const a=globalThis.assets;
+ const problems=[];
+ for(const [id,,,,,files] of globalThis.chapters){
+   if(!files)continue;
+   for(const name of files.split('|')){
+     if(!a.files[name])problems.push([id,name]);
+     if(/\\.tsx?$/.test(name)&&(!a.symbols[name]?.tokens.some(t=>t[3])||a.symbols[name]?.length!==a.files[name]?.length))problems.push([id,name,'hover']);
+   }
+ }
+ const catalog=a.catalog;
+ if(!catalog.members.find(m=>m.name==='ai').paths.includes('ollama'))problems.push('provider');
+ if(!catalog.items.find(m=>m.name==='data-table').files.includes('components/ui/data-table.tsx'))problems.push('registry');
+ self.postMessage(problems);
+ };`,
+  );
+  try {
+    const result = await new Promise<unknown>((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = (e) => reject(new Error(e.message));
+      worker.postMessage({});
+    });
+    assertEquals(result, []);
+  } finally {
+    worker.terminate();
+  }
+});
+
+Deno.test('The coding agent reads a trace and its own logs, and never invents a missing run', async () => {
+  const result = await executeDemo(`
+ const {list_runs,get_run}=globalThis.runTools;
+ const {runs}= (await list_runs({status:'failed'})).value;
+ const detail= (await get_run({id:runs[0].id})).value;
+ const missing=await get_run({id:'job-00'});
+ self.postMessage([runs.length,detail.errorMessage,detail.spans[0].durationMs,detail.logs.map(l=>l.message),missing.error.code]);
+ `);
+  assertEquals(result, [
+    1,
+    'SMTP 451 · Try again later',
+    41,
+    ['Mail server deferred SO-10480'],
+    'run_not_found',
+  ]);
+});

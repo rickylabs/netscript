@@ -33,12 +33,24 @@ In **AI tools**, switch customers. Only the session input should change. Now try
 | Sagas | Pay, then run the expiry case separately. | Distinguish a request to release stock from the inventory service actually releasing it. |
 | Triggers | Compare valid and invalid signatures. | Only the verified event should reach the job. |
 | Cache | Change the number of unique keys without changing the number of calls. | Predict how many loaders run. The browser counts actual loader invocations. |
-| AI | Change the session, then ask for a missing order. | Compare what the model receives in both cases. Inspect which ID the session supplies. |
+| AI tools | Change the session, then ask for a missing order. | Compare the two tool outputs. Inspect which ID the session supplies. |
+| Agent loop | Play with one turn, then two. | Identify the turn that returns the order status and the turn that answers the customer. |
+| Generative UI | Cut the stream midway through an update. | Check the last complete delivery status against the incoming text. |
+| Durable chat | Reconnect and request both fields. | Check whether the model can read the warehouse bin. Replay the same scan and count the updates. |
+| MCP Apps | Call the label printer from the model, then from the app. | Identify who can print before and after changing visibility. |
+| Agent skills | Choose an unmatched tag. | Check how much text the loader put in the prompt. |
+| Commands | Retry after a rollback and after a lost reply. | Compare the number of handler calls and outbox records. |
+| Query keys | Change the region and switch back. | Predict how many cache entries remain for the same order. |
+| OpenAPI | Find the confirmation route in Scalar, then switch roles. | Check the role under `x-netscript-roles` in the downloaded schema. |
+| Web Push | Open the same payload on two devices. | Check which subscription can decrypt it. |
+| DevTools | Change the panel version. | Inspect the handshake before any panel renders. |
 | Service layers | Change a preset, middleware order or storage adapter. | Find the smallest interface that permits the change. |
 | Plugins | Toggle the signing key in Frontend. | Only `isSet` should change in the redacted handle. |
 | Notifications | Switch between the order payload and delivery channels. | Identify which fields the sender supplies and which destinations come from configuration. |
 | Fresh UI | Choose a second theme. | Locate the same resource and form in both captures. |
-| Coding agents | Inspect the registry, then investigate a run. | Find the command and tool that would supply evidence in a real workspace. |
+| CLI | Remove the database and compare the scaffold plans. | Find the files that appear only when you add an island to a page. |
+| Components | Select a component and inspect its dependencies. | Locate the source file you would edit in your app. |
+| Coding agents | Filter for a failed run and inspect it. | Match the failed delivery to its trace, then try an unknown run ID. |
 
 ## Reading a benchmark
 
@@ -51,6 +63,10 @@ Start with the full application. Move the cursor from one to four vCPUs. A frame
 | Memory | Compare the application and whole-deployment peak on a shared axis. | Inspect idle and peak memory with each infrastructure scope. |
 | Startup | Compare cold and warm observations and their ranges. | Distinguish the load trial from a repeated-start experiment. |
 | Images | Compare footprints by square area, including shared services. | Read each scope in MiB. |
+
+Switch between Laravel and Next.js in the capability comparison. Find a hosted requirement
+and a paid package. Check which option the benchmark app used. The evidence label distinguishes
+a documented feature from one the benchmark exercised.
 
 ## Visual rules
 

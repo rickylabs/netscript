@@ -33,8 +33,12 @@ globalThis.home = function () {
     '<section id="orders"><div class="tabs choices" aria-label="Order example" role="group">' +
     overview.map(([v], i) => btn(v, i, state)).join('') +
     '</div><div class="spread"><section class="intro" aria-live="polite"></section><section class="example"></section><section class="source"><h2>Source</h2><div id="code"></div></section></div></section>' +
-    followOrder() + directory() + '</article>';
+    feature('commands') + followOrder() +
+    '<section class="studioHome"><div id="aiPicker"></div><div id="aiDemo"></div></section>' +
+    directory() + '</article>';
   mountTrace($('.waterfall'));
+  mountLab('commands', $('#home-commands .lab'));
+  aiGallery();
   mountLookup($('#lookup'));
   move(0);
   if (location.hash === '#orders') $('#orders').scrollIntoView();
@@ -112,12 +116,15 @@ function mountLookup(host) {
 }
 function directory() {
   const groups = [
-    ['Services', 'sdk', 'auth', 'service', 'plugin'],
+    ['Services', 'sdk', 'keys', 'api', 'auth', 'commands', 'service', 'cache', 'plugin'],
+    ['Agents and AI', 'assistant', 'ai', 'surface', 'chat', 'mcpapps', 'skills', 'agents', 'runs'],
     ['Background work', 'jobs', 'saga', 'triggers', 'streams'],
-    ['Application', 'ui', 'ai', 'cache', 'notify'],
-    ['Operations', 'trace', 'agents', 'bench'],
+    ['Web and UI', 'cli', 'create', 'components', 'ui'],
+    ['Delivery', 'notify', 'push'],
+    ['Operations', 'console', 'trace', 'bench', 'packages'],
   ];
-  return '<section class="routes">' +
+  return '<div class="inventoryHeader"><h2>The framework</h2><a href="#packages">Browse packages ' +
+    arrow + '</a></div><section class="routes">' +
     groups.map(([h, ...keys]) =>
       '<div><h3>' + h + '</h3>' + keys.map((k) =>
         '<a href="#' + k + '">' + chapters.find((a) =>
@@ -125,4 +132,32 @@ function directory() {
         )[1] + arrow + '</a>'
       ).join('') + '</div>'
     ).join('') + '</section>';
+}
+function feature(key) {
+  const [, title, h, lead, , files] = chapters.find((c) => c[0] === key);
+  return `<section class="story spread" id="home-${key}">
+   <div class="intro"><div class="eyebrow">${title}</div><h2>${h}</h2><p>${lead}</p></div>
+   <div class="example"><div class="lab"></div></div>
+   <div class="source"><div class="source-panel">${codeBlock([files.split('|')[0]], 0, true)}</div>
+   <a href="#${key}">Explore ${title} ${arrow}</a></div></section>`;
+}
+function aiGallery() {
+  const keys = ['assistant', 'surface', 'chat', 'mcpapps', 'skills'];
+  const picker = $('#aiPicker'), target = $('#aiDemo');
+  picker.innerHTML = options(
+    keys.map((key) => [key, chapters.find((c) => c[0] === key)[1]]),
+    keys[0],
+  );
+  const select = (k) => {
+    for (const b of picker.querySelectorAll('button')) {
+      b.setAttribute('aria-pressed', String(b.dataset.act === k));
+    }
+    target.innerHTML = feature(k);
+    mountLab(k, target.querySelector('.lab'));
+  };
+  picker.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (b) select(b.dataset.act);
+  };
+  select(keys[0]);
 }
