@@ -54,6 +54,8 @@ export interface RPCHandlerConfig {
   plugins?: ServiceHandlerPlugin[];
   /** Enable request tracing (default: true) */
   tracing?: boolean;
+  /** Compact creates one procedure span. Omission preserves verbose upstream instrumentation. */
+  traceDetail?: 'compact' | 'verbose';
   /** Enable error handling plugin (default: true) */
   errorHandling?: boolean;
   /** Enable request deduplication for GET requests (default: true) */
@@ -111,6 +113,7 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
       new TracingPlugin({
         serviceName: config.serviceName,
         recordInputKeys: true,
+        traceDetail: config.traceDetail,
         errorStatusMap: config.errorStatusMap,
       }),
     );

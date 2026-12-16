@@ -1,4 +1,5 @@
-import { metrics, propagation, trace } from '@opentelemetry/api';
+import { metrics, propagation } from '@opentelemetry/api';
+import { hasActiveGlobalTracerProvider } from './tracer-state.ts';
 import type {
   Attributes,
   Context,
@@ -57,8 +58,7 @@ export class OtelDenoTracerProvider implements TracerProviderPort {
    * OTLP-backed provider.
    */
   isActive(): boolean {
-    const provider = trace.getTracerProvider();
-    return provider?.constructor?.name !== 'NoopTracerProvider';
+    return hasActiveGlobalTracerProvider();
   }
 }
 
