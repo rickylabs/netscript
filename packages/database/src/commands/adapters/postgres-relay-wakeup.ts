@@ -1,3 +1,4 @@
+import { type Context, context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
 import type { PostgresCommandRecoveryOptions } from './postgres-relay-recovery.ts';
 
 /** One dedicated LISTEN connection, outside the application pool. */
@@ -73,7 +74,15 @@ export function createPostgresRelayListener(
   });
 }
 
-type Hint = { done: Promise<void>; finish(drop: boolean): void };
+type Hint = { owner: Context; done: Promise<void>; finish(drop: boolean): void };
+
+function sameOwner(left: Context, right: Context): boolean {
+  if (left === right) return true;
+  const a = trace.getSpanContext(left);
+  const b = trace.getSpanContext(right);
+  return !!a && !!b && a.traceId === b.traceId && a.spanId === b.spanId &&
+    a.traceFlags === b.traceFlags && !!a.isRemote === !!b.isRemote;
+}
 
 /**
  * Coalesce payload-free hints. A timeout releases callers but never frees the physical
@@ -104,7 +113,11 @@ export function createPostgresOutboxNotifier(
       // close() can run after reserving the slot but before this microtask.
       if (closed) return batch.finish(true);
       try {
-        await root.$queryRawUnsafe("SELECT pg_notify($1::text, '')::text", channel);
+        // The previous query's finally may have pumped this batch. Await even
+        // a lazy Prisma promise inside the owner's scope, through dispatch.
+        await context.with(batch.owner, async () => {
+          await root.$queryRawUnsafe("SELECT pg_notify($1::text, '')::text", channel);
+        });
         batch.finish(false);
       } catch {
         batch.finish(true);
@@ -116,11 +129,18 @@ export function createPostgresOutboxNotifier(
   }
   function notify(signal: AbortSignal): Promise<void> {
     if (closed || signal.aborted) return Promise.resolve();
-    if (queued) return queued.done;
+    const owner = context.active();
+    if (queued) {
+      // A payload-free wake shared across owners belongs to the relay.
+      // Once shared, later callers cannot claim it for their own trace.
+      if (!sameOwner(queued.owner, owner)) queued.owner = ROOT_CONTEXT;
+      return queued.done;
+    }
     const { promise, resolve } = Promise.withResolvers<void>();
     let settled = false;
     const timer = setTimeout(() => batch.finish(true), 100);
     const batch: Hint = {
+      owner,
       done: promise,
       finish(drop) {
         if (settled) return;

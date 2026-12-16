@@ -14,6 +14,8 @@ Deno.test({
         JSON.stringify({
           compilerOptions: { strict: true, isolatedDeclarations: false },
           imports: {
+            '@opentelemetry/api': 'npm:@opentelemetry/api@' +
+              workspace.catalog['@opentelemetry/api'],
             '@prisma/instrumentation-contract': 'npm:@prisma/instrumentation-contract@' +
               workspace.catalog['@prisma/instrumentation-contract'],
             '@prisma/client': 'npm:@prisma/client@^7.10.1',
