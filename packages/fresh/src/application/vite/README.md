@@ -42,12 +42,12 @@ The plugin returns Vite's standard `resolve.dedupe: ['preact', '@preact/signals'
 linked packages and dependencies that declare the hydration runtime as a peer converge on one
 installed package copy.
 
-Dedupe alone is insufficient when a Windows production build represents that one physical copy
-with two final module-ID strings, such as `C:\\...\\preact\\hooks` and
-`C:/.../preact/hooks`. Rollup keys modules by the resolved string, so slash variants can emit two
-hooks runtimes even though Deno reports one installed Preact version. The plugin therefore delegates
-bare, subpath, and versioned `npm:` Preact imports through Vite, preserves the complete resolution
-result, and applies Vite's `normalizePath()` to its final `id` before Rollup sees it.
+Dedupe alone is insufficient when a Windows production build represents that one physical copy with
+two final module-ID strings, such as `C:\\...\\preact\\hooks` and `C:/.../preact/hooks`. Rollup keys
+modules by the resolved string, so slash variants can emit two hooks runtimes even though Deno
+reports one installed Preact version. The plugin therefore delegates bare, subpath, and versioned
+`npm:` Preact imports through Vite, preserves the complete resolution result, and applies Vite's
+`normalizePath()` to its final `id` before Rollup sees it.
 
 Fresh's dependency-optimizer policy remains unchanged. Fresh 2.3 disables dependency discovery to
 prevent pre-bundling duplicates; this normalization covers the separate Windows production Rollup
@@ -66,6 +66,10 @@ file routes:
 
 - `@app/.generated/manifest.ts` for pure filesystem-derived route patterns
 - `@app/.generated/routes.ts` for generated route references and contract bindings
+
+Route discovery, automatic page binding and change detection skip generated `.output` and `_fresh`
+directories, including nested ones. Vite also ignores `.output` during development so a production
+build cannot trigger a hot reload. Authored siblings such as `.output-preview` remain visible.
 
 ### What gets generated
 
