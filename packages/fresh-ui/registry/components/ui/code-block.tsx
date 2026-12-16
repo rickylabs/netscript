@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Escaped code, file tabs, diff rows and native clipboard feedback. Hydrate for tabs/copy.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Tabs } from '@netscript/fresh-ui/interactive';
 import { Icon } from '@netscript/fresh-ui/primitives';
@@ -37,7 +37,7 @@ export interface CodeFile {
 }
 export interface CodeBlockProps extends
   Omit<
-    JSX.HTMLAttributes<HTMLDivElement>,
+    HTMLAttributes<HTMLDivElement>,
     'class' | 'children' | 'size' | 'value' | 'defaultValue'
   > {
   /** Exact clipboard source; absent text derives from rows excluding removals. */

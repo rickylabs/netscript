@@ -4,7 +4,7 @@
  * @depends theme-seed, cn
  * @description Read-only native file lists with ownership annotations and caller labels.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
@@ -26,7 +26,7 @@ export type FileTreeEntry =
 
 /** The frame owns no selection, expanded state or tree keyboard manager. */
 export interface FileTreeProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'role' | 'aria-label'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'role' | 'aria-label'> {
   items: readonly FileTreeEntry[];
   label?: string;
   tag?: boolean;

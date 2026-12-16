@@ -5,11 +5,11 @@
  * @description Styled checkbox with inline label and optional helper copy.
  */
 
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 export interface CheckboxProps
-  extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type' | 'class' | 'children'> {
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'class' | 'children' | 'role'> {
   children: ComponentChildren;
   class?: string;
   description?: ComponentChildren;

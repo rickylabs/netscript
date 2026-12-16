@@ -7,7 +7,7 @@
  * semantic-token cycle; never a hardcoded color.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -24,7 +24,7 @@ export interface DonutDatum {
   tone?: DonutTone;
 }
 
-interface DonutProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+interface DonutProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   data: DonutDatum[];
   /** Override the center label (defaults to the sum). */
   total?: string | number;

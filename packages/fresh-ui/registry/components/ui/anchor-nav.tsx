@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Native horizontal section links with optional passive current tracking.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { AnchorHTMLAttributes, ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useContext, useRef } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 import {
@@ -17,7 +17,7 @@ import {
 /** Shared native nav ports; observation and a forced state are mutually exclusive. */
 interface AnchorNavBaseProps
   extends
-    Omit<JSX.HTMLAttributes<HTMLElement>, 'class'>,
+    Omit<HTMLAttributes<HTMLElement>, 'class' | 'role'>,
     Omit<SectionNavigationOptions, 'observe'> {
   children: ComponentChildren;
   label?: string;
@@ -34,7 +34,7 @@ export type AnchorNavProps =
 
 /** A native link, never a tab or a roving-focus item. */
 export interface AnchorNavLinkProps
-  extends Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, 'class'> {
+  extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'class' | 'role' | 'href'> {
   href: string;
   children: ComponentChildren;
   class?: string;

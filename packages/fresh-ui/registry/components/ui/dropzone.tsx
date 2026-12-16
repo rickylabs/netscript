@@ -6,7 +6,13 @@
  * hint, and reusable file ingest for drag-drop, focused paste, and picker input.
  */
 
-import type { JSX, VNode } from 'preact';
+import type {
+  ClipboardEventHandler,
+  DragEventHandler,
+  LabelHTMLAttributes,
+  TargetedEvent,
+  VNode,
+} from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -36,9 +42,11 @@ export interface DropzoneIngestDetails {
   event: Event;
 }
 
-export interface DropzoneProps
-  extends
-    Omit<JSX.HTMLAttributes<HTMLLabelElement>, 'class' | 'onDrop' | 'onDragOver' | 'onPaste'> {
+export interface DropzoneProps extends
+  Omit<
+    LabelHTMLAttributes<HTMLLabelElement>,
+    'class' | 'role' | 'onDrop' | 'onDragOver' | 'onPaste'
+  > {
   /** Primary call-to-action text. */
   label?: string;
   /** Secondary hint (accepted types, size limits). */
@@ -59,9 +67,9 @@ export interface DropzoneProps
   onFiles?: (files: readonly File[], details: DropzoneIngestDetails) => void;
   /** Called with every rejected file from drop, paste, or picker ingest. */
   onReject?: (files: readonly DropzoneRejectedFile[], details: DropzoneIngestDetails) => void;
-  onDrop?: JSX.DragEventHandler<HTMLLabelElement>;
-  onDragOver?: JSX.DragEventHandler<HTMLLabelElement>;
-  onPaste?: JSX.ClipboardEventHandler<HTMLLabelElement>;
+  onDrop?: DragEventHandler<HTMLLabelElement>;
+  onDragOver?: DragEventHandler<HTMLLabelElement>;
+  onPaste?: ClipboardEventHandler<HTMLLabelElement>;
   class?: string;
 }
 
@@ -193,23 +201,23 @@ export function Dropzone(
     if (details.rejectedFiles.length) onReject?.(details.rejectedFiles, details);
   }
 
-  function handleDragOver(event: JSX.TargetedEvent<HTMLLabelElement, DragEvent>): void {
+  function handleDragOver(event: TargetedEvent<HTMLLabelElement, DragEvent>): void {
     event.preventDefault();
     onDragOver?.(event);
   }
 
-  function handleDrop(event: JSX.TargetedEvent<HTMLLabelElement, DragEvent>): void {
+  function handleDrop(event: TargetedEvent<HTMLLabelElement, DragEvent>): void {
     event.preventDefault();
     ingestFiles(filesFromList(event.dataTransfer?.files), 'drop', event);
     onDrop?.(event);
   }
 
-  function handlePaste(event: JSX.TargetedEvent<HTMLLabelElement, ClipboardEvent>): void {
+  function handlePaste(event: TargetedEvent<HTMLLabelElement, ClipboardEvent>): void {
     ingestFiles(filesFromClipboard(event.clipboardData), 'paste', event);
     onPaste?.(event);
   }
 
-  function handlePickerChange(event: JSX.TargetedEvent<HTMLInputElement, Event>): void {
+  function handlePickerChange(event: TargetedEvent<HTMLInputElement, Event>): void {
     ingestFiles(filesFromList(event.currentTarget.files), 'picker', event);
     event.currentTarget.value = '';
   }

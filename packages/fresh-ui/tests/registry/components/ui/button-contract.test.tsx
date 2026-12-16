@@ -14,7 +14,9 @@ type InvalidAction =
 type MustBeNever<T extends never> = T;
 type _InvalidActionsRejected = MustBeNever<Extract<InvalidAction, ButtonProps>>;
 type _LinkOwnsRole = MustBeNever<Extract<'role', keyof Extract<ButtonProps, { type: 'link' }>>>;
-type _CitationOwnsType = MustBeNever<Extract<'type', keyof Parameters<typeof CitationChip>[0]>>;
+type _CitationButton = MustBeNever<
+  Extract<'type' | 'role', keyof Parameters<typeof CitationChip>[0]>
+>;
 
 Deno.test('grouped buttons retain native form attributes and links retain navigation attributes', () => {
   const markup = render(
