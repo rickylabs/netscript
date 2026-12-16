@@ -64,6 +64,7 @@ interface WindowKv extends KvStore {
   reserveFixedWindow(
     key: KvKey,
     limit: number,
+    windowMs: number,
     endMs: number,
     signal?: AbortSignal,
   ): Promise<boolean>;
@@ -124,7 +125,9 @@ type RootOnly =
   | '$on'
   | '$use'
   | '$extends'
-  | '$parent';
+  | '$parent'
+  | '$executeRawInternal'
+  | '$queryRawInternal';
 type SafeTx<T> = {
   [K in keyof T as K extends RootOnly ? never : K]: '$parent' extends keyof T[K]
     ? Omit<T[K], RootOnly>
@@ -232,6 +235,8 @@ type Id = z.infer<typeof Id>;
 type Change = Note & { tenant: string };
 interface Callback extends PostgresCommandClient {
   readonly $parent: PrismaRoot<Callback>;
+  $executeRawInternal(): Promise<number>;
+  $queryRawInternal(): Promise<unknown>;
   note: { readonly $parent: PrismaRoot<Callback>; update(change: Change): Promise<Note> };
   $disconnect(): Promise<void>;
 }
@@ -320,6 +325,12 @@ function probes(tx: SafeTx<Callback>, key: CacheKey, legacy: RateLimitStore) {
   tx.$parent.$transaction;
   // @ts-expect-error A model delegate must not return the raw parent client either.
   tx.note.$parent.$transaction;
+  // @ts-expect-error The public transaction surface excludes internal query entrypoints.
+  tx.$queryRawInternal();
+  // @ts-expect-error The public transaction surface excludes internal mutation entrypoints.
+  tx.$executeRawInternal();
+  // @ts-expect-error The adapter needs both window duration and absolute end.
+  kv.reserveFixedWindow(['quota'], 100, 60_000);
   // @ts-expect-error The generated PostgreSQL root does not accept SQL Server isolation.
   prisma.$transaction(() => Promise.resolve(1), { isolationLevel: 'Snapshot' });
   // @ts-expect-error An ordinary string cannot target arbitrary shared KV keys.

@@ -292,15 +292,25 @@ tenant-local subjects. Custom keys must preserve these boundaries. Never key on 
 For fixed windows use a disjoint versioned counter namespace and the epoch-aligned window
 end. A lower limit blocks further admissions once the consumed count reaches it. A higher
 one grants only the remaining difference. The optional KV operation
-`reserveFixedWindow(key, limit, endMs, signal?)` returns true only on a committed increment,
+`reserveFixedWindow(key, limit, windowMs, endMs, signal?)` returns true only on a committed increment,
 false only at quota and throws on error. In one atomic Redis operation validate the existing
 counter, admit only below the limit and set expiry without moving the window end. Do not
-coerce malformed counters to zero. Hold a single window duration and clock policy across
-replicas. Bound clock skew and retention. A bounded compare-and-set implementation elsewhere
+coerce malformed counters to zero. Require positive safe integers, an epoch-aligned
+`endMs` and an existing counter expiry equal to `endMs`. Pass the duration separately so
+the adapter can check `endMs - windowMs <= serverNow < endMs` during the reservation.
+A mismatched window fails closed without a write. Hold a single window duration and clock
+policy across replicas. Bound clock skew and retention. A bounded compare-and-set implementation elsewhere
 must distinguish a failed comparison budget from a real denial. No watch traffic for private
 counters. Coordinate namespace cutover at a window boundary. Never run two active counters
 for a principal in one window. Test 256 reservations from multiple processes against
 100 available slots. Require exactly 100 successes, 156 quota denials and no false 429s.
+
+The [Redis 7 experiment](https://github.com/rickylabs/netscript/pull/2972) at `7fe88f951`
+used four processes. Across three bursts per limit, all 256 reservations succeeded with
+spare quota. At a limit of 100 each burst recorded 100 admissions and 156 quota denials.
+Each burst recorded 256 EVAL calls and zero PUBLISH calls. This is evidence for the
+private operation. The public store, HTTP status mapping, lost-response behavior, migration
+and service latency still need verification.
 
 ### D. Bind an authenticated procedure to a command
 
@@ -329,6 +339,17 @@ Do not copy the opaque definition, relax codec validation or implement a second 
   a root transaction through a parent reference. Verify property lookup, membership and
   descriptor access as well as static types. Keep the model-specific inference and receiver
   binding of supported operations. The type exhibit covers only the declared fixture shape.
+- Guard both client and delegate handles against assignment, deletion, property definition,
+  prototype changes and freezing, including after expiry. A failed mutation must leave the
+  root client usable and extensible. Verify that inherited methods, symbol access, internal
+  raw methods and descriptor getters cannot return an unguarded client. Check identity for
+  repeated model access. Preserve ordinary promise resolution when a callback returns a
+  handle. Returning it must neither change the commit decision nor extend the handle's
+  lifetime. Verify retained methods and lazy queries after both commit and rollback.
+- Start with stock generated Prisma clients. Explicitly reject unsupported extensions before
+  invoking business code. Require independent coverage of relations, TypedSQL and nested
+  transaction behavior before advertising wider compatibility. The consumer fixture is
+  a compatibility probe for a trusted application. It provides no sandbox for untrusted code.
 - `bindCommand(executor, definition, options)` returns an oRPC handler with the definition's
   input and output. It receives the validated input, verified procedure context and cancellation
   signal. Derive a principal actor from the verified identity, take the correlation ID from the
