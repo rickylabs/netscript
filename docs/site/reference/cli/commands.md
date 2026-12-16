@@ -547,6 +547,21 @@ Every routed verb on every target shares the same flags: `--project-root <dir>`,
 (deployment environment passed to the target), `--clear-cache` (clear target deployment state and do
 not persist new values), and `--non-interactive`.
 
+### Compile a single service
+
+`netscript compile <entry> --out <path>` creates a standalone executable from the project's
+frozen dependency graph. Run it from the root with a committed lockfile. Generate the Prisma
+client first when required. This command works without a deployment configuration.
+
+```sh
+netscript compile src/main.ts --out dist/app --allow-net --allow-env=PORT
+```
+
+The host target is the default. Use `--target` for a different triple, `--otel` for native
+tracing and `--unstable-net` for shared listeners. Grant permissions explicitly. Pass
+`--worker <path>` for a dynamic worker and `--include <path>` for an asset. Bundling failures
+stop the build unless you explicitly request direct compilation with `--no-bundle`.
+
 ### Packaging
 
 | Command                                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                     |
