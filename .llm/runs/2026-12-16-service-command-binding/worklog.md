@@ -98,3 +98,32 @@ scratch lock is writable for the initial check. Generated files and machine path
   consumer under 250 application and 350 total lines with zero application build scripts,
   generated output and token counts, second mutation cost, and the matched PG18 Batteries
   conformance, SQL/Redis counts, throughput and p99.
+
+## Cache integration and client errors
+
+The merge at `70576e873` includes #2989 at `108dffd9b`. Its tree
+`d1c3f94916483df9c9f414b2bc3871e00625fe25` passed 61 existing checks. A separate SDK probe
+exposed an error-contract gap. An unavailable read cache produced HTTP 503 with the right
+code, but both SDK transports classified it as undeclared. The contract's error data schema
+requires an object even when all fields are optional.
+
+The tests at `7a4bce398` reproduce the failure via real loopback HTTP, the in-process SDK
+and a bound command. At `4a440f064` the service supplies empty data for declared 401 and
+503 errors. oRPC validates the actual schema. An undeclared route still returns no data
+and remains untyped. No cache reason, command cause or principal details are exposed.
+
+With a private Redis 7.0.15 server, the following selection passed 166 tests with zero
+skips on CPU 0. The scoped check, lint, format, command documentation and quality gates
+passed. Existing warnings remain. The original PostgreSQL probe above was not repeated
+for the error projection change.
+
+```bash
+deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
+  --unstable-kv --allow-all --cached-only --frozen \
+  packages/sdk/tests/integration/declared-cache_test.ts \
+  packages/service/tests/{command*,handlers,procedure-pipeline-stage1a,procedure-pipeline-stage1b-auth,procedure-pipeline-stage1b-nested,procedure-pipeline-stage1b-principal,rpc-debug-redaction,rpc-protocol-guard,service-builder,wire-rpc-perf-options}_test.ts \
+  packages/database/tests/commands-postgres-errors_test.ts packages/kv/tests/read-cache*_test.ts
+```
+
+Set `NETSCRIPT_TEST_REDIS_URL` to a disposable loopback instance and
+`NETSCRIPT_TEST_REDIS_SERVER` to its executable for the Redis cases.
