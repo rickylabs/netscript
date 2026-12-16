@@ -28,6 +28,9 @@ interface CitationChipProps
 export function CitationChip(
   { index, source, active, onClick, class: className, ...props }: CitationChipProps,
 ): VNode {
+  // The component owns activation, including when callers spread native handlers.
+  if ('onclick' in props) delete props.onclick;
+  if ('onClick' in props) delete props.onClick;
   return (
     <button
       {...props}

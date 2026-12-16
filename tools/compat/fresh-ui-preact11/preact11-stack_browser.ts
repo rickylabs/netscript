@@ -185,6 +185,32 @@ try {
     await hydration(page, url);
     await modals(page);
     await mcp(page, url, proxyOrigin);
+    await page.locator('#mount-actions').dispatchEvent('click');
+    const actions = page.locator('#actions');
+    await actions.waitFor();
+    const styles = await actions.locator(':scope > span').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const style = getComputedStyle(node);
+        return [style.width, style.height, style.marginTop];
+      })
+    );
+    const blocked = await actions.evaluate((el) =>
+      Array.from(
+        el.querySelectorAll(':scope > button,:scope > a'),
+        (target) =>
+          !target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })),
+      )
+    );
+    await page.waitForFunction(() =>
+      document.querySelector('#actions output')?.textContent?.endsWith('3')
+    );
+    const hits = await actions.locator('output').textContent();
+    assert.deepEqual({ styles, blocked, hits }, {
+      styles: Array(2).fill(['1px', '1px', '-1px']),
+      blocked: [true, true, true, false, false, false],
+      hits: 'bs3',
+    });
+    console.log('Client-only hidden labels and single activation handlers passed.');
   } finally {
     assert.deepEqual(errors, []);
   }

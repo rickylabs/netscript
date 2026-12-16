@@ -59,22 +59,27 @@ async function checkGraph(target: string) {
 
 const app = await Deno.makeTempDir({ prefix: 'fresh-ui-preact11-' });
 try {
-  const cli = JSON.parse(
-    await deno([
-      'run',
-      '-A',
-      '--frozen',
-      'packages/cli/bin/netscript-dev.ts',
-      'ui:add',
-      'button',
-      '--project-root',
-      app,
-      '--json',
-    ], root),
-  );
-  const button = join(app, 'components/ui/button.tsx');
-  assert(cli.copiedFiles.includes(button));
-  assert.deepEqual(cli.drifted, []);
+  const controls = ['button', 'pagination', 'search', 'citation-chip'];
+  const files: Record<string, string> = {};
+  for (const name of controls) {
+    const cli = JSON.parse(
+      await deno([
+        'run',
+        '-A',
+        '--frozen',
+        'packages/cli/bin/netscript-dev.ts',
+        'ui:add',
+        name,
+        '--project-root',
+        app,
+        '--json',
+      ], root),
+    );
+    const file = join(app, 'components/ui', name + '.tsx');
+    assert(cli.copiedFiles.includes(file), name);
+    assert.deepEqual(cli.drifted, []);
+    files['fixture/' + name] = file;
+  }
   const copied = sources(app);
   const island = join(app, 'routes/(_islands)/app.tsx');
   const route = join(app, 'routes/index.tsx');
@@ -91,7 +96,7 @@ try {
     react: config.imports['preact/compat'],
     'react/jsx-runtime': config.imports['preact/jsx-runtime'],
     'fixture/modal': join(root, 'packages/fresh/tests/fixtures/fresh-ui-modal-browser/app.tsx'),
-    'fixture/button': button,
+    ...files,
     'fixture/app': island,
   };
   // ui:add still seeds Fresh 2 pins. Only this temporary app opts into the isolated graph.
@@ -138,7 +143,7 @@ try {
     'fixture/vite.config.ts',
     'preact11-stack_browser.ts',
   ]);
-  for (const target of [button, island, ...probes]) await checkGraph(target);
+  for (const target of [...Object.values(files), island, ...probes]) await checkGraph(target);
   console.log(
     'Preact 11.2.0 checked',
     all.length,

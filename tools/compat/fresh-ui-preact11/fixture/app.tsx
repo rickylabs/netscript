@@ -18,6 +18,32 @@ import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import ModalHarness from 'fixture/modal';
 import { Button } from 'fixture/button';
+import { CitationChip } from 'fixture/citation-chip';
+import { Pagination } from 'fixture/pagination';
+import { Search } from 'fixture/search';
+import { SrOnly, VisuallyHidden } from '@netscript/fresh-ui/primitives';
+
+// Mount after hydration so server-generated style strings cannot mask invalid CSSOM writes.
+function Actions() {
+  const [mounted, setMounted] = useState(false);
+  const [hits, setHits] = useState('');
+  const record = (value: string) => setHits((previous) => previous + value);
+  const raw = { onclick: () => record('x') };
+  if (!mounted) return <button id='mount-actions' onClick={() => setMounted(true)}>Mount</button>;
+  return (
+    <section id='actions'>
+      <VisuallyHidden>Hidden label</VisuallyHidden>
+      <SrOnly>Alternative text</SrOnly>
+      <Button loading {...raw}>Busy</Button>
+      <Button type='link' disabled href='#bad' {...raw}>Unavailable</Button>
+      <Pagination.Link disabled {...raw}>Page</Pagination.Link>
+      <Button {...raw} onClick={() => record('b')}>Both</Button>
+      <Search {...raw} onOpen={() => record('s')} />
+      <CitationChip {...raw} index={3} onClick={(i) => record(String(i))} />
+      <output>{hits}</output>
+    </section>
+  );
+}
 
 // Distinguish hydration from a render that merely reuses the input node.
 function Draft() {
@@ -138,6 +164,7 @@ export default function Stack({ state, host, proxy }: Props): JSX.Element {
       />
       <McpAppFrame hostOrigin={host} sandboxProxyUrl={host} resourceHtml={guest} />
       <div id='overlay' />
+      <Actions />
     </>
   );
 }

@@ -132,6 +132,8 @@ export function Button(props: ButtonProps): VNode {
     </>
   );
 
+  // A spread can supply lowercase onclick. Preact 11 registers both spellings
+  // independently, so forward only one handler after applying the state guard.
   if (props.type === 'link') {
     const {
       type: _type,
@@ -146,8 +148,9 @@ export function Button(props: ButtonProps): VNode {
       clientNav = true,
       href,
       onClick: onLinkClick,
+      onclick: nativeClick,
       ...linkProps
-    } = props;
+    }: typeof props & { onclick?: typeof props.onClick } = props;
     const freshLinkProps: FreshAnchorNavigationAttributes = {
       ...linkProps,
       'f-client-nav': clientNav,
@@ -165,7 +168,7 @@ export function Button(props: ButtonProps): VNode {
         data-scope={props['data-scope'] ?? 'button'}
         aria-disabled={disabled || loading ? 'true' : linkProps['aria-disabled']}
         aria-busy={loading ? 'true' : undefined}
-        onClick={disabled || loading ? preventActivation : onLinkClick}
+        onClick={disabled || loading ? preventActivation : onLinkClick ?? nativeClick}
       >
         {content}
       </a>
@@ -185,8 +188,9 @@ export function Button(props: ButtonProps): VNode {
     iconPosition: _iconPosition,
     clientNav: _clientNav,
     onClick,
+    onclick: nativeClick,
     ...buttonProps
-  } = props;
+  }: typeof props & { onclick?: typeof props.onClick } = props;
   // A busy button stays focusable: native `disabled` would drop focus to <body>. It keeps its
   // `type` so it stays the form's default button: implicit submission (Enter in a text field) fires
   // a click at it, and the canceled click blocks that submission and every repeat activation.
@@ -199,7 +203,7 @@ export function Button(props: ButtonProps): VNode {
       disabled={disabled}
       aria-disabled={busy ? 'true' : buttonProps['aria-disabled']}
       aria-busy={loading ? 'true' : undefined}
-      onClick={busy ? preventActivation : onClick}
+      onClick={disabled ? undefined : busy ? preventActivation : onClick ?? nativeClick}
       class={classes}
       data-variant={variant}
       data-size={props['data-size'] ?? size}

@@ -19,8 +19,9 @@ Deno.test('VisuallyHidden renders a visually hidden span without dropping caller
 
   const style = element.props.style as Record<string, unknown>;
   assertStrictEquals(style.position, 'absolute');
-  assertStrictEquals(style.width, 1);
-  assertStrictEquals(style.height, 1);
+  assertStrictEquals(style.width, '1px');
+  assertStrictEquals(style.height, '1px');
+  assertStrictEquals(style.margin, '-1px');
   assertStrictEquals(style.overflow, 'hidden');
   assertStrictEquals(style.whiteSpace, 'nowrap');
 });

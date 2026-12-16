@@ -78,8 +78,9 @@ function PaginationDestination(
     tabIndex,
     tabindex,
     onClick,
+    onclick,
     ...props
-  }: PaginationLinkProps & { tile?: boolean },
+  }: PaginationLinkProps & { tile?: boolean; onclick?: PaginationLinkProps['onClick'] },
 ): VNode {
   const unavailable = disabled || state === 'disabled';
   const active = current || state === 'current';
@@ -142,7 +143,9 @@ function PaginationDestination(
   }
   if (href === undefined) throw new RangeError('Enabled pagination links require href.');
   return (
-    <a {...attributes} href={href} tabIndex={tabIndex ?? tabindex} onClick={onClick}>{content}</a>
+    <a {...attributes} href={href} tabIndex={tabIndex ?? tabindex} onClick={onClick ?? onclick}>
+      {content}
+    </a>
   );
 }
 

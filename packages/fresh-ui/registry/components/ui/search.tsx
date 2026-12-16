@@ -28,6 +28,9 @@ interface SearchProps
 export function Search(
   { placeholder = 'Search…', shortcut = '⌘K', onOpen, class: className, ...props }: SearchProps,
 ): VNode {
+  // The component owns activation, including when callers spread native handlers.
+  if ('onclick' in props) delete props.onclick;
+  if ('onClick' in props) delete props.onClick;
   return (
     <button
       {...props}
