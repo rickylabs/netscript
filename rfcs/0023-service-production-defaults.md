@@ -1,9 +1,10 @@
 ---
-rfc: 0000
+rfc: 0023
 title: Production defaults for a compiled NetScript service
-status: Draft
+status: Accepted
 authors: ["@rickylabs"]
 created: 2026-12-16
+accepted: 2026-12-16
 tracking-issue: https://github.com/rickylabs/netscript/issues/2934
 target-milestone: 0.0.12
 ---
@@ -15,13 +16,16 @@ target-milestone: 0.0.12
 A service author should decide who can call a procedure, what a transaction changes and what
 happens after it commits. Today that author also has to adapt a Prisma transaction, unpack a quota
 from a cache key, forward trace context, run a relay loop and maintain a compiler script. This
-proposal moves that repeated work into the existing NetScript packages. Each capability is
+design moves that repeated work into the existing NetScript packages. Each capability is
 independently selectable. A service that uses none of them keeps its current behavior.
 
-This is a proposal for the Deno, Prisma and PostgreSQL stack. The names in the examples below are
-proposed APIs. The maintainer can accept, amend or defer each decision independently. The
-[tracking issue](https://github.com/rickylabs/netscript/issues/2934) records the disposition of each
-decision. An unresolved decision does not authorize an implementation.
+**Decision, 2026-12-16.** The maintainer accepted decisions A–G for the Deno, Prisma and
+PostgreSQL stack after two design reviews and revisions in
+[PR #2959](https://github.com/rickylabs/netscript/pull/2959). The
+[tracking issue](https://github.com/rickylabs/netscript/issues/2934) remains open for
+implementation and verification. The examples describe the accepted contracts. Availability,
+compatibility, code size and performance still require the checks below. The experiments
+remain optional and do not change runtime defaults.
 
 ## Motivation
 
@@ -68,7 +72,7 @@ artifact size. It produces no deployment manifests. The existing workspace comma
 
 ### Make the common policies explicit once
 
-These excerpts show the proposed additions to an existing service. The application supplies
+These excerpts show how an existing service would use the additions. The application supplies
 `router`, `authenticator`, `authorizer`, `kv` and a function that validates a principal's quota.
 The database holds the limit. The procedure stage reads it from the verified principal.
 
@@ -161,7 +165,7 @@ starts both and awaits both shutdowns.
 
 The [compile-only consumer](../.llm/runs/2026-12-16-service-production-defaults/consumer.ts)
 specifies the TypeScript signatures for B–G. It uses the current command definition, contract
-mapper, PostgreSQL store and oRPC handler types. Proposed APIs are declarations. The callback
+mapper, PostgreSQL store and oRPC handler types. New APIs are declarations here. The callback
 fixture models a generated client. It cannot establish runtime behavior or Prisma compatibility.
 Check it with `deno check --unstable-kv --cached-only --frozen .llm/runs/2026-12-16-service-production-defaults/consumer.ts`.
 The implementation gate must repeat these probes with actual exports and a generated Prisma client.
@@ -171,7 +175,7 @@ Use the existing [public surface](../docs/architecture/doctrine/02-public-surfac
 [runtime guarantees](../docs/architecture/doctrine/08-runtime-state-failure.md). No new package,
 global service registry, implicit transaction, or second command definition language is proposed.
 
-| Proposed addition | Location | Contract owner |
+| Accepted addition | Location | Contract owner |
 | --- | --- | --- |
 | Single-entrypoint compile action | `@netscript/cli` | CLI tooling, archetype 6 |
 | `allocateConnections` | `@netscript/database/adapters/postgres` | Allocation policy, archetype 1 |
@@ -815,7 +819,7 @@ documented trade-off and an explicit maintainer decision before changing a defau
 
 1. Pin current conformance failures in focused tests first. Internal fixes and profiling can
    proceed now. Protect the existing [command compatibility rules](../docs/site/services-sdk/command-compatibility.md).
-2. After the relevant decision is accepted, land contracts and typed examples before adapters.
+2. Land contracts and typed examples before adapters.
    Exercise both old and new consumers using the public package exports. Run the architecture,
    export, documentation and package gates applicable to the changed packages.
 3. Test two tenants sharing subject and ID values, malformed quotas, a quota change mid-window,
