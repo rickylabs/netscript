@@ -295,13 +295,16 @@ function toORPCError(
  * ```
  */
 export class ErrorHandlingPlugin {
-  private readonly explicitWarnings?: readonly string[];
   private readonly options:
     & Required<
-      Omit<ErrorHandlingPluginOptions, 'onError' | 'errorClassifier' | 'errorStatusMap'>
+      Omit<
+        ErrorHandlingPluginOptions,
+        'onError' | 'errorClassifier' | 'errorStatusMap' | 'warnOnlyCodes'
+      >
     >
     & {
       onError?: ErrorHandlingPluginOptions['onError'];
+      warnOnlyCodes?: readonly string[];
       errorClassifier: ErrorClassifier;
       errorStatusMap?: Readonly<Record<string, number>>;
     };
@@ -320,7 +323,6 @@ export class ErrorHandlingPlugin {
    * Create an oRPC error handling plugin.
    */
   constructor(options: ErrorHandlingPluginOptions = {}) {
-    this.explicitWarnings = options.warnOnlyCodes?.slice();
     const errorStatusMap = options.errorStatusMap;
     this.options = {
       serviceName: options.serviceName ?? 'unknown',
@@ -329,7 +331,7 @@ export class ErrorHandlingPlugin {
       exposeInternalErrors: options.exposeInternalErrors ?? isDevelopment(),
       errorClassifier: options.errorClassifier ??
         ((error: Error) => classifyErrorWithStatus(error, errorStatusMap)),
-      warnOnlyCodes: options.warnOnlyCodes ?? ['NOT_FOUND'],
+      warnOnlyCodes: options.warnOnlyCodes?.slice(),
       onError: options.onError,
       errorStatusMap,
     };
@@ -352,10 +354,9 @@ export class ErrorHandlingPlugin {
 
     // The paired logger runs inside this interceptor and sees the original error.
     // Share only a pure projection, never mutable per-request state or error data.
-    const warnings = this.explicitWarnings;
     function project(error: Error & { code?: string; status?: number }) {
       const { code, status } = resolveFailure(error, errorStatusMap);
-      const warn = status < 500 && (warnings?.includes(code) ?? true);
+      const warn = status < 500 && (warnOnlyCodes?.includes(code) ?? true);
       return { code, status, warn };
     }
     Reflect.defineProperty(handlerOptions, Symbol.for('netscript.orpc.failure-projection'), {
@@ -402,7 +403,7 @@ export class ErrorHandlingPlugin {
         const classification = errorClassifier(err);
 
         // Log based on classification and warn-only codes
-        const isWarnOnly = warnOnlyCodes.includes(context.code);
+        const isWarnOnly = warnOnlyCodes?.includes(context.code) ?? context.code === 'NOT_FOUND';
 
         if (classification === 'client' && isWarnOnly) {
           logger.warn?.(context);
