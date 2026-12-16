@@ -1,0 +1,22 @@
+/* The standalone presentation uses the carbon palette in both system schemes. */
+#ns-matrix {
+  color-scheme: dark;
+  --pg-sheet: #111316;
+  --pg-type: #f9f9f7;
+  --pg-caption: #bfc3ca;
+  --pg-hair: #41474d;
+  --pg-accent: #ff7958;
+  --pg-selected: #272a2e;
+  --pg-peer: #b7bec7;
+  --pg-emphasis: #fff;
+  --pg-hover: #191c20;
+  --pg-grid: #33383f;
+  --pg-detail: #1b1f23;
+  --pg-release: #ff7048;
+  --pg-preview: #b4abff;
+  --pg-peer-1: #69d4bc;
+  --pg-peer-2: #9bbaff;
+  --pg-peer-3: #f2c973;
+  --pg-peer-4: #cfabed;
+  --pg-peer-5: #e689a1;
+}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Database and storage | NetScript</title>
+    <meta
+      name="description"
+      content="The order service and its plugins share a Prisma client. Each plugin supplies the models it needs."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Database and storage</small>
+        <h1>The order database</h1>
+        <p>
+          The order service and its plugins share a Prisma client. Each plugin
+          supplies the models it needs.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/data-persistence/database/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Schema changes</h2>
+          <p>
+            When you add a delivery date, run
+            <code>netscript db generate</code>
+            to regenerate the client and validation schemas. Apply the database
+            migration before you deploy code that writes the field.
+            <a
+              href="https://rickylabs.github.io/netscript/data-persistence/database/"
+            >
+              Database guide ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Temporary state</h2>
+          <p>
+            Keep the order in the database. Use KV for state with a shorter
+            lifetime, such as the counter that limits calls to the order
+            endpoint.
+            <a
+              href="https://rickylabs.github.io/netscript/data-persistence/kv-queues-cron/"
+            >
+              KV and queues ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>
