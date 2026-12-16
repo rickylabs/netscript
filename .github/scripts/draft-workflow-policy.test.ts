@@ -4,6 +4,8 @@ const readyWorkflows = [
   'ci.yml',
   'code-quality.yml',
   'e2e-cli.yml',
+  'fresh-ui-quality.yml',
+  'pr-metadata-gates.yml',
   'surface-diff.yml',
 ];
 
@@ -12,6 +14,24 @@ Deno.test('every pull-request workflow handles ready_for_review', async () => {
     const source = await Deno.readTextFile(`.github/workflows/${name}`);
     assertStringIncludes(source, 'ready_for_review', name);
   }
+});
+
+Deno.test('next receives the same PR checks as main without enabling push or deployment', async () => {
+  for (const name of ['ci.yml', 'pr-metadata-gates.yml']) {
+    const source = await Deno.readTextFile(`.github/workflows/${name}`);
+    assertStringIncludes(
+      source,
+      "  pull_request:\n    branches: [main, next, 'feat/**', 'epic/**', 'canary/**']",
+      name,
+    );
+  }
+  for (const name of ['fresh-ui-quality.yml', 'pages.yml']) {
+    const source = await Deno.readTextFile(`.github/workflows/${name}`);
+    assertStringIncludes(source, '  pull_request:\n    branches: [main, next]', name);
+    assertStringIncludes(source, '  push:\n    branches: [main]', name);
+  }
+  const pages = await Deno.readTextFile('.github/workflows/pages.yml');
+  assertStringIncludes(pages, "  deploy:\n    if: github.event_name != 'pull_request'");
 });
 
 Deno.test('draft PRs schedule no core, e2e, quality, or surface jobs', async () => {
