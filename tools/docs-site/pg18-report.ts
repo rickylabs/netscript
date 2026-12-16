@@ -1,3 +1,4 @@
+import { attachScreening, type TrialPair } from './pg18-audit.ts';
 import {
   recoveryStudy,
   title as studyTitle,
@@ -88,19 +89,27 @@ const features = ['validation', 'auth', 'rateLimit', 'cache', 'durability', 'obs
 
 function archive() {
   const scale = ENTERPRISE_SLO_SERIES.filter((x) => ['default', 'optin'].includes(x.variant))
-    .map(({ variant, coreSlos }) => ({ variant, rows: coreSlos }));
+    .map(({ variant, coreSlos }) => ({
+      variant,
+      rows: coreSlos.map(({ vcpu, sloRps, nextFailRps, nextFailP99Ms, winP50Ms, winP99Ms }) => ({
+        vcpu,
+        sloRps,
+        nextFailRps,
+        nextFailP99Ms,
+        winP50Ms,
+        winP99Ms,
+      })),
+    }));
   const join = SUBSYSTEM_PANELS.find((x) => x.id === 's9')!.peers.filter((x) =>
     /^(netscript|nestjs|encore)-s9 /.test(x.stack)
-  );
+  ).map(({ stack, primaryValue, imageMB }) => ({ stack, primaryValue, imageMB }));
   const deployment = CORE_MYSQL_AND_PG_FRAMEWORKS.filter((x) =>
     ['netscript-pg', 'netscript-compiled-pg'].includes(x.id)
   )
-    .map(({ id, coldStartP50Ms, coldStartP95Ms, idleRamMiB, steadyRamMiB, imageMB }) => ({
+    .map(({ id, coldStartP50Ms, coldStartP95Ms, imageMB }) => ({
       id,
       coldStartP50Ms,
       coldStartP95Ms,
-      idleRamMiB,
-      steadyRamMiB,
       imageMB,
     }));
   return { scale, join, deployment };
@@ -140,7 +149,8 @@ const chartApps = new Set([
 ]);
 const mainstream = ({ id }: { id: string }) => chartApps.has(id);
 const decemberCohort = 'cohort-20261215T2003';
-const jsRuntime = (runtime: string) => runtime.match(/^(Deno|Node\.js|Bun)\b/)?.[1];
+const jsRuntime = (runtime: string) =>
+  runtime.match(/^(?:Deno|Node\.js|Bun)\b(?: \d+(?:\.\d+)*)?/)?.[0];
 function cellValues(cpu: Cpu, app: string) {
   const confirmed = cpu.status === 'accepted';
   if (!confirmed && cpu.status !== 'measured' || !cpu.metrics) return;
@@ -261,8 +271,6 @@ function cellValues(cpu: Cpu, app: string) {
     const key of [
       'cpuMsPerRequestAt50Rps',
       'cpuMsPerRequestAt200Rps',
-      'idleMemoryBytes',
-      'peakMemoryBytes',
       'imageBytes',
     ]
   ) {
@@ -303,6 +311,7 @@ type Cell = {
   count: number;
   values: Record<string, number[]>;
   selected?: Record<string, number>;
+  runs?: TrialPair;
   failures?: Record<string, number>;
   warmupGainPct?: number[];
   infrastructureLimited?: number;
@@ -523,7 +532,8 @@ function implementations(index: Matrix) {
   for (const { language, variants } of index.targets) {
     for (const { id, label, variant, runtime, dataLayer, batteries, tuning, modes } of variants) {
       if (
-        seen.has(id) || !batteries || variant === 'preview' ||
+        !chartApps.has(id.replace(/-tuned$/, '')) || seen.has(id) || !batteries ||
+        variant === 'preview' ||
         ['unsupported', 'planned'].includes(modes.batteries.status)
       ) continue;
       if (
@@ -539,7 +549,7 @@ function implementations(index: Matrix) {
         variant,
         runtime,
         dataLayerName: dataLayer.name,
-        tuning,
+        tuning: tuning?.map((change) => change.replace(/, \d+ MiB buffer$/, '')),
         features: features.map((k) => {
           const { by, what } = batteries[k];
           return [by === 'framework' ? 'first-party' : by, what];
@@ -583,14 +593,14 @@ if (import.meta.main) {
   const verification = Deno.args.find((s) => s.startsWith('--checkpoint='))?.slice(
     '--checkpoint='.length,
   );
-  if (verification) {
-    await verifyCheckpoint(input, JSON.parse(await Deno.readTextFile(verification)), [
-      ...cells,
-      ...preview,
-    ]);
-  } else if (cells.some((c) => c.id === 'spring' && c.selected)) {
-    throw Error('Supply --checkpoint to retain the Spring Boot warm-up and infrastructure notes');
+  const audit = Deno.args.find((s) => s.startsWith('--audit='))?.slice('--audit='.length);
+  if (!verification || !audit) {
+    throw Error('Supply --checkpoint and --audit for the frozen screening release');
   }
+  const snapshotText = await Deno.readTextFile(verification);
+  const published = [...cells, ...preview];
+  await attachScreening(input, snapshotText, await Deno.readTextFile(audit), published);
+  await verifyCheckpoint(input, JSON.parse(snapshotText), published);
   const pathData = 'docs/site/comparisons/_pg18.json';
   const sourcePath = Deno.args.find((s) => s.startsWith('--code-size='))?.slice(
     '--code-size='.length,
@@ -599,13 +609,17 @@ if (import.meta.main) {
     ? sourceCounts(JSON.parse(await Deno.readTextFile(sourcePath)), index)
     : JSON.parse(await Deno.readTextFile(pathData)).source;
   const pending = pendingRuns(index, [...cells, ...preview]);
+  if (pending.length) throw Error('Unexpected pending cells in frozen screening');
   const snapshot = {
     protocol,
     generatedAt: index.generatedAt,
     cells,
     preview,
     pending,
-    source: source.filter(mainstream),
+    source: source.filter(mainstream).map((entry) => ({
+      ...entry,
+      runtime: published.find((c) => c.id === entry.id)?.runtime ?? entry.runtime,
+    })),
     comparison,
   };
   const serialized = JSON.stringify(snapshot, null, 2) + '\n';

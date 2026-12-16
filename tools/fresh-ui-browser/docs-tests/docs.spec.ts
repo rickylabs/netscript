@@ -651,34 +651,6 @@ test('benchmark overview keeps a shared scale and fits a narrow manual column', 
 test('NetScript Next shares each chart and keeps its preview identity', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
   const matrix = page.locator('#ns-matrix');
-  // Exercise a complete preview series even while live repeats are pending.
-  await matrix.evaluate((original) => {
-    const { cells, protocol, generatedAt } = JSON.parse(
-      document.querySelector('#pg18-data')!.textContent!,
-    );
-    const preview = cells.filter((c: { id: string; cpu: string }) =>
-      c.id === 'nextjs' && c.cpu === '1'
-    ).flatMap((c: Record<string, unknown>) =>
-      ['1', '2', '4'].map((cpu) => ({
-        ...c,
-        cpu,
-        id: 'netscript-preview',
-        variant: 'preview',
-        runtime: 'Deno',
-        dataLayer: 'Drizzle fixture',
-      }))
-    );
-    const root = document.createElement('div');
-    root.id = original.id;
-    original.replaceWith(root);
-    (window as unknown as { renderNetScriptBench(root: HTMLElement, data: unknown): void })
-      .renderNetScriptBench(root, {
-        cells: cells.filter((c: { id: string }) => c.id !== 'nextjs'),
-        preview,
-        protocol,
-        generatedAt,
-      });
-  });
   const next = matrix.locator('button[value="netscript-preview"]');
   await expect(matrix.locator('.pg-graph')).toHaveCount(1);
   await expect(matrix.locator('.pg-preview')).toContainText('Upcoming in 0.1.0');
@@ -774,18 +746,55 @@ test('benchmark keeps throughput and latency paired and shows failed rate checks
   await matrix.getByRole('button', { name: 'Median', exact: true }).click();
   await expect(results).toHaveText(keys.map((k) => format(current.values[k][0])));
   await expect(ranges).toHaveText(spans);
-  await matrix.getByRole('button', { name: 'Higher throughput', exact: true }).click();
+  await matrix.getByRole('button', { name: 'Best of two', exact: true }).click();
   await expect(results).toHaveText(keys.map((k) => format(current.selected[k])));
   await matrix.getByRole('button', { name: 'List', exact: true }).click();
   for (const c of cells) {
     if (c.cpu !== '1' || c.mode !== 'batteries' || c.driverOnly || !c.failures?.['200']) continue;
     const row = matrix.locator('.pg-detail').filter({ hasText: c.label });
-    await row.locator('summary').click();
+    await row.locator(':scope > summary').click();
     await expect(row.locator('.pg-notes')).toContainText(c.failures['200'] + ' of 2 runs missed');
   }
   await matrix.locator('[data-control="cpu"] button[value="4"]').click();
   await matrix.locator('[data-pg="mode"][value="raw"]').click();
   await expect(matrix.locator('.pg-run-note')).toContainText('Infrastructure limit');
+});
+
+test('benchmark keeps fixed-rate misses with the correct trial', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const button = (name: string) => matrix.getByRole('button', { name, exact: true });
+  await button('2 vCPU').click();
+  await button('Fixed rates').click();
+  const rates = matrix.locator('.pg-rates');
+  await expect(rates.locator('.pg-range')).toHaveCount(13);
+  await expect(rates.locator('.pg-miss')).toHaveCount(4);
+  const selected = rates.locator('[value="netscript"]');
+  await expect(selected.locator('.pg-miss')).toHaveAttribute('title', 'Run 2 missed');
+  const aligned = await rates.evaluate((board) => {
+    const center = (el: Element) => {
+      const { x, width } = el.getBoundingClientRect();
+      return x + width / 2;
+    };
+    const headers = [...board.querySelectorAll('.pg-rate-head span')].slice(1).map(center);
+    return [...board.querySelectorAll('.pg-range')].every((row) => {
+      const marks = [...row.querySelectorAll('.pg-marks')];
+      return marks.length === 2 && marks.every((el, i) => Math.abs(center(el) - headers[i]) < 1);
+    });
+  });
+  expect(aligned).toBe(true);
+  await selected.click();
+  const run = matrix.locator('.pg-observation').nth(1);
+  await expect(run).toContainText('Best of two');
+  await expect(run).toContainText('2.4% over 100 ms');
+  await expect(run).toContainText('Infrastructure limit · Busy load generator');
+  await run.locator('summary').click();
+  await expect(run.locator('.pg-probes')).toContainText('418 req/s');
+  await button('Plain SQL').click();
+  await expect(rates.locator('.pg-range')).toHaveCount(2);
+  await expect(rates.locator('.pg-miss')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 840 });
+  await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
 });
 
 test('benchmark separates plain SQL and uses one scale for labels and bars', async ({ page }) => {
@@ -868,7 +877,7 @@ test('benchmark charts and run details follow the manual scheme', async ({ page 
   }
   await matrix.getByRole('button', { name: 'List', exact: true }).click();
   const row = matrix.locator('.pg-detail').first();
-  await row.locator('summary').click();
+  await row.locator(':scope > summary').click();
   const detail = row.locator('.pg-notes');
   await expect(detail).toBeVisible();
   const colours = await detail.evaluate((el) => ({

@@ -10,9 +10,9 @@ export const description =
   'Queue recovery, stream replay, compensation and the HTTP limits of three feed applications on 2 December 2026.';
 
 const deployments = [
-  { name: 'NetScript 0.0.10', rates: [100, 275, 400], images: 230.06, idle: 234.52 },
-  { name: 'Encore.ts 1.58.10', rates: [125, 275, 450], images: 700.98, idle: 429.58 },
-  { name: 'Laravel for Rust 0.1.4', rates: [1025, 1850, 2050], images: 152.09, idle: 34.18 },
+  { name: 'NetScript 0.0.10', rates: [100, 275, 400], images: 230.06 },
+  { name: 'Encore.ts 1.58.10', rates: [125, 275, 450], images: 700.98 },
+  { name: 'Laravel for Rust 0.1.4', rates: [1025, 1850, 2050], images: 152.09 },
 ];
 
 export function recoveryStudy(): string {
@@ -21,8 +21,7 @@ export function recoveryStudy(): string {
     app.rates.map((rate) => '<td>' + rate.toLocaleString('en-US') + '</td>').join('') + '</tr>'
   ).join('');
   const costs = deployments.map((app) =>
-    '<tr><th scope="row">' + app.name + '</th><td>' + app.images +
-    '</td><td>' + app.idle + '</td></tr>'
+    '<tr><th scope="row">' + app.name + '</th><td>' + app.images + '</td></tr>'
   ).join('');
   return `<div class="pg-study">
 <p><time datetime="2026-12-02">2 December 2026</time> · Historical discovery, one 60-second probe per rate.</p>
@@ -53,15 +52,14 @@ Neither dropped an iteration or returned an unexpected error. Both drained their
 <thead><tr><th scope="col">Application</th><th scope="col">275 req/s</th><th scope="col">300 req/s</th></tr></thead>
 <tbody><tr><th scope="row">NetScript</th><td>46.19</td><td>103.25</td></tr>
 <tr><th scope="row">Encore.ts</th><td>62.42</td><td>109.59</td></tr></tbody></table>
-<p>At 275 requests/s, memory peaked at 466.67 MiB for NetScript and 532.35 MiB for Encore.ts.
-The Rust application ran at different target rates.</p>
+<p>The Rust application ran at different target rates.</p>
 
 <h2>What ran alongside the application?</h2>
-<p>We measured the images and idle footprint separately at one vCPU. The figures include the feed backend,
+<p>We measured the combined image size separately at one vCPU. The figures include the feed backend,
 the application and Redis. The Encore.ts deployment also used Temporal. We excluded the shared database,
 proxy, telemetry collector and load generator.</p>
 <table><caption>Deployment footprint including sidecars</caption>
-<thead><tr><th scope="col">Application</th><th scope="col">Images (MB)</th><th scope="col">Idle peak (MiB)</th></tr></thead>
+<thead><tr><th scope="col">Application</th><th scope="col">Images (MB)</th></tr></thead>
 <tbody>${costs}</tbody></table>
 <h2>How a rate passed</h2>
 <p>The open-loop HTTP workload targeted 60% feed reads, 15% detail reads, 15% creates and 10% expected rejections.

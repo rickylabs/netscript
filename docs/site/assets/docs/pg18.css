@@ -230,7 +230,7 @@
   content: "+";
   margin-left: auto;
 }
-#ns-matrix details[open] summary::after {
+#ns-matrix details[open] > summary::after {
   content: "−";
 }
 @container (max-width:650px) {
@@ -277,27 +277,14 @@
 }
 
 #ns-matrix[data-traffic=true] :is(.pg-legend,.pg-row) {
-  grid-template-columns: minmax(0,1.5fr) repeat(3,minmax(0,1fr));
+  grid-template-columns: minmax(0,1.5fr) repeat(2,minmax(0,1fr));
 }
 #ns-matrix[data-traffic=true] .pg-reading small {
   display: none;
 }
-#ns-matrix .pg-track.pin b {
-  height: 14px;
-  top: -6px;
-  width: 2px;
-}
-#ns-matrix .pg-track.pin::before {
-  content: "";
-  position: absolute;
-  background: var(--fill);
-  height: 2px;
-  left: 0;
-  width: var(--at);
-}
 @container (max-width:720px) {
   #ns-matrix[data-traffic=true] :is(.pg-legend,.pg-row) {
-    grid-template-columns: repeat(3,minmax(0,1fr));
+    grid-template-columns: repeat(2,minmax(0,1fr));
     column-gap: 14px;
   }
   #ns-matrix[data-traffic=true] .pg-legend span:first-child {
@@ -885,6 +872,104 @@
 #ns-matrix .pg-board {
   position: relative;
   margin: 24px 10px 0 0;
+}
+#ns-matrix .pg-evidence {
+  grid-column: 1/-1;
+  min-width: 0;
+  margin-top: 16px;
+  border-top: 1px solid var(--pg-hair);
+  color: var(--pg-caption);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#ns-matrix .pg-evidence > summary {
+  color: var(--pg-type);
+}
+#ns-matrix .pg-evidence summary::after {
+  color: var(--pg-accent);
+  font: 16px var(--numeric);
+}
+#ns-matrix .pg-observation-line {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 4px;
+  align-items: baseline;
+  text-align: right;
+  font: 13px/1.5 var(--numeric);
+  padding-block: 8px;
+}
+#ns-matrix .pg-observation-line > span:first-child {
+  text-align: left;
+}
+#ns-matrix .pg-observation {
+  border-top: 1px solid var(--pg-grid);
+  padding-block: 6px;
+}
+#ns-matrix .pg-observation .pg-observation-line {
+  color: var(--pg-type);
+  font-size: clamp(13px, 3.5cqw, 16px);
+}
+#ns-matrix .pg-observation-line em {
+  display: block;
+  color: var(--pg-accent);
+  font: 500 13px/1.4 'Host Grotesk',system-ui,sans-serif;
+}
+#ns-matrix .pg-probes {
+  margin: 0;
+}
+#ns-matrix .pg-probes summary {
+  font-size: 14px;
+}
+#ns-matrix .pg-exception,
+#ns-matrix .pg-probes div {
+  margin-block: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--pg-hair);
+}
+#ns-matrix .pg-exception {
+  border-color: var(--pg-accent);
+  color: var(--pg-type);
+}
+#ns-matrix .pg-rates {
+  margin-right: 0;
+}
+#ns-matrix .pg-board.pg-rates :is(.pg-range,.pg-rate-head) {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) repeat(2,clamp(66px,22%,160px));
+  align-items: center;
+  text-align: center;
+  border-bottom: 1px solid var(--pg-hair);
+}
+#ns-matrix .pg-rate-head {
+  color: var(--pg-caption);
+  font: 12px/2.5 var(--numeric);
+}
+#ns-matrix .pg-rate-head span:first-child {
+  text-align: left;
+}
+#ns-matrix .pg-marks {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+#ns-matrix .pg-reading .pg-marks {
+  margin-top: 10px;
+  justify-content: start;
+}
+#ns-matrix .pg-marks :is(.pg-pass,.pg-miss) {
+  display: grid;
+  place-items: center;
+  width: clamp(24px,5cqw,32px);
+  aspect-ratio: 1;
+  margin: 0;
+  color: var(--pg-type);
+  background: var(--pg-selected);
+  font: 500 17px/1 system-ui,sans-serif;
+}
+#ns-matrix .pg-marks .pg-miss {
+  color: var(--pg-sheet);
+  background: var(--pg-accent);
+  font-weight: 700;
 }
 #ns-matrix .pg-ruler {
   margin-left: var(--label);

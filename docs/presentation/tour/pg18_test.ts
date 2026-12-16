@@ -1,3 +1,4 @@
+import { attachScreening, type TrialPair } from '../../../tools/docs-site/pg18-audit.ts';
 import { capabilities, type CapabilityReport } from '../../../tools/docs-site/capabilities.ts';
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import {
@@ -48,6 +49,8 @@ function sample(): Matrix {
                   throughput64Rps: stat,
                   p99MsAt64Connections: stat,
                   peakMemoryBytes: { total: stat },
+                  idleMemoryBytes: { total: stat },
+                  imageBytes: { deployment: stat },
                 },
               },
             },
@@ -106,7 +109,8 @@ Deno.test('Preserve screening status, nested deployment costs and range, without
   const result = measurements(sample());
   assertEquals(result[0].stage, 'screening');
   assertEquals(result[0].count, 1);
-  assertEquals(result[0].values['peakMemoryBytes.total'], [110, 110, 110]);
+  assertEquals(result[0].values['imageBytes.deployment'], [110, 110, 110]);
+  assert(!/memory/i.test(JSON.stringify(result)));
   assert(!JSON.stringify(result).includes('private/'));
 });
 Deno.test('Faults withhold all load measurements in released and preview exports', () => {
@@ -208,7 +212,8 @@ Deno.test('The closed-load rate requires matching p99 evidence, including for pr
   metrics.p99MsAt64Connections = null;
   const [release] = measurements(data);
   assert(!('throughput64Rps' in release.values));
-  assert('peakMemoryBytes.total' in release.values);
+  assert('imageBytes.deployment' in release.values);
+  assert(!('peakMemoryBytes.total' in release.values));
   const app = data.targets[0].variants[0];
   app.id = 'netscript-preview';
   app.variant = 'preview';
@@ -504,4 +509,110 @@ Deno.test('Source counts preserve separate line categories and omit source paths
   assertThrows(() => sourceCounts({ apps: [app, app] }, sample()));
   file.lines = -1;
   assertThrows(() => sourceCounts({ apps: [app] }, sample()));
+});
+
+Deno.test('Publication rejects an unverified or moving input', async () => {
+  await assertRejects(
+    () => attachScreening('{}', '{}', '{}', []),
+    Error,
+    'Unverified screening input: index',
+  );
+});
+
+Deno.test('The frozen PG18 report retains the paired observations and only public metrics', async () => {
+  const json = await Deno.readTextFile(
+    new URL('../../site/comparisons/_pg18.json', import.meta.url),
+  );
+  assert(!/memoryBytes|ramMiB|\/home\/|"receipt[s]?"|sha256|[a-f\d]{64}/i.test(json));
+  type Measured = ReturnType<typeof measurements>[number] & { runs: TrialPair };
+  const report: {
+    cells: Measured[];
+    preview: Measured[];
+    generatedAt: string;
+    pending: unknown[];
+  } = JSON.parse(json);
+  assertEquals(report.generatedAt, '2026-12-16T20:30:15.805Z');
+  assertEquals(report.pending, []);
+  assertEquals(report.preview.length, 6);
+  const cells = [...report.cells, ...report.preview];
+  assertEquals(cells.filter((c) => !c.driverOnly).length, 78);
+  assertEquals(cells.filter((c) => c.driverOnly).length, 12);
+  const misses: Record<string, number> = {};
+  const limited: string[] = [];
+  const timeouts: string[] = [];
+  const seen = new Set<string>();
+  for (const c of cells) {
+    const key = [c.id, c.mode, c.cpu].join('/');
+    assert(!seen.has(key));
+    seen.add(key);
+    assertEquals(c.stage, 'screening');
+    assertEquals(c.cohort, 'cohort-20261215T2003');
+    assertEquals(c.count, 2);
+    assert(c.values.p99MsAt50Rps);
+    assertEquals(c.runs.length, 2);
+    assertEquals(c.driverOnly, ['express', 'go-gin'].includes(c.id));
+    if (c.id.startsWith('netscript')) assertEquals(c.runtime, 'Deno 2.9.8');
+    if (['nextjs', 'nestjs', 'express', 'express-prisma'].includes(c.id)) {
+      assertEquals(c.runtime, 'Node.js 26');
+    }
+    const chosen = c.runs.filter((r) => r.selected);
+    assertEquals(chosen.length, 1);
+    const [best] = chosen;
+    assertEquals(best.rps, Math.max(...c.runs.map((r) => r.rps)));
+    // The protocol index reports five significant digits. Trial evidence
+    // retains the original precision, including ties at the rounding boundary.
+    for (
+      const [name, k] of [['throughput64Rps', 'rps'], ['p99MsAt64Connections', 'p99']] as const
+    ) {
+      const [lo, hi] = c.runs.map((r) => r[k]).sort((a, b) => a - b);
+      const expected = [best[k], (lo + hi) / 2, lo, hi];
+      [c.selected![name], ...c.values[name]].forEach((v, i) => {
+        assert(Math.abs(v - expected[i]) <= expected[i] * 0.00005, key + ' ' + name);
+      });
+    }
+    if (best.flags.includes('infra-limited')) limited.push(key);
+    for (const r of c.runs) {
+      assertEquals(r.warmupSec, c.id === 'spring' ? 300 : 60);
+      assert(r.capacity[0] < r.capacity[1]);
+      for (const s of r.steps) {
+        if (s.kind === 'equal50') assert(s.passed);
+        if (s.backlog) {
+          assertEquals(key, 'go-gin-gorm/batteries/4');
+          assert(s.kind === 'capacity' && !s.passed && s.unreconciled);
+        }
+        if (s.timeouts) {
+          assert(s.kind === 'capacity' && !s.passed);
+          timeouts.push(c.id);
+        }
+        if (s.kind === 'equal200' && !s.passed) {
+          assert(!c.driverOnly);
+          misses[c.id] = (misses[c.id] ?? 0) + 1;
+          if (c.id === 'netscript') {
+            assertEquals(key, 'netscript/batteries/2');
+            assert(r.selected);
+            assertEquals(s.overPct, 2.4);
+            assertEquals(s.flags, ['infra-limited', 'load-cores-busy']);
+          }
+        }
+      }
+    }
+  }
+  assertEquals(cells.flatMap((c) => c.warmupGainPct ?? []), [24.86, 31.43]);
+  assertEquals(misses, { 'laravel-fpm': 11, nextjs: 2, 'django-drf': 1, fastapi: 2, netscript: 1 });
+  assertEquals(timeouts, ['fastapi', 'fastapi']);
+  assertEquals(
+    limited.sort(),
+    [
+      'dotnet-minimal/raw/2',
+      'dotnet-minimal/raw/4',
+      'dotnet-minimal/batteries/4',
+      'netscript-preview/raw/4',
+      'go-gin-gorm/raw/4',
+      'spring/raw/4',
+      'express/raw/2',
+      'express/raw/4',
+      'go-gin/raw/2',
+      'go-gin/raw/4',
+    ].sort(),
+  );
 });

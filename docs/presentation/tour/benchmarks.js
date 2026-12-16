@@ -162,7 +162,6 @@
       'Passing req/s',
       'p50 ms',
       'p99 ms',
-      'Peak MiB',
       'Failed req/s',
       'Failed p99 ms',
     ],
@@ -174,7 +173,6 @@
           r.sloRps,
           r.winP50Ms,
           r.winP99Ms,
-          r.peakWholeRamMiB,
           r.nextFailRps,
           r.nextFailP99Ms,
         ],
@@ -223,8 +221,8 @@
         ['dotnet-minimal', '.NET'],
         ['rails', 'Rails'],
         ['fastapi', 'FastAPI'],
-        ['go-gin', 'Gin'],
-        ['rust-axum', 'Axum'],
+        ['go-gin-gorm', 'Gin + GORM'],
+        ['express-prisma', 'Express + Prisma'],
       ]
     ) {
       const peer = peers.find((a) => a.id === key || a.id === key + '-tuned');
@@ -316,103 +314,56 @@
     'nestjs-s9 (TypeORM PG)': 'NestJS / TypeORM',
     'encore-s9 (SQLDatabase PG)': 'Encore.ts / SQLDatabase',
   };
-  const colors = [hot, '#fac287', '#ffd7ba', cool, '#b3a3ea'];
   const client = (r) => clients[r.stack] ?? r.stack;
-  let focus = 0;
-  function scatter() {
-    const w = width('scatter', 255, 760), h = 300;
-    const { txt, line, dot, draw } = plot(
-      'scatter',
-      w,
-      h,
-      'Joined pages per second on the horizontal axis and peak memory on the vertical axis.',
-    );
-    const x = (v) => 43 + (w - 75) * v / 3700;
-    const y = (v) => 248 - (v - 250) * 2.8;
-    txt(6, 14, 'Peak MiB', 'start', muted, 12);
-    for (const v of [250, 275, 300, 325]) {
-      line(x(0), y(v), w - 12, y(v), grid, { 'stroke-dasharray': '3 4' });
-      txt(34, y(v) + 5, v, 'end', muted, 12);
-    }
-    for (const v of [0, 1000, 2000, 3000]) {
-      line(x(v), y(250), x(v), y(325), grid, { 'stroke-dasharray': '3 4' });
-      txt(x(v), 270, num(v), 'middle', muted, 12);
-    }
-    txt(w - 12, 296, 'Pages / s', 'end', muted, 12);
-    const active = join[focus], c = colors[focus];
-    const a = x(active.primaryValue), b = y(active.ramMiB);
-    line(a, y(250), a, b, c, { 'stroke-dasharray': '4 3' });
-    line(x(0), b, a, b, c, { 'stroke-dasharray': '4 3' });
-    dot(a, b, 16, c + '24', 'transparent');
-    for (const [i, r] of join.entries()) {
-      const cx = x(r.primaryValue), cy = y(r.ramMiB);
-      const mark = dot(cx, cy, i === focus ? 9 : 6, colors[i]);
-      mark.style.cursor = 'pointer';
-      mark.onclick = () => highlight(i);
-      draw(
-        'title',
-        {},
-        client(r) + ' / ' + num(r.primaryValue) + ' pages per second, ' + r.ramMiB + ' MiB',
-        mark,
-      );
-    }
-    txt(
-      a + (a > w * .6 ? -6 : 6),
-      b - 22,
-      num(active.primaryValue),
-      a > w * .6 ? 'end' : 'start',
-      c,
-      14,
-    );
+  const maxPages = Math.ceil(Math.max(...join.map(r => r.primaryValue)) / 1000) * 1000;
+  for (let i = 0; i <= 4; i++) {
+    $('join-axis').append(node('span', num(i * maxPages / 4)));
   }
-  function highlight(i) {
-    focus = i;
-    Array.from($('points').children).forEach((b, j) =>
-      b.setAttribute('aria-pressed', String(i === j))
-    );
-    scatter();
-  }
-  for (const [i, row] of join.entries()) {
+  for (const row of join) {
     const button = node('button');
-    button.style.setProperty('--point', colors[i]);
+    const track = node('span', null, 'join-track');
+    const bar = node('span');
+    bar.style.width = 100 * row.primaryValue / maxPages + '%';
+    track.append(bar);
     button.append(
       node('span', client(row)),
       node('b', num(row.primaryValue)),
-      node('span', row.ramMiB + ' MiB'),
+      track,
+      node('span', 'Image · ' + row.imageMB + ' MB', 'join-image'),
     );
-    button.onclick = () => highlight(i);
+    button.setAttribute('aria-pressed', String(row === join[0]));
+    button.onclick = () => {
+      for (const item of $('points').children) {
+        item.setAttribute('aria-pressed', String(item === button));
+      }
+    };
     $('points').append(button);
   }
-  highlight(0);
   table(
     'join-table',
-    ['Client', 'Pages / s', 'Peak MiB', 'Image MB'],
-    join.map((r) => [client(r), r.primaryValue, r.ramMiB, r.imageMB]),
+    ['Client', 'Pages / s', 'Image MB'],
+    join.map((r) => [client(r), r.primaryValue, r.imageMB]),
   );
   const builds = ['Source', 'Compiled'];
   const compiled = deployment.find((row) => row.id === 'netscript-compiled-pg');
   $('boot').textContent = compiled.coldStartP50Ms;
   $('image-size').textContent = compiled.imageMB;
-  $('ram').textContent = compiled.steadyRamMiB;
   table(
     'deploy-table',
-    ['Build', 'Cold p50 ms', 'Cold p95 ms', 'Image MB', 'Idle MiB', 'Steady MiB'],
+    ['Build', 'Cold p50 ms', 'Cold p95 ms', 'Image MB'],
     deployment.map((
       r,
       i,
-    ) => [builds[i], r.coldStartP50Ms, r.coldStartP95Ms, r.imageMB, r.idleRamMiB, r.steadyRamMiB]),
+    ) => [builds[i], r.coldStartP50Ms, r.coldStartP95Ms, r.imageMB]),
   );
   function footprint() {
     const cold = plot('cold', 315, 202, 'Cold start p50 and p95 by build in milliseconds');
     const size = plot('sizes', 315, 202, 'Relative image area by build in megabytes');
-    const memory = plot('memory', 315, 202, 'Idle and steady memory in MiB');
     const toX = (v) => 15 + v / 1500 * 280;
     for (const n of [0, 500, 1000, 1500]) {
       cold.line(toX(n), 40, toX(n), 163, grid, { 'stroke-dasharray': '3 4' });
       cold.txt(toX(n), 185, n, 'middle', muted, 11);
     }
-    memory.txt(65, 185, 'Idle', 'middle');
-    memory.txt(233, 185, 'Steady', 'middle');
     for (const [i, r] of deployment.entries()) {
       const color = i ? hot : cool;
       const y = 57 + i * 79;
@@ -428,17 +379,9 @@
       size.dot(cx, 85, radius, color + '17', color);
       size.txt(cx, 90, r.imageMB, 'middle', '#fff', 16);
       size.txt(cx, 185, builds[i], 'middle', color);
-      const y1 = 180 - r.idleRamMiB * .52, y2 = 180 - r.steadyRamMiB * .52;
-      memory.line(65, y1, 233, y2, color, { 'stroke-width': 2.4 });
-      memory.dot(65, y1, 5, color);
-      memory.dot(233, y2, 5, color);
-      memory.txt(52, y1 + 4, r.idleRamMiB, 'end', '#fff', 12);
-      memory.txt(245, y2 + 4, r.steadyRamMiB, 'start', '#fff', 12);
-      memory.txt(138, (y1 + y2) / 2 - 15, builds[i], 'middle', color, 13);
     }
   }
   capacity();
   footprint();
   new ResizeObserver(capacity).observe($('scale'));
-  new ResizeObserver(scatter).observe($('scatter'));
 })();

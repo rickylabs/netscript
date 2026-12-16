@@ -104,18 +104,19 @@ scale. The [Figma study](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?nod
 lets you switch between 1, 2 and 4 vCPUs on [desktop](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3160)
 and [mobile](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3518).
 
-**Higher throughput** selects the run with more correct responses per second
+**Best of two** selects the run with more correct responses per second
 at 64 connections. All other measurements come from that run. **Median** shows
 the midpoint of each pair instead. The ranges cover both runs. Where available,
 the separate startup experiment reports 30 cold and 30 warm starts.
 
-Select **req/s**, **p99** or **Peak RAM** to see how a stack scales. Move across
+Select **req/s** or **p99** to see how a stack scales. Move across
 the plot or select a CPU label. Each series uses its own measured points.
 A missing observation breaks the line. The orange square marks NetScript 0.0.11.
-With two counted runs, the violet diamond and dashed line mark
-**NetScript Next**, the 0.1.0 preview. Pending runs have no point on the chart.
-The **ORM** view includes Express with Prisma and Gin with GORM once each has
-two counted runs for the selected workload and CPU budget. **Plain SQL** shows
+The violet diamond and dashed line mark **NetScript Next**.
+Upcoming in 0.1.0 (RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet).
+The screening on 16 December covers 13 builds in two workloads at three CPU
+budgets. It does not measure 0.0.12. The **ORM** view includes Express with
+Prisma and Gin with GORM. **Plain SQL** shows
 the driver implementations separately.
 
 Select **Full application** and **Code** to compare the source for the 11
@@ -125,19 +126,21 @@ scaffold files. The label always counts the visible segments. Both views keep
 the same scale. The [Figma prototype](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=131-3987)
 shows the switch on desktop and mobile.
 
-Select a framework in **CPU time**, **Memory**, **Startup** or **Images**
+Select a framework in **CPU time**, **Startup** or **Images**
 to read its values and trial ranges. Each chart uses one scale for every build
 it shows. In **Images**, the area of a square
 represents the size in MiB. The outer square includes shared services.
 
 In **List**, expand an implementation to inspect its latency distribution,
-CPU use during and after the request window, idle and peak memory, cold and warm
+CPU use during and after the request window, fixed-rate checks, cold and warm
 starts or image footprint. Keep the same CPU budget when switching views.
 The entries appear alphabetically. These exploratory runs measure each application
 with its listed data layer. Two runs do not establish a ranking.
 
 At 50 and 200 requests per second, at most 1% of responses may take over 100 ms.
-Open a row to see which steps exceeded that limit. The 64-connection test has no
+**Fixed rates** shows both runs side by side. All 156 main trials passed at 50
+requests/s. At 200 requests/s, 17 missed. Select a row to see which trial
+missed and whether the load generator or infrastructure was under pressure. The 64-connection test has no
 latency cutoff. **Capacity** is the highest scheduled rate that passed the
 latency and correctness checks.
 
@@ -163,10 +166,11 @@ overlay Next on default builds from the same cohort and evidence stage.
 
 ### Rebuild and verify
 
-Run from the repository root. Pass the generated benchmark index as the final
-positional argument to the importer. Use the matching `--checkpoint` file to verify
-the index hash, selected receipts, throughput and p99 before writing the report.
-The checkpoint also supplies the warm-up and infrastructure notes.
+Run from the repository root. Keep the frozen index, checkpoint and audit
+outside the repository. The importer verifies all three SHA-256 hashes before
+writing public fields. It matches both trials, their ranges and the selected
+throughput and p99. The audit supplies fixed-rate misses and probe details.
+The report excludes memory measurements, private paths and receipt identifiers.
 The optional `--capabilities` file refreshes the
 [capability review](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=79-3147).
 Use `--code-size` to refresh the source counts. Omit either file to keep its
@@ -175,7 +179,7 @@ checked-in data. Append `--check` to verify the output without writing it.
 ```sh
 deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
 deno run --frozen --allow-env --allow-write=docs/presentation/tour/orders.openapi.json tools/docs-site/tour/order-spec.ts
-deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json --checkpoint=/path/to/pg18-matrix/major-1cpu-checkpoint.json --capabilities=/path/to/capabilities/matrix.json --code-size=/path/to/code-size/code-size.json
+deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/frozen-index.json --checkpoint=/path/to/major-verified.json --audit=/path/to/major-audit.json --capabilities=/path/to/capabilities/matrix.json --code-size=/path/to/code-size/code-size.json
 deno test --frozen --unstable-kv --allow-read=docs/presentation,docs/site/comparisons docs/presentation/tour
 deno run --frozen --allow-read=docs --allow-write=NetScript-review.html,Benchmark.html tools/docs-site/tour/build-offline.ts NetScript-review.html Benchmark.html
 ```

@@ -55,8 +55,8 @@ In **AI tools**, switch customers. Only the session input should change. Now try
 ## Reading a benchmark
 
 Start with the full application at one vCPU. Select the orange square for NetScript.
-Toggle **Higher throughput** and **Median**. Check that the range stays put.
-When Next has two runs, select the violet diamond to inspect the preview and its Drizzle data layer.
+Toggle **Best of two** and **Median**. Check that the range stays put.
+Select the violet diamond to inspect the preview and its Drizzle data layer.
 Switch to the database routes. The axes stay fixed, so follow the same point to compare
 responses per second and p99. Choose **req/s** and move from one to four vCPUs.
 Return to one vCPU. Switch to **List** and open Laravel PHP-FPM. Check which
@@ -66,7 +66,7 @@ runs missed the 200 requests/s target. The 64-connection test has no latency cut
 | --- | --- | --- |
 | Traffic | Select a point to read throughput and p99 together. Check the same stack across CPU budgets. | Compare p50 and p99 under the closed workload and each fixed request rate. |
 | CPU | Read application time within the total at a fixed request rate. | Separate the request window, tail and supporting services. The total comes from the run. |
-| Memory | Compare the application and whole-deployment peak on a shared axis. | Inspect idle and peak memory with each infrastructure scope. |
+| Fixed rates | Read the two checks at 50 and 200 requests/s for each stack. | Inspect the missed threshold, busy load generator and capacity probes for each run. |
 | Startup | Compare cold and warm observations and their ranges. | Distinguish the load trial from a repeated-start experiment. |
 | Images | Compare footprints by square area, including shared services. | Read each scope in MiB. |
 | Code | Switch from application lines to the total. The bar grows by the configuration, build and scaffold counts on the same scale. | Read the four counts and the number of source tokens. |

@@ -6,8 +6,8 @@
     ['p99MsAt64Connections', '99th percentile', 'ms', 1, 1],
     ['cpuMsPerRequestAt50Rps.deployment', 'Application CPU', 'ms/req', 1, 3],
     ['cpuMsPerRequestAt50Rps.total', 'Total CPU', 'ms/req', 1, 3],
-    ['peakMemoryBytes.deployment', 'Peak app memory', 'MiB', mib, 1],
-    ['peakMemoryBytes.total', 'Peak total memory', 'MiB', mib, 1],
+    ['equal50', '50 req/s', 'passed', 1, 0],
+    ['equal200', '200 req/s', 'passed', 1, 0],
     ['coldReadyMs', 'Cold start', 'ms', 1, 1],
     ['warmReadyMs', 'Warm start', 'ms', 1, 1],
     ['imageBytes.deployment', 'Application image', 'MiB', mib, 1],
@@ -16,7 +16,7 @@
   const views = [
     ['Traffic', '64 concurrent connections'],
     ['CPU time', '50 requests per second'],
-    ['Memory', 'Peak at 64 connections'],
+    ['Fixed rates', 'Runs within the latency limit'],
     ['Startup', 'Time to first database response'],
     ['Images', 'Container size'],
   ];
@@ -201,7 +201,7 @@
         views.map(([title], i) => [i, title]).concat(hasSource ? [['code', 'Code']] : []),
       ) +
       choices('cpu', 'CPU budget', [1, 2, 4].map((n) => [n, n + ' vCPU'])) + '</div>' +
-      '<div class="pg-result" aria-live="polite"></div><details><summary>Test conditions</summary><p>The NetScript project wrote and ran these tests on one shared AMD Ryzen 7 255 with PostgreSQL 18. Four vCPUs share two physical cores. Application figures include workers. Totals include Redis, PostgreSQL and the telemetry collector where used.</p><p>Higher throughput takes every measurement from the run with more correct responses per second at 64 connections. Median uses the midpoint of the two runs for each metric. Ranges span both runs. A missing value means the step was unavailable or failed its checks. The separate 30-start experiment always shows the median and range.</p><p>Spring Boot warmed up for five minutes before each run. In both workloads at every CPU budget, its second run handled fewer requests per second at 64 connections.</p><p>The test at 64 connections has no latency limit. Capacity is the highest passing scheduled rate with at most 1% of responses over 100 ms. The latency limit also applies to the 50 and 200 requests/s tests.</p><p>Protocol ' +
+      '<div class="pg-result" aria-live="polite"></div><details><summary>Test conditions</summary><p>The NetScript project wrote and ran these tests on one shared AMD Ryzen 7 255 with PostgreSQL 18. Four vCPUs share two physical cores. Application figures include workers. Totals include Redis, PostgreSQL and the telemetry collector where used.</p><p>Best of two selects the run with more correct responses per second at 64 connections and keeps its matching p99. Median uses the midpoint of the two runs for each metric. Ranges span both runs. A missing value means the step was unavailable or failed its checks. The separate 30-start experiment always shows the median and range.</p><p>This exploratory screening covers NetScript 0.0.11 and a separate preview. It does not measure 0.0.12 or establish an SLO. Each result includes its data layer. Spring Boot warmed up for five minutes. We excluded the earlier one-minute trials and the first NetScript run in each cell.</p><p>The test at 64 connections has no latency limit. An infrastructure limit means the database and supporting services used over 85% of their shared CPU budget. Capacity is the highest passing scheduled rate with at most 1% of responses over 100 ms. The latency limit also applies to the 50 and 200 requests/s tests.</p><p>Protocol ' +
       escape(report.protocol) + ' / <time>' + escape(report.generatedAt) + '</time></p></details>';
     const annotatePlots = () => root.querySelectorAll('.pg-plane').forEach(annotate);
     const observer = new ResizeObserver(annotatePlots);
@@ -259,23 +259,88 @@
         if (!stacks.has(c.id)) stacks.set(c.id, { ...c, cpu, count: 0, values: {} });
         if (c.cpu === cpu) stacks.set(c.id, c);
       }
+      const fixed = view === '2';
+      function outcomes(c, kind) {
+        return c.runs.map((run) => !run.steps.some((s) => s.kind === kind && !s.passed));
+      }
       const statFor = (c, id) =>
+        fixed && c.runs ? [outcomes(c, id).filter(Boolean).length, 0, 2] :
         view === '3' && c.values['starts.coldMs'] && c.values['starts.warmMs']
           ? c.values[id === 'coldReadyMs' ? 'starts.coldMs' : 'starts.warmMs']
           : c.values[id];
       const repeated = (c) =>
         view === '3' && c.values['starts.coldMs'] && c.values['starts.warmMs'];
       const pair = view === '0'
-        ? [metrics[0], metrics[1], metrics[4]]
+        ? [metrics[0], metrics[1]]
         : metrics.slice(2 * Number(view), 2 * Number(view) + 2);
       root.dataset.traffic = String(view === '0');
       root.dataset.layout = state.layout;
-      // Peak memory covers the deployment at a single point in time.
-      // Do not sum independent percentiles or per-container peaks.
       function axisMax(n) {
         const order = 10 ** Math.floor(Math.log10(Math.max(1e-6, n) / 4));
         return 4 * order * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 8, 10]
           .find((s) => 4 * s * order >= n);
+      }
+      const flagText = (flags) => [...new Set(flags)].map((flag) =>
+        flag === 'infra-limited' ? 'Infrastructure limit' : 'Busy load generator'
+      ).join(' · ');
+      function stepText(step) {
+        const detail = [
+          step.passed ? 'Passed' : 'Missed',
+          step.overPct != null && fmt(step.overPct) + '% over 100 ms',
+          step.timeouts && fmt(step.timeouts) + ' timeouts',
+          step.unsent && fmt(step.unsent) + ' requests never sent',
+          step.backlog && fmt(step.backlog.events) + ' events pending after ' +
+            fmt(step.backlog.elapsedMs) + ' ms',
+          step.unreconciled && 'Writes did not reconcile',
+          flagText(step.flags),
+        ];
+        return fmt(step.rate) + ' req/s · ' + detail.filter(Boolean).join(' · ');
+      }
+      function evidence(c, expanded = false) {
+        if (!c.runs) return '';
+        const rows = c.runs.map((run, i) => {
+          const warm = flagText(run.warmupFlags.flat());
+          const notes = [
+            flagText(run.flags) && '64 connections · ' + flagText(run.flags),
+            warm && run.warmupSec + ' s warm-up · ' + warm,
+            ...run.steps.filter(s => s.kind !== 'capacity').map(stepText),
+          ].filter(Boolean);
+          const probes = run.steps.filter(s => s.kind === 'capacity');
+          const [pass, miss] = run.capacity;
+          return '<div class="pg-observation"><div class="pg-observation-line"><span>Run ' +
+            (i + 1) + (run.selected ? '<em>Best of two</em>' : '') + '</span><span>' +
+            fmt(run.rps, 2) + '</span><span>' + fmt(run.p99, 3) + '</span></div>' +
+            notes.map(n => '<div class="pg-exception">' + escape(n) + '</div>').join('') +
+            '<details class="pg-probes"><summary>Capacity (req/s) · ' + fmt(pass) +
+            ' passed / ' + fmt(miss) + ' missed</summary>' +
+            probes.map(s => '<div>' + escape(stepText(s)) + '</div>').join('') +
+            '</details></div>';
+        }).join('');
+        return '<details class="pg-evidence"' + (expanded ? ' open' : '') +
+          '><summary>Both runs and probe results</summary>' +
+          '<div class="pg-observation-line"><span>64 clients</span><span>req/s</span><span>p99 (ms)</span></div>' +
+          rows + '</details>';
+      }
+      function markers(c, kind) {
+        return '<span class="pg-marks">' + outcomes(c, kind).map((pass, i) =>
+          '<span class="' + (pass ? 'pg-pass' : 'pg-miss') + '" title="Run ' + (i + 1) +
+          (pass ? ' passed' : ' missed') + '">' + (pass ? '✓' : '×') + '</span>'
+        ).join('') + '</span>';
+      }
+      function rateBoard(items) {
+        const active = items.find(c => c.id === state.focus) || items[0];
+        const rows = items.map((c) =>
+          '<button type="button" class="pg-range" data-pg="focus" value="' + escape(c.id) +
+          '" aria-pressed="' + (c === active) + '"><span class="pg-label">' +
+          escape(shortName(c)) + layer(c, true) + '</span>' +
+          pair.map(([key, label]) => '<span role="img" aria-label="' + label + ', ' +
+            outcomes(c, key).map((pass, i) => 'run ' + (i + 1) + (pass ? ' passed' : ' missed')).join(', ') +
+            '">' + markers(c, key) + '</span>').join('') + '</button>'
+        ).join('');
+        return '<div class="pg-pairs" style="--active:var(--pg-accent)"><div class="pg-label"><span>' +
+          escape(buildName(active)) + layer(active) + '</span></div>' + evidence(active, true) +
+          '<div class="pg-board pg-rates"><div class="pg-rate-head"><span>Runs 1 / 2</span>' +
+          '<span>50 req/s</span><span>200 req/s</span></div>' + rows + '</div></div>';
       }
       function pairedChart(items) {
         if (!items.length) return '';
@@ -417,6 +482,7 @@
       // Use separate scales for each measure. Split a series at every missing cell.
       function graphics(items) {
         if (!items.length) return '';
+        if (fixed) return rateBoard(items);
         if (view !== '0') return pairedChart(items);
         const { cohort, stage } = items[0];
         const uid = 'ns-fill-' + (++nextId);
@@ -483,7 +549,7 @@
             ' req/s' +
             range(capacity) + '</span></div>'
           : '';
-        const badge = [['pair', 'Overview'], [0, 'req/s'], [1, 'p99'], [2, 'Peak RAM']];
+        const badge = [['pair', 'Overview'], [0, 'req/s'], [1, 'p99']];
         const summary = items.filter((c) => c.count).map((c) => {
           const a = series.find((s) => s.id === c.id);
           const reading = ([id, , u, div, dp]) => {
@@ -511,7 +577,7 @@
         const panel = (plot) =>
           '<div class="pg-graph" style="--series:' + active.color + '">' +
           choicesBar + '<div class="pg-visual"><div class="pg-figure">' + heading +
-          plot + limit + '</div><div class="pg-keys">' + summary + '</div></div></div>';
+          plot + limit + evidence(chosen) + '</div><div class="pg-keys">' + summary + '</div></div></div>';
         if (overview) return panel(scatter(items, domain, chosen, uid));
         const ticks = Array.from(
           { length: 5 },
@@ -630,8 +696,7 @@
             ) +
               block('No requests', read('idleCpuPctOfOneCore', 'Idle CPU', '% of one core'));
           case '2':
-            return block('Idle', footprint('idleMemoryBytes')) +
-              block('Peak at 64 connections', footprint('peakMemoryBytes'));
+            return fixedLoads(n => read('p99MsAt' + n + 'Rps', 'p99 latency'));
           case '3':
             return block(
               'First database response',
@@ -656,10 +721,12 @@
           const [id, title, unit, d, p] = pair[i];
           const stat = statFor(c, id);
           if (!stat) return '<div class="pg-null">Not measured</div>';
+          if (fixed) return '<div class="pg-reading"><strong>' + stat[0] +
+            ' / 2</strong> ' + title + markers(c, id) + '</div>';
           const [med, lo, hi] = stat;
           const rate = (x) => bounds[i] ? 100 * x / bounds[i] : 0;
           const shape = view === '0'
-            ? ['bar', 'point', 'pin'][i]
+            ? ['bar', 'point'][i]
             : ['', 'point', 'bar', 'point', 'bar', 'point'][view];
           return '<div class="pg-reading" aria-label="' + title + '"><strong>' + fmt(med / d, p) +
             '</strong> <small>' + unit + '</small>' +
@@ -679,12 +746,12 @@
             '</strong>' + layer(c) + '</span><small>' + trial + '</small></div>' +
             pair.map((_, i) => values(c, i)).join('') + '</div>' +
             (view === '3' ? startup(c) : '') + '</summary><div class="pg-notes">' +
-            inspection(c) + '</div></details>';
+            inspection(c) + evidence(c, true) + '</div></details>';
         };
         const grid = state.layout === 'graph';
         const top = '<div class="pg-legend"><span>Implementation</span>' +
           pair.map(([, t], i) =>
-            '<span>' + (view === '0' ? ['Responses/s', 'p99, ms', 'Peak MiB'][i] : t) + '</span>'
+            '<span>' + (view === '0' ? ['Responses/s', 'p99, ms'][i] : t) + '</span>'
           ).join('') + '</div>';
         const held = (c) => c.count && c.retesting && view !== '3' && view !== '4';
         function track(entries) {
@@ -711,36 +778,43 @@
         const runs = all.filter((c) => c.count && !held(c));
         const counts = new Set(runs.map((c) => c.count));
         const paired = runs.some((c) => c.selected);
-        const summary = paired
+        const missed = fixed ? runs.flatMap(c => outcomes(c, 'equal200')).filter(pass => !pass).length : 0;
+        const summary = fixed
+          ? '<p class="pg-caution">All runs passed at 50 req/s. ' +
+            (missed ? missed + ' of ' + runs.length * 2 + ' missed at 200 req/s.' : 'All passed at 200 req/s.') +
+            ' Each pair shows runs 1 and 2. A cross means more than 1% of responses took over 100 ms.</p>'
+          : paired
           ? '<div class="pg-sample">' +
-            choices('sample', 'Run selection', [['selected', 'Higher throughput'], [
+            choices('sample', 'Run selection', [['selected', 'Best of two'], [
               'median',
               'Median',
             ]]) +
             '<span>' + (state.sample === 'selected'
-              ? 'Higher of two runs at 64 connections. All metrics come from that run.'
-              : 'Midpoint of each metric across two runs.') +
+              ? 'More correct responses per second at 64 connections, with p99 from the same run.'
+              : 'Midpoint of each metric across both runs.') +
             '</span></div>'
           : '';
-        const notes = view === '0'
-          ? runs.map((c) => {
-            const name = escape(shortName(c));
+        const notices = [];
+        if (view === '0') {
+          for (const c of runs) {
             if (c.warmupGainPct) {
-              return '<div class="pg-run-note"><strong>' + name +
-                '</strong> Throughput still rose ' + c.warmupGainPct.map((n) =>
-                  fmt(n, 2) + '%'
-                ).join(' and ') +
-                ' from minute four to minute five of warm-up.</div>';
+              notices.push(escape(shortName(c)) + ' throughput still rose ' +
+                c.warmupGainPct.map(n => fmt(n, 2) + '%').join(' and ') +
+                ' from minute four to minute five of warm-up.');
             }
-            if (c.infrastructureLimited) {
-              return '<div class="pg-run-note"><strong>' + name +
-                '</strong> Infrastructure limit. The database and supporting services used over 85% of their shared CPU budget in ' +
-                (c.infrastructureLimited === 2 ? 'both runs' : 'one run') +
-                ' at 64 connections.</div>';
+          }
+          for (const flag of ['infra-limited', 'load-cores-busy']) {
+            const flagged = runs.filter(c => c.runs?.some(r =>
+              (state.sample === 'median' || r.selected) && r.flags.includes(flag)
+            ));
+            if (flagged.length) {
+              notices.push('<strong>' + flagText([flag]) + '</strong> at 64 connections for ' +
+                flagged.map(c => escape(shortName(c))).join(', ') +
+                (state.sample === 'median' ? ' in at least one run.' : '.'));
             }
-            return '';
-          }).join('')
-          : '';
+          }
+        }
+        const notes = notices.length ? '<div class="pg-run-note">' + notices.join(' ') + '</div>' : '';
         const note = runs.some(repeated)
           ? 'Cold and warm starts show the median and range of 30 starts where available.'
           : counts.size === 1 && counts.has(2)
@@ -750,8 +824,8 @@
           : 'Each row shows the run count, median and range.';
         return '<section class="pg-cohort"><div class="pg-sub"><strong>' + views[view][1] +
           '</strong><span>' +
-          escape(all[0].stage === 'screening' ? 'Exploratory' : 'Confirmation') + ' / ' +
-          (sql ? 'Plain SQL reference' : escape(variant)) + '</span></div>' +
+          escape(all[0].stage === 'screening' ? 'Exploratory screening' : 'Confirmation') + ' / ' +
+          (sql ? 'Plain SQL reference' : 'ORM') + '</span></div>' +
           summary +
           (all[0].stage === 'screening' && (note || cpu === '4')
             ? '<p class="pg-caution">' + note +

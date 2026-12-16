@@ -10,10 +10,24 @@ const json = html.match(/<script id="report" type="application\/json">([\s\S]*?)
 assert(json);
 const report = JSON.parse(json[1]);
 
+Deno.test('The tour payload omits memory measurements and private trial identifiers', () => {
+  assert(!/ramMiB|memoryBytes|\bMiB\b|"receipts?"|sha256|\/home\//i.test(json[1]));
+});
+
 Deno.test('Capacity uses both NetScript configurations, including the one-CPU regression', () => {
   const expected = ENTERPRISE_SLO_SERIES.filter((row) =>
     row.variant === 'default' || row.variant === 'optin'
-  ).map(({ variant, coreSlos }) => ({ variant, rows: coreSlos }));
+  ).map(({ variant, coreSlos }) => ({
+    variant,
+    rows: coreSlos.map(({ vcpu, sloRps, nextFailRps, nextFailP99Ms, winP50Ms, winP99Ms }) => ({
+      vcpu,
+      sloRps,
+      nextFailRps,
+      nextFailP99Ms,
+      winP50Ms,
+      winP99Ms,
+    })),
+  }));
   assertEquals(report.scale, expected);
   assert(report.scale[1].rows[0].sloRps < report.scale[0].rows[0].sloRps);
   assertEquals(report.scale[1].rows[2].sloRps, 750);
@@ -22,19 +36,17 @@ Deno.test('Capacity uses both NetScript configurations, including the one-CPU re
 Deno.test('The isolated database chart keeps all five TypeScript paths', () => {
   const expected = SUBSYSTEM_PANELS.find((s) => s.id === 's9')!.peers.filter((p) =>
     /^(netscript|nestjs|encore)-s9 /.test(p.stack)
-  );
+  ).map(({ stack, primaryValue, imageMB }) => ({ stack, primaryValue, imageMB }));
   assertEquals(expected.length, 5);
   assertEquals(report.join, expected);
 });
 
 Deno.test('Deployment measurements come from the read-only PostgreSQL builds', () => {
   const expected = CORE_MYSQL_AND_PG_FRAMEWORKS.filter((r) => r.db === 'postgres' && r.isNetScript)
-    .map(({ id, coldStartP50Ms, coldStartP95Ms, idleRamMiB, steadyRamMiB, imageMB }) => ({
+    .map(({ id, coldStartP50Ms, coldStartP95Ms, imageMB }) => ({
       id,
       coldStartP50Ms,
       coldStartP95Ms,
-      idleRamMiB,
-      steadyRamMiB,
       imageMB,
     }));
   assertEquals(report.deployment, expected);
@@ -64,11 +76,13 @@ Deno.test('Comparison uses actual test implementations with six named providers'
       'rails',
       'fastapi',
       'go-gin',
-      'rust-axum',
-      'phoenix',
+      'express-prisma',
+      'go-gin-gorm',
     ]
   ) assert(profiles.has(id), id);
-  assert(!profiles.has('encore'));
+  for (const id of ['encore', 'rust-axum', 'phoenix', 'quarkus', 'netscript-preview']) {
+    assert(!profiles.has(id));
+  }
   assert(!/screen-priority-1|11-feature|Raw CRUD|\/home\/agent/.test(html));
 });
 
