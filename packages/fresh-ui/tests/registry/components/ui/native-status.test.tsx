@@ -2,10 +2,10 @@ import { assertEquals, assertMatch, assertStrictEquals, assertStringIncludes } f
 import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { MinimalNode } from '../../../_fixtures/minimal-dom.ts';
 import { NotificationToast } from '../../../../registry/islands/NotificationToast.tsx';
-import { Select } from '../../../../registry/components/ui/select.tsx';
+import type { Select } from '../../../../registry/components/ui/select.tsx';
 import { Spinner } from '../../../../registry/components/ui/spinner.tsx';
 import { Switch } from '../../../../registry/components/ui/switch.tsx';
-import { Toc } from '../../../../registry/components/ui/toc.tsx';
+import type { Toc } from '../../../../registry/components/ui/toc.tsx';
 
 type MustBeNever<T extends never> = T;
 type _SwitchOwnsSemantics = MustBeNever<
