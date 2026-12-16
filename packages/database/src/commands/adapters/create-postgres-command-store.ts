@@ -26,6 +26,18 @@ export type PostgresCommandStoreOptions = Readonly<{
 
 class BusyRollback extends Error {}
 
+async function hintAfterCommit(notify: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException('Outbox hint timed out', 'TimeoutError'));
+  }, 100);
+  try {
+    await notify(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Bind a PostgreSQL command store to the consumer's actual generated transaction callback.
  *
@@ -45,9 +57,15 @@ class BusyRollback extends Error {}
  */
 export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
   root: TransactionClientPort<TTx>,
-  options: PostgresCommandStoreOptions,
+  options: PostgresCommandStoreOptions & {
+    /** Best-effort wake after a commit with new events. The caller owns and drains the notifier. */
+    readonly notifyCommitted?: (signal: AbortSignal) => Promise<void>;
+  },
 ): CommandStorePort<TTx> {
-  const timeout = options.transactionTimeoutMs;
+  const { transactionTimeoutMs: timeout, notifyCommitted } = options;
+  if (notifyCommitted !== undefined && typeof notifyCommitted !== 'function') {
+    throw new TypeError('[netscript.command.store] notifyCommitted must be a function');
+  }
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new TypeError('[netscript.command.store] finite transaction timeout required');
   }
@@ -85,11 +103,12 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
         throw new TypeError('[netscript.command.store] invalid transaction policy');
       }
       if (signal?.aborted) throw new CommandStoreError({ kind: 'aborted', retryable: true });
-      let invoked = false;
+      let invoked = false, wroteOutbox = false;
+      let result: TResult;
       let callbackError: Readonly<{ cause: unknown }> | undefined;
       let busyResult: Readonly<{ value: TResult }> | undefined;
       try {
-        return await root.$transaction(async (business) => {
+        result = await root.$transaction(async (business) => {
           if (invoked) throw new TypeError('[netscript.command.store] callback reentry refused');
           invoked = true;
           for (
@@ -117,7 +136,8 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
             if (!pending.has(completion.receiptId)) {
               throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
             }
-            await completePostgresCommandReceipt(business, completion, rows);
+            const inserted = await completePostgresCommandReceipt(business, completion, rows);
+            if (inserted > 0) wroteOutbox = true;
             pending.delete(completion.receiptId);
           }
           const tx: CommandTransaction<TTx> = {
@@ -139,7 +159,8 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
             },
             async appendOutbox(rows, stepSignal) {
               checkpoint(stepSignal);
-              await appendPostgresCommandOutbox(business, rows);
+              const inserted = await appendPostgresCommandOutbox(business, rows);
+              if (inserted > 0) wroteOutbox = true;
             },
           };
           try {
@@ -173,6 +194,11 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
         if (cause instanceof CommandStoreError) throw cause;
         throw postgresCommandFailure(cause, invoked ? 'commit' : 'begin');
       }
+      if (wroteOutbox && notifyCommitted) {
+        // The commit is final. A cancelled request or failed hint must not change its outcome.
+        void hintAfterCommit(notifyCommitted).catch(() => {});
+      }
+      return result;
     },
   });
 }

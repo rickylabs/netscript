@@ -17,14 +17,14 @@ export async function completePostgresCommandReceipt(
     audit: readonly StoredCommandAudit[];
     outbox: readonly StoredCommandOutbox[];
   }>,
-): Promise<void> {
+): Promise<number> {
   const values: unknown[] = [input.receiptId, input.responseJson, input.completedAt];
   const combined = records && (records.audit.length || records.outbox.length);
   try {
     if (!records || !combined) {
       const count = await tx.$executeRawUnsafe(completeSql, ...values);
       if (count !== 1) throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
-      return;
+      return 0;
     }
     // Gate both inserts on the owned, incomplete receipt. Do not touch an empty
     // destination (including its statement triggers or table locks).
@@ -49,6 +49,7 @@ export async function completePostgresCommandReceipt(
     if (result[0].audits !== records.audit.length || result[0].messages !== records.outbox.length) {
       throw new CommandStoreError({ kind: 'store_failure', phase: 'flush', retryable: false });
     }
+    return result[0].messages;
   } catch (cause) {
     if (cause instanceof CommandStoreError) throw cause;
     throw postgresCommandFailure(cause, combined ? 'flush' : 'complete');
@@ -129,15 +130,22 @@ function auditInsert(records: readonly StoredCommandAudit[], values: unknown[]):
 export async function appendPostgresCommandOutbox(
   tx: PostgresCommandClient,
   records: readonly StoredCommandOutbox[],
-): Promise<void> {
-  if (records.length === 0) return;
+): Promise<number> {
+  const expected = records.length;
+  if (expected === 0) return 0;
 
   const values: unknown[] = [];
+  let inserted: number;
   try {
-    await tx.$executeRawUnsafe(outboxInsert(records, values), ...values);
+    inserted = await tx.$executeRawUnsafe(outboxInsert(records, values), ...values);
   } catch (cause) {
     throw postgresCommandFailure(cause, 'flush');
   }
+  // A trigger can suppress individual rows without raising a PostgreSQL error.
+  if (inserted !== expected) {
+    throw new CommandStoreError({ kind: 'store_failure', phase: 'flush', retryable: false });
+  }
+  return inserted;
 }
 
 function outboxInsert(records: readonly StoredCommandOutbox[], values: unknown[]): string {

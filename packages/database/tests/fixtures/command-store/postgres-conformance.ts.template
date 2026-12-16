@@ -126,6 +126,41 @@ Deno.test('PostgreSQL all command rows share commit and rollback and incomplete 
   assertEquals(await Promise.all([root.project.count(),root.netScriptCommandReceipt.count(),root.netScriptCommandAudit.count(),root.netScriptCommandOutbox.count()]),[1,1,1,1]);
 });
 
+Deno.test('PostgreSQL suppressed outbox row rolls back the whole write without a hint', async () => {
+  await reset();
+  let hints = 0;
+  const producer = createPostgresCommandStore(transactionClient(root), {
+    transactionTimeoutMs: 5000,
+    notifyCommitted() {
+      hints++;
+      return Promise.resolve();
+    },
+  });
+  const event = {
+    executionId: 'execution', commandName: base.commandName, commandVersion: 1,
+    destination: 'worker', topic: 'created', payloadJson: '{}',
+    correlationId: 'test', availableAt: new Date(0),
+  };
+  const error = await assertRejects(() => producer.transaction(request, async (tx) => {
+    // Trigger and function live inside the transaction under test.
+    await tx.business.$executeRawUnsafe(
+      'CREATE FUNCTION skip_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$',
+    );
+    await tx.business.$executeRawUnsafe(
+      "CREATE TRIGGER skip_event BEFORE INSERT ON netscript_command_outbox FOR EACH ROW WHEN (NEW.id = 'skip') EXECUTE FUNCTION skip_event()",
+    );
+    await tx.business.project.create({ data: { id: 'p', name: 'must roll back' } });
+    await tx.appendOutbox([
+      { ...event, id: 'keep', dedupeKey: 'a' },
+      { ...event, id: 'skip', dedupeKey: 'b' },
+    ]);
+  }), CommandStoreError);
+  assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
+  assertEquals(await root.project.count(), 0);
+  assertEquals(await root.netScriptCommandOutbox.count(), 0);
+  assertEquals(hints, 0);
+});
+
 Deno.test('PostgreSQL combined completion checks ownership, commits every row and replays only once', async () => {
   await reset();
   const input = claim('7');
