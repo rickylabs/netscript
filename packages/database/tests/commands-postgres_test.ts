@@ -1,5 +1,6 @@
 import { prepareLockedFixture } from '../../../.llm/tools/testing/locked-fixture.ts';
 import { assertEquals } from '@std/assert';
+import workspace from '../../../deno.json' with { type: 'json' };
 
 Deno.test({
   name: 'real PostgreSQL generated-client command-store conformance',
@@ -13,6 +14,8 @@ Deno.test({
         JSON.stringify({
           compilerOptions: { strict: true, isolatedDeclarations: false },
           imports: {
+            '@prisma/instrumentation-contract': 'npm:@prisma/instrumentation-contract@' +
+              workspace.catalog['@prisma/instrumentation-contract'],
             '@prisma/client': 'npm:@prisma/client@^7.10.1',
             '@prisma/adapter-pg': 'npm:@prisma/adapter-pg@^7.10.1',
             prisma: 'npm:prisma@7.10.1',
