@@ -652,6 +652,12 @@ this package supplies no OpenTelemetry implementation or production fault contro
 Pass the existing executor and definition to `bindCommand` from `@netscript/service/commands`.
 The route declares the three command conflicts. The service verifies identity before any projection.
 Direct local calls are a trusted boundary and supply the authenticated principal, request ID and key.
+When calling another service locally, construct a fresh context with the intended identity and key.
+Forwarding the entire HTTP handler context also carries the original request's private metadata.
+
+For HTTP calls, the command uses the resolved request ID when it fits in 1–256 UTF-8 bytes.
+Otherwise it generates a UUID for correlation. A same-key replay keeps the original receipt's
+correlation ID even if the retry sends a different header.
 
 ```ts
 import { bindCommand, type CommandDefinition, type CommandExecutor } from '@netscript/service/commands';
