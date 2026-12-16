@@ -103,6 +103,7 @@ export async function configureLogging(config?: LoggingConfig): Promise<void> {
         {
           // Root NetScript logger
           category: ['netscript'],
+          parentSinks: 'override',
           sinks: ['console'],
           lowestLevel: Deno.env.get('NETSCRIPT_DEBUG') ? 'debug' : level,
         },

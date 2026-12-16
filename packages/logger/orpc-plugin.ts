@@ -338,8 +338,8 @@ export class LoggingPlugin {
       } catch (error: unknown) {
         const duration = Math.round(performance.now() - startTime);
         const err = toLoggableError(error);
-        const resolvedStatus = resolveErrorHttpStatus(err, errorStatusMap);
-        const isClientError = typeof resolvedStatus === 'number' && resolvedStatus >= 400 &&
+        const resolvedStatus = resolveErrorHttpStatus(err, errorStatusMap) ?? 500;
+        const isClientError = resolvedStatus >= 400 &&
           resolvedStatus < 500;
         const level = isClientError ? clientErrorLevel : serverErrorLevel;
 
@@ -347,7 +347,7 @@ export class LoggingPlugin {
           code: err.code ?? 'UNKNOWN',
           duration,
           error: err.message,
-          ...(typeof resolvedStatus === 'number' ? { status: resolvedStatus } : {}),
+          status: resolvedStatus,
           ...(err.cause !== undefined ? { cause: err.cause } : {}),
           ...(debug && err.stack ? { stack: err.stack } : {}),
         });
