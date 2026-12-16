@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
-import { context, ROOT_CONTEXT, SpanStatusCode, trace } from '@opentelemetry/api';
+import { type Attributes, context, ROOT_CONTEXT, SpanStatusCode, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
 import {
   BasicTracerProvider,
@@ -128,7 +128,10 @@ Deno.test('compact Prisma creates SQL only, redacts literals and preserves failu
   const manager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(manager);
   try {
-    const query = { name: 'db_query', attributes: { 'db.query.text': 'SELECT secret' } };
+    const query = {
+      name: 'db_query',
+      attributes: { 'db.query.text': 'SELECT secret', 'db.system.name': 'postgresql' },
+    };
     for (const traceDetail of [undefined, 'verbose', 'compact'] as const) {
       enablePrismaTracing({ traceDetail });
       const helper = getGlobalTracingHelper()!;
@@ -150,7 +153,10 @@ Deno.test('compact Prisma creates SQL only, redacts literals and preserves failu
       assertEquals(sql.status, { code: SpanStatusCode.ERROR });
       assertEquals(spans.length, traceDetail === 'compact' ? 1 : 3);
       if (traceDetail === 'compact') {
-        assertEquals(sql.attributes, {});
+        assertEquals(sql.attributes, {
+          'db.system.name': 'postgresql',
+          'db.operation.name': 'SELECT',
+        });
         assertEquals(sql.events, []);
         assertEquals(sql.parentSpanContext?.spanId, '1'.repeat(16));
       } else {
@@ -163,6 +169,74 @@ Deno.test('compact Prisma creates SQL only, redacts literals and preserves failu
     trace.disable();
     context.disable();
     manager.disable();
+    await provider.shutdown();
+  }
+});
+
+Deno.test('compact SQL uses only a proven PostgreSQL system and bounded leading keyword', async () => {
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+  const pg = { 'db.system.name': 'postgresql' };
+  const systemAnd = (keyword: string) => ({ ...pg, 'db.operation.name': keyword });
+  try {
+    enablePrismaTracing({ traceDetail: 'compact', tracerProvider: provider });
+    const helper = getGlobalTracingHelper()!;
+    const inputs: [Attributes, Record<string, string>][] = [
+      ...['SELECT', 'INSERT', 'DELETE', 'UPDATE', 'WITH', 'SET', 'BEGIN', 'COMMIT', 'ROLLBACK']
+        .map((op): [Attributes, Record<string, string>] => [
+          { ...pg, 'db.query.text': ' \n' + op.toLowerCase() + ' secret' },
+          systemAnd(op),
+        ]),
+      [{ ...pg, 'db.query.text': 'client_secret(value)' }, pg],
+      [{ ...pg, 'db.query.text': 'SELECT$secret' }, pg],
+      [{ ...pg, 'db.query.text': 'SELECTé' }, pg],
+      [{ ...pg, 'db.query.text': '/* secret */ SELECT 1' }, pg],
+      [{ ...pg, 'db.query.text': ['SELECT secret'] }, pg],
+      [{ ...pg }, pg],
+      [{
+        ...pg,
+        get 'db.query.text'(): string {
+          throw new Error('sensitive');
+        },
+      }, pg],
+      [{ 'db.system.name': 'mysql', 'db.query.text': 'SELECT secret' }, {}],
+      [{ 'db.system.name': 'postgresql-secret', 'db.query.text': 'SELECT 1' }, {}],
+      [{ 'db.system.name': ['postgresql'], 'db.query.text': 'SELECT 1' }, {}],
+      [{ 'db.system': 'postgresql', 'db.query.text': 'SELECT 1' }, {}],
+      [Object.create(pg), {}],
+    ];
+    for (const [input, expected] of inputs) {
+      const attributes = Object.assign(input, {
+        'db.operation.name': 'secret',
+        'db.query.parameter.0': 'secret',
+        'db.statement': 'secret',
+      });
+      for (const active of [true, false]) {
+        const query = { name: 'db_query', active, attributes };
+        assertEquals(helper.runInChildSpan(query, () => 7), 7);
+      }
+      helper.dispatchEngineSpans(
+        [{
+          id: '1',
+          parentId: null,
+          name: 'prisma:engine:db_query',
+          kind: 'client',
+          startTime: [1, 0],
+          endTime: [2, 0],
+          attributes,
+        }],
+        [],
+        () => {},
+      );
+      assertEquals(exporter.getFinishedSpans().map((s) => s.attributes), [
+        expected,
+        expected,
+        expected,
+      ]);
+      exporter.reset();
+    }
+  } finally {
+    disablePrismaTracing();
     await provider.shutdown();
   }
 });

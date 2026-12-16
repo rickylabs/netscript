@@ -161,8 +161,12 @@ JSR with cryptographically verified provenance.
 
 Install the OpenTelemetry context manager and provider first. Select the same detail on
 `withRPC` and `enablePrismaTracing`. Omission or `'verbose'` preserves existing diagnostics,
-including SQL text. Compact mode creates only SQL spans and omits query text. Standalone
-statements still trace, including failures. An absent parent alone cannot identify an empty poll.
+including SQL text. Compact mode creates only SQL spans and omits query text and parameters.
+When Prisma identifies PostgreSQL, compact spans retain `db.system.name` and an allowlisted
+leading keyword in `db.operation.name` when recognized. A CTE reports `WITH`. Unknown
+statements keep the system alone. Other providers retain timing and status without these tags.
+Standalone statements still trace, including failures. An absent parent alone cannot identify
+an empty poll.
 
 ```ts
 import { attachPrismaTracing, enablePrismaTracing } from '@netscript/database/tracing';

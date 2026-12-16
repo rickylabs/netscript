@@ -175,6 +175,31 @@ function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
   return value != null && typeof (value as PromiseLike<T>)['then'] === 'function';
 }
 
+// Prisma 7.10.1 supplies SQL and a provider, but no operation name. Only read
+// its own data fields. Never forward the options, parameters or an arbitrary token.
+function compactQuery(attributes?: Record<string, unknown>): {
+  sql?: string;
+  attributes?: SpanOptions['attributes'];
+} {
+  if (!attributes) return {};
+  const text: unknown = Object.getOwnPropertyDescriptor(attributes, 'db.query.text')?.value;
+  const sql = typeof text === 'string' ? text : undefined;
+  if (Object.getOwnPropertyDescriptor(attributes, 'db.system.name')?.value !== 'postgresql') {
+    return { sql };
+  }
+  // Require a delimiter. A word boundary alone accepts identifiers such as SELECT$private.
+  const keyword = sql?.match(
+    /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|BEGIN|COMMIT|ROLLBACK|SET)(?=[\s;(]|$)/i,
+  )?.[1];
+  return {
+    sql,
+    attributes: {
+      'db.system.name': 'postgresql',
+      ...(keyword && { 'db.operation.name': keyword.toUpperCase() }),
+    },
+  };
+}
+
 function markFailed(span: PrismaTracingSpan): void {
   try {
     // The minimum provider contract predates status reporting. Never copy
@@ -322,7 +347,11 @@ class ActiveTracingHelper implements PrismaTracingHelper {
         ) {
           tracer.startSpan(
             span.name,
-            { kind: SpanKind.CLIENT, startTime: span.startTime },
+            {
+              kind: SpanKind.CLIENT,
+              startTime: span.startTime,
+              attributes: compactQuery(span.attributes).attributes,
+            },
             this.getActiveContext(),
           ).end(span.endTime);
         }
@@ -344,17 +373,19 @@ class ActiveTracingHelper implements PrismaTracingHelper {
     options: string | PrismaExtendedSpanOptions,
     callback: PrismaSpanCallback<R>,
   ): R {
-    let sql: unknown;
+    let sql: string | undefined;
     if (this.compact) {
       const name = typeof options === 'string' ? options : options.name;
       if (name !== 'db_query') return callback();
-      if (typeof options !== 'string') sql = options.attributes?.['db.query.text'];
-      // SQL may contain literals. Keep timing and status, never text or parameters.
-      options = typeof options === 'string' ? { name, kind: SpanKind.CLIENT } : {
+      const source = typeof options === 'string' ? undefined : options;
+      const query = compactQuery(source?.attributes);
+      sql = query.sql;
+      options = {
         name,
         kind: SpanKind.CLIENT,
-        context: options.context,
-        active: options.active,
+        context: source?.context,
+        active: source?.active,
+        attributes: query.attributes,
       };
     }
     if (typeof options === 'string') {
@@ -376,7 +407,11 @@ class ActiveTracingHelper implements PrismaTracingHelper {
     if (poll) {
       // Never activate a span that might be omitted. Sample with the actual SQL parent.
       return runPollQuery(poll, callback, (startTime, endTime, failed) => {
-        const span = tracer.startSpan(name, { kind: SpanKind.CLIENT, startTime }, context);
+        const span = tracer.startSpan(name, {
+          kind: SpanKind.CLIENT,
+          startTime,
+          attributes: options.attributes,
+        }, context);
         if (failed) markFailed(span);
         span.end(endTime);
       });
