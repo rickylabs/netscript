@@ -17,6 +17,12 @@ function checkpoint(data: BootData): () => void {
 export class StreamBoundaries {
   #inner = new WeakSet<object>();
   #fallbacks = new Set<number>();
+  #retryFailed?: () => void;
+
+  // Preact reports a failed retry synchronously, without invoking its fallback again.
+  failRetry(): void {
+    this.#retryFailed?.();
+  }
 
   wrap(vnode: VNode<{ fallback?: ComponentChildren }>, data: BootData): void {
     if (this.#inner.has(vnode)) return;
@@ -25,37 +31,46 @@ export class StreamBoundaries {
       vnode.type = original;
       let rollback: () => void;
       let pending = false;
-      let afterFallback: (() => void) | undefined;
+      let discard = false;
+      let parent: (() => void) | undefined;
       const start = () => {
         rollback = checkpoint(data);
-        afterFallback = undefined;
+        discard = false;
+        parent = this.#retryFailed;
+        this.#retryFailed = pending
+          ? () => {
+            discard = true;
+          }
+          : undefined;
         return null;
       };
       const save = () => {
-        afterFallback = checkpoint(data);
+        // Another sibling may suspend in this same pass. Its rollback must
+        // retain the bindings for the fallback Preact has already emitted.
+        rollback = checkpoint(data);
         return null;
       };
       const display = () => {
         rollback();
-        // A second suspension reuses the already flushed fallback. Preact
-        // still calls display, but it drops that render's return value.
-        if (pending) {
-          afterFallback = rollback;
-          return null;
-        }
+        discard = true;
+        if (pending) return null;
         pending = true;
         this.#fallbacks.add(id);
         return [fallback, h(save, null)];
       };
       const finish = () => {
-        afterFallback?.();
+        this.#retryFailed = parent;
+        if (discard) rollback();
         return null;
       };
+      // Keep Preact's closest component catch inside the bookends even when
+      // the direct child throws before returning its first vnode.
+      const content = () => children;
       const inner = h(
         Suspense,
         { fallback: h(display, null) },
         h(start, null),
-        children,
+        h(content, null),
         h(finish, null),
       );
       this.#inner.add(inner);

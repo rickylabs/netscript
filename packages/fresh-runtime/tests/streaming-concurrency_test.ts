@@ -319,3 +319,70 @@ Deno.test('a second suspension preserves the first fallback and never re-registe
   assertEquals(html.split('props:{id:"done"}').length, 2);
   assertStringIncludes(html, '<!--fresh-island:1--><b>done</b><!--/fresh-island-->');
 });
+
+Deno.test('two siblings suspending in the shell preserve the one visible fallback and its bindings', async () => {
+  for (const outside of [false, true]) {
+    const a = Promise.withResolvers<void>();
+    const b = Promise.withResolvers<void>();
+    const waiting = (gate: Promise<void>) =>
+      h(() =>
+        h(() => {
+          throw gate;
+        }, null), null);
+    const response = await stream(
+      h(
+        'main',
+        null,
+        h(
+          Suspense,
+          { fallback: h(Counter, { id: 'loading' }) },
+          waiting(a.promise),
+          h(Counter, { id: 'abandoned' }),
+          waiting(b.promise),
+        ),
+        outside && h(Counter, { id: 'outside' }),
+      ),
+    );
+    a.reject(new Error('unavailable'));
+    b.reject(new Error('unavailable'));
+    const html = await response.text();
+    assertStringIncludes(html, '<!--fresh-island:0--><b>loading</b>');
+    assertStringIncludes(html, 'props:{id:"loading"}');
+    assert(!html.includes('abandoned'));
+    if (outside) {
+      assertStringIncludes(html, '<!--fresh-island:1--><b>outside</b>');
+      assertStringIncludes(html, 'props:{id:"outside"}');
+    }
+    assertEquals(html.match(/<!--fresh-island:/g)?.length, outside ? 2 : 1);
+  }
+});
+
+Deno.test('a failed retry cannot serialize abandoned props or erase a separate boundary', async () => {
+  const gate = Promise.withResolvers<void>();
+  let ready = false;
+  function Flaky(): never {
+    if (!ready) throw gate.promise;
+    throw new Error('retry failed');
+  }
+  const response = await stream(
+    h(
+      'main',
+      null,
+      h(
+        Suspense,
+        { fallback: h(Counter, { id: 'loading' }) },
+        h(Counter, { id: 'leaked-before' }),
+        h(() => h(Flaky, null), null),
+        h(Counter, { id: 'leaked-after' }),
+      ),
+      h(Counter, { id: 'outside' }),
+    ),
+  );
+  ready = true;
+  gate.resolve();
+  const html = await response.text();
+  assertStringIncludes(html, 'props:{id:"loading"}');
+  assertStringIncludes(html, 'props:{id:"outside"}');
+  assertEquals(html.match(/<!--fresh-island:/g)?.length, 2);
+  assert(!html.includes('leaked-'), html.slice(-400));
+});

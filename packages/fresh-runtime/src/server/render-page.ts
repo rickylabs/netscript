@@ -44,7 +44,9 @@ function renderPageStream<Props>(
     // Preact recovers individual boundaries and reports them through onError.
     // Fatal shell errors still reject both the reader and allReady.
     onError(error: unknown) {
-      if (!producer.signal.aborted) channel('netscript.fresh.render.error').publish(error);
+      if (producer.signal.aborted) return;
+      context.boundaries?.failRetry();
+      channel('netscript.fresh.render.error').publish(error);
     },
   });
   const detach = () => signal.removeEventListener('abort', stop);
