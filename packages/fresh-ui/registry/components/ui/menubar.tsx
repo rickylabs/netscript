@@ -4,7 +4,7 @@
  * @depends theme-seed floating-styles menu-items
  * @description Roving application-menu triggers composing package-owned ActionMenu popovers.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
 import { ActionMenu } from '@netscript/fresh-ui/interactive';
 import { cn } from '../../lib/cn.ts';
@@ -16,8 +16,7 @@ export interface MenubarMenu {
   disabled?: boolean;
   items: readonly MenuEntry[];
 }
-export interface MenubarProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
+export interface MenubarProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
   label: string;
   menus: readonly MenubarMenu[];
   value?: string | null;

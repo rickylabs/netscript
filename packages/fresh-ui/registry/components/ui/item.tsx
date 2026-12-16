@@ -4,11 +4,11 @@
  * @depends theme-seed
  * @description Presentation row with media, content and native child actions.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 export interface ItemProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'title' | 'size' | 'class'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'size' | 'class'> {
   title: ComponentChildren;
   description?: ComponentChildren;
   media?: ComponentChildren;
@@ -65,7 +65,7 @@ function ItemGroup({
   separators = false,
   class: className,
   ...props
-}: Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> & {
+}: Omit<HTMLAttributes<HTMLDivElement>, 'class'> & {
   separators?: boolean;
   class?: string;
 }): VNode {

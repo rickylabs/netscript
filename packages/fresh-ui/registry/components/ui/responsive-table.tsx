@@ -1,4 +1,4 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -17,7 +17,7 @@ export interface ResponsiveTableColumn<Row> {
 }
 
 export interface ResponsiveTableProps<Row>
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   columns: readonly ResponsiveTableColumn<Row>[];
   rows: readonly Row[];
   getRowKey: (row: Row, index: number) => string | number;

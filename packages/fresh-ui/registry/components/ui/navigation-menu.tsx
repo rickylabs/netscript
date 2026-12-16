@@ -4,7 +4,7 @@
  * @depends theme-seed location-marker
  * @description Native links and exclusive details disclosures for site navigation.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 import { LocationMarker } from './location-marker.tsx';
@@ -23,7 +23,7 @@ export interface NavigationMenuItem {
   current?: boolean;
   links?: readonly NavigationMenuLink[];
 }
-export interface NavigationMenuProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class'> {
+export interface NavigationMenuProps extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'role'> {
   label: string;
   items: readonly NavigationMenuItem[];
   class?: string;

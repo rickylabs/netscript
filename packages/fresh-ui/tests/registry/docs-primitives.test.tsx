@@ -102,7 +102,10 @@ Deno.test('Pagination retains legacy composition and native disabled/current des
     ]
   ) assertStringIncludes(html, value);
   assert(!html.includes('href="#disabled"'));
-  assertThrows(() => render(<Pagination.Link>Missing destination</Pagination.Link>), RangeError);
+  // Simulate an untyped caller violating the required destination at runtime.
+  const missing = <Pagination.Link href='#one'>Missing destination</Pagination.Link>;
+  assert(Reflect.deleteProperty(missing.props, 'href'));
+  assertThrows(() => render(missing), RangeError, 'Enabled pagination links require href.');
 });
 
 Deno.test('Pager tiles expose native relations, headings and disabled snapshots', () => {

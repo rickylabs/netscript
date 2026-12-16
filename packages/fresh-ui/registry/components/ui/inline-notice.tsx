@@ -5,7 +5,7 @@
  * @description Compact contextual notice for inline guidance inside forms, panels, and cards.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -14,7 +14,7 @@ import type { Renderable } from '../../lib/public-types.ts';
  */
 export type InlineNoticeVariant = 'info' | 'success' | 'warning' | 'destructive';
 
-type InlineNoticeProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> & {
+type InlineNoticeProps = Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> & {
   children?: Renderable;
   class?: string;
   icon?: Renderable;
