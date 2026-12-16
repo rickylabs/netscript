@@ -235,3 +235,25 @@ in-memory adapter needs nothing.
 
 Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
+
+## Store-clock fixed-window reservations
+
+Use the optional `WindowKv` port from `@netscript/kv/quota` for changing limits.
+Open the Redis adapter explicitly at startup. The opener checks Redis 7 expiry inspection
+before returning the capability and disables command replay on its connection.
+
+```ts
+import { RedisKvAdapter } from '@netscript/kv/redis';
+
+await using kv = await RedisKvAdapter.openFixedWindow({ namespace: 'orders' });
+const decision = await kv.reserveFixedWindow(['exports', 'tenant-a', 'user-7'], 20, 60_000);
+if (!decision.allowed && decision.reason === 'quota') {
+  console.log(decision.resetAt - decision.observedAt);
+}
+```
+
+One EVAL reads Redis time, verifies the count and absolute expiry, and reserves only
+below the current limit. These private versioned counters generate no watch events.
+Reserve the `__netscript_quota_v1:` key space for this adapter and use a no-eviction
+deployment. A disconnect or timeout may follow a committed write. Never replay that
+operation automatically. Ordinary adapters, including Deno KV, retain the static CAS API.

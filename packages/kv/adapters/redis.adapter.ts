@@ -40,6 +40,8 @@ import {
   encodeStoredValue,
   type WatchMessage,
 } from './redis/codec.ts';
+import type { WindowKv } from '../quota.ts';
+import { openReservation } from './redis/fixed-window.ts';
 import { RedisConnectionManager } from './redis/connection.ts';
 import { execRedisAtomic, unwatchRedisSafely } from './redis/atomic-result.ts';
 import { listEntries, scanEntries } from './redis/list-entries.ts';
@@ -106,6 +108,33 @@ export class RedisKvAdapter implements WatchableKv {
    * Redis supports watch operations through pub/sub and polling.
    */
   readonly supportsWatch: boolean = true;
+
+  /**
+   * Open a Redis 7 adapter with store-clock quota reservations. Probe expiry
+   * inspection once and disable command replay even when the caller opts into
+   * reconnection. The caller owns the returned adapter and must close it.
+   */
+  static async openFixedWindow(
+    config: import('./redis/types.ts').RedisKvOptions = {},
+  ): Promise<RedisKvAdapter & WindowKv> {
+    const kv = new RedisKvAdapter({
+      ...config,
+      options: {
+        commandTimeout: 1000,
+        ...config.options,
+        autoResendUnfulfilledCommands: false,
+        maxRetriesPerRequest: 0,
+        reconnectOnError: null,
+      },
+    });
+    try {
+      const reserveFixedWindow = await openReservation(kv.connection, kv.namespace);
+      return Object.assign(kv, { reserveFixedWindow });
+    } catch (error) {
+      await kv.close();
+      throw error;
+    }
+  }
 
   /**
    * Create a Redis-backed adapter.
