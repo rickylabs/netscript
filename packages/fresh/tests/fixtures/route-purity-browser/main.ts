@@ -1,5 +1,5 @@
-import { App, staticFiles } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App, staticFiles } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import { h } from 'preact';
 import { z } from 'zod';
 import RouteHarness from './app.tsx';

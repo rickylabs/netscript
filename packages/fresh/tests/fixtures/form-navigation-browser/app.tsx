@@ -1,5 +1,5 @@
-import { App } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import { Form } from '../../../src/application/form/components/form.tsx';
 import { replyFor } from '../../../src/application/form/runtime/reply.ts';
 import { resolveRuntimeFormState } from '../../../src/application/form/runtime/state.ts';

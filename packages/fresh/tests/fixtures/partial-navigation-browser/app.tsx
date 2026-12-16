@@ -1,5 +1,5 @@
-import { App } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import { KeyedPartial } from '../../../src/runtime/navigation/mod.ts';
 
 type PageName = 'a' | 'b';

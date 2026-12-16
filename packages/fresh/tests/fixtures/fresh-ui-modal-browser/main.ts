@@ -1,4 +1,4 @@
-import { App, staticFiles } from 'fresh';
+import { App, staticFiles } from '../../../src/runtime/server/fresh-compat.ts';
 import { h } from 'preact';
 import ModalHarness, { type ModalScenario } from './app.tsx';
 

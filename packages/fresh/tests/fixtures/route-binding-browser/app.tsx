@@ -1,5 +1,5 @@
-import { App } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import { QueryClient } from '@tanstack/query-core';
 import { definePage } from '../../../src/application/builders/mod.ts';
 import { dehydrateQueryClient } from '../../../src/application/query/mod.ts';
