@@ -1,5 +1,5 @@
 import { App as RuntimeApp, createDefine as runtimeDefine } from '@netscript/fresh-runtime';
-import { createDefine, defineFreshApp as publicDefineApp } from '@netscript/fresh/server';
+import { createDefine, defineFreshApp as publicDefineApp } from './mod.ts';
 import { App, type FreshConfig, type Middleware } from './fresh-compat.ts';
 import { defineFreshApp } from './define-fresh-app.ts';
 
