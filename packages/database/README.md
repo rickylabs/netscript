@@ -289,8 +289,8 @@ const due = await store.nextDue('dead-letter-v1', new AbortController().signal);
 For wake hints, reserve one separate session per active
 `createPostgresRelayListener({ connectionString, channel })`. Grant the driver network and
 environment permissions. Use a simple channel identifier of at most 63 ASCII characters.
-`createPostgresOutboxNotifier(root, channel)` uses the producer's existing pool. The producer
-must call it after an acknowledged commit with events. The command store does not call it
-automatically. Monitor `notify.dropped` for lost hints and await `notify.close()` after draining
+`createPostgresOutboxNotifier(root, channel)` uses the producer's existing pool. Arrange one
+call after each acknowledged commit with events. If a store already sends the hint, avoid a
+second call. Monitor `notify.dropped` for lost hints and await `notify.close()` after draining
 writes and before disconnecting the root. A 100 ms timeout releases the caller while the original
 query continues to occupy its slot. The periodic scan remains necessary.

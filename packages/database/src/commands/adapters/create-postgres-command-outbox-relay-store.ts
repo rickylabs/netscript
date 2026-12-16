@@ -1,4 +1,7 @@
-import type { CommandOutboxRecoveryStore } from '../../../ports/command-outbox-recovery.ts';
+import {
+  type CommandOutboxRecoveryStore,
+  CommandRecoveryConfigurationError,
+} from '../../../ports/command-outbox-recovery.ts';
 import { identity, instant } from './postgres-relay-values.ts';
 import {
   type PostgresCommandRecoveryOptions,
@@ -59,6 +62,7 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
     throw new TypeError('Invalid command relay transaction boundary');
   }
   const timeout = options.transactionTimeoutMs;
+  const BoundaryError = options.recovery ? CommandRecoveryConfigurationError : TypeError;
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new TypeError('[netscript.command.relay.store] finite transaction timeout required');
   }
@@ -73,7 +77,10 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
       entered = true;
       for (const key of ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']) {
         if (typeof Reflect.get(tx, key) === 'function') {
-          throw new TypeError('[netscript.command.relay.store] root client refused');
+          // A missing bridge cannot recover through the runner's database retry loop.
+          throw new BoundaryError(
+            '[netscript.command.relay.store] root client refused. Use prismaTransactions(prisma) from @netscript/database/commands/prisma with stock Prisma.',
+          );
         }
       }
       checkpoint(signal);
