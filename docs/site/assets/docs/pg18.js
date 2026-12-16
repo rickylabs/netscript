@@ -24,13 +24,14 @@
   const budgets = ['1', '2', '4'];
   const shortName = (c) =>
     ({
-      'netscript-preview': 'NetScript 0.1.0 preview',
+      'netscript-preview': 'NetScript Next',
       'laravel-fpm': 'Laravel PHP-FPM',
       'laravel-octane': 'Laravel Octane',
       'dotnet-minimal': 'ASP.NET Core',
       'django-drf': 'Django REST',
       spring: 'Spring Boot',
     })[c.id] || c.label;
+  const buildName = (c) => c.variant === 'preview' ? 'NetScript Next (preview)' : c.label;
   const escape = (s) =>
     String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll(
       '"',
@@ -39,7 +40,8 @@
   function layer(c, compact = false) {
     const label = compact ? c.dataLayer.split(/ \d|,| \(/)[0] : c.dataLayer;
     return '<span class="pg-layer" title="' + escape(c.dataLayer) + '">' + escape(label) +
-      (c.driverOnly ? ' · No ORM' : '') + '</span>';
+      (c.driverOnly ? ' · No ORM' : '') +
+      (compact && c.variant === 'preview' ? ' · Preview' : '') + '</span>';
   }
   const trials = (c) => c.count + (c.count === 1 ? ' trial' : ' trials');
   const startup = (c) =>
@@ -56,7 +58,7 @@
         y: h * parseFloat(dot.style.bottom) / 100,
         width: label.offsetWidth,
         height: label.offsetHeight,
-        priority: dot.classList.contains('pinned') ? 2 : dot.classList.contains('release') ? 1 : 0,
+        priority: dot.classList.contains('pinned') ? 2 : dot.matches('.release,.preview') ? 1 : 0,
       };
     });
     const used = notes.map(({ x, y }) => [x - 10, y - 10, x + 10, y + 10]);
@@ -71,8 +73,8 @@
         [x - gap - width, y - height / 2],
         [x - width / 2, y + gap],
         [x - width / 2, y - gap - height],
-        // In a cluster, try a diagonal for the selected point before hiding its label.
-        ...(priority === 2
+        // Keep the selection and both NetScript labels readable in a cluster.
+        ...(priority > 0
           ? [
             [x + gap, y + gap],
             [x - width - gap, y + gap],
@@ -139,11 +141,12 @@
     document.fonts?.ready.then(annotatePlots);
     function refresh() {
       const { view, mode, cpu, variant } = state;
-      const select = (c) => c.mode === mode;
       const groups = new Map();
-      const released = report.cells.filter((c) => select(c) && c.variant === variant);
-      const preview = variant === 'default' ? report.preview.filter(select) : [];
-      for (const c of [...released, ...preview]) {
+      // Next has its own source and identity. Only overlay it on default builds.
+      const observations = report.cells.filter((c) => c.variant === variant);
+      if (variant === 'default') observations.push(...report.preview);
+      for (const c of observations) {
+        if (c.mode !== mode) continue;
         const key = c.cohort + ' / ' + c.stage;
         if (!groups.has(key)) groups.set(key, new Map());
         const stacks = groups.get(key);
@@ -179,7 +182,6 @@
         const unit = pair[0][2];
         const sizes = view === '4';
         const titles = view === '3' ? ['Cold', 'Warm'] : ['Application', 'Total'];
-        // Released and experimental builds have independent scales.
         // Only startup draws the observed ranges, so only it needs the maximum endpoint.
         const max = Math.max(
           0,
@@ -232,10 +234,11 @@
           }
           const content = '<span class="pg-label">' + escape(shortName(c)) + layer(c, true) +
             '</span><span class="pg-instrument" aria-hidden="true">' + art + '</span>';
-          if (items.length === 1) return '<div class="pg-range">' + content + '</div>';
           return '<button type="button" class="pg-range" data-pg="focus" value="' +
             escape(c.id) + '" aria-pressed="' + (active === c) + '" aria-label="' +
-            escape(c.label + ', ' + c.dataLayer + ', ' + trialCount(c) + ', ' + show(c, false)) +
+            escape(
+              buildName(c) + ', ' + c.dataLayer + ', ' + trialCount(c) + ', ' + show(c, false),
+            ) +
             '">' +
             content + '</button>';
         }).join('');
@@ -245,7 +248,8 @@
           ).join('') + '</div>';
         const hue = active.variant === 'preview' ? 'var(--pg-preview)' : 'var(--pg-accent)';
         return '<div class="pg-pairs" style="--active:' + hue + '">' +
-          '<div class="pg-label"><span>' + escape(active.label) + layer(active) + '</span><small>' +
+          '<div class="pg-label"><span>' + escape(buildName(active)) + layer(active) +
+          '</span><small>' +
           trialCount(active) +
           '</small></div>' +
           (active.count
@@ -298,6 +302,7 @@
             : '';
           return guides + '<span data-dot="' + escape(c.id) + '" class="pg-dot' +
             (selected ? ' pinned' : '') + (c.id === 'netscript' ? ' release' : '') +
+            (c.variant === 'preview' ? ' preview' : '') +
             '" style="' + style + '"></span><span class="pg-annotation" data-for="' +
             escape(c.id) + '">' + escape(shortName(c).replace(/ \d.*$/, '')) + '</span>';
         });
@@ -305,7 +310,7 @@
         return '<div class="pg-scatter" aria-hidden="true">' +
           '<div class="pg-units"><span>p99 (ms)</span><span>Log scales</span></div>' +
           '<div class="pg-plane" data-group="' +
-          escape([active.cohort, active.variant, active.stage].join('/')) +
+          escape([active.cohort, variant, active.stage].join('/')) +
           '"><div class="pg-horizontal">' + x.ticks +
           '</div><div class="pg-vertical">' + y.ticks + '</div>' + dots.join('') +
           '</div><div class="pg-axis-title">Correct responses per second</div></div>';
@@ -314,21 +319,19 @@
       function graphics(items) {
         if (!items.length) return '';
         if (view !== '0') return pairedChart(items);
-        const { cohort, stage, variant: track } = items[0];
+        const { cohort, stage } = items[0];
         const uid = 'ns-fill-' + (++nextId);
-        const preview = track === 'preview';
         // Switching workloads keeps both axes fixed. Only the selected workload
         // supplies observations, even when the other has more measured cells.
-        const domain = (preview ? report.preview : report.cells).filter((c) =>
-          c.stage === stage && c.cohort === cohort && c.variant === track
-        );
+        const domain = observations.filter((c) => c.stage === stage && c.cohort === cohort);
         const pool = domain.filter((c) => c.mode === mode);
         const overview = state.measure === 'pair';
-        const series = items.map(({ id }) => {
+        const series = items.map(({ id, variant }) => {
           const a = pool.filter((c) => c.id === id);
+          const preview = variant === 'preview';
           return {
             id,
-            title: preview ? 'NetScript 0.1.0 preview' : a[0].label,
+            preview,
             rows: budgets.map((b) => a.find((c) => c.cpu === b)),
             color: preview
               ? 'var(--pg-preview)'
@@ -352,14 +355,12 @@
           series.find((s) => s.rows[sel]) || series[0];
         const point = value(active.rows[sel]);
         const chosen = active.rows[sel] || items.find((c) => c.id === active.id);
-        const picker = preview
-          ? escape(active.title)
-          : '<select class="pg-picker" aria-label="Inspect a framework">' +
-            items.map((c) =>
-              '<option value="' + escape(c.id) + '"' + (chosen.id === c.id ? ' selected' : '') +
-              '>' +
-              escape(c.label) + (c.count ? '' : ' (not measured yet)') + '</option>'
-            ).join('') + '</select>';
+        const picker = '<select class="pg-picker" aria-label="Inspect a framework">' +
+          items.map((c) =>
+            '<option value="' + escape(c.id) + '"' + (chosen.id === c.id ? ' selected' : '') +
+            '>' +
+            escape(buildName(c)) + (c.count ? '' : ' (not measured yet)') + '</option>'
+          ).join('') + '</select>';
         const p99 = (c) => c?.values.p99MsAt64Connections;
         const unitValue = (n, u) => valid(n) ? '<b>' + fmt(n) + '</b> ' + u : 'Not measured';
         const heading = '<div class="pg-owner"><div>' + picker + layer(chosen) +
@@ -391,15 +392,11 @@
             (key === 'throughput64Rps'
               ? '<span class="pg-percentile">p99 ' + reading(metrics[1]) + '</span>'
               : '');
-          if (preview) return '<div class="pg-series pg-solo">' + label + '</div>';
           return '<button class="pg-series" style="--series:' + a.color +
             '" type="button" aria-pressed="' + (a === active) + '" data-pg="focus" value="' +
             escape(a.id) + '">' + label + '</button>';
         }).join('');
-        const choicesBar = preview ? '' : choices('measure', 'Plot', badge);
-        if (overview && preview) {
-          return '<div class="pg-keys" style="--series:' + active.color + '">' + summary + '</div>';
-        }
+        const choicesBar = choices('measure', 'Plot', badge);
         const panel = (plot) =>
           '<div class="pg-graph" style="--series:' + active.color + '">' +
           choicesBar + '<div class="pg-visual"><div class="pg-figure">' + heading +
@@ -413,7 +410,7 @@
         ).join('');
         const figures = [], symbols = [];
         for (const a of series) {
-          const muted = a !== active && a.id !== 'netscript';
+          const muted = a !== active && a.id !== 'netscript' && !a.preview;
           const samples = a.rows.map(value);
           for (let j = 0; j < 3; j++) {
             const v = samples[j];
@@ -427,13 +424,15 @@
                 );
               }
               figures.push(
-                '<path opacity="' + (muted ? '.3' : '1') +
+                '<path ' + (a.preview ? 'stroke-dasharray="6 4" ' : '') +
+                  'opacity="' + (muted ? '.3' : '1') +
                   '" vector-effect="non-scaling-stroke" d="' + edge + '" fill="none" stroke="' +
                   a.color + '" stroke-width="' + (a === active ? 2.6 : 1.6) + '"/>',
               );
             }
             symbols.push(
-              '<i class="pg-node ' + (a === active && j === sel ? 'pinned' : '') +
+              '<i class="pg-node' + (a.preview ? ' preview' : '') +
+                (a === active && j === sel ? ' pinned' : '') +
                 '" style="--series:' + a.color + ';opacity:' + (muted ? '.5' : '1') + ';left:' +
                 x[j] + '%;top:' + y(v) + '%"></i>',
             );
@@ -532,12 +531,10 @@
         }
       }
       function group(key, stacks) {
-        const all = [...stacks.values()];
-        const rows = all.filter((c) => c.variant !== 'preview');
-        const upcoming = all.filter((c) => c.variant === 'preview');
-        const bounds = pair.map(([id]) =>
-          Math.max(0, ...rows.map((c) => statFor(c, id)?.[2] ?? 0))
+        const all = [...stacks.values()].sort((a, b) =>
+          buildName(a).localeCompare(buildName(b), 'en')
         );
+        const bounds = pair.map(([id]) => Math.max(0, ...all.map((c) => statFor(c, id)?.[2] ?? 0)));
         const values = (c, i) => {
           const [id, title, unit, d, p] = pair[i];
           const stat = statFor(c, id);
@@ -549,9 +546,9 @@
             : ['', 'point', 'bar', 'point', 'bar', 'point'][view];
           return '<div class="pg-reading" aria-label="' + title + '"><strong>' + fmt(med / d, p) +
             '</strong> <small>' + unit + '</small>' +
-            (c.variant === 'preview' ? '' : '<div aria-hidden="true" class="pg-track ' +
-              shape + '" style="--at:' + rate(med) + '%;--lo:' + rate(lo) + '%;--span:' +
-              (rate(hi) - rate(lo)) + '%"><i></i><b></b></div>') +
+            '<div aria-hidden="true" class="pg-track ' +
+            shape + '" style="--at:' + rate(med) + '%;--lo:' + rate(lo) + '%;--span:' +
+            (rate(hi) - rate(lo)) + '%"><i></i><b></b></div>' +
             ((repeated(c) || c.count > 1)
               ? '<span>' + fmt(lo / d, p) + ' – ' + fmt(hi / d, p) + '</span>'
               : '') +
@@ -561,7 +558,7 @@
           const trial = repeated(c) ? '30 starts' : trials(c);
           return '<details class="pg-detail"><summary><div class="pg-row" data-build="' +
             (c.id === 'netscript' ? 'current' : c.variant === 'preview' ? 'preview' : 'peer') +
-            '"><div class="pg-build"><span><strong>' + escape(c.label) +
+            '"><div class="pg-build"><span><strong>' + escape(buildName(c)) +
             '</strong>' + layer(c) + '</span><small>' + trial + '</small></div>' +
             pair.map((_, i) => values(c, i)).join('') + '</div>' +
             (view === '3' ? startup(c) : '') + '</summary><div class="pg-notes">' +
@@ -611,11 +608,10 @@
             ? '<p class="pg-caution">' + note + ' Results include the data layer shown.' +
               (cpu === '4' ? ' Four vCPUs share two physical cores.' : '') + '</p>'
             : '') +
-          (grid ? '' : top) + track(rows) +
-          (upcoming.length
-            ? '<div class="pg-preview">Upcoming in 0.1.0 <span>(RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet)</span></div>' +
-              track(upcoming)
+          (all.some((c) => c.variant === 'preview')
+            ? '<div class="pg-preview"><strong>NetScript Next</strong> <span>Upcoming in 0.1.0 (RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet)</span></div>'
             : '') +
+          (grid ? '' : top) + track(all) +
           '<div class="pg-foot">' + escape(key.split(' / ')[0]) + ' · ' +
           escape(report.generatedAt.slice(0, 16).replace('T', ' ')) + ' UTC</div></section>';
       }

@@ -59,8 +59,7 @@
 }
 #ns-matrix .pg-controls,
 #ns-matrix .pg-options,
-#ns-matrix .pg-sub,
-#ns-matrix .pg-preview {
+#ns-matrix .pg-sub {
   display: flex;
   align-items: center;
   gap: 8px 24px;
@@ -153,7 +152,10 @@
   --fill: var(--pg-accent);
 }
 #ns-matrix [data-build=preview] .pg-track {
-  --fill: var(--pg-caption);
+  --fill: var(--pg-preview);
+}
+#ns-matrix [data-build=preview] .pg-build strong {
+  color: var(--pg-preview);
 }
 #ns-matrix .pg-track i,
 #ns-matrix .pg-track b {
@@ -186,8 +188,26 @@
   opacity: .8;
 }
 #ns-matrix .pg-preview {
-  padding-block: 26px 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  padding-left: 18px;
+  position: relative;
+  margin-block: 0 14px;
+}
+#ns-matrix .pg-preview strong {
   font-weight: 550;
+  color: var(--pg-preview);
+  margin-right: 6px;
+}
+#ns-matrix .pg-preview::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  background: var(--pg-preview);
+  transform: rotate(45deg);
 }
 #ns-matrix .pg-foot {
   margin-top: 20px;
@@ -430,6 +450,12 @@
 #ns-matrix .pg-node.pinned {
   outline: 1px solid var(--series);
   outline-offset: 4px;
+  z-index: 2;
+}
+#ns-matrix .pg-node.preview {
+  transform: translate(-50%,-50%) rotate(45deg);
+}
+#ns-matrix .pg-node.preview:not(.pinned) {
   z-index: 1;
 }
 #ns-matrix .pg-layer {
@@ -587,6 +613,12 @@
   border-color: var(--pg-release);
   z-index: 1;
 }
+#ns-matrix .pg-dot.preview {
+  background: var(--pg-preview);
+  border-color: var(--pg-preview);
+  transform: translate(-50%,50%) rotate(45deg);
+  z-index: 1;
+}
 #ns-matrix .pg-dot.pinned {
   border-color: var(--series);
   background: var(--series);
@@ -608,6 +640,9 @@
 }
 #ns-matrix .pg-dot.release + .pg-annotation {
   color: var(--pg-release);
+}
+#ns-matrix .pg-dot.preview + .pg-annotation {
+  color: var(--pg-preview);
 }
 #ns-matrix .pg-dot.pinned + .pg-annotation {
   color: var(--series);
@@ -645,8 +680,14 @@
 #ns-matrix .pg-series[aria-pressed=true] {
   box-shadow: none;
 }
-#ns-matrix .pg-series:is([aria-pressed=true],[value=netscript],.pg-solo)::before {
+#ns-matrix .pg-series:is([aria-pressed=true],[value=netscript],[value=netscript-preview])::before {
   background: var(--series);
+}
+#ns-matrix .pg-series[value=netscript-preview]::before {
+  transform: rotate(45deg);
+}
+#ns-matrix .pg-series[value=netscript-preview] .pg-identity {
+  color: var(--pg-preview);
 }
 #ns-matrix .pg-series:is(:hover,[aria-pressed=true])::before {
   outline: 1px solid var(--series);
@@ -881,10 +922,17 @@
   --series: var(--pg-emphasis);
   color: var(--pg-type);
 }
-#ns-matrix .pg-board div.pg-range,
+#ns-matrix .pg-board .pg-range[value=netscript-preview] {
+  --series: var(--pg-preview);
+  color: var(--series);
+}
 #ns-matrix .pg-board .pg-range[aria-pressed=true] {
   --series: var(--active);
   color: var(--series);
+  font-weight: 600;
+}
+#ns-matrix .pg-board .pg-range[aria-pressed=true] .pg-label {
+  font-weight: 600;
 }
 #ns-matrix .pg-instrument {
   position: relative;

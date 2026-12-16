@@ -54,7 +54,8 @@ In **AI tools**, switch customers. Only the session input should change. Now try
 
 ## Reading a benchmark
 
-Start with the full application at one vCPU. Select a framework and note its database layer.
+Start with the full application at one vCPU. Select the violet diamond for NetScript Next.
+Check that the readout identifies the preview and its Drizzle data layer.
 Switch to the database routes. The axes stay fixed, so follow the same point to compare
 responses per second and p99. Choose **req/s** and move from one to four vCPUs.
 Switch to **List** at two vCPUs and open Laravel PHP-FPM. Its 64-connection run

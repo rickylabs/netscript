@@ -635,7 +635,7 @@ test('benchmark overview keeps a shared scale and fits a narrow manual column', 
       ticks.map((t) => [t.textContent, t.getAttribute('style')])
     );
   await expect(graph.locator('[data-dot="netscript"]')).toBeVisible();
-  await expect(graph.locator('[data-dot="netscript-preview"]')).toHaveCount(0);
+  await expect(graph.locator('[data-dot="netscript-preview"]')).toBeVisible();
   await expect(graph.locator('.pg-head')).toContainText('p99 latency');
   const axes = await scale();
   expect(axes.length).toBeGreaterThan(1);
@@ -648,23 +648,52 @@ test('benchmark overview keeps a shared scale and fits a narrow manual column', 
   await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
 });
 
+test('NetScript Next shares each chart and keeps its preview identity', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const next = matrix.locator('button[value="netscript-preview"]');
+  await expect(matrix.locator('.pg-graph')).toHaveCount(1);
+  await expect(matrix.locator('.pg-preview')).toContainText('Upcoming in 0.1.0');
+  await matrix.locator('[data-dot="netscript-preview"]').click();
+  await expect(matrix.locator('.pg-picker')).toHaveValue('netscript-preview');
+  await expect(matrix.locator('.pg-owner')).toContainText('Drizzle');
+  await expect(next).toContainText('NetScript Next');
+  await expect(next).toContainText('Preview');
+  await matrix.locator('[data-pg="measure"][value="0"]').click();
+  await expect(matrix.locator('.pg-area')).toHaveCount(1);
+  await expect(matrix.locator('.pg-node.preview')).toHaveCount(3);
+  await expect(matrix.locator('.pg-area path[stroke-dasharray]')).toHaveCount(2);
+  await matrix.locator('[data-control="cpu"] button[value="4"]').click();
+  await matrix.locator('[data-pg="mode"][value="raw"]').click();
+  await expect(next).toHaveAttribute('aria-pressed', 'true');
+  for (const view of ['1', '2', '3', '4']) {
+    await matrix.locator(`[data-pg="view"][value="${view}"]`).click();
+    await expect(matrix.locator('.pg-board')).toHaveCount(1);
+    await expect(matrix.locator('.pg-board [value="netscript"]')).toBeVisible();
+    await expect(next).toHaveAttribute('aria-pressed', 'true');
+    await expect(matrix.locator('.pg-pairs > .pg-label')).toContainText('NetScript Next (preview)');
+  }
+});
+
 test('benchmark displays only eligible readings at each CPU budget', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
   const matrix = page.locator('#ns-matrix');
-  const { cells } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}') as {
-    cells: {
-      cpu: string;
-      mode: string;
-      variant: string;
-      label: string;
-      retesting?: boolean;
-      values: Record<string, number[]>;
-    }[];
+  type Reading = {
+    cpu: string;
+    mode: string;
+    variant: string;
+    label: string;
+    retesting?: boolean;
+    values: Record<string, number[]>;
+  };
+  const { cells, preview } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}') as {
+    cells: Reading[];
+    preview: Reading[];
   };
   for (const cpu of ['1', '2', '4']) {
     await matrix.locator('[data-control="cpu"] button[value="' + cpu + '"]').click();
-    const eligible = cells.filter((c) =>
-      c.mode === 'batteries' && c.cpu === cpu && c.variant === 'default'
+    const eligible = [...cells.filter((c) => c.variant === 'default'), ...preview].filter((c) =>
+      c.mode === 'batteries' && c.cpu === cpu
     );
     const count = eligible.filter((c) => c.values.throughput64Rps).length;
     await expect(matrix.locator('.pg-dot')).toHaveCount(count);
@@ -677,11 +706,12 @@ test('benchmark displays only eligible readings at each CPU budget', async ({ pa
     }
   }
   await matrix.getByRole('button', { name: 'List', exact: true }).click();
-  await expect(matrix.locator('[data-build="preview"] .pg-track')).toHaveCount(0);
-  const released = await matrix.locator('.pg-row:not([data-build="preview"]) .pg-build strong')
-    .allTextContents();
-  expect(released.length).toBeGreaterThan(1);
-  expect(released).toEqual([...released].sort((a, b) => a.localeCompare(b, 'en')));
+  const next = matrix.locator('[data-build="preview"]');
+  await expect(next.locator('.pg-track')).toHaveCount(3);
+  await expect(next).toContainText('NetScript Next (preview)');
+  const labels = await matrix.locator('.pg-build strong').allTextContents();
+  expect(labels.length).toBeGreaterThan(1);
+  expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'en')));
 });
 
 test('benchmark charts and run details follow the manual scheme', async ({ page }) => {

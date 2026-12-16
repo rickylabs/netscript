@@ -106,11 +106,13 @@ and [mobile](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-351
 
 Select **req/s**, **p99** or **Peak RAM** to see how a stack scales. Move across
 the plot or select a CPU label. Each series uses its own measured points.
-A missing observation breaks the line. The preview has a separate readout.
+A missing observation breaks the line. The orange square marks NetScript 0.0.11.
+The violet diamond and dashed line mark **NetScript Next**, the 0.1.0 preview.
+Select either build to see its data layer and measurements.
 
 Select a framework in **CPU time**, **Memory**, **Startup** or **Images**
-to read its values and trial ranges. Preview builds have separate scales
-and never set the limits of a released chart. In **Images**, the area of a square
+to read its values and trial ranges. Each chart uses one scale for every build
+it shows. In **Images**, the area of a square
 represents the size in MiB. The outer square includes shared services.
 
 In **List**, expand an implementation to inspect its latency distribution,
@@ -132,7 +134,8 @@ in each test implementation. Choose a row in the matrix to inspect it beside Net
 
 The importer accepts only protocol 2.2.0 and the specified PostgreSQL workloads.
 It groups results by workload, cohort, CPU budget, variant and evidence stage. Screening shows medians and
-ranges without rankings. Preview builds stay out of the released comparisons.
+ranges without rankings. The report stores preview results separately. Charts
+overlay Next on default builds from the same cohort and evidence stage.
 
 ### Rebuild and verify
 
