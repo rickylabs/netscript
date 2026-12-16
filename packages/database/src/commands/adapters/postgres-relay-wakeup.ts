@@ -89,8 +89,13 @@ function sameOwner(left: Context, right: Context): boolean {
  * query slot early. Lost hints are recovered by the runner's periodic scan.
  * @example
  * ```ts
+ * import {
+ *   createPostgresOutboxNotifier,
+ *   type PostgresCommandRecoveryOptions,
+ * } from '@netscript/database/commands/postgres';
+ *
  * declare const root: PostgresCommandRecoveryOptions['root'];
- * const notify = createPostgresOutboxNotifier(root,'events');
+ * const notify = createPostgresOutboxNotifier(root, 'events');
  * await notify(new AbortController().signal);
  * await notify.close();
  * ```

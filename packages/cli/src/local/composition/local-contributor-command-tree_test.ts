@@ -18,6 +18,7 @@ describe('local contributor CLI composition', () => {
       'release',
       'agent',
       'config',
+      'compile',
       'deploy',
       'contract',
       'db',
