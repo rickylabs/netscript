@@ -16,6 +16,8 @@
  * @module
  */
 
+export { attachPrismaTracing } from './src/adapters/prisma-tracing-attachment.ts';
+
 import {
   clearGlobalTracingHelper,
   getGlobalTracingHelper,
@@ -272,13 +274,16 @@ function dispatchEngineSpan(
 }
 
 class ActiveTracingHelper implements PrismaTracingHelper {
+  private readonly compact: boolean;
   private tracerProvider: PrismaTracingProvider;
   private ignoreSpanTypes: (string | RegExp)[];
 
   constructor(options: {
+    compact: boolean;
     tracerProvider: PrismaTracingProvider;
     ignoreSpanTypes: (string | RegExp)[];
   }) {
+    this.compact = options.compact;
     this.tracerProvider = options.tracerProvider;
     this.ignoreSpanTypes = options.ignoreSpanTypes;
   }
@@ -297,6 +302,22 @@ class ActiveTracingHelper implements PrismaTracingHelper {
 
   dispatchEngineSpans(spans: PrismaEngineSpan[]): void {
     const tracer = this.tracerProvider.getTracer('prisma');
+    if (this.compact) {
+      // Flatten SQL under the caller. No references to discarded engine parents or links.
+      for (const span of spans) {
+        if (
+          span.name === 'prisma:engine:db_query' &&
+          !shouldIgnoreSpan(span.name, this.ignoreSpanTypes)
+        ) {
+          tracer.startSpan(
+            span.name,
+            { kind: SpanKind.CLIENT, startTime: span.startTime },
+            this.getActiveContext(),
+          ).end(span.endTime);
+        }
+      }
+      return;
+    }
     const linkIds = new Map<string, string>();
     const roots = spans.filter((span) => span.parentId === null);
     for (const root of roots) {
@@ -312,6 +333,17 @@ class ActiveTracingHelper implements PrismaTracingHelper {
     options: string | PrismaExtendedSpanOptions,
     callback: PrismaSpanCallback<R>,
   ): R {
+    if (this.compact) {
+      const name = typeof options === 'string' ? options : options.name;
+      if (name !== 'db_query') return callback();
+      // SQL may contain literals. Keep timing and status, never text or parameters.
+      options = typeof options === 'string' ? { name, kind: SpanKind.CLIENT } : {
+        name,
+        kind: SpanKind.CLIENT,
+        context: options.context,
+        active: options.active,
+      };
+    }
     if (typeof options === 'string') {
       options = { name: options };
     }
@@ -335,6 +367,7 @@ class ActiveTracingHelper implements PrismaTracingHelper {
     return tracer.startActiveSpan(
       name,
       options,
+      context,
       (span: PrismaTracingSpan) => runSpan(span, callback, context),
     );
   }
@@ -358,6 +391,8 @@ export interface PrismaTracingProvider {
 export interface PrismaTracingConfig {
   /** Tracer provider to use. Defaults to the globally registered provider. */
   tracerProvider?: PrismaTracingProvider;
+  /** Select SQL-only spans without query text. Defaults to verbose Prisma diagnostics. */
+  traceDetail?: 'compact' | 'verbose';
   /** Span name patterns to ignore. */
   ignoreSpanTypes?: (string | RegExp)[];
 }
@@ -371,8 +406,15 @@ export interface PrismaTracingConfig {
  * Call this once before creating any Prisma clients.
  */
 export function enablePrismaTracing(config: PrismaTracingConfig = {}): void {
+  if (
+    config.traceDetail !== undefined && config.traceDetail !== 'compact' &&
+    config.traceDetail !== 'verbose'
+  ) {
+    throw new TypeError('traceDetail must be compact or verbose');
+  }
   setGlobalTracingHelper(
     new ActiveTracingHelper({
+      compact: config.traceDetail === 'compact',
       tracerProvider: config.tracerProvider ?? (trace.getTracerProvider() as PrismaTracingProvider),
       ignoreSpanTypes: config.ignoreSpanTypes ?? [],
     }) as PrismaTracingHelperContract,
