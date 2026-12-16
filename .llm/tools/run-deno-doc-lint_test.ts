@@ -69,10 +69,16 @@ Deno.test('public siblings require a complete package and report each isolated r
     const handler =
       "import type { Context } from './route.ts';\n/** Read the id. */\nexport function id(ctx: Context): string { return ctx.id; }\n";
     await Deno.writeTextFile(join(root, 'mod.ts'), handler);
-    assertEquals((await run()).code, 1);
+    const strict = await run();
+    assertEquals(strict.code, 1);
+    const baseline = JSON.parse(new TextDecoder().decode(strict.stdout));
+    assertEquals(baseline.source.exitCode, 0);
+    assertEquals('publicSiblings' in baseline.source, false);
     const result = await run('--public-siblings');
     assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
     const report = JSON.parse(new TextDecoder().decode(result.stdout));
+    assertEquals(report.source.publicSiblings, true);
+    assertEquals(report.packages, baseline.packages);
     assertEquals(report.packages[0].combinedTotal, 0);
     assertEquals(report.packages[0].entrypoints[0].privateTypeRef, 1);
     assertEquals(report.packages[0].entrypointExitCodes['./mod.ts'], 1);

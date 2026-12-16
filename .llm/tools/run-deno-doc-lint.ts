@@ -59,7 +59,7 @@ interface PackageResult {
 interface OutputReport {
   source: {
     mode: 'auto' | 'explicit';
-    publicSiblings: boolean;
+    publicSiblings?: true;
     root: string;
     entrypoints: string[];
     exitCode: number;
@@ -381,8 +381,8 @@ async function main(): Promise<void> {
       mode: options.entrypoints ? 'explicit' : 'auto',
       root: options.root,
       entrypoints,
-      publicSiblings: options.publicSiblings,
-      exitCode,
+      ...(options.publicSiblings ? { publicSiblings: true as const } : {}),
+      exitCode: pkg.combinedExitCode,
     },
     summary: {
       totalPackages: 1,
