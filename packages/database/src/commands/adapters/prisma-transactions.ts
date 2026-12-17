@@ -113,6 +113,15 @@ function hidden(key: PropertyKey): boolean {
     (key.startsWith('$') && !sqlMethods.has(key));
 }
 
+const refuse = () => false;
+const immutable = {
+  set: refuse,
+  defineProperty: refuse,
+  deleteProperty: refuse,
+  preventExtensions: refuse,
+  setPrototypeOf: refuse,
+};
+
 /** Keep the generated delegate types while limiting calls to one callback lifetime. */
 async function invoke<T extends PostgresCommandClient, R>(
   tx: T,
@@ -133,7 +142,7 @@ async function invoke<T extends PostgresCommandClient, R>(
       if (typeof value === 'function') {
         bound.set(key, (...args: unknown[]) => {
           check();
-          return Reflect.apply(value, target, args);
+          return callbackQuery(Reflect.apply(value, target, args));
         });
       } else if (client && value && typeof value === 'object') {
         // Prisma also exposes the unfiltered transaction through model.$parent.
@@ -145,13 +154,8 @@ async function invoke<T extends PostgresCommandClient, R>(
     }
     // Never install or freeze properties on Prisma's own proxy. It can forward
     // mutations to the root. The shadow stays empty and extensible.
-    const refuse = () => false;
     return new Proxy<Target>(Object.create(null), {
-      set: refuse,
-      defineProperty: refuse,
-      deleteProperty: refuse,
-      preventExtensions: refuse,
-      setPrototypeOf: refuse,
+      ...immutable,
       get: (_, key) => read(key),
       getPrototypeOf: () => null,
       has: (_, key) => !hidden(key) && Reflect.has(target, key),
@@ -169,4 +173,40 @@ async function invoke<T extends PostgresCommandClient, R>(
   } finally {
     active = false;
   }
+}
+
+// Prisma's root batch API can reassign a lazy query to a new transaction.
+// Forward normal promise operations and fluent relations and refuse reassignment at the batch boundary.
+function callbackQuery(result: unknown): unknown {
+  if (
+    !result || typeof result !== 'object' ||
+    Reflect.get(result, Symbol.toStringTag) !== 'PrismaPromise'
+  ) return result;
+  const query = result;
+  function rejectBatch(): never {
+    throw new TypeError(
+      '[netscript.command.prisma] callback query cannot join another transaction',
+    );
+  }
+  function read(key: PropertyKey) {
+    if (key === Symbol.toStringTag) return 'PrismaPromise';
+    if (key === 'requestTransaction') return rejectBatch;
+    if (key === 'toString') return Object.prototype.toString;
+    if (typeof key !== 'string' || key in Object.prototype || key.startsWith('_')) return;
+    const fn = Reflect.get(query, key);
+    if (typeof fn !== 'function') return;
+    // Do not forward extra arguments. Prisma accepts a transaction as a hidden argument.
+    if (key === 'then') {
+      return (resolve: unknown, reject: unknown) => Reflect.apply(fn, result, [resolve, reject]);
+    }
+    if (key === 'catch' || key === 'finally') {
+      return (handler: unknown) => Reflect.apply(fn, result, [handler]);
+    }
+    return (...args: unknown[]) => callbackQuery(Reflect.apply(fn, result, args));
+  }
+  return new Proxy(Object.create(null), {
+    ...immutable,
+    get: (_, key) => read(key),
+    has: (_, key) => read(key) !== undefined,
+  });
 }

@@ -192,8 +192,9 @@ including SQL text. Compact mode creates only SQL spans and omits query text and
 When Prisma identifies PostgreSQL, compact spans retain `db.system.name` and an allowlisted
 leading keyword in `db.operation.name` when recognized. A CTE reports `WITH`. Unknown
 statements keep the system alone. Other providers retain timing and status without these tags.
-Standalone statements still trace, including failures. An absent parent alone cannot identify
-an empty poll.
+Compact mode omits the recovery relay's next-due SQL span only after the store confirms
+a single successful empty poll. Failed, cancelled, nonempty and ambiguous polls still trace.
+Independent driver spans can still appear.
 
 ```ts
 import { attachPrismaTracing, enablePrismaTracing } from '@netscript/database/tracing';
@@ -215,8 +216,8 @@ try {
 Attach once before first use on each stock Prisma 7.10.1 client. This optional compatibility
 adapter restores each job's captured parent. Independent reads from different parents may
 require more SQL statements because they no longer batch together. Same-parent batching and
-explicit transaction order are preserved. A transaction batch with multiple parents fails
-before dispatch. Unknown client versions and loader shapes fail at attachment. Stop admitting
+explicit transaction order are preserved. A transaction batch with multiple parents
+runs once in the root tracing context so no one caller owns the shared SQL. Unknown client versions and loader shapes fail at attachment. Stop admitting
 queries before disposal, which waits for queued and running loader jobs. The client stays yours.
 
 ## Command persistence contracts
@@ -242,6 +243,10 @@ with `prismaTransactions` from `@netscript/database/commands/prisma`. For exampl
 `createPostgresCommandStore(prismaTransactions(prisma), { transactionTimeoutMs: 5000 })`.
 The same bridge works with `createPostgresCommandOutboxRelayStore`. Each role owns its client
 and connection lifecycle. No connection opens on import or construction.
+
+Await callback queries inside that callback. A generated query keeps its Prisma type for
+selection and relation inference. Submitting it to another transaction, even while the
+callback is active, fails at runtime. Use a stock, unextended PostgreSQL client.
 
 The reviewed schema, migration and bridge samples in `tests/fixtures/command-store/` show the
 consumer-owned receipt unique key, completion check, audit fields and initial outbox lease fields.

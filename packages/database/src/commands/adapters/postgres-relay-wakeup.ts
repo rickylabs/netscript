@@ -35,9 +35,11 @@ export function createPostgresRelayListener(
   { connectionString, channel }: { connectionString: string; channel: string },
 ): PostgresRelayListener {
   validateChannel(channel);
-  if (
-    !connectionString || !['postgres:', 'postgresql:'].includes(new URL(connectionString).protocol)
-  ) {
+  // Parser errors can include the whole connection string.
+  const protocol = typeof connectionString === 'string'
+    ? URL.parse(connectionString)?.protocol
+    : undefined;
+  if (protocol !== 'postgres:' && protocol !== 'postgresql:') {
     throw new TypeError('PostgreSQL relay connection string required');
   }
   return Object.freeze<PostgresRelayListener>({

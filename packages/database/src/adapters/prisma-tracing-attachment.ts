@@ -1,8 +1,9 @@
-import { type Context, context, trace } from '@opentelemetry/api';
+import { type Context, context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
 import { getGlobalTracingHelper } from '@prisma/instrumentation-contract';
 
 interface Job {
   readonly otelParentCtx?: Context;
+  readonly otelChildCtx?: Context;
   readonly transaction?: object;
 }
 
@@ -19,16 +20,14 @@ interface DataLoader {
 
 const owners = new WeakSet<Loaders>();
 
-function parent(job: Job): Context {
-  const value = job.otelParentCtx;
-  if (typeof value?.getValue !== 'function') {
-    throw new Error('Unsupported Prisma job without a captured OpenTelemetry context');
-  }
-  return value;
+function captured(value?: Context): Context | undefined {
+  return typeof value?.getValue === 'function' ? value : undefined;
 }
 
 function owner(job: Job): string {
-  const span = trace.getSpanContext(parent(job));
+  const parent = captured(job.otelParentCtx);
+  if (!parent) return 'untraced';
+  const span = trace.getSpanContext(parent);
   return span ? `${span.traceId}:${span.spanId}:${span.traceFlags}:${!!span.isRemote}` : 'root';
 }
 
@@ -84,16 +83,21 @@ export function attachPrismaTracing<T extends object>(client: T): { dispose(): P
     return key && !job.transaction ? JSON.stringify([key, owner(job)]) : key;
   }
   async function single(job: Job) {
-    return await context.with(parent(job), () => singleLoader.call(options, job));
+    // Verbose captures the operation span after the original call site.
+    // A disabled helper supplies neither context. Let Prisma dispatch normally.
+    const scope = captured(job.otelChildCtx) ?? captured(job.otelParentCtx);
+    const run = () => singleLoader.call(options, job);
+    return await (scope ? context.with(scope, run) : run());
   }
   async function batch(jobs: Job[]) {
     const first = owner(jobs[0]);
-    if (jobs.some((job) => owner(job) !== first)) {
-      throw new Error(
-        'Unsupported Prisma batch with multiple trace parents. Keep one parent per transaction',
-      );
-    }
-    return await context.with(parent(jobs[0]), () => batchLoader.call(options, jobs));
+    // An explicit transaction is indivisible. Attribute shared work to no
+    // individual caller, even when the dispatch tick inherited the first parent.
+    const scope = jobs.some((job) => owner(job) !== first)
+      ? ROOT_CONTEXT
+      : captured(jobs[0].otelParentCtx);
+    const run = () => batchLoader.call(options, jobs);
+    return await (scope ? context.with(scope, run) : run());
   }
 
   // Count at enqueue, before dispatch can yield. Tracking just single/batch would

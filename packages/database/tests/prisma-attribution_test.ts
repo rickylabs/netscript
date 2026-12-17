@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
+import { assert, assertEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import { type Attributes, context, ROOT_CONTEXT, SpanStatusCode, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
 import {
@@ -74,6 +74,30 @@ Deno.test('attachment checks compatibility before mutation and retains later rep
   }
 });
 
+Deno.test('single dispatch preserves operation scope and survives disable and re-enable', async () => {
+  const manager = new AsyncLocalStorageContextManager().enable();
+  context.setGlobalContextManager(manager);
+  enablePrismaTracing();
+  const loader = new Loader();
+  const handle = attachPrismaTracing(client(loader));
+  try {
+    const caller = job('1');
+    const child = job('2').otelParentCtx;
+    const operation = { ...caller, otelChildCtx: child };
+    assertEquals(loader.options.batchBy(caller), loader.options.batchBy(operation));
+    assertStrictEquals(await loader.request(operation), child);
+    disablePrismaTracing();
+    assertStrictEquals(await loader.request({ otelParentCtx: undefined! }), ROOT_CONTEXT);
+    enablePrismaTracing({ traceDetail: 'compact' });
+    assertStrictEquals(await loader.request(caller), caller.otelParentCtx);
+  } finally {
+    await handle.dispose();
+    disablePrismaTracing();
+    manager.disable();
+    context.disable();
+  }
+});
+
 Deno.test('attachment drains enqueue and execution and never splits a transaction', async () => {
   const manager = new AsyncLocalStorageContextManager().enable();
   context.setGlobalContextManager(manager);
@@ -96,12 +120,15 @@ Deno.test('attachment drains enqueue and execution and never splits a transactio
     assert(key !== options.batchBy(job('1', 0)));
     const tx = [a, b].map((value) => ({ ...value, transaction: {} }));
     assertEquals(tx.map((j) => options.batchBy(j)), ['lookup', 'lookup']);
-    await assertRejects(() => options.batchLoader(tx), Error, 'multiple trace parents');
-    await assertRejects(
-      () => options.singleLoader({ ...a, otelParentCtx: undefined! }),
-      Error,
-      'captured',
-    );
+    const mixed = await context.with(a.otelParentCtx, () => options.batchLoader(tx));
+    assertEquals(mixed, [ROOT_CONTEXT, ROOT_CONTEXT]);
+    assertStrictEquals(mixed[0], ROOT_CONTEXT);
+    assertStrictEquals(mixed[1], ROOT_CONTEXT);
+    const off = { ...a, otelParentCtx: undefined! };
+    assert(key !== options.batchBy(off));
+    disablePrismaTracing();
+    assertEquals(await options.batchLoader([off, off]), [ROOT_CONTEXT, ROOT_CONTEXT]);
+    enablePrismaTracing();
     assertEquals(await options.batchLoader([b, b]), [b.otelParentCtx, b.otelParentCtx]);
     const result = loader.request(a);
     const drain = handle.dispose();

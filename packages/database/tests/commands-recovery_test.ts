@@ -300,3 +300,17 @@ Deno.test({
     }
   },
 });
+
+Deno.test('invalid listener configuration omits connection details', () => {
+  const error = assertThrows(
+    () =>
+      createPostgresRelayListener({
+        connectionString: 'postgres://fixture:test-sentinel@localhost:99999/db',
+        channel: 'test',
+      }),
+    TypeError,
+    'PostgreSQL relay connection string required',
+  );
+  assertEquals(error.cause, undefined);
+  assertEquals(String(error.stack).includes('test-sentinel'), false);
+});

@@ -176,6 +176,7 @@ Deno.test('late generated writes and fluent relations issue no SQL after commit 
   try {
     const transactions = prismaTransactions(observed);
     for (const rollback of [false, true]) {
+      const rebind: (() => Promise<unknown>)[] = [];
       const late: (() => Promise<unknown>)[] = [];
       const fail = new Error('rollback');
       const pending = transactions.$transaction(async tx => {
@@ -187,6 +188,32 @@ Deno.test('late generated writes and fluent relations issue no SQL after commit 
         const lazyParent = parent();
         const children = parent().children();
         const write = tx.project.create({data:{id:'late-write',name:'late-write'}});
+        const raw = tx.$executeRawUnsafe("INSERT INTO project (id, name) VALUES ('late-raw','late-raw')");
+        assert('then' in write && 'catch' in write && 'finally' in write && 'children' in lazyParent);
+        assertEquals(String(write), '[object PrismaPromise]');
+        assertEquals(Reflect.set(write, 'requestTransaction', () => {}), false);
+        assertEquals(Reflect.defineProperty(write, Symbol.toStringTag, { value: 'other' }), false);
+        assertEquals(Reflect.deleteProperty(write, 'then'), false);
+        assertEquals(Reflect.setPrototypeOf(write, {}), false);
+        assertThrows(() => Object.freeze(write), TypeError);
+        // Normalize a synchronous refusal and a rejected promise.
+        rebind.push(
+          async () => await observed.$transaction([write]),
+          async () => await observed.$transaction([raw]),
+          async () => await observed.$transaction([observed.project.count(), write]),
+          async () => await observed.$transaction([children]),
+          async () => await observed.$transaction([lazyParent.children()]),
+        );
+        const before = queries.length;
+        for (const submit of rebind) await assertRejects(submit, TypeError, 'cannot join another transaction');
+        assertEquals(queries.length, before);
+        const [count, id] = await Promise.all([
+          tx.bridgeChild.count(),
+          parent().then(row => row.id).catch(() => 'unexpected').finally(() => {}),
+        ]);
+        assertEquals([count, id], [1, 'p']);
+        await tx.bridgeChild.create({data:{id:'still-active',owner:'p'}});
+        assertEquals(await tx.bridgeChild.count(), 2);
         late.push(() => Promise.resolve(write), () => Promise.resolve(children),
           () => Promise.resolve(lazyParent.children()));
         if (rollback) throw fail;
@@ -196,12 +223,14 @@ Deno.test('late generated writes and fluent relations issue no SQL after commit 
       else await pending;
       assert(queries.some(query => query.includes('SELECT') && query.includes('bridge_child')));
       queries.length = 0;
+      for (const submit of rebind) await assertRejects(submit, TypeError, 'cannot join another transaction');
+      assertEquals(queries, []);
       for (const evaluate of late) {
         const error = await assertRejects(evaluate);
         assert(error instanceof Error && 'code' in error && error.code === 'P2028');
       }
       assertEquals(queries, []);
-      assertEquals(await observed.project.count({where:{id:'late-write'}}),0);
+      assertEquals(await observed.project.count({where:{id:{in:['late-write','late-raw']}}}),0);
     }
   } finally {
     await observed.$disconnect();
