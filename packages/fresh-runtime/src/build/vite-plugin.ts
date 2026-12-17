@@ -236,9 +236,11 @@ export function fresh(
       if (id === 'react/jsx-runtime' || id === 'react/jsx-dev-runtime') id = 'preact' + id.slice(5);
       if (id === 'preact' || id.startsWith('preact/')) {
         const preact = fileURLToPath(import.meta.resolve('preact'));
-        if (id === 'preact') return preact;
+        // Dev hooks and Signals import Vite's optimized Preact. Resolving core
+        // directly from disk there gives hydration a different options object.
+        if (id === 'preact' && (!client || this.environment.mode !== 'dev')) return preact;
         return await this.resolve(id, preact, { skipSelf: true, kind: options.kind }) ??
-          createRequire(preact).resolve(id);
+          (id === 'preact' ? preact : createRequire(preact).resolve(id));
       }
       if (!importer || !isAbsolute(importer) || !/^[@a-zA-Z.]/.test(id) || isBuiltin(id)) return;
       const edge = await deno.resolve(id, importer);

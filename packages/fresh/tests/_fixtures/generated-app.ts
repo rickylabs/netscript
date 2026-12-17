@@ -130,7 +130,13 @@ export default define.page(function Destination() {
   );
 }
 
-async function exercise(app: string, dir: string, mode: string, env: Record<string, string>) {
+async function exercise(
+  app: string,
+  dir: string,
+  mode: 'local' | 'jsr' | 'dev',
+  env: Record<string, string>,
+) {
+  const dev = mode === 'dev';
   const port = reservePort();
   const url = 'http://127.0.0.1:' + port + '/resolver';
   const session = 'resolver-' + mode + '-' + crypto.randomUUID().slice(0, 8);
@@ -142,7 +148,18 @@ async function exercise(app: string, dir: string, mode: string, env: Record<stri
       '--unstable-no-legacy-abort',
       '-A',
       '--config=deno.json',
-      '.output/server/index.mjs',
+      ...dev
+        ? [
+          'vite',
+          '--configLoader',
+          'native',
+          '--host',
+          '127.0.0.1',
+          '--port',
+          String(port),
+          '--strictPort',
+        ]
+        : ['.output/server/index.mjs'],
     ],
     cwd: app,
     env: { ...env, PORT: String(port), HOST: '127.0.0.1' },
@@ -162,12 +179,12 @@ async function exercise(app: string, dir: string, mode: string, env: Record<stri
         'data-core="true"',
         'DeferComponent as ',
         'Counter as ',
-        'fresh.boot-',
+        dev ? '/entrypoints/internal-client.ts' : 'fresh.boot-',
         '<!--fresh-island:',
       ]
     ) assertStringIncludes(html, text);
     for (
-      const path of [
+      const path of dev ? [] : [
         '/design',
         '/design/components',
         '/design/tokens',
@@ -342,6 +359,11 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
     const lock = await Deno.readTextFile(path);
     await command(app, ['install', '--entrypoint', '--cached-only', '--frozen', ...files], env);
     await command(app, ['check', '--cached-only', '--frozen', '--unstable-kv', ...files], env);
+    // Only a running dev server exercises Vite's optimized Preact and Signals modules.
+    if (mode === 'local') {
+      await exercise(app, dir, 'dev', env);
+      assertEquals(await Deno.readTextFile(path), lock);
+    }
     await command(app, ['task', 'build'], env);
     await assertProductionRoutes(app);
     assertEquals(await Deno.readTextFile(path), lock);
