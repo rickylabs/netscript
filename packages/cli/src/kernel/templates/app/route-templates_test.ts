@@ -559,6 +559,7 @@ describe('app route template rendering', () => {
       [{ MODE: 'development', NODE_ENV: 'production' }, true],
       [{ MODE: 'production', NODE_ENV: 'development' }, false],
     ];
+    assertEquals(new Function('Deno', runtime)(undefined), false, 'a Node host has no Deno.env');
     for (const [env, expected] of cases) {
       const values = new Map(Object.entries(env));
       const run = new Function('Deno', runtime) as (deno: unknown) => boolean;

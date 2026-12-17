@@ -58,6 +58,7 @@ export function rendersAppChrome(pathname: string): boolean {
  */
 export function developmentReferencesAvailable(): boolean {
   if (import.meta.env.MODE !== 'development') return false;
+  if (typeof Deno === 'undefined') return false;
   const env = Deno.env;
   return (env.get('MODE') ?? env.get('NODE_ENV')) === 'development';
 }

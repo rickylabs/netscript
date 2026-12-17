@@ -43,7 +43,7 @@ interface RuntimeManifest {
 
 /** Production needs only names and wiring. Development still observes live workspace edits. */
 export async function readScaffoldInventory() {
-  if (import.meta.env?.PROD) {
+  if (import.meta.env?.NETSCRIPT_BUILD) {
     const manifest: RuntimeManifest = (await import('fresh:internal/runtime-manifest')).default;
     const group = (key: string) => Object.fromEntries(manifest.resources.filter(item => item.group === key)
       .map(item => [item.name, {Enabled:item.enabled, PluginReferences:item.references}]));
@@ -55,7 +55,11 @@ export async function readScaffoldInventory() {
     return {settings,installed,root:undefined};
   }
   const root = await findWorkspaceRoot(Deno.cwd());
-  const settings = settingsSchema.parse(JSON.parse(await Deno.readTextFile(join(root,'appsettings.json'))));
+  const text = await Deno.readTextFile(join(root, 'appsettings.json')).catch((error) => {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+    return Deno.readTextFile(join(root, 'dotnet/AppHost/appsettings.json'));
+  });
+  const settings = settingsSchema.parse(JSON.parse(text));
   return {settings,installed:await readScaffoldPluginIdentities(root),root};
 }
 
@@ -78,7 +82,7 @@ export async function readScaffoldCapabilities(request?: Request, records?: Scaf
       if (!identity || resource?.Enabled === false) return { id, label: labels[id], state: 'absent', description: resource?.Enabled === false ? 'This capability is disabled in the workspace configuration.' : descriptions[id], command: resource?.Enabled === false ? 'netscript plugin doctor' : capabilityCommands[id] };
       if (identity && !scoped) return { id, label: labels[id], state: 'installed-unwired', description: 'Installed, but not linked to this application.', command: 'netscript plugin doctor' };
       if (id === 'auth') {
-        let authRoute = import.meta.env?.PROD && Object.keys(import.meta.glob('../routes/auth/[[]action[]].ts')).length > 0;
+        let authRoute = import.meta.env?.NETSCRIPT_BUILD && Object.keys(import.meta.glob('../routes/auth/[[]action[]].ts')).length > 0;
         if (root) try { authRoute = (await Deno.stat(join(Deno.cwd(), 'routes/auth/[action].ts'))).isFile; }
         catch (error) { if (!(error instanceof Deno.errors.NotFound)) throw error; }
         return { id, label: labels[id], state: authRoute && resource ? 'ready' : 'installed-unwired', description: authRoute && resource ? 'Continue with your configured identity provider.' : 'The authentication route is not connected to this app.', command: authRoute && resource ? undefined : 'netscript plugin doctor' };

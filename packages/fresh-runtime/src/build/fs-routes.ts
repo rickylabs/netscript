@@ -139,10 +139,12 @@ function record(value: unknown): Record<string, unknown> {
 // linking identity, including its official-source fallback, without a dependency on the CLI.
 export async function runtimeManifest(root: string): Promise<object> {
   let dir = root;
-  let settings = await readConfig(join(dir, 'appsettings.json'));
-  while (!settings && dir !== dirname(dir)) {
+  let settings: Record<string, unknown> | undefined;
+  while (true) {
+    settings = await readConfig(join(dir, 'appsettings.json')) ??
+      await readConfig(join(dir, 'dotnet/AppHost/appsettings.json'));
+    if (settings || dir === dirname(dir)) break;
     dir = dirname(dir);
-    settings = await readConfig(join(dir, 'appsettings.json'));
   }
   if (!settings) return { resources: [], plugins: [] };
   const config = record(settings.NetScript);

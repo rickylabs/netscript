@@ -366,3 +366,23 @@ Deno.test('runtime inventory includes only enabled state, plugin references and 
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('runtime inventory falls back to the legacy host only when root settings are absent', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const host = join(root, 'dotnet/AppHost');
+    await Deno.mkdir(host, { recursive: true });
+    await Deno.writeTextFile(
+      join(host, 'appsettings.json'),
+      JSON.stringify({ NetScript: { Services: { orders: {} } } }),
+    );
+    assertEquals(await runtimeManifest(join(root, 'apps/web')), {
+      resources: [{ group: 'Services', name: 'orders', enabled: true }],
+      plugins: [],
+    });
+    await Deno.writeTextFile(join(root, 'appsettings.json'), '{}');
+    assertEquals(await runtimeManifest(join(root, 'apps/web')), { resources: [], plugins: [] });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

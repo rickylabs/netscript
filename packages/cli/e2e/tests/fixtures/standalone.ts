@@ -85,7 +85,11 @@ async function build(dir: string, deploy: string, mode: Target, split = false) {
     ]);
   }
   const preset = mode === 'node' ? 'node-server' : 'deno-server';
-  const env: Record<string, string> = { NETSCRIPT_UNIFIED_SERVICES: split ? '' : 'orders' };
+  // An inherited development NODE_ENV must not disable composition or the production inventory.
+  const env: Record<string, string> = {
+    NODE_ENV: 'development',
+    NETSCRIPT_UNIFIED_SERVICES: split ? '' : 'orders',
+  };
   if (mode !== 'deno') env.NITRO_PRESET = preset;
   if (split) env.VITE_ORDERS_URL = 'http://127.0.0.1:1'; // stale build input must not shadow Aspire discovery.
   if (mode === 'binary') env.NITRO_PRESET = 'node-server'; // CLI compile must choose a Deno artifact.

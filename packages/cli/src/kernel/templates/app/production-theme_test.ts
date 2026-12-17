@@ -1,4 +1,5 @@
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { defineConfigAsync } from '@netscript/config';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { walk } from '@std/fs/walk';
 import { join, toFileUrl } from '@std/path';
 
@@ -38,7 +39,7 @@ const defineConfig = (configure: (env: { mode: string }) => unknown) => configur
       await config.default({ mode, command: mode === 'production' ? 'build' : 'serve' });
       assertEquals(
         config.freshOptions.unifiedRuntime.preset,
-        Deno.env.get('NITRO_PRESET') ?? 'node-server',
+        Deno.env.get('NITRO_PRESET')?.trim() || 'node-server',
       );
       assertEquals(config.freshOptions.islandSpecifiers, ['@netscript/fresh/defer/island']);
       const ignored: unknown = config.freshOptions?.ignore;
@@ -105,4 +106,78 @@ const defineConfig = (configure: (env: { mode: string }) => unknown) => configur
   const route = templates.get('routes/(design)/design/tokens.tsx')!;
   assertEquals([...route.matchAll(/\.withRoute\(/g)].length, 1);
   assert(route.includes('.withRoute(appRoutes.designTokens)'));
+});
+
+Deno.test('generated Vite resolves async project presets, blank overrides and absent service settings', async () => {
+  const root = await Deno.makeTempDir();
+  const app = join(root, 'apps/web');
+  const preset = Deno.env.get('NITRO_PRESET');
+  const services = Deno.env.get('NETSCRIPT_UNIFIED_SERVICES');
+  try {
+    await Deno.mkdir(app, { recursive: true });
+    const template = await Deno.readTextFile(
+      new URL('../../assets/app/vite.config.ts.template', import.meta.url),
+    );
+    const file = join(app, 'vite.config.ts');
+    await Deno.writeTextFile(
+      file,
+      `
+let config;
+export function use(input){config=input;}
+const createNetScriptVitePlugin = (options)=>options;
+const tailwindCSS=()=>({});
+const loadEnv=()=>({});
+const defineConfig=(options)=>options;
+` + template.replace(/^import .* from '(?!node:)[^']+';\r?\n/gm, ''),
+    );
+    const vite = await import(toFileUrl(file).href);
+    vite.use(
+      defineConfigAsync(() =>
+        Promise.resolve({
+          name: 'acme',
+          databases: { config: [] },
+          deploy: { nitroPreset: 'node-server' },
+        })
+      ),
+    );
+    const build = () => vite.default({ command: 'build', mode: 'production' });
+    Deno.env.delete('NETSCRIPT_UNIFIED_SERVICES');
+    Deno.env.delete('NITRO_PRESET');
+    assertEquals((await build()).plugins.at(-1).unifiedRuntime.preset, 'node-server');
+    Deno.env.set('NITRO_PRESET', '');
+    assertEquals((await build()).plugins.at(-1).unifiedRuntime.preset, 'node-server');
+    Deno.env.set('NITRO_PRESET', 'deno-server');
+    assertEquals((await build()).plugins.at(-1).unifiedRuntime.preset, 'deno-server');
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'orders');
+    await Deno.mkdir(join(root, 'dotnet/AppHost'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'dotnet/AppHost/appsettings.json'),
+      JSON.stringify({ NetScript: { Services: { orders: { Enabled: true } } } }),
+    );
+    const legacy = await build();
+    const entries = legacy.plugins.find((plugin: { name: string }) =>
+      plugin.name === 'netscript:service-entries'
+    );
+    assertStringIncludes(entries.load('\0virtual:netscript-services'), 'serviceBuilder');
+    await Deno.writeTextFile(join(root, 'appsettings.json'), '{}');
+    await assertRejects(build, Error, 'Expected a unique enabled service: orders');
+    await Deno.writeTextFile(
+      join(root, 'appsettings.json'),
+      JSON.stringify({ NetScript: { Services: { orders: { Enabled: false } } } }),
+    );
+    await assertRejects(build, Error, 'Expected a unique enabled service: orders');
+    const dev = await vite.default({ command: 'serve', mode: 'development' });
+    assertEquals(dev.plugins[1].load('\0virtual:netscript-services'), 'export default [];');
+  } finally {
+    for (
+      const [key, value] of [['NITRO_PRESET', preset], [
+        'NETSCRIPT_UNIFIED_SERVICES',
+        services,
+      ]] as const
+    ) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+    await Deno.remove(root, { recursive: true });
+  }
 });

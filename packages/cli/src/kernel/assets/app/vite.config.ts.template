@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { NetScriptConfig } from '@netscript/config';
 import config from '../../netscript.config.ts';
 import tailwindCSS from '@tailwindcss/vite';
 import { resolve } from 'node:path';
@@ -10,13 +11,30 @@ const appRoot = resolve(import.meta.dirname!, '.');
 const workspaceRoot = resolve(import.meta.dirname!, '../..');
 const DESIGN_ROUTE_GROUP_PATTERN = /[\\/]routes[\\/]\(design\)[\\/]/;
 
+async function projectPreset(source: NetScriptConfig | (() => Promise<NetScriptConfig>)) {
+  const project = typeof source === 'function' ? await source() : source;
+  return project.deploy?.nitroPreset;
+}
+
+async function configuredServices() {
+  for (const path of ['appsettings.json', 'dotnet/AppHost/appsettings.json']) {
+    try {
+      const settings = JSON.parse(await readFile(resolve(workspaceRoot, path), 'utf8'));
+      return settings?.NetScript?.Services ?? {};
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    }
+  }
+  return {};
+}
+
 // Service composition is a build-time opt-in. Split deployments include no service imports.
 async function serviceEntries(names: string[]) {
   if (!names.length) return 'export default [];';
-  const settings = JSON.parse(await readFile(resolve(workspaceRoot, 'appsettings.json'), 'utf8'));
+  const services = await configuredServices();
   const imports = names.map((name, index) => {
-    const service = settings.NetScript.Services?.[name];
-    if (!/^[a-z][a-z0-9-]*$/.test(name) || !Object.hasOwn(settings.NetScript.Services ?? {}, name) ||
+    const service = services[name];
+    if (!/^[a-z][a-z0-9-]*$/.test(name) || !Object.hasOwn(services, name) ||
       !service || service.Enabled === false || (service.Runtime ?? 'deno').toLowerCase() !== 'deno' || names.indexOf(name) !== index) {
       throw new Error('Expected a unique enabled service: ' + name);
     }
@@ -30,7 +48,7 @@ async function serviceEntries(names: string[]) {
 export default defineConfig(async ({ mode, command }) => {
   const services = command === 'build' ? (process.env.NETSCRIPT_UNIFIED_SERVICES ?? '').split(',').map(name => name.trim()).filter(Boolean) : [];
   const entries = await serviceEntries(services);
-  const preset = process.env.NITRO_PRESET ?? config.deploy?.nitroPreset ?? 'deno-server';
+  const preset = process.env.NITRO_PRESET?.trim() || await projectPreset(config) || 'deno-server';
   if (preset !== 'deno-server' && preset !== 'node-server') throw new Error('Unsupported Nitro preset: ' + preset);
 
   const env = loadEnv(mode, appRoot, '');
@@ -56,6 +74,8 @@ export default defineConfig(async ({ mode, command }) => {
   ];
 
   return {
+    // Artifact ownership follows the Vite command, even if NODE_ENV was inherited from dev.
+    define: { 'import.meta.env.NETSCRIPT_BUILD': JSON.stringify(command === 'build') },
     server: {
       port: Number.parseInt(env.NETSCRIPT_VITE_PORT ?? process.env.PORT ?? '5173', 10),
       host: env.NETSCRIPT_VITE_HOST ?? '0.0.0.0',

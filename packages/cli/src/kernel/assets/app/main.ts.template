@@ -18,7 +18,7 @@ async function compose() {
   const started: NitroServiceHandle[] = [];
   const mounts: Record<string, UnifiedService> = {};
   try {
-    const entries: ServiceEntry[] = import.meta.env?.PROD
+    const entries: ServiceEntry[] = import.meta.env?.NETSCRIPT_BUILD
       ? (await import('virtual:netscript-services')).default : [];
     if (entries.length) captureInProcessRootSnapshot();
     for (const { name, routerName, builder } of entries) {
