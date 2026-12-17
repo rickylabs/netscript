@@ -198,10 +198,26 @@ export async function compileTarget(
 
     if (nitro) {
       // The emitted graph owns all dependencies. Never inherit the development workspace or imports.
-      await Deno.writeTextFile(compileConfigPath, JSON.stringify({ nodeModulesDir: 'manual' }), {
-        createNew: true,
-      });
-      ownsConfig = true;
+      try {
+        await Deno.writeTextFile(compileConfigPath, JSON.stringify({ nodeModulesDir: 'manual' }), {
+          createNew: true,
+        });
+        ownsConfig = true;
+      } catch (error) {
+        return {
+          name: target.name,
+          success: false,
+          outputPath,
+          sizeBytes: 0,
+          durationMs: performance.now() - startTime,
+          error: `Cannot create ${compileConfigPath}: ${
+            error instanceof Error ? error.message : error
+          }`,
+          profile: v8Profile.profile,
+          v8Flags: v8Profile.flagsArray,
+          bundled: false,
+        };
+      }
     } else if (isPrebuiltApp || !configAlreadyExists) {
       try {
         const configContent = options.compileConfigContent ??

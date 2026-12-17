@@ -1,5 +1,6 @@
 import { assertEquals } from '@std/assert';
 import { defineConfig, loadConfig } from '@netscript/config';
+import { compileTarget } from './compile-runner.ts';
 import { bundleTarget } from './compile-bundler.ts';
 import { join, resolve } from '@std/path';
 import { loadDeployConfig } from '../../config/deploy-config/deploy-config.ts';
@@ -332,4 +333,28 @@ Deno.test('config accepts only deployable Fresh presets and keeps an unset defau
     rejected = true;
   }
   assert(rejected, 'Expected invalid preset to be rejected.');
+});
+
+Deno.test('an existing Nitro compile config is preserved and returns a failed target', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const output = join(root, 'web/.output');
+    await Deno.mkdir(join(output, 'server'), { recursive: true });
+    const path = join(output, '.compile-web.json');
+    await Deno.writeTextFile(path, 'owned elsewhere');
+    const result = await compileTarget({
+      name: 'web',
+      type: 'app',
+      workdir: 'web',
+      entrypoint: 'web/.output/server/index.mjs',
+      permissions: [],
+    }, { projectRoot: root, binDir: root });
+    assertEquals(result.name, 'web');
+    assertEquals(result.success, false);
+    assertEquals(result.sizeBytes, 0);
+    assert(result.error?.includes('.compile-web.json'), 'report the conflicting config');
+    assertEquals(await Deno.readTextFile(path), 'owned elsewhere');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });
