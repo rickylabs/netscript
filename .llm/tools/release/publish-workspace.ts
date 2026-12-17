@@ -71,6 +71,7 @@ export async function publishMemberDryRun(
   commandRunner: PublishCommandRunner = runPublishCommand,
 ): Promise<void> {
   await withThrowawayWorkspace(root, async (throwawayRoot) => {
+    await preparePublishRoot(throwawayRoot);
     const result = await commandRunner({
       args: ['publish', '--allow-dirty', '--dry-run'],
       cwd: `${throwawayRoot}/${memberPath}`,
@@ -87,8 +88,11 @@ async function publishWorkspaceInPlace(
   root: string,
   commandRunner: PublishCommandRunner,
 ): Promise<PublishWorkspaceResult> {
-  const catalog = await readRootCatalog(root);
   const members = await discoverWorkspaceMembers(root);
+  const { catalog } = await preparePublishRoot(root, members);
+  if (!isStringRecord(catalog)) {
+    throw new Error('Root deno.json is missing a string-valued catalog block.');
+  }
 
   for (const member of members) {
     const configPath = `${root}/${member.path}/deno.json`;
@@ -375,14 +379,36 @@ export function updateReleaseBodyWithJsrLinks(
   return trimmed.length > 0 ? `${trimmed}\n\n${block}\n` : `${block}\n`;
 }
 
-async function readRootCatalog(root: string): Promise<Record<string, string>> {
+/**
+ * Deno 2.9 publishes bare workspace imports with a caret, which admits later
+ * canaries. A package mapping in the unpublished root also covers its subpaths.
+ * Let Deno resolve actual imports and order packages without adding dependencies
+ * to every member or rewriting any source.
+ */
+async function preparePublishRoot(
+  root: string,
+  members?: readonly PublishableMember[],
+): Promise<JsonObject> {
   const configPath = `${root}/deno.json`;
   const config = parseJsonObject(await Deno.readTextFile(configPath), configPath);
-  const catalog = config.catalog;
-  if (!isStringRecord(catalog)) {
-    throw new Error('Root deno.json is missing a string-valued catalog block.');
+  if (typeof config.version !== 'string' || !/^\d+\.\d+\.\d+-/.test(config.version)) return config;
+
+  await assertRegularManifest(configPath);
+  if (config.imports !== undefined && !isStringRecord(config.imports)) {
+    throw new Error('Root deno.json imports must be a string-valued object.');
   }
-  return catalog;
+  const imports = { ...config.imports };
+  for (const { name } of members ?? await discoverWorkspaceMembers(root)) {
+    if (!name.startsWith(JSR_SCOPE)) continue;
+    const exact = `jsr:${name}@${config.version}`;
+    if (name in imports && imports[name] !== exact) {
+      throw new Error(`Root deno.json imports "${name}" must resolve to ${exact}.`);
+    }
+    imports[name] = exact;
+  }
+  config.imports = imports;
+  await Deno.writeTextFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  return config;
 }
 
 async function readMemberPackageDependencies(
