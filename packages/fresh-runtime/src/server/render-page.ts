@@ -171,9 +171,12 @@ export function renderPage<State, Data>(
         context.clientNav && !!config.assets?.['fresh/internal/client'],
       );
     if (DEFAULT_SSR_PASSES === 2 && (!config.stream || ctx.isPartial)) {
-      // Upstream Fresh 3 two-pass SSR mode (NETSCRIPT_FRESH_SSR_PASSES=2) for causal A/B checks:
-      // Pass 1 renders the page + layouts subtree; Pass 2 renders the outer document shell around
-      // a unique sentinel and splices Pass 1 HTML into place.
+      // Benchmark-only causal A/B toggle (NETSCRIPT_FRESH_SSR_PASSES=2) replicating upstream
+      // Fresh 3's two-pass split on non-streaming routes (no-op when streaming; invalid values
+      // fail fast at import): Pass 1 renders page + layouts; Pass 2 renders the outer shell around
+      // a unique sentinel and splices Pass 1 HTML into place. Because Pass 1 runs outside the shell,
+      // shell-owned Context providers and shell-first island indices only apply to the default
+      // single-pass production path.
       const pageHtml = renderToString(h(Fragment, null, inner));
       let combined = pageHtml;
       if (config.app || legacyPage !== 'document') {
@@ -183,7 +186,7 @@ export function renderPage<State, Data>(
           ? await component(config.app, { ...props, Component, children: sentinel })
           : h('html', null, h('head', null), h('body', null, sentinel));
         const shellHtml = renderToString(h(Fragment, null, shell));
-        combined = shellHtml.replace(sentinel, () => pageHtml);
+        combined = shellHtml.replaceAll(sentinel, () => pageHtml);
       }
       const { html, head: metadata } = context.extract(combined);
       if (ctx.isPartial && context.regions.size) {

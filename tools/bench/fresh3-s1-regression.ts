@@ -1227,6 +1227,19 @@ async function startLocalServer(
     stdout: 'null',
     stderr: 'piped',
   }).spawn();
+  let stderrTail = '';
+  const stderrDrain = (async () => {
+    const decoder = new TextDecoder();
+    try {
+      for await (const chunk of child.stderr) {
+        stderrTail += decoder.decode(chunk, { stream: true });
+        if (stderrTail.length > 16_384) stderrTail = stderrTail.slice(-16_384);
+      }
+      stderrTail += decoder.decode();
+    } catch {
+      // ignore stream abort on shutdown
+    }
+  })();
   const baseUrl = `http://127.0.0.1:${port}`;
   try {
     await waitForHttp200(`${baseUrl}/up`, 20_000);
@@ -1236,9 +1249,9 @@ async function startLocalServer(
     } catch {
       // ignore
     }
-    const stderr = await new Response(child.stderr).text().catch(() => '');
+    await stderrDrain.catch(() => {});
     throw new Error(
-      `${error instanceof Error ? error.message : String(error)}\nSTDERR:\n${stderr}`,
+      `${error instanceof Error ? error.message : String(error)}\nSTDERR:\n${stderrTail}`,
     );
   }
   return { child, baseUrl };
@@ -1849,8 +1862,9 @@ async function main() {
       (checks.abMemoryPassed ?? true);
 
     if (!allBindingPassed && !args['no-fail-on-threshold']) {
-      Deno.exit(1);
+      return 1;
     }
+    return 0;
   } finally {
     if (!args['keep-workspace']) {
       await Deno.remove(runDir, { recursive: true }).catch(() => {});
@@ -1859,5 +1873,6 @@ async function main() {
 }
 
 if (import.meta.main) {
-  await main();
+  const exitCode = await main();
+  if (exitCode !== 0) Deno.exit(exitCode);
 }

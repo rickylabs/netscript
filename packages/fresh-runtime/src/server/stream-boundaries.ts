@@ -1,5 +1,4 @@
 import { type ComponentChildren, h, type VNode } from 'preact';
-import { Suspense } from 'preact/compat';
 import { comment } from '../runtime/components.ts';
 import type { BootData } from './serialization.ts';
 
@@ -67,7 +66,7 @@ export class StreamBoundaries {
       // the direct child throws before returning its first vnode.
       const content = () => children;
       const inner = h(
-        Suspense,
+        original,
         { fallback: h(display, null) },
         h(start, null),
         h(content, null),

@@ -161,21 +161,37 @@ Deno.test('withMeta renderer reaches the first head and late Suspense metadata r
   );
 });
 
-Deno.test('NETSCRIPT_FRESH_SSR_PASSES=2 runs two renderToString passes with byte-identical HTML and rejects invalid values', async () => {
+Deno.test('NETSCRIPT_FRESH_SSR_PASSES=2 benchmark seam runs two passes without eager preact/compat and rejects invalid values', async () => {
   const probe = `
-    import { h, options } from 'preact';
-    import { App, Head } from '@netscript/fresh-runtime';
+    import { createContext, h, options } from 'preact';
+    import { useContext } from 'preact/hooks';
+    const vnodeBefore = typeof options.vnode;
+    const { App, Head } = await import('@netscript/fresh-runtime');
+    const vnodeAfter = typeof options.vnode;
     const hooks = options;
     const prev = hooks.__;
     let calls = 0;
     hooks.__ = (...args) => { calls++; prev?.(...args); };
+    const Theme = createContext('DEFAULT');
     const app = new App({
       app: ({ Component }) => h('html', null, h('head', null, h('title', null, 'shell')), h('body', null, h(Component, null))),
     }).route('/', {
       default: () => h('main', null, h(Head, null, h('title', null, 'A & B'), h('meta', { name: 'description', content: 'after' })), 'nonempty'),
     });
     const html = await (await app.fetch(new Request('https://example.org/'))).text();
-    console.log(JSON.stringify({ calls, html }));
+    const ctxApp = new App({
+      app: ({ Component }) => h(Theme.Provider, { value: 'FROM_SHELL' }, h('html', null, h('head', null), h('body', null, h(Component, null)))),
+    }).route('/', {
+      default: () => h('p', null, useContext(Theme)),
+    });
+    const ctxHtml = await (await ctxApp.fetch(new Request('https://example.org/'))).text();
+    const dupShellApp = new App({
+      app: ({ Component, children }) => h('html', null, h('head', null), h('body', null, children, h(Component, null))),
+    }).route('/', {
+      default: () => h('span', null, 'ok'),
+    });
+    const dupHtml = await (await dupShellApp.fetch(new Request('https://example.org/'))).text();
+    console.log(JSON.stringify({ calls, html, ctxHtml, dupHtml, vnodeBefore, vnodeAfter }));
   `;
   const run = async (value: string) => {
     const out = await new Deno.Command(Deno.execPath(), {
@@ -193,13 +209,44 @@ Deno.test('NETSCRIPT_FRESH_SSR_PASSES=2 runs two renderToString passes with byte
   assertEquals(one.code, 0, one.stderr);
   const two = await run('2');
   assertEquals(two.code, 0, two.stderr);
-  const parsedOne = JSON.parse(one.stdout.trim()) as { calls: number; html: string };
-  const parsedTwo = JSON.parse(two.stdout.trim()) as { calls: number; html: string };
-  assertEquals(parsedOne.calls, 1);
-  assertEquals(parsedTwo.calls, 2);
+  const parsedOne = JSON.parse(one.stdout.trim()) as {
+    calls: number;
+    html: string;
+    ctxHtml: string;
+    dupHtml: string;
+    vnodeBefore: string;
+    vnodeAfter: string;
+  };
+  const parsedTwo = JSON.parse(two.stdout.trim()) as {
+    calls: number;
+    html: string;
+    ctxHtml: string;
+    dupHtml: string;
+    vnodeBefore: string;
+    vnodeAfter: string;
+  };
+  // Verify importing @netscript/fresh-runtime does not eagerly install preact/compat's options.vnode hook.
+  assertEquals(parsedOne.vnodeBefore, 'undefined');
+  assertEquals(parsedOne.vnodeAfter, 'undefined');
+  assertEquals(parsedTwo.vnodeAfter, 'undefined');
+  // 3 routes rendered: 1 pass each (3) vs 2 passes each (6).
+  assertEquals(parsedOne.calls, 3);
+  assertEquals(parsedTwo.calls, 6);
+  // Byte-identical HTML for provider-free / shell-island-free apps.
   assertEquals(parsedTwo.html, parsedOne.html);
+  // Single-pass production path preserves shell-owned Context.Provider values.
+  assertStringIncludes(parsedOne.ctxHtml, '<p>FROM_SHELL</p>');
+  // Dual-slot shell never leaks raw two-pass sentinel strings.
+  assert(!parsedTwo.dupHtml.includes('__NETSCRIPT_FRESH_TWO_PASS_BODY_'));
 
   const invalid = await run('3');
   assert(invalid.code !== 0, 'invalid NETSCRIPT_FRESH_SSR_PASSES must fail');
   assertStringIncludes(invalid.stderr, 'NETSCRIPT_FRESH_SSR_PASSES');
+});
+
+Deno.test('ServerRenderContext.extract registers nested valid partial marker after malformed prefix', async () => {
+  const { ServerRenderContext } = await import('../src/server/render-hooks.ts');
+  const ctx = new ServerRenderContext(false);
+  ctx.extract('<!--fresh-partial:replace:foo<!--fresh-partial:append:bar-->');
+  assertEquals([...ctx.regions], ['bar']);
 });

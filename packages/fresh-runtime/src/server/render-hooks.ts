@@ -51,9 +51,9 @@ export class ServerRenderContext {
           if (name.length > 0 && !name.includes('<') && !name.includes('>')) {
             if (this.regions.has(name)) throw new TypeError(`Duplicate partial: ${name}`);
             this.regions.add(name);
+            pos = html.indexOf(PARTIAL_MARKER, end + 3);
+            continue;
           }
-          pos = html.indexOf(PARTIAL_MARKER, end + 3);
-          continue;
         }
       }
       pos = html.indexOf(PARTIAL_MARKER, modeStart);
