@@ -1,7 +1,35 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { join } from 'node:path';
-import { normalizePath } from 'vite';
+import { normalizePath, resolveConfig, type WatchOptions } from 'vite';
 import { DenoGraph } from '../src/build/deno-graph.ts';
+import { fresh } from '../src/build/vite-plugin.ts';
+
+/** Installing another app can trigger file events on the shared npm cache. */
+export async function verifyCacheWatch(): Promise<void> {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(join(root, 'deno.json'), '{}');
+    const info = await new Deno.Command(Deno.execPath(), {
+      args: ['info', '--json', '--frozen'],
+      cwd: root,
+    }).output();
+    assert(info.success);
+    const cache = normalizePath(JSON.parse(new TextDecoder().decode(info.stdout)).npmCache);
+    const resolve = (watch: WatchOptions | null) =>
+      resolveConfig({ root, configFile: false, plugins: [fresh()[0]], server: { watch } }, 'serve');
+    const { server } = await resolve({ ignored: ['**/local-scratch/**'] });
+    const ignored = server.watch?.ignored;
+    assert(Array.isArray(ignored) && ignored.includes('**/local-scratch/**'));
+    const excluded = (path: string) =>
+      ignored.some((rule) => rule instanceof RegExp && rule.test(path));
+    assert(excluded(cache + '/registry.npmjs.org/@preact/signals/index.js'));
+    assert(!excluded(cache + '-linked/src/mod.ts'));
+    assert(!excluded(normalizePath(join(root, 'routes/index.tsx'))));
+    assertEquals((await resolve(null)).server.watch, null);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+}
 
 /** Exercise a Vite-only alias against a cached mirror after an import edit. */
 export async function verifyAliasGraph(): Promise<void> {

@@ -86,6 +86,21 @@ function denoImport(
   return undefined;
 }
 
+// Deno links installed packages from its shared npm cache. Another workspace's
+// install can then trigger HMR and register Preact's Signals hooks twice.
+async function npmCachePattern(root: string): Promise<RegExp> {
+  const info = await new Deno.Command(Deno.execPath(), {
+    args: ['info', '--json', '--frozen'],
+    cwd: root,
+  }).output();
+  const decoder = new TextDecoder();
+  if (!info.success) {
+    throw new Error('Cannot locate Deno npm cache: ' + decoder.decode(info.stderr));
+  }
+  const { npmCache }: { npmCache: string } = JSON.parse(decoder.decode(info.stdout));
+  return new RegExp('^' + RegExp.escape(Vite.normalizePath(npmCache)) + '(?:/|$)');
+}
+
 /** Build a Fresh application through Vite's client, SSR and Nitro environments. */
 export function fresh(
   options: FreshPluginOptions = {},
@@ -142,6 +157,9 @@ export function fresh(
         },
         server: env.command === 'serve'
           ? {
+            ...(user.server?.watch === null
+              ? {}
+              : { watch: { ignored: [await npmCachePattern(root)] } }),
             fs: {
               allow: [
                 root,
