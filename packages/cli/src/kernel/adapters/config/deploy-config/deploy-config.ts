@@ -202,27 +202,6 @@ export async function loadDeployConfig(options?: LoadDeployConfigOptions): Promi
     )
     : undefined;
 
-  // Projects created without Aspire still declare Fresh apps in the Deno workspace.
-  // A workspace membership alone never opts a non-Fresh app into compilation.
-  const freshApps = new Set<string>();
-  for (const member of workspace?.apps ?? []) {
-    const leaf = member.path.replaceAll('\\', '/').split('/').at(-1) ?? member.name;
-    const name = Object.keys({ ...netscriptApps, ...ns.Apps }).find((key) =>
-      key === leaf || key === member.name.split('/').at(-1)
-    ) ?? leaf;
-    const dir = ns.Apps?.[name]?.Workdir ?? netscriptApps?.[name]?.workdir ?? member.path;
-    try {
-      const manifest = JSON.parse(await Deno.readTextFile(join(projectRoot, dir, 'deno.json')));
-      if (manifest.imports?.['@netscript/fresh/vite'] && manifest.tasks?.build) {
-        freshApps.add(name);
-      }
-    } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) {
-        throw error;
-      }
-    }
-  }
-
   return {
     name: ns.Name ?? netscriptConfig.name ?? 'netscript-app',
     version: ns.Version ?? netscriptConfig.version ?? '1.0.0',
@@ -243,13 +222,13 @@ export async function loadDeployConfig(options?: LoadDeployConfigOptions): Promi
       registeredPlugins,
       workspace,
     ),
-    apps: resolveApps(
+    apps: await resolveApps(
+      projectRoot,
       ns.Apps ?? {},
       netscriptApps,
       defaults.permissions,
       netscriptConfig.paths,
       workspace,
-      freshApps,
     ),
     backgroundProcessors: resolveBackgroundProcessors(
       ns.BackgroundProcessors,

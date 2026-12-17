@@ -1,4 +1,5 @@
-import { join } from '@std/path';
+import { join, resolve } from '@std/path';
+import { parse as parseJsonc } from '@std/jsonc';
 import type {
   DeployConfig,
   DeployTargetBase,
@@ -29,6 +30,7 @@ import {
   DEFAULT_OTLP_PROTOCOL,
   DEFAULT_RELEASE_RETENTION,
   DEFAULT_SECRET_ENV_FILE,
+  isNitroEntry,
   NITRO_ENTRYPOINT,
   RESTRICTED_SECRET_FILE_MODE,
 } from '../../../constants/deploy.ts';
@@ -230,40 +232,77 @@ export function resolvePlugins(
   return plugins;
 }
 
-export function resolveApps(
+async function isFreshApp(directory: string): Promise<boolean> {
+  for (const file of ['deno.json', 'deno.jsonc']) {
+    try {
+      const manifest = parseJsonc(await Deno.readTextFile(join(directory, file))) as {
+        imports?: Record<string, string>;
+        tasks?: { build?: unknown };
+      };
+      // Public JSR resolves Fresh subpaths through the package import, while
+      // source scaffolds also map the Vite subpath directly.
+      const imports = manifest.imports;
+      return Boolean(
+        manifest.tasks?.build && (imports?.['@netscript/fresh/vite'] ||
+          imports?.['@netscript/fresh-runtime/vite']),
+      );
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  }
+  return false;
+}
+
+export async function resolveApps(
+  projectRoot: string,
   raw: Record<string, RawAppConfig>,
   netscriptApps: Record<string, NetScriptAppConfig> | undefined,
   defaultPermissions: string[],
   paths: PathsConfig,
   workspace?: WorkspaceMap,
-  freshApps: ReadonlySet<string> = new Set(),
-): Record<string, ResolvedAppConfig> {
+): Promise<Record<string, ResolvedAppConfig>> {
   const apps: Record<string, ResolvedAppConfig> = {};
-  const names = new Set([...Object.keys(netscriptApps ?? {}), ...Object.keys(raw), ...freshApps]);
-  for (const name of names) {
+  // Reserve explicit paths before discovering additional members. Disabled and
+  // non-Deno declarations still own their directories under the logical name.
+  const declaredNames = new Set([...Object.keys(netscriptApps ?? {}), ...Object.keys(raw)]);
+  const locations = new Map<string, string>();
+  const claimed = new Set<string>();
+  for (const name of declaredNames) {
+    const workdir = resolveWorkdir(
+      raw[name]?.Workdir ?? netscriptApps?.[name]?.workdir,
+      findWorkspaceMemberPath(workspace, 'app', name),
+      join(paths.apps, name),
+    );
+    locations.set(name, workdir);
+    claimed.add(resolve(projectRoot, workdir));
+  }
+  for (const member of workspace?.apps ?? []) {
+    const name = getMemberLeaf(member.path);
+    if (claimed.has(resolve(projectRoot, member.path)) || locations.has(name)) continue;
+    locations.set(name, member.path);
+  }
+  for (const [name, workdir] of locations) {
     const app = raw[name];
     const declared = netscriptApps?.[name];
     if (app?.Enabled === false) continue;
     const runtime = (app?.Runtime ?? app?.Type ?? declared?.runtime ?? 'deno').toLowerCase();
     if (runtime !== 'deno') continue;
-    const entrypoint = app?.Entrypoint ?? declared?.entrypoint ??
-      (freshApps.has(name) ? NITRO_ENTRYPOINT : 'main.ts');
+    const custom = app?.Entrypoint ?? declared?.entrypoint;
+    const fresh = !custom && await isFreshApp(resolve(projectRoot, workdir));
+    if (!fresh && !declaredNames.has(name)) continue;
+    const entrypoint = custom ?? (fresh ? NITRO_ENTRYPOINT : 'main.ts');
     apps[name] = {
       name,
       enabled: true,
       runtime: 'deno',
       port: app?.Port ?? declared?.port ?? 8000,
       entrypoint,
-      workdir: resolveWorkdir(
-        app?.Workdir ?? declared?.workdir,
-        findWorkspaceMemberPath(workspace, 'app', name),
-        join(paths.apps, name),
-      ),
+      workdir,
       permissions: app?.Permissions ?? declared?.permissions ??
         [...defaultPermissions, '--allow-write'],
       description: app?.Description ?? declared?.description,
       prebuild: app?.Prebuild ?? declared?.prebuild ??
-        (entrypoint === NITRO_ENTRYPOINT ? 'build' : undefined),
+        (isNitroEntry(entrypoint) ? 'build' : undefined),
     };
   }
   return apps;
