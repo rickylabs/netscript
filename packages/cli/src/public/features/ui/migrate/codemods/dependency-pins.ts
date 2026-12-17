@@ -1,5 +1,5 @@
 import { SCAFFOLD_APP_CATALOG } from '../../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
-import { JsonConfig } from './json-config.ts';
+import type { JsonConfig } from './json-config.ts';
 
 /** Preact packages that must move together, at the versions new apps receive. */
 export const PREACT_PINS: Readonly<Record<string, string>> = {

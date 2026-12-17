@@ -20,8 +20,6 @@ const RUNTIME_IMPORTS = [
   '@netscript/fresh-runtime',
   '@netscript/fresh-runtime/runtime',
   '@netscript/fresh-runtime/vite',
-];
-const LOCAL_EXTRA_IMPORTS = [
   '@netscript/fresh-runtime/types',
   '@netscript/fresh-runtime/errors',
 ];
@@ -139,10 +137,7 @@ function migrateImports(config: JsonConfig, path: string, target: Fresh3Target):
   const fresh = config.section('imports')['@netscript/fresh'];
   const local = typeof fresh === 'string' && /^(.*?)\/?packages\/fresh\/mod\.ts$/.exec(fresh);
   const source = local ? target.localImports(local[1] || '.') : generated;
-  const required = local
-    ? [...RUNTIME_IMPORTS, ...LOCAL_EXTRA_IMPORTS, 'vite']
-    : [...RUNTIME_IMPORTS, 'vite'];
-  for (const name of required) {
+  for (const name of [...RUNTIME_IMPORTS, 'vite']) {
     if (config.section('imports')[name] !== undefined) continue;
     const value = source[name] ?? generated[name];
     if (typeof value === 'string') config.set(['imports', name], value);

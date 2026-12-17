@@ -1,4 +1,4 @@
-import { type ModuleEdits } from './module-edits.ts';
+import type { ModuleEdits } from './module-edits.ts';
 
 /** App-owned text files held in memory; a codemod never reads or writes the filesystem. */
 export interface AppSnapshot {

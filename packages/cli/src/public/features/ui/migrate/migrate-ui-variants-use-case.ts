@@ -116,9 +116,22 @@ async function commitChangesTransactionally(
 
 /** Build the authoritative Fresh 3 migration target from this CLI's own scaffold generators. */
 export function createFresh3Target(): Fresh3Target {
-  const appConfig = JSON.parse(
+  const baseConfig = JSON.parse(
     generateAppDenoJson({ projectName: 'app', appName: 'web', importMode: 'jsr' }),
   ) as JsonObject;
+  const jsrImports = resolveNetScriptImports('jsr');
+  const runtimeBase = jsrImports['@netscript/fresh-runtime'];
+  const appImports = (baseConfig.imports ?? {}) as Record<string, unknown>;
+  const appConfig: JsonObject = {
+    ...baseConfig,
+    imports: {
+      ...appImports,
+      '@netscript/fresh/server': jsrImports['@netscript/fresh/server'],
+      '@netscript/fresh/vite': jsrImports['@netscript/fresh/vite'],
+      '@netscript/fresh-runtime/types': `${runtimeBase}/types`,
+      '@netscript/fresh-runtime/errors': `${runtimeBase}/errors`,
+    },
+  };
   return {
     appConfig,
     version: NETSCRIPT_RELEASE_VERSION,

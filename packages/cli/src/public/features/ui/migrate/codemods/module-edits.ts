@@ -93,6 +93,7 @@ interface Edit {
   readonly start: number;
   readonly end: number;
   readonly text: string;
+  readonly seq: number;
 }
 
 interface Change {
@@ -117,7 +118,7 @@ export class ModuleEdits {
   }
 
   replace(start: number, end: number, text: string): void {
-    this.#edits.push({ start, end, text });
+    this.#edits.push({ start, end, text, seq: this.#edits.length });
   }
 
   #change(declaration: ImportDeclaration): Change {
@@ -174,9 +175,7 @@ export class ModuleEdits {
         );
         continue;
       }
-      const statements = change.names.length
-        ? [render(declaration.module, change.names, declaration)]
-        : [];
+      const statements = renderPrimary(declaration, change.names);
       for (const [module, names] of change.added) {
         statements.push(render(module, names, declaration));
       }
@@ -187,12 +186,47 @@ export class ModuleEdits {
       const newline = source.includes('\r\n') ? '\r\n' : '\n';
       this.replace(declaration.start, end, statements.join(newline));
     }
+    const ordered = [...this.#edits].sort(
+      (left, right) => right.start - left.start || right.end - left.end || right.seq - left.seq,
+    );
     let content = source;
-    for (const edit of this.#edits.sort((left, right) => right.start - left.start)) {
+    let lastStart = content.length;
+    for (const edit of ordered) {
+      if (edit.end > lastStart) {
+        throw new Error(`Overlapping source edit at ${edit.start}..${edit.end}`);
+      }
       content = content.slice(0, edit.start) + edit.text + content.slice(edit.end);
+      lastStart = edit.start;
     }
     return content;
   }
+}
+
+function renderPrimary(declaration: ImportDeclaration, names: readonly ImportedName[]): string[] {
+  const { module, quote, semicolon, type, defaultName, namespace } = declaration;
+  const suffix = ` from ${quote}${module}${quote}${semicolon ? ';' : ''}`;
+  if (!defaultName && !namespace) {
+    return names.length ? [render(module, names, declaration)] : [];
+  }
+  const typeKeyword = type ? 'type ' : '';
+  if (defaultName && namespace) {
+    return [`import ${typeKeyword}${defaultName}, * as ${namespace}${suffix}`];
+  }
+  if (defaultName && names.length) {
+    if (type) {
+      return [
+        `import type ${defaultName}${suffix}`,
+        render(module, names, declaration),
+      ];
+    }
+    const list = names.map((item) =>
+      (item.type ? 'type ' : '') +
+      (item.name === item.local ? item.name : `${item.name} as ${item.local}`)
+    );
+    return [`import ${defaultName}, { ${list.join(', ')} }${suffix}`];
+  }
+  if (defaultName) return [`import ${typeKeyword}${defaultName}${suffix}`];
+  return [`import ${typeKeyword}* as ${namespace}${suffix}`];
 }
 
 function render(

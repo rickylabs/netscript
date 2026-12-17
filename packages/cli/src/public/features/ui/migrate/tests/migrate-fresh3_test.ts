@@ -200,3 +200,100 @@ Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and i
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('fresh3 JSR-mode migration populates every emitted runtime and Fresh subpath import', () => {
+  const codemod = createBuiltInAppCodemod('fresh3');
+  const appFiles = new Map<string, string>([
+    [
+      'deno.json',
+      JSON.stringify(
+        {
+          imports: {
+            fresh: 'jsr:@fresh/core@^2.3.3',
+            '@fresh/plugin-vite': 'jsr:@fresh/plugin-vite@^1.0.8',
+            preact: 'npm:preact@^11.2.0',
+            vite: 'npm:vite@7.2.2',
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    ],
+    [
+      'utils.ts',
+      "import { createDefine } from 'fresh';\nexport const define = createDefine();\n",
+    ],
+    [
+      'routes/index.tsx',
+      "import { HttpError, type PageProps } from 'fresh';\nexport const handler = { GET() { throw new HttpError(404); } };\nexport default function Page(_props: PageProps) { return <div />; }\n",
+    ],
+  ]);
+
+  const result = codemod.migrate({ files: appFiles, workspace: new Map() });
+  assertEquals(result.diagnostics, []);
+  const manifest = JSON.parse(result.files.get('deno.json')!);
+  for (
+    const specifier of [
+      '@netscript/fresh',
+      '@netscript/fresh/server',
+      '@netscript/fresh/vite',
+      '@netscript/fresh-runtime',
+      '@netscript/fresh-runtime/runtime',
+      '@netscript/fresh-runtime/vite',
+      '@netscript/fresh-runtime/types',
+      '@netscript/fresh-runtime/errors',
+      'vite',
+    ]
+  ) {
+    assertEquals(typeof manifest.imports[specifier], 'string', `missing import ${specifier}`);
+  }
+  assert(manifest.imports['@netscript/fresh/server'].endsWith('/server'));
+  assert(manifest.imports['@netscript/fresh/vite'].endsWith('/vite'));
+  assert(manifest.imports['@netscript/fresh-runtime/types'].endsWith('/types'));
+  assert(manifest.imports['@netscript/fresh-runtime/errors'].endsWith('/errors'));
+});
+
+Deno.test('preact11 preserves default imports on mixed clauses and wraps adjacent listitem links cleanly', () => {
+  const appFiles = new Map<string, string>([
+    [
+      'components/mixed.tsx',
+      [
+        "import Preact, { JSX } from 'preact';",
+        'export type Props = JSX.HTMLAttributes<HTMLDivElement> & { extra?: Preact.ComponentChildren };',
+        "export const Nav = () => <div role='list'><a role='listitem' href='/a'>A</a><a role='listitem' href='/b'>B</a></div>;",
+        '',
+      ].join('\n'),
+    ],
+    [
+      'components/mixed-keep.tsx',
+      [
+        "import Preact, { h, JSX } from 'preact';",
+        'export type Props = JSX.HTMLAttributes<HTMLDivElement> & { extra?: Preact.ComponentChildren };',
+        "export const el = h('div', null);",
+        '',
+      ].join('\n'),
+    ],
+  ]);
+
+  const result = preact11Codemod.migrate({ files: appFiles, workspace: new Map() });
+  assertEquals(result.diagnostics, []);
+
+  const mixed = result.files.get('components/mixed.tsx')!;
+  assertStringIncludes(mixed, "import Preact from 'preact';");
+  assertStringIncludes(mixed, "import type { HTMLAttributes } from 'preact';");
+  assertStringIncludes(
+    mixed,
+    "<div role='listitem'><a href='/a'>A</a></div><div role='listitem'><a href='/b'>B</a></div>",
+  );
+
+  const mixedKeep = result.files.get('components/mixed-keep.tsx')!;
+  assertStringIncludes(mixedKeep, "import Preact, { h } from 'preact';");
+  assertStringIncludes(mixedKeep, "import type { HTMLAttributes } from 'preact';");
+
+  // Second pass stays strictly idempotent.
+  const nextFiles = new Map(appFiles);
+  for (const [k, v] of result.files) nextFiles.set(k, v);
+  const second = preact11Codemod.migrate({ files: nextFiles, workspace: new Map() });
+  assertEquals(second.diagnostics, []);
+  assertEquals(second.files.size, 0);
+});
