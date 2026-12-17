@@ -199,6 +199,9 @@ export function fresh(
       }
       const source = resolveSource(sources, id, importer);
       if (source) return source;
+      // Package islands enter Rolldown without an importer. Their graph IDs and Nitro
+      // asset references have no file on disk for Vite's default resolver to find.
+      if (deno.hasSource(id.replace(/\?assets=client$/, ''))) return id;
       if (id === runtime) return frameworkEntry('.', root);
       if (id.startsWith(runtime + '/')) {
         const entry = id.slice(runtime.length + 1);

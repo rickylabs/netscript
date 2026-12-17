@@ -164,6 +164,10 @@ export class DenoGraph {
     return this.#edges.get(importer)?.get(id);
   }
 
+  hasSource(id: string): boolean {
+    return this.#sources.has(id);
+  }
+
   async load(id: string): Promise<string | undefined> {
     const source = this.#sources.get(id);
     if (!source?.local || source.size === undefined) return;
