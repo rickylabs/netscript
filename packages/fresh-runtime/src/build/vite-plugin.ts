@@ -222,22 +222,32 @@ export function fresh(
       if (id.startsWith('./$') && importer && routeFiles.has(importer)) {
         return '\0fresh:internal/define';
       }
+      // Vite's scanner reads files without calling load(). Mark installed
+      // modules as virtual during scanning, preserving physical entries and normal URLs.
+      const resolvedId = (file: string) => {
+        if (!('scan' in options && options.scan)) return file;
+        const path = file.replace(/\?assets=client$/, '');
+        return sources.has(path) || deno.hasSource(path) ? '\0' + file : file;
+      };
       if (client && this.environment.mode === 'dev' && id.startsWith('/.fresh/')) {
         const file = Vite.normalizePath(join(root, id));
         // Boot and island URLs are root-relative. Only claim installed sources.
-        if (sources.has(file) || (islands.has(file) && deno.hasSource(file))) return file;
+        if (sources.has(file) || (islands.has(file) && deno.hasSource(file))) {
+          return resolvedId(file);
+        }
       }
       const source = resolveSource(sources, id, importer);
-      if (source) return source;
+      if (source) return resolvedId(source);
       // Package islands enter Rolldown without an importer. Their graph IDs and Nitro
       // asset references have no file on disk for Vite's default resolver to find.
-      if (deno.hasSource(id.replace(/\?assets=client$/, ''))) return id;
-      if (id === runtime) return frameworkEntry('.', root);
+      if (deno.hasSource(id.replace(/\?assets=client$/, ''))) return resolvedId(id);
+      if (id === runtime) return resolvedId(frameworkEntry('.', root));
       if (id.startsWith(runtime + '/')) {
         const entry = id.slice(runtime.length + 1);
-        if (browserEntries.has(entry)) return frameworkEntry(entry, root);
-        if (client || !serverEntries.has(entry)) throw new Error('Unsupported Fresh import: ' + id);
-        return frameworkEntry(entry, root);
+        if (!browserEntries.has(entry) && (client || !serverEntries.has(entry))) {
+          throw new Error('Unsupported Fresh import: ' + id);
+        }
+        return resolvedId(frameworkEntry(entry, root));
       }
       // Literal specifiers let Deno publish preserve the package's own dependency versions.
       if (id === 'react' || id === 'react-dom') id = 'preact/compat';
@@ -262,14 +272,7 @@ export function fresh(
       }
       if (!edge && id === 'rou3') return fileURLToPath(import.meta.resolve('rou3'));
       let mapped = denoImport(id, imports, root, client, import.meta.resolve, edge);
-      if (typeof mapped === 'string') {
-        // The dependency scanner reads physical files without calling our load hook.
-        // Leave installed JSR modules virtual until the request pipeline runs.
-        if ('scan' in options && options.scan && (deno.hasSource(mapped) || sources.has(mapped))) {
-          return '\0' + mapped;
-        }
-        return mapped;
-      }
+      if (typeof mapped === 'string') return resolvedId(mapped);
       if (!mapped) {
         if (id.startsWith('.') || id.includes(':') || id.startsWith('nitro/')) return;
         try {

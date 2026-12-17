@@ -84,7 +84,6 @@ function verifyOwners(graph: Graph): void {
 
 Deno.test('Vite alias updates preserve Deno scopes and cached HTTP sources', verifyAliasGraph);
 Deno.test('Fresh dev ignores the Deno npm cache and respects user watches', verifyCacheWatch);
-
 Deno.test('Fresh dev shares Preact across cache-only client imports', verifyDevPreact);
 
 Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the older Service edge', async () => {

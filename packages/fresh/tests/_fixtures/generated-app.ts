@@ -75,6 +75,7 @@ export type InvalidArguments = [
     join(app, 'client.ts'),
     `
 import { installPartialNavigationCoordinator } from '@netscript/fresh/navigation';
+import { IS_BROWSER } from '@netscript/fresh-runtime/runtime';
 import { Signal } from '@preact/signals';
 import { pluginCore } from '@resolver/plugins/counter';
 import { label } from '@app/lib/marker.ts';
@@ -82,7 +83,7 @@ const coordinator = installPartialNavigationCoordinator();
 const changes: string[] = [];
 coordinator.subscribe(({ kind, url }) => changes.push(kind + ':' + url.pathname));
 Object.assign(globalThis, { probe: {
-  coordinator, changes, label, shared: Signal === pluginCore.Signal,
+  coordinator, changes, label, browser: IS_BROWSER, shared: Signal === pluginCore.Signal,
 } });
 `,
     { append: true },
@@ -166,8 +167,10 @@ async function exercise(
     cwd: app,
     env: { ...env, PORT: String(port), HOST: '127.0.0.1' },
     stdout: 'null',
-    stderr: 'inherit',
+    stderr: 'piped',
   }).spawn();
+  // Vite can still hydrate after abandoning dependency optimization.
+  const diagnostics = new Response(server.stderr).text();
   try {
     await waitForServer(url, server);
     const response = await fetch(url);
@@ -230,9 +233,9 @@ async function exercise(
           const label = await button.textContent();
           const before = await page.evaluate(() => {
             globalThis.initialDocument = document;
-            const { coordinator, label, shared } = globalThis.probe;
+            const { coordinator, label, shared, browser } = globalThis.probe;
             coordinator.navigate('/destination');
-            return { label, shared };
+            return { label, shared, browser };
           });
           await page.getByRole('heading', { name: 'Destination page' }).waitFor({ timeout: 10000 });
           const after = await page.evaluate(async () => {
@@ -254,7 +257,7 @@ async function exercise(
       errors: [],
       requests: [{ path: 'details', filtered: true }, { path: 'destination', filtered: false }],
       label: 'Plugin island: 1',
-      before: { label: 'Plugin island', shared: true },
+      before: { label: 'Plugin island', shared: true, browser: true },
       after: { sameDocument: true, path: '/destination', changes: ['push:/destination'] },
     });
   } finally {
@@ -262,8 +265,14 @@ async function exercise(
       await runPlaywright(['-s', session, 'close'], dir, false);
     } finally {
       await stopVite(server);
+      const output = await diagnostics;
+      if (output) console.error(output);
     }
   }
+  assert(
+    !(await diagnostics).includes('Failed to run dependency scan'),
+    'Vite skipped the dependency scan',
+  );
 }
 
 async function assertProductionRoutes(app: string) {
