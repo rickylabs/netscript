@@ -9,19 +9,31 @@ const read = (key: string) => JSON.parse(Deno.readTextFileSync(dir + '/reruns/' 
 const current = read(Deno.readTextFileSync(dir + '/current.sha256').trim());
 
 Deno.test('partial capture refuses a substituted archive, missing command, coverage promotion or input drift', () => {
-  const rows = current.commands;
+  // Preserve the original partial capture as a negative control even after
+  // advancing the active selector to a wider evidence set.
+  const partial = read('2dbfe1a932dac0f3ed9efbc3682653953593d4e14e08416761440dbd3e4d6d45');
+  const rows = partial.commands;
   const old = read(previous);
-  assert.equal(current.previous, previous);
-  assert.equal(current.status, 'blocked');
-  coverage(current.scope, current.pending, rows);
+  assert.equal(partial.previous, previous);
+  assert.equal(partial.status, 'blocked');
+  coverage(partial.scope, partial.pending, rows);
   assert.throws(() => coverage('full', [], rows));
-  assert.throws(() => coverage(current.scope, [], rows));
+  assert.throws(() => coverage(partial.scope, [], rows));
   assert.throws(() =>
-    coverage(current.scope, deferredCommands, { ...rows, dto: old.commands.dto })
+    coverage(partial.scope, deferredCommands, { ...rows, dto: old.commands.dto })
   );
+  assert.equal(partial.scope, 'transactions-only');
+  coverage(current.scope, current.pending, current.commands);
+  if (current.scope === 'full') {
+    for (const id of Object.keys(commands).filter((id) => id !== 'studio')) {
+      assert.throws(() => coverage('full', [], { ...current.commands, [id]: null }));
+      assert.notEqual(current.commands[id], rows[id]);
+    }
+    assert.throws(() => coverage('transactions-only', deferredCommands, current.commands));
+  }
   for (const id of ['effect', 'transactions', 'scoped']) {
-    assert.throws(() => coverage(current.scope, deferredCommands, { ...rows, [id]: null }));
-    const record = raw(rows[id]);
+    assert.throws(() => coverage(partial.scope, deferredCommands, { ...rows, [id]: null }));
+    const record = raw(current.commands[id]);
     assert.equal(record.exit, 0);
     assert.equal(record.revision, current.revision);
     assert.equal(record.tree, current.tree);

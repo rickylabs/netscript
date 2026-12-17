@@ -11,10 +11,14 @@ const output = (id: string) => raw(receipt.commands[id]).stdout;
 // DTO and MSSQL mutations exercise their original full-capture fixtures, never pending results.
 const archived = JSON.parse(Deno.readTextFileSync(dir + '/reruns/' + previous + '.json'));
 const historicalOutput = (id: string) => raw(archived.commands[id]).stdout;
-Deno.test('a partial snapshot is readable but cannot authorize W1', () => {
+Deno.test('the active evidence retains each unresolved W0 gate and cannot authorize W1', () => {
   assert.deepEqual(verify(text), [
-    'native raw transaction handle remains usable after exit',
-    'effect raw transaction handle remains usable after exit',
+    ...(receipt.scope === 'transactions-only'
+      ? [
+        'native raw transaction handle remains usable after exit',
+        'effect raw transaction handle remains usable after exit',
+      ]
+      : []),
     'Lane 8 immutable revision or pinned rerun',
     'five guarded PG18 baseline runs',
     'Studio offline matrix and PostgreSQL fallback',
