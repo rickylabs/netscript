@@ -151,11 +151,19 @@ Deno.test('declared config and settings paths work without a workspace array', a
             sales: { Workdir: 'sites/shop' },
             store: {},
             dotted: { Entrypoint: './.output/server/index.mjs' },
+            nested: { Entrypoint: 'release/.output/server/index.mjs' },
           },
         },
       }),
     );
     const config = await inspect(root);
+    const nested = extractCompileTargets(config).find((target) => target.name === 'nested');
+    const prefix = join('catalog', 'nested', 'release', '.output');
+    assertEquals(nested?.include, [
+      join(prefix, 'server'),
+      join(prefix, 'public'),
+      join(prefix, 'THIRD_PARTY_NOTICES.md'),
+    ]);
     for (const key of ['portal', 'sales', 'store', 'dotted']) {
       assertEquals(config.apps[key]?.prebuild, 'build', key);
     }

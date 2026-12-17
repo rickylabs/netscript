@@ -22,6 +22,34 @@ export async function deploymentEntry(
 }
 
 /**
+ * A custom output directory is deployable as a unit only when its emitted
+ * Deno preset metadata identifies this exact entry. Never guess from dist/.
+ */
+export async function deploymentOutputDirectory(
+  projectRoot: string,
+  entry: string,
+): Promise<string | undefined> {
+  const normalized = entry.replaceAll('\\', '/');
+  const directory = dirname(dirname(normalized));
+  if (isNitroEntry(normalized)) return directory;
+  if (!normalized.endsWith('/server/index.mjs')) return;
+  try {
+    const metadata = JSON.parse(
+      await Deno.readTextFile(join(projectRoot, directory, 'nitro.json')),
+    );
+    if (
+      metadata?.preset === 'deno-server' && metadata?.framework?.name === 'nitro' &&
+      metadata?.serverEntry === 'server/index.mjs'
+    ) {
+      return directory;
+    }
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound || error instanceof SyntaxError)) throw error;
+  }
+  return;
+}
+
+/**
  * Filesystem reader that feeds the pure unstable-API guard (F-CLI-16 / A11).
  *
  * Reads `deno.json` and the deploy entrypoint from the project root, tolerating
@@ -36,7 +64,8 @@ export class DenoDeployPreflightReader implements DenoDeployPreflightPort {
     entrypoint?: string,
   ): Promise<UnstableApiScanInput> {
     const entry = await deploymentEntry(projectRoot, entrypoint) ?? 'main.ts';
-    const dir = isNitroEntry(entry) ? join(projectRoot, dirname(dirname(entry))) : projectRoot;
+    const output = await deploymentOutputDirectory(projectRoot, entry);
+    const dir = output ? join(projectRoot, output) : projectRoot;
     const denoJson = await this.#readJson(join(dir, 'deno.json')) ??
       await this.#readJson(join(dir, 'deno.jsonc'));
     const sources = await this.#readSources(projectRoot, entry);

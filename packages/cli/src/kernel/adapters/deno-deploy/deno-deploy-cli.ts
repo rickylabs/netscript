@@ -1,6 +1,6 @@
 import { dirname } from '@std/path';
 import { isNitroEntry } from '../../constants/deploy.ts';
-import { deploymentEntry } from './deno-deploy-preflight.ts';
+import { deploymentEntry, deploymentOutputDirectory } from './deno-deploy-preflight.ts';
 import type { ProcessPort } from '../../ports/process-port.ts';
 import type {
   DenoDeployCliPort,
@@ -27,7 +27,12 @@ export class DenoDeployCliAdapter implements DenoDeployCliPort {
 
   async deploy(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
     const entrypoint = await deploymentEntry(invocation.projectRoot, invocation.entrypoint);
-    return await this.#run(buildDeployArgs({ ...invocation, entrypoint }), invocation.projectRoot);
+    const output = entrypoint &&
+      await deploymentOutputDirectory(invocation.projectRoot, entrypoint);
+    return await this.#run(
+      buildDeployArgs({ ...invocation, entrypoint: output ?? entrypoint }),
+      invocation.projectRoot,
+    );
   }
 
   logs(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {

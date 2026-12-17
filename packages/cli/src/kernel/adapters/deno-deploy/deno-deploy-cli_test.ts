@@ -1,5 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@^1';
 
+import { scanUnstableApis } from '../../domain/deploy/unstable-api-guard.ts';
 import type { ProcessPort, ProcessResult } from '../../ports/process-port.ts';
 import {
   buildDeleteArgs,
@@ -115,6 +116,63 @@ Deno.test('a built Fresh app scans the deployed config and deploys only .output,
       (await reader.readGuardInputs(root, 'main.ts')).sources?.[0]?.content,
       'development',
     );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('explicit Nitro roots use their own config and entry, preserving unrelated authored paths', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const process = new FakeProcess();
+    const deploy = new DenoDeployCliAdapter(process);
+    const reader = new DenoDeployPreflightReader();
+    await Deno.writeTextFile(root + '/deno.json', '{"unstable":["kv"]}');
+    for (const dir of ['apps/web/.output', 'dist']) {
+      const entrypoint = dir + '/server/index.mjs';
+      await Deno.mkdir(root + '/' + dir + '/server/chunks', { recursive: true });
+      await Deno.writeTextFile(root + '/' + entrypoint, "import './chunks/conditional.mjs';");
+      await Deno.writeTextFile(
+        root + '/' + dir + '/server/chunks/conditional.mjs',
+        'if (globalThis.enabled) Deno.openKv();',
+      );
+      const config = {
+        tasks: { start: 'deno run -A --unstable-no-legacy-abort ./server/index.mjs' },
+      };
+      await Deno.writeTextFile(root + '/' + dir + '/deno.json', JSON.stringify(config));
+      if (dir === 'dist') {
+        // An authored server/index.mjs with no matching Nitro metadata remains a file entry.
+        await deploy.deploy({ projectRoot: root, entrypoint });
+        assertEquals(process.calls.at(-1)?.args, ['deploy', entrypoint]);
+        assertEquals((await reader.readGuardInputs(root, entrypoint)).denoJson, {
+          unstable: ['kv'],
+        });
+        await Deno.writeTextFile(
+          root + '/dist/nitro.json',
+          JSON.stringify({ preset: 'deno-server', serverEntry: 'server/other.mjs' }),
+        );
+        await deploy.deploy({ projectRoot: root, entrypoint });
+        assertEquals(process.calls.at(-1)?.args, ['deploy', entrypoint]);
+        await Deno.writeTextFile(
+          root + '/dist/nitro.json',
+          JSON.stringify({
+            preset: 'deno-server',
+            serverEntry: 'server/index.mjs',
+            framework: { name: 'nitro' },
+          }),
+        );
+      }
+      await deploy.deploy({ projectRoot: root, entrypoint });
+      assertEquals(process.calls.at(-1)?.args, ['deploy', dir]);
+      const input = await reader.readGuardInputs(root, entrypoint);
+      assertEquals(input.denoJson, config);
+      assertEquals(input.sources?.length, 1);
+      // Preflight deliberately inspects only config and entrypoint, never unrelated chunks.
+      assertEquals(scanUnstableApis(input).ok, true);
+      await Deno.writeTextFile(root + '/' + entrypoint, 'Deno.openKv();');
+      const direct = scanUnstableApis(await reader.readGuardInputs(root, entrypoint));
+      assertEquals(direct.violations.map((item) => item.api), ['Deno.openKv']);
+    }
   } finally {
     await Deno.remove(root, { recursive: true });
   }

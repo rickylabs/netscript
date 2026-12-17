@@ -1,6 +1,6 @@
 import { isNitroEntry } from '../../../constants/deploy.ts';
 /** Derive single-binary compile targets from resolved NetScript config. */
-import { join } from '@std/path';
+import { dirname, join } from '@std/path';
 import {
   getPluginServiceLookupName,
   resolvePluginEnvironmentVariables,
@@ -144,21 +144,22 @@ export function extractCompileTargets(config: ResolvedConfig): CompileTarget[] {
   for (const [name, app] of Object.entries(config.apps)) {
     if (app.runtime !== 'deno') continue;
     if (!app.enabled) continue; // Skip disabled apps
-    // Fresh/Vite-built apps need the client bundle and static assets embedded
-    const appWorkdir = app.workdir; // e.g. "apps/frontend"
+    const appWorkdir = app.workdir;
+    const entrypoint = join(appWorkdir, app.entrypoint.replaceAll('\\', '/'));
+    const output = dirname(dirname(entrypoint));
     targets.push({
       name,
       type: 'app',
-      entrypoint: join(app.workdir, app.entrypoint),
+      entrypoint,
       workdir: app.workdir,
       permissions: app.permissions,
       port: app.port,
       description: app.description ?? `${name} app`,
       include: isNitroEntry(app.entrypoint)
         ? [
-          join(appWorkdir, '.output/server'),
-          join(appWorkdir, '.output/public'),
-          join(appWorkdir, '.output/THIRD_PARTY_NOTICES.md'),
+          join(output, 'server'),
+          join(output, 'public'),
+          join(output, 'THIRD_PARTY_NOTICES.md'),
         ]
         : [
           `${appWorkdir}/_fresh/client`,
