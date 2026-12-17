@@ -10,6 +10,8 @@ export interface IslandScriptReceipt {
 /** Durable evidence that the generated route emitted and served its Fresh island entry. */
 export interface IslandServedSurfaceReceipt {
   readonly markers: readonly string[];
+  /** Fresh 3 joins an indexed HTML boundary to a component in the page boot data. */
+  readonly binding?: { readonly marker: string; readonly moduleUrl: string };
   readonly scripts: readonly IslandScriptReceipt[];
   readonly bundleHit: boolean;
 }
