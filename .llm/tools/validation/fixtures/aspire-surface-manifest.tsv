@@ -1068,4 +1068,5 @@ skills/manifest.json	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via ge
 skills/netscript-build/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/netscript-operate/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/netscript/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
+tools/bench/fresh3-s1-regression.ts	tooling-doc	web-runtime-S7	standalone benchmark harness; --no-aspire scaffold references only, no version pins
 tools/fresh-ui-browser/README.md	tooling-doc	design-system-S0	browser evidence guide; orchestration references only, no version pins
