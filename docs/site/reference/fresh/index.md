@@ -76,6 +76,7 @@ Server-only utilities: the NetScript-managed Fresh app factory and Preact stream
 | `FreshAppTelemetryOptions`   | interface  | Service identity and static attributes for `defineFreshApp` request spans. |
 | `FreshConfig`                | interface  |                                                                            |
 | `Middleware`                 | type alias | A middleware function is the basic building block of Fresh. It allows you  |
+| `RouteConfig`                | interface  | Fresh route configuration emitted by pages and framework partial routes.   |
 | `StreamBoundaryRenderable`   | type alias | Renderable content accepted by streaming error boundaries.                 |
 | `StreamErrorBoundaryProps`   | interface  | Props for {@link StreamErrorBoundary}.                                     |
 | `StreamRenderOptions`        | interface  | Options for streaming HTML rendering.                                      |
@@ -86,116 +87,100 @@ Server-only utilities: the NetScript-managed Fresh app factory and Preact stream
 
 ## `@netscript/fresh/builders`
 
-Fluent, typed page and partial builder surface (`definePage`, `definePartial`).
+Fluent, typed page and partial builder surface (`definePage`, `definePartial`). Form types live on
+`@netscript/fresh/form`, route contracts live on `@netscript/fresh/route`, and error payloads live on
+`@netscript/fresh/error`. Legacy `Page*`, `PartialRouteConfig`, `RoutedPageDefinition`, and
+`./builders` form convenience aliases remain exported with `@deprecated{removal: 0.2}` through
+`0.1.0`.
 
 ### Functions and components
 
 | Symbol               | Kind     | Signature                                                                     | Description                                                                |
 | -------------------- | -------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `definePage`         | function | `definePage(): PageRootBuilder`                                               | Start a new typed page builder chain.                                      |
-| `definePartial`      | const    | `definePartial(options: DefinePartialOptions): DefinedPartialRoute`           | Define a framework-owned partial route backed by an async loader.          |
+| `definePage`         | function | `definePage(): DefinePageRootBuilder`                                         | Start a new typed page builder chain.                                      |
+| `definePartial`      | function | `definePartial(options: DefinePartialOptions): DefinedPartialRoute`           | Define a framework-owned partial route backed by an async loader.          |
 | `defineStatsPartial` | function | `defineStatsPartial(options: DefineStatsPartialOptions): DefinedPartialRoute` | Define a stats-only partial route backed by a context-free query function. |
 
-### Types
+### Canonical types
 
-| Symbol                            | Kind       | Description                                                                   |
-| --------------------------------- | ---------- | ----------------------------------------------------------------------------- |
-| `CollectionDescriptor`            | interface  | Descriptor for a collection field and its item intent buttons.                |
-| `CollectionItem`                  | interface  | Descriptor for one item in a collection field.                                |
-| `CollectionKeyInputProps`         | interface  | Props for a hidden collection-key input.                                      |
-| `CollectionKeyMap`                | type alias | Stable collection item keys by collection field path.                         |
-| `ComponentLike`                   | interface  | Minimal component contract accepted by page and partial builders.             |
-| `ControlProps`                    | interface  | Props applied to an input, select, textarea, or compatible control.           |
-| `DefinePartialOptions`            | interface  | Options for creating a framework-owned partial route.                         |
-| `DefineStatsPartialOptions`       | interface  | Options for creating a stats-only partial route.                              |
-| `DefinedPartialRoute`             | interface  | Materialized partial route contract returned by `definePartial()`.            |
-| `DescriptionProps`                | interface  | Props applied to a field description element.                                 |
-| `EmptyRecord`                     | type alias | Empty object shape used by page builders without typed state.                 |
-| `ErrorFormReplyInit`              | interface  | Input used to construct an errored form reply.                                |
-| `ErrorProps`                      | interface  | Props applied to a field error element.                                       |
-| `FieldConstraints`                | interface  | HTML constraint attributes derived from a schema field.                       |
-| `FieldDescriptor`                 | interface  | Descriptor for one form field and its generated props.                        |
-| `FieldDescriptorMap`              | type alias | Field descriptors keyed by form value path.                                   |
-| `FormCsrfInputProps`              | interface  | Props for the hidden CSRF token input.                                        |
-| `FormElementProps`                | interface  | Props applied to the root form element.                                       |
-| `FormErrorMessages`               | type alias | Ordered validation messages for a field or form.                              |
-| `FormFieldErrors`                 | type alias | Canonical field and form error map for submitted values.                      |
-| `FormFieldPath`                   | type alias | Dot-path name for a field in nested form values.                              |
-| `FormIntent`                      | interface  | Structured representation of an encoded form intent.                          |
-| `FormIntentResult`                | interface  | Result returned after applying an encoded form intent.                        |
-| `FormReplyHelpers`                | interface  | Factory helpers for constructing typed form submission results.               |
-| `FormReplyInit`                   | interface  | Base input used to construct a form reply state.                              |
-| `FormSubmissionErrorResult`       | interface  | Errored form submission state.                                                |
-| `FormSubmissionInitialResult`     | interface  | Initial form submission state.                                                |
-| `FormSubmissionInvalidResult`     | interface  | Invalid form submission state.                                                |
-| `FormSubmissionRedirectResult`    | interface  | Redirect form submission state.                                               |
-| `FormSubmissionResult`            | type alias | Union of all form submission result states.                                   |
-| `FormSubmissionSuccessResult`     | interface  | Successful form submission state.                                             |
-| `FormValues`                      | type alias | Generic constraint for form value objects.                                    |
-| `InferDefinePageLayerLoaderProps` | type alias |                                                                               |
-| `IntentButtonProps`               | interface  | Props for an intent submit button generated by a form field helper.           |
-| `InvalidFormReplyInit`            | interface  | Input used to construct an invalid form reply.                                |
-| `LabelProps`                      | interface  | Props applied to a field label.                                               |
-| `PageBuildOptions`                | interface  | Build options accepted by `page.build(...)`.                                  |
-| `PageBuilder`                     | interface  | Public fluent page builder surface.                                           |
-| `PageCacheEntry`                  | interface  | Minimal cache-entry shape accepted by page layer loaders.                     |
-| `PageContext`                     | interface  | Runtime context shared by loaders, handlers, layouts, and metadata resolvers. |
-| `PageDeferPolicyInput`            | interface  | Typed defer policy override accepted by `withPolicy()`.                       |
-| `PageDeferPolicyProfile`          | type alias | Typed defer policy profile accepted by `withPolicy()`.                        |
-| `PageDefinition`                  | interface  | Unrouted page definition returned by `build()` without a route.               |
-| `PageErrorPrimitives`             | interface  | Minimal error payload accepted by builder-owned partial error components.     |
-| `PageFormConfig`                  | interface  | Configuration for the `withForm()` builder method (legacy `PageBuilder`       |
-| `PageFormHandlerContext`          | interface  | Extended context exposed to `withForm()` callbacks.                           |
-| `PageHandlers`                    | type alias | Built page handlers returned by `build()`.                                    |
-| `PageHeaderResolver`              | type alias | Header resolver accepted by `withHeader()`.                                   |
-| `PageHooks`                       | interface  | Hook bundle returned on routed page definitions.                              |
-| `PageLayerConfig`                 | interface  | Config object accepted by `withLayer()`.                                      |
-| `PageLayerDelivery`               | type alias | Delivery mode for a deferred page layer.                                      |
-| `PageLayerLoader`                 | type alias | Async loader accepted by `withLayer()`.                                       |
-| `PageLayerMap`                    | type alias | Layer props keyed by layer id.                                                |
-| `PageLayout`                      | type alias | Layout function accepted by `withLayout()`.                                   |
-| `PageLayoutContext`               | interface  | Runtime context variant used for page layouts and metadata.                   |
-| `PageLinkProps`                   | interface  | Link props returned by builder-owned route helpers.                           |
-| `PageMetaDescriptor`              | interface  | Metadata descriptor accepted by `withMeta()`.                                 |
-| `PageMetaResolver`                | type alias | Metadata resolver accepted by `withMeta()`.                                   |
-| `PageMethod`                      | type alias | HTTP methods accepted by `withHandler()`.                                     |
-| `PageMethodHandler`               | type alias | Handler function accepted by `withHandler()`.                                 |
-| `PagePairedRouteHrefInput`        | type alias | Input accepted by paired page/partial route helpers.                          |
-| `PagePairedRouteTarget`           | interface  | Combined page/partial route helper returned by `route.withPartial(...)`.      |
-| `PagePartialLinkProps`            | interface  | Link props produced by paired page/partial route helpers.                     |
-| `PagePathParamInput`              | type alias | Raw path input keyed by dynamic segment name.                                 |
-| `PagePathSchema`                  | interface  | Minimal path schema contract accepted by `definePage()`.                      |
-| `PageRenderContext`               | interface  | Request context variant used when a page can call `ctx.render()`.             |
-| `PageRenderable`                  | type alias | Renderable content accepted by builder-owned components, layouts, and slots.  |
-| `PageRequestContext`              | interface  | Typed request context exposed to page builders.                               |
-| `PageResourceFactory`             | type alias | Resource factory accepted by `withResource()` and `withResources()`.          |
-| `PageRootBuilder`                 | interface  | Root page builder returned by `definePage()`.                                 |
-| `PageRouteGetLinkPropsInput`      | type alias | Input accepted by builder-owned bound route link-prop helpers.                |
-| `PageRouteHrefInput`              | type alias | Input accepted by builder-owned route href helpers.                           |
-| `PageRouteLinkComponentProps`     | type alias | Props accepted by builder-owned route link components.                        |
-| `PageRouteNavigation`             | interface  | Typed route navigation surface exposed by routed pages.                       |
-| `PageRoutePath`                   | type alias | Infer the typed path state from a route target.                               |
-| `PageRouteReference`              | interface  | Minimal route reference accepted by `withRoute()`.                            |
-| `PageRouteSearch`                 | type alias | Infer the typed search state from a route target.                             |
-| `PageRouteTarget`                 | interface  | Minimal route target accepted by `withRoute()`.                               |
-| `PageSchemaParseFailure`          | interface  | Failure result returned by page-owned schemas.                                |
-| `PageSchemaParseResult`           | type alias | Result returned by page-owned path and search schemas.                        |
-| `PageSchemaParseSuccess`          | interface  | Success result returned by page-owned schemas.                                |
-| `PageSearchParamInput`            | type alias | Raw search input keyed by query param name.                                   |
-| `PageSearchParamValue`            | type alias | Raw search-param value accepted by route helpers.                             |
-| `PageSearchSchema`                | interface  | Minimal search schema contract accepted by `definePage()`.                    |
-| `PageSlot`                        | type alias | Slot function exposed to layouts for a resolved layer.                        |
-| `PageSlots`                       | type alias | Slot map exposed to layouts.                                                  |
-| `PageTelemetryConfig`             | interface  | Typed telemetry configuration accepted by `withTelemetry()`.                  |
-| `PartialRouteConfig`              | interface  | Minimal route config surface emitted by framework partial routes.             |
-| `RedirectFormReplyInit`           | interface  | Input used to construct a redirect form reply.                                |
-| `RoutedPageDefinition`            | interface  | Routed page definition returned by `build()` with route metadata.             |
-| `RuntimeFormState`                | interface  | Runtime state passed to a form layer component.                               |
-| `SchemaInput`                     | type alias | Infer the input object accepted by a schema-like value.                       |
-| `SchemaOutput`                    | type alias | Infer the output object carried by a schema-like value.                       |
-| `Simplify`                        | type alias | Flatten mapped and intersected object types for cleaner IntelliSense.         |
-| `SuccessFormReplyInit`            | interface  | Input used to construct a successful form reply.                              |
-| `UnknownRecord`                   | type alias | Generic object map used by resources and layer registries.                    |
+| Symbol                            | Kind       | Description                                                                         |
+| --------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
+| `BoundGetLinkPropsInput`          | type alias | Input accepted by a route-bound `getLinkProps(...)` helper without `to`.            |
+| `BoundLinkProps`                  | type alias | Props accepted by a route-bound `Link` component without `to`.                      |
+| `ComponentLike`                   | interface  | Minimal component contract accepted by page and partial builders.                   |
+| `CurrentRouteState`               | interface  | Current parsed route path and search state returned by route hooks.                 |
+| `DefinePageBuildOptions`          | interface  | Build options accepted by `definePage().build(...)`.                                |
+| `DefinePageBuilder`               | interface  | Canonical fluent page builder surface.                                              |
+| `DefinePageCacheEntry`            | interface  | Minimal cache-entry shape accepted by page layer loaders.                           |
+| `DefinePageDefinition`            | type alias | Canonical unrouted page definition returned by `definePage().build()`.              |
+| `DefinePageFormConfigFor`         | type alias | Canonical form configuration accepted by `definePage().withForm(...)`.              |
+| `DefinePageFormHandlerContext`    | type alias | Canonical form handler context exposed to `definePage().withForm(...)` callbacks.   |
+| `DefinePageHandlers`              | type alias | Canonical handler map returned on `definePage().build().handler`.                   |
+| `DefinePageHeaderResolver`        | type alias | Canonical header resolver accepted by `definePage().withHeader(...)`.               |
+| `DefinePageHooks`                 | interface  | Hook bundle returned on routed page definitions produced by `definePage().build()`. |
+| `DefinePageLayerConfig`           | type alias | Canonical configuration object accepted by `definePage().withLayer(...)`.           |
+| `DefinePageLayerContext`          | type alias | Canonical runtime context shared by page loaders and method handlers.               |
+| `DefinePageLayerDelivery`         | type alias | Delivery mode for a page layer.                                                     |
+| `DefinePageLayerLoader`           | type alias | Canonical async loader accepted by `definePage().withLayer(...)`.                   |
+| `DefinePageLayerMap`              | type alias | Layer props map keyed by layer id.                                                  |
+| `DefinePageLayout`                | type alias | Canonical layout function accepted by `definePage().withLayout(...)`.               |
+| `DefinePageLayoutContext`         | type alias | Canonical runtime context exposed to page layouts, metadata, and header resolvers.  |
+| `DefinePageMetaDescriptor`        | interface  | Metadata descriptor accepted by `definePage().withMeta(...)`.                       |
+| `DefinePageMetaResolver`          | type alias | Canonical metadata resolver accepted by `definePage().withMeta(...)`.               |
+| `DefinePageMethod`                | type alias | HTTP methods accepted by `definePage().withHandler(...)`.                           |
+| `DefinePageMethodHandler`         | type alias | Canonical handler function accepted by `definePage().withHandler(...)`.             |
+| `DefinePageRenderContext`         | interface  | Request context variant exposed when a page handler can call `ctx.render(...)`.     |
+| `DefinePageRequestContext`        | interface  | Typed request context exposed to page builders.                                     |
+| `DefinePageResourceFactory`       | type alias | Canonical resource factory accepted by `withResource()` and `withResources()`.      |
+| `DefinePageRootBuilder`           | interface  | Canonical root page builder returned by `definePage()`.                             |
+| `DefinePageRoutedDefinition`      | type alias | Canonical routed page definition returned by `definePage().build(...)` with route.  |
+| `DefinePageSchemaInput`           | type alias | Infer the input object accepted by a schema-like value.                             |
+| `DefinePageSlot`                  | type alias | Canonical slot renderer exposed to page layouts.                                    |
+| `DefinePageSlots`                 | type alias | Canonical map of slot renderers exposed to page layouts.                            |
+| `DefinePageTelemetryConfig`       | interface  | Typed telemetry configuration accepted by `definePage().withTelemetry(...)`.        |
+| `DefinePartialOptions`            | interface  | Options for creating a framework-owned partial route.                               |
+| `DefineRoutedPartialOptions`      | interface  | Options for binding a partial to a generated route reference.                       |
+| `DefineStatsPartialOptions`       | interface  | Options for creating a stats-only partial route.                                    |
+| `DefinedPartialRoute`             | interface  | Materialized partial route contract returned by `definePartial()`.                  |
+| `EmptyRecord`                     | type alias | Empty object shape used by page builders without typed state.                       |
+| `FreshLinkAriaRole`               | type alias | Roles permitted on a navigation anchor across supported Preact versions.            |
+| `FreshLinkAttributes`             | interface  | Fresh-compatible anchor attributes accepted by typed link helpers.                  |
+| `FreshPartialLinkAttributes`      | interface  | Fresh-compatible partial navigation anchor attributes.                              |
+| `GetLinkPropsInput`               | type alias | Input accepted by `getLinkProps(...)` for a typed route target.                     |
+| `InferDefinePageLayerLoaderProps` | type alias | Infer the layer props produced by a page layer loader function.                     |
+| `InferRoutePath`                  | type alias | Infer the typed path state from a route target.                                     |
+| `InferRouteSearch`                | type alias | Infer the typed search state from a route target.                                   |
+| `InferSchemaOutput`               | type alias | Infer the output object carried by a schema-like value.                             |
+| `LinkProps`                       | type alias | Props accepted by the typed `Link` navigation component.                            |
+| `PartialRouteContext`             | type alias | Request context exposed to a route-bound partial loader or handler.                 |
+| `PartialRouteHandler`             | type alias | Method handler accepted by a route-bound partial.                                   |
+| `PartialRouteHandlers`            | type alias | Method-handler map accepted by a route-bound partial.                               |
+| `PathParamInput`                  | type alias | Raw path-parameter input keyed by dynamic segment name.                             |
+| `PathParamSchema`                 | type alias | Minimal path-parameter schema contract accepted by `definePage()`.                  |
+| `RouteSearchUpdate`               | type alias | Partial search-parameter update object or updater callback.                         |
+| `SchemaParseFailure`              | interface  | Failed parse result returned by path and search parameter schemas.                  |
+| `SchemaParseResult`               | type alias | Result returned by path and search parameter schemas.                               |
+| `SchemaParseSuccess`              | interface  | Successful parse result returned by path and search parameter schemas.              |
+| `SearchParamInput`                | type alias | Raw search-parameter input keyed by query parameter name.                           |
+| `SearchParamSchema`               | type alias | Minimal search-parameter schema contract accepted by `definePage()`.                |
+| `SearchParamValue`                | type alias | Raw search-parameter value accepted by route helpers.                               |
+| `Simplify`                        | type alias | Flatten mapped and intersected object types for cleaner IntelliSense.               |
+| `TypedRoutePathInput`             | type alias | Conditional path-parameter input required when a route has dynamic path segments.   |
+| `TypedRoutePathOf`                | type alias | Extract the typed path state from a `TypedRouteTarget`.                             |
+| `TypedRouteSearchOf`              | type alias | Extract the typed search state from a `TypedRouteTarget`.                           |
+| `TypedRouteTarget`                | interface  | Minimal route target carrying pattern, optional schemas, and compile-time params.   |
+| `UnknownRecord`                   | type alias | Generic object map used by resources and layer registries.                          |
+
+### Deprecated `0.1.0` compatibility aliases (`@deprecated{removal: 0.2}`)
+
+Legacy `Page*`, `PartialRouteConfig`, `RoutedPageDefinition`, `SchemaInput`, `SchemaOutput`, and
+the 33 form convenience re-exports (`RuntimeFormState`, `FormReplyHelpers`, `FieldDescriptor`, etc.)
+remain exported from `@netscript/fresh/builders` through `0.1.0` for backwards compatibility and are
+scheduled for removal in `0.2.0`. Import canonical `DefinePage*` types from
+`@netscript/fresh/builders`, form types from `@netscript/fresh/form`, route contracts (including
+`PairedRouteTarget` and `RouteReference`) from `@netscript/fresh/route`, defer policies from
+`@netscript/fresh/defer`, `RouteConfig` from `@netscript/fresh/server`, and `ErrorPrimitives` from
+`@netscript/fresh/error`.
 
 ## `@netscript/fresh/route`
 
@@ -424,9 +409,9 @@ Managed forms: CSRF, intents, progressive enhancement, pagination, and Standard 
 | `FormFieldPath`                | type alias | Dot-path name for a field in nested form values.                           |
 | `FormIntent`                   | interface  | Structured representation of an encoded form intent.                       |
 | `FormIntentResult`             | interface  | Result returned after applying an encoded form intent.                     |
-| `FormPageInvalidateContext`    | interface  | Invalidation context passed to app-owned cache invalidators after a        |
-| `FormPageMode`                 | type alias | Mode used by page-owned create/edit forms in the playground consumer.      |
-| `FormPageProps`                | interface  | Transitional page-form props still consumed by the playground routes while |
+| `FormPageInvalidateContext`    | interface  | Deprecated (`@deprecated{removal: 0.2}`) invalidation context; use `definePage().withForm({ invalidate })`. |
+| `FormPageMode`                 | type alias | Mode used by page-owned create/edit forms.                                                                  |
+| `FormPageProps`                | interface  | Deprecated (`@deprecated{removal: 0.2}`) transitional page-form props; use `RuntimeFormState`.              |
 | `FormProps`                    | interface  | Props accepted by the managed form component.                              |
 | `FormRegionProps`              | interface  | Props accepted by the form partial-region helper.                          |
 | `FormReplyHelpers`             | interface  | Factory helpers for constructing typed form submission results.            |

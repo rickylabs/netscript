@@ -1,9 +1,9 @@
 import { definePage } from '../../../src/application/builders/mod.ts';
 import type {
-  PageHandlers,
-  RoutedPageDefinition,
-  RuntimeFormState,
+  DefinePageHandlers,
+  DefinePageRoutedDefinition,
 } from '../../../src/application/builders/mod.ts';
+import type { RuntimeFormState } from '../../../src/application/form/mod.ts';
 import { z } from 'zod';
 
 const schema: z.ZodObject<{ name: z.ZodString }> = z.object({ name: z.string().min(1) });
@@ -13,7 +13,7 @@ function DemoForm(_props: RuntimeFormState<z.input<typeof schema>>) {
 }
 
 type FormPageState = { requestId: string };
-type FormPageDefinition = RoutedPageDefinition<
+type FormPageDefinition = DefinePageRoutedDefinition<
   FormPageState,
   Record<string, never>,
   Record<string, never>,
@@ -31,6 +31,6 @@ const page: FormPageDefinition = definePage<FormPageState>()
   .withLayout((slots) => <main>{slots.form()}</main>)
   .build({ routePattern: '/playground/builders/form-page' });
 
-export const handler: PageHandlers<FormPageState> | undefined = page.handler;
+export const handler: DefinePageHandlers<FormPageState> | undefined = page.handler;
 const defaultPage: FormPageDefinition['default'] = page.default;
 export default defaultPage;

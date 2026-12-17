@@ -9,9 +9,9 @@ import type {
   DefinePageSlotsFor,
 } from './catalog.ts';
 
-/** @internal */
+/** Generic object map used by resources and layer registries. */
 export type UnknownRecord = Record<string, unknown>;
-/** @internal */
+/** Empty object shape used by page builders without typed state. */
 export type EmptyRecord = Record<string, never>;
 /** @internal */
 export type HasPathParams<TPath extends object> = [keyof TPath] extends [never] ? false
@@ -19,13 +19,13 @@ export type HasPathParams<TPath extends object> = [keyof TPath] extends [never] 
   : true;
 /** @internal */
 export type DefinePageLayerProps = object;
-/** @internal */
+/** Layer props map keyed by layer id. */
 export type DefinePageLayerMap = Record<string, DefinePageLayerProps>;
-/** @internal */
+/** Raw search-parameter value accepted by route helpers. */
 export type SearchParamValue = string | string[] | undefined;
-/** @internal */
+/** Raw path-parameter input keyed by dynamic segment name. */
 export type PathParamInput = Record<string, string | undefined>;
-/** @internal */
+/** Raw search-parameter input keyed by query parameter name. */
 export type SearchParamInput = Record<string, SearchParamValue>;
 
 /** @internal Runtime parsing capability required by a route-bound builder. */
@@ -50,51 +50,64 @@ export interface PaginationSearchState {
   sortOrder: 'asc' | 'desc';
 }
 
-/** @internal */
+/** Typed telemetry configuration accepted by `definePage().withTelemetry(...)`. */
 export interface DefinePageTelemetryConfig {
+  /** Enables or disables route telemetry. */
   enabled?: boolean;
+  /** Optional explicit span name. */
   spanName?: string;
 }
 
-/** @internal */
+/** Delivery mode for a page layer. */
 export type DefinePageLayerDelivery = 'blocking' | 'defer' | 'stream';
 
 /** @internal */
 export type ValidatedRouteHref = string & { readonly __validatedRouteHref: true };
-/** @internal */
+/** Flatten mapped and intersected object types for cleaner IntelliSense. */
 export type Simplify<T> = { [K in keyof T]: T[K] } & Record<PropertyKey, never>;
-/** @internal */
+/** HTTP methods accepted by `definePage().withHandler(...)`. */
 export type DefinePageMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD';
 
-/** @internal */
+/** Typed request context exposed to page builders. */
 export interface DefinePageRequestContext<TState = EmptyRecord> {
+  /** Parsed request URL. */
   url: URL;
+  /** Incoming Fetch API request. */
   req: Request;
+  /** Raw route parameters extracted by Fresh. */
   params: Record<string, string | undefined>;
+  /** Typed application state attached to the request. */
   state: TState;
+  /** Whether the request targets a Fresh partial swap. */
   isPartial?: boolean;
+  /** Optional route data attached by middleware or handlers. */
   data?: unknown;
 }
 
-/** @internal */
+/** Request context variant exposed when a page handler can call `ctx.render(...)`. */
 export interface DefinePageRenderContext<TState = EmptyRecord>
   extends DefinePageRequestContext<TState> {
+  /** Render the page body with Fresh response metadata. */
   render(body: ComponentChildren, init?: ResponseInit): Response;
 }
 
-/** @internal */
+/** Successful parse result returned by path and search parameter schemas. */
 export interface SchemaParseSuccess<TOutput> {
+  /** Always `true` for successful parses. */
   success: true;
+  /** Parsed output payload. */
   data: TOutput;
 }
 
-/** @internal */
+/** Failed parse result returned by path and search parameter schemas. */
 export interface SchemaParseFailure {
+  /** Always `false` for failed parses. */
   success: false;
+  /** Optional parse error from the underlying validator. */
   error?: unknown;
 }
 
-/** @internal */
+/** Result returned by path and search parameter schemas. */
 export type SchemaParseResult<TOutput> = SchemaParseSuccess<TOutput> | SchemaParseFailure;
 
 /** @internal */
@@ -102,6 +115,7 @@ export interface SchemaLike<TInput = unknown, TOutput = TInput> {
   safeParse(input: TInput): SchemaParseResult<TOutput>;
 }
 
+/** @internal */
 type InferSafeParseOutput<TSchema> = TSchema extends
   { safeParse: (...args: never[]) => infer TResult }
   ? Extract<TResult, SchemaParseSuccess<unknown>> extends SchemaParseSuccess<infer TOutput>
@@ -109,7 +123,7 @@ type InferSafeParseOutput<TSchema> = TSchema extends
   : never
   : never;
 
-/** @internal */
+/** Infer the output object carried by a schema-like value. */
 export type InferSchemaOutput<TSchema> = TSchema extends { _output: infer TOutput } ? TOutput
   : [InferSafeParseOutput<TSchema>] extends [never] ? EmptyRecord
   : InferSafeParseOutput<TSchema>;
@@ -119,9 +133,9 @@ export type ResolveSchemaOutput<TCurrent, TSchema> = InferSchemaOutput<TSchema> 
   ? InferSchemaOutput<TSchema>
   : TCurrent;
 
-/** @internal */
+/** Minimal path-parameter schema contract accepted by `definePage()`. */
 export type PathParamSchema<TOutput = unknown> = SchemaLike<PathParamInput, TOutput>;
-/** @internal */
+/** Minimal search-parameter schema contract accepted by `definePage()`. */
 export type SearchParamSchema<TOutput = unknown> = SchemaLike<SearchParamInput, TOutput>;
 
 /**
@@ -413,30 +427,22 @@ export type DefinePageLayerContextBase<
   THasRoute extends boolean = false,
 > = DefinePageAugmentedContextBase<TTypes, THasRoute>;
 
-/** @internal */
+/** Canonical runtime context shared by page loaders and method handlers. */
 export type DefinePageLayerContext<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
   TPath extends object = EmptyRecord,
   TSearch extends object = EmptyRecord,
 > = DefinePageLayerContextBase<
-  NormalizeDefinePageTypeState<
-    TStateOrTypes,
-    TResources,
-    TPath,
-    TSearch,
-    EmptyRecord
-  >,
+  NormalizeDefinePageTypeState<TStateOrTypes, TResources, TPath, TSearch, EmptyRecord>,
   false
 >;
-
 /** @internal */
 export type DefinePageLayoutContextBase<
   TTypes extends AnyDefinePageTypeState,
   THasRoute extends boolean = false,
 > = DefinePageAugmentedContextBase<TTypes, THasRoute>;
-
-/** @internal */
+/** Canonical runtime context exposed to page layouts, metadata, and header resolvers. */
 export type DefinePageLayoutContext<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -444,13 +450,7 @@ export type DefinePageLayoutContext<
   TSearch extends object = EmptyRecord,
   TLayerData extends DefinePageLayerMap = EmptyRecord,
 > = DefinePageLayoutContextBase<
-  NormalizeDefinePageTypeState<
-    TStateOrTypes,
-    TResources,
-    TPath,
-    TSearch,
-    TLayerData
-  >,
+  NormalizeDefinePageTypeState<TStateOrTypes, TResources, TPath, TSearch, TLayerData>,
   false
 >;
 

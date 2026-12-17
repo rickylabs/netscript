@@ -31,7 +31,7 @@ Deno.test('embedded export corpus verifies pinned version, hash, sizes, and exac
       subpath: './builders',
       symbol: 'definePage',
       kind: 'function',
-      signature: 'function definePage<TState = EmptyRecord>(): PageRootBuilder<TState>',
+      signature: 'function definePage<TState = EmptyRecord>(): DefinePageRootBuilder<TState>',
       jsDoc: 'Start a new typed page builder chain.',
       truncated: false,
     },
