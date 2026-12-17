@@ -69,8 +69,9 @@ may run more than once.
 `LoggingPlugin` reuses an incoming `requestId` from oRPC context (such as the ID propagated by
 `loggerMiddleware` / `X-Request-ID` in `@netscript/service`) and falls back to a fresh per-request
 ID when absent, keeping HTTP access logs, RPC logs, and procedure handlers correlated. In
-production, failed procedures emit one correlated error record aligned with the wire HTTP status,
-and successful `/health*` probes stay quiet by default:
+production, failed procedures emit one correlated error record aligned with the wire HTTP status;
+successful `v1.health.*` RPC checks stay quiet by default (while failures still log), and HTTP
+`loggerMiddleware` skips `/health*` paths by default:
 
 ```typescript
 import { LoggingPlugin } from '@netscript/logger/orpc';

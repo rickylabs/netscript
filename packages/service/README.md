@@ -88,8 +88,9 @@ await service.stop();
 ### Raw HTTP routes and in-process testing
 
 For webhooks, custom HTTP endpoints, or routes outside an oRPC contract, register handlers directly
-with `createService().route(method, path, handler)` (`'get' | 'post' | 'put' | 'patch' | 'delete' | 'all'`)
-and call `app.fetch(...)` in-process without opening a socket:
+with `createService().route(method, path, handler)`
+(`'get' | 'post' | 'put' | 'patch' | 'delete' | 'all'`) and call `app.fetch(...)` in-process
+without opening a socket:
 
 ```typescript
 import { createService } from '@netscript/service';
@@ -179,7 +180,7 @@ returns 401. Add `'/health'` to retain the prefix capability, or use the six exa
 Omitted, empty and `['/health']` lists preserve public health. Configure health checks before
 `build()`; health checks snapshot when installed, while readiness checks retain their live array.
 
-## CORS policy
+## CORS migration (breaking in 0.0.8)
 
 Under `withCors()`, the service's native CORS decision is authoritative on every response, including
 RPC/OpenAPI projections, raw routes, proxied upstreams, health and errors. All six access-control
