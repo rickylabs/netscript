@@ -38,6 +38,7 @@ import {
   decodeEnvelope,
   encodeEnvelope,
   encodeStoredValue,
+  encodeWatchSet,
   type WatchMessage,
 } from './redis/codec.ts';
 import { RedisConnectionManager } from './redis/connection.ts';
@@ -61,11 +62,9 @@ export type { RedisKvOptions } from './redis/types.ts';
 const logger = createPackageLogger('kv');
 
 /** A change to publish on the watch channel once its write has committed. */
-interface WatchChange {
-  key: KvKey;
-  type: 'set' | 'delete';
-  value: unknown;
-}
+type WatchChange =
+  | { key: KvKey; type: 'set'; stored: string }
+  | { key: KvKey; type: 'delete'; value: null };
 
 type CombineMutation = Extract<AtomicMutation, { type: 'sum' | 'min' | 'max' }>;
 
@@ -167,7 +166,7 @@ export class RedisKvAdapter implements WatchableKv {
       await client.set(redisKey, stored);
     }
 
-    await this.publishChanges([{ key, type: 'set', value }], versionstamp);
+    await this.publishChanges([{ key, type: 'set', stored }], versionstamp);
   }
 
   /**
@@ -430,7 +429,7 @@ export class RedisKvAdapter implements WatchableKv {
         multi.set(redisKey, stored);
       }
       written.set(redisKey, value);
-      changes.push({ key: mutation.key, type: 'set', value });
+      changes.push({ key: mutation.key, type: 'set', stored });
     }
 
     return changes;
@@ -660,8 +659,10 @@ export class RedisKvAdapter implements WatchableKv {
       const pipeline = client.pipeline();
       const timestamp = Date.now();
       for (const change of changes) {
-        const message: WatchMessage = { ...change, timestamp, versionstamp };
-        pipeline.publish(this.getWatchChannel(), encodeEnvelope({ ...message }));
+        const message = change.type === 'set'
+          ? encodeWatchSet(change.key, change.stored, timestamp)
+          : encodeEnvelope({ ...change, timestamp, versionstamp });
+        pipeline.publish(this.getWatchChannel(), message);
       }
       await pipeline.exec();
     } catch {

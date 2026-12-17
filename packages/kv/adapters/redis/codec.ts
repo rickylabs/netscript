@@ -147,3 +147,18 @@ export interface WatchMessage<T = unknown> {
   /** Versionstamp of the write; absent in messages from older publishers. */
   versionstamp?: string;
 }
+
+/**
+ * Publish the exact value and version written by encodeStoredValue. Reading the
+ * user's object again after awaiting Redis can produce a different value.
+ */
+export function encodeWatchSet(key: KvKey, stored: string, timestamp: number): string {
+  const fields = { key, timestamp, type: 'set' };
+  if (key.some((part) => typeof part === 'bigint')) {
+    // Key and value paths must be combined in a single bigint metadata field.
+    return encodeEnvelope({ ...decodeEnvelope<StoredValue>(stored), ...fields });
+  }
+  // Both objects are adapter-produced JSON. Their top-level fields are disjoint,
+  // and the value paths in the stored envelope remain rooted at "value".
+  return `${stored.slice(0, -1)},${JSON.stringify(fields).slice(1)}`;
+}
