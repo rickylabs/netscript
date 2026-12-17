@@ -20,16 +20,28 @@ Deno.test({
     const session = 'netscript-navigation-lifecycle';
     const vite = startLockedVite(fixture, port);
     try {
-      await waitForServer(url, vite);
-      await runPlaywright(['-s', session, 'open', url], output);
+      await waitForServer(new URL('/control/health', url).href, vite);
+      await runPlaywright(['-s', session, 'open', 'about:blank'], output);
       const result = await runPlaywright([
         '--raw',
         '-s',
         session,
         'run-code',
         `async page => {
+          const initialUrl = page.url();
           const errors = [];
+          let documentRequests = 0;
           page.on('pageerror', error => errors.push(error.message));
+          page.on('console', message => {
+            if (['error', 'warning'].includes(message.type())) errors.push(message.text());
+          });
+          page.on('request', request => {
+            if (request.resourceType() === 'document') documentRequests++;
+          });
+          page.on('requestfailed', request => errors.push([request.url(), request.failure()?.errorText]));
+          page.on('response', response => {
+            if (response.status() >= 400) errors.push([response.url(), response.status()]);
+          });
           await page.goto(${JSON.stringify(url)});
           await page.waitForFunction(() => !!globalThis.__partialNavigation);
           const first = await page.evaluate(() => {
@@ -60,15 +72,17 @@ Deno.test({
             return { waited, completed: state.completed, cancelled: state.cancelled };
           });
           return {
-            first, redirected, errors, drain,
+            initialUrl, first, redirected, documentRequests, errors, drain,
             after: await page.evaluate(() => globalThis.__nativeMethodsIntact()),
             events: await page.evaluate(() => globalThis.__partialNavigationEvents),
           };
         }`,
       ], output);
       assertEquals(JSON.parse(result.trim()), {
+        initialUrl: 'about:blank',
         first: true,
         redirected: new URL('/a', url).href,
+        documentRequests: 1,
         errors: [],
         drain: { waited: true, completed: 1, cancelled: 0 },
         after: true,
