@@ -1,5 +1,6 @@
 import { prepareLockedFixture } from '../../../.llm/tools/testing/locked-fixture.ts';
 import { assertEquals } from '@std/assert';
+import database from '../deno.json' with { type: 'json' };
 
 Deno.test({
   name: 'real PostgreSQL generated-client relay-store conformance',
@@ -15,6 +16,7 @@ Deno.test({
           imports: {
             '@prisma/client': 'npm:@prisma/client@^7.10.1',
             '@prisma/adapter-pg': 'npm:@prisma/adapter-pg@^7.10.1',
+            postgres: database.imports.postgres,
             prisma: 'npm:prisma@7.10.1',
           },
         }),
