@@ -1,10 +1,9 @@
 // Adapted from @frsh/fresh dist/server/render.js. See THIRD_PARTY_NOTICES.md.
 import { channel } from 'node:diagnostics_channel';
+import { env } from 'node:process';
 import { Fragment, h, type VNode } from 'preact';
-// Deno only resolves Preact's optional SSR peer when it is part of the module graph.
-// Render via compat so this package uses Preact 11 even in Fresh 2 workspaces.
-import 'preact-render-to-string';
-import { renderToReadableStream, renderToString } from 'preact/compat/server';
+import { renderToString } from 'preact-render-to-string';
+import { renderToReadableStream } from 'preact-render-to-string/stream';
 import type {
   AppConfig,
   HandlerContext,
@@ -15,6 +14,16 @@ import type {
 import { ServerRenderContext, withRenderContext } from './render-hooks.ts';
 import { renderPartial } from './render-partial.ts';
 import { bootScript } from './serialization.ts';
+
+function configuredSsrPasses(raw: string | undefined): 1 | 2 {
+  const value = raw?.trim();
+  if (!value || value === '1') return 1;
+  if (value === '2') return 2;
+  throw new RangeError(`NETSCRIPT_FRESH_SSR_PASSES must be "1" or "2", received "${raw}"`);
+}
+
+const DEFAULT_SSR_PASSES: 1 | 2 = configuredSsrPasses(env.NETSCRIPT_FRESH_SSR_PASSES);
+let twoPassSeq = 0;
 
 function opening(html: string, head: string, direct: boolean): string {
   // Inspect the rendered shell once. A component passed to ctx.render can
@@ -148,16 +157,12 @@ export function renderPage<State, Data>(
   return withRenderContext(context, async () => {
     const props = { ...ctx, data };
     let inner = await component(page, { ...props, Component: () => null }, legacyPage === true);
-    for (const wrap of [...layouts].reverse().concat(config.app ?? [])) {
+    for (const wrap of [...layouts].reverse()) {
       const content = inner;
       const Component = () => content;
       inner = await component(wrap, { ...props, Component, children: h(Component, null) });
     }
     ctx.req.signal.throwIfAborted();
-    if (!config.app && legacyPage !== 'document') {
-      inner = h('html', null, h('head', null), h('body', null, inner));
-    }
-    const tree = h(Fragment, null, inner);
     const script = () =>
       bootScript(
         context.page,
@@ -165,6 +170,35 @@ export function renderPage<State, Data>(
         false,
         context.clientNav && !!config.assets?.['fresh/internal/client'],
       );
+    if (DEFAULT_SSR_PASSES === 2 && (!config.stream || ctx.isPartial)) {
+      // Upstream Fresh 3 two-pass SSR mode (NETSCRIPT_FRESH_SSR_PASSES=2) for causal A/B checks:
+      // Pass 1 renders the page + layouts subtree; Pass 2 renders the outer document shell around
+      // a unique sentinel and splices Pass 1 HTML into place.
+      const pageHtml = renderToString(h(Fragment, null, inner));
+      let combined = pageHtml;
+      if (config.app || legacyPage !== 'document') {
+        const sentinel = `__NETSCRIPT_FRESH_TWO_PASS_BODY_${++twoPassSeq}__`;
+        const Component = () => sentinel;
+        const shell = config.app
+          ? await component(config.app, { ...props, Component, children: sentinel })
+          : h('html', null, h('head', null), h('body', null, sentinel));
+        const shellHtml = renderToString(h(Fragment, null, shell));
+        combined = shellHtml.replace(sentinel, () => pageHtml);
+      }
+      const { html, head: metadata } = context.extract(combined);
+      if (ctx.isPartial && context.regions.size) {
+        return renderPartial(html, metadata, context, config.assets);
+      }
+      return closing(opening(html, metadata, context.pageDocument), script());
+    }
+    if (config.app) {
+      const content = inner;
+      const Component = () => content;
+      inner = await component(config.app, { ...props, Component, children: h(Component, null) });
+    } else if (legacyPage !== 'document') {
+      inner = h('html', null, h('head', null), h('body', null, inner));
+    }
+    const tree = h(Fragment, null, inner);
     if (config.stream && !ctx.isPartial) {
       return renderPageStream(tree, ctx.req.signal, context, script);
     }

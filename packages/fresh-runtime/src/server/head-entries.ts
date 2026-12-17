@@ -21,6 +21,9 @@ function identity(tag: string, vnode: VNode): string | undefined {
   return undefined;
 }
 
+const META_START = '<!--fresh-meta:';
+const META_END = '<!--/fresh-meta-->';
+
 export class HeadEntries {
   #items: { key: string; shell: boolean }[] = [];
 
@@ -42,19 +45,47 @@ export class HeadEntries {
   }
 
   extract(html: string, partial: boolean): { html: string; head: string } {
+    if (this.#items.length === 0) return { html, head: '' };
+    let pos = html.indexOf(META_START);
+    if (pos === -1) return { html, head: '' };
     const defaults = new Map<string, string>();
     const entries = new Map<string, string>();
-    html = html.replace(
-      /<!--fresh-meta:(\d+)-->([\s\S]*?)<!--\/fresh-meta-->/g,
-      (raw, id, content) => {
-        const item = this.#items[Number(id)];
-        if (!item) return raw;
-        if (!item.shell) entries.set(item.key, content);
-        else if (!partial) defaults.set(item.key, content);
-        return '';
-      },
-    );
+    let out = '';
+    let cursor = 0;
+    while (pos !== -1) {
+      const idStart = pos + META_START.length;
+      const idEnd = html.indexOf('-->', idStart);
+      if (idEnd === -1) break;
+      const idStr = html.slice(idStart, idEnd);
+      let digits = idStr.length > 0;
+      for (let i = 0; i < idStr.length; i++) {
+        const c = idStr.charCodeAt(i);
+        if (c < 48 || c > 57) {
+          digits = false;
+          break;
+        }
+      }
+      const closePos = digits ? html.indexOf(META_END, idEnd + 3) : -1;
+      if (!digits || closePos === -1) {
+        pos = html.indexOf(META_START, idStart);
+        continue;
+      }
+      const item = this.#items[Number(idStr)];
+      if (!item) {
+        pos = html.indexOf(META_START, closePos + META_END.length);
+        continue;
+      }
+      const content = html.slice(idEnd + 3, closePos);
+      if (!item.shell) entries.set(item.key, content);
+      else if (!partial) defaults.set(item.key, content);
+      out += html.slice(cursor, pos);
+      cursor = closePos + META_END.length;
+      pos = html.indexOf(META_START, cursor);
+    }
+    if (cursor > 0) html = out + html.slice(cursor);
     for (const [key, content] of entries) defaults.set(key, content);
-    return { html, head: [...defaults.values()].join('') };
+    let head = '';
+    for (const value of defaults.values()) head += value;
+    return { html, head };
   }
 }

@@ -160,3 +160,46 @@ Deno.test('withMeta renderer reaches the first head and late Suspense metadata r
     { installEntry: 'preload.ts' },
   );
 });
+
+Deno.test('NETSCRIPT_FRESH_SSR_PASSES=2 runs two renderToString passes with byte-identical HTML and rejects invalid values', async () => {
+  const probe = `
+    import { h, options } from 'preact';
+    import { App, Head } from '@netscript/fresh-runtime';
+    const hooks = options;
+    const prev = hooks.__;
+    let calls = 0;
+    hooks.__ = (...args) => { calls++; prev?.(...args); };
+    const app = new App({
+      app: ({ Component }) => h('html', null, h('head', null, h('title', null, 'shell')), h('body', null, h(Component, null))),
+    }).route('/', {
+      default: () => h('main', null, h(Head, null, h('title', null, 'A & B'), h('meta', { name: 'description', content: 'after' })), 'nonempty'),
+    });
+    const html = await (await app.fetch(new Request('https://example.org/'))).text();
+    console.log(JSON.stringify({ calls, html }));
+  `;
+  const run = async (value: string) => {
+    const out = await new Deno.Command(Deno.execPath(), {
+      cwd: new URL('../', import.meta.url),
+      args: ['eval', '--frozen', probe],
+      env: { ...Deno.env.toObject(), NETSCRIPT_FRESH_SSR_PASSES: value },
+    }).output();
+    return {
+      code: out.code,
+      stdout: new TextDecoder().decode(out.stdout),
+      stderr: new TextDecoder().decode(out.stderr),
+    };
+  };
+  const one = await run('1');
+  assertEquals(one.code, 0, one.stderr);
+  const two = await run('2');
+  assertEquals(two.code, 0, two.stderr);
+  const parsedOne = JSON.parse(one.stdout.trim()) as { calls: number; html: string };
+  const parsedTwo = JSON.parse(two.stdout.trim()) as { calls: number; html: string };
+  assertEquals(parsedOne.calls, 1);
+  assertEquals(parsedTwo.calls, 2);
+  assertEquals(parsedTwo.html, parsedOne.html);
+
+  const invalid = await run('3');
+  assert(invalid.code !== 0, 'invalid NETSCRIPT_FRESH_SSR_PASSES must fail');
+  assertStringIncludes(invalid.stderr, 'NETSCRIPT_FRESH_SSR_PASSES');
+});
