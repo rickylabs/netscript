@@ -494,6 +494,7 @@ packages/cli/src/kernel/adapters/aspire/docker-topology-inspector_test.ts	cli-ad
 packages/cli/src/kernel/adapters/aspire/docker-topology-inspector.ts	cli-adapter:doctor	S4	aspire ps --format Json parsing and native Deno AppHost dependency/preflight guards
 packages/cli/src/kernel/adapters/config/appsettings/appsettings-file_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/appsettings/appsettings-file.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/src/kernel/adapters/config/deploy-config/deploy-apps_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/deploy-config/deploy-config.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/infrastructure/infrastructure-docker.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/infrastructure/infrastructure-resolvers.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
