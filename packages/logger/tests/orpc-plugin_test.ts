@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertExists, assertStringIncludes } from '@std/assert';
 import { configure, getLogger, type LogRecord, reset } from '@logtape/logtape';
-import { os } from '@orpc/server';
+import { ORPCError, os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { LoggingPlugin, type LoggingPluginOptions } from '../orpc.ts';
 import { createFieldRedactor } from '../redaction.ts';
@@ -260,7 +260,7 @@ Deno.test('createFieldRedactor matches defaults exactly and custom fragments by 
   ]);
 });
 
-Deno.test('LoggingPlugin exposes stable name, return-based init, and errorStatusMap classification', async () => {
+Deno.test('LoggingPlugin exposes stable name, return-based init, and standalone oRPC wire status', async () => {
   const records: LogRecord[] = [];
   await configure({
     reset: true,
@@ -283,6 +283,15 @@ Deno.test('LoggingPlugin exposes stable name, return-based init, and errorStatus
     assertEquals(plugin.init(manualOptions), manualOptions);
 
     const router = {
+      real: os.handler(() => {
+        throw new ORPCError('CONFLICT', { status: 412 });
+      }),
+      plain: os.handler(() => {
+        throw { code: 'CONFLICT', status: 409 };
+      }),
+      codeOnly: os.handler(() => {
+        throw { code: 'TOO_MANY_REQUESTS' };
+      }),
       locked: os.handler(() => {
         throw Object.assign(new Error('Order locked'), { code: 'ORDER_LOCKED' });
       }),
@@ -309,6 +318,9 @@ Deno.test('LoggingPlugin exposes stable name, return-based init, and errorStatus
     const handler = new RPCHandler(router, { plugins: [plugin as HandlerPlugin] });
     for (
       const procedure of [
+        'real',
+        'plain',
+        'codeOnly',
         'locked',
         'lockedZeroStatus',
         'invalidMapped',
@@ -327,25 +339,31 @@ Deno.test('LoggingPlugin exposes stable name, return-based init, and errorStatus
         { prefix: '/rpc', context: {} },
       );
       assert(result.matched && result.response);
-      await result.response.body?.cancel();
+      const expected = procedure === 'real' ? 412 : 500;
+      assertEquals(result.response.status, expected, procedure);
+      const body = await result.response.json();
+      const failure = recordsWith(records, 'RPC procedure failed').at(-1);
+      assertEquals(failure?.properties.procedure, procedure);
+      assertEquals(failure?.properties.status, result.response.status, procedure);
+      assertEquals(failure?.properties.code, body.json.code, procedure);
+      assertEquals(failure?.level, expected === 500 ? 'error' : 'warning');
     }
-
-    const failures = recordsWith(records, 'RPC procedure failed');
-    assertEquals(failures.length, 7);
-    assertEquals(failures[0]?.level, 'warning');
-    assertEquals(failures[0]?.properties.status, 409);
-    assertEquals(failures[1]?.level, 'warning');
-    assertEquals(failures[1]?.properties.status, 409);
-    assertEquals(failures[2]?.level, 'error');
-    assertEquals(failures[2]?.properties.status, 500);
-    assertEquals(failures[3]?.level, 'warning');
-    assertEquals(failures[3]?.properties.status, 411);
-    assertEquals(failures[4]?.level, 'warning');
-    assertEquals(failures[4]?.properties.status, 428);
-    assertEquals(failures[5]?.level, 'warning');
-    assertEquals(failures[5]?.properties.status, 429);
-    assertEquals(failures[6]?.level, 'error');
-    assertEquals(failures[6]?.properties.status, 500);
+    assertEquals(recordsWith(records, 'RPC procedure failed').length, 10);
+    // An explicit exclusion still suppresses the selected procedure, including failures.
+    const skipPaths = ['real'];
+    const skipPlugin: HandlerPlugin = new LoggingPlugin({ logger: getLogger(CATEGORY), skipPaths });
+    skipPaths.length = 0;
+    const skipped = await new RPCHandler(router, { plugins: [skipPlugin] }).handle(
+      new Request('http://localhost/rpc/real', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{"json":{}}',
+      }),
+      { prefix: '/rpc', context: {} },
+    );
+    assertEquals(skipped.response?.status, 412);
+    await skipped.response?.body?.cancel();
+    assertEquals(recordsWith(records, 'RPC procedure failed').length, 10);
   } finally {
     await reset();
   }

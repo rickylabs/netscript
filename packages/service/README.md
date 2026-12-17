@@ -1117,6 +1117,24 @@ and authorization denials remain warnings. Successful decisions are debug record
 in-process calls. Set `NETSCRIPT_LOG_LEVEL=debug` to retain those records when auditing access.
 Standalone error handling still reports failures when the RPC logging plugin is disabled.
 
+By default, both LogTape and the built-in console fallback warn on 4xx responses and log
+5xx responses as errors. With error handling enabled, pass `warnOnlyCodes` to restrict
+warnings to specific 4xx codes. An empty list logs every failure as an error. The handler
+copies the list at construction. To retain the former console policy, pass
+`['NOT_FOUND', 'VALIDATION_ERROR']` to the service or `['NOT_FOUND']` to a directly
+constructed `ErrorHandlingPlugin`.
+
+Without error handling, oRPC turns ordinary throws into HTTP 500 even if they carry a
+code or status. A real `ORPCError` keeps its wire status. Successful health procedures
+are quiet by default and failed probes remain visible. An explicit `skipPaths` list
+excludes matching procedures from the logging plugin, including failures.
+
+Pairing the plugins directly in either order produces one procedure failure. A custom
+`errorClassifier` receives the original failure once. Only a `client` classification
+can produce a warning, subject to the HTTP status and `warnOnlyCodes`. An explicit
+`ErrorHandlingPlugin` logger owns that record. Custom loggers and `onError` callbacks
+receive the original diagnostic context and must protect sensitive values themselves.
+
 ### Run the recovery relay
 
 `runCommandRelay` from `@netscript/service/commands/relay` owns the loop. Supply a migrated

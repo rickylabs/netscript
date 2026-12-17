@@ -57,8 +57,9 @@ Deno can record URL fields before middleware runs. Redact those at the collector
 
 If you host the app in a custom `Deno.serve` callback, call `captureDenoServerSpan`
 from `@netscript/telemetry/hono` at entry, before starting any local spans. Pass the
-same `Request` object to `app.fetch`. NetScript can then add service attributes and
-flag 4xx responses on the native server span.
+same `Request` object to `app.fetch`. NetScript adds service attributes and marks server
+failures (5xx) and uncaught exceptions as errors. A normal 4xx response preserves the
+server span status. A failed RPC still records the error on its procedure span.
 
 ```ts
 import { Hono } from 'hono';

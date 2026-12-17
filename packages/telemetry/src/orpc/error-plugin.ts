@@ -149,8 +149,8 @@ export interface ErrorHandlingPluginOptions {
   errorClassifier?: ErrorClassifier;
 
   /**
-   * Error codes that should be logged as warnings instead of errors
-   * (e.g., NOT_FOUND, VALIDATION_ERROR)
+   * Limit 4xx warnings to these codes. Omit for all 4xx responses, or pass
+   * an empty list to log every failure as an error.
    */
   warnOnlyCodes?: string[];
 
@@ -310,11 +310,12 @@ export class ErrorHandlingPlugin {
     & Required<
       Omit<
         ErrorHandlingPluginOptions,
-        'onError' | 'errorClassifier' | 'errorStatusMap' | 'warnOnlyCodes'
+        'onError' | 'errorClassifier' | 'errorStatusMap' | 'warnOnlyCodes' | 'logger'
       >
     >
     & {
       onError?: ErrorHandlingPluginOptions['onError'];
+      logger?: ErrorLogger;
       warnOnlyCodes?: readonly string[];
       errorClassifier: ErrorClassifier;
       errorStatusMap?: Readonly<Record<string, number>>;
@@ -337,7 +338,7 @@ export class ErrorHandlingPlugin {
     const errorStatusMap = options.errorStatusMap;
     this.options = {
       serviceName: options.serviceName ?? 'unknown',
-      logger: options.logger ?? defaultLogger(errorStatusMap),
+      logger: options.logger,
       includeStack: options.includeStack ?? isDevelopment(),
       exposeInternalErrors: options.exposeInternalErrors ?? isDevelopment(),
       errorClassifier: options.errorClassifier ??
@@ -354,7 +355,7 @@ export class ErrorHandlingPlugin {
   init(handlerOptions: GenericHandlerOptions, _router?: unknown): GenericHandlerOptions {
     const {
       serviceName,
-      logger,
+      logger: customLogger,
       includeStack,
       exposeInternalErrors,
       errorClassifier,
@@ -363,12 +364,22 @@ export class ErrorHandlingPlugin {
       errorStatusMap,
     } = this.options;
 
-    // The paired logger runs inside this interceptor and sees the original error.
-    // Share only a pure projection, never mutable per-request state or error data.
+    const logger = customLogger ?? defaultLogger(errorStatusMap);
+    const owner = Symbol.for('netscript.orpc.failure-owner');
+    if (customLogger) {
+      Object.defineProperty(handlerOptions, owner, { value: 'custom', configurable: true });
+    }
+    function shouldWarn(error: Error, code: string, status: number) {
+      const classification = errorClassifier(error);
+      return classification === 'client' && status >= 400 && status < 500 &&
+        (warnOnlyCodes?.includes(code) ?? true);
+    }
+
+    // Only the owner of the record classifies the original error. Plugin ordering
+    // places the paired logger inside this interceptor even when registered first.
     function project(error: Error & { code?: string; status?: number }) {
       const { code, status } = resolveFailure(error, errorStatusMap);
-      const warn = status < 500 && (warnOnlyCodes?.includes(code) ?? true);
-      return { code, status, warn };
+      return { code, status, warn: shouldWarn(error, code, status) };
     }
     Reflect.defineProperty(handlerOptions, Symbol.for('netscript.orpc.failure-projection'), {
       value: project,
@@ -410,16 +421,15 @@ export class ErrorHandlingPlugin {
           ...(validationIssues ? { validationIssues } : {}),
         };
 
-        // Classify error
-        const classification = errorClassifier(err);
-
-        // Log based on classification and warn-only codes
-        const isWarnOnly = warnOnlyCodes?.includes(context.code) ?? context.code === 'NOT_FOUND';
-
-        if (classification === 'client' && isWarnOnly) {
-          logger.warn?.(context);
-        } else {
-          logger.error(context);
+        // The paired plugin already logged this path unless explicitly
+        // skipped. Keep the fallback and custom sink in the same severity policy.
+        const handles = Reflect.get(handlerOptions, owner);
+        if (typeof handles !== 'function' || !handles(procedurePath)) {
+          if (shouldWarn(err, resolved.code, resolved.status) && logger.warn) {
+            logger.warn(context);
+          } else {
+            logger.error(context);
+          }
         }
 
         // Call custom error handler if provided

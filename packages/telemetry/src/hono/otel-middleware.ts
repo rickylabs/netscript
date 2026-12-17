@@ -111,7 +111,7 @@ export function createHonoTracingMiddleware(
         if (compact) server?.setStatus({ code: SpanStatusCode.ERROR });
         throw error;
       } finally {
-        if (compact && server && context.res.status >= 400) {
+        if (compact && server && context.res.status >= 500) {
           server.setStatus({ code: SpanStatusCode.ERROR });
         }
         server?.setAttribute(`${attributePrefix}netscript.http.status_code`, context.res.status);

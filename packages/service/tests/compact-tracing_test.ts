@@ -107,7 +107,9 @@ Deno.test('compact RPC and OpenAPI keep HTTP → procedure → command across la
             'secret',
           ),
         );
-        if (failure) assertEquals(span.status.code, SpanStatusCode.ERROR);
+        if (id === '8' && span === server) {
+          assertEquals(span.status.code, SpanStatusCode.UNSET);
+        } else if (failure) assertEquals(span.status.code, SpanStatusCode.ERROR);
       }
       if (!failure) {
         const command = group.find((s) => s.name === 'command')!;

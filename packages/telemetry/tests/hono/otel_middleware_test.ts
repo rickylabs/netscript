@@ -295,6 +295,31 @@ function findSpan(spans: readonly ReadableSpan[], name: string): ReadableSpan {
   return span;
 }
 
+Deno.test('compact HTTP distinguishes normal 4xx responses from server failures', async () => {
+  await withRecordingProvider(async ({ exporter, provider }) => {
+    const app = new Hono();
+    app.use(
+      '*',
+      createHonoTracingMiddleware({
+        serviceName: 'compact',
+        traceDetail: 'compact',
+        tracerProvider: provider,
+      }),
+    );
+    app.get('/:code', (c) => new Response(null, { status: Number(c.req.param('code')) }));
+    for (const status of [400, 401, 404, 422, 429, 499, 500, 503] as const) {
+      const response = await app.request('/' + status);
+      assertEquals(response.status, status);
+      const spans = exporter.getFinishedSpans();
+      assertEquals(spans.length, 1);
+      assertExists(spans[0]);
+      assertEquals(spans[0].status, { code: status >= 500 ? 2 : 0 });
+      assertEquals(spans[0].attributes['netscript.http.status_code'], status);
+      exporter.reset();
+    }
+  });
+});
+
 Deno.test('compact Hono preserves error responses and metrics without recording c.error', async () => {
   await withRecordingProvider(async ({ exporter, provider }) => {
     const meters = createRecordingMeterProvider();

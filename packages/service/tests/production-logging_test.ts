@@ -6,6 +6,7 @@ async function capture(environment: string, debug = '', extra: Record<string, st
     args: [
       'run',
       '--frozen',
+      '--cached-only',
       '--allow-env',
       fixture.href,
       ...(environment === 'development' ? [] : ['--expect-redacted']),
@@ -47,9 +48,20 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
   assertEquals(denials.length, 1);
   assertEquals(denials[0].level, 'WARN');
   const standalone = records.filter((r) => r.service === 'standalone');
-  assertEquals(standalone.length, 3);
-  assertEquals(standalone.map((r) => r.status).sort(), [400, 409, 500]);
-  assertEquals(standalone.find((r) => r.status === 409)?.code, 'ORDER_LOCKED');
+  assertEquals(standalone.length, 4);
+  assertEquals(standalone.map((r) => [r.status, r.level]), [[409, 'warn'], [400, 'warn'], [
+    500,
+    'error',
+  ], [409, 'warn']]);
+  assertEquals(records.filter((r) => r.service === 'fallback').map((r) => [r.status, r.level]), [[
+    409,
+    'warn',
+  ], [404, 'error']]);
+  for (const name of ['direct', 'reversed', 'custom']) {
+    assertEquals(records.filter((r) => r.service === name), []);
+  }
+  assertEquals(standalone.find((r) => r.procedure === 'locked')?.code, 'ORDER_LOCKED');
+  assertEquals(standalone.find((r) => r.procedure === 'privateCode')?.code, 'UNKNOWN');
   for (const r of standalone) {
     assertEquals(Object.keys(r).filter((k) => k !== 'issueCount').sort(), [
       'code',
@@ -61,8 +73,8 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
     ]);
   }
   const failures = records.filter((r) => r.message === 'RPC procedure failed');
-  assertEquals(failures.length, 14);
-  assertEquals(records.length, 19);
+  assertEquals(failures.length, 24);
+  assertEquals(records.length, 32);
   for (
     const [service, procedure, code, status, level] of [
       ['orders', 'missing', 'NOT_FOUND', 404, 'WARN'],
@@ -78,7 +90,17 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
       ['selective', 'conflict', 'CONFLICT', 409, 'WARN'],
       ['strict', 'conflict', 'CONFLICT', 409, 'ERROR'],
       ['loggerOnly', 'missing', 'NOT_FOUND', 404, 'WARN'],
+      ['loggerOnly', 'privateCode', 'UNKNOWN', 409, 'WARN'],
+      ['loggerOnly', 'plain', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
+      ['loggerOnly', 'codeOnly', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
+      ['loggerOnly', 'locked', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
+      ['loggerOnly', 'explicit', 'CONFLICT', 412, 'WARN'],
+      ['loggerOnly', 'v1.health.ready', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
+      ['direct', 'plain', 'CONFLICT', 409, 'WARN'],
+      ['direct', 'v1.health.ready', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
       ['reversed', 'missing', 'NOT_FOUND', 404, 'ERROR'],
+      ['mapperFirst', 'classified', 'CONFLICT', 409, 'ERROR'],
+      ['loggerFirst', 'classified', 'CONFLICT', 409, 'ERROR'],
     ] as const
   ) {
     const record = failures.find((r) =>
@@ -120,8 +142,11 @@ Deno.test('debug keeps health successes quiet and health errors visible in produ
     (line) => JSON.parse(line),
   );
   const health = records.filter((record) => record.properties?.procedure?.startsWith('v1.health.'));
-  assertEquals(health.map((r) => r.message), ['RPC procedure failed']);
-  assertEquals(health[0].properties.procedure, 'v1.health.ready');
+  assertEquals(health.length, 3);
+  for (const record of health) {
+    assertEquals(record.message, 'RPC procedure failed');
+    assertEquals(record.properties.procedure, 'v1.health.ready');
+  }
   assert(
     records.some((r) =>
       r.message === 'RPC procedure started' && r.properties?.procedure === 'missing'

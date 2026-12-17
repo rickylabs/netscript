@@ -27,7 +27,11 @@ try {
   const denied = await app.request('/api/guarded');
   if (denied.status !== 401) throw Error('expected rejection');
   await denied.body?.cancel();
+  const original = Object.assign(new Error(marker), { code: 'CONFLICT', status: 409 });
   const router = os.router({
+    classified: os.handler(() => {
+      throw original;
+    }),
     missing: os.handler(() => {
       throw new ORPCError('NOT_FOUND', { message: marker });
     }),
@@ -37,6 +41,15 @@ try {
     invalid: os.input(z.object({ n: z.number() })).handler(() => true),
     locked: os.handler(() => {
       throw Object.assign(new Error(marker), { code: 'ORDER_LOCKED' });
+    }),
+    privateCode: os.handler(() => {
+      throw new ORPCError(marker, { status: 409, message: marker, data: { value: marker } });
+    }),
+    codeOnly: os.handler(() => {
+      throw { code: 'CONFLICT', message: marker, meta: { nested: marker } };
+    }),
+    explicit: os.handler(() => {
+      throw new ORPCError('CONFLICT', { status: 412, message: marker, data: { value: marker } });
     }),
     plain: os.handler(() => {
       throw { code: 'CONFLICT', status: 409, message: marker, data: { nested: marker } };
@@ -55,10 +68,12 @@ try {
     },
   });
   const handler = createRPCHandler(router, { serviceName: 'orders' });
+  const warnings = ['CONFLICT'];
   const selective = createRPCHandler(router, {
     serviceName: 'selective',
-    warnOnlyCodes: ['CONFLICT'],
+    warnOnlyCodes: warnings,
   });
+  warnings.splice(0, 1, 'NOT_FOUND');
   const strict = createRPCHandler(router, { serviceName: 'strict', warnOnlyCodes: [] });
   const loggerOnly = createRPCHandler(router, { serviceName: 'loggerOnly', errorHandling: false });
   const standalone = createRPCHandler(router, {
@@ -74,10 +89,39 @@ try {
       new ErrorHandlingPlugin({
         serviceName: 'reversed',
         warnOnlyCodes: [],
-        logger: { error() {} },
       }),
     ],
   });
+  const direct = createRPCHandler(router, {
+    logging: false,
+    errorHandling: false,
+    plugins: [
+      new ErrorHandlingPlugin({ serviceName: 'direct' }),
+      new LoggingPlugin({ serviceName: 'direct' }),
+    ],
+  });
+  const customLevels: string[] = [];
+  const custom = createRPCHandler(router, {
+    logging: false,
+    errorHandling: false,
+    plugins: [
+      new LoggingPlugin({ serviceName: 'custom' }),
+      new ErrorHandlingPlugin({
+        serviceName: 'custom',
+        logger: {
+          warn: (ctx) => customLevels.push('warn ' + ctx.status),
+          error: (ctx) => customLevels.push('error ' + ctx.status),
+        },
+      }),
+    ],
+  });
+  const fallbackWarnings = ['CONFLICT'];
+  const fallback = createRPCHandler(router, {
+    serviceName: 'fallback',
+    logging: false,
+    warnOnlyCodes: fallbackWarnings,
+  });
+  fallbackWarnings.length = 0;
   const call = async (
     h: typeof handler,
     path: string,
@@ -123,6 +167,45 @@ try {
     call(strict, 'conflict', 409, 'strict-conflict'),
     call(loggerOnly, 'missing', 404, 'loggerOnly-missing'),
   ]);
+  await call(loggerOnly, 'v1/health/live', 200);
+  for (
+    const [path, status] of Object.entries({
+      plain: 500,
+      privateCode: 409,
+      codeOnly: 500,
+      locked: 500,
+      explicit: 412,
+      'v1/health/ready': 500,
+    })
+  ) {
+    await call(loggerOnly, path, status, 'loggerOnly-' + path.replaceAll('/', '-'));
+  }
+  for (const serviceName of ['mapperFirst', 'loggerFirst']) {
+    const calls: Error[] = [];
+    const logger = new LoggingPlugin({ serviceName });
+    const mapper = new ErrorHandlingPlugin({
+      serviceName,
+      errorClassifier(error) {
+        calls.push(error);
+        return 'transient';
+      },
+    });
+    const paired = createRPCHandler(router, {
+      logging: false,
+      errorHandling: false,
+      plugins: serviceName === 'loggerFirst' ? [logger, mapper] : [mapper, logger],
+    });
+    await call(paired, 'classified', 409, serviceName + '-classified');
+    if (calls.length !== 1 || calls[0] !== original) throw new Error('classifier lost the error');
+  }
+  await call(direct, 'plain', 409, 'direct-plain');
+  await call(direct, 'v1/health/ready', 500, 'direct-v1-health-ready');
+  await call(custom, 'plain', 409);
+  await call(custom, 'broken', 500);
+  if (customLevels.join(',') !== 'warn 409,error 500') throw new Error('custom logger skipped');
+  await call(fallback, 'plain', 409);
+  await call(fallback, 'missing', 404);
+  await call(standalone, 'privateCode', 409);
   await call(standalone, 'invalid', 400);
   await call(standalone, 'unknown', 500);
   await call(standalone, 'locked', 409);
