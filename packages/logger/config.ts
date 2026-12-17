@@ -8,6 +8,7 @@ import { env } from 'node:process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   configure,
+  defaultConsoleFormatter,
   getConsoleSink,
   getJsonLinesFormatter,
   type LogLevel,
@@ -15,6 +16,7 @@ import {
   type Sink,
 } from '@logtape/logtape';
 import type { LoggingConfig } from './types.ts';
+import { isProduction } from './production.ts';
 
 let isConfigured = false;
 const contextLocalStorage = new AsyncLocalStorage<Record<string, unknown>>();
@@ -45,14 +47,13 @@ registerLoggerActiveStoreProbe();
  * Default logging configuration based on environment.
  */
 function getDefaultConfig(): LoggingConfig {
-  const isProduction = env.DENO_ENV === 'production';
-  const isDeployment = Boolean(env.DENO_DEPLOYMENT_ID);
+  const production = isProduction();
 
   return {
-    level: (env.NETSCRIPT_LOG_LEVEL as LogLevel) ?? (isProduction ? 'info' : 'debug'),
-    format: isProduction || isDeployment ? 'json' : 'text',
+    level: (env.NETSCRIPT_LOG_LEVEL as LogLevel) ?? (production ? 'info' : 'debug'),
+    format: production ? 'json' : 'text',
     timestamps: true,
-    colors: !isProduction && !env.NO_COLOR,
+    colors: !production && !env.NO_COLOR,
   };
 }
 
@@ -91,7 +92,31 @@ export async function configureLogging(config?: LoggingConfig): Promise<void> {
         categorySeparator: '.',
       }),
     })
-    : getConsoleSink({});
+    : getConsoleSink({
+      formatter(record) {
+        const args = defaultConsoleFormatter(record);
+        const details = [];
+        for (
+          const key of [
+            'procedure',
+            'requestId',
+            'status',
+            'code',
+            'failureKind',
+            'issueCount',
+            'route',
+            'strategy',
+            'vendor',
+          ]
+        ) {
+          const value = record.properties[key];
+          if (typeof value === 'string' || typeof value === 'number') {
+            details.push(key + '=' + JSON.stringify(value).slice(0, 256));
+          }
+        }
+        return details.length ? [...args, details.join(' ')] : args;
+      },
+    });
 
   await configure(
     {
@@ -104,6 +129,7 @@ export async function configureLogging(config?: LoggingConfig): Promise<void> {
         {
           // Root NetScript logger
           category: ['netscript'],
+          parentSinks: 'override',
           sinks: ['console'],
           lowestLevel: env.NETSCRIPT_DEBUG ? 'debug' : level,
         },

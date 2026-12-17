@@ -57,7 +57,13 @@ export type CommandOutboxRelayOptions = Readonly<{
   /** Maximum simultaneous publishers, one through batchSize; overlapping drains serialize. */ concurrency:
     number;
   /** Lease milliseconds, one through 60,000. */ leaseMs: number;
-  /** Maximum attempts, one through 10,000. */ maxAttempts: number;
+  /**
+   * Claim number at which a failed delivery becomes terminal, one through 10,000.
+   * Interruptions count as claims. Recovery without a settled failure may dispatch
+   * through maxAttempts + 3 total claims. A higher claim on an active
+   * drain is retained with timeout. Shutdown itself never applies that ceiling.
+   */
+  maxAttempts: number;
   /** Retry delay ceiling, one through 86,400,000 milliseconds. */ maxRetryDelayMs: number;
   /** Classify unstructured sink errors into the closed persisted vocabulary. */ classify(
     error: unknown,

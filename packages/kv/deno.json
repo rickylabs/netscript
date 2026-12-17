@@ -6,6 +6,7 @@
   "exports": {
     ".": "./mod.ts",
     "./redis": "./redis.ts",
+    "./quota": "./quota.ts",
     "./kvdex": "./kvdex.ts",
     "./singleflight": "./singleflight.ts",
     "./testing": "./src/testing/mod.ts"

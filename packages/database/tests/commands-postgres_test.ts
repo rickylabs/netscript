@@ -1,5 +1,7 @@
+import { resolveCommandFixtureImports } from './command-fixture-imports.ts';
 import { prepareLockedFixture } from '../../../.llm/tools/testing/locked-fixture.ts';
 import { assertEquals } from '@std/assert';
+import workspace from '../../../deno.json' with { type: 'json' };
 
 Deno.test({
   name: 'real PostgreSQL generated-client command-store conformance',
@@ -13,6 +15,10 @@ Deno.test({
         JSON.stringify({
           compilerOptions: { strict: true, isolatedDeclarations: false },
           imports: {
+            '@opentelemetry/api': 'npm:@opentelemetry/api@' +
+              workspace.catalog['@opentelemetry/api'],
+            '@prisma/instrumentation-contract': 'npm:@prisma/instrumentation-contract@' +
+              workspace.catalog['@prisma/instrumentation-contract'],
             '@prisma/client': 'npm:@prisma/client@^7.10.1',
             '@prisma/adapter-pg': 'npm:@prisma/adapter-pg@^7.10.1',
             prisma: 'npm:prisma@7.10.1',
@@ -20,7 +26,11 @@ Deno.test({
         }),
       );
       let frozen = await prepareLockedFixture(temp);
-      await Deno.copyFile(fixture + 'schema.prisma', temp + '/schema.prisma');
+      await Deno.writeTextFile(
+        temp + '/schema.prisma',
+        await Deno.readTextFile(fixture + 'schema.prisma') + '\n' +
+          await Deno.readTextFile(fixture + 'bridge-relations.prisma'),
+      );
       const generated = await new Deno.Command(Deno.execPath(), {
         args: [
           'run',
@@ -41,11 +51,7 @@ Deno.test({
         const source = await Deno.readTextFile(fixture + name + '.ts.template');
         await Deno.writeTextFile(
           temp + '/' + name + (name === 'postgres-conformance' ? '_test' : '') + '.ts',
-          source.replaceAll('../../../commands.ts', new URL('../commands.ts', import.meta.url).href)
-            .replaceAll(
-              '../../../commands-postgres.ts',
-              new URL('../commands-postgres.ts', import.meta.url).href,
-            ),
+          resolveCommandFixtureImports(source),
         );
       }
 

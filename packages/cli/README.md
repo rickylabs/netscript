@@ -140,6 +140,7 @@ for configuration.
 | `generate`    | `aspire`, `plugins`, `runtime-schemas` — regenerate derived artifacts on demand.                                                   |
 | `config`      | `inspect`, `get`, `set`, `override`, `runtime` — resolved configuration and runtime overrides.                                     |
 | `agent`       | `init`, `mcp` — install and run the agent tooling.                                                                                 |
+| `compile`     | Build one service entrypoint into a standalone executable with explicit runtime permissions.                                      |
 | `deploy`      | Bare-metal, Deno Deploy, Kubernetes, Azure, Cloud Run, and native desktop targets (see below).                                     |
 | `marketplace` | `search`, `publish` — plugin discovery and distribution.                                                                           |
 
@@ -229,6 +230,26 @@ the application's `deno.lock` byte-identical.
 `--with-docs` is deliberately opt-in because it expands to several megabytes. It installs the
 release task router/prose and generates API text for every export subpath of the exact NetScript
 package versions present in the project; a version mismatch aborts rather than writing stale docs.
+
+## Compile one service
+
+From a Deno project root with a committed lockfile, build a single binary without loading
+`netscript.config.ts` or writing deployment manifests.
+
+```sh
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env=PORT
+dist/app
+```
+
+Generate the Prisma client first if the service uses one. The compiler stages the reachable graph,
+checks its resolutions against your lock and minifies the service and its workers. A bundle failure
+stops the build. Use `--no-bundle` to request direct compilation. Grant each runtime permission
+explicitly. The build reports the embedded grants, tracing capability, workers, target, V8 profile,
+old-space cap per isolate and executable size. Run `netscript compile --help` for all options.
+
+Keep worker entrypoints local to the project. Worker discovery skips JSR, npm and HTTP
+dependencies. Declare every dynamically selected worker with `--worker` and keep shared exports in
+a separate module. Use `--include` for individual assets. Run `deno check` before compiling.
 
 ## Deployment
 

@@ -5,8 +5,10 @@
  */
 
 import { env } from 'node:process';
+import { ORPCError } from '@orpc/server';
 import { getLogger, type Logger } from '@logtape/logtape';
 import { DEFAULT_RPC_SKIP_PATHS } from './constants.ts';
+import { isProduction } from './production.ts';
 import { createFieldRedactor, type FieldRedactor, REDACTED_VALUE } from './redaction.ts';
 
 /**
@@ -125,9 +127,8 @@ export interface LoggingPluginOptions {
   maxInputKeys?: number;
 
   /**
-   * Procedure paths to skip logging for.
-   *
-   * @default ['v1.health.*']
+   * Explicitly exclude these paths from procedure logs. By default health
+   * successes are quiet and failures remain visible.
    */
   skipPaths?: string[];
 
@@ -160,7 +161,8 @@ export interface LoggingPluginOptions {
   logger?: Logger;
 
   /**
-   * Optional error-code to HTTP-status map used when thrown errors omit `.status`.
+   * Additional recognized error codes. Only the error-handling plugin can map
+   * non-oRPC throws to a response other than the transport's default 500.
    */
   errorStatusMap?: Readonly<Record<string, number>>;
 }
@@ -189,9 +191,12 @@ export interface LoggingPluginOptions {
 export class LoggingPlugin {
   private readonly logger: Logger;
   private readonly options:
-    & Required<Omit<LoggingPluginOptions, 'errorStatusMap' | 'logger' | 'redactFields'>>
+    & Required<
+      Omit<LoggingPluginOptions, 'errorStatusMap' | 'logger' | 'redactFields' | 'skipPaths'>
+    >
     & {
       logger?: Logger;
+      skipPaths?: readonly string[];
       errorStatusMap?: Readonly<Record<string, number>>;
     };
   private readonly redactor: FieldRedactor;
@@ -202,7 +207,7 @@ export class LoggingPlugin {
   readonly name: string = 'netscript-logging';
 
   /**
-   * Plugin order. Runs after tracing and before error handling.
+   * Initialize after the error handler so failure records use its status and warning policy.
    */
   order = 900;
 
@@ -225,7 +230,7 @@ export class LoggingPlugin {
       },
       logInputKeys: options.logInputKeys ?? true,
       maxInputKeys: options.maxInputKeys ?? 20,
-      skipPaths: options.skipPaths ?? [...DEFAULT_RPC_SKIP_PATHS],
+      skipPaths: options.skipPaths?.slice(),
       logger: options.logger,
       errorStatusMap: options.errorStatusMap,
     };
@@ -245,6 +250,46 @@ export class LoggingPlugin {
       this.options;
     const logger = this.logger;
     const redactor = this.redactor;
+    const production = isProduction();
+    // The handler options are shared by all calls. Only register a path
+    // predicate here. An explicit error logger takes precedence over LogTape.
+    const owner = Symbol.for('netscript.orpc.failure-owner');
+    const enabled = (path: string) => !skipPaths || !shouldSkipPath(path, skipPaths);
+    if (Reflect.get(handlerOptions, owner) !== 'custom') {
+      Object.defineProperty(handlerOptions, owner, { value: enabled, configurable: true });
+    }
+    function fields(error: unknown) {
+      const err = toLoggableError(error);
+      const project = Reflect.get(handlerOptions, Symbol.for('netscript.orpc.failure-projection'));
+      // Without a mapper, oRPC only passes real ORPCErrors through. Status
+      // fields on arbitrary throws cannot change the HTTP response.
+      const mapped = typeof project === 'function' ? project(error ?? err) : undefined;
+      const wire = mapped ?? (error instanceof ORPCError ? error : undefined);
+      const status = wire?.status ?? 500;
+      const raw = wire?.code ?? 'INTERNAL_SERVER_ERROR';
+      const code = typeof raw === 'string' && (Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, raw) ||
+          (errorStatusMap && Object.hasOwn(errorStatusMap, raw) &&
+            isValidErrorHttpStatus(errorStatusMap[raw])))
+        ? raw
+        : 'UNKNOWN';
+      const issues = err.cause && typeof err.cause === 'object'
+        ? Reflect.get(err.cause, 'issues')
+        : undefined;
+      const kind = err.name === 'PrismaClientKnownRequestError'
+        ? 'database'
+        : err instanceof TypeError
+        ? 'type'
+        : err instanceof RangeError
+        ? 'range'
+        : 'internal';
+      const details = {
+        status,
+        code,
+        ...(Array.isArray(issues) ? { issueCount: issues.length } : {}),
+        ...(!production && status >= 500 ? { failureKind: kind } : {}),
+      };
+      return { details, warn: status >= 400 && status < 500 && (mapped?.warn ?? true) };
+    }
     const startLevel = levels.start ?? 'debug';
     const successLevel = levels.success ?? 'debug';
     const clientErrorLevel = levels.clientError ?? 'warn';
@@ -285,12 +330,10 @@ export class LoggingPlugin {
 
         return result;
       } catch (error: unknown) {
-        const err = toLoggableError(error);
-
-        requestLogger[serverErrorLevel]('RPC request failed', {
-          code: err.code ?? 'UNKNOWN',
+        const { details, warn } = fields(error);
+        requestLogger[warn ? clientErrorLevel : serverErrorLevel]('RPC request failed', {
+          ...details,
           duration: Math.round(performance.now() - startTime),
-          error: err.message,
         });
 
         throw error;
@@ -305,7 +348,7 @@ export class LoggingPlugin {
         ? options.path.join('.')
         : String(options.path);
 
-      if (shouldSkipPath(procedurePath, skipPaths)) {
+      if (!enabled(procedurePath)) {
         return await options.next();
       }
 
@@ -316,41 +359,38 @@ export class LoggingPlugin {
         service: serviceName,
       });
 
-      if (debug || startLevel === 'info') {
-        procedureLogger[startLevel]('RPC procedure started', {
-          inputSummary: formatInputSummary(options.input, debug, maxInputKeys, redactor),
-          ...(logInputKeys ? { inputKeys: extractInputKeys(options.input, maxInputKeys) } : {}),
-          ...(debug && options.input ? { input: redactor.redact(options.input) } : {}),
-        });
+      const quiet = !skipPaths &&
+        shouldSkipPath(procedurePath, DEFAULT_RPC_SKIP_PATHS);
+      if (!quiet && (debug || startLevel === 'info')) {
+        procedureLogger[startLevel](
+          'RPC procedure started',
+          production ? {} : {
+            inputSummary: formatInputSummary(options.input, debug, maxInputKeys, redactor),
+            ...(logInputKeys ? { inputKeys: extractInputKeys(options.input, maxInputKeys) } : {}),
+            ...(debug && options.input ? { input: redactor.redact(options.input) } : {}),
+          },
+        );
       }
 
       try {
         const result = await options.next();
         const duration = Math.round(performance.now() - startTime);
 
-        if (debug) {
+        if (!quiet && debug) {
           procedureLogger[successLevel]('RPC procedure completed', {
             duration,
-            resultSummary: formatResultSummary(result),
+            ...(!production ? { resultSummary: formatResultSummary(result) } : {}),
           });
         }
 
         return result;
       } catch (error: unknown) {
+        if (Reflect.get(handlerOptions, owner) === 'custom') throw error;
         const duration = Math.round(performance.now() - startTime);
-        const err = toLoggableError(error);
-        const resolvedStatus = resolveErrorHttpStatus(err, errorStatusMap);
-        const isClientError = typeof resolvedStatus === 'number' && resolvedStatus >= 400 &&
-          resolvedStatus < 500;
-        const level = isClientError ? clientErrorLevel : serverErrorLevel;
-
-        procedureLogger[level]('RPC procedure failed', {
-          code: err.code ?? 'UNKNOWN',
+        const { details, warn } = fields(error);
+        procedureLogger[warn ? clientErrorLevel : serverErrorLevel]('RPC procedure failed', {
+          ...details,
           duration,
-          error: err.message,
-          ...(typeof resolvedStatus === 'number' ? { status: resolvedStatus } : {}),
-          ...(err.cause !== undefined ? { cause: err.cause } : {}),
-          ...(debug && err.stack ? { stack: err.stack } : {}),
         });
 
         throw error;
@@ -541,7 +581,7 @@ function toLoggableError(error: unknown): Error & {
     return error;
   }
 
-  return new Error(String(error));
+  return new Error();
 }
 
 const DEFAULT_ORPC_ERROR_STATUS_MAP: Readonly<Record<string, number>> = {
@@ -592,33 +632,6 @@ function attachRootHandlerInterceptor<TOptions extends LoggingHandlerOptions>(
   handlerOptions.rootInterceptors ??= [];
   handlerOptions.rootInterceptors.push(interceptor);
   return handlerOptions;
-}
-
-function resolveErrorHttpStatus(
-  error: { readonly code?: string; readonly status?: number },
-  errorStatusMap?: Readonly<Record<string, number>>,
-): number | undefined {
-  if (isValidErrorHttpStatus(error.status)) {
-    return error.status;
-  }
-
-  const code = error.code;
-  if (typeof code !== 'string' || code.length === 0) {
-    return undefined;
-  }
-
-  if (errorStatusMap && Object.hasOwn(errorStatusMap, code)) {
-    const mapped = errorStatusMap[code];
-    if (isValidErrorHttpStatus(mapped)) {
-      return mapped;
-    }
-  }
-
-  if (Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, code)) {
-    return DEFAULT_ORPC_ERROR_STATUS_MAP[code];
-  }
-
-  return 500;
 }
 
 function hasMatchedResult(result: unknown): result is { matched?: boolean } {

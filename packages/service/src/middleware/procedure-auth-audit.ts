@@ -83,7 +83,7 @@ export function logInProcessAuthDecision(
   };
   const message = event.decision === 'allow' ? 'auth decision allow' : 'auth decision deny';
   if (event.decision === 'allow') {
-    logger.info(message, fields);
+    logger.debug(message, fields);
   } else {
     logger.warn(message, fields);
   }

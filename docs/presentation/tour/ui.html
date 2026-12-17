@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fresh and design systems | NetScript</title>
+    <meta
+      name="description"
+      content="These captures show the same Orders page with different typography, spacing and controls. Choose a theme to compare the table and filters."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Fresh and design systems</small>
+        <h1>Northwind in four themes</h1>
+        <p>
+          These captures show the same Orders page with different typography,
+          spacing and controls. Choose a theme to compare the table and filters.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/web-layer/fresh-ui/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+        <div class="tabs" data-themes>
+          <button aria-pressed="true">Studio Utility</button>
+          <button>Cupertino</button>
+          <button>Fluent</button>
+          <button>Tonal</button>
+        </div>
+        <img
+          class="screen"
+          src="../assets/studio-utility--dark.png"
+          alt="Northwind Orders in Studio Utility"
+        />
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Server rendering</h2>
+          <p>
+            Fresh renders the order list as HTML. The filters can use a Preact
+            island for browser interactions.
+            <a
+              href="https://rickylabs.github.io/netscript/web-layer/interactive/"
+            >
+              Interactive islands ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Component source</h2>
+          <p>
+            The CLI copies the selected components into your project. You can
+            change how the order table behaves while keeping its colors and
+            spacing tied to the theme.
+            <a href="https://rickylabs.github.io/netscript/web-layer/fresh-ui/">
+              Fresh UI ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

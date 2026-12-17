@@ -172,6 +172,14 @@
     "@std/path": "jsr:@std/path@1",
     "zod": "catalog:"
   },
+  "scopes": {
+    "./tools/docs-site/tour/": {
+      "@orpc/contract": "catalog:",
+      "@orpc/server": "catalog:",
+      "hono": "jsr:@hono/hono@4.13.23",
+      "preact": "catalog:"
+    }
+  },
   "compilerOptions": {
     "strict": true,
     "noImplicitAny": true,
@@ -233,6 +241,7 @@
     "@orpc/openapi": "^1.17.3",
     "@orpc/otel": "^1.17.3",
     "@orpc/server": "^1.17.3",
+    "@orpc/shared": "^1.17.3",
     "@orpc/tanstack-query": "^1.17.3",
     "@orpc/zod": "^1.17.3",
     "@preact/signals": "2.11.4",

@@ -118,7 +118,10 @@ if (mode === 'local') {
     projectRoot,
     sourceBase: sourceRoot,
     packages: localSourcePackages,
-    imports: sharedNpmImports,
+    imports: {
+      ...sharedNpmImports,
+      '@orpc/shared': `npm:@orpc/shared@${rootCatalog['@orpc/shared']}`,
+    },
     targets: [{ path: 'deno.json', includeConfig: true }],
   });
 } else {

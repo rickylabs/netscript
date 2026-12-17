@@ -1,0 +1,58 @@
+[
+  [
+    "web",
+    "POST /orders/SO-10480",
+    0,
+    45,
+    "The web app waits for confirmation."
+  ],
+  [
+    "rpc",
+    "orders.confirm",
+    8,
+    31,
+    "Check access and call the order handler."
+  ],
+  [
+    "command",
+    "command.execute",
+    16,
+    20,
+    "Record the order and its outbox event."
+  ],
+  [
+    "queue",
+    "queue.publish",
+    38,
+    7,
+    "Publish OrderPlaced to the queue."
+  ],
+  [
+    "saga",
+    "order-fulfilment",
+    49,
+    18,
+    "Start the 15-minute payment timer."
+  ],
+  [
+    "task",
+    "score-risk",
+    70,
+    39,
+    "Run the risk check in a Python process."
+  ],
+  [
+    "job",
+    "send-receipt",
+    110,
+    28,
+    "Send the receipt after payment."
+  ],
+  [
+    "sse",
+    "/orders/SO-10480",
+    140,
+    10,
+    "Deliver the update to the browser."
+  ]
+]

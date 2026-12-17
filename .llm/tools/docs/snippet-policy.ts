@@ -15,6 +15,7 @@ export const TIER_1_PAGES = [
   'services-sdk/command-compatibility.md',
   'orchestration-runtime/how-to/outbound-webhooks.md',
   'services-sdk/how-to/add-a-service.md',
+  'services-sdk/how-to/run-a-service-in-production.md',
   'web-layer/query.md',
   'web-layer/interactive.md',
   'web-layer/form.md',

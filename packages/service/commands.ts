@@ -15,6 +15,14 @@
  *
  * @module
  */
+export type { CacheKey } from '@netscript/kv/singleflight';
+export type { Principal } from './src/auth/types.ts';
+export { bindCommand } from './src/commands/presentation/bind-command.ts';
+export type {
+  BoundCommand,
+  CommandBindingOptions,
+  CommandProjection,
+} from './src/commands/presentation/binding.ts';
 export { defineCommand } from './src/commands/application/define-command.ts';
 export { jsonCodec } from './src/commands/application/json-codec.ts';
 export { commandTraceContext } from './src/commands/application/command-identity.ts';

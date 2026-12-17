@@ -46,6 +46,34 @@ describe a service surface; the runtime still uses the real Hono app and oRPC ha
 | `createService` | function | `function createService<T extends ServiceRouter>(router: T, config: ServiceConfig): ServiceBuilder<T>` | Factory function to create a new service builder. |
 | `defineService` | function | `async function defineService<T extends ServiceRouter>(router: T, options: DefineServiceOptions): Promise<RunningService>` | One-liner preset for creating a fully-configured service. |
 
+### Raw HTTP routes and in-process testing
+
+`ServiceBuilder.route(method, path, handler)` registers raw, non-oRPC HTTP endpoints directly on
+`createService()`. Accepted methods (`ServiceRouteMethod`) are `'get'`, `'post'`, `'put'`,
+`'patch'`, `'delete'`, and `'all'`. You can pass an empty router (`{}`) when a service exposes raw
+routes without oRPC contracts, or add raw routes alongside a contract router.
+
+Call `.build()` to obtain a non-listening `ServiceApp` and verify handlers in-process through
+`app.fetch(request)` or `app.request(path, init)` without starting a network listener. Use
+`.start()` instead when the test needs `onStartup`/`onShutdown` hooks or database disposal (see
+[Start without a network listener](/services-sdk/how-to/configure-the-procedure-pipeline/#4-start-without-a-network-listener)).
+When `createContractAuthorizer()` guards a contract router, declare each guarded raw path in
+`rawRoutes` as shown in [Raw routes beside a contract router](#raw-routes-beside-a-contract-router).
+
+```ts
+import { createService } from '@netscript/service';
+
+const app = createService({}, { name: 'example' })
+  .route('get', '/example', (c) => c.json({ ok: true }))
+  .route('post', '/example', (c) => c.json({ accepted: true }, 201))
+  .build();
+
+const getResponse = await app.fetch(new Request('http://localhost/example'));
+const postResponse = await app.fetch(
+  new Request('http://localhost/example', { method: 'POST' }),
+);
+```
+
 ## Health primitives
 
 | Symbol | Kind | Signature | Description |

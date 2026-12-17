@@ -27,7 +27,8 @@ function recordingClient(errorOnExecute?: unknown): {
         if (errorOnExecute !== undefined) {
           return Promise.reject(errorOnExecute);
         }
-        return Promise.resolve(1);
+        // Each column in the unnest batch holds one value per inserted row.
+        return Promise.resolve(Array.isArray(params[0]) ? params[0].length : 1);
       },
     },
   };

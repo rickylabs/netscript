@@ -14,6 +14,7 @@ locally and Redis in production.
 | Export                       | Entrypoint             | Purpose                                                                                                             |
 | ---------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `@netscript/kv`              | `./mod.ts`             | [Shared lifecycle](#shared-lifecycle), [adapters](#adapters) for Deno KV and memory, and the portable KV types.     |
+| `@netscript/kv/quota`        | `./quota.ts`           | [Store-clock fixed-window reservations](#netscriptkvquota). |
 | `@netscript/kv/redis`        | `./redis.ts`           | [Redis adapter](#netscriptkvredis); registers the `'redis'` provider on import.                                     |
 | `@netscript/kv/kvdex`        | `./kvdex.ts`           | [kvdex bridge factory](#netscriptkvkvdex) and re-exported [kvdex](https://jsr.io/@olli/kvdex) core APIs.            |
 | `@netscript/kv/singleflight` | `./singleflight.ts`    | [Opt-in singleflight request coalescing (`createSingleflight`) and soft-TTL / SWR cache](#netscriptkvsingleflight). |
@@ -99,7 +100,21 @@ retain their existing `skipInitial` and discovery semantics. `createLazyKv` uses
 batch as readiness when its inner adapter has no promise. A readiness rejection alone does not make
 iteration throw; iteration retains the inner adapter's completion or error behavior.
 
+## `@netscript/kv/quota`
+
+`WindowKv` extends `KvStore` with `reserveFixedWindow(key, limit, windowMs, signal?)`.
+The store chooses the time window and reserves a slot atomically. Changing the limit within
+a window preserves usage. A `Reservation` includes `allowed`, `observedAt` and `resetAt`.
+A denial also names its reason as `quota`, `contention` or `capacity`. Do not retry a reservation
+after losing the reply because it may have consumed a slot.
+
 ## `@netscript/kv/redis`
+
+Use `RedisKvAdapter.openFixedWindow(options)` to verify Redis 7 support and obtain a
+`WindowKv`. Quota reservations do not publish watch events. For ordinary writes, use
+`watch: false` only with a dedicated non-default namespace. That adapter reports
+`supportsWatch === false` and rejects both fixed-key and prefix subscriptions.
+
 
 Importing this module registers the `'redis'` provider factory with the shared lifecycle. It also
 re-exports the Redis adapter and the shared store contracts (`KvStore`, `WatchableKv`, `KvKey`,
@@ -133,6 +148,10 @@ This entrypoint also re-exports the kvdex Deno-KV compatibility types: `KvProvid
 `DenoKvStrictKey`, and `DenoKvWatchOptions`.
 
 ## `@netscript/kv/singleflight`
+
+`createReadCache` uses a `FencedKv` to prevent a pending load from repopulating an evicted
+key. Call `evictCacheKeys` after a confirmed commit or replay. It returns `evicted`,
+`queued` or `dropped`. A queued repair is local to this process. Keep a finite TTL as a fallback.
 
 Opt-in per-process singleflight request coalescing with optional soft-TTL and stale-while-revalidate
 caching. Existing `getKv()` and store adapters stay unchanged unless you construct

@@ -59,3 +59,13 @@ export type {
   CommandOutboxRetentionResult,
   CommandOutboxRetentionStore,
 } from './ports/command-outbox-retention.ts';
+
+export {
+  type CommandOutboxLease,
+  type CommandOutboxRecoveryStore,
+  type CommandOutboxSettlement,
+  type CommandPendingRow,
+  type CommandRecoveryClaim,
+  CommandRecoveryConfigurationError,
+  type CommandRecoveryRow,
+} from './ports/command-outbox-recovery.ts';

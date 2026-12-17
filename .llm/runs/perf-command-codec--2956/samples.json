@@ -1,0 +1,986 @@
+{
+  "before": [
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 15.965714285714286,
+        "bytes": 17471.154285714285,
+        "opsSec": 96086.61192292115
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 14.552857142857142,
+        "bytes": 12946.514285714286,
+        "opsSec": 117036.56071681241
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 137.94142857142856,
+        "bytes": 86631.65714285715,
+        "opsSec": 10817.668795156333
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 81.95714285714286,
+        "bytes": 53144.26285714286,
+        "opsSec": 14588.607722883815
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 311.08,
+        "bytes": 200494.4,
+        "opsSec": 4981.108151115267
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 114.66,
+        "bytes": 145487.28,
+        "opsSec": 8761.251089133008
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 477.83,
+        "bytes": 477749.76,
+        "opsSec": 2356.556855516105
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 253.5,
+        "bytes": 237706.48,
+        "opsSec": 4215.046265190814
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 32823.5,
+        "bytes": 10696468,
+        "opsSec": 30.48776583883646
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 27237,
+        "bytes": 8606996,
+        "opsSec": 36.74459969670642
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 79461,
+        "bytes": 24526044,
+        "opsSec": 12.612439185892534
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 38330.5,
+        "bytes": 11854208,
+        "opsSec": 25.910866050746392
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 24.482857142857142,
+        "bytes": 17544.70857142857,
+        "opsSec": 56513.32180461568
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 18.565714285714286,
+        "bytes": 13787.12,
+        "opsSec": 93485.21564702176
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 197.64,
+        "bytes": 89183.45142857142,
+        "opsSec": 7322.080912801571
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 121.46,
+        "bytes": 51669.94285714286,
+        "opsSec": 8587.829678653598
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 254.97,
+        "bytes": 202970.64,
+        "opsSec": 5503.111211438927
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 138.29,
+        "bytes": 144788.08,
+        "opsSec": 7312.813189506882
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 577.18,
+        "bytes": 469676,
+        "opsSec": 1957.8743366158833
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 323.26,
+        "bytes": 240427.92,
+        "opsSec": 3276.591935468432
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 40017,
+        "bytes": 10695648,
+        "opsSec": 25.01333116751237
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 30547.5,
+        "bytes": 8616692,
+        "opsSec": 32.74735918336732
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 104639.5,
+        "bytes": 24523260,
+        "opsSec": 9.538268130264946
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 46169.5,
+        "bytes": 11719344,
+        "opsSec": 21.70382915665928
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 22.65714285714286,
+        "bytes": 19980.742857142857,
+        "opsSec": 64790.27849638423
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 20.02857142857143,
+        "bytes": 13760.182857142858,
+        "opsSec": 79878.41136446138
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 180.23714285714286,
+        "bytes": 88825.30285714286,
+        "opsSec": 7919.763742133622
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 107.65285714285714,
+        "bytes": 52526.76571428571,
+        "opsSec": 10389.532207898632
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 276.48,
+        "bytes": 205926.8,
+        "opsSec": 5403.387751211599
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 127.76,
+        "bytes": 147379.76,
+        "opsSec": 7894.44994117451
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 663.11,
+        "bytes": 494315.84,
+        "opsSec": 1673.305898256039
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 307.37,
+        "bytes": 246087.52,
+        "opsSec": 3465.188611255662
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 36616.5,
+        "bytes": 10693976,
+        "opsSec": 27.32887556557619
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 32918,
+        "bytes": 8615652,
+        "opsSec": 30.385037678206352
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 89042,
+        "bytes": 24517288,
+        "opsSec": 11.254376383834607
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 41485.5,
+        "bytes": 11700176,
+        "opsSec": 24.15249703066178
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 19.27,
+        "bytes": 16652.822857142855,
+        "opsSec": 83177.01994798818
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 16.59285714285714,
+        "bytes": 11969.542857142857,
+        "opsSec": 109908.15760327384
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 168.6742857142857,
+        "bytes": 92812.67428571428,
+        "opsSec": 8416.166445802413
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 90.64142857142858,
+        "bytes": 51962.99428571429,
+        "opsSec": 13035.970918089717
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 241.38,
+        "bytes": 200414.96,
+        "opsSec": 5934.189482586749
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 149.67,
+        "bytes": 144022.48,
+        "opsSec": 6729.356001303622
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 577.57,
+        "bytes": 469127.84,
+        "opsSec": 1956.3178865537902
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 289.71,
+        "bytes": 236673.76,
+        "opsSec": 3695.3598548817386
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 40743,
+        "bytes": 10695628,
+        "opsSec": 24.556526022642743
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 30846,
+        "bytes": 8616668,
+        "opsSec": 32.4286317967859
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 97744.5,
+        "bytes": 24599240,
+        "opsSec": 10.682825194693285
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 43719,
+        "bytes": 11632420,
+        "opsSec": 22.88281161838603
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 26.004285714285714,
+        "bytes": 17154.777142857143,
+        "opsSec": 63293.20513987841
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 16.225714285714286,
+        "bytes": 12488,
+        "opsSec": 104996.41962209089
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 157.74285714285713,
+        "bytes": 86007.17714285714,
+        "opsSec": 8968.775336790326
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 93.28285714285714,
+        "bytes": 52389.24571428572,
+        "opsSec": 12668.498495353384
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 291.88,
+        "bytes": 202125.28,
+        "opsSec": 5188.016304897656
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 135.77,
+        "bytes": 148148.24,
+        "opsSec": 7437.278824624344
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 595.35,
+        "bytes": 494478.8,
+        "opsSec": 1863.5537963442073
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 322.79,
+        "bytes": 247073.04,
+        "opsSec": 3205.1977538102356
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 40323,
+        "bytes": 10828268,
+        "opsSec": 24.809550724342134
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 31841.5,
+        "bytes": 8608608,
+        "opsSec": 31.39879545742948
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 99119.5,
+        "bytes": 24539696,
+        "opsSec": 10.106978067377515
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 49365,
+        "bytes": 11816056,
+        "opsSec": 20.646049789745284
+      }
+    ]
+  ],
+  "after": [
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 12.508571428571429,
+        "bytes": 11800.65142857143,
+        "opsSec": 145461.10442798169
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 8.71,
+        "bytes": 7880,
+        "opsSec": 245615.75870707846
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 157.48714285714286,
+        "bytes": 77862.45714285714,
+        "opsSec": 9018.470510432418
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 79.96428571428571,
+        "bytes": 48394.182857142856,
+        "opsSec": 15452.876684344248
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 69.05,
+        "bytes": 90732,
+        "opsSec": 15055.463575037365
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 107.94,
+        "bytes": 89233.2,
+        "opsSec": 13050.925232293454
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 365.07,
+        "bytes": 307676.56,
+        "opsSec": 3323.773827428269
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 177.13,
+        "bytes": 164823.52,
+        "opsSec": 6051.162945776308
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 15000,
+        "bytes": 4422308,
+        "opsSec": 66.77271955137275
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 14576.5,
+        "bytes": 4418648,
+        "opsSec": 68.6336451668685
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 46930,
+        "bytes": 13822588,
+        "opsSec": 21.346358596730933
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 25307.5,
+        "bytes": 7548024,
+        "opsSec": 39.61471127956604
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 14.742857142857142,
+        "bytes": 10852.125714285714,
+        "opsSec": 122020.13750623606
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 9.301428571428572,
+        "bytes": 7674.331428571429,
+        "opsSec": 202897.60975021578
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 133.42714285714285,
+        "bytes": 82317.37142857142,
+        "opsSec": 11219.669606695605
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 85.53285714285714,
+        "bytes": 49449.98857142857,
+        "opsSec": 13050.40040399565
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 77.01,
+        "bytes": 91086.48,
+        "opsSec": 13619.873683843527
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 85.06,
+        "bytes": 88905.2,
+        "opsSec": 15316.785588742843
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 385.56,
+        "bytes": 303103.52,
+        "opsSec": 3117.386562667327
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 209.79,
+        "bytes": 159081.6,
+        "opsSec": 5137.736551666315
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 15584.5,
+        "bytes": 4405996,
+        "opsSec": 64.20647157573089
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 14874.5,
+        "bytes": 4418664,
+        "opsSec": 67.2613398667412
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 46751,
+        "bytes": 13837348,
+        "opsSec": 21.439690205052408
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 24850,
+        "bytes": 7535052,
+        "opsSec": 40.35043790413614
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 12.847142857142858,
+        "bytes": 12249.36,
+        "opsSec": 139055.59005458513
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 9.76142857142857,
+        "bytes": 8863.645714285714,
+        "opsSec": 231689.11292858346
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 136.33714285714285,
+        "bytes": 80012.13714285714,
+        "opsSec": 10550.30543887839
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 88.35142857142857,
+        "bytes": 49609.565714285716,
+        "opsSec": 13720.541654055201
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 69.11,
+        "bytes": 91654.4,
+        "opsSec": 15130.662347770485
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 92.76,
+        "bytes": 86681.36,
+        "opsSec": 14176.71559523781
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 370.42,
+        "bytes": 307377.68,
+        "opsSec": 3272.9559154766976
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 187.24,
+        "bytes": 159356.24,
+        "opsSec": 5775.231901549379
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 14261.5,
+        "bytes": 4406436,
+        "opsSec": 70.34697413922127
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 13705.5,
+        "bytes": 4418684,
+        "opsSec": 73.04897776904109
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 46511.5,
+        "bytes": 13823836,
+        "opsSec": 21.54499504163484
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 29676,
+        "bytes": 7535592,
+        "opsSec": 33.79546776754727
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 16.492857142857144,
+        "bytes": 11826.674285714285,
+        "opsSec": 98051.4377842616
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 8.588571428571429,
+        "bytes": 7651.691428571428,
+        "opsSec": 250371.26481840282
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 119.86714285714285,
+        "bytes": 83531.79428571429,
+        "opsSec": 12312.8508239021
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 73.27571428571429,
+        "bytes": 49369.73714285714,
+        "opsSec": 16266.777379902736
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 61.65,
+        "bytes": 91669.2,
+        "opsSec": 16865.08722876093
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 108.3,
+        "bytes": 88960.56,
+        "opsSec": 12696.310350641614
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 334.1,
+        "bytes": 308998.72,
+        "opsSec": 3629.9393037849068
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 173.07,
+        "bytes": 167645.68,
+        "opsSec": 6137.724523333568
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 16226,
+        "bytes": 4422324,
+        "opsSec": 61.72641562512852
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 22039,
+        "bytes": 4418684,
+        "opsSec": 45.3769498390264
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 52924,
+        "bytes": 13837876,
+        "opsSec": 18.944447047727216
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 26318,
+        "bytes": 7535692,
+        "opsSec": 38.0871375051927
+      }
+    ],
+    [
+      {
+        "shape": "small",
+        "mode": "encode",
+        "count": 700,
+        "cpuUs": 15.602857142857143,
+        "bytes": 12918.377142857144,
+        "opsSec": 126215.50034528955
+      },
+      {
+        "shape": "small",
+        "mode": "decode",
+        "count": 700,
+        "cpuUs": 8.834285714285715,
+        "bytes": 7928.32,
+        "opsSec": 232256.66883550186
+      },
+      {
+        "shape": "small",
+        "mode": "write",
+        "count": 700,
+        "cpuUs": 163.69571428571427,
+        "bytes": 79379.94285714286,
+        "opsSec": 7164.517819660366
+      },
+      {
+        "shape": "small",
+        "mode": "replay",
+        "count": 700,
+        "cpuUs": 95.90857142857143,
+        "bytes": 48580.205714285716,
+        "opsSec": 11012.928407044883
+      },
+      {
+        "shape": "nested",
+        "mode": "encode",
+        "count": 100,
+        "cpuUs": 67.59,
+        "bytes": 90530.08,
+        "opsSec": 15613.675206202082
+      },
+      {
+        "shape": "nested",
+        "mode": "decode",
+        "count": 100,
+        "cpuUs": 111.34,
+        "bytes": 89674.24,
+        "opsSec": 12526.801090934034
+      },
+      {
+        "shape": "nested",
+        "mode": "write",
+        "count": 100,
+        "cpuUs": 389.29,
+        "bytes": 313359.36,
+        "opsSec": 2812.1431038883275
+      },
+      {
+        "shape": "nested",
+        "mode": "replay",
+        "count": 100,
+        "cpuUs": 177.37,
+        "bytes": 160346.64,
+        "opsSec": 6073.967685155639
+      },
+      {
+        "shape": "near-limit",
+        "mode": "encode",
+        "count": 2,
+        "cpuUs": 14276,
+        "bytes": 4422324,
+        "opsSec": 70.21729056543273
+      },
+      {
+        "shape": "near-limit",
+        "mode": "decode",
+        "count": 2,
+        "cpuUs": 14178.5,
+        "bytes": 4418664,
+        "opsSec": 70.5780778632177
+      },
+      {
+        "shape": "near-limit",
+        "mode": "write",
+        "count": 2,
+        "cpuUs": 46499.5,
+        "bytes": 13826192,
+        "opsSec": 21.54728093999928
+      },
+      {
+        "shape": "near-limit",
+        "mode": "replay",
+        "count": 2,
+        "cpuUs": 24872.5,
+        "bytes": 7537684,
+        "opsSec": 40.34317193025372
+      }
+    ]
+  ]
+}

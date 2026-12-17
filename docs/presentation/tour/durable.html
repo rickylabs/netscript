@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Durable workflows | NetScript</title>
+    <meta
+      name="description"
+      content="A payment can fail after the warehouse reserves stock. In this example, the checkout saga records the reservation so it can release the item if the card issuer declines the charge."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Durable workflows</small>
+        <h1>Checkout recovery</h1>
+        <p>
+          A payment can fail after the warehouse reserves stock. In this
+          example, the checkout saga records the reservation so it can release
+          the item if the card issuer declines the charge.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/durable-workflows/sagas/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+        <div class="actions">
+          <button class="cta" data-charge="fail">Decline payment</button>
+          <button data-charge="success">Accept payment</button>
+        </div>
+        <div class="route">
+          <span>Reserve stock</span>
+          <span>Charge card</span>
+          <span>Complete or release</span>
+        </div>
+        <code id="status" aria-live="polite">Simulated order / SO-10480</code>
+        <img class="picture" src="engine.jpg" alt="" />
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>The reservation</h2>
+          <p>
+            The saga saves its state between messages. A replacement worker can
+            read the reservation ID even if the original process stopped before
+            payment finished.
+            <a
+              href="https://rickylabs.github.io/netscript/durable-workflows/sagas/"
+            >
+              Saga state ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Compensation</h2>
+          <p>
+            A decline triggers the release handler. Use the original reservation
+            ID so a repeated message cannot release a second item.
+            <a
+              href="https://rickylabs.github.io/netscript/explanation/durability-model/"
+            >
+              Recovery and retries ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>A local test</h2>
+          <p>
+            With
+            <code>MemorySagaStore</code>
+            , you can simulate a decline and check that the stock count returns
+            to its original value. A separate restart test needs persistent
+            storage.
+            <a
+              href="https://rickylabs.github.io/netscript/tutorials/storefront/04-checkout-saga/"
+            >
+              Checkout tutorial ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

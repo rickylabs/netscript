@@ -4,6 +4,8 @@ export interface GuidanceConcept {
   readonly name: string;
   /** Natural-language phrases that activate the concept. */
   readonly aliases: readonly string[];
+  /** Optional intent substrings where at least one must co-occur with an alias to activate. */
+  readonly requiredIntentTerms?: readonly string[];
   /** Documentation terms contributed to section retrieval. */
   readonly terms: readonly string[];
   /** At least one corpus term required before this concept can seed a section. */
@@ -174,6 +176,41 @@ export const GUIDANCE_CONCEPTS: readonly GuidanceConcept[] = Object.freeze([
       { heading: 'task router' },
       { heading: 'what you will build', title: 'the page builder and the query island' },
       { heading: 'what you will build', title: 'sdk client and cache-first query' },
+    ],
+  },
+  {
+    name: 'service-raw-routes',
+    aliases: [
+      'servicebuilder.route',
+      'raw route',
+      'raw http route',
+      'raw get',
+      'raw post',
+      'custom http route',
+      'non-orpc route',
+      'raw service route',
+    ],
+    requiredIntentTerms: ['service', 'createservice', 'servicebuilder'],
+    terms: [
+      'raw',
+      'route',
+      'http',
+      'createservice',
+      'servicebuilder',
+      'method',
+      'handler',
+      'build',
+      'fetch',
+      'process',
+      'contract',
+      'router',
+      'listener',
+    ],
+    requiredAnyTerms: ['route', 'router'],
+    routeHints: [
+      { heading: 'raw http routes and in-process testing', title: '@netscript/service' },
+      { heading: 'raw routes beside a contract router', title: '@netscript/service' },
+      { heading: '4. start without a network listener' },
     ],
   },
 ]);

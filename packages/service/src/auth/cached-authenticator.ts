@@ -57,7 +57,7 @@ export type AuthRevocationEvent =
 export interface CachedAuthenticatorOptions {
   /** Maximum cached credential entries before LRU eviction (default: 4096). */
   readonly maxEntries?: number;
-  /** Maximum lifetime in milliseconds for a cached entry (default: 60000). */
+  /** Maximum lifetime in milliseconds from the start of authentication (default: 60000). */
   readonly ttlMs?: number;
   /** Maximum ambient trust ceiling applied when `claims.exp` is absent (default: 300000). */
   readonly maxTrustTtlMs?: number;
@@ -228,6 +228,7 @@ export function createCachedAuthenticator(
     extractedScheme: string,
     result: Extract<AuthnResult, { readonly ok: true }>,
     callEpoch: number,
+    startedAtMs: number,
   ): void => {
     if (
       maxEntries === 0 ||
@@ -246,7 +247,7 @@ export function createCachedAuthenticator(
 
     const nowMs = now();
     const trustCapMs = Math.min(ttlMs, maxTrustTtlMs);
-    const expiry = validatePrincipalExpiry(result.principal, nowMs, trustCapMs);
+    const expiry = validatePrincipalExpiry(result.principal, startedAtMs, trustCapMs);
     if (!expiry.ok || !(nowMs < expiry.expiresAtMs)) {
       return;
     }
@@ -379,18 +380,19 @@ export function createCachedAuthenticator(
 
       const tokenDigest = sha256Hex(credential.token);
       const callEpoch = revocationEpoch;
+      const startedAtMs = now();
       const upstream = authenticator.authenticate(request);
 
       if (!isPromiseLike(upstream)) {
         if (upstream.ok) {
-          storeEntry(cacheKey, tokenDigest, scheme, upstream, callEpoch);
+          storeEntry(cacheKey, tokenDigest, scheme, upstream, callEpoch, startedAtMs);
         }
         return upstream;
       }
 
       return upstream.then((resolved) => {
         if (resolved.ok) {
-          storeEntry(cacheKey, tokenDigest, scheme, resolved, callEpoch);
+          storeEntry(cacheKey, tokenDigest, scheme, resolved, callEpoch, startedAtMs);
         }
         return resolved;
       });

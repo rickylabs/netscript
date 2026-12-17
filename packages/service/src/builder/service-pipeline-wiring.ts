@@ -12,6 +12,7 @@ import type { Context, Hono } from 'hono';
 import type { Logger } from '@netscript/logger';
 import type { BoundContractAuthorizerEntry } from '../auth/contract/procedure-policy-decision.ts';
 import type { AuthnOptions, AuthzOptions } from '../auth/options.ts';
+import { COMMAND_HTTP_INGRESS, type CommandHttpIngress } from '../middleware/command-ingress.ts';
 import type { ProcedureAuthConfig } from '../middleware/procedure-auth.ts';
 import {
   CORRELATION_REQUEST_ID_SYMBOL,
@@ -97,6 +98,8 @@ export function buildServiceRpcContext<TCustom extends object>(
   c: Context,
   traceContext: boolean,
   deps: {
+    readonly serviceId: symbol;
+    readonly serviceName: string;
     readonly contextFactory: ContextFactory<TCustom>;
     readonly database: DbContext | null;
     readonly needsHttpMeta: boolean;
@@ -118,14 +121,21 @@ export function buildServiceRpcContext<TCustom extends object>(
   const httpRequestId = typeof rawRequestId === 'string' && rawRequestId.trim().length > 0
     ? rawRequestId.trim()
     : undefined;
+  const rawRequest = 'raw' in c.req && c.req.raw instanceof Request ? c.req.raw : undefined;
+  const principal = c.get('principal');
+  const ingress: CommandHttpIngress | undefined = rawRequest && Object.freeze({
+    serviceId: deps.serviceId,
+    serviceName: deps.serviceName,
+    principal,
+    requestId: httpRequestId,
+    idempotencyKey: c.req.header('idempotency-key'),
+  });
   const customContext = deps.contextFactory(c);
   const customRequestId = Reflect.get(customContext, 'requestId');
   const hasIncompatibleRequestId = customRequestId !== undefined &&
     typeof customRequestId !== 'string';
   const hasExplicitStringRequestId = typeof customRequestId === 'string' &&
     customRequestId.trim().length > 0;
-  const principal = c.get('principal');
-  const rawRequest = 'raw' in c.req && c.req.raw instanceof Request ? c.req.raw : undefined;
   const rawLogger = c.get('logger');
   const httpMeta: HttpRequestMetadata | undefined = rawRequest && deps.needsHttpMeta
     ? {
@@ -138,6 +148,7 @@ export function buildServiceRpcContext<TCustom extends object>(
 
   return {
     ...customContext,
+    ...(ingress ? { [COMMAND_HTTP_INGRESS]: ingress } : {}),
     ...(deps.database ? { db: deps.database } : {}),
     ...(traceHeaders ? { traceHeaders } : {}),
     ...(httpRequestId && !hasIncompatibleRequestId && !hasExplicitStringRequestId

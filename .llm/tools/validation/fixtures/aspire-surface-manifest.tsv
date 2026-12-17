@@ -108,6 +108,22 @@ docs/architecture/doctrine/07-composition-and-extension.md	doc:doctrine	archival
 docs/architecture/doctrine/09-anti-patterns-and-fitness-functions.md	doc:doctrine	archival	exempt — doctrine changes need their own run
 docs/architecture/doctrine/10-codebase-verdict-and-handoff.md	doc:doctrine	archival	exempt — doctrine changes need their own run
 docs/architecture/doctrine/11-plugin-thinness-and-base-seams.md	doc:doctrine	archival	exempt — doctrine changes need their own run
+docs/presentation/brand/catalog.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/brand/render.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/brand/results.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/brand/samples.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/brand/scaffold.json	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/brand/scenarios.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/coverage.md	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/deck.html	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/netscript-keynote.pdf	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/README.md	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/tour/agents.html	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/tour/benchmarks.html	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/tour/editor_test.ts	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/tour/examples.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/tour/index.html	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
+docs/presentation/tour/operations.html	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/site/_data/xref.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 docs/site/_diagrams/architecture-overview.mmd	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
 docs/site/_diagrams/aspire-resource-graph.mmd	doc:diagram-source	S11	diagrams:render if S6/S8 add nodes
@@ -149,6 +165,7 @@ docs/site/background-processing/how-to/tune-worker-runtime.md	doc:public-page	S1
 docs/site/background-processing/workers.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/cli-reference.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/comparisons/_data.ts	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/comparisons/_pg18.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/comparisons/benchmarks.page.ts	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/comparisons/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/data-persistence/database.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -1069,4 +1086,6 @@ skills/netscript-build/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embe
 skills/netscript-operate/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/netscript/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 tools/bench/fresh3-s1-regression.ts	tooling-doc	web-runtime-S7	standalone benchmark harness; --no-aspire scaffold references only, no version pins
+tools/docs-site/tour/catalog.mjs	tooling-doc	S11	offline tour tooling and CLI examples, enforce Aspire version parity
+tools/docs-site/tour/language-service.js	tooling-doc	S11	offline tour tooling and CLI examples, enforce Aspire version parity
 tools/fresh-ui-browser/README.md	tooling-doc	design-system-S0	browser evidence guide; orchestration references only, no version pins
