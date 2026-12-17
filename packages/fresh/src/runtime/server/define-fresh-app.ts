@@ -1,3 +1,4 @@
+import { mountUnifiedServices, type UnifiedService } from './nitro-service-handler.ts';
 import { App, type FreshConfig, type Middleware } from './fresh-compat.ts';
 import { cacheQuery, setCacheProvider } from '@netscript/sdk/cache';
 import {
@@ -33,6 +34,12 @@ export interface DefineFreshAppOptions<State extends object> {
    * Stable app identifier used as the default telemetry service name.
    */
   name?: string;
+  /**
+   * Already-started services keyed by name. Register each app once in the
+   * composition root. Build with unifiedRuntime to drain them on Nitro close.
+   * Omitting this option keeps the split HTTP deployment unchanged.
+   */
+  unifiedServices?: Readonly<Record<string, UnifiedService>>;
   /**
    * Reuse an existing Fresh app instance instead of constructing a new one.
    */
@@ -78,6 +85,12 @@ export interface DefineFreshAppOptions<State extends object> {
   queryCacheInvalidation?: FreshQueryCacheInvalidationOptions | false;
 }
 
+/** Return a disposable application when mounting started services. */
+export function defineFreshApp<State extends object>(
+  options: DefineFreshAppOptions<State> & {
+    unifiedServices: Readonly<Record<string, UnifiedService>>;
+  },
+): App<State> & AsyncDisposable;
 /**
  * Create a NetScript-managed Fresh app with the baseline bootstrap defaults.
  *
@@ -87,6 +100,9 @@ export interface DefineFreshAppOptions<State extends object> {
  * explicitly installs the shared server cache provider; importing this module
  * alone does not mutate the provider registry.
  */
+export function defineFreshApp<State extends object>(
+  options?: DefineFreshAppOptions<State>,
+): App<State>;
 export function defineFreshApp<State extends object>(
   options: DefineFreshAppOptions<State> = {},
 ): App<State> {
@@ -112,6 +128,7 @@ export function defineFreshApp<State extends object>(
     registerQueryCacheInvalidationRoute(app, options.queryCacheInvalidation);
   }
 
+  if (options.unifiedServices) mountUnifiedServices(app, options.unifiedServices);
   options.configure?.(app);
   registerFsRoutes(app, options);
 

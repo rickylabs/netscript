@@ -6,6 +6,7 @@
 
 import { resolve } from '@std/path';
 import type * as Vite from 'vite';
+import { unifiedRuntimePlugin } from './unified-runtime.ts';
 import { fresh } from '@netscript/fresh-runtime/vite';
 import {
   type ConfigEnv,
@@ -114,8 +115,10 @@ export interface NetScriptVitePluginOptions {
   /** Override the deployment directory. Defaults to .output under the app root. */
   outputDir?: string;
   /** Enable the Fresh application build, with extra islands beyond file discovery.
-   * Pass [] for file discovery alone. Omit for standalone manifest tooling. */
+   * Pass [] for file discovery alone. Either this or unifiedRuntime enables the app build. */
   islandSpecifiers?: readonly string[];
+  /** Start the SSR composition root at production Nitro startup and await disposal on close. */
+  unifiedRuntime?: { serverDir?: string | false };
   /** Route files or directories excluded from discovery. */
   ignore?: readonly RegExp[];
   /** Fresh app root used for aliases and route manifest output. */
@@ -314,11 +317,16 @@ function logRouteManifestResult(
 
 /** Create the NetScript Fresh Vite plugin for aliases, env mapping, and route manifests. */
 export function createNetScriptVitePlugin(
-  options: NetScriptVitePluginOptions & { islandSpecifiers: readonly string[] },
+  options:
+    & NetScriptVitePluginOptions
+    & ({ islandSpecifiers: readonly string[] } | { unifiedRuntime: object }),
 ): NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']>;
 /** Create the standalone manifest plugin for tooling without an application build. */
 export function createNetScriptVitePlugin(
-  options?: NetScriptVitePluginOptions & { islandSpecifiers?: undefined },
+  options?: NetScriptVitePluginOptions & {
+    islandSpecifiers?: undefined;
+    unifiedRuntime?: undefined;
+  },
 ): NetScriptVitePlugin;
 /** Support options assembled by a consuming Vite configuration. */
 export function createNetScriptVitePlugin(
@@ -331,6 +339,7 @@ export function createNetScriptVitePlugin(
 ):
   | NetScriptVitePlugin
   | NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']> {
+  const integrated = options.islandSpecifiers || options.unifiedRuntime;
   const appRoot = resolveConfigPath(options.appRoot ?? Deno.cwd());
   const workspaceRoot = resolveConfigPath(options.workspaceRoot ?? defaultWorkspaceRoot(appRoot));
   const aliasPrefix = options.aliasPrefix ?? '@app';
@@ -361,7 +370,7 @@ export function createNetScriptVitePlugin(
         ...buildDefineEntries(options.envMappings ?? [], options.env ?? {}),
       };
       const config: UserConfig = {};
-      if (options.islandSpecifiers && _config.publicDir === undefined) config.publicDir = 'static';
+      if (integrated && _config.publicDir === undefined) config.publicDir = 'static';
 
       config.resolve = {
         ...(aliasEntries.length > 0 ? { alias: aliasEntries } : {}),
@@ -386,19 +395,9 @@ export function createNetScriptVitePlugin(
 
       // The integrated runtime resolves externals against each importer's Deno
       // graph. A blanket Rollup rule here would lose workspace catalog ranges.
-      if (options.islandSpecifiers) return config;
+      if (integrated) return config;
 
-      // Externalize server-only packages with native CJS dynamic require()
-      // calls that Vite cannot bundle correctly (e.g. ioredis, redis-errors).
-      // Deno resolves these natively via npm: specifiers at runtime through
-      // the app's deno.json import map.
-      //
-      // A single filter function covers each package and all its sub-paths.
-      //
-      // IMPORTANT: ssr.external only works in DEV mode. For production builds,
-      // packages must also be in build.rollupOptions.external — otherwise Vite
-      // inlines CJS shims (createRequire + require('./lib/modern')) that fail
-      // at runtime under Deno. See: https://github.com/vitejs/vite/issues/11048
+      // Keep dynamic CommonJS requires external in both dev and production SSR.
       // Dev mode: prevents SSR module runner from evaluating these packages.
       config.ssr = {
         external: SERVER_ONLY_PREFIXES,
@@ -423,7 +422,7 @@ export function createNetScriptVitePlugin(
       // Nitro follows SSR imports with a separate resolver. Return before the
       // runtime plugin turns the request into a path inside node_modules.
       if (
-        !options.islandSpecifiers && SERVER_EXTERNALS.some((pattern) => pattern.test(source)) &&
+        !integrated && SERVER_EXTERNALS.some((pattern) => pattern.test(source)) &&
         this.environment.mode !== 'dev' &&
         this.environment.config.consumer === 'server'
       ) return { id: source, external: true };
@@ -483,10 +482,12 @@ export function createNetScriptVitePlugin(
     },
   };
 
-  if (options.islandSpecifiers) {
+  if (integrated) {
     return [
       plugin,
+      ...(options.unifiedRuntime ? [unifiedRuntimePlugin(appRoot)] : []),
       fresh({
+        serverDir: options.unifiedRuntime?.serverDir,
         serverExternals: SERVER_EXTERNALS,
         outputDir: options.outputDir,
         islandSpecifiers: options.islandSpecifiers,
