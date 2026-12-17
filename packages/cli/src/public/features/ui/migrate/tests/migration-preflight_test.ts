@@ -1,12 +1,12 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
-import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
-import { DenoGeneratedSourceFormatter } from '../../../../kernel/adapters/runtime/process/deno-generated-source-formatter.ts';
-import { DenoProcess } from '../../../../kernel/adapters/runtime/process/deno-process.ts';
-import { variantMigrations } from './variant-migration-data.ts';
-import { migrateVariantCss } from './migrate-css.ts';
-import { migrateVariantSource } from './migrate-source.ts';
-import { MigrateUiVariantsUseCase } from './migrate-ui-variants-use-case.ts';
+import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { DenoGeneratedSourceFormatter } from '../../../../../kernel/adapters/runtime/process/deno-generated-source-formatter.ts';
+import { DenoProcess } from '../../../../../kernel/adapters/runtime/process/deno-process.ts';
+import { variantMigrations } from '../variant-migration-data.ts';
+import { migrateVariantCss } from '../migrate-css.ts';
+import { migrateVariantSource } from '../migrate-source.ts';
+import { MigrateUiVariantsUseCase } from '../migrate-ui-variants-use-case.ts';
 
 Deno.test('state migration classifies the whole compound regardless of class order', () => {
   for (
@@ -131,7 +131,7 @@ Deno.test('Markdown source migration stays idempotent after canonical formatting
     const migration = variantMigrations.find((entry) => entry.file === 'markdown.tsx')!;
     let old = await Deno.readTextFile(
       new URL(
-        '../../../../../../fresh-ui/registry/components/ui/markdown.tsx.template',
+        '../../../../../../../fresh-ui/registry/components/ui/markdown.tsx.template',
         import.meta.url,
       ),
     );

@@ -1,0 +1,202 @@
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { join } from '@std/path';
+import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { createUiMigrateCommand } from '../migrate-ui-command.ts';
+import { createBuiltInAppCodemod, MigrateUiAppUseCase } from '../migrate-ui-variants-use-case.ts';
+import { preact11Codemod } from '../codemods/preact11-codemod.ts';
+
+Deno.test('preact11 codemod rewrites JSX DOM types, useRef(), sidebar-shell role, and pins idempotently', () => {
+  const appFiles = new Map<string, string>([
+    [
+      'deno.json',
+      JSON.stringify(
+        {
+          imports: {
+            preact: 'npm:preact@^10.29.2',
+            '@preact/signals': 'npm:@preact/signals@2.0.0',
+            'preact-render-to-string': 'npm:preact-render-to-string@^6.5.0',
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    ],
+    [
+      'components/ui/sidebar-shell.tsx',
+      [
+        "import type { ComponentChildren, JSX } from 'preact';",
+        "import { useRef } from 'preact/hooks';",
+        'export interface Props extends JSX.HTMLAttributes<HTMLElement> { children: ComponentChildren }',
+        'export function Sidebar({ children }: Props) {',
+        '  const el = useRef<HTMLElement>();',
+        '  const timer = useRef<number>();',
+        "  return <nav ref={el} data-t={timer.current}><a key='home' role='listitem' href='/'>Home</a>{children}</nav>;",
+        '}',
+        '',
+      ].join('\n'),
+    ],
+  ]);
+
+  const first = preact11Codemod.migrate({ files: appFiles, workspace: new Map() });
+  assertEquals(first.diagnostics, []);
+  const sidebar = first.files.get('components/ui/sidebar-shell.tsx')!;
+  assertStringIncludes(sidebar, 'HTMLAttributes');
+  assert(!sidebar.includes('JSX.HTMLAttributes'));
+  assertStringIncludes(sidebar, 'useRef<HTMLElement>(null)');
+  assertStringIncludes(sidebar, 'useRef<number>(undefined)');
+  assertStringIncludes(sidebar, "<div key='home' role='listitem'><a href='/'>Home</a></div>");
+  const manifest = JSON.parse(first.files.get('deno.json')!);
+  assert(manifest.imports.preact.startsWith('npm:preact@^11.'));
+  assert(manifest.imports['@preact/signals'].startsWith('npm:@preact/signals@2.11.'));
+  assert(
+    manifest.imports['preact-render-to-string'].startsWith('npm:preact-render-to-string@^6.8.'),
+  );
+
+  // Idempotent second pass changes zero files.
+  const nextFiles = new Map(appFiles);
+  for (const [k, v] of first.files) nextFiles.set(k, v);
+  const second = preact11Codemod.migrate({ files: nextFiles, workspace: new Map() });
+  assertEquals(second.diagnostics, []);
+  assertEquals(second.files.size, 0);
+});
+
+Deno.test('preact11 and fresh3 emit blocking manual diagnostics without writing any files', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ui-migrate-diag-' });
+  const fs = new DenoFileSystem();
+  try {
+    await Deno.mkdir(join(root, 'components/ui'), { recursive: true });
+    await Deno.mkdir(join(root, 'routes'), { recursive: true });
+    const sidebarPath = join(root, 'components/ui/sidebar-shell.tsx');
+    const originalSidebar =
+      "export const Link = (props: Record<string, unknown>) => <a role='listitem' {...props}>Home</a>;\n";
+    await Deno.writeTextFile(sidebarPath, originalSidebar);
+    await Deno.writeTextFile(join(root, 'routes/_404.tsx'), 'export default () => <h1>404</h1>;\n');
+
+    await assertRejects(
+      () =>
+        new MigrateUiAppUseCase(fs).execute({
+          appRoot: root,
+          codemod: createBuiltInAppCodemod('preact11'),
+        }),
+      Error,
+      'spreads other props',
+    );
+    assertEquals(await Deno.readTextFile(sidebarPath), originalSidebar);
+
+    await assertRejects(
+      () =>
+        new MigrateUiAppUseCase(fs).execute({
+          appRoot: root,
+          codemod: createBuiltInAppCodemod('fresh3'),
+        }),
+      Error,
+      'Fresh 3 does not load this page',
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('MigrateUiAppUseCase rolls back all written files if a write fails mid-apply', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ui-migrate-rollback-' });
+  const fs = new DenoFileSystem();
+  try {
+    await Deno.mkdir(join(root, 'routes'), { recursive: true });
+    const utilsPath = join(root, 'utils.ts');
+    const routePath = join(root, 'routes/index.tsx');
+    const originalUtils =
+      "import { createDefine } from 'fresh';\nexport const define = createDefine();\n";
+    const originalRoute =
+      "import { HttpError } from 'fresh';\nexport const handler = { GET() { throw new HttpError(404); } };\n";
+    await Deno.writeTextFile(utilsPath, originalUtils);
+    await Deno.writeTextFile(routePath, originalRoute);
+
+    let writeCount = 0;
+    const realWrite = fs.writeFile.bind(fs);
+    fs.writeFile = (path, content) => {
+      writeCount += 1;
+      if (writeCount === 2) return Promise.reject(new Error('simulated disk full'));
+      return realWrite(path, content);
+    };
+
+    await assertRejects(
+      () =>
+        new MigrateUiAppUseCase(fs).execute({
+          appRoot: root,
+          codemod: createBuiltInAppCodemod('fresh3'),
+        }),
+      Error,
+      'simulated disk full',
+    );
+    assertEquals(await Deno.readTextFile(utilsPath), originalUtils);
+    assertEquals(await Deno.readTextFile(routePath), originalRoute);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and idempotency', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ui-migrate-cli-' });
+  const app = join(root, 'apps', 'web');
+  const fs = new DenoFileSystem();
+  try {
+    await Deno.mkdir(join(app, 'routes'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'deno.json'),
+      JSON.stringify({ workspace: ['./apps/web'], exclude: ['**/_fresh/*'] }, null, 2) + '\n',
+    );
+    await Deno.writeTextFile(
+      join(app, 'deno.json'),
+      JSON.stringify(
+        {
+          tasks: { start: 'deno serve -A _fresh/server.js' },
+          imports: {
+            fresh: 'jsr:@fresh/core@^2.3.3',
+            preact: 'npm:preact@^10.29.2',
+            vite: 'npm:vite@7.2.2',
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    await Deno.writeTextFile(
+      join(app, 'utils.ts'),
+      "import { createDefine } from 'fresh';\nexport const define = createDefine();\n",
+    );
+    await Deno.writeTextFile(
+      join(app, 'routes/index.tsx'),
+      "import { IS_BROWSER } from 'fresh/runtime';\nexport const handler = { GET() { return new Response(String(IS_BROWSER)); } };\n",
+    );
+
+    const runCli = async (args: string[]): Promise<string[]> => {
+      const lines: string[] = [];
+      const cmd = createUiMigrateCommand({
+        fs,
+        resolveUiAppRoot: () => Promise.resolve(root),
+        print: (line) => lines.push(line),
+      });
+      await cmd.parse(args);
+      return lines;
+    };
+
+    const dry = await runCli(['fresh3', '--project-root', root, '--app', 'web', '--dry-run']);
+    assert(dry.some((line) => line.startsWith('would migrate\troutes/index.tsx')));
+    assert(dry.some((line) => line.startsWith('note\t') && line.includes('preact11')));
+    assertStringIncludes(await Deno.readTextFile(join(app, 'utils.ts')), "from 'fresh'");
+
+    const applied = await runCli(['preact11', '--project-root', root, '--app', 'web']);
+    assert(applied.some((line) => line.startsWith('migrated\tdeno.json')));
+    const appliedFresh = await runCli(['fresh3', '--project-root', root, '--app', 'web']);
+    assert(appliedFresh.some((line) => line.startsWith('migrated\troutes/index.tsx')));
+    assert(appliedFresh.some((line) => line.startsWith('migrated\t../../deno.json')));
+
+    // Second apply is a strict no-op for both subcommands.
+    const repeatPreact = await runCli(['preact11', '--project-root', root, '--app', 'web']);
+    assertEquals(repeatPreact.at(-1), 'Migrated 0 files.');
+    const repeatFresh = await runCli(['fresh3', '--project-root', root, '--app', 'web']);
+    assertEquals(repeatFresh.at(-1), 'Migrated 0 files.');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

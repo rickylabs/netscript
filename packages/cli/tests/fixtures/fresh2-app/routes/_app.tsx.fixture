@@ -1,0 +1,19 @@
+import type { PageProps } from 'fresh';
+import { Head } from 'fresh/runtime';
+
+export default function App({ Component }: PageProps) {
+  return (
+    <html lang='en' data-custom-app='fresh2-fixture'>
+      <head>
+        <meta charset='utf-8' />
+        <title>Migrated Fresh 2 App</title>
+        <Head>
+          <meta name='x-migrated' content='fresh2-to-fresh3' />
+        </Head>
+      </head>
+      <body>
+        <Component />
+      </body>
+    </html>
+  );
+}

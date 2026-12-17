@@ -1,0 +1,31 @@
+{
+  "name": "@demo/web",
+  "tasks": {
+    "dev": "deno run -A npm:vite",
+    "build": "deno run -A npm:vite build",
+    "start": "deno serve -A _fresh/server.js",
+    "update": "deno run -A -r jsr:@fresh/update ."
+  },
+  "lint": {
+    "rules": {
+      "tags": ["fresh", "recommended"]
+    }
+  },
+  "exclude": ["**/_fresh/*"],
+  "imports": {
+    "fresh": "jsr:@fresh/core@^2.3.3",
+    "@fresh/plugin-vite": "jsr:@fresh/plugin-vite@^1.0.8",
+    "@netscript/fresh": "__NETSCRIPT_ROOT__/packages/fresh/mod.ts",
+    "@netscript/fresh/server": "__NETSCRIPT_ROOT__/packages/fresh/src/runtime/server/mod.ts",
+    "@netscript/fresh/vite": "__NETSCRIPT_ROOT__/packages/fresh/src/application/vite/vite.ts",
+    "preact": "npm:preact@^10.29.2",
+    "@preact/signals": "npm:@preact/signals@2.0.0",
+    "preact-render-to-string": "npm:preact-render-to-string@^6.5.0",
+    "vite": "npm:vite@7.2.2"
+  },
+  "compilerOptions": {
+    "jsx": "precompile",
+    "jsxImportSource": "preact",
+    "lib": ["dom", "dom.asynciterable", "dom.iterable", "deno.ns", "deno.unstable"]
+  }
+}
