@@ -13,11 +13,26 @@ const intents = [
   'custom HTTP route without oRPC contracts',
 ];
 
+const negativeIntents = [
+  'call a service in-process separate from oRPC',
+  'call a service in-process without oRPC',
+  'add a raw route to my Fresh page',
+  "how do I mount a Hono sub-app with app.route('/api', api) in the web layer",
+  'how do I register a webhook endpoint with .route( in my worker',
+];
+
 Deno.test('raw service route intents activate service-raw-routes without colliding with route-management', () => {
   for (const intent of intents) {
     const names = activatedGuidanceConcepts(intent.toLocaleLowerCase()).map(({ name }) => name);
     assert(names.includes('service-raw-routes'), `${intent}: got ${names.join(', ')}`);
     assert(!names.includes('route-management'), `${intent}: collided with route-management`);
+  }
+  for (const intent of negativeIntents) {
+    const names = activatedGuidanceConcepts(intent.toLocaleLowerCase()).map(({ name }) => name);
+    assert(
+      !names.includes('service-raw-routes'),
+      `${intent}: unexpectedly activated service-raw-routes (${names.join(', ')})`,
+    );
   }
   assertEquals(
     activatedGuidanceConcepts('rename a route').map(({ name }) => name),
@@ -51,6 +66,22 @@ for (
       assertStringIncludes(code, ".route('get'");
       assertStringIncludes(code, ".route('post'");
       assertStringIncludes(code, 'app.fetch(');
+    }
+
+    for (
+      const inProcessIntent of [
+        'call a service in-process separate from oRPC',
+        'call a service in-process without oRPC',
+      ]
+    ) {
+      const inProcess = await corpus.findGuidance(inProcessIntent);
+      const first = inProcess.recommendations[0];
+      assert(first, inProcessIntent);
+      assertEquals(
+        first.slug,
+        `${prefix}services-sdk/how-to/call-services-in-process`,
+        inProcessIntent,
+      );
     }
 
     const targeted = await corpus.findGuidance(TARGETED_INTENT);

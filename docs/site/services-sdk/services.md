@@ -104,7 +104,7 @@ of truth is the `services.<name>.port` field in `netscript.config.ts`, which the
 fallback default. Set the port there rather than editing this line.
 
 Services are not limited to contract-backed oRPC procedures. You can register raw HTTP endpoints
-(`get`, `post`, `put`, `patch`, `delete`, `all`) directly with `createService({}, { name }).route(...)`
+(`get`, `post`, `put`, `patch`, `delete`, `all`) directly with `createService({}, { name: 'example' }).route(...)`
 or alongside a contract router, and test them in-process through `app.fetch(...)`; see
 [Raw HTTP routes and in-process testing](/reference/service/#raw-http-routes-and-in-process-testing).
 
