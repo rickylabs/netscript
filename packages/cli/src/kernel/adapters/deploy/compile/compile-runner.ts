@@ -265,11 +265,11 @@ export async function compileTarget(
       resolvedIncludes = nitro || options.service
         ? [...(target.include ?? [])]
         : await resolveTargetWorkerIncludes(
-        options.projectRoot,
-        target,
-        configFlag,
-        { cachedOnly: options.cachedOnly },
-      );
+          options.projectRoot,
+          target,
+          configFlag,
+          { cachedOnly: options.cachedOnly },
+        );
     } catch (error) {
       return {
         name: target.name,
@@ -296,9 +296,7 @@ export async function compileTarget(
       // --quiet suppresses the large VFS tree output that can hang the process
       '--quiet',
       // Prevent Deno 2.9.8 24-hour minimum dependency age boot traps during compilation
-      ...(nitro
-        ? ['--frozen']
-        : options.service
+      ...(nitro ? ['--frozen'] : options.service
         ? [
           '--frozen',
           '--exclude-unused-npm',
