@@ -4,6 +4,7 @@ import { SCAFFOLD_PACKAGES } from '../../kernel/constants/scaffold/scaffold-pack
 import type { LocalImportResolverPort } from '../ports/local-import-resolver-port.ts';
 
 const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
+  [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_IN_PROCESS]: 'packages/sdk/src/in-process/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_DISCOVERY]: 'packages/sdk/src/discovery/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE]: 'packages/plugin-streams-core/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_WORKERS_CONTRACTS]:

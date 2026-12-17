@@ -334,6 +334,18 @@ describe('generateRegisterApps', () => {
     assertStringIncludes(populated, "from './_aspire-compat.mts'");
   });
 
+  it('defaults to development and sets production mode for the explicit start task only', () => {
+    const dev = generateRegisterApps({ ...emptyOptions, apps: { web: fixtures.MINIMAL_APP } });
+    const production = generateRegisterApps({
+      ...emptyOptions,
+      apps: { web: { ...fixtures.MINIMAL_APP, TaskName: 'start' } },
+    });
+    assertStringIncludes(dev, '.withDenoTask("dev")');
+    assert(!dev.includes(".withEnvironment('MODE', 'production')"));
+    assertStringIncludes(production, '.withDenoTask("start")');
+    assertStringIncludes(production, ".withEnvironment('MODE', 'production')");
+  });
+
   it('should register app type via addDenoApp and withDenoTask with non-empty scriptPath', () => {
     const output = generateRegisterApps({
       ...emptyOptions,

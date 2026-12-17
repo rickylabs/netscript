@@ -1,14 +1,38 @@
+import { readFile } from 'node:fs/promises';
+import config from '../../netscript.config.ts';
 import tailwindCSS from '@tailwindcss/vite';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import { createNetScriptVitePlugin } from '@netscript/fresh/vite';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 const appRoot = resolve(import.meta.dirname!, '.');
 const workspaceRoot = resolve(import.meta.dirname!, '../..');
 const DESIGN_ROUTE_GROUP_PATTERN = /[\\/]routes[\\/]\(design\)[\\/]/;
 
-export default defineConfig(({ mode }) => {
+// Service composition is a build-time opt-in. Split deployments include no service imports.
+async function serviceEntries(names: string[]) {
+  if (!names.length) return 'export default [];';
+  const settings = JSON.parse(await readFile(resolve(workspaceRoot, 'appsettings.json'), 'utf8'));
+  const imports = names.map((name, index) => {
+    const service = settings.NetScript.Services?.[name];
+    if (!/^[a-z][a-z0-9-]*$/.test(name) || !Object.hasOwn(settings.NetScript.Services ?? {}, name) ||
+      !service || service.Enabled === false || (service.Runtime ?? 'deno').toLowerCase() !== 'deno' || names.indexOf(name) !== index) {
+      throw new Error('Expected a unique enabled service: ' + name);
+    }
+    const file = resolve(workspaceRoot, service.Workdir ?? 'services/' + name, service.Entrypoint ?? 'src/main.ts');
+    return `import {serviceBuilder as builder${index}, routerName as router${index}} from ${JSON.stringify(file)};`;
+  });
+  const entries = names.map((name, i) => `{name:${JSON.stringify(name)},builder:builder${i},routerName:router${i}}`);
+  return imports.join('\n') + '\nexport default [' + entries.join(',') + '];';
+}
+
+export default defineConfig(async ({ mode, command }) => {
+  const services = command === 'build' ? (process.env.NETSCRIPT_UNIFIED_SERVICES ?? '').split(',').map(name => name.trim()).filter(Boolean) : [];
+  const entries = await serviceEntries(services);
+  const preset = process.env.NITRO_PRESET ?? config.deploy?.nitroPreset ?? 'deno-server';
+  if (preset !== 'deno-server' && preset !== 'node-server') throw new Error('Unsupported Nitro preset: ' + preset);
+
   const env = loadEnv(mode, appRoot, '');
   const aliasEntries = [
     { find: '@app/assets', replacement: resolve(appRoot, 'assets') },
@@ -38,9 +62,23 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       tailwindCSS(),
+      {
+        name: 'netscript:service-entries',
+        resolveId(id) {
+          if (id === 'virtual:netscript-services') {
+            if (this.environment.config.consumer !== 'server') throw new Error('Server-only service import');
+            return '\0' + id;
+          }
+        },
+        load(id) {
+          if (id === '\0virtual:netscript-services') return entries;
+        },
+      } satisfies Plugin,
       createNetScriptVitePlugin({
         islandSpecifiers: ['@netscript/fresh/defer/island'],
-        ignore: mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN],
+        unifiedRuntime: { serverDir: 'server', preset },
+        // Resource layout and route definitions are imported companions, not pages.
+        ignore: [/\.(layout|route)\.[jt]sx?$/, ...(mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN])],
         appRoot,
         workspaceRoot,
         aliasEntries,

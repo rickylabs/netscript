@@ -1,3 +1,4 @@
+import { env } from 'node:process';
 /** Extend this adapter to publish additional committed record events. */
 import { createServiceStreamProducer, defineStreamSchema } from '@netscript/plugin-streams-core';
 import { z } from 'zod';
@@ -22,7 +23,7 @@ const recordActivitySchema = defineStreamSchema({
 
 /** An unlinked service remains fully usable without a streams process. */
 export function createRecordActivityPublisher(): RecordActivityPublisher | undefined {
-  if (!Deno.env.get('DURABLE_STREAMS_URL') && !Deno.env.get('services__streams__http__0')) return undefined;
+  if (!env.DURABLE_STREAMS_URL && !env.services__streams__http__0) return undefined;
   // Lazy construction keeps optional stream failures out of service startup and reads.
   let producer: ReturnType<typeof createServiceStreamProducer<typeof recordActivitySchema>> | undefined;
   return {

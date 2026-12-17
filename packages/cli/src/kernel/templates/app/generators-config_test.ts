@@ -178,9 +178,10 @@ describe('generateAppDenoJson', () => {
       'start',
     ]);
     assertEquals(config.exclude, ['**/.fresh/**', '**/.nitro/**', '**/.output/**']);
-    assertEquals(Object.keys(config.imports).slice(0, 15), [
+    assertEquals(Object.keys(config.imports).slice(0, 16), [
       '@app/',
       '@my-project/contracts',
+      '@netscript/sdk/in-process',
       '@netscript/sdk/discovery',
       '@netscript/plugin-workers-core/contracts/v1',
       '@netscript/plugin-streams-core',
@@ -413,7 +414,7 @@ describe('generateAppViteConfig', () => {
     assertStringIncludes(output, String.raw`[\\/]routes[\\/]\(design\)[\\/]`);
     assertStringIncludes(
       output,
-      "ignore: mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN]",
+      "ignore: [/\\.(layout|route)\\.[jt]sx?$/, ...(mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN])]",
     );
   });
 

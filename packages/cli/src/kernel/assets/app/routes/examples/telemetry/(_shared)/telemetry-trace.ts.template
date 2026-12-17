@@ -1,3 +1,4 @@
+import { env } from 'node:process';
 import { getServiceUrl } from '@netscript/sdk';
 import { AspirePsDashboardReader, resolveTelemetryEndpoint } from '@netscript/mcp';
 
@@ -71,9 +72,9 @@ const DASHBOARD_UNAVAILABLE = 'dashboard unavailable — run `aspire ps`';
 
 function getDashboardBaseUrl(): string | undefined {
   const resolved = resolveTelemetryEndpoint(undefined, {
-    NETSCRIPT_TELEMETRY_ENDPOINT: Deno.env.get('NETSCRIPT_TELEMETRY_ENDPOINT'),
-    ASPIRE_DASHBOARD_PORT: Deno.env.get('ASPIRE_DASHBOARD_PORT'),
-  }, new AspirePsDashboardReader());
+    NETSCRIPT_TELEMETRY_ENDPOINT: env.NETSCRIPT_TELEMETRY_ENDPOINT,
+    ASPIRE_DASHBOARD_PORT: env.ASPIRE_DASHBOARD_PORT,
+  }, typeof Deno === 'undefined' ? undefined : new AspirePsDashboardReader());
   return resolved.source === 'default'
     ? undefined
     : resolved.httpsFallback ?? resolved.endpoint;

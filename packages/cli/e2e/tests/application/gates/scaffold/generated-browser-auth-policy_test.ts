@@ -189,8 +189,8 @@ const deniedProcedure = implement(privateContract).denied.handler(() => { throw 
           publicMainPath,
           (await fs.readFile(join(root, mainPath)))
             .replace(
-              'await defineService(router, {',
-              'export const service = await defineService(router, {',
+              'if (import.meta.main) await serviceBuilder.serve();',
+              'export const service = await serviceBuilder.serve();',
             ),
         );
         const publicGenerated: { service: RunningService } = await import(
@@ -213,8 +213,8 @@ const deniedProcedure = implement(privateContract).denied.handler(() => { throw 
           mainPath,
           (await fs.readFile(join(root, mainPath)))
             .replace(
-              'await defineService(router, {',
-              'export const service = await defineService(router, {',
+              'if (import.meta.main) await serviceBuilder.serve();',
+              'export const service = await serviceBuilder.serve();',
             ),
         );
         const appRoutePath = join(root, 'apps/web/routes/examples/users/session.ts');

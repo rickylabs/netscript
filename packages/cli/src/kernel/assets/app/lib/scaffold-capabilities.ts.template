@@ -7,10 +7,11 @@ import { probeScaffoldPlugin } from './scaffold-plugin-capabilities.ts';
 
 const resourceSchema = z.object({ Enabled: z.boolean().optional(), PluginReferences: z.array(z.string()).optional() });
 const settingsSchema = z.object({ NetScript: z.object({
+  BackgroundProcessors: z.record(z.string(), resourceSchema).default({}),
   Services: z.record(z.string(), resourceSchema).default({}),
   Plugins: z.record(z.string(), resourceSchema).default({}),
   Apps: z.record(z.string(), resourceSchema).default({}),
-}).default({ Services: {}, Plugins: {}, Apps: {} }) });
+}) });
 const linkingSchema = z.object({ canonicalName: z.string(), resourceConfigKey: z.string(), consumers: z.object({ apps: z.array(z.string()).default([]) }).optional() });
 const manifestSchema = z.object({ linking: linkingSchema.optional(), officialSource: z.object({ canonicalName: z.string(), serviceConfigKey: z.string().optional() }).optional() });
 const labels = { service: 'Records', auth: 'Sign-in', workers: 'Background work', streams: 'Activity', ai: 'AI' } as const;
@@ -34,11 +35,34 @@ export async function readScaffoldPluginIdentities(root: string) {
   return installed;
 }
 
+interface RuntimeManifest {
+  resources: Array<{group: string; name: string; enabled: boolean; references?: string[]}>;
+  apps?: Array<{name: string; references: string[]}>;
+  plugins: Array<{name: string; key: string; consumers?: string[]}>;
+}
+
+/** Production needs only names and wiring. Development still observes live workspace edits. */
+export async function readScaffoldInventory() {
+  if (import.meta.env?.PROD) {
+    const manifest: RuntimeManifest = (await import('fresh:internal/runtime-manifest')).default;
+    const group = (key: string) => Object.fromEntries(manifest.resources.filter(item => item.group === key)
+      .map(item => [item.name, {Enabled:item.enabled, PluginReferences:item.references}]));
+    const settings = settingsSchema.parse({NetScript:{
+      Services:group('Services'), Plugins:group('Plugins'), BackgroundProcessors:group('BackgroundProcessors'),
+      Apps:Object.fromEntries((manifest.apps ?? []).map(app => [app.name, {PluginReferences:app.references}])),
+    }});
+    const installed = new Map(manifest.plugins.map(plugin => [plugin.name, {name:plugin.key, apps:plugin.consumers ?? []}]));
+    return {settings,installed,root:undefined};
+  }
+  const root = await findWorkspaceRoot(Deno.cwd());
+  const settings = settingsSchema.parse(JSON.parse(await Deno.readTextFile(join(root,'appsettings.json'))));
+  return {settings,installed:await readScaffoldPluginIdentities(root),root};
+}
+
 /** Configuration mode reads local topology only; live mode also checks supported runtime surfaces. */
 export async function readScaffoldCapabilities(request?: Request, records?: ScaffoldRecords, mode: 'live' | 'configuration' = 'live'): Promise<readonly ScaffoldCapability[]> {
   try {
-    const root = await findWorkspaceRoot(Deno.cwd());
-    const settings = settingsSchema.parse(JSON.parse(await Deno.readTextFile(join(root, 'appsettings.json'))));
+    const {root,settings,installed} = await readScaffoldInventory();
     const services = Object.entries(settings.NetScript.Services).filter(([, entry]) => entry.Enabled !== false);
     const service = services.find(([name]) => name === '{{serviceName}}') ?? services[0];
     const capabilities: ScaffoldCapability[] = [{
@@ -46,7 +70,6 @@ export async function readScaffoldCapabilities(request?: Request, records?: Scaf
       description: records?.message ?? (service && mode === 'configuration' ? `The ${service[0]} service is configured. Open Records to check availability.` : service ? `Connect the ${service[0]} typed client to a resource page.` : 'Add a service to start working with records.'),
       command: mode === 'configuration' && service ? undefined : records ? records.command : service ? `netscript generate resource ${service[0]} --app {{appName}} --client ${service[0]} --procedure list` : capabilityCommands.service,
     }];
-    const installed = await readScaffoldPluginIdentities(root);
     const appRefs = settings.NetScript.Apps['{{appName}}']?.PluginReferences;
     const plugins = await Promise.all((['auth', 'workers', 'streams', 'ai'] as const).map(async (id): Promise<ScaffoldCapability> => {
       const identity = installed.get(id);
@@ -55,8 +78,8 @@ export async function readScaffoldCapabilities(request?: Request, records?: Scaf
       if (!identity || resource?.Enabled === false) return { id, label: labels[id], state: 'absent', description: resource?.Enabled === false ? 'This capability is disabled in the workspace configuration.' : descriptions[id], command: resource?.Enabled === false ? 'netscript plugin doctor' : capabilityCommands[id] };
       if (identity && !scoped) return { id, label: labels[id], state: 'installed-unwired', description: 'Installed, but not linked to this application.', command: 'netscript plugin doctor' };
       if (id === 'auth') {
-        let authRoute = false;
-        try { authRoute = (await Deno.stat(join(Deno.cwd(), 'routes/auth/[action].ts'))).isFile; }
+        let authRoute = import.meta.env?.PROD && Object.keys(import.meta.glob('../routes/auth/[[]action[]].ts')).length > 0;
+        if (root) try { authRoute = (await Deno.stat(join(Deno.cwd(), 'routes/auth/[action].ts'))).isFile; }
         catch (error) { if (!(error instanceof Deno.errors.NotFound)) throw error; }
         return { id, label: labels[id], state: authRoute && resource ? 'ready' : 'installed-unwired', description: authRoute && resource ? 'Continue with your configured identity provider.' : 'The authentication route is not connected to this app.', command: authRoute && resource ? undefined : 'netscript plugin doctor' };
       }
