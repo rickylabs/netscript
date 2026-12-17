@@ -1847,3 +1847,50 @@ test('ERP security notices stay destructive in HTML and Markdown', async ({ page
   }
   await audit(page, info, 'erp-security');
 });
+
+test(
+  'version switcher lazily loads versions.json, preserves relative page path, and closes on Escape',
+  async ({ page }, info) => {
+    const versionRequests: number[] = [];
+    page.on('response', (res) => {
+      if (res.url().endsWith('/versions.json')) versionRequests.push(res.status());
+    });
+    await visit(page, 'web-layer/fresh-ui/');
+    // Initial page load must not fetch versions.json eagerly.
+    expect(versionRequests).toEqual([]);
+
+    const isDesktop = (page.viewportSize()?.width ?? 0) > 960;
+    if (isDesktop) {
+      const switcher = page.locator('[data-version-switcher]');
+      const summary = switcher.locator('summary');
+      await summary.click();
+      await expect(switcher).toHaveAttribute('open', '');
+      await expect.poll(() => versionRequests).toEqual([200]);
+
+      await expect(
+        switcher.locator('a[data-channel-link="stable"]'),
+      ).toHaveAttribute('href', '/netscript/web-layer/fresh-ui/');
+      await expect(
+        switcher.locator('a[data-channel-link="canary"]'),
+      ).toHaveAttribute('href', '/netscript/canary/web-layer/fresh-ui/');
+      await expect(
+        switcher.locator('a[data-channel-link="next"]'),
+      ).toHaveAttribute('href', '/netscript/next/web-layer/fresh-ui/');
+
+      await audit(page, info, 'version-switcher');
+      await page.keyboard.press('Escape');
+      await expect(switcher).not.toHaveAttribute('open', '');
+      await expect(summary).toBeFocused();
+    } else {
+      await page.locator('[data-sidebar-toggle]').click();
+      await expect.poll(() => versionRequests).toEqual([200]);
+      const mobile = page.locator('[data-version-mobile]');
+      await expect(
+        mobile.locator('a[data-channel-link="canary"]'),
+      ).toHaveAttribute('href', '/netscript/canary/web-layer/fresh-ui/');
+      await expect(
+        mobile.locator('a[data-channel-link="next"]'),
+      ).toHaveAttribute('href', '/netscript/next/web-layer/fresh-ui/');
+    }
+  },
+);

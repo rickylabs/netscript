@@ -28,7 +28,7 @@ on:
       - .github/scripts/ci-classify-changes.test.ts
       - .github/workflows/pages.yml
   push:
-    branches: [main]
+    branches: [main, next]
     paths:
       - docs/site/**
       - docs/design-system/**
@@ -155,7 +155,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_pages != 'false' }}
       SKIP_REASON: ${{ needs.classify.outputs.reason }}
@@ -166,6 +166,8 @@ jobs:
       - name: Checkout
         if: env.RUN == 'true'
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Setup Deno
         if: env.RUN == 'true'
         uses: denoland/setup-deno@v2
@@ -190,6 +192,11 @@ jobs:
         if: env.RUN == 'true'
         working-directory: docs/site
         run: deno task check:caveats
+      - name: Assemble multi-channel Pages artifact
+        if: env.RUN == 'true' && github.event_name != 'pull_request'
+        run: >-
+          deno run --allow-read --allow-write --allow-env --allow-run
+          tools/docs-site/assemble-channels.ts --fetch --output .llm/tmp/pages-combined
       - name: Configure Pages
         if: env.RUN == 'true' && github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
@@ -197,7 +204,7 @@ jobs:
         if: env.RUN == 'true' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
-          path: docs/site/_site
+          path: .llm/tmp/pages-combined
 
   deploy:
     if: github.event_name != 'pull_request' && !cancelled() && needs.build.result == 'success' && needs.utility-browser.result == 'success' && needs.classify.outputs.needs_pages != 'false'
@@ -243,7 +250,7 @@ jobs:
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root tools/docs-site --ext ts
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root tools/docs-site --ext ts --config docs/site/deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root tools/docs-site --ext ts
-          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-run=deno tools/docs-site/fresh-ui/generate_test.ts tools/docs-site/generate-tokens_test.ts tools/docs-site/inline-diagram_test.ts tools/docs-site/navigation_test.ts tools/docs-site/code-languages_test.ts tools/docs-site/api-kinds_test.ts tools/docs-site/callout-types_test.ts tools/docs-site/syntax-contrast_test.ts
+          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-run=deno tools/docs-site/fresh-ui/generate_test.ts tools/docs-site/generate-tokens_test.ts tools/docs-site/inline-diagram_test.ts tools/docs-site/navigation_test.ts tools/docs-site/channels_test.ts tools/docs-site/code-languages_test.ts tools/docs-site/api-kinds_test.ts tools/docs-site/callout-types_test.ts tools/docs-site/syntax-contrast_test.ts
       - name: Verify native Pagefind output under shuffled ingestion
         run: deno task --cwd docs/site test:pagefind
       - name: Reproduce every docs output byte before browser verification

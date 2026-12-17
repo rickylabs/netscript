@@ -49,6 +49,7 @@ function printHelp(): void {
 
 export async function checkInternalLinks(
   rootArg: string = 'docs/site/_site',
+  basePathOverride?: string,
 ): Promise<CheckInternalLinksResult> {
   const siteRoot = await absolutePath(rootArg);
   const siteRootPrefix = siteRoot.endsWith('/') ? siteRoot : `${siteRoot}/`;
@@ -79,7 +80,9 @@ export async function checkInternalLinks(
     }
   }
 
-  const basePath = await detectBasePath(siteRoot, htmlFiles, emittedFiles, indexDirectories);
+  const basePath = basePathOverride
+    ? ensureSlashPath(basePathOverride)
+    : await detectBasePath(siteRoot, htmlFiles, emittedFiles, indexDirectories);
   const unresolved = new Map<string, Set<string>>();
   let internalLinkCount = 0;
 
@@ -158,8 +161,20 @@ if (import.meta.main) {
     Deno.exit(0);
   }
 
-  const rootArg = Deno.args[0] ?? 'docs/site/_site';
-  const result = await checkInternalLinks(rootArg);
+  let rootArg = 'docs/site/_site';
+  let basePathOverride: string | undefined;
+  for (let i = 0; i < Deno.args.length; i++) {
+    const arg = Deno.args[i];
+    if (arg === '--base-path') {
+      basePathOverride = Deno.args[++i];
+      if (!basePathOverride) {
+        throw new Error('Missing value for --base-path');
+      }
+    } else if (!arg.startsWith('-')) {
+      rootArg = arg;
+    }
+  }
+  const result = await checkInternalLinks(rootArg, basePathOverride);
 
   if (result.unresolved.size > 0) {
     console.error('Unresolved internal links:');
@@ -353,6 +368,16 @@ async function detectBasePath(
 }
 
 async function basePathFromConfig(root: string): Promise<string | undefined> {
+  if (
+    Deno.permissions.querySync({ name: 'env', variable: 'DOCS_SITE_BASE_URL' }).state === 'granted'
+  ) {
+    const envBaseUrl = Deno.env.get('DOCS_SITE_BASE_URL')?.trim();
+    if (envBaseUrl) {
+      const pathname = new URL(envBaseUrl).pathname;
+      return pathname === '/' ? '/' : ensureSlashPath(pathname);
+    }
+  }
+
   const configPath = `${root.replace(/\/_site\/?$/, '')}/_config.ts`;
 
   try {
