@@ -57,8 +57,9 @@ export function migrateAppConfig(
 export function migrateWorkspaceConfig(config: JsonConfig): void {
   replaceOutputExcludes(config);
   const age = config.section('minimumDependencyAge').exclude;
-  const runtime = 'jsr:@netscript/fresh-runtime';
-  if (Array.isArray(age) && age.includes('jsr:@netscript/fresh') && !age.includes(runtime)) {
+  const runtime = 'jsr:@netscript/fresh-runtime'; // jsr-versionless-ok: Deno minimumDependencyAge.exclude lists package names without versions.
+  const fresh = 'jsr:@netscript/fresh'; // jsr-versionless-ok: Deno minimumDependencyAge.exclude lists package names without versions.
+  if (Array.isArray(age) && age.includes(fresh) && !age.includes(runtime)) {
     config.set(['minimumDependencyAge', 'exclude'], [...age, runtime]);
   }
 }
