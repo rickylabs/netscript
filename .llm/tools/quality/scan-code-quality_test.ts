@@ -336,6 +336,17 @@ Deno.test('scanner respects extractor exemptions and scans docs test companions'
   }]);
 });
 
+Deno.test('scanner skips ephemeral Fresh and Nitro builds but retains application sources', async () => {
+  const root = await Deno.makeTempDir();
+  for (const name of ['.fresh', '.nitro', '.output', 'routes']) {
+    const dir = join(root, 'packages/app', name);
+    await Deno.mkdir(dir, { recursive: true });
+    await Deno.writeTextFile(join(dir, 'index.ts'), 'const unsafe: any = value;\n');
+  }
+  const findings = await scanCodeQuality(['packages'], root);
+  assertEquals(findings.map((item) => item.file), ['packages/app/routes/index.ts']);
+});
+
 Deno.test('scanner ignores generated docs output and caches', async () => {
   const root = await Deno.makeTempDir();
   const sourceDir = join(root, 'docs/site/reference/example');
