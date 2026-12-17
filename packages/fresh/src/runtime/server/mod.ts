@@ -7,6 +7,14 @@
  * @module
  */
 
+export {
+  createNitroServiceHandler,
+  type NitroServiceEvent,
+  type NitroServiceHandle,
+  type NitroServiceOptions,
+  type UnifiedService,
+} from './nitro-service-handler.ts';
+export type { InProcessServiceApp } from '@netscript/sdk/in-process';
 export { createDefine } from '@netscript/fresh-runtime';
 export type { App, FreshConfig, Middleware } from './fresh-compat.ts';
 export {

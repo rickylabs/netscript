@@ -31,6 +31,8 @@ async function normalizeManifest(publicDir: string) {
 export interface NitroOptions {
   /** Defaults to NITRO_PRESET or deno-server. */
   preset?: 'deno-server' | 'node-server';
+  /** Override the deployment directory, including the client manifest and server output. */
+  outputDir?: string;
   /** Enable a Nitro server directory relative to the application root. */
   serverDir?: string | false;
 }
@@ -43,6 +45,7 @@ export function nitroPreset(options: NitroOptions = {}): ReturnType<(typeof Nitr
   }
   return Nitro.nitro({
     preset,
+    ...(options.outputDir ? { output: { dir: options.outputDir } } : {}),
     serverDir: options.serverDir ?? false,
     vite: { assetsImport: true },
     hooks: {

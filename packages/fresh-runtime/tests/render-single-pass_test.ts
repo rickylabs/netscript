@@ -102,14 +102,18 @@ Deno.test('withMeta renderer reaches the first head and late Suspense metadata r
   await browserFixture(
     {
       'deno.json': JSON.stringify({
+        // This isolated consumer imports the actual define-page implementation.
+        // Its linked package manifests use the checkout's dependency catalog.
+        catalog: JSON.parse(await Deno.readTextFile(new URL('../../../deno.json', import.meta.url)))
+          .catalog,
         imports: {
           '@meta': new URL(
             '../../fresh/src/application/builders/define-page/runtime/render.tsx',
             import.meta.url,
           ).href,
-          'fresh/runtime': new URL('../src/entrypoints/runtime.ts', import.meta.url).href,
         },
       }),
+      'preload.ts': 'import "@meta"; import "@netscript/fresh-runtime";',
       'routes/(_islands)/Count.tsx': `
       import { useState } from 'preact/hooks';
       export default function Count({id}) {
@@ -152,6 +156,7 @@ Deno.test('withMeta renderer reaches the first head and late Suspense metadata r
       await counter.click();
       assert.equal(await counter.textContent(),'1');
     }
-  `,
+    `,
+    { installEntry: 'preload.ts' },
   );
 });

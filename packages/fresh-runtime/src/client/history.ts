@@ -6,6 +6,7 @@ interface Read {
   region: boolean;
   claim?: boolean;
 }
+export type ReadResult = 'applied' | 'missing' | 'stale' | { redirect: URL };
 interface Saved extends Read {
   entry: NavigationHistoryEntry;
   view: string;
@@ -20,7 +21,7 @@ function position() {
 export function installHistory(
   nav: Navigation,
   signal: AbortSignal,
-  run: (read: Read) => Promise<'applied' | 'missing' | 'stale'>,
+  run: (read: Read) => Promise<ReadResult>,
 ): void {
   const entries = new Map<string, Saved>();
   function save(saved: Saved) {
@@ -103,8 +104,13 @@ export function installHistory(
           // The intercepted entry already owns the visible URL. Replacing
           // that URL with its own fragment would only scroll the old DOM.
           location.reload();
-        } else if (result === 'applied' && restore) {
-          scrollTo({ ...restore, behavior: 'instant' });
+        } else if (result === 'applied' || typeof result === 'object') {
+          if (restore) scrollTo({ ...restore, behavior: 'instant' });
+          // Only this entry can adopt the server's final page URL. A region
+          // endpoint never owns the address bar, even when its GET redirects.
+          if (typeof result === 'object' && result.redirect.href !== location.href) {
+            history.replaceState(history.state, '', result.redirect.href);
+          }
         }
       },
     });

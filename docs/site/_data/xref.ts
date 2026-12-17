@@ -52,6 +52,7 @@ const REFERENCE_UNITS = [
   'devtools-core',
   'directory-ldap',
   'fresh',
+  'fresh-runtime',
   'fresh-ui',
   'fresh-ui-themes',
   'kv',

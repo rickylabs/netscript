@@ -12,7 +12,8 @@
  * pulling in unrelated database helpers. This barrel curates the public subset;
  * internal env-key builders stay module-private.
  *
- * `getServiceUrl` reads the runtime globals (`import.meta.env`, then `Deno.env`).
+ * `getServiceUrl` gives a live Deno or Node service binding priority over
+ * compiled `import.meta.env` URLs. Browsers use only the Vite keys.
  * `resolveServiceUrlFromSources` and `getBrowserServiceUrlFromEnv` are the pure
  * equivalents over explicit sources: they touch no runtime global and return
  * `undefined` instead of throwing, so a runtime without Vite or Deno can compose

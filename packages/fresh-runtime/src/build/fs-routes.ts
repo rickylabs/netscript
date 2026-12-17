@@ -48,12 +48,16 @@ function pattern(segments: string[]): string {
 export async function scanRoutes(
   root: string,
   extras: readonly string[] = [],
+  ignore: readonly RegExp[] = [],
 ): Promise<RouteGraph> {
   const graph: RouteGraph = { root, routes: [], islands: [] };
   const seen = new Map<string, string>();
   async function entries(dir: string) {
     return (await readdir(dir, { withFileTypes: true })).filter((item) =>
       !item.name.startsWith('.') &&
+      !ignore.some((expression) =>
+        expression.test(join(dir, item.name) + (item.isDirectory() ? sep : ''))
+      ) &&
       (item.isFile() && extension.test(item.name) &&
           !/(?:\.d|_test|\.test)\.[jt]sx?$/.test(item.name) ||
         item.isDirectory() && item.name !== 'node_modules')
@@ -71,8 +75,8 @@ export async function scanRoutes(
       ),
     );
   }
-  graph.client = entry('entry.client');
-  graph.server = entry('entry.server');
+  graph.client = entry('entry.client') ?? entry('client');
+  graph.server = entry('entry.server') ?? entry('main');
 
   async function islands(dir: string): Promise<void> {
     for (const item of await entries(dir)) {
@@ -135,19 +139,32 @@ function record(value: unknown): Record<string, unknown> {
 // linking identity, including its official-source fallback, without a dependency on the CLI.
 export async function runtimeManifest(root: string): Promise<object> {
   let dir = root;
-  let settings = await readConfig(join(dir, 'appsettings.json'));
-  while (!settings && dir !== dirname(dir)) {
+  let settings: Record<string, unknown> | undefined;
+  while (true) {
+    settings = await readConfig(join(dir, 'appsettings.json')) ??
+      await readConfig(join(dir, 'dotnet/AppHost/appsettings.json'));
+    if (settings || dir === dirname(dir)) break;
     dir = dirname(dir);
-    settings = await readConfig(join(dir, 'appsettings.json'));
   }
   if (!settings) return { resources: [], plugins: [] };
   const config = record(settings.NetScript);
+  const names = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((name) => typeof name === 'string') : [];
+  const apps = Object.entries(record(config.Apps)).map(([name, app]) => ({
+    name,
+    references: names(record(app).PluginReferences),
+  })).filter((app) => app.references.length);
   const resources = ['Services', 'Plugins', 'BackgroundProcessors'].flatMap((group) =>
-    Object.entries(record(config[group])).map(([name, value]) => ({
-      group,
-      name,
-      enabled: record(value).Enabled !== false,
-    }))
+    Object.entries(record(config[group])).map(([name, value]) => {
+      const attributes = record(value);
+      const references = names(attributes.PluginReferences);
+      return {
+        group,
+        name,
+        enabled: attributes.Enabled !== false,
+        ...(references.length ? { references } : {}),
+      };
+    })
   );
   const plugins = [];
   for (const parent of [dir, join(dir, 'plugins')]) {
@@ -166,8 +183,15 @@ export async function runtimeManifest(root: string): Promise<object> {
       const name = identity.canonicalName;
       const key = identity.resourceConfigKey ?? identity.serviceConfigKey ??
         basename(dirname(file));
-      if (typeof name === 'string' && typeof key === 'string') plugins.push({ name, key });
+      if (typeof name === 'string' && typeof key === 'string') {
+        const consumers = names(record(identity.consumers).apps);
+        plugins.push({ name, key, ...(consumers.length ? { consumers } : {}) });
+      }
     }
   }
-  return { resources, plugins: plugins.sort((a, b) => a.name.localeCompare(b.name)) };
+  return {
+    resources,
+    ...(apps.length ? { apps } : {}),
+    plugins: plugins.sort((a, b) => a.name.localeCompare(b.name)),
+  };
 }

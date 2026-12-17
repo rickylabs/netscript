@@ -1,4 +1,5 @@
 import { join, relative } from '@std/path';
+import { installGeneratedProbe } from './install-generated-probe.ts';
 
 interface QualityReport {
   readonly ok: boolean;
@@ -40,8 +41,9 @@ const EXPLICIT_ANY_TYPE = String.fromCharCode(97, 110, 121);
 export const ANY_PROBE_SOURCE = `export const __qualityAny: ${EXPLICIT_ANY_TYPE} = 1;\n`;
 
 const DESIGN_PRODUCTION_EXCLUSION_MODE = '--design-production-exclusion';
-const DESIGN_IGNORE_RULE = "ignore: mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN],";
-const DESIGN_IGNORE_MUTATION = 'ignore: [], // e2e mutation: plant design routes';
+// Remove only the design filter. Layout and route helper exclusions must survive.
+const DESIGN_IGNORE_RULE = '[DESIGN_ROUTE_GROUP_PATTERN]';
+const DESIGN_IGNORE_MUTATION = '[]';
 const DESIGN_ROUTE_SOURCE_PATH = 'routes/(design)/';
 const DESIGN_ROUTE_MARKER = 'Composition rules — NetScript design system';
 
@@ -49,7 +51,7 @@ class DesignRouteOutputError extends Error {}
 
 async function runQualityTask(
   projectRoot: string,
-  task: 'check' | 'lint',
+  task: 'check' | 'lint' | 'fmt:check',
 ): Promise<CommandResult> {
   const output = await new Deno.Command('deno', {
     args: ['task', task],
@@ -145,18 +147,22 @@ async function probeExplicitAny(projectRoot: string): Promise<void> {
 }
 
 async function removeBuildOutput(appRoot: string): Promise<void> {
-  await Deno.remove(join(appRoot, '_fresh'), { recursive: true }).catch((error: unknown) => {
+  await Deno.remove(join(appRoot, '.output'), { recursive: true }).catch((error: unknown) => {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   });
 }
 
-async function runProductionBuild(appRoot: string): Promise<void> {
+async function runProductionBuild(appRoot: string, installedLock: string): Promise<void> {
   const output = await new Deno.Command('deno', {
     args: ['task', 'build'],
     cwd: appRoot,
+    env: { DENO_FROZEN: '1' },
     stdout: 'piped',
     stderr: 'piped',
   }).output();
+  if (await Deno.readTextFile(join(appRoot, '../../deno.lock')) !== installedLock) {
+    throw new Error('Production build changed the installed workspace lock');
+  }
   if (output.code === 0) return;
 
   const decoder = new TextDecoder();
@@ -179,7 +185,7 @@ async function* walkFiles(root: string): AsyncGenerator<string> {
 }
 
 async function findDesignRouteEvidence(appRoot: string): Promise<string | undefined> {
-  const buildRoot = join(appRoot, '_fresh');
+  const buildRoot = join(appRoot, '.output');
   const decoder = new TextDecoder();
   for await (const path of walkFiles(buildRoot)) {
     const relativePath = relative(buildRoot, path).replaceAll('\\', '/');
@@ -217,11 +223,16 @@ function plantDesignRoutes(viteConfig: string): string {
 
 /** Prove clean exclusion, mutation sensitivity, restoration, and a final clean build. */
 export async function runDesignProductionExclusionProbe(appRoot: string): Promise<void> {
+  // Plugins, services and generated routes were added since init. Follow the
+  // README workspace install once, before any production build or mutation.
+  const projectRoot = join(appRoot, '../..');
+  await installGeneratedProbe(projectRoot, 'workspace');
+  const installedLock = await Deno.readTextFile(join(projectRoot, 'deno.lock'));
   const viteConfigPath = join(appRoot, 'vite.config.ts');
   const originalViteConfig = await Deno.readTextFile(viteConfigPath);
 
   await removeBuildOutput(appRoot);
-  await runProductionBuild(appRoot);
+  await runProductionBuild(appRoot, installedLock);
   await assertDesignRoutesExcluded(appRoot);
 
   let mutationError: unknown;
@@ -229,7 +240,7 @@ export async function runDesignProductionExclusionProbe(appRoot: string): Promis
   try {
     await Deno.writeTextFile(viteConfigPath, plantDesignRoutes(originalViteConfig));
     await removeBuildOutput(appRoot);
-    await runProductionBuild(appRoot);
+    await runProductionBuild(appRoot, installedLock);
     try {
       await assertDesignRoutesExcluded(appRoot);
     } catch (error) {
@@ -241,13 +252,21 @@ export async function runDesignProductionExclusionProbe(appRoot: string): Promis
   } finally {
     await Deno.writeTextFile(viteConfigPath, originalViteConfig);
     await removeBuildOutput(appRoot);
-    await runProductionBuild(appRoot);
+    await runProductionBuild(appRoot, installedLock);
     await assertDesignRoutesExcluded(appRoot);
   }
 
   if (mutationError !== undefined) throw mutationError;
   if (!mutationRejected) {
     throw new Error('design exclusion detector accepted the planted design route output');
+  }
+
+  // Run while Fresh's type companions and the restored Nitro deployment exist.
+  for (const task of ['fmt:check', 'lint'] as const) {
+    const result = await runQualityTask(projectRoot, task);
+    if (result.code !== 0 || !parseReport(result, task).ok) {
+      throw new Error(`Post-build ${task} failed\n${result.stdout}\n${result.stderr}`);
+    }
   }
 
   console.log(JSON.stringify({

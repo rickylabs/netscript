@@ -1,22 +1,47 @@
-/**
- * {{appName | pascalCase}} — Fresh application entry point.
- *
- * Uses `defineFreshApp` from `@netscript/fresh/server` so that the
- * baseline bootstrap (static files, fs routes) is framework-managed and
- * consistent with every other NetScript Fresh app. See
- * `apps/playground/main.ts` in the reference monorepo for the same
- * pattern in production use.
- */
-
-import { defineFreshApp } from '@netscript/fresh/server';
+/** {{appName | pascalCase}} application composition and optional production service mounts. */
+import { env } from 'node:process';
+import { defineFreshApp, type NitroServiceHandle, type UnifiedService } from '@netscript/fresh/server';
+import { captureInProcessRootSnapshot, registerInProcessService, unregisterInProcessService } from '@netscript/sdk/in-process';
+import { localServices } from './lib/scaffold-service-context.ts';
 import type { State } from '@app/utils.ts';
 
-export const app = defineFreshApp<State>({ name: '{{appName}}' });
+interface ServiceEntry {
+  name: string;
+  routerName: string;
+  builder: {
+    onShutdown(hook: () => void): unknown;
+    start(): Promise<NitroServiceHandle>;
+  };
+}
 
-// Startup banner — visible in `aspire start` console logs and local `deno task dev`.
-const port = parseInt(Deno.env.get('PORT') || '{{appPort}}');
-const mode = Deno.env.get('MODE') ?? 'development';
+async function compose() {
+  const started: NitroServiceHandle[] = [];
+  const mounts: Record<string, UnifiedService> = {};
+  try {
+    const entries: ServiceEntry[] = import.meta.env?.NETSCRIPT_BUILD
+      ? (await import('virtual:netscript-services')).default : [];
+    if (entries.length) captureInProcessRootSnapshot();
+    for (const { name, routerName, builder } of entries) {
+      builder.onShutdown(() => {
+        if (localServices.delete(name)) unregisterInProcessService(name);
+      });
+      const handle = await builder.start();
+      started.push(handle);
+      if (handle.name !== name) throw new Error('Service name mismatch: ' + name);
+      registerInProcessService(name, handle.app);
+      localServices.set(name, handle.app);
+      mounts[name] = {handle, routerName};
+    }
+    return defineFreshApp<State>({name:'{{appName}}', unifiedServices: started.length ? mounts : undefined});
+  } catch (error) {
+    await Promise.allSettled(started.map(handle => handle.stop()));
+    throw error;
+  }
+}
 
-console.log(`[{{appName}}] starting — ${mode}`);
-console.log(`[{{appName}}] listening on http://localhost:${port}`);
-console.log(`[{{appName}}] health at http://localhost:${port}/health`);
+export const app = await compose();
+const port = env.PORT ?? '{{appPort}}';
+const host = env.HOST ?? 'localhost';
+console.log(`[{{appName}}] starting — ${env.MODE ?? 'development'}`);
+console.log(`[{{appName}}] listening on http://${host}:${port}`);
+console.log(`[{{appName}}] health at http://${host}:${port}/health`);

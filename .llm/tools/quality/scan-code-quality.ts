@@ -39,6 +39,8 @@ const GENERATED_OR_VENDOR_DIRS = new Set([
   '.deno',
   '.deploy',
   '.git',
+  '.fresh',
+  '.nitro',
   '.output',
   '_cache',
   '_site',

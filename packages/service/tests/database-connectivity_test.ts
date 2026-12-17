@@ -96,7 +96,7 @@ async function runProbe(port: number, database: Database): Promise<void> {
   }
 }
 
-Deno.test({
+const loopbackProbe = {
   name: 'database TCP probe closes its native loopback connection before querying',
   sanitizeOps: true,
   sanitizeResources: true,
@@ -128,6 +128,22 @@ Deno.test({
       listener.close();
       peer?.close();
       await observation.catch(() => undefined);
+    }
+  },
+};
+
+Deno.test(loopbackProbe);
+
+Deno.test({
+  ...loopbackProbe,
+  name: 'database TCP probe uses a Node socket when Deno.connect is unavailable',
+  async fn() {
+    const connect = Object.getOwnPropertyDescriptor(Deno, 'connect')!;
+    try {
+      Object.defineProperty(Deno, 'connect', { configurable: true, value: undefined });
+      await loopbackProbe.fn();
+    } finally {
+      Object.defineProperty(Deno, 'connect', connect);
     }
   },
 });

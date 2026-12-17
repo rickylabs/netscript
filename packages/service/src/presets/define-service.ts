@@ -32,7 +32,12 @@
  * @module
  */
 
-import { createService, type ServiceConfig } from '../builder/service-builder.ts';
+import { env } from 'node:process';
+import {
+  createService,
+  type ServiceBuilder,
+  type ServiceConfig,
+} from '../builder/service-builder.ts';
 import type { StreamProxyMount } from '../builder/stream-proxy-mount.ts';
 import type { ServiceAuthPolicy } from '../auth/options.ts';
 import { assertServiceAuthPolicy } from '../auth/service-auth-policy.ts';
@@ -92,7 +97,7 @@ function findDatabaseHealthCandidates(db: DbContext): readonly DatabaseHealthCan
 }
 
 function readConfiguredProvider(): string | undefined {
-  return Deno.env.get('DB_PROVIDER') ?? Deno.env.get('DATABASE_PROVIDER') ?? undefined;
+  return env.DB_PROVIDER ?? env.DATABASE_PROVIDER ?? undefined;
 }
 
 function databaseNamesMatch(name: string, provider: string): boolean {
@@ -282,6 +287,24 @@ export async function defineService<T extends ServiceRouter>(
   router: T,
   options: DefineServiceOptions,
 ): Promise<RunningService> {
+  return await createServicePreset(router, options).serve({
+    hostname: options.hostname,
+    tls: options.tls,
+  });
+}
+
+/**
+ * Configure the same policy and resources as defineService without opening a listener.
+ * Call start() to mount the service in a host, or serve() for a dedicated listener.
+ *
+ * @param router - Versioned procedures shared by the HTTP and in-process transports.
+ * @param options - Auth, middleware, database and health settings for the service.
+ * @returns The configured builder before startup.
+ */
+export function createServicePreset<T extends ServiceRouter>(
+  router: T,
+  options: DefineServiceOptions,
+): ServiceBuilder<T> {
   assertServiceAuthPolicy(options.auth);
 
   const builder = createService(router, {
@@ -347,5 +370,5 @@ export async function defineService<T extends ServiceRouter>(
     builder.withStreamProxy(mount);
   }
 
-  return await builder.withHealth().serve({ hostname: options.hostname, tls: options.tls });
+  return builder.withHealth();
 }

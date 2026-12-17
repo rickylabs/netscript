@@ -473,11 +473,13 @@ packages/cli/e2e/tests/application/runner/gate-runner_test.ts	e2e	S2/S3/S10	runt
 packages/cli/e2e/tests/application/runner/suite-runner_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/domain/readme-quickstart_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/fixtures/aspire-17.0.0-mcp-recorded.json	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
+packages/cli/e2e/tests/fixtures/standalone.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/presentation/init-json_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/presentation/init-no-aspire-operable_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/presentation/quickstart-walk-suite_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/presentation/readme-quickstart-suite_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/presentation/suite-registry_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
+packages/cli/e2e/tests/standalone-node-output_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/README.md	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/aspire/apphost-doctor-inspector_test.ts	cli-adapter:doctor	S4	aspire ps --format Json parsing and native Deno AppHost dependency/preflight guards
 packages/cli/src/kernel/adapters/aspire/apphost-doctor-inspector.ts	cli-adapter:doctor	S4	aspire ps --format Json parsing and native Deno AppHost dependency/preflight guards
@@ -492,6 +494,7 @@ packages/cli/src/kernel/adapters/aspire/docker-topology-inspector_test.ts	cli-ad
 packages/cli/src/kernel/adapters/aspire/docker-topology-inspector.ts	cli-adapter:doctor	S4	aspire ps --format Json parsing and native Deno AppHost dependency/preflight guards
 packages/cli/src/kernel/adapters/config/appsettings/appsettings-file_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/appsettings/appsettings-file.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/src/kernel/adapters/config/deploy-config/deploy-apps_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/deploy-config/deploy-config.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/infrastructure/infrastructure-docker.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/config/infrastructure/infrastructure-resolvers.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
@@ -565,10 +568,9 @@ packages/cli/src/kernel/application/scaffold/validate-init.ts	cli:other	S4	grep-
 packages/cli/src/kernel/assets/agent-docs.generated.ts	generated:barrel	derived	deno task gen:assets-barrel; gate check:assets-barrel
 packages/cli/src/kernel/assets/agent-tools.generated.ts	generated:barrel	derived	deno task gen:assets-barrel; gate check:assets-barrel
 packages/cli/src/kernel/assets/agent/guidance.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
-packages/cli/src/kernel/assets/app/main.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/app/README.md	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/app/routes/_app.tsx.template	template:other	S11	prose/link check only (S11 wording); no version literal
-packages/cli/src/kernel/assets/app/routes/(design)/design/(_components)/components-view.tsx.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/app/routes/(design)/design/(_islands)/FormControlsDemo.tsx.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/app/routes/examples/telemetry/(_components)/telemetry-view.tsx.template	template:example	S13	dashboard-port assumption (ASPIRE_DASHBOARD_PORT ?? 18888) decision
 packages/cli/src/kernel/assets/app/routes/examples/telemetry/(_shared)/telemetry-trace.ts.template	template:example	S13	dashboard-port assumption (ASPIRE_DASHBOARD_PORT ?? 18888) decision
 packages/cli/src/kernel/assets/app/routes/examples/telemetry/index.tsx.template	template:example	S13	dashboard-port assumption (ASPIRE_DASHBOARD_PORT ?? 18888) decision
@@ -802,6 +804,7 @@ packages/cli/src/public/features/ui/apply/url-theme-command_test.ts	cli:other	S4
 packages/cli/src/public/infra/permissions/plugin-scaffold-permissions_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/infra/permissions/plugin-scaffold-permissions.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/authored-browser-topology_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/tests/fresh-runtime-scaffold_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/legacy-apphost-preflight_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/config/mod.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
 packages/config/src/domain/config-root-types.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
@@ -831,6 +834,7 @@ packages/fresh/src/application/vite/README.md	package:other	S4	mention only (ser
 packages/fresh/src/runtime/desktop/bind-desktop-rpc-window_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/fresh/src/runtime/desktop/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/fresh/src/runtime/desktop/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/fresh/tests/_fixtures/generated-app.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/kv/adapters/redis/connection.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/kv/tests/auto-detect_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/mcp/benchmarks/source-material.ts	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated

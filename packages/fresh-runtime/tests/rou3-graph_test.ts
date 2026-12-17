@@ -6,6 +6,13 @@ import {
   assertThrows,
 } from '@std/assert';
 import { installJsrConsumer } from '../scripts/jsr-fixture.ts';
+import {
+  build,
+  verifyAliasGraph,
+  verifyCacheWatch,
+  verifyDevCommonJs,
+  verifyDevPreact,
+} from '../scripts/graph-fixture.ts';
 import { frameworkSources } from '../src/build/framework-sources.ts';
 import { transformIsland } from '../src/build/island-transform.ts';
 import { scanRoutes } from '../src/build/fs-routes.ts';
@@ -81,6 +88,11 @@ function verifyOwners(graph: Graph): void {
   });
 }
 
+Deno.test('Vite alias updates preserve Deno scopes and cached HTTP sources', verifyAliasGraph);
+Deno.test('Fresh dev ignores the Deno npm cache and respects user watches', verifyCacheWatch);
+Deno.test('Fresh dev shares Preact across cache-only client imports', verifyDevPreact);
+Deno.test('Fresh dev SSR loads relative CommonJS files behind npm ESM wrappers', verifyDevCommonJs);
+
 Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the older Service edge', async () => {
   const service = await info('../../service/mod.ts');
   const runtime = await info('../mod.ts');
@@ -129,27 +141,6 @@ Deno.test('browser entrypoints import only client or shared code and the scoped 
 
 const root = new URL('../', import.meta.url);
 
-async function build(dir: string, preset: string) {
-  // Run native Vite plugins in a child so the Rust worker pool exits with the build.
-  const script = `
-    import { createBuilder } from "vite";
-    import { fresh } from "./src/entrypoints/vite.ts";
-    const builder = await createBuilder({
-      configFile: false, root: Deno.args[0],
-      plugins: fresh({ preset: Deno.args[1], additionalRouteRoots: ["extra"], serverDir: "server" }),
-    });
-    await builder.buildApp();
-  `;
-  const child = await new Deno.Command(Deno.execPath(), {
-    cwd: root,
-    args: ['eval', '--frozen', script, dir, preset],
-  }).output();
-  return {
-    success: child.success,
-    log: new TextDecoder().decode(child.stderr) + new TextDecoder().decode(child.stdout),
-  };
-}
-
 async function fixture(dir: string) {
   const files: Record<string, string> = {
     'deno.json': JSON.stringify({ imports: { '@app/': './lib/' } }),
@@ -168,8 +159,11 @@ async function fixture(dir: string) {
       },
     }),
     'node_modules/@fixture/codec/browser.mjs': 'export default "browser-codec"',
-    'node_modules/@fixture/codec/node.cjs':
-      'const {randomUUID} = require("node:crypto"); module.exports = "node-codec-" + randomUUID();',
+    'node_modules/@fixture/codec/node.cjs': `
+      const { randomUUID } = require("node:crypto");
+      let option = "absent";
+      try { option = require("@fixture/missing-optional"); } catch {}
+      module.exports = "node-codec-" + option + "-" + randomUUID();`,
     'entry.client.ts':
       'import label from "@fixture/codec/label";console.log("entry.client", label)',
     'routes/codec.ts': `import label from '@fixture/codec/label';
@@ -273,6 +267,10 @@ for (const preset of ['deno-server', 'node-server']) {
         await Deno.readTextFile(join(dir, '.fresh/types/routes/$[id].ts')),
         '"id": string',
       );
+      assertStringIncludes(
+        await Deno.readTextFile(join(dir, '.fresh/types/routes/$codec.ts')),
+        'export type Params = Record<PropertyKey, never>;',
+      );
       assertEquals(
         JSON.parse(await Deno.readTextFile(join(dir, '.fresh/tsconfig.json'))).compilerOptions
           .jsxImportSource,
@@ -284,7 +282,7 @@ for (const preset of ['deno-server', 'node-server']) {
       const fetchPage = (path: string): Promise<Response> =>
         server.fetch(new Request('https://example.org' + path));
       assertEquals(await (await fetchPage('/ping')).text(), 'pong');
-      assertStringIncludes(await (await fetchPage('/codec')).text(), 'node-codec-');
+      assertStringIncludes(await (await fetchPage('/codec')).text(), 'node-codec-absent-');
       assertEquals(await (await fetchPage('/acme/docs/topic')).text(), 'docs/topic');
       assertEquals(await (await fetchPage('/meta')).json(), {
         resources: [{ group: 'Services', name: 'orders', enabled: true }],
@@ -438,9 +436,16 @@ Deno.test('client build refuses a server module even when the import would be tr
       JSON.stringify({ imports: { renderer: 'npm:preact@11.2.0/compat/server' } }),
     );
     await Deno.writeTextFile(join(dir, 'entry.client.ts'), "import 'renderer';");
+    const install = await new Deno.Command(Deno.execPath(), {
+      cwd: dir,
+      args: ['install', '--cached-only', '--entrypoint', 'entry.client.ts'],
+    }).output();
+    assert(install.success, new TextDecoder().decode(install.stderr));
+    const lock = await Deno.readTextFile(join(dir, 'deno.lock'));
     const alias = await build(dir, 'deno-server');
     assert(!alias.success);
     assertStringIncludes(alias.log, 'Server-only import in Fresh client: renderer');
+    assertEquals(await Deno.readTextFile(join(dir, 'deno.lock')), lock);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

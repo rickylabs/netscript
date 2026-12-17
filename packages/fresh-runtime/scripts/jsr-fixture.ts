@@ -125,7 +125,19 @@ export async function installJsrConsumer(
       await builder.buildApp();
     `,
     );
-    await command(dir, ['install', '--entrypoint', '--allow-import=' + host, 'build.ts'], env);
+    // Lock the exact version used by the forbidden client-import test up front.
+    // The graph must be valid before Vite can reject a server module.
+    await Deno.writeTextFile(
+      join(dir, 'server-peer.ts'),
+      "import 'npm:preact@11.2.0/compat/server';",
+    );
+    await command(dir, [
+      'install',
+      '--entrypoint',
+      '--allow-import=' + host,
+      'build.ts',
+      'server-peer.ts',
+    ], env);
     assert(requests.has(prefix + version + '_meta.json'));
     assert(requests.has(prefix + version + exports['./vite'].slice(1)));
   } finally {

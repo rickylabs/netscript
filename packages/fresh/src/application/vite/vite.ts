@@ -5,6 +5,9 @@
  */
 
 import { resolve } from '@std/path';
+import type * as Vite from 'vite';
+import { unifiedRuntimePlugin } from './unified-runtime.ts';
+import { fresh } from '@netscript/fresh-runtime/vite';
 import {
   type ConfigEnv,
   normalizePath,
@@ -41,6 +44,20 @@ const ABSOLUTE_PATH_PATTERN = /^(?:[A-Za-z]:\/|\/)/;
 const PREACT_IMPORT_PATTERN = /^(?:npm:\/?)?preact(?:@[^/]+)?(?:\/|$)/;
 const PREACT_SIGNALS_IMPORT = '@preact/signals';
 const PREACT_SIGNALS_IMPORT_PATTERN = /^(?:npm:\/?)?@preact\/signals(?:@[^/]+)?(?<subpath>\/.*)?$/;
+
+// Preserve dynamic CommonJS requires all the way through the Nitro bundle.
+const SERVER_ONLY_PREFIXES = [
+  'ioredis',
+  'redis-errors',
+  'redis-parser',
+  'cluster-key-slot',
+  'standard-as-callback',
+  'denque',
+  '@fedify/redis',
+];
+const SERVER_EXTERNALS = SERVER_ONLY_PREFIXES.map((name) =>
+  new RegExp('^(?:npm:/?)?' + name + '(?:@[^/]+)?(?:/|$)')
+);
 
 function canonicalizePreactSignalsImport(source: string): string | undefined {
   const match = PREACT_SIGNALS_IMPORT_PATTERN.exec(source);
@@ -95,6 +112,15 @@ export interface NetScriptViteEnvMapping {
 
 /** Options accepted by the NetScript Fresh Vite plugin. */
 export interface NetScriptVitePluginOptions {
+  /** Override the deployment directory. Defaults to .output under the app root. */
+  outputDir?: string;
+  /** Enable the Fresh application build, with extra islands beyond file discovery.
+   * Pass [] for file discovery alone. Either this or unifiedRuntime enables the app build. */
+  islandSpecifiers?: readonly string[];
+  /** Start the SSR composition root at production Nitro startup and await disposal on close. */
+  unifiedRuntime?: { serverDir?: string | false; preset?: 'deno-server' | 'node-server' };
+  /** Route files or directories excluded from discovery. */
+  ignore?: readonly RegExp[];
   /** Fresh app root used for aliases and route manifest output. */
   appRoot?: string;
   /** Workspace root allowed through the Vite dev-server filesystem guard. */
@@ -291,8 +317,29 @@ function logRouteManifestResult(
 
 /** Create the NetScript Fresh Vite plugin for aliases, env mapping, and route manifests. */
 export function createNetScriptVitePlugin(
+  options:
+    & NetScriptVitePluginOptions
+    & ({ islandSpecifiers: readonly string[] } | { unifiedRuntime: object }),
+): NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']>;
+/** Create the standalone manifest plugin for tooling without an application build. */
+export function createNetScriptVitePlugin(
+  options?: NetScriptVitePluginOptions & {
+    islandSpecifiers?: undefined;
+    unifiedRuntime?: undefined;
+  },
+): NetScriptVitePlugin;
+/** Support options assembled by a consuming Vite configuration. */
+export function createNetScriptVitePlugin(
+  options: NetScriptVitePluginOptions,
+):
+  | NetScriptVitePlugin
+  | NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']>;
+export function createNetScriptVitePlugin(
   options: NetScriptVitePluginOptions = {},
-): NetScriptVitePlugin {
+):
+  | NetScriptVitePlugin
+  | NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']> {
+  const integrated = options.islandSpecifiers || options.unifiedRuntime;
   const appRoot = resolveConfigPath(options.appRoot ?? Deno.cwd());
   const workspaceRoot = resolveConfigPath(options.workspaceRoot ?? defaultWorkspaceRoot(appRoot));
   const aliasPrefix = options.aliasPrefix ?? '@app';
@@ -323,6 +370,7 @@ export function createNetScriptVitePlugin(
         ...buildDefineEntries(options.envMappings ?? [], options.env ?? {}),
       };
       const config: UserConfig = {};
+      if (integrated && _config.publicDir === undefined) config.publicDir = 'static';
 
       config.resolve = {
         ...(aliasEntries.length > 0 ? { alias: aliasEntries } : {}),
@@ -330,70 +378,60 @@ export function createNetScriptVitePlugin(
         // The resolve hook below additionally canonicalizes slash variants of
         // final Windows module IDs and converges Fresh's versioned Signals
         // import on the app-owned import-map entry.
-        dedupe: ['preact', PREACT_SIGNALS_IMPORT],
+        dedupe: ['preact', PREACT_SIGNALS_IMPORT, '@preact/signals-core'],
       };
 
       // Keep generated deployments out of HMR even when the app root is watched.
       config.server = {
         ...(allowFsPaths.length > 0 ? { fs: { allow: allowFsPaths } } : {}),
-        ...(_config.server?.watch === null ? {} : { watch: { ignored: ['**/.output/**'] } }),
+        ...(_config.server?.watch === null ? {} : {
+          watch: { ignored: ['**/.fresh/**', '**/.nitro/**', '**/.output/**'] },
+        }),
       };
 
       if (Object.keys(define).length > 0) {
         config.define = define;
       }
 
-      // Externalize server-only packages with native CJS dynamic require()
-      // calls that Vite cannot bundle correctly (e.g. ioredis, redis-errors).
-      // Deno resolves these natively via npm: specifiers at runtime through
-      // the app's deno.json import map.
-      //
-      // A single filter function covers each package and all its sub-paths.
-      //
-      // IMPORTANT: ssr.external only works in DEV mode. For production builds,
-      // packages must also be in build.rollupOptions.external — otherwise Vite
-      // inlines CJS shims (createRequire + require('./lib/modern')) that fail
-      // at runtime under Deno. See: https://github.com/vitejs/vite/issues/11048
-      const SERVER_ONLY_PREFIXES = [
-        'ioredis',
-        'redis-errors',
-        'redis-parser',
-        'cluster-key-slot',
-        'standard-as-callback',
-        'denque',
-        '@fedify/redis',
-      ];
+      // The integrated runtime resolves externals against each importer's Deno
+      // graph. A blanket Rollup rule here would lose workspace catalog ranges.
+      if (integrated) return config;
 
-      const isServerOnlyPackage = (id: string): boolean | undefined => {
-        for (const prefix of SERVER_ONLY_PREFIXES) {
-          if (id === prefix || id.startsWith(`${prefix}/`)) return true;
-        }
-        return undefined;
-      };
-
-      // Dev mode: prevents SSR module runner from evaluating these packages.
+      // Keep dynamic CommonJS requires external in both dev and production SSR.
       config.ssr = {
         external: SERVER_ONLY_PREFIXES,
       };
 
-      // Production build: prevents Rollup from bundling these into the server
-      // output. Deno resolves them at runtime via the app's deno.json import map.
-      config.build = {
-        rollupOptions: {
-          external: isServerOnlyPackage,
+      // Keep external rules inside SSR so they cannot merge with Nitro's
+      // own function-valued Rolldown external option.
+      config.environments = {
+        client: {},
+        ssr: {
+          build: {
+            rolldownOptions: {
+              external: SERVER_EXTERNALS,
+            },
+          },
         },
       };
 
       return config;
     },
-    async resolveId(source, importer, options) {
+    async resolveId(source, importer, resolveOptions) {
+      // Nitro follows SSR imports with a separate resolver. Return before the
+      // runtime plugin turns the request into a path inside node_modules.
+      if (
+        !integrated && SERVER_EXTERNALS.some((pattern) => pattern.test(source)) &&
+        this.environment.mode !== 'dev' &&
+        this.environment.config.consumer === 'server'
+      ) return { id: source, external: true };
       const aliasImport = resolveAliasImport(source, aliasEntries);
       if (aliasImport) return aliasImport;
       const preactSignalsImport = canonicalizePreactSignalsImport(source);
       if (!preactSignalsImport && !PREACT_IMPORT_PATTERN.test(source)) return null;
 
       const resolved = await this.resolve(preactSignalsImport ?? source, importer, {
-        ...options,
+        ...resolveOptions,
         skipSelf: true,
       });
       if (!resolved) return null;
@@ -443,5 +481,19 @@ export function createNetScriptVitePlugin(
     },
   };
 
+  if (integrated) {
+    return [
+      plugin,
+      ...(options.unifiedRuntime ? [unifiedRuntimePlugin(appRoot)] : []),
+      fresh({
+        serverDir: options.unifiedRuntime?.serverDir,
+        preset: options.unifiedRuntime?.preset,
+        serverExternals: SERVER_EXTERNALS,
+        outputDir: options.outputDir,
+        islandSpecifiers: options.islandSpecifiers,
+        ignore: options.ignore,
+      }),
+    ];
+  }
   return plugin as NetScriptVitePlugin;
 }

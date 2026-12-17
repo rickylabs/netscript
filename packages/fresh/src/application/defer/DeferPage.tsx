@@ -5,7 +5,7 @@
  */
 
 import { Partial } from '../../internal/fresh-compat.ts';
-import { DeferComponent } from './DeferIsland.tsx';
+import { DeferComponent } from './island.ts';
 import { resolveDeferPolicy } from './policy.ts';
 import {
   emitDeferCacheReadSpan,

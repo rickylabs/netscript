@@ -1,5 +1,12 @@
 // Adapted from @frsh/fresh dist/server/handler.js. See THIRD_PARTY_NOTICES.md.
-import type { AppConfig, HandlerContext, Middleware, RouteModule } from '../domain/types.ts';
+import type {
+  AppConfig,
+  HandlerContext,
+  Middleware,
+  PageComponent,
+  PageContent,
+  RouteModule,
+} from '../domain/types.ts';
 import { MethodNotAllowedError, NotFoundError } from '../entrypoints/errors.ts';
 import { partialVary } from './context.ts';
 import { middlewareList, validateRoute } from './modules.ts';
@@ -75,30 +82,34 @@ export function compileRoute<State, Data>(
     endpoints.set(
       method,
       compose(middleware, async (ctx) => {
-        const result = await handler?.(ctx);
-        if (result instanceof Response) return result;
-        const headers = new Headers(result?.headers);
-        const init = { headers, status: result?.status };
-        if (!page) return Response.json(result?.data ?? null, init);
-        if (!headers.has('Content-Type') || ctx.isPartial) {
-          headers.set('Content-Type', 'text/html; charset=utf-8');
-        }
-        const vary = headers.get('Vary')?.toLowerCase().split(/\s*,\s*/) ?? [];
-        if (!vary.includes('*')) {
-          for (const field of partialVary) {
-            if (!vary.includes(field.toLowerCase())) headers.append('Vary', field);
+        async function respond(
+          render: PageComponent<Data, State>,
+          data: Data,
+          init: ResponseInit,
+          mode: boolean | 'document',
+        ) {
+          const headers = new Headers(init.headers);
+          if (!headers.has('Content-Type') || ctx.isPartial) {
+            headers.set('Content-Type', 'text/html; charset=utf-8');
           }
+          const vary = headers.get('Vary')?.toLowerCase().split(/\s*,\s*/) ?? [];
+          for (const field of partialVary) {
+            if (!vary.includes('*') && !vary.includes(field.toLowerCase())) {
+              headers.append('Vary', field);
+            }
+          }
+          const body = await renderPage(ctx, data, render, layouts, { ...config, app }, mode);
+          return new Response(body, { ...init, headers });
         }
+        const result = await handler?.(Object.assign(ctx, {
+          render: (content: PageContent, init: ResponseInit = {}) =>
+            respond(() => content, undefined as Data, init, !app && !page ? 'document' : false),
+        }));
+        if (result instanceof Response) return result;
+        const init = { headers: result?.headers, status: result?.status };
+        if (!page) return Response.json(result?.data ?? null, init);
         // A page-only route has no handler data, matching an omitted optional payload.
-        const body = await renderPage(
-          ctx,
-          result?.data as Data,
-          page,
-          layouts,
-          { ...config, app },
-          route.page !== undefined,
-        );
-        return new Response(body, init);
+        return await respond(page, result?.data as Data, init, route.page !== undefined);
       }),
     );
   }

@@ -31,6 +31,7 @@ export class BuildDeployCommand extends DeployStepCommand<CliffyCommand> {
       .option('-o, --output-dir <dir:string>', 'Root output directory', {
         default: DEFAULT_DEPLOY_OUTPUT_DIR,
       })
+      .option('--compile-target <triple:string>', 'Deno compile target triple for this build')
       .option('--no-parallel', 'Compile services sequentially')
       .option('--max-concurrency <n:integer>', 'Maximum simultaneous compiles', { default: 4 })
       .option('--skip-compile', 'Skip binary compilation')
@@ -73,6 +74,7 @@ export class BuildDeployCommand extends DeployStepCommand<CliffyCommand> {
         await buildDeploy({
           deployDir: options.outputDir,
           options: {
+            ...(options.compileTarget ? { compileTarget: options.compileTarget } : {}),
             parallel: options.parallel !== false,
             maxConcurrency: options.maxConcurrency,
             skipCompile: options.skipCompile ?? false,

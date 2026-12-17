@@ -1,8 +1,7 @@
-import { findWorkspaceRoot } from '@netscript/config';
 import { getServiceUrl } from '@netscript/sdk/discovery';
-import { join } from 'node:path';
 import { z } from 'zod';
-import { readScaffoldPluginIdentities } from '../../lib/scaffold-capabilities.ts';
+import { localServices } from '../../lib/scaffold-service-context.ts';
+import { readScaffoldInventory } from '../../lib/scaffold-capabilities.ts';
 
 const startedAt = Date.now();
 const PROBE_TIMEOUT_MS = 3000;
@@ -22,14 +21,6 @@ const backgroundReadinessSchema = z.object({
   dependencyReady: z.literal(true),
 });
 const streamReadinessSchema = z.object({ ready: z.literal(true) });
-const resourceSchema = z.object({ Enabled: z.boolean().optional() });
-const settingsSchema = z.object({
-  NetScript: z.object({
-    Services: z.record(z.string(), resourceSchema).default({}),
-    Plugins: z.record(z.string(), resourceSchema).default({}),
-    BackgroundProcessors: z.record(z.string(), resourceSchema).default({}),
-  }),
-});
 export interface HealthResource {
   readonly name: string;
   readonly kind: 'Web' | 'Service' | 'Plugin' | 'Background' | 'Configuration';
@@ -57,9 +48,10 @@ async function probe(
   streams = false,
 ): Promise<HealthResource> {
   if (!enabled) return { name, kind, state: 'disabled' };
+  const local = kind === 'Service' ? localServices.get(name) : undefined;
   let baseUrl: string;
   try {
-    baseUrl = getServiceUrl(name);
+    baseUrl = local ? 'http://localhost' : getServiceUrl(name);
   } catch {
     return { name, kind, state: 'unwired' };
   }
@@ -68,7 +60,7 @@ async function probe(
     const signal = request
       ? AbortSignal.any([request.signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)])
       : AbortSignal.timeout(PROBE_TIMEOUT_MS);
-    const response = await fetch(
+    const probeRequest = new Request(
       new URL(streams ? '/health/ready' : '/health', baseUrl),
       {
         signal,
@@ -76,6 +68,7 @@ async function probe(
         redirect: 'error',
       },
     );
+    const response = await (local ? local.fetch(probeRequest) : fetch(probeRequest));
     let state: HealthResource['state'] = response.status === 401 || response.status === 403
       ? 'unauthorized'
       : response.ok
@@ -120,11 +113,8 @@ export async function buildPayload(
   const start = performance.now();
   let resources: HealthResource[];
   try {
-    const root = await findWorkspaceRoot(Deno.cwd());
-    const settings = settingsSchema.parse(
-      JSON.parse(await Deno.readTextFile(join(root, 'appsettings.json'))),
-    );
-    const streamsName = (await readScaffoldPluginIdentities(root)).get('streams')?.name;
+    const { settings, installed } = await readScaffoldInventory();
+    const streamsName = installed.get('streams')?.name;
     resources = await Promise.all(
       ([['Service', settings.NetScript.Services], ['Plugin', settings.NetScript.Plugins], [
         'Background',

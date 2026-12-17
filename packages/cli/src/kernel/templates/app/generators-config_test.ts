@@ -85,7 +85,7 @@ describe('generateAppDenoJson', () => {
     }));
     assertEquals(
       config.tasks.dev,
-      'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run -A npm:vite --configLoader native',
+      'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run -A vite --configLoader native',
     );
     assertEquals(
       config.tasks['deps:closure'],
@@ -93,9 +93,9 @@ describe('generateAppDenoJson', () => {
     );
     assertEquals(
       config.tasks.build,
-      'deno task deps:closure && deno run -A npm:vite build',
+      'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run --frozen -A vite build --configLoader native',
     );
-    assertEquals(config.tasks.serve, 'deno run -A npm:vite preview');
+    assertEquals(config.tasks.serve, 'deno run --frozen -A vite preview --configLoader native');
   });
 
   it('should include Vite and Fresh plugin imports', () => {
@@ -109,7 +109,14 @@ describe('generateAppDenoJson', () => {
     assert(config.imports['@netscript/fresh-ui']);
     assert(config.imports['@test/contracts']);
     assert(config.imports['@netscript/sdk']);
-    assert(config.imports['@fresh/plugin-vite']);
+    assertEquals(config.imports['@fresh/plugin-vite'], undefined);
+    assertEquals(config.imports.fresh, undefined);
+    assertEquals(config.tasks.update, undefined);
+    assertEquals(
+      config.tasks.start,
+      'deno run -A --unstable-no-legacy-abort --config=deno.json .output/server/index.mjs',
+    );
+    assertEquals(config.lint.rules.tags, ['recommended']);
     assert(config.imports['@tailwindcss/vite']);
     assert(config.imports['vite']);
     assertEquals(
@@ -169,12 +176,12 @@ describe('generateAppDenoJson', () => {
       'build',
       'serve',
       'start',
-      'update',
     ]);
-    assertEquals(config.exclude, ['**/_fresh/*']);
-    assertEquals(Object.keys(config.imports).slice(0, 15), [
+    assertEquals(config.exclude, ['**/.fresh/**', '**/.nitro/**', '**/.output/**']);
+    assertEquals(Object.keys(config.imports).slice(0, 16), [
       '@app/',
       '@my-project/contracts',
+      '@netscript/sdk/in-process',
       '@netscript/sdk/discovery',
       '@netscript/plugin-workers-core/contracts/v1',
       '@netscript/plugin-streams-core',
@@ -187,7 +194,7 @@ describe('generateAppDenoJson', () => {
       '@netscript/fresh-ui',
       '@netscript/sdk',
       '@netscript/mcp',
-      'fresh',
+      '@orpc/client',
     ]);
     assertEquals(config.imports['@app/'], './');
     assertEquals(
@@ -407,7 +414,7 @@ describe('generateAppViteConfig', () => {
     assertStringIncludes(output, String.raw`[\\/]routes[\\/]\(design\)[\\/]`);
     assertStringIncludes(
       output,
-      "ignore: mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN]",
+      "ignore: [/\\.(layout|route)\\.[jt]sx?$/, ...(mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN])]",
     );
   });
 
@@ -440,10 +447,8 @@ describe('generateAppViteConfig', () => {
           output.indexOf("{ find: '@app/routes'"),
     );
     assert(
-      output.indexOf('fresh({') <
-          output.indexOf('tailwindCSS(),') &&
-        output.indexOf('tailwindCSS(),') <
-          output.indexOf('createNetScriptVitePlugin({'),
+      !output.includes('@fresh/plugin-vite') && output.includes('tailwindCSS(),') &&
+        output.indexOf('tailwindCSS(),') < output.indexOf('createNetScriptVitePlugin({'),
     );
     const fallback = /process\.env\.PORT \?\? '(\d+)'/.exec(output);
     assertEquals(fallback?.[1] !== undefined, true);

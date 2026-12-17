@@ -1,10 +1,24 @@
-import { ChipsInput, KeyValueEditor, SecretField } from '@app/components/ui/mod.ts';
+import DesktopOnly from '@app/islands/ui/DesktopOnly.tsx';
+import {
+  Button,
+  ChipsInput,
+  DesktopDialog,
+  DesktopNotification,
+  DesktopTrayMenu,
+  DesktopUpdatePrompt,
+  DesktopWindowChrome,
+  InlineNotice,
+  KeyValueEditor,
+  SecretField,
+} from '@app/components/ui/mod.ts';
 
 type FormControlsDemoProps = {
-  kind: 'secret-field' | 'key-value-editor' | 'chips-input';
+  kind: 'loading-button' | 'secret-field' | 'key-value-editor' | 'chips-input';
 };
 
 export function FormControlsDemo({ kind }: FormControlsDemoProps) {
+  if (kind === 'loading-button') return <Button loading>Deploying</Button>;
+
   if (kind === 'secret-field') {
     return (
       <div class='ns-gallery-stack'>
@@ -48,4 +62,80 @@ export function FormControlsDemo({ kind }: FormControlsDemoProps) {
       placeholder='Add recipient email'
     />
   );
+}
+
+type DesktopDemoProps = {
+  kind:
+    | 'desktop-tray-menu'
+    | 'desktop-dialog'
+    | 'desktop-notification'
+    | 'desktop-window-chrome'
+    | 'desktop-update-prompt'
+    | 'desktop-only';
+};
+
+export function DesktopDemo({ kind }: DesktopDemoProps) {
+  switch (kind) {
+    case 'desktop-tray-menu':
+      return (
+        <DesktopTrayMenu
+          source='tray'
+          items={[
+            { type: 'action', id: 'show-window', label: 'Show window' },
+            { type: 'separator' },
+            {
+              type: 'submenu',
+              label: 'Workspace',
+              items: [{
+                type: 'action',
+                id: 'open-settings',
+                label: 'Settings',
+                accelerator: 'CmdOrCtrl+,',
+              }],
+            },
+            { type: 'role', role: 'quit' },
+          ]}
+        />
+      );
+    case 'desktop-dialog':
+      return (
+        <DesktopDialog
+          message='This browser gallery emits host intents without opening native dialogs.'
+          defaultValue='NetScript Studio'
+        />
+      );
+    case 'desktop-notification':
+      return (
+        <DesktopNotification
+          notification={{
+            title: 'Build complete',
+            body: 'The desktop frontend is ready for review.',
+          }}
+        />
+      );
+    case 'desktop-window-chrome':
+      return (
+        <DesktopWindowChrome
+          title='NetScript Studio'
+          actions={['focus', 'reload', 'hide', 'close']}
+        />
+      );
+    case 'desktop-update-prompt':
+      return (
+        <DesktopUpdatePrompt
+          event={{ applyMode: 'automatic', version: 'pre-1.0' }}
+        />
+      );
+    case 'desktop-only':
+      return (
+        <div class='ns-gallery-stack'>
+          <DesktopOnly>
+            <span data-desktop-only-content>Native desktop binding detected.</span>
+          </DesktopOnly>
+          <InlineNotice title='Desktop-gated island'>
+            The copied DesktopOnly island renders no desktop content in this browser/Aspire gallery.
+          </InlineNotice>
+        </div>
+      );
+  }
 }

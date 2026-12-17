@@ -31,9 +31,10 @@ export async function generateTypes(graph: RouteGraph): Promise<void> {
       ? join(types, 'external', encodeURIComponent(dirname(rel)))
       : join(types, dirname(rel));
     await mkdir(parent, { recursive: true });
+    const type = params.length ? `{ ${params.join('; ')} }` : 'Record<PropertyKey, never>';
     const source =
       `import type { HandlerContext, HandlerReturn, HttpMethod, PageContent, PageProps } from '@netscript/fresh-runtime/types';
-export type Params = { ${params.join('; ')} };
+export type Params = ${type};
 type Input = { params: Params };
 type Endpoint = (ctx: HandlerContext<Record<string, unknown>> & Input) => HandlerReturn | Promise<HandlerReturn>;
 export declare function handlers<H extends Endpoint | Partial<Record<HttpMethod, Endpoint>>>(table: H): H;

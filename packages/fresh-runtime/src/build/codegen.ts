@@ -66,7 +66,11 @@ function router(graph: RouteGraph): string {
     imports.push(`import * as ${name} from ${quote(file)};`);
     return name;
   }
-  const code = [`const app=${graph.server ? load(graph.server) + '.default' : 'new App()'};`];
+  const entry = graph.server && load(graph.server);
+  const code = [
+    `const source=${entry ? `${entry}.default ?? ${entry}.app` : 'new App()'};`,
+    'const {app,prefix}=source.bindAssets(assets);',
+  ];
   const groups = new Map<string, string>();
   for (const route of graph.routes) {
     const key = route.shell ?? '';
@@ -78,21 +82,32 @@ function router(graph: RouteGraph): string {
       );
     }
     const layouts = route.layouts.map((path) => load(path) + '.default');
-    const middleware = route.middleware.map((path) => load(path) + '.default');
+    const middleware = route.middleware.map((path) => {
+      const module = load(path);
+      return '(' + module + '.default ?? ' + module + '.handler)';
+    });
     const mod = load(route.file);
+    // Builders expose the same function as both page and default. Retain
+    // callback rendering for these pages, including promise-returning builders.
     code.push(
-      `${groups.get(key)}.route(${quote(route.path)},{...${mod},layouts:[${
+      `${groups.get(key)}.route(${
+        quote(route.path)
+      },{...${mod},...(${mod}.page && ${mod}.default === ${mod}.page ? {default:undefined} : {}),layouts:[${
         layouts.join(',')
       }],middleware:[${middleware.join(',')}].flat()});`,
     );
   }
-  for (const name of groups.values()) code.push(`app.use("/",${name});`);
-  return [...imports, ...code, 'export default app;'].join('\n');
+  for (const name of groups.values()) code.push(`if(prefix!==false)app.use(prefix,${name});`);
+  return [...imports, ...code, 'export { source };', 'export default app;'].join('\n');
 }
 
 export function virtualModules(graph: RouteGraph, manifest: object): Map<string, string> {
   return new Map([
-    [serviceEntry, 'import app from "fresh:internal/router"; export default { fetch: app.fetch };'],
+    // Asset binding forks the router. Lifecycle ownership stays on the composition root.
+    [
+      serviceEntry,
+      'import app,{source} from "fresh:internal/router"; export default { fetch: app.fetch, [Symbol.asyncDispose]: source[Symbol.asyncDispose]?.bind(source) };',
+    ],
     ['fresh:internal/router', router(graph)],
     ['fresh:internal/islands', assetModule(graph)],
     ['fresh:internal/runtime-manifest', `export default ${quote(manifest)};`],

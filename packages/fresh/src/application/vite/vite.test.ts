@@ -25,6 +25,8 @@ const defineConfigContract = defineConfig({ plugins: [createNetScriptVitePlugin(
 void pluginContract;
 void pluginOptionContract;
 void defineConfigContract;
+const applicationPlugins: PluginOption[] = createNetScriptVitePlugin({ islandSpecifiers: [] });
+void defineConfig({ plugins: applicationPlugins });
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -32,22 +34,22 @@ function assert(condition: unknown, message: string): asserts condition {
   }
 }
 
-function asConfigHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asConfigHook(plugin: typeof assignablePlugin) {
   return plugin.config as unknown as (
     config: UserConfig,
     env: ConfigEnv,
   ) => UserConfig | void | null;
 }
 
-function asConfigureServerHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asConfigureServerHook(plugin: typeof assignablePlugin) {
   return plugin.configureServer as unknown as (server: ViteDevServer) => void | Promise<void>;
 }
 
-function asBuildStartHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asBuildStartHook(plugin: typeof assignablePlugin) {
   return plugin.buildStart as unknown as () => void;
 }
 
-function asResolveIdHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asResolveIdHook(plugin: Plugin) {
   return plugin.resolveId as unknown as (
     source: string,
     importer?: string,
@@ -69,6 +71,39 @@ function asResolveIdHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
       | undefined
     >;
 }
+
+Deno.test('SSR and Nitro preserve server dependencies before Fresh resolves npm files', async () => {
+  const hook = asResolveIdHook(createNetScriptVitePlugin());
+  const composed = asResolveIdHook(applicationPlugins[0] as Plugin);
+  for (const name of ['ssr', 'nitro', 'client']) {
+    const context = {
+      environment: { name, config: { consumer: name === 'client' ? 'client' : 'server' } },
+    };
+    for (
+      const id of [
+        'ioredis',
+        'npm:ioredis@^5.11.1',
+        'redis-parser/lib/parser',
+        'npm:@fedify/redis@1.0.0/client',
+      ]
+    ) {
+      const result = await hook.call(context, id);
+      const dev = { environment: { ...context.environment, mode: 'dev' } };
+      assert(await hook.call(dev, id) === null, 'Vite dev must resolve ' + id);
+      assert(await composed.call(context, id) === null, 'Keep the runtime importer for ' + id);
+      if (name === 'client') {
+        assert(result === null, 'Server externalization cannot apply to a client');
+      } else {
+        assert(
+          result && typeof result === 'object' && result.id === id &&
+            'external' in result && result.external === true,
+          'Expected external ' + id + ' in ' + name,
+        );
+      }
+    }
+    assert(await hook.call(context, 'ioredis-mock') === null, 'Preserve unrelated package names');
+  }
+});
 
 Deno.test('public Vite entrypoint discovers sidecars and writes route manifests', () => {
   const appRoot = Deno.makeTempDirSync({ prefix: 'netscript-fresh-vite-public-' });

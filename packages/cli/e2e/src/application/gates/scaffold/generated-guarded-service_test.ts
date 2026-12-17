@@ -85,8 +85,8 @@ export const define = createDefine();`,
         target,
         path.endsWith('/main.ts')
           ? source.replace(
-            'await defineService(router, {',
-            'export const running = await defineService(router, {',
+            'if (import.meta.main) await serviceBuilder.serve();',
+            'export const running = await serviceBuilder.serve();',
           )
           : source,
       );

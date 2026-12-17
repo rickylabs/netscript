@@ -348,6 +348,36 @@ definePage().withRoute(...) requires a complete route reference with navigation 
 URLs from one call; [Partials](/web-layer/partials/) covers it with the receiving route. Paired
 helpers ignore preservation flags, so pass `search` and `partialSearch` explicitly.
 
+## Observing route changes
+
+Install the coordinator in a browser entrypoint. For example, a sidebar can mark the active
+section after a link click, a redirect, or a trip through the browser history.
+
+```ts
+import { installPartialNavigationCoordinator } from '@netscript/fresh/navigation';
+
+const routes = installPartialNavigationCoordinator();
+const unsubscribe = routes.subscribe(({ url }) => {
+  document.documentElement.dataset.section = url.pathname.split('/')[1] ?? '';
+});
+routes.navigate('/orders');
+
+export async function disconnect() {
+  unsubscribe();
+  await routes.dispose();
+}
+```
+
+On browsers with the Navigation API, the callback runs when the address changes. The new
+content may still be loading. `push` adds an entry, `replace` updates it and `pop` covers
+Back and Forward. A redirected page GET updates the address only if its response still belongs
+to the active entry. A region request can fetch a different URL while the link's `href` stays
+in the address bar. Without the Navigation API, links load documents normally and the
+coordinator can still observe `popstate`.
+
+Page changes reset both scroll axes. Use `f-no-scroll` to keep the current view. Region swaps
+preserve scroll by default, and history traversal restores the saved position for that entry.
+
 ## What to watch for
 
 - **A contract-free reference does not validate search.** `createRouteReference(pattern)` infers

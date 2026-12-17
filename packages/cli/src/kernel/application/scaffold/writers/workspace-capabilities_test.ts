@@ -480,6 +480,12 @@ export const browserSessionContext = (request: Request) => ({ signal: request.si
   assertEquals(auth.readOptions(), { unmarked: 'optional' });
   await module.scaffoldServiceClient({}, 'users', 'users', request);
   assertEquals(auth.readOptions(), {});
+  module.localServices.set('users', {});
+  await module.scaffoldServiceClient({}, 'users', 'users', request);
+  assertEquals(auth.readOptions().transport.kind, 'in-process');
+  assertEquals(auth.readOptions().unmarked, undefined);
+  await module.scaffoldServiceClient({}, 'workers-api', 'workers', request);
+  assertEquals(auth.readOptions(), {});
 });
 
 Deno.test('settings and sign-in use configuration capabilities without loading records', () => {

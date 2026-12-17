@@ -51,7 +51,10 @@ export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 
 
 /** A handler for one method or all methods on a route. */
 export type RequestHandler<State, Data = unknown> = (
-  ctx: HandlerContext<State>,
+  ctx: HandlerContext<State> & {
+    /** Render a complete document or supply the page body to the file route's layout and app shell. */
+    render(content: PageContent, init?: ResponseInit): Promise<Response>;
+  },
 ) => HandlerReturn<Data> | Promise<HandlerReturn<Data>>;
 
 /** Dispatch a request to a single handler or to a method table. */
@@ -138,7 +141,7 @@ export interface RouteModule<State, Data = unknown> {
 }
 
 /** Server configuration shared by all routes in an application. */
-export interface AppConfig<State> {
+export interface AppConfig<State = Record<string, unknown>> {
   /** Allocate request state. The default is a new empty object per request. */
   createState?: (request: Request) => State;
   /** Root document shell. Defaults to a minimal HTML document. */

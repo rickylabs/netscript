@@ -4,7 +4,8 @@
  * Type-safe {{serviceName}} API with oRPC.
  */
 
-import { defineService } from '@netscript/service';
+import { env } from 'node:process';
+import { createServicePreset } from '@netscript/service';
 {{authImports}}
 import { createRecordActivityPublisher } from './adapters/record-activity.ts';
 import { createRouter } from './router.ts';
@@ -12,11 +13,12 @@ import { createMemory{{serviceName | pascalCase}}Repository } from './adapters/m
 
 const router = createRouter(createMemory{{serviceName | pascalCase}}Repository(), createRecordActivityPublisher());
 
-await defineService(router, {
+export const routerName = '{{serviceName | camelCase}}';
+export const serviceBuilder = createServicePreset(router, {
   {{authPolicy}}
   name: '{{serviceName}}',
   version: '1.0.0',
-  port: parseInt(Deno.env.get('PORT') || '{{servicePort}}'),
+  port: parseInt(env.PORT || '{{servicePort}}'),
   openapi: {
     title: '{{serviceName | pascalCase}} API',
     description: '{{serviceName}} service',
@@ -25,3 +27,6 @@ await defineService(router, {
   // Reject request bodies over 1 MiB with a typed 413. Raise it for upload-heavy services.
   bodyLimit: { maxBytes: 1024 * 1024 },
 });
+
+// A unified host owns startup. Only the dedicated entrypoint opens a listener.
+if (import.meta.main) await serviceBuilder.serve();

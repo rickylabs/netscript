@@ -2,14 +2,29 @@ interface Intent {
   url: string;
   generation: number;
   started: number;
-  response: Promise<Response | undefined>;
+  response: Promise<PartialLoad | undefined>;
   timer: ReturnType<typeof setTimeout>;
 }
 
-export function fetchPartial(url: string, init: RequestInit = {}): Promise<Response> {
+interface PartialLoad {
+  response: Response;
+  finish(): void;
+}
+
+export async function fetchPartial(url: string, init: RequestInit = {}): Promise<PartialLoad> {
   const headers = new Headers(init.headers);
   headers.set('Fresh-Partial', 'true');
-  return fetch(url, { ...init, headers, mode: 'same-origin', cache: 'no-store' });
+  // The public coordinator can await a drain across independently bundled
+  // entrypoints. Never expose the response, request headers or cancellation.
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+  document.dispatchEvent(new CustomEvent('fresh:partial-load', { detail: { finished } }));
+  try {
+    const response = await fetch(url, { ...init, headers, mode: 'same-origin', cache: 'no-store' });
+    return { response, finish };
+  } catch (error) {
+    finish();
+    throw error;
+  }
 }
 
 export function local(path: string, base: string = document.baseURI): URL | undefined {
@@ -38,7 +53,7 @@ function emit(action: string, intent: Intent, timeSavedMs?: number) {
 
 /** A pending response belongs to one direct click. Never clone or cache it. */
 export function prefetch(signal: AbortSignal, generation: () => number, claimWindowMs = 750): {
-  claim: (url: string) => Promise<Response | undefined> | undefined;
+  claim: (url: string) => Promise<PartialLoad | undefined> | undefined;
   clear: () => void;
 } {
   let pending: Intent | undefined;
@@ -47,13 +62,15 @@ export function prefetch(signal: AbortSignal, generation: () => number, claimWin
     const entry = pending;
     clearTimeout(entry.timer);
     pending = undefined;
-    void entry.response.then(async (response) => {
-      if (!response) return;
+    void entry.response.then(async (load) => {
+      if (!load) return;
       try {
-        if (response.body) await response.body.pipeTo(new WritableStream());
+        if (load.response.body) await load.response.body.pipeTo(new WritableStream());
         emit('drained', entry);
       } catch {
         // An interrupted speculative read must never trigger a second request.
+      } finally {
+        load.finish();
       }
     });
   }

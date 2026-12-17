@@ -9,6 +9,7 @@ Deno.test('the fixture and its npm peers use the same catalog Preact instance in
     JSON.parse(await Deno.readTextFile(new URL('../../../../deno.json', import.meta.url))).catalog;
   const server = await createServer({
     root: fileURLToPath(root),
+    configLoader: 'native',
     logLevel: 'error',
     server: { middlewareMode: true, watch: null, hmr: false },
     optimizeDeps: { noDiscovery: true },

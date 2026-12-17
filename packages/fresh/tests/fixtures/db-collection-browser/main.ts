@@ -1,9 +1,8 @@
-import { App, staticFiles } from '../../../src/runtime/server/fresh-compat.ts';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
 import { h } from 'preact';
 import CollectionBrowser from './app.tsx';
 
-const app: App<unknown> = new App();
-app.use(staticFiles());
+const app: App = new App();
 app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 let revision = 0;
 app.get(

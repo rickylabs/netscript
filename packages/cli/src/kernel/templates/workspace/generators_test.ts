@@ -63,6 +63,9 @@ Deno.test('generateDenoJson emits the expected root workspace shape in JSR mode'
     '**/.git',
     'aspire/.aspire',
     '**/.generated',
+    '**/.fresh/**',
+    '**/.nitro/**',
+    '**/.output/**',
   ]);
   assertEquals(
     result.tasks.dev,

@@ -568,6 +568,8 @@ export type AspireCloudDeployTarget = AspireAppHostDeployTarget;
 
 /** Top-level deployment configuration type. */
 export interface DeployConfig {
+  /** Production Fresh host. An explicit NITRO_PRESET environment value takes precedence. */
+  nitroPreset?: 'deno-server' | 'node-server';
   /** Deployment targets keyed by name. */
   targets?: {
     /** Windows Services deployment settings. */

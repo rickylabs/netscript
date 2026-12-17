@@ -8,6 +8,9 @@ import {
 
 /** Public deployment build options. */
 export interface BuildDeployOptions {
+  /** Override the configured Deno compile target triple for this build. */
+  readonly compileTarget?: string;
+
   /** Run compilations in parallel. */
   readonly parallel?: boolean;
 
@@ -102,7 +105,10 @@ export class BuildDeployStep extends PipelineStep<BuildDeployRequest, BuildResul
   }
 
   async execute(request: BuildDeployRequest): Promise<BuildResult> {
-    const config = await this.dependencies.loadConfig({ deployDir: request.deployDir });
+    const loaded = await this.dependencies.loadConfig({ deployDir: request.deployDir });
+    const config = request.options.compileTarget
+      ? { ...loaded, deploy: { ...loaded.deploy, compileTarget: request.options.compileTarget } }
+      : loaded;
     return await this.dependencies.buildWindowsDeployment(config, {
       deployDir: request.deployDir,
       ...request.options,

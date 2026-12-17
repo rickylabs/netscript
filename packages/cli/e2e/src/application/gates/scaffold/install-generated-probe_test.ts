@@ -13,7 +13,11 @@ Deno.test('dependency mutation installs into the existing lock before frozen con
       await Deno.readTextFile(new URL('../../../../../../../deno.lock', import.meta.url)),
     );
     const dependency = `npm:@orpc/client@${rootConfig.catalog['@orpc/client']}`;
-    const serverDependency = `npm:@orpc/server@${rootConfig.catalog['@orpc/server']}`;
+    // Model adding a member, not upgrading the oRPC family. A newer server patch
+    // also requests its newer client and can legitimately replace the ranged client.
+    const serverRange = `npm:@orpc/server@${rootConfig.catalog['@orpc/server']}`;
+    const serverVersion = committed.specifiers[serverRange].split('_')[0];
+    const serverDependency = `npm:@orpc/server@${serverVersion}`;
     const resolution = committed.specifiers[dependency];
     assertEquals(
       typeof resolution,
@@ -69,13 +73,18 @@ Deno.test('dependency mutation installs into the existing lock before frozen con
 
     // A static README reference must reject the same change before the clone is made.
     await assertRejects(() => installGeneratedProbe(root, [probe], 'frozen'), Error);
+    await assertRejects(() => installGeneratedProbe(root, 'workspace', 'frozen'), Error);
     assertEquals(await Deno.readTextFile(lock), before);
 
     await installGeneratedProbe(root, [probe]);
     const installed = await Deno.readTextFile(lock);
     assertNotEquals(installed, before);
-    assertEquals(JSON.parse(installed).specifiers[dependency], resolution);
+    const { specifiers } = JSON.parse(installed);
+    assertEquals(specifiers[dependency], resolution);
+    assertEquals(serverDependency in JSON.parse(before).specifiers, false);
+    assertEquals(specifiers[serverDependency].split('_')[0], serverVersion);
     await installGeneratedProbe(root, [probe], 'frozen');
+    await installGeneratedProbe(root, 'workspace', 'frozen');
     await runLockedProbe([probe], root, root);
     await runLockedProbe([probe], root, root);
     assertEquals(await Deno.readTextFile(lock), installed);
@@ -94,6 +103,7 @@ Deno.test('generated probe installation refuses an unlocked project', async () =
   const root = await Deno.makeTempDir({ prefix: 'unlocked-generated-probe-' });
   try {
     await assertRejects(() => installGeneratedProbe(root, ['probe.ts']), Deno.errors.NotFound);
+    await assertRejects(() => installGeneratedProbe(root, 'workspace'), Deno.errors.NotFound);
     await assertRejects(() => Deno.stat(join(root, 'deno.lock')), Deno.errors.NotFound);
   } finally {
     await Deno.remove(root, { recursive: true });

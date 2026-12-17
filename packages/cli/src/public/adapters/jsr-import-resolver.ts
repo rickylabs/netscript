@@ -7,6 +7,7 @@ import { JSR_SPECIFIERS } from '../../kernel/constants/jsr-specifiers.ts';
 import type { JsrResolverPort } from '../../kernel/ports/jsr-resolver-port.ts';
 
 const REGISTRY_SPECIFIERS: Readonly<Record<string, string>> = {
+  [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_IN_PROCESS]: `${JSR_SPECIFIERS.sdk}/in-process`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_SDK_DISCOVERY]: `${JSR_SPECIFIERS.sdk}/discovery`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_STREAMS_CORE]: JSR_SPECIFIERS.streams,
   [SCAFFOLD_PACKAGES.NETSCRIPT_WORKERS_CONTRACTS]: `${JSR_SPECIFIERS.workers}/contracts/v1`,

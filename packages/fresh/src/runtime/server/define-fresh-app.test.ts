@@ -14,11 +14,11 @@ function decode(bytes: Uint8Array): string {
 }
 
 class TrackingApp extends App<Record<string, never>> {
-  readonly fsRouteCalls: Array<string | null> = [];
+  readonly fsRouteCalls: Array<string | false | null> = [];
 
-  override fsRoutes(pattern?: string): this {
+  override fsRoutes(pattern?: string | false): this {
     this.fsRouteCalls.push(pattern ?? null);
-    return this;
+    return super.fsRoutes(pattern);
   }
 }
 
@@ -81,12 +81,16 @@ Deno.test('defineFreshApp reuses a provided app instance', () => {
   const result = defineFreshApp({ app, staticFiles: false, fsRoutes: false });
 
   assert(result === app, 'Expected defineFreshApp to return the provided app instance');
+  assert(
+    app.fsRouteCalls.length === 1 && app.fsRouteCalls[0] === false,
+    'Expected automatic file routes to be disabled',
+  );
 });
 
 Deno.test('defineFreshApp can construct through an adapter factory', () => {
   const app = new TrackingApp();
-  const freshConfig: FreshConfig = {};
-  let receivedConfig: FreshConfig | undefined;
+  const freshConfig: FreshConfig<Record<string, never>> = {};
+  let receivedConfig: FreshConfig<Record<string, never>> | undefined;
 
   const result = defineFreshApp({
     freshConfig,
@@ -174,6 +178,17 @@ Deno.test('defineFreshApp can override static middleware registration', async ()
   assert(text === 'custom static', `Unexpected static response body: ${text}`);
 });
 
+Deno.test('prefixed file routes retain the supplied static handler after binding assets', async () => {
+  const customStatic: Middleware<Record<string, never>> = () => new Response('custom static');
+  const app = defineFreshApp({ fsRoutes: '/admin', staticFiles: customStatic }).bindAssets({});
+  assert(app.prefix === '/admin', 'Expected /admin file routes');
+  const response = await app.app.handler()(new Request('http://localhost/asset.txt'));
+  assert(
+    response.status === 200 && await response.text() === 'custom static',
+    'Missing static handler',
+  );
+});
+
 Deno.test('defineFreshApp can disable static middleware through the adapter seam', async () => {
   const app = defineFreshApp({
     staticFiles: false,
@@ -219,7 +234,13 @@ Deno.test('defineFreshApp can override file-system route registration', () => {
 
   assert(receivedApp === app, 'Expected fsRoutes override to receive the app');
   assert(receivedPattern === undefined, `Unexpected fsRoutes pattern: ${receivedPattern}`);
-  assert(app.fsRouteCalls.length === 0, 'Expected default fsRoutes not to run');
+  assert(app.bindAssets({}).prefix === false, 'The generated file router must stay disabled');
+  assert(app.fsRouteCalls.length === 1 && app.fsRouteCalls[0] === false, 'Unexpected file mount');
+  const optedIn = defineFreshApp({
+    staticFiles: false,
+    fsRoutes: (target) => target.fsRoutes('/explicit'),
+  });
+  assert(optedIn.bindAssets({}).prefix === '/explicit', 'The callback can opt into a file mount');
 });
 
 Deno.test('defineFreshApp registers the standard server-query invalidation route', async () => {
@@ -271,7 +292,7 @@ Deno.test('defineFreshApp can disable or move the server-query invalidation rout
   assert(movedResponse.status === 204, `Expected moved route 204, got ${movedResponse.status}`);
 });
 
-Deno.test('the public server exposes the runtime definition factory without changing the Fresh 2 app', async () => {
+Deno.test('the public server exposes the runtime definition factory and shares the runtime app constructor', async () => {
   assert(createDefine === runtimeDefine, 'Expected the public definition factory itself');
   const define = createDefine<{ user: string }>();
   const handlers = define.handlers({ GET: (ctx) => ({ data: ctx.state.user }) });
@@ -299,7 +320,7 @@ Deno.test('the public server exposes the runtime definition factory without chan
       return await ctx.next();
     }],
   });
-  assert(app instanceof App, 'Expected the active Fresh 2 app constructor');
+  assert(app instanceof App && App === RuntimeApp, 'Expected the active NetScript app constructor');
   app.get('/user', (ctx) => new Response(ctx.state.user));
   const response = await app.handler()(new Request('https://example.org/user'));
   assert(await response.text() === 'guest', 'Expected request state to reach a typed handler');

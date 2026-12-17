@@ -1,4 +1,5 @@
 /** Request-time browser authentication adapter. Never import this module into an island. */
+import { env } from 'node:process';
 import { getCookies, setCookie } from '@std/http/cookie';
 import { getServiceUrl } from '@netscript/sdk/discovery';
 import {
@@ -6,12 +7,13 @@ import {
   createServiceClient,
   type ServiceClient,
   type ServiceClientContext,
+  type ServiceClientTransport,
 } from '@netscript/sdk/client';
 import { authContract } from '@netscript/plugin-auth-core/contracts/v1';
 import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
 
 const serviceName = {{authServiceName}};
-const cookieName = Deno.env.get('NETSCRIPT_AUTH_COOKIE_NAME') ?? '__Host-ns_session';
+const cookieName = env.NETSCRIPT_AUTH_COOKIE_NAME ?? '__Host-ns_session';
 const bearer = (unmarked: 'optional' | 'required') => createBearerSdkClientContribution<{ accessToken?: string }>({
   context: { accessToken: 'optional' },
   resolveCredential: ({ context }) => context.accessToken,
@@ -24,12 +26,13 @@ export function createBrowserSessionClient<T extends ContractLike>(
   contract: T,
   name: string,
   routerName: string,
-  options: { readonly unmarked?: 'optional' | 'required' } = {},
+  options: { readonly unmarked?: 'optional' | 'required'; readonly transport?: ServiceClientTransport } = {},
 ): ServiceClient<T, ServiceClientContext & { accessToken?: string }> {
   return createServiceClient({
     contract,
     serviceName: name,
     routerName,
+    transport: options.transport,
     contributions: [bearer(options.unmarked ?? 'required')] as const,
   });
 }

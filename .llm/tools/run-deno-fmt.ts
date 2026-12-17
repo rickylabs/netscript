@@ -103,6 +103,8 @@ const SKIP_DIRS = new Set([
   '.git',
   '.deno',
   '.deploy',
+  '.fresh',
+  '.nitro',
   '.output',
   'node_modules',
   'vendor',

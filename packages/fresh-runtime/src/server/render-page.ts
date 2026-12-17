@@ -16,8 +16,13 @@ import { ServerRenderContext, withRenderContext } from './render-hooks.ts';
 import { renderPartial } from './render-partial.ts';
 import { bootScript } from './serialization.ts';
 
-function opening(html: string, head: string): string {
-  if (html.startsWith('<html')) html = '<!DOCTYPE html>' + html;
+function opening(html: string, head: string, direct: boolean): string {
+  // Inspect the rendered shell once. A component passed to ctx.render can
+  // return either a complete document or just the content for the body.
+  if (/^<html(?:\s|>)/i.test(html)) html = '<!DOCTYPE html>' + html;
+  else if (direct) {
+    return '<!DOCTYPE html><html><head>' + head + '</head><body>' + html + '</body></html>';
+  }
   const end = html.indexOf('</head>');
   if (end === -1) return head + html;
   return html.slice(0, end) + head + html.slice(end);
@@ -82,7 +87,7 @@ function renderPageStream<Props>(
         }
         let html = chunk.html;
         if (first) {
-          html = opening(html, chunk.head);
+          html = opening(html, chunk.head, context.pageDocument);
           first = false;
         } else if (chunk.head) {
           context.clientNav = true;
@@ -133,19 +138,25 @@ export function renderPage<State, Data>(
   page: PageComponent<Data, State>,
   layouts: readonly PageComponent<unknown, State>[],
   config: AppConfig<State>,
-  legacyPage = false,
+  legacyPage: boolean | 'document' = false,
 ): Promise<string | ReadableStream<Uint8Array>> {
-  const context = new ServerRenderContext(ctx.isPartial, config.stream && !ctx.isPartial);
+  const context = new ServerRenderContext(
+    ctx.isPartial,
+    config.stream && !ctx.isPartial,
+    legacyPage === 'document',
+  );
   return withRenderContext(context, async () => {
     const props = { ...ctx, data };
-    let inner = await component(page, { ...props, Component: () => null }, legacyPage);
+    let inner = await component(page, { ...props, Component: () => null }, legacyPage === true);
     for (const wrap of [...layouts].reverse().concat(config.app ?? [])) {
       const content = inner;
       const Component = () => content;
       inner = await component(wrap, { ...props, Component, children: h(Component, null) });
     }
     ctx.req.signal.throwIfAborted();
-    if (!config.app) inner = h('html', null, h('head', null), h('body', null, inner));
+    if (!config.app && legacyPage !== 'document') {
+      inner = h('html', null, h('head', null), h('body', null, inner));
+    }
     const tree = h(Fragment, null, inner);
     const script = () =>
       bootScript(
@@ -161,6 +172,6 @@ export function renderPage<State, Data>(
     if (ctx.isPartial && context.regions.size) {
       return renderPartial(html, metadata, context, config.assets);
     }
-    return closing(opening(html, metadata), script());
+    return closing(opening(html, metadata, context.pageDocument), script());
   });
 }

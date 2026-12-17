@@ -1,9 +1,10 @@
+import { SCAFFOLD_APP_IMPORTS } from '../../constants/scaffold/scaffold-app-catalog.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { ContainedPath } from '../paths/path-containment.ts';
 import type { UiRegistryItem } from './registry.ts';
 
 const PREACT_IMPORTS: Readonly<Record<string, string>> = {
-  preact: 'npm:preact@^10.27.2',
+  preact: SCAFFOLD_APP_IMPORTS.preact,
 };
 
 /** The bare-specifier alias a registry dependency contributes, and the specifier it maps to. */

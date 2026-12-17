@@ -127,7 +127,9 @@ export function createBodyLimitMiddleware(options: ServiceBodyLimitOptions): Ser
         }
       },
     }, { highWaterMark: 0 });
-    c.req.raw = new Request(request, { body, signal: request.signal });
+    // Node's Fetch implementation requires half duplex for a streaming request body.
+    const init = { body, signal: request.signal, duplex: 'half' as const };
+    c.req.raw = new Request(request, init);
     try {
       return await limit(c, next);
     } finally {

@@ -136,6 +136,22 @@ test('/design/components hydrates SecretField, KeyValueEditor, and ChipsInput is
   await expect(chipsRoot.locator('[data-part="chip"]')).toHaveCount(3);
   await expect(chipsRoot.locator('[data-part="chip"]').nth(2)).toContainText('team@example.com');
 
+  // The loading demo must cancel activation even though it remains keyboard focusable.
+  const busy = page.getByRole('button', { name: 'Deploying', exact: true });
+  await expect(busy).toHaveAttribute('aria-busy', 'true');
+  const activated = await busy.evaluate((button) =>
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  );
+  expect(activated).toBe(false);
+
+  const tray = page.getByRole('navigation', { name: 'Tray menu' });
+  const trigger = tray.locator('summary');
+  await trigger.press('ArrowDown');
+  await expect(tray.getByRole('menuitem', { name: 'Show window' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(tray.getByRole('menu')).toBeHidden();
+
   expect(errors).toEqual([]);
 });
 
@@ -237,6 +253,7 @@ for (const route of ROUTES) {
           exact: true,
         });
         await expect(toggle).toBeVisible();
+        await expect(toggle).toHaveAttribute('title', `Switch to ${otherTheme} mode`);
         await expect(page.locator('html')).toHaveAttribute('data-scheme', theme);
 
         const legacy =

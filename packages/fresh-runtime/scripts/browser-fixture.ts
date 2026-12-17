@@ -18,6 +18,7 @@ export async function browserFixture(
   scenario: string,
   options: {
     control?: boolean;
+    installEntry?: string;
   } = {},
 ): Promise<void> {
   const dir = await Deno.makeTempDir();
@@ -26,6 +27,15 @@ export async function browserFixture(
       const file = join(dir, name);
       await Deno.mkdir(dirname(file), { recursive: true });
       await Deno.writeTextFile(file, contents);
+    }
+    if (options.installEntry) {
+      // Freeze the disposable consumer's linked packages before the build.
+      // Keep Vite-only virtual entries out of this native Deno install.
+      const install = await new Deno.Command(Deno.execPath(), {
+        cwd: dir,
+        args: ['install', '--cached-only', '--lockfile-only', '--entrypoint', options.installEntry],
+      }).output();
+      assertEquals(install.code, 0, new TextDecoder().decode(install.stderr));
     }
     await run([
       '--frozen',

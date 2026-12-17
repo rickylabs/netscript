@@ -71,7 +71,7 @@ Deno.test('copied Markdown type-checks and renders directly through Preact', asy
             name: '@netscript/fresh-ui-markdown-test',
             version: '0.0.0',
             imports: {
-              preact: 'npm:preact@^10.29.8',
+              preact: 'npm:preact@^11.2.0',
               'preact-render-to-string': 'npm:preact-render-to-string@^6.8.3',
             },
             compilerOptions: {
@@ -246,6 +246,11 @@ export default function MarkdownHydrationPage() {
     );
     assertEquals(check.code, 0, check.stderr || check.stdout);
 
+    // Install the workspace graph as documented before the frozen build.
+    // Checking only the island and route does not visit Vite's native config.
+    const deps = await run(projectRoot, ['install']);
+    assertEquals(deps.code, 0, deps.stderr || deps.stdout);
+    const lock = await Deno.readTextFile(join(projectRoot, 'deno.lock'));
     const buildArgs = ['task', 'build'] as const;
     const build = await run(dashboardRoot, buildArgs);
     assertEquals(
@@ -253,7 +258,8 @@ export default function MarkdownHydrationPage() {
       0,
       commandFailureMessage('Fresh Markdown production build', buildArgs, build),
     );
-    const serverBundle = await Deno.stat(join(dashboardRoot, '_fresh/server.js'));
+    assertEquals(await Deno.readTextFile(join(projectRoot, 'deno.lock')), lock);
+    const serverBundle = await Deno.stat(join(dashboardRoot, '.output/server/index.mjs'));
     assert(serverBundle.isFile, 'Fresh production server bundle was not emitted');
   } finally {
     await Deno.remove(parent, { recursive: true });

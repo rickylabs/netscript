@@ -5,6 +5,8 @@ import {
 } from '../../src/discovery/browser-env.ts';
 import {
   createServerServiceEnvKey,
+  getAllServices,
+  getServiceUrl,
   resolveServiceUrlFromSources,
   type ServerEnvironment,
 } from '../../src/discovery/service-url.ts';
@@ -14,6 +16,34 @@ function assertEquals(actual: unknown, expected: unknown): void {
     throw new Error(`Expected ${String(expected)}, got ${String(actual)}`);
   }
 }
+
+Deno.test('discovery leaves a hidden Deno runtime and its lazy process shim alone', () => {
+  const deno = Object.getOwnPropertyDescriptor(globalThis, 'Deno')!;
+  const process = Object.getOwnPropertyDescriptor(globalThis, 'process')!;
+  let reads = 0;
+  try {
+    Reflect.deleteProperty(globalThis, 'Deno');
+    Object.defineProperty(globalThis, 'process', {
+      configurable: true,
+      get() {
+        reads++;
+        throw new TypeError('Deno shim unavailable');
+      },
+    });
+    assertEquals(getAllServices().length, 0);
+    let message: string | undefined;
+    try {
+      getServiceUrl('hidden-runtime');
+    } catch (error) {
+      if (error instanceof Error) message = error.message;
+    }
+    assertEquals(message?.includes('in the browser'), true);
+    assertEquals(reads, 0);
+  } finally {
+    Object.defineProperty(globalThis, 'Deno', deno);
+    Object.defineProperty(globalThis, 'process', process);
+  }
+});
 
 function serverEnv(values: Record<string, string>): ServerEnvironment {
   return {

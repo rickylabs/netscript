@@ -99,11 +99,13 @@ describe('generateServiceDenoJson', () => {
 });
 
 describe('service template rendering', () => {
-  it('main.ts uses defineService as the only boot primitive', async () => {
+  it('main.ts shares the preset and opens a listener only when executed', async () => {
     const adapter = makeAdapter();
     const output = await adapter.render(serviceMainTemplate, SAMPLE_SERVICE_VARS);
 
-    assertStringIncludes(output, "import { defineService } from '@netscript/service';");
+    assertStringIncludes(output, "import { createServicePreset } from '@netscript/service';");
+    assertStringIncludes(output, 'export const serviceBuilder = createServicePreset(router, {');
+    assertStringIncludes(output, 'if (import.meta.main) await serviceBuilder.serve();');
     assertStringIncludes(output, "import { createRouter } from './router.ts';");
     assertStringIncludes(output, "name: 'team-members'");
     assertStringIncludes(output, "title: 'TeamMembers API'");
@@ -113,7 +115,7 @@ describe('service template rendering', () => {
     assert(!output.includes('Deno.serve('));
     assert(!output.includes('@orpc/server/fetch'));
     assert(
-      output.indexOf("import { defineService } from '@netscript/service';") <
+      output.indexOf("import { createServicePreset } from '@netscript/service';") <
         output.indexOf("import { createRouter } from './router.ts';"),
     );
     assert(

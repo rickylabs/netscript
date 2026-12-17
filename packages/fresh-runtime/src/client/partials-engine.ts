@@ -1,5 +1,5 @@
 // Adapted from @frsh/fresh dist/client/partials.js. See THIRD_PARTY_NOTICES.md.
-import { installHistory } from './history.ts';
+import { installHistory, type ReadResult } from './history.ts';
 import { applyPartial } from './partials-dom.ts';
 import { enabled, fetchPartial, local, prefetch } from './partials-prefetch.ts';
 import type { Slots } from './slot.ts';
@@ -32,7 +32,7 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
   const submitting = new WeakSet<HTMLFormElement>();
   const pending = prefetch(signal, () => generation);
 
-  async function run(intent: Intent): Promise<'applied' | 'missing' | 'stale'> {
+  async function run(intent: Intent): Promise<ReadResult> {
     const { url, command, region } = intent;
     const claimed = intent.claim ? pending.claim(url) : undefined;
     pending.clear();
@@ -60,8 +60,10 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
       }
       const preloaded = await claimed;
       if (!preloaded && lifetime.aborted) return 'stale';
-      const response = preloaded ?? await fetchPartial(url, {
-        signal: lifetime,
+      const { response, finish } = preloaded ?? await fetchPartial(url, {
+        // Superseded finite reads still drain to EOF. The generation/region
+        // fence below governs DOM writes. Disposal cancels the network too.
+        signal,
         method: command?.method ?? 'GET',
         body: command?.body,
         headers,
@@ -69,7 +71,7 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
       });
       // A write may already have committed. Consume even an obsolete reply to EOF,
       // then fence it again after loading any island modules.
-      const html = await response.text();
+      const html = await response.text().finally(finish);
       if (!current([])) {
         if (!signal.aborted) terminal = 'superseded';
         return 'stale';
@@ -116,6 +118,10 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
         }
         return true;
       }, response.ok ? undefined : command?.form);
+      if (result === 'applied' && !region && response.redirected) {
+        const redirect = local(response.url);
+        if (redirect) return { redirect };
+      }
       if (result === 'applied') terminal = response.ok ? 'complete' : 'invalid';
       else if (result === 'stale' && !signal.aborted) terminal = 'superseded';
       return result;
@@ -166,6 +172,22 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     }
   }
 
+  document.addEventListener('click', (event) => {
+    if (
+      event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+      event.shiftKey || event.altKey || !(event.target instanceof Element)
+    ) return;
+    const button = event.target.closest('button[f-partial]');
+    if (
+      !(button instanceof HTMLButtonElement) || button.matches(':disabled') ||
+      button.type !== 'button' || !enabled(button)
+    ) return;
+    const path = button.getAttribute('f-partial');
+    const url = path && local(path);
+    if (!url) return;
+    event.preventDefault();
+    void run({ url: url.href, region: true });
+  }, { signal });
   document.addEventListener('submit', submit, { signal });
   installHistory(nav, signal, run);
 }

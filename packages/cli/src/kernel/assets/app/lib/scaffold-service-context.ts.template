@@ -1,21 +1,27 @@
 // Server-only optional BFF discovery: no missing import in a no-auth workspace.
 import { createServiceClient, type ContractLike, type ServiceClient, type ServiceClientContext } from '@netscript/sdk/client';
 
+import { createInProcessTransport, type InProcessServiceApp, type ServiceClientTransport } from '@netscript/sdk/in-process';
+
+/** Only the app composition root owns these handles and their SDK registration. */
+export const localServices = new Map<string, InProcessServiceApp>();
+
 type BrowserAuth = {
-  createBrowserSessionClient: <T extends ContractLike>(contract: T, name: string, routerName: string, options?: { readonly unmarked?: 'optional' | 'required' }) => ServiceClient<T, ServiceClientContext & { accessToken?: string }>;
+  createBrowserSessionClient: <T extends ContractLike>(contract: T, name: string, routerName: string, options?: { readonly unmarked?: 'optional' | 'required'; readonly transport?: ServiceClientTransport }) => ServiceClient<T, ServiceClientContext & { accessToken?: string }>;
   browserSessionContext(request: Request): { accessToken?: string; signal: AbortSignal };
 };
-const authModules = import.meta.glob<BrowserAuth>('../../../auth/bff.ts');
 
 /** Choose the existing credential-aware BFF client when installed, per request. */
 export async function scaffoldServiceClient<T extends ContractLike>(contract: T, name: string, routerName: string, request?: Request, options: { readonly unmarked?: 'optional' | 'required' } = {}) {
+  const authModules = import.meta.glob<BrowserAuth>('../../../auth/bff.ts');
+  const transport = localServices.has(name) ? createInProcessTransport() : undefined;
   const loadAuth = Object.values(authModules)[0];
   const signal = request ? AbortSignal.any([request.signal, AbortSignal.timeout(3000)]) : AbortSignal.timeout(3000);
   if (loadAuth && request) {
     const auth = await loadAuth();
-    return { client: auth.createBrowserSessionClient(contract, name, routerName, options), context: { ...auth.browserSessionContext(request), signal } };
+    return { client: auth.createBrowserSessionClient(contract, name, routerName, transport ? { ...options, transport } : options), context: { ...auth.browserSessionContext(request), signal } };
   }
-  return { client: createServiceClient({ contract, serviceName: name, routerName }), context: { signal } };
+  return { client: createServiceClient({ contract, serviceName: name, routerName, transport }), context: { signal } };
 }
 
 /** Only stable error categories cross the server/view boundary. */

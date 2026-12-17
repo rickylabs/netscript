@@ -3,7 +3,7 @@ import { join } from '@std/path';
 /** Reconcile a workspace mutation, or require an exact match for a frozen reference project. */
 export async function installGeneratedProbe(
   projectRoot: string,
-  entrypoints: readonly string[],
+  entrypoints: readonly string[] | 'workspace',
   mode: 'reconcile' | 'frozen' = 'reconcile',
 ): Promise<void> {
   const lock = join(projectRoot, 'deno.lock');
@@ -17,8 +17,7 @@ export async function installGeneratedProbe(
       '--lock',
       lock,
       mode === 'frozen' ? '--frozen' : '--frozen=false',
-      '--entrypoint',
-      ...entrypoints,
+      ...(entrypoints === 'workspace' ? [] : ['--entrypoint', ...entrypoints]),
     ],
     cwd: projectRoot,
     stdout: 'inherit',

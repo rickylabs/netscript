@@ -367,7 +367,7 @@ export const MCP_PACKAGE_VERSION: string = ${JSON.stringify(version)};
 
 /** Published MCP README embedded as the default documentation corpus. */
 const MCP_PACKAGE_README_GZIP_BASE64: string = ${JSON.stringify(readmeCompressed.toBase64())};
-export const MCP_PACKAGE_README: string = await new Response(new Blob([Uint8Array.fromBase64(MCP_PACKAGE_README_GZIP_BASE64).buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+export const MCP_PACKAGE_README: string = await new Response(new Blob([Uint8Array.from(atob(MCP_PACKAGE_README_GZIP_BASE64), char => char.charCodeAt(0)).buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 
 /** Release identity and expected integrity of the one shared documentation corpus. */
 export const MCP_EMBEDDED_DOCS_PROVENANCE: import('./infrastructure/release-embedded-docs-corpus.ts').ReleaseEmbeddedDocsProvenance = {

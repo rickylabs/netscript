@@ -56,6 +56,9 @@ const SKIP_SEGMENTS = new Set([
   '.git',
   '.llm',
   '.generated',
+  '.fresh',
+  '.nitro',
+  '.output',
   'node_modules',
 ]);
 const SKIP_PREFIXES = ['.netscript/generated/'] as const;

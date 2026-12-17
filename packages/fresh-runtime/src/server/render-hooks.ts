@@ -40,7 +40,7 @@ export class ServerRenderContext {
 
   readonly boundaries?: StreamBoundaries;
 
-  constructor(readonly partial: boolean, streaming = false) {
+  constructor(readonly partial: boolean, streaming = false, readonly pageDocument = false) {
     if (streaming) this.boundaries = new StreamBoundaries();
   }
 }
@@ -110,7 +110,10 @@ function before(context: ServerRenderContext, vnode: VNode): void {
   } else if (scope === 'head' || scope === 'shell') {
     if (typeof Component === 'string') {
       context.scopes.set(vnode, context.page);
-      context.head.mark(vnode, Component, scope === 'shell');
+      // A direct ctx.render(document) handler owns the page title. A file
+      // route's shared shell title remains a default on partial requests.
+      const pageTitle = context.pageDocument && Component === 'title';
+      context.head.mark(vnode, Component, scope === 'shell' && !pageTitle);
     }
   } else if (Component === Partial) {
     if (scope === 'island') throw new TypeError('A partial cannot be nested inside an island');

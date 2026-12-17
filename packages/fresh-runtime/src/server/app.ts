@@ -20,6 +20,8 @@ interface Scope<State> {
   fn: Middleware<State>;
 }
 
+type Compile<State> = (config: AppConfig<State>) => Endpoints<State>;
+
 function join(prefix: string, path: string): string {
   return prefix === '/' ? path : path === '/' ? prefix : prefix + path;
 }
@@ -51,10 +53,39 @@ export class App<State extends object = Record<string, unknown>> {
     return { app, stream, assets };
   }
 
+  #filePrefix: string | false = '/';
+
+  /** Mount Vite-discovered routes under a literal prefix, or disable the automatic mount. */
+  fsRoutes(prefix: string | false = '/'): this {
+    if (prefix && /[:*?{}()]/.test(prefix)) throw new TypeError('Expected a literal prefix');
+    this.#filePrefix = prefix === false ? false : pathKey(prefix);
+    return this;
+  }
+
+  /** @internal Build a router per Vite generation. The entry module can survive a file-route reload. */
+  bindAssets(assets: Readonly<Record<string, string>>): {
+    app: App<State>;
+    prefix: string | false;
+  } {
+    const app = new App<State>({ ...this.#config, assets: { ...this.#config.assets, ...assets } });
+    app.#filePrefix = this.#filePrefix;
+    app.#middleware = [...this.#middleware];
+    for (const { path, endpoints, chain, compile } of this.#registrations) {
+      // Rebind root handlers to this manifest. Mounted children own their rendering config.
+      app.#register(path, compile ?? endpoints, chain);
+    }
+    return { app, prefix: this.#filePrefix };
+  }
+
   #router = createRouter<Endpoints<State>>();
   #routes = new Map<string, Endpoints<State>>();
   #middleware: Scope<State>[] = [];
-  #registrations: { path: string; endpoints: Endpoints<State>; chain: Scope<State>[] }[] = [];
+  #registrations: {
+    path: string;
+    endpoints: Endpoints<State>;
+    chain: Scope<State>[];
+    compile?: Compile<State>;
+  }[] = [];
 
   /** Create a router. No sockets are opened. */
   constructor(config: AppConfig<State> = {}) {
@@ -100,8 +131,13 @@ export class App<State extends object = Record<string, unknown>> {
     return this;
   }
 
-  #register(path: string, original: Endpoints<State>, chain: Scope<State>[] = []): this {
+  #register(
+    path: string,
+    source: Endpoints<State> | Compile<State>,
+    chain: Scope<State>[] = [],
+  ): this {
     const key = pathKey(path);
+    const original = typeof source === 'function' ? source(this.#config) : source;
     const middleware = chain.map(scoped);
     const endpoints: Endpoints<State> = new Map();
     for (const [method, fn] of original) {
@@ -117,13 +153,18 @@ export class App<State extends object = Record<string, unknown>> {
       addRoute(this.#router, '', key, endpoints);
       this.#routes.set(key, endpoints);
     }
-    this.#registrations.push({ path: key, endpoints: original, chain });
+    this.#registrations.push({
+      path: key,
+      endpoints: original,
+      chain,
+      compile: typeof source === 'function' ? source : undefined,
+    });
     return this;
   }
 
   /** Register a route module, including optional page, layouts and middleware. */
   route<Data = unknown>(path: string, route: RouteModule<State, Data>): this {
-    return this.#register(path, compileRoute(this.#config, route));
+    return this.#register(path, (config) => compileRoute(config, route));
   }
 
   /** Handle GET and, unless explicitly registered, HEAD. */

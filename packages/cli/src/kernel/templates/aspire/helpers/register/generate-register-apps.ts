@@ -241,6 +241,7 @@ function buildAppBlock(
     }, ${id}_workdir, '${DENO_TASK_SCRIPT_PATH}');`,
   );
   lines.push(`    await ${id}.withDenoTask(${JSON.stringify(taskName)});`);
+  if (taskName === 'start') lines.push(`    await ${id}.withEnvironment('MODE', 'production');`);
 }
 
 function buildTauriBlock(

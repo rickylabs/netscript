@@ -6,6 +6,8 @@ import {
   assertRejects,
   assertStrictEquals,
 } from '@std/assert';
+import { join } from 'node:path';
+import { runtimeManifest } from '../src/build/fs-routes.ts';
 import { createDefine } from '../mod.ts';
 import { verifyArchive } from '../scripts/check-upstream-delta.ts';
 import { HttpError, MethodNotAllowedError, NotFoundError } from '../src/entrypoints/errors.ts';
@@ -42,41 +44,55 @@ Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', asyn
       '@prefresh/vite': '^4.0.1',
       'magic-string': '^1.4.2',
       nitro: '3.0.261103-rc',
+      preact: '^11.2.0',
+      'preact-render-to-string': '^6.8.3',
       rolldown: '^1.2.12',
       srvx: '^1.0.8',
+      vite: '8.4.1',
     })
   ) {
     assertEquals(workspace.catalog[name], range, name);
     assertEquals(manifest.imports[name], 'catalog:', name);
   }
+  assertEquals(Object.keys(manifest.imports).filter((key) => key.startsWith('preact/')), []);
+  assertEquals(manifest.imports.rou3, 'npm:rou3@^1.0.0');
 });
 
-Deno.test('isolated stream consumers resolve the runtime catalog', async () => {
+Deno.test('isolated stream consumers resolve Fresh member catalog imports', async () => {
   // Deno resolves workspace member imports against the consumer's own catalog
   // when a fixture points at local source, even with an empty workspace.
   const repo = new URL('../../', root);
   const workspace = JSON.parse(await Deno.readTextFile(new URL('deno.json', repo)));
-  const runtime = JSON.parse(await Deno.readTextFile(new URL('deno.json', root)));
-  const fixtures = [
+  const types = [
     'packages/fresh/tests/type-fixtures/streamdb-consumer-deno.json',
     'packages/plugin-streams-core/tests/type-fixtures/producer-consumer-deno.json',
-    'resources/examples/expo-streams/deno.json',
   ];
-  for (const path of fixtures) {
-    const fixture = JSON.parse(await Deno.readTextFile(new URL(path, repo)));
-    for (const [name, specifier] of Object.entries(runtime.imports)) {
-      if (specifier === 'catalog:') {
-        assertEquals(fixture.catalog[name], workspace.catalog[name], `${path} → ${name}`);
+  const expo = 'resources/examples/expo-streams/deno.json';
+  // The type fixtures mirror the full workspace ranges. The Expo app owns
+  // its app dependencies and shares the runtime's build catalog.
+  for (const member of ['fresh-runtime', 'fresh', 'fresh-ui']) {
+    const url = new URL('packages/' + member + '/deno.json', repo);
+    const manifest = JSON.parse(await Deno.readTextFile(url));
+    for (const path of [...types, expo]) {
+      const fixture = JSON.parse(await Deno.readTextFile(new URL(path, repo)));
+      for (const [name, specifier] of Object.entries(manifest.imports)) {
+        if (specifier !== 'catalog:') continue;
+        const label = `${path} → ${name}`;
+        assertEquals(typeof fixture.catalog[name], 'string', label);
+        if (member === 'fresh-runtime' || types.includes(path)) {
+          assertEquals(fixture.catalog[name], workspace.catalog[name], label);
+        }
       }
     }
   }
 });
 
-Deno.test('Fresh 2 peers stay isolated until the S4 catalog cutover', async () => {
+Deno.test('Fresh, UI and the runtime share the Preact 11 and Vite 8 peer graph', async () => {
   // A fresh resolution can silently bind existing npm peers to the highest workspace major.
   for (const path of ['../../deno.lock', '../fresh-ui/deno.lock']) {
     const { specifiers } = JSON.parse(await Deno.readTextFile(new URL(path, root)));
-    assertMatch(specifiers['npm:preact@^10.29.8'], /^10\./);
+    assertEquals(specifiers['npm:preact@^10.29.8'], undefined);
+    assertEquals(specifiers['npm:vite@7.3.8'], undefined);
     assertMatch(specifiers['npm:preact@^11.2.0'], /^11\./);
     assertMatch(specifiers['npm:@prefresh/vite@^4.0.1'], /_preact@11\..*_vite@8\./);
     for (const [key, resolution] of Object.entries<string>(specifiers)) {
@@ -85,7 +101,7 @@ Deno.test('Fresh 2 peers stay isolated until the S4 catalog cutover', async () =
           key,
         )
       ) {
-        assertMatch(resolution, /_preact@10\./, key);
+        assertMatch(resolution, /_preact@11\./, key);
       }
     }
   }
@@ -244,7 +260,7 @@ Deno.test('definitions preserve state, method data inference and callback identi
   assertStrictEquals(define.middleware(middleware), middleware);
   assertStrictEquals(define.layout(layout), layout);
   const req = new Request('https://example.org/');
-  const ctx: HandlerContext<State> = {
+  const ctx: HandlerContext<State> & Parameters<typeof handlers.GET>[0] = {
     req,
     url: new URL(req.url),
     params: {},
@@ -253,6 +269,9 @@ Deno.test('definitions preserve state, method data inference and callback identi
     next: () => Promise.resolve(handlers.POST()),
     redirect: (url) => Response.redirect(url),
     waitUntil: () => {},
+    render: () => {
+      throw new Error('data handlers must not render');
+    },
   };
   assertEquals((await middleware(ctx)).status, 204);
   const props = { ...ctx, ...handlers.GET(ctx), Component: () => 'child' };
@@ -305,4 +324,65 @@ Deno.test('live event factories update, unsubscribe and serialize through the pu
   }, { 'fresh/internal/client': '/boot.js', '@netscript/fresh-runtime/events': '/events.js' });
   assertMatch(script, /import \{add as _\d+\} from "\/events.js"/);
   assertMatch(script, /signal as _\d+/);
+});
+
+Deno.test('runtime inventory includes only enabled state, plugin references and linked names', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const plugin = join(root, 'plugins', 'renamed');
+    await Deno.mkdir(plugin, { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'appsettings.json'),
+      JSON.stringify({
+        NetScript: {
+          Apps: {
+            web: { PluginReferences: ['events'], Environment: { INTERNAL: 'do-not-embed' } },
+          },
+          Services: { orders: { PluginReferences: ['events'], Workdir: 'do-not-embed' } },
+          Plugins: { events: { Enabled: false, Port: 1234 } },
+        },
+        ConnectionStrings: { main: 'do-not-embed' },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(plugin, 'scaffold.plugin.json'),
+      JSON.stringify({
+        linking: {
+          canonicalName: 'streams',
+          resourceConfigKey: 'events',
+          consumers: { apps: ['web'], metadata: 'do-not-embed' },
+        },
+      }),
+    );
+    assertEquals(await runtimeManifest(root), {
+      apps: [{ name: 'web', references: ['events'] }],
+      resources: [
+        { group: 'Services', name: 'orders', enabled: true, references: ['events'] },
+        { group: 'Plugins', name: 'events', enabled: false },
+      ],
+      plugins: [{ name: 'streams', key: 'events', consumers: ['web'] }],
+    });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('runtime inventory falls back to the legacy host only when root settings are absent', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const host = join(root, 'dotnet/AppHost');
+    await Deno.mkdir(host, { recursive: true });
+    await Deno.writeTextFile(
+      join(host, 'appsettings.json'),
+      JSON.stringify({ NetScript: { Services: { orders: {} } } }),
+    );
+    assertEquals(await runtimeManifest(join(root, 'apps/web')), {
+      resources: [{ group: 'Services', name: 'orders', enabled: true }],
+      plugins: [],
+    });
+    await Deno.writeTextFile(join(root, 'appsettings.json'), '{}');
+    assertEquals(await runtimeManifest(join(root, 'apps/web')), { resources: [], plugins: [] });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });

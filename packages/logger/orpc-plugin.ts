@@ -4,6 +4,7 @@
  * oRPC logging integration for NetScript services.
  */
 
+import { env } from 'node:process';
 import { getLogger, type Logger } from '@logtape/logtape';
 import { DEFAULT_RPC_SKIP_PATHS } from './constants.ts';
 import { createFieldRedactor, type FieldRedactor, REDACTED_VALUE } from './redaction.ts';
@@ -215,7 +216,7 @@ export class LoggingPlugin {
 
     this.options = {
       serviceName,
-      debug: options.debug ?? Boolean(Deno.env.get('NETSCRIPT_DEBUG')),
+      debug: options.debug ?? Boolean(env.NETSCRIPT_DEBUG),
       levels: {
         start: options.levels?.start ?? 'debug',
         success: options.levels?.success ?? 'debug',

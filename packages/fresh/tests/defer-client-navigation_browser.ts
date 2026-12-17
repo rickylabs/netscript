@@ -31,7 +31,7 @@ Deno.test({
 
     try {
       await waitForServer(url, vite);
-      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', 'about:blank'], playwrightOutput);
       const result = await runPlaywright([
         '--raw',
         '-s',
@@ -54,7 +54,12 @@ Deno.test({
           });
 
           await page.goto(${JSON.stringify(url)});
-          await page.waitForFunction(() => history.state?.fClientNav === true);
+          await page.waitForFunction(() =>
+            document.readyState === 'complete' &&
+            performance.getEntriesByType('resource').some(entry =>
+              entry.name.includes('/entrypoints/internal-client.ts')
+            )
+          );
           const clickPromise = page.getByRole('link', { name: 'Open deferred panel' }).click();
           await page.locator(
             ${

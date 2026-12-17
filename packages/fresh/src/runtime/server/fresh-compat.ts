@@ -1,10 +1,8 @@
-// Keep Fresh 2 in charge of the application until the coordinated runtime switch.
-// Preserve constructor identity for app extensions and HttpError checks.
-export {
-  App,
-  type FreshConfig,
-  HttpError,
-  type Middleware,
-  type RouteConfig,
-  staticFiles,
-} from 'fresh';
+// Preserve the runtime constructor and HTTP error identities across the public server API.
+export { App } from '@netscript/fresh-runtime';
+export { HttpError } from '@netscript/fresh-runtime/errors';
+export type {
+  AppConfig as FreshConfig,
+  Middleware,
+  RouteConfig,
+} from '@netscript/fresh-runtime/types';

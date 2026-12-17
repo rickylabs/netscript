@@ -1,6 +1,18 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import { join, toFileUrl } from '@std/path';
-import { analyzeDbGraph } from './check-db-alignment.ts';
+import { analyzeDbGraph, dbSpecifier } from './check-db-alignment.ts';
+
+Deno.test('DB guard resolves catalog and direct declarations and rejects missing or substituted packages', () => {
+  const name = '@tanstack/react-db';
+  const catalog = { [name]: '0.5.12' };
+  const npm = 'npm:@tanstack/react-db@0.5.12';
+  assertEquals(dbSpecifier(name, 'catalog:', catalog), npm);
+  assertEquals(dbSpecifier(name, npm, {}), npm);
+  assertThrows(() => dbSpecifier(name, 'catalog:', {}));
+  assertThrows(() => dbSpecifier(name, undefined, catalog));
+  assertThrows(() => dbSpecifier(name, 'npm:other@1', catalog));
+  assertThrows(() => dbSpecifier(name, 'jsr:@tanstack/react-db@0.5.12', catalog));
+});
 
 Deno.test('DB guard requires one complete Collection identity and a resolved graph', () => {
   const core = '@tanstack/db@0.6.17_typescript@7.0.2';

@@ -126,7 +126,10 @@ Deno.test('activity producer identities survive retries but change after restart
   const source = renderTemplateAssetSync(TEMPLATE_KEYS.serviceRecordActivityAdapter, vars)
     .replace("'@netscript/plugin-streams-core'", JSON.stringify(streamModule))
     .replace("'zod'", JSON.stringify(import.meta.resolve('zod')))
-    .replaceAll('Deno.env.get', '(() => "http://streams.example")');
+    .replace(
+      "import { env } from 'node:process';",
+      'const env = {services__streams__http__0:"http://streams.example"};',
+    );
   const { createRecordActivityPublisher } = await import(moduleUrl(source));
   const first = createRecordActivityPublisher();
   const row = { id: 42, reference: 'REC-42', updatedAt: new Date('2026-11-02T01:00:00Z') };

@@ -123,6 +123,9 @@ export function generateDenoJson(options: WorkspaceDenoJsonOptions): string {
     '**/.git',
     `${SCAFFOLD_DIRS.ASPIRE_TS}/${SCAFFOLD_DIRS.ASPIRE_GENERATED}`,
     '**/.generated',
+    '**/.fresh/**',
+    '**/.nitro/**',
+    '**/.output/**',
   ];
 
   config.fmt = {

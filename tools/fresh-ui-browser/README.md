@@ -33,6 +33,9 @@ Playwright reinstalls Message and Markdown with `ui:add --force` into the owned 
 verifies that both use the same `highlight.js` `^11` import mapping, and stops the server afterward.
 It also writes a controllable `users` query client and contract, then runs the real
 `ui:add page query-fixture --island --no-nav --force`, so the app serves a generated data page.
+The harness registers its browser-only modules as lazy imports in the generated app's `client.ts`
+so Vite discovers their dependencies during the initial scan. After all fixture changes it runs
+`deno install` at the generated workspace root and starts `deno task dev` with `DENO_FROZEN=1`.
 The full matrix has 76 tests: 20 route/axe captures, 12 navigation cases, four island hydration
 cases, four stable-fingerprint reorder/collision cases, four CodeBlock
 re-render cases, eight Badge CSS cascade/fallback cases, eight Avatar fetch-count cases, eight generated-query DOM contract cases, four cached-failure cases and four generated-route cases. The DOM contract cases mount the generated

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
@@ -42,7 +42,7 @@ if (negative === '1') {
   const path = join(app, 'components/ui/code-block.tsx');
   const source = readFileSync(path, 'utf8');
   const withoutMemo = source.replace(
-    /const highlighted = useMemo\(\s*\(\)\s*=>\s*([\s\S]*?),\s*\[code, lang\],\s*\);/,
+    /const highlighted = useMemo\(\s*\(\)\s*=>\s*([\s\S]*?),\s*\[source, language\],\s*\);/,
     'const highlighted = $1;',
   );
   if (withoutMemo === source) throw new Error('No-memo negative control did not match CodeBlock');
@@ -93,3 +93,19 @@ const resourceFixture = spawnSync('deno', [
 if (resourceFixture.status !== 0) {
   throw new Error('Cannot render the canonical resource island fixture');
 }
+
+// Playwright imports these modules by URL. Give the dependency scanner the same lazy
+// entry points so it can bundle CommonJS dependencies before the first navigation.
+const client = join(app, 'client.ts');
+const entries = `
+export const browserFixtures = {
+  codeBlock: () => import('./browser-fixtures/test-code-block.ts'),
+  query: () => import('./browser-fixtures/test-query-result.tsx'),
+  resource: () => import('./browser-fixtures/test-resource-query.tsx'),
+};
+`;
+if (!readFileSync(client, 'utf8').includes(entries)) appendFileSync(client, entries);
+
+// ui:add changes the consumer imports. Install the completed workspace before frozen dev startup.
+const install = spawnSync('deno', ['install'], { cwd: join(app, '../..'), stdio: 'inherit' });
+if (install.status !== 0) throw new Error('Cannot install the generated gallery workspace');
