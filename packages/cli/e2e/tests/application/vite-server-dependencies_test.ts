@@ -10,9 +10,11 @@ import {
 const host = '127.0.0.1';
 
 async function waitForRoute(url: string, expected: string, previous?: string) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch((error) => {
+  // The first request includes SSR compilation. Use the route's full startup
+  // budget without restarting the deadline on a retry.
+  const signal = AbortSignal.timeout(30_000);
+  while (!signal.aborted) {
+    const response = await fetch(url, { signal }).catch((error) => {
       if (
         !(error instanceof TypeError && String(error.cause ?? error).includes('Connection refused'))
       ) {
@@ -55,12 +57,20 @@ async function exercise(app: string, dev: boolean) {
   }).spawn();
   await waitForRoute(url + '/kv-probe', 'function');
   await waitForRoute(url + '/npm-probe', dev ? 'one:function' : 'two:function');
+  await waitForRoute(url + '/alias-probe', dev ? 'c' : '/a/b');
   if (dev) {
     // Vite reloads the route while keeping the same main.ts App alive.
     const route = join(app, 'routes/npm-probe.ts');
     const source = await Deno.readTextFile(route);
     await Deno.writeTextFile(route, source.replace('one:', 'two:'));
     await waitForRoute(url + '/npm-probe', 'two:function', 'one:function');
+    // This dependency reaches the graph only through a Vite workspace alias.
+    // Its edit must update the page without another write to the route.
+    await Deno.writeTextFile(
+      join(app, '../../plugins/workers/streams/mod.ts'),
+      "export { dirname as basename } from 'jsr:@std/path@1';\n",
+    );
+    await waitForRoute(url + '/alias-probe', '/a/b', 'c');
     await waitForRoute(url + '/kv-probe', 'function');
   }
 }
@@ -94,6 +104,19 @@ Deno.test('generated Vite dev reload and Nitro start resolve npm and workspace K
       `
       import { Redis } from 'npm:ioredis@${ioredis}';
       export const handler = { GET: () => new Response("one:" + typeof Redis) };
+    `,
+    );
+    const streams = join(projectRoot, 'plugins/workers/streams');
+    await Deno.mkdir(streams, { recursive: true });
+    await Deno.writeTextFile(
+      join(streams, 'mod.ts'),
+      "export { basename } from 'jsr:@std/path@^1.1.6';\n",
+    );
+    await Deno.writeTextFile(
+      join(app, 'routes/alias-probe.ts'),
+      `
+      import { basename } from '@plugins/workers/streams';
+      export const handler = { GET: () => new Response(basename('/a/b/c')) };
     `,
     );
     await exercise(app, true);
