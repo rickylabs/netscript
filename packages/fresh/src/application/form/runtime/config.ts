@@ -40,6 +40,7 @@ export interface FormSuccessMeta<TValues extends object> {
  * @typeParam THasRoute - Whether the page is bound to a parameterised route.
  * @typeParam TSchema  - Zod validation schema, inferred from the `schema` property.
  * @typeParam TOutput  - Mutation result type, inferred from the `mutate` return type.
+ * @internal
  */
 export interface FormConfig<
   TTypes extends AnyDefinePageTypeState,

@@ -12,10 +12,18 @@ import type {
   FormValues,
 } from '../../../form/runtime/types.ts';
 
-/** HTTP methods accepted by `withHandler()`. */
+/**
+ * HTTP methods accepted by `withHandler()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageMethod` from `'@netscript/fresh/builders'`.
+ */
 export type PageMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD';
 
-/** Handler function accepted by `withHandler()`. */
+/**
+ * Handler function accepted by `withHandler()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageMethodHandler` from `'@netscript/fresh/builders'`.
+ */
 export type PageMethodHandler<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -37,6 +45,8 @@ export type PageMethodHandler<
  * `TOutput` is `unknown` in pre-mutation callbacks (`mutate`, `onIntent`) and
  * fully typed in post-mutation callbacks (`redirectTo`, `onSuccess`,
  * `invalidate`).
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageFormHandlerContext` from `'@netscript/fresh/builders'`.
  */
 export interface PageFormHandlerContext<
   TState = EmptyRecord,
@@ -79,6 +89,8 @@ export interface PageFormHandlerContext<
  *
  * `TOutput` is inferred from the return type of `mutate`. Supplying an
  * explicit generic overrides and enforces the type.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageFormConfigFor` from `'@netscript/fresh/builders'`.
  */
 export interface PageFormConfig<
   TState = EmptyRecord,

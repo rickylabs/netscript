@@ -89,8 +89,8 @@ The `<Partial name>` boundary is emitted from `name`. The loader is wrapped in t
 `errorHandler`, so a throw becomes normalized `ErrorData` and the partial renders `ErrorDisplay`
 inside the same boundary, which is still a valid partial swap. `errorTitle` overrides the default
 title, `Failed to load ${name}`. `errorComponent` replaces the body of the shell and receives
-`PageErrorPrimitives`: the normalized `error`, plus pre-resolved title, message, code, status, icon,
-`isRetryable`, and the utility classes the default renderer uses.
+`ErrorPrimitives` (from `@netscript/fresh/error`): the normalized `error`, plus pre-resolved title,
+message, code, status, icon, `isRetryable`, and the utility classes the default renderer uses.
 
 `definePartial` does **not** type `ctx` (`TContext` is your app's route context) and does not know
 the partial's own URL. The `name` and the route path stay two separately supplied facts; the next
@@ -127,8 +127,9 @@ const linkProps = paired.getLinkProps({});
 // => { href: '/orders', 'f-partial': '/partials/orders/list', … }
 ```
 
-`getLinkProps()` returns `PagePartialLinkProps`: the ordinary link props plus the `f-partial`
-attribute, so both URLs come from typed route references instead of string literals. `href()` and
+`getLinkProps()` returns `FreshPartialLinkAttributes` (with validated `href` and `f-partial`
+properties): the ordinary link props plus the `f-partial` attribute, so both URLs come from typed
+route references instead of string literals. `href()` and
 `partialHref()` return one URL each. Path and search params are supplied once and applied to both
 sides; use `partialPath`, `partialSearch` and `partialPreserveSearchParams` when the partial's params
 differ from the page's.

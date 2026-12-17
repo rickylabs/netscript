@@ -25,6 +25,7 @@ export type {
   BoundGetLinkPropsInput,
   BoundLinkProps,
   CurrentRouteState,
+  FreshLinkAriaRole,
   FreshLinkAttributes,
   FreshPartialLinkAttributes,
   GetLinkPropsInput,
@@ -57,6 +58,7 @@ import type {
   ValidatedRouteHref,
 } from '../types.ts';
 
+/** @internal */
 interface CurrentDefinePageRoute<TValue extends DefinePageTypeCarrier>
   extends TypedRouteTarget<InferDefinePagePath<TValue>, InferDefinePageSearch<TValue>> {
   readonly path: InferDefinePagePath<TValue>;
@@ -68,24 +70,35 @@ interface CurrentDefinePageRoute<TValue extends DefinePageTypeCarrier>
   readonly Link: ComponentType<BoundLinkProps<CurrentDefinePageRoute<TValue>>>;
 }
 
-/** @internal */
+/** Hook bundle returned on routed page definitions produced by `definePage().build(...)`. */
 export interface DefinePageHooks<TValue extends DefinePageTypeCarrier> {
+  /** Read the active page runtime context inside a layout or descendant component. */
   useContext(): InferDefinePageContext<TValue>;
+  /** Read the typed request state for the current page. */
   useState(): DefinePageStateOf<InferDefinePageTypes<TValue>>;
+  /** Read all resolved request-scoped resources for the current page. */
   useResources(): InferDefinePageResources<TValue>;
+  /** Read a single resolved request-scoped resource by key. */
   useResource<TKey extends keyof InferDefinePageResources<TValue> & string>(
     key: TKey,
   ): InferDefinePageResources<TValue>[TKey];
+  /** Read all resolved layer data for the current page. */
   useLayers(): Partial<InferDefinePageLayerData<TValue>>;
+  /** Read resolved data for a single layer, or `undefined` if deferred/absent. */
   useLayer<TLayer extends keyof InferDefinePageLayerData<TValue> & string>(
     id: TLayer,
   ): InferDefinePageLayerData<TValue>[TLayer] | undefined;
+  /** Read resolved data for a required layer, throwing if unavailable. */
   useRequiredLayer<TLayer extends keyof InferDefinePageLayerData<TValue> & string>(
     id: TLayer,
   ): InferDefinePageLayerData<TValue>[TLayer];
+  /** Read the rendered slot map for the current page. */
   useSlots(): DefinePageSlotsFor<InferDefinePageTypes<TValue>>;
+  /** Read the active route helper for the current page. */
   useRoute(): CurrentDefinePageRoute<TValue>;
+  /** Read parsed path parameters for the current page. */
   usePath(): InferDefinePagePath<TValue>;
+  /** Read parsed search parameters for the current page. */
   useSearch(): InferDefinePageSearch<TValue>;
 }
 

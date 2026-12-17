@@ -20,6 +20,7 @@ import type {
 } from './types.ts';
 import type { DeferPolicyInput, DeferPolicyProfile } from '../../defer/policy.ts';
 
+/** @internal */
 export type ResourceFactoryMap<
   TTypes extends AnyDefinePageTypeState,
   THasRoute extends boolean = false,
@@ -50,6 +51,7 @@ export interface RuntimeLayerDescriptor<
   config: DefinePageLayerConfigFor<TTypes, DefinePageLayerProps, THasRoute>;
 }
 
+/** @internal */
 export interface RuntimePageConfig<
   TTypes extends AnyDefinePageTypeState,
   THasRoute extends boolean = false,

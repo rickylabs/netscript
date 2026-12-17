@@ -13,7 +13,11 @@ import type {
   PageSearchSchema,
 } from './route-types.ts';
 
-/** Typed request context exposed to page builders. */
+/**
+ * Typed request context exposed to page builders.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageRequestContext` from `'@netscript/fresh/builders'`.
+ */
 export interface PageRequestContext<TState = EmptyRecord> {
   /** Request URL for the current route render. */
   readonly url: URL;
@@ -29,20 +33,32 @@ export interface PageRequestContext<TState = EmptyRecord> {
   readonly data?: unknown;
 }
 
-/** Request context variant used when a page can call `ctx.render()`. */
+/**
+ * Request context variant used when a page can call `ctx.render()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageRenderContext` from `'@netscript/fresh/builders'`.
+ */
 export interface PageRenderContext<TState = EmptyRecord> extends PageRequestContext<TState> {
   /** Render the page body with Fresh response metadata. */
   render(body: unknown, init?: ResponseInit): Response;
 }
 
-/** Typed defer policy profile accepted by `withPolicy()`. */
+/**
+ * Typed defer policy profile accepted by `withPolicy()`.
+ *
+ * @deprecated{removal: 0.2} Use `DeferPolicyProfile` from `'@netscript/fresh/defer'`.
+ */
 export type PageDeferPolicyProfile =
   | 'balanced'
   | 'aggressive-first-paint'
   | 'background-refresh'
   | 'low-bandwidth';
 
-/** Typed defer policy override accepted by `withPolicy()`. */
+/**
+ * Typed defer policy override accepted by `withPolicy()`.
+ *
+ * @deprecated{removal: 0.2} Use `DeferPolicyInput` from `'@netscript/fresh/defer'`.
+ */
 export interface PageDeferPolicyInput {
   /** Named policy profile to start from. */
   readonly profile?: PageDeferPolicyProfile;
@@ -58,7 +74,11 @@ export interface PageDeferPolicyInput {
   readonly skipClientWhenServerPrewarm?: boolean;
 }
 
-/** Typed telemetry configuration accepted by `withTelemetry()`. */
+/**
+ * Typed telemetry configuration accepted by `withTelemetry()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageTelemetryConfig` from `'@netscript/fresh/builders'`.
+ */
 export interface PageTelemetryConfig {
   /** Enables or disables route telemetry. */
   readonly enabled?: boolean;
@@ -66,27 +86,47 @@ export interface PageTelemetryConfig {
   readonly spanName?: string;
 }
 
-/** Delivery mode for a deferred page layer. */
+/**
+ * Delivery mode for a deferred page layer.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageLayerDelivery` from `'@netscript/fresh/builders'`.
+ */
 export type PageLayerDelivery = 'blocking' | 'defer' | 'stream';
 
-/** Infer the typed path state from a route target. */
+/**
+ * Infer the typed path state from a route target.
+ *
+ * @deprecated{removal: 0.2} Use `InferRoutePath` from `'@netscript/fresh/builders'`.
+ */
 export type PageRoutePath<TRoute extends PageRouteTarget<object, object>> = NonNullable<
   TRoute['$types']
 >['path'];
 
-/** Infer the typed search state from a route target. */
+/**
+ * Infer the typed search state from a route target.
+ *
+ * @deprecated{removal: 0.2} Use `InferRouteSearch` from `'@netscript/fresh/builders'`.
+ */
 export type PageRouteSearch<TRoute extends PageRouteTarget<object, object>> = NonNullable<
   TRoute['$types']
 >['search'];
 
-/** Infer the output object carried by a schema-like value. */
+/**
+ * Infer the output object carried by a schema-like value.
+ *
+ * @deprecated{removal: 0.2} Use `InferSchemaOutput` from `'@netscript/fresh/builders'`.
+ */
 export type SchemaOutput<TSchema, TFallback extends object> = TSchema extends undefined ? TFallback
   : TSchema extends { readonly _output: infer TOutput extends object } ? TOutput
   : TSchema extends
     { safeParse(input: unknown): PageSchemaParseResult<infer TOutput extends object> } ? TOutput
   : TFallback;
 
-/** Infer the input object accepted by a schema-like value. */
+/**
+ * Infer the input object accepted by a schema-like value.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageSchemaInput` from `'@netscript/fresh/builders'`.
+ */
 export type SchemaInput<TSchema, TFallback extends object> = TSchema extends undefined ? TFallback
   : TSchema extends { readonly _input: infer TInput extends object } ? TInput
   : TSchema extends { safeParse(input: infer TInput extends object): unknown } ? TInput
@@ -95,7 +135,11 @@ export type SchemaInput<TSchema, TFallback extends object> = TSchema extends und
 /** Flatten mapped and intersected object types for cleaner IntelliSense. */
 export type Simplify<T> = { [K in keyof T]: T[K] } & object;
 
-/** Runtime context shared by loaders, handlers, layouts, and metadata resolvers. */
+/**
+ * Runtime context shared by loaders, handlers, layouts, and metadata resolvers.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageLayerContext` from `'@netscript/fresh/builders'`.
+ */
 export interface PageContext<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -129,7 +173,11 @@ export interface PageContext<
   resource<TKey extends keyof TResources & string>(key: TKey): TResources[TKey];
 }
 
-/** Runtime context variant used for page layouts and metadata. */
+/**
+ * Runtime context variant used for page layouts and metadata.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageLayoutContext` from `'@netscript/fresh/builders'`.
+ */
 export interface PageLayoutContext<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -139,7 +187,11 @@ export interface PageLayoutContext<
   THasRoute extends boolean = false,
 > extends PageContext<TState, TResources, TPath, TSearch, TLayerData, THasRoute> {}
 
-/** Resource factory accepted by `withResource()` and `withResources()`. */
+/**
+ * Resource factory accepted by `withResource()` and `withResources()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageResourceFactory` from `'@netscript/fresh/builders'`.
+ */
 export type PageResourceFactory<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -152,7 +204,11 @@ export type PageResourceFactory<
   ctx: PageContext<TState, TResources, TPath, TSearch, TLayerData, THasRoute>,
 ) => TOut | Promise<TOut>;
 
-/** Async loader accepted by `withLayer()`. */
+/**
+ * Async loader accepted by `withLayer()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageLayerLoader` from `'@netscript/fresh/builders'`.
+ */
 export type PageLayerLoader<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -170,7 +226,11 @@ export type PageLayerLoader<
   | undefined
   | Promise<TProps | PageCacheEntry<TProps> | null | undefined>;
 
-/** Config object accepted by `withLayer()`. */
+/**
+ * Config object accepted by `withLayer()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageLayerConfig` from `'@netscript/fresh/builders'`.
+ */
 export interface PageLayerConfig<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,

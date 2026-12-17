@@ -1,8 +1,11 @@
 import { definePage } from '../../../src/application/builders/mod.ts';
-import type { PageHandlers, RoutedPageDefinition } from '../../../src/application/builders/mod.ts';
+import type {
+  DefinePageHandlers,
+  DefinePageRoutedDefinition,
+} from '../../../src/application/builders/mod.ts';
 
 type LayerPageState = { requestId: string };
-type LayerPageDefinition = RoutedPageDefinition<
+type LayerPageDefinition = DefinePageRoutedDefinition<
   LayerPageState,
   Record<string, never>,
   Record<string, never>,
@@ -19,6 +22,6 @@ const page: LayerPageDefinition = definePage<LayerPageState>()
   .withLayout((slots) => <main>{slots.panel()}</main>)
   .build({ routePattern: '/playground/builders/layer-page' });
 
-export const handler: PageHandlers<LayerPageState> | undefined = page.handler;
+export const handler: DefinePageHandlers<LayerPageState> | undefined = page.handler;
 const defaultPage: LayerPageDefinition['default'] = page.default;
 export default defaultPage;

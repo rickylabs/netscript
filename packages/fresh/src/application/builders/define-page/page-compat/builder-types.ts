@@ -15,7 +15,11 @@ import type {
   UnknownRecord,
 } from '../types.ts';
 
-/** Public fluent page builder surface. */
+/**
+ * Public fluent page builder surface.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageBuilder` from `'@netscript/fresh/builders'`.
+ */
 export type PageBuilder<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -28,5 +32,9 @@ export type PageBuilder<
   THasRoute
 >;
 
-/** Root page builder returned by `definePage()`. */
+/**
+ * Root page builder returned by `definePage()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageRootBuilder` from `'@netscript/fresh/builders'`.
+ */
 export type PageRootBuilder<TState = EmptyRecord> = DefinePageRootBuilder<TState>;

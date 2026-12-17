@@ -1,8 +1,11 @@
 import type { FormFieldErrors, FormPageMode, FormValues } from './value-types.ts';
 
 /**
- * Transitional page-form props still consumed by the playground routes while
- * they migrate from legacy page builders to the framework-owned forms API.
+ * Transitional page-form props still consumed by legacy routes while migrating
+ * to the framework-owned forms API.
+ *
+ * @deprecated{removal: 0.2} Use `RuntimeFormState`, `EnhancedFormProps`, and
+ * `FormReplyHelpers` from `'@netscript/fresh/form'` with `definePage().withForm()`.
  */
 export interface FormPageProps<TValues extends FormValues> {
   /** Action URL submitted by the form. */
@@ -26,6 +29,9 @@ export interface FormPageProps<TValues extends FormValues> {
 /**
  * Invalidation context passed to app-owned cache invalidators after a
  * successful form mutation.
+ *
+ * @deprecated{removal: 0.2} Use `definePage().withForm({ invalidate })` and
+ * `FormReplyHelpers` from `'@netscript/fresh/form'`.
  */
 export interface FormPageInvalidateContext<
   TResult,

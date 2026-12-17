@@ -15,18 +15,30 @@ import type { PageRouteReference } from './route-types.ts';
 import type { DefinePageDefinitionFor, DefinePageRoutedDefinitionFor } from '../catalog.ts';
 import type { DefinePageTypeState } from '../types.ts';
 
-/** Slot function exposed to layouts for a resolved layer. */
+/**
+ * Slot function exposed to layouts for a resolved layer.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageSlot` from `'@netscript/fresh/builders'`.
+ */
 export type PageSlot<TProps extends object> = (() => PageRenderable) & {
   /** Resolved layer data when available. */
   data?: TProps;
 };
 
-/** Slot map exposed to layouts. */
+/**
+ * Slot map exposed to layouts.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageSlots` from `'@netscript/fresh/builders'`.
+ */
 export type PageSlots<TLayerData extends PageLayerMap> = {
   [K in keyof TLayerData]: PageSlot<TLayerData[K]>;
 };
 
-/** Metadata descriptor accepted by `withMeta()`. */
+/**
+ * Metadata descriptor accepted by `withMeta()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageMetaDescriptor` from `'@netscript/fresh/builders'`.
+ */
 export interface PageMetaDescriptor {
   /** Document title. */
   readonly title?: string;
@@ -48,7 +60,11 @@ export interface PageMetaDescriptor {
   readonly jsonLd?: unknown | readonly unknown[];
 }
 
-/** Metadata resolver accepted by `withMeta()`. */
+/**
+ * Metadata resolver accepted by `withMeta()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageMetaResolver` from `'@netscript/fresh/builders'`.
+ */
 export type PageMetaResolver<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -60,7 +76,11 @@ export type PageMetaResolver<
   ctx: PageLayoutContext<TState, TResources, TPath, TSearch, TLayerData, THasRoute>,
 ) => PageMetaDescriptor | Promise<PageMetaDescriptor>;
 
-/** Header resolver accepted by `withHeader()`. */
+/**
+ * Header resolver accepted by `withHeader()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageHeaderResolver` from `'@netscript/fresh/builders'`.
+ */
 export type PageHeaderResolver<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -72,7 +92,11 @@ export type PageHeaderResolver<
   ctx: PageLayoutContext<TState, TResources, TPath, TSearch, TLayerData, THasRoute>,
 ) => HeadersInit | Promise<HeadersInit>;
 
-/** Layout function accepted by `withLayout()`. */
+/**
+ * Layout function accepted by `withLayout()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageLayout` from `'@netscript/fresh/builders'`.
+ */
 export type PageLayout<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -85,7 +109,11 @@ export type PageLayout<
   ctx: PageLayoutContext<TState, TResources, TPath, TSearch, TLayerData, THasRoute>,
 ) => PageRenderable;
 
-/** Built page handlers returned by `build()`. */
+/**
+ * Built page handlers returned by `build()`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageHandlers` from `'@netscript/fresh/builders'`.
+ */
 export type PageHandlers<TState = EmptyRecord> = Partial<
   Record<
     PageMethod,
@@ -95,13 +123,21 @@ export type PageHandlers<TState = EmptyRecord> = Partial<
   >
 >;
 
-/** Build options accepted by `page.build(...)`. */
+/**
+ * Build options accepted by `page.build(...)`.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageBuildOptions` from `'@netscript/fresh/builders'`.
+ */
 export interface PageBuildOptions {
   /** Explicit route pattern when not using `withRoute(...)`. */
   readonly routePattern?: string;
 }
 
-/** Unrouted page definition returned by `build()` without a route. */
+/**
+ * Unrouted page definition returned by `build()` without a route.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageDefinition` from `'@netscript/fresh/builders'`.
+ */
 export type PageDefinition<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -112,7 +148,11 @@ export type PageDefinition<
   DefinePageTypeState<TState, TResources, TPath, TSearch, TLayerData>
 >;
 
-/** Hook bundle returned on routed page definitions. */
+/**
+ * Hook bundle returned on routed page definitions.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageHooks` from `'@netscript/fresh/builders'`.
+ */
 export interface PageHooks<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -149,7 +189,11 @@ export interface PageHooks<
   useSearch(): TSearch;
 }
 
-/** Routed page definition returned by `build()` with route metadata. */
+/**
+ * Routed page definition returned by `build()` with route metadata.
+ *
+ * @deprecated{removal: 0.2} Use `DefinePageRoutedDefinition` from `'@netscript/fresh/builders'`.
+ */
 export type RoutedPageDefinition<
   TState = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
