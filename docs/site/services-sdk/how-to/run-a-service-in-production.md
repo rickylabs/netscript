@@ -16,7 +16,7 @@ can hide a growing relay backlog.
 ## Share the listener and divide the pool
 
 On Linux, a supervisor can launch several copies of the same service on one port. Give each copy
-the same positive worker count and start Deno with `--unstable-net`. For two supervised processes,
+the same worker count greater than one and start Deno with `--unstable-net`. For two supervised processes,
 each entrypoint can use this pattern.
 
 ```ts
@@ -35,8 +35,9 @@ Without a `workerUrl`, this enables `reusePort` and the supervisor starts both p
 With `workerUrl`, the first listener starts one fewer Web Worker than the configured total.
 Supply a worker module that handles `netscript:cluster:listen`, binds the supplied address with
 port sharing, drains on `netscript:cluster:shutdown` and replies with
-`netscript:cluster:shutdown-complete`. Include it with `deno compile --include`. Avoid combining
-both launch strategies by accident. Windows does not support this multi-listener mode.
+`netscript:cluster:shutdown-complete`. For raw `deno compile`, include the worker with
+`--include`. Both NetScript compilers discover literal local `workerUrl` references. Choose
+one launch strategy. Windows does not support this multi-listener mode.
 
 For supervised Web Workers, append `#netscript-cluster-v1` to the module URL. Each sibling
 must check the shared admission flag before every request, report readiness after binding,
@@ -69,11 +70,13 @@ and declare the permissions the service needs. For a service that listens on a p
 `PORT` and uses native tracing, run the following command.
 
 ```sh
-netscript compile src/main.ts --out dist/app --target x86_64-unknown-linux-gnu --otel --allow-net --allow-env=PORT
+netscript compile src/main.ts --out dist/app --target x86_64-unknown-linux-gnu --otel --allow-net --allow-env=PORT --allow-read=/proc/self/limits
 ```
 
-For clustered listeners add `--unstable-net`. Declare dynamically selected worker entrypoints
-with `--worker src/worker.ts`. Use `--include` for assets. The build fails if the bundler
+The Linux read grant supports descriptor-based load shedding. For clustered listeners add
+`--unstable-net`. Keep worker entrypoints in local project files and declare every dynamic
+target with `--worker src/worker.ts`. The standalone compiler skips worker discovery inside
+remote dependencies. Use `--include` for individual assets. The build fails if the bundler
 cannot complete. Try the binary without its source directory and check the reported permissions
 and tracing settings before deploying.
 
@@ -83,7 +86,7 @@ The current `netscript deploy build` command reads its binary target from
 `deploy.targets.windows.compileTarget` in `netscript.config.ts`, even for a Linux container.
 The default is `x86_64-pc-windows-msvc`. Selecting the Linux V8 profile alone can still produce
 a Windows `.exe`. For an x86-64 Linux container with glibc, merge this setting into your
-existing deploy configuration.
+existing deploy configuration. Restore the Windows target before using it for Windows builds.
 
 ```ts
 import type { DeployConfig } from '@netscript/config';
@@ -96,9 +99,10 @@ export const deploy = {
 ```
 
 For compiled listeners sharing a port, add `"net"` to the root `deno.json` file's `unstable`
-array before building. Preserve the other entries. The compiler reads this array when creating
-each target's Deno config. The binary also needs network permissions for the listener.
-A binary built without unstable net exits when it tries to enable `reusePort`.
+array before building. Preserve existing entries. If the array is absent, adding it replaces
+the compiler defaults. Keep `kv`, `temporal`, `tsgo`, `worker-options` and `raw-imports` to retain
+them alongside `net`. Grant network access to the listener. Deno 2.9.8 exits with code 70
+if it tries to enable `reusePort` without unstable net.
 
 Use the Linux V8 profile and supply the container memory ceiling in MiB.
 

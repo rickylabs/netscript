@@ -115,6 +115,7 @@ export async function compileService(input: ServiceCompileInput): Promise<Servic
       project.lock,
       input.unstableNet,
       target,
+      input.bundle,
     );
     const reserved = new Set([
       project.config,
@@ -189,6 +190,7 @@ export async function compileService(input: ServiceCompileInput): Promise<Servic
         target,
         sizeBytes: result.sizeBytes,
         workers: [...graph.workers],
+        diagnostics: graph.diagnostics,
         profile: target.endsWith('-apple-darwin') ? 'auto' : profile.profile,
         maxOldSpaceSize: profile.maxOldSpaceMB,
       };

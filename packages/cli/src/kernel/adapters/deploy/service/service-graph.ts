@@ -30,6 +30,7 @@ export interface ServiceGraph {
   readonly scopes: Record<string, Record<string, string>>;
   readonly workers: Set<string>;
   readonly remotes: Set<string>;
+  readonly diagnostics: string[];
 }
 
 /** No ambient runtime flags, exporter credentials or .env file enter a build. */
@@ -177,6 +178,7 @@ export async function stageServiceGraph(
   lock: string,
   unstableNet: boolean,
   target: string,
+  bundle = true,
 ): Promise<ServiceGraph> {
   const graph: ServiceGraph = {
     npm: new Map(),
@@ -184,7 +186,11 @@ export async function stageServiceGraph(
     scopes: Object.create(null),
     workers: new Set(workers),
     remotes: new Set(),
+    diagnostics: [],
   };
+  // Only the service is bundled after worker entry files become side-effect stubs.
+  // Worker bundles and type-only imports do not depend on those files' runtime exports.
+  const serviceImports = new Set<string>();
   const pending = new Set([entry, ...workers]);
   const aliases = new Set<string>();
   for (const path of pending) {
@@ -198,6 +204,14 @@ export async function stageServiceGraph(
         continue;
       }
       const file = localPath(root, fromFileUrl(mod.specifier));
+      if (bundle && path === entry) {
+        for (const dependency of mod.dependencies ?? []) {
+          const specifier = dependency.code?.specifier;
+          if (specifier?.startsWith('file:')) {
+            serviceImports.add(localPath(root, fromFileUrl(specifier)));
+          }
+        }
+      }
       if (graph.files.has(file)) continue;
       if (mod.error) {
         // The scaffold normally creates this sibling after prisma generate.
@@ -231,12 +245,26 @@ export async function stageServiceGraph(
           /globalThis\[['"]__dirname['"]\] = path\.dirname\(fileURLToPath\(import\.meta\.url\)\)/,
           `globalThis['__dirname'] = path.dirname(fileURLToPath(new URL("./${name}", import.meta.url)))`,
         );
-        if (patched !== source) await Deno.writeTextFile(staged, patched);
+        if (patched !== source) {
+          await Deno.writeTextFile(staged, patched);
+        } else if (bundle) {
+          throw new Error(
+            `Unrecognized generated Prisma client in ${file}. Verify the generator output or use --no-bundle.`,
+          );
+        }
       }
       if (!/\b(?:Worker|workerUrl)\b/.test(source)) continue;
       const refs = extractModuleReferences(source, /x$/i.test(file));
       if (refs.dynamicWorker && !workers.length) {
         throw new Error(`Dynamic worker in ${file}. Declare its entrypoint with --worker <path>.`);
+      }
+      let offset = 0;
+      let line = 1;
+      for (const start of refs.dynamicWorkerOffsets) {
+        while (offset < start) if (source[offset++] === '\n') line++;
+        graph.diagnostics.push(
+          `Dynamic worker at ${file}:${line}. Check every possible target against --worker declarations.`,
+        );
       }
       if (refs.clusterUrl && (!unstableNet || target.includes('windows'))) {
         throw new Error(`Cluster worker in ${file} requires --unstable-net and a POSIX target`);
@@ -252,7 +280,15 @@ export async function stageServiceGraph(
   for (const alias of aliases) {
     await Deno.writeTextFile(join(dir, alias), "export * from './client.ts';\n");
     graph.files.add(alias);
+    graph.diagnostics.push(`Created ${alias} from the generated Prisma client in staging only.`);
   }
   if (graph.workers.has(entry)) throw new Error('A worker cannot be the service entrypoint');
+  for (const worker of graph.workers) {
+    if (serviceImports.has(worker)) {
+      throw new Error(
+        `Worker ${worker} is also imported by the service. Move shared exports to a separate module or use --no-bundle.`,
+      );
+    }
+  }
   return graph;
 }

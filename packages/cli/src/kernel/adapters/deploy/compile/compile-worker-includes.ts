@@ -2353,10 +2353,11 @@ export function extractModuleReferences(
   readonly urlWorkerSpecs: readonly string[];
   readonly clusterUrl: boolean;
   readonly dynamicWorker: boolean;
+  readonly dynamicWorkerOffsets: readonly number[];
   readonly stringWorkerSpecs: readonly string[];
 } {
   let clusterUrl = false;
-  let dynamicWorker = false;
+  const dynamicWorkerOffsets: number[] = [];
   const tokens = tokenizeJs(source, isJsxFallback ? { jsx: true } : undefined);
   const localImports: ImportReference[] = [];
   const dynamicImports: ImportReference[] = [];
@@ -2406,7 +2407,7 @@ export function extractModuleReferences(
       // The cluster listener forwards an optional workerUrl. Its presence in
       // the import graph alone does not declare a cluster for this service.
       else if (tokens[k + 4]?.text !== '.' || tokens[k + 5]?.text !== 'workerUrl') {
-        dynamicWorker = true;
+        dynamicWorkerOffsets.push(tok.start);
       }
       continue;
     }
@@ -2429,7 +2430,7 @@ export function extractModuleReferences(
         stringWorkerSpecs.push(lit.value);
       } else if (lit?.text === 'new' && tokens[k + 3]?.text === 'URL') {
         clusterUrl = true;
-        dynamicWorker = true;
+        dynamicWorkerOffsets.push(tok.start);
       }
     }
   }
@@ -2440,7 +2441,8 @@ export function extractModuleReferences(
     urlWorkerSpecs,
     stringWorkerSpecs,
     clusterUrl,
-    dynamicWorker,
+    dynamicWorker: dynamicWorkerOffsets.length > 0,
+    dynamicWorkerOffsets,
   };
 }
 

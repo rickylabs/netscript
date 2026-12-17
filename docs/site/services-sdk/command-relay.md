@@ -107,13 +107,16 @@ one millisecond later under the live claim token, bypassing the normal backoff p
 At most `concurrency` shutdown releases run together, independently of active publishers.
 The relay checks lease expiry again immediately before dispatch. Expired rows wait for reclaim.
 Here `unavailable` means the relay stopped before dispatch. The sink was never called.
-Once dispatch starts, cancellation leaves uncertain work leased until expiry. Keep the sink
-idempotent across all attempts, including when a worker stops after the external effect.
+A caller aborting a drain also returns untouched rows with the same one-millisecond delay.
+After dispatch, cancellation leaves uncertain work leased until expiry. If a checked acceptance
+arrives during stop while the lease is live, the relay tries to record it under the current token.
+The settlement signal allows up to 500 ms or the remaining lease, whichever is shorter. Storage
+must honor cancellation. Keep the sink idempotent across all attempts.
 
 Each claim increments the stored count, including a claim returned during clean shutdown.
 After an interruption on the last configured attempt, a replacement can still publish.
-To bound repeated recovery, the last claim eligible to publish is the greater of 1,024
-and `maxAttempts + 1`. On a later active drain, a count above that ceiling becomes terminal
+The relay allows up to three further claims, so the last eligible claim is
+`maxAttempts + 3`. On a later active drain, a count above that ceiling becomes terminal
 with `timeout`. This is a total claim limit. It cannot tell you how often a worker crashed
 or how many calls the sink rejected. Inspect retained rows when diagnosing recovery.
 Shutdown itself never applies this ceiling.

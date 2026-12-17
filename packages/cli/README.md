@@ -247,6 +247,10 @@ stops the build. Use `--no-bundle` to request direct compilation. Grant each run
 explicitly. The build reports the embedded grants, tracing capability, workers, target, V8 profile,
 old-space cap per isolate and executable size. Run `netscript compile --help` for all options.
 
+Keep worker entrypoints local to the project. Worker discovery skips JSR, npm and HTTP
+dependencies. Declare every dynamically selected worker with `--worker` and keep shared exports in
+a separate module. Use `--include` for individual assets. Run `deno check` before compiling.
+
 ## Deployment
 
 `netscript deploy <target> <op>` is a thin router over target adapters implementing the canonical

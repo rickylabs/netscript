@@ -22,6 +22,7 @@ export interface ServiceArtifact {
   readonly profile: string;
   readonly maxOldSpaceSize: number;
   readonly workers: readonly string[];
+  readonly diagnostics?: readonly string[];
 }
 
 /** Build one executable or fail before publishing it. */

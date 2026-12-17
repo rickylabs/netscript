@@ -102,10 +102,20 @@ resolutions, align the dependency versions. A failed bundle leaves the previous 
 - Use repeatable `--allow-*` options for the deployed process. Narrow network, environment and file
   grants to what it needs. On Linux, reading `/proc/self/limits` supports descriptor-based load
   shedding. Keep secrets out of source and assets. Supply credentials to the running process.
-- Use `--include assets/message.txt` for each asset file. The compiler discovers literal worker URLs
-  such as `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. Declare each
-  dynamically selected worker with `--worker src/worker.ts`. Cluster listeners require
+- Use `--include assets/message.txt` for individual assets. Worker entrypoints must live in the
+  project. The compiler discovers literal worker URLs in local source files, including
+  `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. It skips worker
+  discovery inside JSR, npm and HTTP dependencies. Use a project-local worker entrypoint and
+  declare the worker in local code. This limit also applies with `--no-bundle`.
+- Keep shared exports in a separate module from the worker entrypoint. Supply `--worker` once
+  for every possible dynamically selected target. Check the reported locations and the final
+  worker list. The compiler cannot determine every runtime choice. Cluster listeners require
   `--unstable-net` and a supported POSIX target.
+- Run `deno check` on the service and workers before compiling. The compiler skips type checking.
+  Use a trusted Deno cache with the locked packages and target runtime available. The compiler
+  skips copying project `.npmrc` files and forwarding `DENO_AUTH_TOKENS`. If two copies
+  of a package version resolve against different peer sets, inspect them with `deno why` and
+  align their peers before building.
 - Pass `--otel` to compile in Deno tracing. The build ignores the ambient `OTEL_DENO` value. Runtime
   sampling and exporter settings cannot add tracing to a binary built without it.
 - The target defaults to the host. Use `--target x86_64-unknown-linux-gnu` to select it explicitly.

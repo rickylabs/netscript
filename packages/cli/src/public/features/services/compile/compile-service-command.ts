@@ -4,7 +4,10 @@ import type {
   ServiceCompilerPort,
 } from '../../../../kernel/ports/service-compiler-port.ts';
 import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
-import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
+import {
+  outputText,
+  outputWarning,
+} from '../../../../kernel/presentation/output/default-output.ts';
 
 const grants = ['read', 'write', 'env', 'net', 'run', 'sys', 'ffi', 'import'] as const;
 
@@ -74,6 +77,7 @@ export function createCompileServiceCommand(
       workers: options.worker ?? [],
     };
     const result = await compile(input);
+    for (const diagnostic of result.diagnostics ?? []) outputWarning(diagnostic);
     outputText([
       `Built ${result.path} (${result.sizeBytes} bytes)`,
       `Target: ${result.target}  Profile: ${result.profile}`,
