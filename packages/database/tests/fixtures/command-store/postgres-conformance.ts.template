@@ -42,7 +42,9 @@ Deno.test('PostgreSQL leader commit replays one winner and follower remains usab
   const leaderClaim = claim('a'); let leaderCalls = 0, followerCalls = 0;
   const leader = store.transaction(request, async tx => {
     leaderCalls++;
+    await tx.business.$queryRawUnsafe("SELECT set_config('lock_timeout', '1234ms', true)");
     const decision = await tx.claimReceipt(leaderClaim); assertEquals(decision.kind, 'execute');
+    assertEquals(await tx.business.$queryRawUnsafe("SELECT current_setting('lock_timeout') AS value"), [{ value: '1234ms' }]);
     await tx.business.project.create({ data: { id: 'p', name: 'winner' } });
     acquired.resolve(); await release.promise; await complete(tx, leaderClaim.id);
   });

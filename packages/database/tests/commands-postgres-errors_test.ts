@@ -48,12 +48,12 @@ const claim: ReceiptClaim = {
 
 /** Root whose claim INSERT fails with `insertError`, or whose commit fails with `commitError`. */
 function root(failure: { insertError?: unknown; commitError?: unknown }) {
-  let queries = 0;
   const business: PostgresCommandClient = {
-    $queryRawUnsafe<T>(): Promise<T> {
-      queries++;
-      if (queries === 1) return Promise.resolve([{ value: '0' }] as T);
-      if (queries === 3 && 'insertError' in failure) return Promise.reject(failure.insertError);
+    $queryRawUnsafe<T>(sql: string): Promise<T> {
+      if (sql.includes('current_setting')) return Promise.resolve([{ value: '0' }] as T);
+      if (sql.startsWith('INSERT') && 'insertError' in failure) {
+        return Promise.reject(failure.insertError);
+      }
       return Promise.resolve([{ id: 'r1' }] as T);
     },
     $executeRawUnsafe: () => Promise.resolve(1),
@@ -178,4 +178,26 @@ Deno.test('foreign-instance business-phase serialization failure is retryable', 
   );
   assertInstanceOf(thrown, CommandStoreError);
   assertEquals(thrown.failure, { kind: 'store_failure', retryable: true, phase: 'business' });
+});
+
+Deno.test('first receipt claim sets and restores the prior wait in two statements', async () => {
+  const calls: { sql: string; values: unknown[] }[] = [];
+  const business: PostgresCommandClient = {
+    $queryRawUnsafe<T>(sql: string, ...values: unknown[]): Promise<T> {
+      calls.push({ sql, values });
+      return Promise.resolve((calls.length === 1 ? [{ value: '2s' }] : [{ id: claim.id }]) as T);
+    },
+    $executeRawUnsafe: () => Promise.resolve(1),
+  };
+  const commandStore = createPostgresCommandStore({
+    $transaction: (work) => work(business),
+  }, { transactionTimeoutMs: 5000 });
+  await commandStore.transaction({ receiptClaimWaitMs: 25 }, async (tx) => {
+    const decision = await tx.claimReceipt(claim);
+    assertEquals(decision.kind, 'execute');
+    assertEquals(calls.length, 2);
+    assertEquals(calls[0].values, ['25ms']);
+    assertEquals(calls[1].values.at(-1), '2s');
+    await tx.completeReceipt({ receiptId: claim.id, responseJson: '{}', completedAt: new Date(1) });
+  });
 });
