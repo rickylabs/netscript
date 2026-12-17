@@ -1,4 +1,5 @@
-// Consumer-owned bridge. Generate the schema client before checking this fixture.
+// Consumer-owned sample for the stock generated Prisma 7 PostgreSQL client only.
+// Extensions may expose other handles and require their own reviewed bridge.
 import type { Prisma, PrismaClient } from './.generated/client.ts';
 import type { TransactionClientPort } from '../../../commands.ts';
 
@@ -7,22 +8,88 @@ export type CommandTransactionClient = Omit<
   '$transaction' | '$connect' | '$disconnect' | '$on' | '$use' | '$extends'
 >;
 
+const prohibited = new Set<PropertyKey>([
+  '$queryRawInternal', '$executeRawInternal', 'then',
+  '$parent', '$transaction', '$connect', '$disconnect', '$on', '$use', '$extends',
+]);
+
+function hidden(key: PropertyKey): boolean {
+  return typeof key !== 'string' || key.startsWith('_') || key in Object.prototype || prohibited.has(key);
+}
+
+/** Keep the generated delegate types while limiting calls to one callback lifetime. */
+async function invoke<T>(
+  tx: Prisma.TransactionClient,
+  work: (client: CommandTransactionClient) => Promise<T>,
+): Promise<T> {
+  let active = true;
+  function check() {
+    if (!active) throw new TypeError('inactive transaction client');
+  }
+  function guard<Target extends object>(target: Target, client: boolean): Target {
+    const bound = new Map<PropertyKey, unknown>();
+    function read(key: PropertyKey): unknown {
+      // Promise resolution can read "then" again after the callback has finished.
+      if (hidden(key)) return undefined;
+      check();
+      if (bound.has(key)) return bound.get(key);
+      const value = Reflect.get(target, key, target);
+      if (typeof value === 'function') {
+        bound.set(key, (...args: unknown[]) => {
+          check();
+          return Reflect.apply(value, target, args);
+        });
+      } else if (client && value && typeof value === 'object') {
+        // Prisma also exposes the unfiltered transaction through model.$parent.
+        bound.set(key, guard(value, false));
+      } else {
+        return value;
+      }
+      return bound.get(key);
+    }
+    // Never install or freeze properties on Prisma's own proxy. It can forward
+    // mutations to the root. The shadow stays empty and extensible.
+    const refuse = () => false;
+    return new Proxy<Target>(Object.create(null), {
+      set: refuse,
+      defineProperty: refuse,
+      deleteProperty: refuse,
+      preventExtensions: refuse,
+      setPrototypeOf: refuse,
+      get: (_, key) => read(key),
+      getPrototypeOf: () => null,
+      has: (_, key) => !hidden(key) && Reflect.has(target, key),
+      ownKeys: () => Reflect.ownKeys(target).filter((key) => !hidden(key)),
+      getOwnPropertyDescriptor(_, key) {
+        if (hidden(key)) return undefined;
+        const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+        if (!descriptor) return undefined;
+        return { configurable: true, enumerable: descriptor.enumerable, get: () => read(key) };
+      },
+    });
+  }
+  try {
+    return await work(guard(tx, true));
+  } finally {
+    active = false;
+  }
+}
+
 export function transactionClient(
   root: PrismaClient,
 ): TransactionClientPort<CommandTransactionClient> {
   return {
     $transaction(work, options) {
       if (options?.isolationLevel === 'Snapshot') throw new TypeError('PostgreSQL isolation unsupported');
-      return root.$transaction((tx) => work(new Proxy(tx, {
-        get(target, key, receiver) {
-          if (typeof key === 'string' && ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends'].includes(key)) return undefined;
-          return Reflect.get(target, key, receiver);
-        },
-        has(target, key) {
-          if (typeof key === 'string' && ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends'].includes(key)) return false;
-          return Reflect.has(target, key);
-        },
-      })), { ...options, isolationLevel: options?.isolationLevel });
+      let entered = false;
+      return root.$transaction(async (tx) => {
+        if (entered) throw new TypeError('transaction callback reentry refused');
+        entered = true;
+        if (tx === root || typeof Reflect.get(tx, '$connect') === 'function') {
+          throw new TypeError('root client refused');
+        }
+        return await invoke(tx, work);
+      }, { ...options, isolationLevel: options?.isolationLevel });
     },
   };
 }

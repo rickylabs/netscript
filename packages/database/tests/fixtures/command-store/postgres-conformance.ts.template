@@ -1,6 +1,6 @@
-import { PrismaClient } from './.generated/client.ts';
+import { type Prisma, PrismaClient } from './.generated/client.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from 'jsr:@std/assert@1';
 import { createPostgresCommandStore } from '../../../commands-postgres.ts';
 import { transactionClient } from './command-store.ts';
 import { CommandStoreError } from '../../../commands.ts';
@@ -35,6 +35,119 @@ async function waitForReceiptLock() {
 async function complete(tx: Parameters<Parameters<typeof store.transaction>[1]>[0], receiptId: string) {
   await tx.completeReceipt({ receiptId, responseJson: '{"ok":true}', completedAt: new Date(1) });
 }
+
+Deno.test('generated bridge refuses a root callback and repeated entry', async () => {
+  const bridge = (supplyRoot: boolean) => transactionClient(new Proxy(root, {
+    get(target, key, receiver) {
+      if (key !== '$transaction') return Reflect.get(target, key, receiver);
+      return (work: (tx: Prisma.TransactionClient) => Promise<void>) => {
+        if (supplyRoot) return work(target);
+        return target.$transaction(async (tx) => {
+          await work(tx);
+          await work(tx);
+        });
+      };
+    },
+  }));
+  let calls = 0;
+  const work = async () => { calls++; await Promise.resolve(); };
+  await assertRejects(() => bridge(true).$transaction(work), TypeError, 'root client');
+  assertEquals(calls, 0);
+  await assertRejects(() => bridge(false).$transaction(work), TypeError, 'reentry');
+  assertEquals(calls, 1);
+});
+
+Deno.test('generated bridge hides parent and root methods and expires captured delegates', async () => {
+  await reset();
+  const bridge = transactionClient(root);
+  const original = new Error('rollback');
+  let captured: (() => unknown)[] = [];
+  for (const rollback of [false, true]) {
+    const pending = bridge.$transaction(async (tx) => {
+      const model = tx.project;
+      for (const handle of [tx, model]) {
+        assert(Reflect.getPrototypeOf(handle) === null);
+        assertEquals(Object.getOwnPropertySymbols(handle), []);
+        assert(Reflect.get(handle, Symbol.for('prisma.client.transaction.scope_context')) === undefined);
+        for (const name of ['constructor', 'valueOf', 'hasOwnProperty', '__proto__', '$queryRawInternal', '$executeRawInternal', '_originalClient', '_appliedParent', '$parent', '$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']) {
+          assert(Reflect.get(handle, name) === undefined, name);
+          assertEquals(Reflect.has(handle, name), false);
+          assertEquals(Reflect.ownKeys(handle).includes(name), false);
+          assert(Reflect.getOwnPropertyDescriptor(handle, name) === undefined, name);
+        }
+      }
+      const count = model.count;
+      const query = tx.$queryRawUnsafe;
+      assertEquals(await count(), 0);
+      assertEquals(await query('SELECT 1 AS n'), [{ n: 1 }]);
+      captured = [() => tx.project, () => model.count(), () => count(), () => query('SELECT 1')];
+      if (rollback) throw original;
+    });
+    if (rollback) assertStrictEquals(await assertRejects(() => pending), original);
+    else await pending;
+    for (const call of captured) assertThrows(call, TypeError, 'inactive');
+  }
+});
+
+Deno.test('generated bridge protects live and expired handles from mutation', async () => {
+  function immutable(handle: object) {
+    assertEquals(Reflect.set(handle, 'writeProbe', 1), false);
+    assertEquals(Reflect.set(handle, '$transaction', null), false);
+    assertEquals(Reflect.defineProperty(handle, 'poison', { value: true }), false);
+    assertEquals(Reflect.deleteProperty(handle, '$queryRawUnsafe'), false);
+    assertEquals(Reflect.setPrototypeOf(handle, {}), false);
+    assertEquals(Reflect.preventExtensions(handle), false);
+    assertThrows(() => Object.freeze(handle), TypeError);
+    assert(Object.isExtensible(handle));
+  }
+  const bridge = transactionClient(root);
+  const original = root.$transaction;
+  const captured = await bridge.$transaction(async (tx) => {
+    const model = tx.project;
+    immutable(tx);
+    immutable(model);
+    assertStrictEquals(model, tx.project);
+    assertStrictEquals(model.count, model.count);
+    assertStrictEquals(tx.$queryRawUnsafe, tx.$queryRawUnsafe);
+    const descriptor = Reflect.getOwnPropertyDescriptor(tx, 'project');
+    assert(descriptor?.configurable && descriptor.get);
+    const read = descriptor.get;
+    assertStrictEquals(read(), model);
+    assert(Reflect.get(read(), '$parent') === undefined);
+    assertEquals(await tx.$queryRawUnsafe('SELECT 1 AS n'), [{ n: 1 }]);
+    return { tx, model, read };
+  });
+  immutable(captured.tx);
+  immutable(captured.model);
+  assertThrows(() => captured.read(), TypeError, 'inactive');
+  assertStrictEquals(root.$transaction, original);
+  assert(Object.isExtensible(root));
+  assertEquals(await root.$queryRawUnsafe('SELECT 1 AS n'), [{ n: 1 }]);
+});
+
+Deno.test('generated bridge returns expired handles without rejecting a commit', async () => {
+  await reset();
+  const bridge = transactionClient(root);
+  assertThrows(
+    () => bridge.$transaction(() => Promise.resolve(), { isolationLevel: 'Snapshot' }),
+    TypeError, 'isolation unsupported',
+  );
+  const expired = await bridge.$transaction(async (tx) => {
+    await tx.project.create({ data: { id: 'returned', name: 'committed' } });
+    return tx;
+  });
+  assertEquals(await root.project.count(), 1);
+  assertThrows(() => expired.project, TypeError, 'inactive');
+  const model = await bridge.$transaction((tx) => Promise.resolve(tx.project));
+  assertThrows(() => model.count(), TypeError, 'inactive');
+  const lazy = await bridge.$transaction((tx) => Promise.resolve({
+    write: tx.project.create({ data: { id: 'late', name: 'never submitted' } }),
+  }));
+  const error = await assertRejects(() => Promise.resolve(lazy.write));
+  assert(error instanceof Error && 'code' in error && error.code === 'P2028');
+  assertEquals(await root.project.count(), 1);
+  await reset();
+});
 
 Deno.test('PostgreSQL leader commit replays one winner and follower remains usable', async () => {
   await reset();
