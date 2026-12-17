@@ -373,8 +373,12 @@ async function basePathFromConfig(root: string): Promise<string | undefined> {
   ) {
     const envBaseUrl = Deno.env.get('DOCS_SITE_BASE_URL')?.trim();
     if (envBaseUrl) {
-      const pathname = new URL(envBaseUrl).pathname;
-      return pathname === '/' ? '/' : ensureSlashPath(pathname);
+      try {
+        const pathname = new URL(envBaseUrl).pathname;
+        return pathname === '/' ? '/' : ensureSlashPath(pathname);
+      } catch {
+        // Ignore malformed optional env override and fall through to static detection.
+      }
     }
   }
 

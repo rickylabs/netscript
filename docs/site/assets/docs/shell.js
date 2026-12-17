@@ -167,13 +167,14 @@ if (versionSwitcher instanceof HTMLDetailsElement) {
   const versionsUrl = versionSwitcher.dataset.versionsUrl;
   const rewriteHref = (targetMount) => {
     const pathname = location.pathname;
-    if (!pathname.startsWith(currentMount)) return targetMount;
+    if (!pathname.startsWith(currentMount)) return null;
     const suffix = pathname.slice(currentMount.length).replace(/^\/+/, '');
     return suffix ? `${targetMount}${suffix}` : targetMount;
   };
   for (const link of document.querySelectorAll('a[data-channel-link][data-channel-mount]')) {
     const mount = link.getAttribute('data-channel-mount');
-    if (mount) link.setAttribute('href', rewriteHref(mount));
+    const rewritten = mount ? rewriteHref(mount) : null;
+    if (rewritten) link.setAttribute('href', rewritten);
   }
   document.addEventListener('click', (event) => {
     if (versionSwitcher.open && !versionSwitcher.contains(event.target)) {
@@ -208,8 +209,10 @@ if (versionSwitcher instanceof HTMLDetailsElement) {
         }
         const current = available.get(versionSwitcher.dataset.currentChannel);
         const currentLabel = versionSwitcher.querySelector('[data-current-version-label]');
+        const summary = versionSwitcher.querySelector('summary');
         if (current && currentLabel && typeof current.version === 'string') {
           currentLabel.textContent = current.version;
+          summary?.setAttribute('aria-label', `Documentation version ${current.version}`);
         }
       })
       .catch(() => {/* versions.json is optional in local/PR previews */});

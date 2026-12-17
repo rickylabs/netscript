@@ -3,8 +3,8 @@
  *
  * Maps NetScript's locked semver release trains onto three GitHub Pages mounts:
  * - `stable` (`/netscript/`): latest non-prerelease release tag (`vX.Y.Z`)
- * - `canary` (`/netscript/canary/`): latest `main` canary train (`vX.Y.Z-canary.N`)
- * - `next`   (`/netscript/next/`): latest `next` preview train (`vX.Y.Z-(alpha|beta|rc).N`)
+ * - `canary` (`/netscript/canary/`): latest `main` canary train (`vX.Y.Z-canary.N`) above stable
+ * - `next`   (`/netscript/next/`): latest `next` preview train (`vX.Y.Z-(alpha|beta|rc).N`) above stable
  *
  * @module
  */
@@ -121,12 +121,33 @@ function compareCore(a: [number, number, number], b: [number, number, number]): 
   return (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]);
 }
 
-/** Derive the latest stable, canary, and next versions from git tag names. */
+/**
+ * Derive the latest stable, canary, and next versions from git tag names.
+ *
+ * Prerelease trains (`canary` and `next`) ignore historical tags whose core semver is
+ * less than or equal to the latest stable core (for example, `v0.0.1-beta.11` once
+ * `v0.0.11` is released).
+ */
 export function resolveChannelFromTags(
   tags: readonly string[],
   fallbackReleaseVersion: string,
 ): ResolvedChannelTags {
   let bestStable: { tag: string; core: [number, number, number] } | undefined;
+
+  for (const tag of tags) {
+    const trimmed = tag.trim();
+    const stableMatch = STABLE_TAG_RE.exec(trimmed);
+    if (!stableMatch) continue;
+    const core: [number, number, number] = [
+      Number(stableMatch[1]),
+      Number(stableMatch[2]),
+      Number(stableMatch[3]),
+    ];
+    if (!bestStable || compareCore(core, bestStable.core) > 0) {
+      bestStable = { tag: trimmed, core };
+    }
+  }
+
   let bestCanary: { tag: string; core: [number, number, number]; num: number } | undefined;
   let bestNext:
     | {
@@ -140,18 +161,6 @@ export function resolveChannelFromTags(
 
   for (const tag of tags) {
     const trimmed = tag.trim();
-    const stableMatch = STABLE_TAG_RE.exec(trimmed);
-    if (stableMatch) {
-      const core: [number, number, number] = [
-        Number(stableMatch[1]),
-        Number(stableMatch[2]),
-        Number(stableMatch[3]),
-      ];
-      if (!bestStable || compareCore(core, bestStable.core) > 0) {
-        bestStable = { tag: trimmed, core };
-      }
-      continue;
-    }
 
     const canaryMatch = CANARY_TAG_RE.exec(trimmed);
     if (canaryMatch) {
@@ -160,6 +169,7 @@ export function resolveChannelFromTags(
         Number(canaryMatch[2]),
         Number(canaryMatch[3]),
       ];
+      if (bestStable && compareCore(core, bestStable.core) <= 0) continue;
       const num = Number(canaryMatch[4]);
       if (
         !bestCanary ||
@@ -178,6 +188,7 @@ export function resolveChannelFromTags(
         Number(nextMatch[2]),
         Number(nextMatch[3]),
       ];
+      if (bestStable && compareCore(core, bestStable.core) <= 0) continue;
       const stage = NEXT_STAGE_RANK[nextMatch[4]] ?? 0;
       const num = Number(nextMatch[5]);
       const canary = nextMatch[6] ? Number(nextMatch[6]) : 0;
@@ -201,9 +212,9 @@ export function resolveChannelFromTags(
     stableTag: bestStable?.tag,
     stableVersion: bestStable ? bestStable.tag : `v${fallbackReleaseVersion}`,
     canaryTag: bestCanary?.tag,
-    canaryVersion: bestCanary ? bestCanary.tag.slice(1) : 'main',
+    canaryVersion: bestCanary ? bestCanary.tag : 'main',
     nextTag: bestNext?.tag,
-    nextVersion: bestNext ? bestNext.tag.slice(1) : 'next',
+    nextVersion: bestNext ? bestNext.tag : 'next',
   };
 }
 
@@ -211,15 +222,16 @@ export function resolveChannelFromTags(
 export function buildVersionsManifest(
   siteOrigin: string,
   rootPath: string,
-  resolved: ResolvedChannelTags,
+  versions: { readonly stable: string; readonly canary: string; readonly next?: string },
 ): DocsVersionsManifest {
+  const all = buildDefaultChannels(siteOrigin, rootPath, versions.stable.replace(/^v/, ''), {
+    stable: versions.stable,
+    canary: versions.canary,
+    ...(versions.next !== undefined ? { next: versions.next } : {}),
+  });
   return {
     schemaVersion: 1,
-    channels: buildDefaultChannels(siteOrigin, rootPath, resolved.stableVersion.replace(/^v/, ''), {
-      stable: resolved.stableVersion,
-      canary: resolved.canaryVersion,
-      next: resolved.nextVersion,
-    }),
+    channels: versions.next !== undefined ? all : all.filter((entry) => entry.id !== 'next'),
   };
 }
 
@@ -228,10 +240,10 @@ export function rewriteChannelHref(
   currentPathname: string,
   currentMountPath: string,
   targetMountPath: string,
-): string {
+): string | undefined {
   const from = normalizeMountPath(currentMountPath);
   const to = normalizeMountPath(targetMountPath);
-  if (!currentPathname.startsWith(from)) return to;
+  if (!currentPathname.startsWith(from)) return undefined;
   const suffix = currentPathname.slice(from.length).replace(/^\/+/, '');
   return suffix ? `${to}${suffix}` : to;
 }

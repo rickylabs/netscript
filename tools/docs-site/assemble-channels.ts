@@ -15,7 +15,122 @@
 
 import { join, resolve } from '@std/path';
 import { checkInternalLinks } from '../../.llm/tools/docs/check-internal-links.ts';
-import { buildVersionsManifest, type DocsChannelId, resolveChannelFromTags } from './channels.ts';
+import {
+  buildVersionsManifest,
+  type DocsChannelId,
+  type DocsVersionsManifest,
+  readOptionalEnv,
+  resolveChannelFromTags,
+  type ResolvedChannelTags,
+} from './channels.ts';
+
+const SITE_ORIGIN = 'https://rickylabs.github.io';
+const ROOT_MOUNT = '/netscript/';
+
+export interface ChannelBuildSpec {
+  readonly channel: DocsChannelId;
+  readonly ref: string;
+  readonly label: string;
+  readonly mountPath: string;
+  readonly relativeDest: string;
+}
+
+export interface ChannelAssemblyPlan {
+  readonly builds: readonly ChannelBuildSpec[];
+  readonly manifest: DocsVersionsManifest;
+}
+
+/**
+ * Determine which channels to build and the exact labels to publish.
+ *
+ * Labels always follow the ref actually built: when the latest stable tag predates the
+ * version switcher and falls back to `mainRef`, the stable channel is labeled `'main'`
+ * instead of falsely claiming the older tag version.
+ */
+export function selectChannelPlan(input: {
+  readonly resolved: ResolvedChannelTags;
+  readonly mainRef: string;
+  readonly stableTagSupportsSwitcher: boolean;
+  readonly hasNextRef: boolean;
+  readonly nextRef: string;
+  readonly nextRefSupportsSwitcher: boolean;
+  readonly siteOrigin?: string;
+  readonly rootMount?: string;
+}): ChannelAssemblyPlan {
+  const siteOrigin = input.siteOrigin ?? SITE_ORIGIN;
+  const rootMount = input.rootMount ?? ROOT_MOUNT;
+  const useStableTag = input.resolved.stableTag !== undefined && input.stableTagSupportsSwitcher;
+  const stableRef = useStableTag ? input.resolved.stableTag! : input.mainRef;
+  const stableLabel = useStableTag ? input.resolved.stableVersion : 'main';
+  const canaryLabel = input.resolved.canaryVersion;
+  const publishNext = input.hasNextRef && input.nextRefSupportsSwitcher;
+  const nextLabel = publishNext ? input.resolved.nextVersion : undefined;
+
+  const builds: ChannelBuildSpec[] = [
+    {
+      channel: 'stable',
+      ref: stableRef,
+      label: stableLabel,
+      mountPath: rootMount,
+      relativeDest: '',
+    },
+    {
+      channel: 'canary',
+      ref: input.mainRef,
+      label: canaryLabel,
+      mountPath: `${rootMount}canary/`,
+      relativeDest: 'canary',
+    },
+  ];
+  if (publishNext) {
+    builds.push({
+      channel: 'next',
+      ref: input.nextRef,
+      label: nextLabel!,
+      mountPath: `${rootMount}next/`,
+      relativeDest: 'next',
+    });
+  }
+
+  return {
+    builds,
+    manifest: buildVersionsManifest(siteOrigin, rootMount, {
+      stable: stableLabel,
+      canary: canaryLabel,
+      ...(nextLabel !== undefined ? { next: nextLabel } : {}),
+    }),
+  };
+}
+
+/** Reject dangerous `--output` destinations before cleaning them recursively. */
+export function assertSafeOutputDir(
+  outputDir: string,
+  repoRoot: string,
+  extraAllowedRoots: readonly string[] = [],
+): void {
+  const target = resolve(outputDir);
+  const root = resolve(repoRoot);
+  const allowedBases = [
+    root,
+    '/tmp',
+    ...extraAllowedRoots,
+    ...[readOptionalEnv('TMPDIR'), readOptionalEnv('RUNNER_TEMP')].filter((v): v is string =>
+      Boolean(v && v.trim())
+    ),
+  ].map((base) => resolve(base));
+
+  const isStrictlyInsideAllowed = allowedBases.some((base) => {
+    if (base === '/') return false;
+    const prefix = base.endsWith('/') ? base : `${base}/`;
+    return target.startsWith(prefix) && target.length > prefix.length;
+  });
+
+  if (!isStrictlyInsideAllowed) {
+    throw new Error(
+      `Refusing to clean unsafe --output directory "${target}": must be strictly inside the repository or a temp root.`,
+    );
+  }
+}
 
 async function copyDir(src: string, dest: string): Promise<void> {
   await Deno.mkdir(dest, { recursive: true });
@@ -29,9 +144,6 @@ async function copyDir(src: string, dest: string): Promise<void> {
     }
   }
 }
-
-const SITE_ORIGIN = 'https://rickylabs.github.io';
-const ROOT_MOUNT = '/netscript/';
 
 function parseArgs(
   args: readonly string[],
@@ -83,12 +195,17 @@ async function refExists(repoRoot: string, ref: string): Promise<boolean> {
 }
 
 async function refSupportsSwitcher(repoRoot: string, ref: string): Promise<boolean> {
-  const file = await runCommand(
-    'git',
-    ['show', `${ref}:docs/site/_includes/layouts/base.vto`],
-    { cwd: repoRoot, allowFailure: true },
-  );
-  return file.ok && file.stdout.includes('data-version-switcher');
+  const [layout, channelsModule] = await Promise.all([
+    runCommand('git', ['show', `${ref}:docs/site/_includes/layouts/base.vto`], {
+      cwd: repoRoot,
+      allowFailure: true,
+    }),
+    runCommand('git', ['cat-file', '-e', `${ref}:tools/docs-site/channels.ts`], {
+      cwd: repoRoot,
+      allowFailure: true,
+    }),
+  ]);
+  return layout.ok && layout.stdout.includes('data-version-switcher') && channelsModule.ok;
 }
 
 async function extractRefSnapshot(
@@ -109,37 +226,41 @@ async function extractRefSnapshot(
   }
 }
 
-async function buildChannelFromRef(
+async function buildChannelFromSpec(
   repoRoot: string,
-  ref: string,
-  channel: DocsChannelId,
-  label: string,
-  mountPath: string,
-  destinationDir: string,
+  spec: ChannelBuildSpec,
+  outputDir: string,
 ): Promise<void> {
-  const snapshotDir = await Deno.makeTempDir({ prefix: `netscript-pages-${channel}-` });
+  const snapshotDir = await Deno.makeTempDir({ prefix: `netscript-pages-${spec.channel}-` });
   try {
-    await extractRefSnapshot(repoRoot, ref, snapshotDir);
-    const baseUrl = `${SITE_ORIGIN}${mountPath}`;
-    console.log(`[pages-channels] Building ${channel} (${label}) from ${ref} -> ${baseUrl}`);
+    await extractRefSnapshot(repoRoot, spec.ref, snapshotDir);
+    const baseUrl = `${SITE_ORIGIN}${spec.mountPath}`;
+    console.log(
+      `[pages-channels] Building ${spec.channel} (${spec.label}) from ${spec.ref} -> ${baseUrl}`,
+    );
     const build = await runCommand('deno', ['task', 'build'], {
       cwd: join(snapshotDir, 'docs', 'site'),
       env: {
-        DOCS_CHANNEL: channel,
-        DOCS_CHANNEL_LABEL: label,
+        DOCS_CHANNEL: spec.channel,
+        DOCS_CHANNEL_LABEL: spec.label,
         DOCS_SITE_BASE_URL: baseUrl,
         DOCS_ROOT_PATH: ROOT_MOUNT,
       },
     });
     if (!build.ok) throw new Error(build.stderr);
     const builtSiteDir = join(snapshotDir, 'docs', 'site', '_site');
-    const linkCheck = await checkInternalLinks(builtSiteDir, mountPath);
+    const linkCheck = await checkInternalLinks(builtSiteDir, spec.mountPath);
     if (linkCheck.unresolved.size > 0) {
       throw new Error(
-        `[pages-channels] ${channel} (${mountPath}) has ${linkCheck.unresolved.size} page(s) with unresolved internal links`,
+        `[pages-channels] ${spec.channel} (${spec.mountPath}) has ${linkCheck.unresolved.size} page(s) with unresolved internal links`,
       );
     }
+    const destinationDir = spec.relativeDest ? join(outputDir, spec.relativeDest) : outputDir;
     await copyDir(builtSiteDir, destinationDir);
+    if (spec.channel !== 'stable') {
+      // Only the shared root `/versions.json` should ship; remove per-channel copies.
+      await Deno.remove(join(destinationDir, 'versions.json')).catch(() => {});
+    }
   } finally {
     await Deno.remove(snapshotDir, { recursive: true }).catch(() => {});
   }
@@ -148,12 +269,20 @@ async function buildChannelFromRef(
 async function main(): Promise<void> {
   const { outputDir, fetchRemote, mainRefOverride } = parseArgs(Deno.args);
   const repoRoot = resolve(new URL('../..', import.meta.url).pathname);
+  assertSafeOutputDir(outputDir, repoRoot);
 
   if (fetchRemote) {
     // Ensure remote branches and tags exist even when actions/checkout only fetched the triggering ref.
     await runCommand(
       'git',
-      ['-c', 'gc.auto=0', 'fetch', '--tags', 'origin', '+refs/heads/main:refs/remotes/origin/main'],
+      [
+        '-c',
+        'gc.auto=0',
+        'fetch',
+        '--tags',
+        'origin',
+        '+refs/heads/main:refs/remotes/origin/main',
+      ],
       { cwd: repoRoot, allowFailure: true },
     );
     await runCommand(
@@ -176,63 +305,38 @@ async function main(): Promise<void> {
   const hasNextRef = await refExists(repoRoot, 'origin/next');
   const nextRef = 'origin/next';
 
-  // Prefer the immutable latest stable tag once it carries the version switcher;
-  // until then, serve `main` at `/` so readers can switch cleanly across all channels.
-  const useStableTag = resolved.stableTag !== undefined &&
-    await refSupportsSwitcher(repoRoot, resolved.stableTag);
-  const stableRef = useStableTag ? resolved.stableTag! : mainRef;
+  const [stableTagSupportsSwitcher, nextRefSupportsSwitcher] = await Promise.all([
+    resolved.stableTag ? refSupportsSwitcher(repoRoot, resolved.stableTag) : Promise.resolve(false),
+    hasNextRef ? refSupportsSwitcher(repoRoot, nextRef) : Promise.resolve(false),
+  ]);
+
+  const plan = selectChannelPlan({
+    resolved,
+    mainRef,
+    stableTagSupportsSwitcher,
+    hasNextRef,
+    nextRef,
+    nextRefSupportsSwitcher,
+  });
 
   await Deno.remove(outputDir, { recursive: true }).catch(() => {});
   await Deno.mkdir(outputDir, { recursive: true });
 
-  await buildChannelFromRef(
-    repoRoot,
-    stableRef,
-    'stable',
-    resolved.stableVersion,
-    ROOT_MOUNT,
-    outputDir,
-  );
-
-  await buildChannelFromRef(
-    repoRoot,
-    mainRef,
-    'canary',
-    resolved.canaryVersion,
-    `${ROOT_MOUNT}canary/`,
-    join(outputDir, 'canary'),
-  );
-
-  const publishedNext = hasNextRef && await refSupportsSwitcher(repoRoot, nextRef);
-  if (publishedNext) {
-    await buildChannelFromRef(
-      repoRoot,
-      nextRef,
-      'next',
-      resolved.nextVersion,
-      `${ROOT_MOUNT}next/`,
-      join(outputDir, 'next'),
-    );
+  for (const spec of plan.builds) {
+    await buildChannelFromSpec(repoRoot, spec, outputDir);
   }
 
-  const fullManifest = buildVersionsManifest(SITE_ORIGIN, ROOT_MOUNT, resolved);
-  const manifest = {
-    ...fullManifest,
-    channels: publishedNext
-      ? fullManifest.channels
-      : fullManifest.channels.filter((entry) => entry.id !== 'next'),
-  };
   await Deno.writeTextFile(
     join(outputDir, 'versions.json'),
-    `${JSON.stringify(manifest, null, 2)}\n`,
+    `${JSON.stringify(plan.manifest, null, 2)}\n`,
   );
 
   console.log(
     JSON.stringify({
       outcome: 'PASS',
       outputDir,
-      refs: { stable: stableRef, canary: mainRef, next: publishedNext ? nextRef : null },
-      manifest,
+      refs: Object.fromEntries(plan.builds.map((b) => [b.channel, b.ref])),
+      manifest: plan.manifest,
     }),
   );
 }
