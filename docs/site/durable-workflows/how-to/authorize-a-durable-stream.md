@@ -327,7 +327,7 @@ const proxy = createNetScriptChatStreamProxy({
   revocationSource: sharedRevocationSource,
 });
 
-export const handler = { POST: proxy, GET: proxy };
+export const handlers = { POST: proxy, GET: proxy };
 ```
 
 In opt-in authorized mode:

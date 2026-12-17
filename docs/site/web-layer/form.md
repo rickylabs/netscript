@@ -46,7 +46,7 @@ export const handlers = define.handlers({
   },
 });
 
-export default define.page<typeof handler>(({ data }) => (
+export default define.page<typeof handlers>(({ data }) => (
   <form method='post'>
     <label for='email'>Email</label>
     <input

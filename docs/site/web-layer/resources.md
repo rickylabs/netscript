@@ -39,7 +39,7 @@ export const handlers = define.handlers({
   },
 });
 
-export default define.page<typeof handler>(({ data }) => <OrdersView {...data} />);
+export default define.page<typeof handlers>(({ data }) => <OrdersView {...data} />);
 ```
 
 The resource store removes three costs:

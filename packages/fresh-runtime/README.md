@@ -1,9 +1,10 @@
 # @netscript/fresh-runtime
 
-The NetScript-owned Fresh 3 web runtime (Vite 8, Nitro v3, and Preact 11). Register routes, run
-middleware, hydrate islands, and render single-pass or streaming Preact pages through the Fetch
-API. Pair with `@netscript/fresh` for fluent `definePage()` builders, typed route contracts,
-managed forms, defer policies, and query/stream islands.
+The NetScript-owned Fresh 3 web runtime on Vite 8, Nitro v3, and Preact 11: typed routing,
+middleware, island hydration, and single-pass or streaming Preact SSR over the Fetch API.
+
+Pair with `@netscript/fresh` for fluent `definePage()` builders, typed route contracts, managed
+forms, defer policies, and query/stream islands.
 
 ## Install
 

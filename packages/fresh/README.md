@@ -4,15 +4,15 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**The Fresh 3 web layer for NetScript (built on `@netscript/fresh-runtime`, Vite 8, Nitro v3, and
-Preact 11): typed route contracts, fluent page builders, managed forms, query and durable-stream
-islands, and deferred streaming SSR — exposed as focused subpath imports.**
+**The Fresh 3 web layer for NetScript: typed route contracts, fluent page builders, managed forms,
+query and durable-stream islands, and deferred streaming SSR — exposed as focused subpath imports.**
 
-Fresh gives you file-based routes and islands; this package gives those routes a type system. You
-declare what a page needs — its path and search params, its metadata, its form handlers, its data
-layers — and `definePage()` composes all of it into a Fresh route where every piece is checked
-against the route's contract. Links, redirects, and navigation helpers are derived from the same
-contract, so a renamed param or a changed path breaks the build, not production.
+Built on `@netscript/fresh-runtime`, Vite 8, Nitro v3, and Preact 11, Fresh gives you file-based
+routes and islands; this package gives those routes a type system. You declare what a page needs —
+its path and search params, its metadata, its form handlers, its data layers — and `definePage()`
+composes all of it into a Fresh route where every piece is checked against the route's contract.
+Links, redirects, and navigation helpers are derived from the same contract, so a renamed param or a
+changed path breaks the build, not production.
 
 The rest of the surface covers what a real app hits next: progressively enhanced server-validated
 forms, TanStack Query islands hydrated from server caches, live queries over durable streams,
