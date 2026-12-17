@@ -7,3 +7,4 @@ export {
   type HonoTracingMiddleware,
   type HonoTracingMiddlewareOptions,
 } from './otel-middleware.ts';
+export { captureDenoServerSpan } from './compact-http.ts';

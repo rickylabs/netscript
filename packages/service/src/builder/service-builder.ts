@@ -35,6 +35,7 @@ import type { AuthnOptions, AuthzOptions } from '../auth/options.ts';
 import type {
   ServiceProcedureRateLimitOptions,
   ServiceRateLimitOptions,
+  VariableOptions,
 } from '../rate-limit/middleware/options.ts';
 import type { ServiceBodyLimitOptions } from '../primitives/body-limit.ts';
 import type { HealthCheck, HealthCheckAdapterOptions } from '../primitives/health.ts';
@@ -113,6 +114,8 @@ export interface ServiceBuilder<
       debug?: boolean;
       redactFields?: readonly string[];
       traceContext?: boolean;
+      /** Keep the HTTP and procedure spans only, or preserve verbose oRPC steps (default). */
+      traceDetail?: 'compact' | 'verbose';
       rpcAliases?: readonly string[];
       deprecatedRpcRoutes?: readonly {
         readonly pathPrefix: string;
@@ -121,6 +124,10 @@ export interface ServiceBuilder<
       rpcRouter?: ServiceRouter;
       cors?: boolean;
       smartCoercion?: boolean;
+      /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
+      validationStatus?: 400 | 422;
+      /** Emit response headers set by procedures even without a quota stage. */
+      responseHeaders?: boolean;
     },
   ): ServiceBuilder<TRouter, TCustom>;
 
@@ -215,7 +222,7 @@ export interface ServiceBuilder<
    * ```
    */
   withProcedureRateLimit(
-    options: ServiceProcedureRateLimitOptions,
+    options: ServiceProcedureRateLimitOptions | VariableOptions,
   ): ServiceBuilder<TRouter, TCustom>;
 
   /** Sets the per-request oRPC context factory. */

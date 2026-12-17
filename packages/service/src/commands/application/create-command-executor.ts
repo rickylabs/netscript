@@ -16,6 +16,19 @@ import { commandHandler } from './define-command.ts';
 import { type CommandIdentity, commandIdentity, commandString } from './command-identity.ts';
 import { commandRecordBuffer } from './command-record-buffer.ts';
 
+// A copied or foreign executor has no proof of the timeout it actually passes to its store.
+const policies = new WeakMap<object, { wait: number; timeout: number }>();
+
+/** Bound procedures always require headroom, including for legacy executor defaults. */
+export function requireBindingPolicy(executor: object): void {
+  const policy = policies.get(executor);
+  if (!policy || policy.wait + 500 >= policy.timeout) {
+    throw new TypeError(
+      '[netscript.command.binding] unverified or insufficient transaction budget',
+    );
+  }
+}
+
 const DEFAULT_LIMITS: CommandRecordLimits = Object.freeze({
   auditRecords: 64,
   outboxRecords: 64,
@@ -147,7 +160,7 @@ function failed(error: unknown, keyed: boolean): CommandTelemetryResult {
  * Input is detached bounded I-JSON and deeply frozen before identity callbacks. Header strings
  * are 1–256 UTF-8 bytes; keys are 16–256 bytes. Buffers default to 64 rows each and 64 KiB
  * aggregate canonical side-row bytes; options may only tighten these limits. Each transaction
- * receives a finite five-second timeout. No transport, retry or fault control is installed.
+ * receives a finite timeout (default five seconds). No transport, retry or fault control is installed.
  *
  * @example
  * ```ts
@@ -177,10 +190,18 @@ export function constructCommandExecutor<TTx>(
     wait > declared.receiptClaimWait.maximumMs ||
     wait % declared.receiptClaimWait.granularityMs !== 0
   ) throw new TypeError('[netscript.command.executor] invalid receipt wait');
+  const configured = options.transactionTimeoutMs;
+  const timeout = configured === undefined ? 5_000 : configured;
+  if (
+    !Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60_000 ||
+    (configured !== undefined && wait + 500 >= timeout)
+  ) {
+    throw new TypeError('[netscript.command.executor] invalid transaction budget');
+  }
   const clock = options.clock ?? { now: (): Date => new Date() };
   const ids = options.ids ?? { next: (): string => crypto.randomUUID() };
   const telemetry = options.telemetry;
-  return Object.freeze({
+  const executor = Object.freeze({
     async execute<TName extends string, TInput, TOutput>(
       command: CommandDefinition<TName, TInput, TOutput, TTx>,
       incoming: CommandEnvelope<TInput>,
@@ -262,7 +283,7 @@ export function constructCommandExecutor<TTx>(
           result = await store.transaction({
             receiptClaimWaitMs: wait,
             options: {
-              timeout: 5000,
+              timeout,
               ...(command.isolationLevel === undefined
                 ? {}
                 : { isolationLevel: command.isolationLevel }),
@@ -375,20 +396,29 @@ export function constructCommandExecutor<TTx>(
               }
               const completedAt = now();
               checkpoint(signal);
-              await raw('flush', () => transaction.appendAudit(rows.audit, signal));
-              boundary?.('after_audit');
-              checkpoint(signal);
-              await raw('flush', () => transaction.appendOutbox(rows.outbox, signal));
-              boundary?.('after_outbox');
-              checkpoint(signal);
-              if (identity.keyHash !== undefined) {
-                await raw('complete', () =>
-                  transaction.completeReceipt(
-                    { receiptId: executionId, responseJson, completedAt },
-                    signal,
-                  ));
-                boundary?.('after_receipt_complete');
+              const completion = identity.keyHash === undefined
+                ? undefined
+                : { receiptId: executionId, responseJson, completedAt };
+              // Fault injection observes each physical boundary. Keep that path and
+              // stores without a combined write on the original ordered operations.
+              if (
+                completion && !boundary && transaction.completeReceiptWithRecords &&
+                (rows.audit.length || rows.outbox.length)
+              ) {
+                const finish = transaction.completeReceiptWithRecords;
+                await raw('flush', () => finish.call(transaction, completion, rows, signal));
+              } else {
+                await raw('flush', () => transaction.appendAudit(rows.audit, signal));
+                boundary?.('after_audit');
+                checkpoint(signal);
+                await raw('flush', () => transaction.appendOutbox(rows.outbox, signal));
+                boundary?.('after_outbox');
+                checkpoint(signal);
+                if (completion) {
+                  await raw('complete', () => transaction.completeReceipt(completion, signal));
+                }
               }
+              if (completion) boundary?.('after_receipt_complete');
               checkpoint(signal);
               counts = { auditCount: rows.audit.length, outboxCount: rows.outbox.length };
               return Object.freeze({
@@ -454,4 +484,6 @@ export function constructCommandExecutor<TTx>(
       );
     },
   });
+  policies.set(executor, { wait, timeout });
+  return executor;
 }

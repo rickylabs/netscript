@@ -2344,15 +2344,20 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
   };
 }
 
-function extractModuleReferences(
+export function extractModuleReferences(
   source: string,
   isJsxFallback: boolean,
 ): {
   readonly localImports: readonly ImportReference[];
   readonly dynamicImports: readonly ImportReference[];
   readonly urlWorkerSpecs: readonly string[];
+  readonly clusterUrl: boolean;
+  readonly dynamicWorker: boolean;
+  readonly dynamicWorkerOffsets: readonly number[];
   readonly stringWorkerSpecs: readonly string[];
 } {
+  let clusterUrl = false;
+  const dynamicWorkerOffsets: number[] = [];
   const tokens = tokenizeJs(source, isJsxFallback ? { jsx: true } : undefined);
   const localImports: ImportReference[] = [];
   const dynamicImports: ImportReference[] = [];
@@ -2399,6 +2404,11 @@ function extractModuleReferences(
     ) {
       const spec = matchNewUrlImportMetaUrl(tokens, k + 3);
       if (spec !== null) urlWorkerSpecs.push(spec);
+      // The cluster listener forwards an optional workerUrl. Its presence in
+      // the import graph alone does not declare a cluster for this service.
+      else if (tokens[k + 4]?.text !== '.' || tokens[k + 5]?.text !== 'workerUrl') {
+        dynamicWorkerOffsets.push(tok.start);
+      }
       continue;
     }
 
@@ -2410,17 +2420,30 @@ function extractModuleReferences(
     ) {
       const urlSpec = matchNewUrlImportMetaUrl(tokens, k + 2);
       if (urlSpec !== null) {
+        clusterUrl = true;
         urlWorkerSpecs.push(urlSpec);
         continue;
       }
       const lit = tokens[k + 2];
       if (lit && (lit.kind === 'string' || lit.kind === 'template-plain')) {
+        clusterUrl = true;
         stringWorkerSpecs.push(lit.value);
+      } else if (lit?.text === 'new' && tokens[k + 3]?.text === 'URL') {
+        clusterUrl = true;
+        dynamicWorkerOffsets.push(tok.start);
       }
     }
   }
 
-  return { localImports, dynamicImports, urlWorkerSpecs, stringWorkerSpecs };
+  return {
+    localImports,
+    dynamicImports,
+    urlWorkerSpecs,
+    stringWorkerSpecs,
+    clusterUrl,
+    dynamicWorker: dynamicWorkerOffsets.length > 0,
+    dynamicWorkerOffsets,
+  };
 }
 
 function resolveFileUrlSpec(rawSpec: string, baseFilePath: string): string | null {

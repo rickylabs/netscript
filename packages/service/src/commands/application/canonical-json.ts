@@ -170,7 +170,7 @@ function preflight(text: string, bounds: Bounds): void {
  * ```
  */
 export function canonicalCommandJson(value: unknown, options?: CommandJsonLimits): string {
-  return serialize(value, limits(options)).text;
+  return commandJsonSnapshot(value, options).text;
 }
 
 /**
@@ -193,5 +193,13 @@ export function parseCanonicalCommandJson(text: string, options?: CommandJsonLim
 
 /** Produce a bounded, deeply frozen I-JSON snapshot for a codec boundary. */
 export function validatedCommandJson(value: unknown, options?: CommandJsonLimits): CommandJson {
-  return serialize(value, limits(options)).value;
+  return commandJsonSnapshot(value, options).value;
+}
+
+/** Keep canonical text and its detached snapshot together at schema boundaries. */
+export function commandJsonSnapshot(
+  value: unknown,
+  options?: CommandJsonLimits,
+): Readonly<{ value: CommandJson; text: string }> {
+  return serialize(value, limits(options));
 }

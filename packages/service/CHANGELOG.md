@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added `bindCommand` for authenticated procedures, including command projections, explicit
+  idempotency key encoding and bounded cache invalidation after commit and replay. Executors
+  accept `transactionTimeoutMs` and retain the five-second default for direct callers.
+- Added opt-in OpenAPI `validationStatus`. Native RPC retains its validation envelope. Both
+  transports now return a redacted 503 for recognized read-cache availability errors.
+
 - **Changed:** Strict contract authorization returns 404 `procedure_not_found` for authenticated
   requests to unknown guarded procedures. `retiredPaths` declares exact mounted paths returning
   410 `procedure_retired`; both retain the existing anonymous 401 refusal. Live procedure/raw

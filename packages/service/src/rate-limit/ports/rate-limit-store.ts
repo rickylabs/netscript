@@ -1,4 +1,5 @@
 /** Atomic quota reservation port. @module */
+import type { Reservation } from '@netscript/kv/quota';
 import type { RateLimitDecision, RateLimitRequest } from '../domain/rate-limit.ts';
 
 /** Static quota parameters validated against a store's policy at startup. */
@@ -37,4 +38,12 @@ export interface RateLimitStore {
    * and runtime-compatible.
    */
   readonly validate?: (config: RateLimitPolicyConfig) => void;
+}
+
+/** Store-clock reservation port for variable fixed-window procedure quotas. */
+export interface VariableWindowStore {
+  /** Explicit opt-in to classified decisions and stable identity across limit changes. */
+  readonly supportsVariableFixedWindow: true;
+  /** Reserve once. Throw on storage errors or an unconfirmed outcome. */
+  reserve(request: Omit<RateLimitRequest, 'now'>): Promise<Reservation>;
 }

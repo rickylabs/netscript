@@ -6,8 +6,9 @@
  * @module
  */
 
-import { OpenAPIGenerator } from '@orpc/openapi';
+import { type ConditionalSchemaConverter, OpenAPIGenerator } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
+import type { TypeBoxContractSchema } from '@netscript/contracts/typebox';
 
 /**
  * Public OpenAPI document shape returned by the SDK.
@@ -42,8 +43,21 @@ export interface OpenAPIConfig {
   servers?: Array<{ url: string; description?: string }>;
 }
 
+// Read the schema's own Standard JSON Schema adapter. A runtime import of
+// @netscript/contracts/typebox would bundle its compiler even in Zod-only apps.
+function typeBoxJson(schema: unknown) {
+  const standard = (schema as TypeBoxContractSchema | undefined)?.['~standard'];
+  return standard?.vendor === 'typebox' ? standard.jsonSchema : undefined;
+}
+const typeBox: ConditionalSchemaConverter = {
+  condition: (schema, { strategy }) => typeof typeBoxJson(schema)?.[strategy] === 'function',
+  convert(schema, { strategy }) {
+    return [true, typeBoxJson(schema)![strategy]({ target: 'draft-2020-12' })];
+  },
+};
+
 /**
- * Create an OpenAPI generator configured for Zod-backed oRPC contracts.
+ * Create an OpenAPI generator for Zod and NetScript TypeBox contracts.
  *
  * @returns OpenAPI generator.
  */
@@ -51,6 +65,7 @@ export function createOpenAPIGenerator(): OpenAPIGeneratorLike {
   return new OpenAPIGenerator({
     schemaConverters: [
       new ZodToJsonSchemaConverter(),
+      typeBox,
     ],
   }) as OpenAPIGeneratorLike;
 }

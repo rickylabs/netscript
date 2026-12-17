@@ -300,6 +300,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/services-sdk/how-to/host-plugin-services/index.md',
       'pages/services-sdk/how-to/index.md',
       'pages/services-sdk/how-to/protect-an-anonymous-route/index.md',
+      'pages/services-sdk/how-to/run-a-service-in-production/index.md',
       'pages/services-sdk/index.md',
       'pages/services-sdk/sdk/index.md',
       'pages/services-sdk/service-layout/index.md',
@@ -368,7 +369,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3815200,
-    documentCount: 347,
-    sha256: 'a917d8f61c37881e860bc4a36706f64a1c1a17271fce7c15469709aedcef3354',
+    sourceBytes: 3836256,
+    documentCount: 348,
+    sha256: 'b09c38c9fc10639ef914b1f9208cd4f680cc403ec08ca681df7a83fd0952c476',
   };

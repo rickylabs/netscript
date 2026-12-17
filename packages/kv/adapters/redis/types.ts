@@ -152,6 +152,15 @@ export interface RedisKvOptions {
   namespace?: string;
 
   /**
+   * Publish committed values to watchers. Set to false only for a dedicated
+   * cache namespace with no watchers. Both watch APIs then reject subscriptions.
+   * This does not disable Redis WATCH for optimistic concurrency.
+   *
+   * @default true
+   */
+  watch?: boolean;
+
+  /**
    * Additional ioredis client options merged into the default configuration.
    */
   options?: Record<string, unknown>;
