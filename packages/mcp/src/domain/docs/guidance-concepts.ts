@@ -4,6 +4,8 @@ export interface GuidanceConcept {
   readonly name: string;
   /** Natural-language phrases that activate the concept. */
   readonly aliases: readonly string[];
+  /** Optional intent substrings where at least one must co-occur with an alias to activate. */
+  readonly requiredIntentTerms?: readonly string[];
   /** Documentation terms contributed to section retrieval. */
   readonly terms: readonly string[];
   /** At least one corpus term required before this concept can seed a section. */
@@ -180,17 +182,15 @@ export const GUIDANCE_CONCEPTS: readonly GuidanceConcept[] = Object.freeze([
     name: 'service-raw-routes',
     aliases: [
       'servicebuilder.route',
+      'raw route',
       'raw http route',
+      'raw get',
+      'raw post',
       'custom http route',
       'non-orpc route',
       'raw service route',
-      'raw route to createservice',
-      'raw routes to createservice',
-      'raw route on createservice',
-      'raw routes on createservice',
-      'raw route to a service',
-      'raw routes to a service',
     ],
+    requiredIntentTerms: ['service', 'createservice', 'servicebuilder'],
     terms: [
       'raw',
       'route',

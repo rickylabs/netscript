@@ -10,13 +10,18 @@ const intents = [
   TARGETED_INTENT,
   'add raw routes to createService',
   'raw HTTP routes with ServiceBuilder.route',
-  'custom HTTP route without oRPC contracts',
+  'custom HTTP route on a service without oRPC contracts',
+  'raw routes on a service',
+  'raw GET and POST routes to createService',
 ];
 
 const negativeIntents = [
   'call a service in-process separate from oRPC',
   'call a service in-process without oRPC',
   'add a raw route to my Fresh page',
+  'add a raw http route to my Fresh page',
+  'custom http route in the web layer',
+  'non-orpc route in my worker',
   "how do I mount a Hono sub-app with app.route('/api', api) in the web layer",
   'how do I register a webhook endpoint with .route( in my worker',
 ];
