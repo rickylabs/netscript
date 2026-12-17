@@ -16,7 +16,7 @@ migrations, and persist command receipts and outbox rows.
 | `@netscript/database` | `./mod.ts` | Root surface: [ports](#ports), PostgreSQL adapter, JSON helpers, instrumentation toggle ([root extras](#root-extras)). |
 | `@netscript/database/ports` | `./ports/mod.ts` | [Adapter contracts and shared types](#ports). |
 | `@netscript/database/adapters` | `./adapters/mod.ts` | [PostgreSQL adapter](#adapters) (default driver surface). |
-| `@netscript/database/adapters/postgres` | `./adapters/postgres.adapter.ts` | [PostgreSQL driver adapter](#postgresql-adapter). |
+| `@netscript/database/adapters/postgres` | `./adapters/postgres.adapter.ts` | [PostgreSQL driver adapter and connection budgets](#postgresql-adapter). |
 | `@netscript/database/adapters/mssql` | `./adapters/mssql.adapter.ts` | [SQL Server driver adapter](#sql-server-adapter). |
 | `@netscript/database/adapters/mysql` | `./adapters/mysql.adapter.ts` | [MySQL driver adapter](#mysql-adapter). |
 | `@netscript/database/connection-strings/postgres` | `./connection-strings/postgres.ts` | [Dependency-free PostgreSQL connection-string normalization](#postgresql-connection-strings). |
@@ -74,8 +74,17 @@ from the root.
 
 Exported from `@netscript/database/adapters/postgres`.
 
+Call `allocateConnections` before opening pools. Use the same plan across replicas and assign
+each pool a distinct zero-based index within its role. A plan with `total: 32`, `web: 4`,
+`relays: 1`, `relayTotal: 2` and `reserve: 1` gives the web pools 8, 7, 7 and 7 connections.
+The relay gets two and one slot remains available for a listener. Pass
+`limits.limitFor('web', index)` as `poolSize`. Drain a pool before reusing its index.
+
 | Symbol                           | Kind      | Signature                                                  | Description                                                                        |
 | -------------------------------- | --------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `allocateConnections`            | function  | `function allocateConnections(plan: ConnectionPlan): Allocation` | Divide one budget across simultaneous pool owners. |
+| `ConnectionPlan`                 | interface | `interface ConnectionPlan`                                 | Required total and owner counts, optional reserve and combined relay limit. |
+| `Allocation`                     | interface | `interface Allocation`                                     | Frozen per-role maxima and a checked `limitFor(role, index)` lookup. |
 | `createPostgresAdapter`          | function  | `function createPostgresAdapter(options): PostgresAdapter` | Create a PostgreSQL adapter.                                                       |
 | `PostgresAdapter`                | class     | `class PostgresAdapter`                                    | PostgreSQL adapter forwarding `poolSize` (`max`), `schema`, and `adapterName`.     |
 | `PostgresDriverAdapter`          | interface | `interface PostgresDriverAdapter`                          | Public structural type returned by PostgreSQL driver adapter factories.            |

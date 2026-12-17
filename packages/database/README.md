@@ -83,6 +83,32 @@ await adapter.disconnect();
 In a scaffolded NetScript project, `netscript db init` generates this wiring for you — the manual
 form above is for custom hosts and tests.
 
+## Share a PostgreSQL connection budget
+
+Call `allocateConnections` once at startup with the same plan in every process. This example
+reserves one connection for a notification listener and gives a dedicated relay two connections.
+The four web pools get 8, 7, 7 and 7 connections respectively.
+
+```typescript
+import { allocateConnections, createPostgresAdapter } from '@netscript/database/adapters/postgres';
+
+const limits = allocateConnections({ total: 32, web: 4, relays: 1, relayTotal: 2, reserve: 1 });
+
+function adapterFor(connectionString: string, role: 'web' | 'relay', index: number) {
+  return createPostgresAdapter({ connectionString, poolSize: limits.limitFor(role, index) });
+}
+```
+
+Count every pool that can run at the same time, including replicas and isolates. A relay sharing a
+web pool adds no pool. By default each dedicated relay gets one slot, or an equal share of all
+available slots when there are no web pools. Lower indices get any remainder. Use `reserve` for
+connections outside the pools. Existing explicit `poolSize` settings still work independently.
+
+The supervisor assigns a unique zero-based index within each role. Drain the old pool before
+reusing its index or budget a separate index for a rolling replacement. The allocator rejects
+impossible plans and invalid indices before a client opens. It cannot detect duplicate indices
+across processes. Track Redis connections separately.
+
 ## Normalize PostgreSQL connection strings
 
 Both PostgreSQL URI schemes pass through unchanged, including TLS query parameters. For Npgsql
@@ -124,7 +150,7 @@ config. The scaffold wrapper trims environment values before calling the helper.
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `.`                   | The `DatabaseAdapter` contract, `createPostgresAdapter`, connection-string helpers, `jsonUtils`                             |
 | `./ports`             | Contract types only (`DatabaseAdapter`, `DatabaseAdapterFactory`, provider and status types)                                |
-| `./adapters/postgres` | `PostgresAdapter` over the official Prisma pg driver adapter                                                                |
+| `./adapters/postgres` | `PostgresAdapter` over the official Prisma pg driver adapter and `allocateConnections` for shared budgets                     |
 | `./adapters/mssql`    | SQL Server adapter over the official Prisma mssql driver adapter                                                            |
 | `./adapters/mysql`    | MySQL/MariaDB adapter over `@netscript/prisma-adapter-mysql`                                                                |
 | `./extensions`        | JSON field registry and serialization utilities                                                                             |
