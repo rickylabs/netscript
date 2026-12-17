@@ -235,7 +235,11 @@ export type {
 export type { LoggerMiddlewareOptions } from '@netscript/logger/middleware';
 
 // Layer 3: Presets
-export { defineService, type DefineServiceOptions } from './src/presets/define-service.ts';
+export {
+  createServicePreset,
+  defineService,
+  type DefineServiceOptions,
+} from './src/presets/define-service.ts';
 export {
   SERVICE_PIPELINE_ERROR_CODES,
   ServicePipelineConfigError,

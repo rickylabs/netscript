@@ -118,7 +118,7 @@ export interface NetScriptVitePluginOptions {
    * Pass [] for file discovery alone. Either this or unifiedRuntime enables the app build. */
   islandSpecifiers?: readonly string[];
   /** Start the SSR composition root at production Nitro startup and await disposal on close. */
-  unifiedRuntime?: { serverDir?: string | false };
+  unifiedRuntime?: { serverDir?: string | false; preset?: 'deno-server' | 'node-server' };
   /** Route files or directories excluded from discovery. */
   ignore?: readonly RegExp[];
   /** Fresh app root used for aliases and route manifest output. */
@@ -398,7 +398,6 @@ export function createNetScriptVitePlugin(
       if (integrated) return config;
 
       // Keep dynamic CommonJS requires external in both dev and production SSR.
-      // Dev mode: prevents SSR module runner from evaluating these packages.
       config.ssr = {
         external: SERVER_ONLY_PREFIXES,
       };
@@ -488,6 +487,7 @@ export function createNetScriptVitePlugin(
       ...(options.unifiedRuntime ? [unifiedRuntimePlugin(appRoot)] : []),
       fresh({
         serverDir: options.unifiedRuntime?.serverDir,
+        preset: options.unifiedRuntime?.preset,
         serverExternals: SERVER_EXTERNALS,
         outputDir: options.outputDir,
         islandSpecifiers: options.islandSpecifiers,

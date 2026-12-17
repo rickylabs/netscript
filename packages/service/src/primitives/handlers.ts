@@ -22,6 +22,7 @@
  * @module
  */
 
+import { env } from 'node:process';
 import { RPCHandler } from '@orpc/server/fetch';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import { CORSPlugin, ResponseHeadersPlugin } from '@orpc/server/plugins';
@@ -294,7 +295,7 @@ export function createErrorHandler(serviceName: string): ServiceErrorHandler {
     return c.json(
       {
         error: 'INTERNAL_ERROR',
-        message: Deno.env.get('DENO_ENV') === 'development' ? err.message : 'Internal server error',
+        message: env.DENO_ENV === 'development' ? err.message : 'Internal server error',
       },
       500,
     );

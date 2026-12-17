@@ -60,8 +60,21 @@ export function createServerServiceEnvKey(
   return `services__${serviceName}__${protocol}__${index}`;
 }
 
-function getDenoEnvironment(): ServerEnvironment | undefined {
-  return typeof Deno !== 'undefined' ? Deno.env : undefined;
+function getServerEnvironment(): ServerEnvironment | undefined {
+  if (typeof Deno !== 'undefined') return Deno.env;
+  // Discovery is also a browser entry. Never pull a Node shim into client bundles.
+  const runtime = (globalThis as {
+    process?: { versions?: { node?: string }; env?: Record<string, string | undefined> };
+  }).process;
+  if (!runtime?.versions?.node || !runtime.env || typeof window !== 'undefined') return;
+  const env = runtime.env;
+  return {
+    get: (name) => env[name],
+    toObject: () =>
+      Object.fromEntries(
+        Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      ),
+  };
 }
 
 /**
@@ -69,7 +82,7 @@ function getDenoEnvironment(): ServerEnvironment | undefined {
  *
  * Pure counterpart of `getServiceUrl`: it reads only the sources you pass, touches no
  * runtime global, and returns `undefined` instead of throwing when no key matches. The
- * browser bag wins over the server reader, with the same key precedence as `getServiceUrl`.
+ * browser bag wins over the server reader. The live resolver gives runtime server overrides priority.
  *
  * @param serviceName - Aspire service resource name.
  * @param protocol - Endpoint protocol; defaults to `'http'`.
@@ -127,24 +140,16 @@ export function getServiceUrl(
   protocol: ServiceProtocol = 'http',
   index = 0,
 ): string {
-  const browserUrl = getBrowserServiceUrl(serviceName, protocol, index);
-  if (browserUrl) {
-    return browserUrl;
-  }
-
-  const serverEnv = getDenoEnvironment();
+  // SSR can receive build-time VITE_* values and live Aspire bindings at once.
+  const serverEnv = getServerEnvironment();
+  const envKey = createServerServiceEnvKey(serviceName, protocol, index);
+  const url = serverEnv?.get(envKey) || getBrowserServiceUrl(serviceName, protocol, index);
+  if (url) return url;
   if (serverEnv) {
-    const envKey = createServerServiceEnvKey(serviceName, protocol, index);
-    const url = serverEnv.get(envKey);
-
-    if (!url) {
-      throw new Error(
-        `Service URL not found for "${serviceName}" (${protocol}). ` +
-          `Expected environment variable: ${envKey}`,
-      );
-    }
-
-    return url;
+    throw new Error(
+      `Service URL not found for "${serviceName}" (${protocol}). ` +
+        `Expected environment variable: ${envKey}`,
+    );
   }
 
   const fullKey = createBrowserServiceEnvKey(serviceName, protocol, index);
@@ -189,7 +194,7 @@ export function getServiceInfo(serviceName: string): ServiceInfo {
  */
 export function getAllServices(): string[] {
   const services = new Set<string>();
-  const entries = getDenoEnvironment()?.toObject?.() ?? {};
+  const entries = getServerEnvironment()?.toObject?.() ?? {};
 
   for (const [key] of Object.entries(entries)) {
     if (key.startsWith('services__')) {

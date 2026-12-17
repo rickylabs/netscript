@@ -4,6 +4,7 @@
  * LogTape configuration and initialization utilities.
  */
 
+import { env } from 'node:process';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   configure,
@@ -44,14 +45,14 @@ registerLoggerActiveStoreProbe();
  * Default logging configuration based on environment.
  */
 function getDefaultConfig(): LoggingConfig {
-  const isProduction = Deno.env.get('DENO_ENV') === 'production';
-  const isDeployment = Boolean(Deno.env.get('DENO_DEPLOYMENT_ID'));
+  const isProduction = env.DENO_ENV === 'production';
+  const isDeployment = Boolean(env.DENO_DEPLOYMENT_ID);
 
   return {
-    level: (Deno.env.get('NETSCRIPT_LOG_LEVEL') as LogLevel) ?? (isProduction ? 'info' : 'debug'),
+    level: (env.NETSCRIPT_LOG_LEVEL as LogLevel) ?? (isProduction ? 'info' : 'debug'),
     format: isProduction || isDeployment ? 'json' : 'text',
     timestamps: true,
-    colors: !isProduction && !Deno.env.get('NO_COLOR'),
+    colors: !isProduction && !env.NO_COLOR,
   };
 }
 
@@ -104,7 +105,7 @@ export async function configureLogging(config?: LoggingConfig): Promise<void> {
           // Root NetScript logger
           category: ['netscript'],
           sinks: ['console'],
-          lowestLevel: Deno.env.get('NETSCRIPT_DEBUG') ? 'debug' : level,
+          lowestLevel: env.NETSCRIPT_DEBUG ? 'debug' : level,
         },
         {
           // Allow external libraries to log at warning+ only

@@ -14,6 +14,7 @@
  * @module
  */
 
+import { readRuntimeEnv } from '../config/runtime-env.ts';
 import { ORPCError } from '@orpc/client';
 import type { ValidationError } from '@orpc/contract';
 import type { GenericHandlerOptions } from './_types.ts';
@@ -214,7 +215,7 @@ function classifyErrorWithStatus(
  * Determine if we're in development mode
  */
 function isDevelopment(): boolean {
-  const env = Deno.env.get('DENO_ENV') || Deno.env.get('NODE_ENV');
+  const env = readRuntimeEnv('DENO_ENV') || readRuntimeEnv('NODE_ENV');
   return env !== 'production';
 }
 

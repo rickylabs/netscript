@@ -178,6 +178,17 @@ Deno.test('defineFreshApp can override static middleware registration', async ()
   assert(text === 'custom static', `Unexpected static response body: ${text}`);
 });
 
+Deno.test('prefixed file routes retain the supplied static handler after binding assets', async () => {
+  const customStatic: Middleware<Record<string, never>> = () => new Response('custom static');
+  const app = defineFreshApp({ fsRoutes: '/admin', staticFiles: customStatic }).bindAssets({});
+  assert(app.prefix === '/admin', 'Expected /admin file routes');
+  const response = await app.app.handler()(new Request('http://localhost/asset.txt'));
+  assert(
+    response.status === 200 && await response.text() === 'custom static',
+    'Missing static handler',
+  );
+});
+
 Deno.test('defineFreshApp can disable static middleware through the adapter seam', async () => {
   const app = defineFreshApp({
     staticFiles: false,

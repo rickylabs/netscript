@@ -146,12 +146,23 @@ export async function runtimeManifest(root: string): Promise<object> {
   }
   if (!settings) return { resources: [], plugins: [] };
   const config = record(settings.NetScript);
+  const names = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((name) => typeof name === 'string') : [];
+  const apps = Object.entries(record(config.Apps)).map(([name, app]) => ({
+    name,
+    references: names(record(app).PluginReferences),
+  })).filter((app) => app.references.length);
   const resources = ['Services', 'Plugins', 'BackgroundProcessors'].flatMap((group) =>
-    Object.entries(record(config[group])).map(([name, value]) => ({
-      group,
-      name,
-      enabled: record(value).Enabled !== false,
-    }))
+    Object.entries(record(config[group])).map(([name, value]) => {
+      const attributes = record(value);
+      const references = names(attributes.PluginReferences);
+      return {
+        group,
+        name,
+        enabled: attributes.Enabled !== false,
+        ...(references.length ? { references } : {}),
+      };
+    })
   );
   const plugins = [];
   for (const parent of [dir, join(dir, 'plugins')]) {
@@ -170,8 +181,15 @@ export async function runtimeManifest(root: string): Promise<object> {
       const name = identity.canonicalName;
       const key = identity.resourceConfigKey ?? identity.serviceConfigKey ??
         basename(dirname(file));
-      if (typeof name === 'string' && typeof key === 'string') plugins.push({ name, key });
+      if (typeof name === 'string' && typeof key === 'string') {
+        const consumers = names(record(identity.consumers).apps);
+        plugins.push({ name, key, ...(consumers.length ? { consumers } : {}) });
+      }
     }
   }
-  return { resources, plugins: plugins.sort((a, b) => a.name.localeCompare(b.name)) };
+  return {
+    resources,
+    ...(apps.length ? { apps } : {}),
+    plugins: plugins.sort((a, b) => a.name.localeCompare(b.name)),
+  };
 }
