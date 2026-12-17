@@ -28,6 +28,7 @@ import {
   context as _context,
   SpanKind,
   type SpanOptions,
+  SpanStatusCode,
   trace,
 } from '@opentelemetry/api';
 
@@ -167,6 +168,38 @@ function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
   return value != null && typeof (value as PromiseLike<T>)['then'] === 'function';
 }
 
+function failSpan(span: PrismaTracingSpan, reason: unknown): never {
+  try {
+    // The minimum provider contract predates status reporting. Never copy
+    // database diagnostics, parameters or exception messages into telemetry.
+    if ('setStatus' in span && typeof span.setStatus === 'function') {
+      span.setStatus({ code: SpanStatusCode.ERROR });
+    }
+  } catch {
+    // A broken status hook must not replace the query failure or prevent end().
+  }
+  try {
+    span.end();
+  } catch {
+    // Preserve the original failure even if a custom provider cannot finish.
+  }
+  throw reason;
+}
+
+function runSpan<T>(
+  span: PrismaTracingSpan,
+  callback: PrismaSpanCallback<T>,
+  context: Context | undefined,
+): T {
+  let result: T;
+  try {
+    result = callback(span, context);
+  } catch (reason) {
+    return failSpan(span, reason);
+  }
+  return endSpan(span, result);
+}
+
 function endSpan<T>(span: PrismaTracingSpan, result: PromiseLike<T>): PromiseLike<T>;
 function endSpan<T>(span: PrismaTracingSpan, result: T): T;
 function endSpan<T>(
@@ -179,10 +212,7 @@ function endSpan<T>(
         span.end();
         return value;
       },
-      (reason) => {
-        span.end();
-        throw reason;
-      },
+      (reason) => failSpan(span, reason),
     );
   }
   span.end();
@@ -299,13 +329,13 @@ class ActiveTracingHelper implements PrismaTracingHelper {
 
     if (options.active === false) {
       const span = tracer.startSpan(name, options, context);
-      return endSpan(span, callback(span, context));
+      return runSpan(span, callback, context);
     }
 
     return tracer.startActiveSpan(
       name,
       options,
-      (span: PrismaTracingSpan) => endSpan(span, callback(span, context)),
+      (span: PrismaTracingSpan) => runSpan(span, callback, context),
     );
   }
 }
