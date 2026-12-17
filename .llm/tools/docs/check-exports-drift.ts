@@ -55,6 +55,17 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'fresh-runtime',
+    packagePath: 'packages/fresh-runtime',
+    docPath: 'docs/site/reference/fresh-runtime/index.md',
+    packageName: '@netscript/fresh-runtime',
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The runtime reference covers every symbol, including the generated client and server entrypoints.',
+    },
+  },
+  {
     name: 'plugin-workers-core',
     packagePath: 'packages/plugin-workers-core',
     docPath: 'docs/site/reference/plugin-workers-core/index.md',

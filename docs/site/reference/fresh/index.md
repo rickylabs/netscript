@@ -266,14 +266,17 @@ helpers.
 
 ## `@netscript/fresh/navigation`
 
-Client-side partial-navigation ordering. The coordinator makes the latest navigation intent win:
-newer page generations invalidate older page and region application, region requests inherit their
-rendered page generation, and the coordinator, not the application, suppresses a stale
-`replaceState`. Superseded responses are drained to EOF, never aborted: aborting a stale partial
-surfaces as an unhandled `AbortSignal` overlay under Vite dev.
+The [Fresh runtime](/reference/fresh-runtime/) orders page and region updates. It reads a
+superseded response to completion and discards its changes. A newer page invalidates older
+requests. Independent regions can finish in either order.
 
-`KeyedPartial` keys the native Fresh `<Partial>` boundary by name so a remount is identity-safe.
-Applications do not patch `fetch`, `history`, or server HTML markers.
+Use the coordinator to navigate or observe [committed routes](/web-layer/route/#observing-route-changes).
+It leaves the browser's `fetch` and history methods intact. The last handle's `dispose()` detaches
+the observer and waits for the partial responses it saw start, including speculative reads.
+The document keeps handling links after the observer detaches.
+
+`KeyedPartial` gives the Fresh boundary a Preact key derived from its name. Switching the name
+remounts the region so that state from the previous region cannot follow it.
 
 ### Functions and components
 

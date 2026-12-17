@@ -139,6 +139,49 @@ generated `routes` tree is derived from the filesystem, so `routes.partials.dash
 stops existing when the file moves and every call site fails `deno check`. Prefer the generated
 accessor where rename tracking matters. See [Routing and route contracts](/web-layer/route/).
 
+## Keeping independent regions responsive
+
+Use a link with `href` for the address a reader can share. Give it an `f-partial` URL for the
+smaller response. The URL can live anywhere on the same origin. The names in the returned
+`Partial` boundaries identify which regions to update.
+
+```tsx
+export function OrdersNext() {
+  return (
+    <a
+      href='/orders?page=2'
+      f-client-nav
+      f-partial='/orders/rows?page=2'
+      f-intent='prefetch'
+    >
+      Next orders
+    </a>
+  );
+}
+```
+
+While the next rows load, a totals widget can finish its own request. A newer response for the
+same rows takes precedence over an older one that arrives late. A page change supersedes both.
+The runtime finishes reading stale responses without applying them. A region refresh keeps
+the current scroll position, including any scrolling during the request. A page link normally
+returns to the top left. Add `f-no-scroll` to keep the position on a page change too.
+
+### Prefetch on direct intent
+
+With `f-intent="prefetch"`, a pointer press or touch can start a same-origin GET before the
+click. The runtime holds one pending response in memory for up to 750 ms. Only a matching
+click in the same navigation generation can claim it. Another target, a navigation or expiry
+causes the unused response to drain. The browser fetch uses `no-store`. No response goes into
+Cache Storage.
+
+The runtime respects Save-Data and the reduced-data media preference. Hover and keyboard
+focus alone do not start a request. To measure the effect, listen on `document` for
+`intent.prefetch.started`, `intent.prefetch.claimed` and `intent.prefetch.drained`.
+A claim's `detail.timeSavedMs` measures the time between intent and click.
+
+See [route changes](/web-layer/route/#observing-route-changes) for history and
+[form submissions](/web-layer/form/#partial-submission-outcomes) for writes.
+
 ## Deferred-loader composition: the page runtime drives the partial
 
 A layer declared with a `partial` URL is not rendered inline. The runtime renders a `DeferPage`
