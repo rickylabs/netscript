@@ -56,22 +56,30 @@ Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', asyn
   assertEquals(manifest.imports.rou3, 'npm:rou3@^1.0.0');
 });
 
-Deno.test('isolated stream consumers resolve the runtime catalog', async () => {
+Deno.test('isolated stream consumers resolve Fresh member catalog imports', async () => {
   // Deno resolves workspace member imports against the consumer's own catalog
   // when a fixture points at local source, even with an empty workspace.
   const repo = new URL('../../', root);
   const workspace = JSON.parse(await Deno.readTextFile(new URL('deno.json', repo)));
-  const runtime = JSON.parse(await Deno.readTextFile(new URL('deno.json', root)));
-  const fixtures = [
+  const types = [
     'packages/fresh/tests/type-fixtures/streamdb-consumer-deno.json',
     'packages/plugin-streams-core/tests/type-fixtures/producer-consumer-deno.json',
-    'resources/examples/expo-streams/deno.json',
   ];
-  for (const path of fixtures) {
-    const fixture = JSON.parse(await Deno.readTextFile(new URL(path, repo)));
-    for (const [name, specifier] of Object.entries(runtime.imports)) {
-      if (specifier === 'catalog:') {
-        assertEquals(fixture.catalog[name], workspace.catalog[name], `${path} → ${name}`);
+  const expo = 'resources/examples/expo-streams/deno.json';
+  // The type fixtures mirror the full workspace ranges. The Expo app owns
+  // its app dependencies and shares the runtime's build catalog.
+  for (const member of ['fresh-runtime', 'fresh', 'fresh-ui']) {
+    const url = new URL('packages/' + member + '/deno.json', repo);
+    const manifest = JSON.parse(await Deno.readTextFile(url));
+    for (const path of [...types, expo]) {
+      const fixture = JSON.parse(await Deno.readTextFile(new URL(path, repo)));
+      for (const [name, specifier] of Object.entries(manifest.imports)) {
+        if (specifier !== 'catalog:') continue;
+        const label = `${path} → ${name}`;
+        assertEquals(typeof fixture.catalog[name], 'string', label);
+        if (member === 'fresh-runtime' || types.includes(path)) {
+          assertEquals(fixture.catalog[name], workspace.catalog[name], label);
+        }
       }
     }
   }
