@@ -32,6 +32,13 @@ const RETRY_OPTIONS = {
   jitter: 1,
 } as const;
 
+// A late connection was never installed. QUIT is best effort: it can fail
+// or hang if the transport changed after ready. Always cancel native reconnect.
+function discardLate(client: Redis): void {
+  if (client.status === 'ready') void client.quit().catch(() => {});
+  if (client.status !== 'end') client.disconnect();
+}
+
 const IOREDIS_RECONNECT_ATTEMPTS = 5;
 const IOREDIS_RECONNECT_MAX_DELAY_MS = 1_000;
 
@@ -68,10 +75,12 @@ export class RedisConnectionManager {
   /**
    * @param url     - Redis connection URL.
    * @param options - Additional ioredis client options.
+   * @param role - Isolate cache commands from ordinary KV retry policy.
    */
   constructor(
     private readonly url: string,
     private readonly options: RedisOptions,
+    private readonly role: 'ordinary' | 'cache' = 'ordinary',
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -102,9 +111,9 @@ export class RedisConnectionManager {
     }
 
     if (!this.clientPromise) {
-      this.clientPromise = this.connect().then(async (client) => {
+      this.clientPromise = this.connect().then((client) => {
         if (this.closed) {
-          await client.quit();
+          discardLate(client);
           throw new KvClosedError('RedisKvAdapter is closed.');
         }
         this.client = client;
@@ -148,9 +157,9 @@ export class RedisConnectionManager {
     this.subscriberPromise ??= retry(
       () => this.connectSubscriberOnce(connectionSignal),
       { ...RETRY_OPTIONS, signal: connectionSignal },
-    ).then(async (subscriber) => {
+    ).then((subscriber) => {
       if (this.closed) {
-        await subscriber.quit();
+        discardLate(subscriber);
         throw new KvClosedError('RedisKvAdapter is closed.');
       }
       if (connectionSignal.aborted) {
@@ -188,7 +197,10 @@ export class RedisConnectionManager {
     }
 
     if (this.client) {
-      if (this.client.status === 'ready') await this.client.quit();
+      if (this.role === 'cache') {
+        // There is no safe QUIT round trip on a stalled command socket.
+        if (this.client.status === 'ready') this.client.stream.destroy();
+      } else if (this.client.status === 'ready') await this.client.quit();
       else this.client.disconnect();
       this.client = null;
     }
@@ -215,8 +227,12 @@ export class RedisConnectionManager {
    */
   private async connect(): Promise<Redis> {
     try {
-      return await retry(() => this.connectOnce(), RETRY_OPTIONS);
+      return await retry(() => this.connectOnce(), {
+        ...RETRY_OPTIONS,
+        signal: this.closing.signal,
+      });
     } catch (error) {
+      if (this.closed) throw this.closing.signal.reason;
       const connectionError = new KvConnectionError(
         `RedisKvAdapter could not connect to ${
           maskRedisUrl(this.url)
@@ -238,10 +254,23 @@ export class RedisConnectionManager {
    * @throws {KvConnectionError} When the connection attempt fails.
    */
   private async connectOnce(): Promise<Redis> {
+    const { signal } = this.closing;
+    signal.throwIfAborted();
     const client = new Redis(this.url, this.createRedisOptions());
+    // Bound a stalled handshake as well as the TCP connect itself. Cache
+    // callers detach independently while this shared attempt is still alive.
+    const handshake = this.role === 'cache'
+      ? setTimeout(() => client.disconnect(), REDIS_CONNECT_TIMEOUT_MS)
+      : undefined;
+    // A ready client awaiting acknowledgement is quit by ensureClient exactly once.
+    const abort = () => {
+      if (client.status !== 'ready') client.disconnect();
+    };
 
     try {
       await new Promise<void>((resolve, reject) => {
+        signal.addEventListener('abort', abort, { once: true });
+        client.once('end', () => reject(new KvClosedError('Redis connection ended.')));
         client.once('ready', () => resolve());
         client.once('error', (error: Error) => reject(error));
       });
@@ -251,6 +280,9 @@ export class RedisConnectionManager {
         `Failed to connect RedisKvAdapter to ${maskRedisUrl(this.url)}: ${toErrorMessage(error)}`,
         { cause: error },
       );
+    } finally {
+      clearTimeout(handshake);
+      signal.removeEventListener('abort', abort);
     }
 
     logger.info('Connected Redis KV adapter', { url: maskRedisUrl(this.url) });
@@ -296,8 +328,7 @@ export class RedisConnectionManager {
         const onAbort = (): void => {
           // A native connection may already be ready while its acknowledgement
           // is in flight. Send QUIT once, then guarantee the socket is closed.
-          if (subscriber.status === 'ready') void subscriber.quit().catch(() => {});
-          subscriber.disconnect();
+          discardLate(subscriber);
           cleanup();
           reject(signal.reason);
         };
@@ -359,6 +390,22 @@ export class RedisConnectionManager {
       });
     }
 
+    if (this.role === 'cache') {
+      // Each failed socket ends and flushes its queue. A subsequent acquire
+      // reconnects lazily. A command timer alone leaves the wire queue intact.
+      return {
+        ...options,
+        lazyConnect: false,
+        commandTimeout: undefined,
+        socketTimeout: undefined,
+        autoResendUnfulfilledCommands: false,
+        enableAutoPipelining: false,
+        maxRetriesPerRequest: 0,
+        reconnectOnError: null,
+        retryStrategy: null,
+        disconnectTimeout: 50,
+      };
+    }
     return options;
   }
 }
