@@ -1,8 +1,4 @@
 import { env } from 'node:process';
-import { context, propagation, trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
-import { BasicTracerProvider, SimpleSpanProcessor } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.7.1';
 import { type App, defineFreshApp } from '@netscript/fresh/server';
 import { createServiceClient, defineSdkClientContribution } from '@netscript/sdk/client';
 import {
@@ -13,6 +9,15 @@ import {
   unregisterInProcessService,
 } from '@netscript/sdk/in-process';
 import type { StartedService } from '@netscript/service';
+import {
+  AsyncLocalStorageContextManager,
+  BasicTracerProvider,
+  context,
+  propagation,
+  SimpleSpanProcessor,
+  trace,
+  W3CTraceContextPropagator,
+} from './deps.ts';
 import { contract, ordersServiceBuilder } from './orders.ts';
 import { caller, record, type State } from './utils.ts';
 

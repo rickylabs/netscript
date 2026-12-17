@@ -40,7 +40,14 @@ export async function withUnifiedRuntime(exercise: (dir: string) => Promise<void
     await Deno.mkdir(join(root, 'routes'));
     await Deno.mkdir(join(root, 'server/api'), { recursive: true });
     for (
-      const file of ['main.ts', 'utils.ts', 'orders.ts', 'routes/index.tsx', 'server/api/stream.ts']
+      const file of [
+        'main.ts',
+        'deps.ts',
+        'utils.ts',
+        'orders.ts',
+        'routes/index.tsx',
+        'server/api/stream.ts',
+      ]
     ) {
       await Deno.copyFile(join(fixture, file), join(root, file));
     }

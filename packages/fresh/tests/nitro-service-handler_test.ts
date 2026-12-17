@@ -1,14 +1,17 @@
 import { assertEquals } from '@std/assert';
 import { createService } from '@netscript/service';
 import { defineFreshApp } from '@netscript/fresh/server';
-import { context, propagation, SpanKind, trace } from 'npm:@opentelemetry/api@^1.9.1';
-import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
 import {
+  AsyncLocalStorageContextManager,
   BasicTracerProvider,
+  context,
   InMemorySpanExporter,
+  propagation,
   SimpleSpanProcessor,
-} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
-import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.7.1';
+  SpanKind,
+  trace,
+  W3CTraceContextPropagator,
+} from './fixtures/unified-runtime-composition/deps.ts';
 import { ordersServiceBuilder } from './fixtures/unified-runtime-composition/orders.ts';
 import { caller } from './fixtures/unified-runtime-composition/utils.ts';
 

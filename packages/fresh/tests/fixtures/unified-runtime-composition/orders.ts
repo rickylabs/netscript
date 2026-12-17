@@ -11,9 +11,9 @@ import {
   createScopeAuthorizer,
   createStaticCredentialAuthenticator,
 } from '@netscript/service/auth';
-import { type ContractProcedure, oc, type Schema } from 'npm:@orpc/contract@^1.17.3';
-import { implement } from 'npm:@orpc/server@^1.17.3';
+import { implement } from '@orpc/server';
 import { z } from 'zod';
+import { type ContractProcedure, oc, type Schema } from './deps.ts';
 import { caller, record } from './utils.ts';
 
 export interface Order {
