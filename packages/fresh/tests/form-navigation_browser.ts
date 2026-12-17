@@ -341,6 +341,12 @@ Deno.test({
     assertEquals(evidence.consoleErrors, []);
     assertEquals(evidence.consoleWarnings, []);
     assertEquals(evidence.routeEvents.at(-1), 'push:/a?phase=final');
+    assertEquals(evidence.routeEvents, [
+      'push:/b?phase=mount',
+      'push:/a?phase=mount',
+      'push:/b?phase=race&hold=stale-b',
+      'push:/a?phase=final',
+    ]);
     assertEquals(evidence.overlayCount, 0);
     assertEquals(/AbortSignal|signal has been aborted|vite-error-overlay/i.test(viteStdout), false);
     assertEquals(/AbortSignal|signal has been aborted|vite-error-overlay/i.test(viteStderr), false);

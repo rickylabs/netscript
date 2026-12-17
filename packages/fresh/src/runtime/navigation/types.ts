@@ -35,9 +35,9 @@ export interface PartialNavigationCoordinator {
   /**
    * Release this installation handle.
    *
-   * Final disposal restores wrappers still owned by the package and waits for
-   * every in-flight partial body to reach EOF. A server that never finishes a
-   * body therefore keeps this promise pending.
+   * Final disposal detaches the observer and waits for every observed partial
+   * response to finish. It leaves the document's Fresh runtime active. A server
+   * that never finishes a body therefore keeps this promise pending.
    *
    * @returns A promise that settles after final owned response drains finish.
    */
