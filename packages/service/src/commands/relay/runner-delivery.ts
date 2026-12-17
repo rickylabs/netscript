@@ -66,7 +66,7 @@ export async function publish(
             if (runner.signal.aborted || expired()) return unstarted;
             try {
               const accepted = await sink.publish(event, signal);
-              if (expired()) return;
+              // A valid acknowledgement is still fenced by the database lease.
               // An unusable acknowledgement cannot prove a failed effect.
               let acceptance;
               try {
@@ -137,7 +137,6 @@ export async function notifyTerminal(
       if (expired()) return;
       outcome = { retryDelayMs: runner.delay(row.notificationAttempts) };
     }
-    if (expired()) return;
   }
   if (settlement.aborted) return;
   if (!await runner.store.settlePending(lease(row), outcome, settlement)) {

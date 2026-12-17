@@ -382,7 +382,7 @@ Deno.test('a failed redelivery after lease loss retains the actual failure', asy
 
 Deno.test('live drains allow the final recovery and stop beyond the total claim ceiling', async () => {
   for (const maxAttempts of [3, 10_000]) {
-    const last = Math.max(1024, maxAttempts + 1);
+    const last = maxAttempts + 3;
     const f = fixture([
       { ...row('last'), attemptCount: last },
       { ...row('over'), attemptCount: last + 1 },
@@ -568,5 +568,80 @@ Deno.test('shutdown returns a large unused batch within the concurrency bound wh
     assertEquals(await drain, 0);
     assertEquals(published, concurrency);
     assertEquals(f.publications, []);
+  }
+});
+
+Deno.test('slow sinks stop dispatching after three recovery claims beyond maxAttempts', async () => {
+  for (const reject of [false, true]) {
+    const f = fixture([]);
+    let now = 1000, calls = 0;
+    const relay = createCommandOutboxRelay({
+      ...f.options,
+      sinks: new Map([['sink', {
+        id: 'sink',
+        publish(message) {
+          assertEquals(message.id, 'message');
+          calls++;
+          now += 101;
+          f.setTime(now);
+          if (reject) throw new CommandRelayError('rejected');
+          return Promise.resolve({ identity: 'accepted', acceptedAt: new Date(now) });
+        },
+      }]]),
+    });
+    for (let attemptCount = 1; attemptCount <= 7; attemptCount++) {
+      f.add({ ...row(), attemptCount, claimUntil: new Date(now + 100) });
+      assertEquals(await relay.drainOnce(), 0);
+    }
+    await relay.stop();
+    assertEquals(calls, 6);
+    assertEquals(f.publications.length, 0);
+    assertEquals(f.releases.map((r) => [r.disposition, r.failure, r.claimToken]), [
+      ['terminal', 'timeout', 'generation-6'],
+    ]);
+  }
+});
+
+Deno.test('stop settles only checked live acceptance and respects a lost token', async () => {
+  for (const mode of ['live', 'expired', 'invalid', 'lost', 'caller', 'throws']) {
+    const f = fixture();
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const caller = new AbortController();
+    const relay = createCommandOutboxRelay({
+      ...f.options,
+      store: {
+        ...f.store,
+        async markPublished(request, signal) {
+          assert(signal && !signal.aborted);
+          assertEquals(request.claimToken, 'generation-0');
+          assertEquals(request.acceptance, { identity: 'checked', acceptedAt: new Date(1010) });
+          await f.store.markPublished(request, signal);
+          if (mode === 'throws') throw new Error('uncertain settlement');
+          return mode !== 'lost';
+        },
+      },
+      sinks: new Map([['sink', {
+        id: 'sink',
+        async publish(_event, signal) {
+          entered.resolve();
+          await finish.promise;
+          assert(signal?.aborted);
+          return { identity: mode === 'invalid' ? '' : 'checked', acceptedAt: new Date(1010) };
+        },
+      }]]),
+    });
+    const drain = relay.drainOnce(caller.signal);
+    await entered.promise;
+    if (mode === 'expired') f.setTime(2000);
+    else f.setTime(1011);
+    if (mode === 'caller') caller.abort();
+    const stopped = mode === 'caller' ? undefined : relay.stop();
+    finish.resolve();
+    if (mode === 'throws') await assertRejects(() => drain, Error, 'uncertain settlement');
+    else assertEquals(await drain, mode === 'live' ? 1 : 0);
+    await (stopped ?? relay.stop());
+    assertEquals(f.publications.length, ['live', 'lost', 'throws'].includes(mode) ? 1 : 0);
+    assertEquals(f.releases, []);
   }
 });

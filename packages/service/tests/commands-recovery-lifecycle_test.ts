@@ -1,3 +1,4 @@
+import { FakeTime } from '@std/testing/time';
 import { assert, assertEquals, assertRejects, assertStrictEquals } from '@std/assert';
 import { CommandRecoveryConfigurationError, CommandStoreError } from '@netscript/database/commands';
 import {
@@ -391,4 +392,116 @@ Deno.test('park-only progress rescans immediately, a lost claim tries the other 
       }[kind],
     );
   }
+});
+
+function schedule() {
+  const base = Date.now();
+  return {
+    monotonicMs: () => Date.now() - base,
+    sleep(ms: number, signal: AbortSignal) {
+      return new Promise<void>((resolve) => {
+        if (signal.aborted) return resolve();
+        const t = setTimeout(finish, ms);
+        function finish() {
+          clearTimeout(t);
+          signal.removeEventListener('abort', finish);
+          resolve();
+        }
+        signal.addEventListener('abort', finish, { once: true });
+      });
+    },
+  };
+}
+async function flushTasks() {
+  for (let j = 0; j < 60; j++) await Promise.resolve();
+}
+Deno.test('a listener retry cannot suspend polling after initial outage', async () => {
+  using clock = new FakeTime(1000);
+  const f = fixture();
+  let scans = 0, subs = 0, closes = 0;
+  f.store.nextDue = () => {
+    scans++;
+    return Promise.resolve({ deliveryInMs: null, pendingInMs: null });
+  };
+  const running = runCommandRelay({
+    ...f.options,
+    scheduler: schedule(),
+    wakeup: {
+      listen(_, signal) {
+        if (++subs === 1) return Promise.reject(new Error('initial refusal'));
+        return new Promise<() => Promise<void>>((resolve) =>
+          signal.addEventListener('abort', () => {
+            resolve(() => {
+              closes++;
+              return Promise.resolve();
+            });
+          }, { once: true })
+        );
+      },
+    },
+  });
+  await flushTasks();
+  for (let i = 0; i < 3; i++) {
+    clock.tick(1000);
+    await flushTasks();
+  }
+  f.host.abort();
+  await running;
+  await flushTasks();
+  assertEquals([subs, closes], [2, 1]);
+  assert(scans >= 3);
+});
+
+for (const pendingOnly of [false, true]) {
+  Deno.test(
+    'confirmed response inside reserve is fenced by the store - ' +
+      (pendingOnly ? 'terminal' : 'sink'),
+    async () => {
+      using clock = new FakeTime(1000);
+      const f = fixture();
+      const answer = Promise.withResolvers<void>();
+      if (pendingOnly) {
+        f.store.nextDue = () => Promise.resolve({ deliveryInMs: null, pendingInMs: 0 });
+      }
+      f.sink.publish = () => answer.promise;
+      const run = runCommandRelay({
+        ...f.options,
+        scheduler: schedule(),
+        onTerminal: () => answer.promise,
+      });
+      await flushTasks();
+      clock.tick(29600);
+      await flushTasks();
+      f.host.abort();
+      answer.resolve();
+      await run;
+      assertEquals(f.events, [pendingOnly ? 'ack' : 'published']);
+    },
+  );
+}
+
+Deno.test('cooperative sink sees an abort before the final shutdown deadline', async () => {
+  using clock = new FakeTime(1000);
+  const f = fixture();
+  let abortedAt = -1;
+  const scheduler = schedule();
+  f.sink.publish = (_, signal) =>
+    new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => {
+        abortedAt = scheduler.monotonicMs();
+        resolve();
+      }, { once: true });
+    });
+  const run = runCommandRelay({ ...f.options, scheduler, drainMs: 10000 }).then(
+    () => true,
+    () => false,
+  );
+  await flushTasks();
+  f.host.abort();
+  clock.tick(9500);
+  await flushTasks();
+  clock.tick(500);
+  await flushTasks();
+  const done = await run;
+  assertEquals([abortedAt, done, f.events], [9500, true, ['published']]);
 });

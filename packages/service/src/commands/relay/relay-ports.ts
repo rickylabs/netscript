@@ -60,7 +60,7 @@ export type CommandOutboxRelayOptions = Readonly<{
   /**
    * Claim number at which a failed delivery becomes terminal, one through 10,000.
    * Interruptions count as claims. Recovery without a settled failure may dispatch
-   * through max(1024, maxAttempts + 1) total claims. A higher claim on an active
+   * through maxAttempts + 3 total claims. A higher claim on an active
    * drain is retained with timeout. Shutdown itself never applies that ceiling.
    */
   maxAttempts: number;

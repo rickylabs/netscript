@@ -88,8 +88,8 @@ export function createCommandOutboxRelay(
     return 'misconfigured';
   }
   // Until the store distinguishes interruptions from failures, cap total claims.
-  // Always allow at least one recovery after the last configured attempt.
-  const claimCeiling = Math.max(1024, maxAttempts + 1);
+  // Allow three replacement claims after the ordinary budget, even for small budgets.
+  const claimCeiling = maxAttempts + 3;
   async function release(
     row: ClaimedCommandOutboxRow,
     classification: CommandRelayFailureClass,
@@ -226,18 +226,24 @@ export function createCommandOutboxRelay(
               }
               return false;
             }
-            if (signal.aborted || acceptance === false) {
-              return false;
-            }
+            if (acceptance === false) return false;
             const publishedAt = now();
-            if (row.claimUntil <= publishedAt || signal.aborted) return false;
+            const remaining = row.claimUntil.getTime() - publishedAt.getTime();
+            if (!(remaining > 0)) return false;
+            // A checked acknowledgement can arrive during stop. Keep the original lease
+            // fence and give only that final settlement a fresh cooperative deadline.
+            let settlement = signal;
+            if (signal.aborted) {
+              if (!stopping.signal.aborted || !acceptance) return false;
+              settlement = AbortSignal.timeout(Math.min(remaining, 500));
+            }
             // Settlement failures deliberately surface: uncertain commit cannot be repaired by releasing a lease.
             return await store.markPublished({
               id: row.id,
               claimToken: row.claimToken,
               publishedAt,
               ...(acceptance === undefined ? {} : { acceptance }),
-            }, signal);
+            }, settlement);
           }, (value) => value),
       );
     }

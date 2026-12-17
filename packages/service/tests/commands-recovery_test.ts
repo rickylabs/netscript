@@ -342,7 +342,7 @@ Deno.test('coalesces wakes during scan, resubscribes after outage and closes on 
     scheduler: {
       monotonicMs: () => current,
       sleep(ms, signal) {
-        if (ms === 10000) {
+        if (ms === 10000 || ms === 9500) {
           return new Promise((resolve) =>
             signal.addEventListener('abort', () => resolve(), { once: true })
           );
@@ -423,7 +423,7 @@ Deno.test('idle scans sleep a second, wake earlier for known retries and never o
     scheduler: {
       monotonicMs: () => 0,
       sleep: (ms, signal) => {
-        if (ms === 10000) {
+        if (ms === 10000 || ms === 9500) {
           return new Promise((resolve) =>
             signal.addEventListener('abort', () => resolve(), { once: true })
           );

@@ -64,7 +64,12 @@ async function settle(runner: Runner, rows: CommandOutboxSettlement[], signal: A
 
 // One wave owns at most the free slots. All handlers start in this wave, never in a
 // second queue under the same lease. The shortest budget reserves time for one CAS.
-async function wave(runner: Runner, pending: boolean, signal: AbortSignal): Promise<number> {
+async function wave(
+  runner: Runner,
+  pending: boolean,
+  signal: AbortSignal,
+  dispatchStop: AbortSignal,
+): Promise<number> {
   const claim = { limit: runner.concurrency, leaseMs: runner.leaseMs, claimToken: runner.token() };
   const start = runner.now();
   if (runner.signal.aborted || signal.aborted) return 0;
@@ -93,7 +98,7 @@ async function wave(runner: Runner, pending: boolean, signal: AbortSignal): Prom
 
   const deadline = start + Math.min(...rows.map((row) => row.remainingMs)) - 500;
   const budget = new AbortController(), timer = new AbortController();
-  const dispatch = AbortSignal.any([signal, budget.signal]);
+  const dispatch = AbortSignal.any([signal, dispatchStop, budget.signal]);
   const wait = deadline - runner.now();
   if (wait <= 0) budget.abort();
   const timeout = wait <= 0
@@ -125,41 +130,75 @@ async function wave(runner: Runner, pending: boolean, signal: AbortSignal): Prom
   return rows.length + parked;
 }
 
-async function supervise(runner: Runner, active: AbortSignal, listener: AsyncDisposableStack) {
-  const { signal, store, wakeup, terminalPolicy } = runner;
-  let subscribed = false;
+// Establish LISTEN before the first scan. After an outage, retry in the
+// background so a slow subscription cannot block the fallback poll.
+async function subscribe(runner: Runner, listener: AsyncDisposableStack, wake: () => void) {
+  const { wakeup } = runner;
+  const stop = new AbortController();
+  const signal = AbortSignal.any([runner.signal, stop.signal]);
+  let failures = 0, retryAt = Infinity;
+  let pending: Promise<void> | undefined;
+  let fatalFailure: { error: unknown } | undefined;
+  async function attempt() {
+    if (!wakeup || signal.aborted) return;
+    try {
+      const close = await wakeup.listen(wake, signal);
+      if (typeof close !== 'function') {
+        throw new CommandRecoveryConfigurationError('Invalid listener cleanup');
+      }
+      if (listener.disposed) {
+        try {
+          await close();
+        } catch {
+          runner.alert('subscription');
+        }
+        return;
+      }
+      listener.defer(close);
+      if (failures) wake();
+    } catch (error) {
+      if (cancelledAcquisition(signal, error)) return;
+      if (fatal(error) || signal.aborted) throw error;
+      runner.alert('subscription');
+      const cap = Math.min(30000, 1000 * 2 ** failures++);
+      retryAt = runner.now() + Math.round(1000 + (cap - 1000) * Math.random());
+    }
+  }
+  await attempt();
+  return {
+    retry() {
+      if (fatalFailure) throw fatalFailure.error;
+      if (runner.now() < retryAt) return;
+      retryAt = Infinity;
+      pending = attempt().catch((error) => {
+        fatalFailure = { error };
+        wake();
+      });
+    },
+    async [Symbol.asyncDispose]() {
+      stop.abort();
+      await pending;
+      if (fatalFailure && runner.signal.aborted) throw fatalFailure.error;
+    },
+  };
+}
+
+async function supervise(
+  runner: Runner,
+  active: AbortSignal,
+  dispatchStop: AbortSignal,
+  listener: AsyncDisposableStack,
+) {
+  const { signal, store, terminalPolicy } = runner;
   let idle: AbortController | undefined;
-  let notified = false, pendingFirst = true, failures = 0, subscribeAfter = 0;
+  let notified = false, pendingFirst = true, failures = 0;
   function wake() {
     notified = true;
     idle?.abort();
   }
+  await using subscription = await subscribe(runner, listener, wake);
   while (!signal.aborted) {
-    if (wakeup && !subscribed && runner.now() >= subscribeAfter) {
-      try {
-        const close = await wakeup.listen(wake, signal);
-        if (typeof close !== 'function') {
-          throw new CommandRecoveryConfigurationError('Invalid listener cleanup');
-        }
-        // A listener may ignore cancellation and resolve after the runner rejected.
-        if (listener.disposed) {
-          try {
-            await close();
-          } catch {
-            runner.alert('subscription');
-          }
-          return;
-        }
-        listener.defer(close);
-        subscribed = true;
-      } catch (error) {
-        if (cancelledAcquisition(signal, error)) return;
-        if (fatal(error) || signal.aborted) throw error;
-        runner.alert('subscription');
-        subscribeAfter = runner.now() + 1000;
-      }
-    }
-    if (signal.aborted) return;
+    subscription.retry();
     notified = false;
     let pause = 1000;
     try {
@@ -183,9 +222,9 @@ async function supervise(runner: Runner, active: AbortSignal, listener: AsyncDis
       if (deliveryInMs === 0 || pendingInMs === 0) {
         const pending: boolean = pendingInMs === 0 && (deliveryInMs !== 0 || pendingFirst);
         pendingFirst = !pending;
-        let progress = await wave(runner, pending, active);
+        let progress = await wave(runner, pending, active, dispatchStop);
         if (!progress && !signal.aborted && deliveryInMs === 0 && pendingInMs === 0) {
-          progress = await wave(runner, !pending, active);
+          progress = await wave(runner, !pending, active, dispatchStop);
         }
         // Only a complete loss to competing claimers calls for throttling.
         if (!progress && !signal.aborted) await runner.sleep(50, signal);
@@ -225,9 +264,16 @@ export async function runCommandRelay(options: RunCommandRelayOptions): Promise<
   if (runner.signal.aborted) return;
   // Lifetime belongs to the runner, independent of a blocked or late wave.
   await using listener = new AsyncDisposableStack();
+  const dispatchStop = new AbortController();
   const active = new AbortController(), cancel = new AbortController();
   const timeout = Promise.withResolvers<never>();
   function stop() {
+    const reserve = Math.min(500, Math.floor(runner.drainMs / 2));
+    if (reserve) {
+      void runner.sleep(runner.drainMs - reserve, cancel.signal).then(() => {
+        if (!cancel.signal.aborted) dispatchStop.abort();
+      }, timeout.reject);
+    }
     void runner.sleep(runner.drainMs, cancel.signal).then(() => {
       if (cancel.signal.aborted) return;
       active.abort();
@@ -238,7 +284,10 @@ export async function runCommandRelay(options: RunCommandRelayOptions): Promise<
   runner.signal.addEventListener('abort', stop, { once: true });
   try {
     if (!options.retentionConfigured) runner.alert('retention-unconfigured');
-    await Promise.race([supervise(runner, active.signal, listener), timeout.promise]);
+    await Promise.race([
+      supervise(runner, active.signal, dispatchStop.signal, listener),
+      timeout.promise,
+    ]);
   } finally {
     runner.signal.removeEventListener('abort', stop);
     cancel.abort();
