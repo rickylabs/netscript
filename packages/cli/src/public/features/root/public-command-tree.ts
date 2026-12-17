@@ -1,3 +1,4 @@
+import { createCompileServiceCommand } from '../services/compile/compile-service-command.ts';
 import { createUiApplyCommand } from '../ui/apply/apply-ui-command.ts';
 import { createUiCatalogCommand } from '../ui/protocol/catalog/catalog-ui-command.ts';
 import { createUiInspectCommand } from '../ui/protocol/inspect/inspect-ui-command.ts';
@@ -73,6 +74,11 @@ export function createPublicCommandRegistry(): CliCommandRegistry<PublicCommandC
   registry.register('config', {
     id: 'config',
     create: ({ dependencies }) => createConfigCommand(dependencies),
+  });
+  registry.register('compile', {
+    id: 'compile',
+    create: ({ host, dependencies }) =>
+      createCompileServiceCommand(host.cwd, dependencies.compileService),
   });
   registry.register('deploy', {
     id: 'deploy',

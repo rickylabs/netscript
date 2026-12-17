@@ -29,6 +29,17 @@ need; the root entrypoint holds only diagnostics and the instrumentation registr
 | `@netscript/telemetry/query` | `./query.ts` | Telemetry query capabilities and filters. |
 | `@netscript/telemetry/testing` | `./src/testing/mod.ts` | In-memory span recorder for test verification. |
 
+## Native HTTP spans in `@netscript/telemetry/hono`
+
+| Symbol | Kind | Signature | Description |
+| --- | --- | --- | --- |
+| `captureDenoServerSpan` | function | `function captureDenoServerSpan(request: Request): void` | Associate the current native server span with this request before starting local spans. |
+
+The compact service listener captures the span automatically. In a custom `Deno.serve` handler,
+call this helper at entry and forward the same request to Hono. Capture any clone you will
+forward before starting another span. A new root without a trace header can otherwise obscure
+the native parent. Redact URL values at the collector when using native Deno tracing.
+
 ## Root entrypoint
 
 Diagnostics, traced-job helpers, and the instrumentation registry contract.

@@ -14,6 +14,51 @@ NetScript repository.
 > over HTTP. Only the live paid agent run (`bench self` without `--fake`) remains gated pending a
 > cost/key/cadence decision.
 
+## Check repeated PG18 Batteries trials
+
+The independent `pg18-slo` command reads existing PG18 matrix 2.2.0 receipts. It never
+starts a service or schedules load. Supply one app, CPU allocation and build per invocation.
+Choose your floors and ceiling before running the workload. The numbers below illustrate
+the syntax and have no release significance.
+
+```sh
+deno run --allow-read --allow-env packages/bench/cli.ts pg18-slo \
+  --screening --blocks 2 --min-capacity 500 --min-throughput 600 --max-p99 60 \
+  receipts/block-1.json receipts/block-2.json
+```
+
+For confirmation, replace `--screening` with `--analysis path/to/analysis.json`, supply the
+planned block count (at least eight) and pass every selected receipt for the cell. The
+matrix harness owns the plan, fault adjudication and choice of trials. Use its completed
+analysis from a trusted run. The command verifies the run and plan digest and hashes the
+exact contents of every receipt against the selected cell and block. Run it separately
+for each CPU allocation. Screening is exploratory and requires at least two blocks here.
+
+The reader accepts only the default full-ORM, non-preview Batteries variant. It checks
+the application CPU set, workload and build pins, generator windows, operation totals,
+ledger, verdicts and capacity bounds. Block numbers must be consecutive. A replacement
+may run after later blocks if the selected trials do not overlap in time.
+
+Each block must meet all three budgets. Capacity uses the passing end of a resolved
+open-loop bracket. A higher probe can fail on latency, unsent requests, bad responses,
+timeouts, queue drain, writes or sustained connection overruns. Its reasons appear in
+`probes`. The passing and failing bounds remain visible when a search cannot resolve.
+Infrastructure pressure at either final bound sets `limitedBy` to `infra` and prevents an
+application capacity pass. Other flags, including a single connection overrun, restarts
+and busy load cores, appear in `caveats` alongside warm-up drift.
+
+Throughput counts correct responses inside the closed 64-connection window of 20 seconds.
+The latency ceiling applies at 200 requests per second. The independent protocol test
+counts requests over 100 ms at every open-loop rate. A latency-only miss keeps its p99.
+Wrong or unreconciled answers suppress the affected metric.
+
+Exit zero means all blocks passed. Exit 1 reports per-block reasons for a failed fixed
+profile, warm-up, budget or unproven application capacity. Exit 2 reports invalid
+measurements such as a saturated generator, inconsistent evidence or a selection error.
+Diagnostics include available receipt identity and provenance. Check the revision and
+framework version against the intended candidate. Screening remains exploratory.
+The report makes no cross-framework comparison and cannot certify a release.
+
 ## Why it exists
 
 - **Black-box scoring** — the agent never sees the frozen suite or the golden reference; only the

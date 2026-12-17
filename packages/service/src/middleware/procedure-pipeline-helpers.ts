@@ -15,6 +15,8 @@ import {
 import type { Logger } from '@netscript/logger';
 import type { AuthnSideEffects, Principal } from '../auth/types.ts';
 import type { PreparedProcedureRateLimitStage } from '../rate-limit/middleware/procedure-rate-limit.ts';
+import { isVerifiedPrincipalTrusted } from '../runtime/verified-principal.ts';
+import { isHttpAuthnExemptForService } from '../runtime/http-auth-edge-state.ts';
 import type { ServiceLifecycleTracker } from '../runtime/started-service.ts';
 import type { ServiceEnvironment } from '../types.ts';
 import type { ProcedureAuthConfig } from './procedure-auth.ts';
@@ -298,4 +300,35 @@ export function attachHiddenContract<T extends object>(
   const rawTarget: unknown = target;
   const attached: unknown = setHiddenRouterContract(rawTarget as AnyRouter, contract);
   return attached as T;
+}
+
+/** Restrict variable quotas to verified identities, including HTTP short-circuit paths. */
+export function procedureQuotaIdentity(
+  config: ProcedureAuthConfig | undefined,
+  procedure: AnyProcedure,
+  path: readonly string[],
+  principal: Principal | undefined,
+  httpContext?: object,
+): { principal?: Principal; requiresPrincipal: boolean } {
+  const policy = config?.contractAuth?.policiesByPath.get(path.join('.'));
+  const access: unknown = procedure['~orpc'].meta?.access;
+  const declaredProtected = typeof access === 'object' && access !== null &&
+    Reflect.get(access, 'authentication') !== 'none';
+  const exempt = config && httpContext &&
+    isHttpAuthnExemptForService(httpContext, config.serviceId);
+  const requiresPrincipal = declaredProtected || policy?.authentication === 'required' ||
+    (policy?.authentication !== 'none' && !!config?.authenticator && !exempt);
+  if (!config || !principal || exempt || policy?.authentication === 'none') {
+    return { requiresPrincipal };
+  }
+  const verified = isVerifiedPrincipalTrusted(principal, {
+    serviceId: config.serviceId,
+    serviceName: config.serviceName,
+    nowMs: (config.now ?? Date.now)(),
+    requireInternalAudience: policy?.audience === 'internal',
+    usesDefaultInternalPredicate: config.contractAuth?.usesDefaultInternalPredicate ?? true,
+    trustSharedPrincipal: config.trustSharedPrincipal,
+    trustedVerifiers: config.trustedVerifiers,
+  });
+  return { principal: verified.trusted ? principal : undefined, requiresPrincipal };
 }

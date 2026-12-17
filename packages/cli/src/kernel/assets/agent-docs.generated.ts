@@ -27,7 +27,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/cron": [".","./adapters","./ports","./testing"],
 
-  "@netscript/database": [".","./adapters","./adapters/mssql","./adapters/mysql","./adapters/postgres","./commands","./commands/postgres","./connection-strings/postgres","./extensions","./pg-fast","./ports","./scripts","./testing","./tracing"],
+  "@netscript/database": [".","./adapters","./adapters/mssql","./adapters/mysql","./adapters/postgres","./commands","./commands/postgres","./commands/prisma","./connection-strings/postgres","./extensions","./pg-fast","./ports","./scripts","./testing","./tracing"],
 
   "@netscript/devtools-core": [".","./contracts/v1"],
 
@@ -41,7 +41,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/fresh-ui-themes": ["."],
 
-  "@netscript/kv": [".","./kvdex","./redis","./singleflight","./testing"],
+  "@netscript/kv": [".","./kvdex","./quota","./redis","./singleflight","./testing"],
 
   "@netscript/logger": [".","./middleware","./orpc"],
 

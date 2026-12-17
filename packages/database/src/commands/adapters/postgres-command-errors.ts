@@ -41,9 +41,13 @@ export function postgresCommandFailure(
   phase: 'begin' | 'claim' | 'business' | 'flush' | 'complete' | 'commit',
 ): CommandStoreError {
   const code = postgresCommandCode(cause);
+  // Prisma 7 reports interactive transaction admission timeout as P2028, without a SQLSTATE.
+  // Only a failure before callback entry proves this transaction never ran business work.
+  const admission = phase === 'begin' && typeof cause === 'object' && cause !== null &&
+    isKnownRequestError(cause) && cause.code === 'P2028' && code === undefined;
   return new CommandStoreError({
     kind: 'store_failure',
-    retryable: code === '40001' || code === '40P01',
+    retryable: admission || code === '40001' || code === '40P01',
     phase,
   }, { cause });
 }

@@ -20,26 +20,28 @@ Start with the [command guide](/services-sdk/commands/). Use the
 
 ## Compose one relay in your existing backend
 
-This Tier-1 compiled composition example requires your migrated database bridge, existing worker
-client and schema-backed job definition. The declared values are integration inputs, not runnable
-stand-ins. The checked worker sink validates target kind/id, run identity and acceptance timestamp
-before returning normalized acceptance to the relay.
+Use the relay process's stock generated Prisma 7 PostgreSQL client after applying the outbox
+migration. This example imports that client as `db` from the application's `@database` module.
+Pass the original client before applying extensions. Supply your existing worker client and
+schema-backed job ID. The checked worker sink validates the target, run identity and acceptance
+timestamp before returning normalized acceptance to the relay.
 
 ```ts
 import { createCommandOutboxRelay } from '@netscript/service/commands/relay';
-import type { TransactionClientPort } from '@netscript/database/commands';
-import { createPostgresCommandOutboxRelayStore, type PostgresCommandClient } from '@netscript/database/commands/postgres';
+import { db as prisma } from '@database';
+import { prismaTransactions } from '@netscript/database/commands/prisma';
+import { createPostgresCommandOutboxRelayStore } from '@netscript/database/commands/postgres';
 import { createWorkerCommandOutboxSink, type WorkerCommandClientPort } from '@netscript/plugin-workers-core/integration/commands';
 import type { JobId } from '@netscript/plugin-workers-core';
 
-declare const database: TransactionClientPort<PostgresCommandClient>;
 declare const workers: WorkerCommandClientPort;
 declare const deliveryJobId: JobId;
 
 const DESTINATION = 'workers';
 const TOPIC = 'counter.changed';
 const RETRY_DELAY_MS = 1000;
-const store = createPostgresCommandOutboxRelayStore(database, { transactionTimeoutMs: 5000 });
+const transactions = prismaTransactions(prisma);
+const store = createPostgresCommandOutboxRelayStore(transactions, { transactionTimeoutMs: 5000 });
 const sink = createWorkerCommandOutboxSink({
   id: DESTINATION,
   workers,
@@ -99,6 +101,25 @@ use that to bypass the workers acceptance protocol.
 the number of completed jobs. Overlapping calls queue and share the relay's concurrency bound.
 `stop` prevents new work, signals publishers and awaits every queued/active drain, including a
 publisher that ignores cancellation. Await it during shutdown; supply bounded publisher deadlines.
+
+On shutdown the relay returns rows whose publication has not started. It requests a retry
+one millisecond later under the live claim token, bypassing the normal backoff policy.
+At most `concurrency` shutdown releases run together, independently of active publishers.
+The relay checks lease expiry again immediately before dispatch. Expired rows wait for reclaim.
+Here `unavailable` means the relay stopped before dispatch. The sink was never called.
+A caller aborting a drain also returns untouched rows with the same one-millisecond delay.
+After dispatch, cancellation leaves uncertain work leased until expiry. If a checked acceptance
+arrives during stop while the lease is live, the relay tries to record it under the current token.
+The settlement signal allows up to 500 ms or the remaining lease, whichever is shorter. Storage
+must honor cancellation. Keep the sink idempotent across all attempts.
+
+Each claim increments the stored count, including a claim returned during clean shutdown.
+After an interruption on the last configured attempt, a replacement can still publish.
+The relay allows up to three further claims, so the last eligible claim is
+`maxAttempts + 3`. On a later active drain, a count above that ceiling becomes terminal
+with `timeout`. This is a total claim limit. It cannot tell you how often a worker crashed
+or how many calls the sink rejected. Inspect retained rows when diagnosing recovery.
+Shutdown itself never applies this ceiling.
 
 ## Bound retries and retain failures
 

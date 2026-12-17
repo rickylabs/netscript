@@ -16,6 +16,13 @@
  * @module
  */
 
+export { attachPrismaTracing } from './src/adapters/prisma-tracing-attachment.ts';
+
+import {
+  observeNextDue,
+  pollObservation,
+  runPollQuery,
+} from './src/adapters/prisma-poll-observation.ts';
 import {
   clearGlobalTracingHelper,
   getGlobalTracingHelper,
@@ -28,6 +35,7 @@ import {
   context as _context,
   SpanKind,
   type SpanOptions,
+  SpanStatusCode,
   trace,
 } from '@opentelemetry/api';
 
@@ -167,6 +175,67 @@ function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
   return value != null && typeof (value as PromiseLike<T>)['then'] === 'function';
 }
 
+// Prisma 7.10.1 supplies SQL and a provider, but no operation name. Only read
+// its own data fields. Never forward the options, parameters or an arbitrary token.
+function compactQuery(attributes?: Record<string, unknown>): {
+  sql?: string;
+  attributes?: SpanOptions['attributes'];
+} {
+  if (!attributes) return {};
+  const text: unknown = Object.getOwnPropertyDescriptor(attributes, 'db.query.text')?.value;
+  const sql = typeof text === 'string' ? text : undefined;
+  if (Object.getOwnPropertyDescriptor(attributes, 'db.system.name')?.value !== 'postgresql') {
+    return { sql };
+  }
+  // Require a delimiter. A word boundary alone accepts identifiers such as SELECT$private.
+  const keyword = sql?.match(
+    /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|BEGIN|COMMIT|ROLLBACK|SET)(?=[\s;(]|$)/i,
+  )?.[1];
+  return {
+    sql,
+    attributes: {
+      'db.system.name': 'postgresql',
+      ...(keyword && { 'db.operation.name': keyword.toUpperCase() }),
+    },
+  };
+}
+
+function markFailed(span: PrismaTracingSpan): void {
+  try {
+    // The minimum provider contract predates status reporting. Never copy
+    // database diagnostics, parameters or exception messages into telemetry.
+    if ('setStatus' in span && typeof span.setStatus === 'function') {
+      span.setStatus({ code: SpanStatusCode.ERROR });
+    }
+  } catch {
+    // A broken status hook must not replace the query failure or prevent end().
+  }
+}
+
+function failSpan(span: PrismaTracingSpan, reason: unknown): never {
+  markFailed(span);
+  try {
+    span.end();
+  } catch {
+    // Preserve the original failure even if a custom provider cannot finish.
+  }
+  throw reason;
+}
+
+function runSpan<T>(
+  span: PrismaTracingSpan,
+  callback: PrismaSpanCallback<T>,
+  context: Context | undefined,
+): T {
+  let result: T;
+  try {
+    result = callback(span, context);
+  } catch (reason) {
+    return failSpan(span, reason);
+  }
+  return endSpan(span, result);
+}
+
 function endSpan<T>(span: PrismaTracingSpan, result: PromiseLike<T>): PromiseLike<T>;
 function endSpan<T>(span: PrismaTracingSpan, result: T): T;
 function endSpan<T>(
@@ -179,10 +248,7 @@ function endSpan<T>(
         span.end();
         return value;
       },
-      (reason) => {
-        span.end();
-        throw reason;
-      },
+      (reason) => failSpan(span, reason),
     );
   }
   span.end();
@@ -242,13 +308,18 @@ function dispatchEngineSpan(
 }
 
 class ActiveTracingHelper implements PrismaTracingHelper {
+  readonly netscriptObserveNextDue?: typeof observeNextDue;
+  private readonly compact: boolean;
   private tracerProvider: PrismaTracingProvider;
   private ignoreSpanTypes: (string | RegExp)[];
 
   constructor(options: {
+    compact: boolean;
     tracerProvider: PrismaTracingProvider;
     ignoreSpanTypes: (string | RegExp)[];
   }) {
+    this.compact = options.compact;
+    if (this.compact) this.netscriptObserveNextDue = observeNextDue;
     this.tracerProvider = options.tracerProvider;
     this.ignoreSpanTypes = options.ignoreSpanTypes;
   }
@@ -267,6 +338,26 @@ class ActiveTracingHelper implements PrismaTracingHelper {
 
   dispatchEngineSpans(spans: PrismaEngineSpan[]): void {
     const tracer = this.tracerProvider.getTracer('prisma');
+    if (this.compact) {
+      // Flatten SQL under the caller. No references to discarded engine parents or links.
+      for (const span of spans) {
+        if (
+          span.name === 'prisma:engine:db_query' &&
+          !shouldIgnoreSpan(span.name, this.ignoreSpanTypes)
+        ) {
+          tracer.startSpan(
+            span.name,
+            {
+              kind: SpanKind.CLIENT,
+              startTime: span.startTime,
+              attributes: compactQuery(span.attributes).attributes,
+            },
+            this.getActiveContext(),
+          ).end(span.endTime);
+        }
+      }
+      return;
+    }
     const linkIds = new Map<string, string>();
     const roots = spans.filter((span) => span.parentId === null);
     for (const root of roots) {
@@ -282,6 +373,21 @@ class ActiveTracingHelper implements PrismaTracingHelper {
     options: string | PrismaExtendedSpanOptions,
     callback: PrismaSpanCallback<R>,
   ): R {
+    let sql: string | undefined;
+    if (this.compact) {
+      const name = typeof options === 'string' ? options : options.name;
+      if (name !== 'db_query') return callback();
+      const source = typeof options === 'string' ? undefined : options;
+      const query = compactQuery(source?.attributes);
+      sql = query.sql;
+      options = {
+        name,
+        kind: SpanKind.CLIENT,
+        context: source?.context,
+        active: source?.active,
+        attributes: query.attributes,
+      };
+    }
     if (typeof options === 'string') {
       options = { name: options };
     }
@@ -297,15 +403,30 @@ class ActiveTracingHelper implements PrismaTracingHelper {
       return callback();
     }
 
+    const poll = typeof sql === 'string' && pollObservation(context, sql);
+    if (poll) {
+      // Never activate a span that might be omitted. Sample with the actual SQL parent.
+      return runPollQuery(poll, callback, (startTime, endTime, failed) => {
+        const span = tracer.startSpan(name, {
+          kind: SpanKind.CLIENT,
+          startTime,
+          attributes: options.attributes,
+        }, context);
+        if (failed) markFailed(span);
+        span.end(endTime);
+      });
+    }
+
     if (options.active === false) {
       const span = tracer.startSpan(name, options, context);
-      return endSpan(span, callback(span, context));
+      return runSpan(span, callback, context);
     }
 
     return tracer.startActiveSpan(
       name,
       options,
-      (span: PrismaTracingSpan) => endSpan(span, callback(span, context)),
+      context,
+      (span: PrismaTracingSpan) => runSpan(span, callback, context),
     );
   }
 }
@@ -328,6 +449,8 @@ export interface PrismaTracingProvider {
 export interface PrismaTracingConfig {
   /** Tracer provider to use. Defaults to the globally registered provider. */
   tracerProvider?: PrismaTracingProvider;
+  /** Select SQL-only spans without query text. Defaults to verbose Prisma diagnostics. */
+  traceDetail?: 'compact' | 'verbose';
   /** Span name patterns to ignore. */
   ignoreSpanTypes?: (string | RegExp)[];
 }
@@ -341,8 +464,15 @@ export interface PrismaTracingConfig {
  * Call this once before creating any Prisma clients.
  */
 export function enablePrismaTracing(config: PrismaTracingConfig = {}): void {
+  if (
+    config.traceDetail !== undefined && config.traceDetail !== 'compact' &&
+    config.traceDetail !== 'verbose'
+  ) {
+    throw new TypeError('traceDetail must be compact or verbose');
+  }
   setGlobalTracingHelper(
     new ActiveTracingHelper({
+      compact: config.traceDetail === 'compact',
       tracerProvider: config.tracerProvider ?? (trace.getTracerProvider() as PrismaTracingProvider),
       ignoreSpanTypes: config.ignoreSpanTypes ?? [],
     }) as PrismaTracingHelperContract,

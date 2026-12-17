@@ -16,7 +16,7 @@ migrations, and persist command receipts and outbox rows.
 | `@netscript/database` | `./mod.ts` | Root surface: [ports](#ports), PostgreSQL adapter, JSON helpers, instrumentation toggle ([root extras](#root-extras)). |
 | `@netscript/database/ports` | `./ports/mod.ts` | [Adapter contracts and shared types](#ports). |
 | `@netscript/database/adapters` | `./adapters/mod.ts` | [PostgreSQL adapter](#adapters) (default driver surface). |
-| `@netscript/database/adapters/postgres` | `./adapters/postgres.adapter.ts` | [PostgreSQL driver adapter](#postgresql-adapter). |
+| `@netscript/database/adapters/postgres` | `./adapters/postgres.adapter.ts` | [PostgreSQL driver adapter and connection budgets](#postgresql-adapter). |
 | `@netscript/database/adapters/mssql` | `./adapters/mssql.adapter.ts` | [SQL Server driver adapter](#sql-server-adapter). |
 | `@netscript/database/adapters/mysql` | `./adapters/mysql.adapter.ts` | [MySQL driver adapter](#mysql-adapter). |
 | `@netscript/database/connection-strings/postgres` | `./connection-strings/postgres.ts` | [Dependency-free PostgreSQL connection-string normalization](#postgresql-connection-strings). |
@@ -24,6 +24,7 @@ migrations, and persist command receipts and outbox rows.
 | `@netscript/database/scripts` | `./scripts/mod.ts` | [Prisma/Zod codegen and migration runners](#scripts). |
 | `@netscript/database/tracing` | `./prisma-tracing.ts` | [Prisma OpenTelemetry tracing helpers](#tracing). |
 | `@netscript/database/commands` | `./commands.ts` | [Bound command port and logical rows](#command-persistence). |
+| `@netscript/database/commands/prisma` | `./src/commands/adapters/prisma-transactions.ts` | [Stock Prisma transaction bridge](#postgresql-command-adapter). |
 | `@netscript/database/commands/postgres` | `./commands-postgres.ts` | [Callback-bound PostgreSQL command store](#postgresql-command-adapter). |
 | `@netscript/database/pg-fast` | `./pg-fast.ts` | [Opt-in high-throughput `postgres` client (`createPgFastClient`, PgBouncer-safe config)](#opt-in-pg-fast-client). |
 | `@netscript/database/testing` | `./testing/mod.ts` | [Mock adapter and shared port contract tests](#testing). |
@@ -74,8 +75,17 @@ from the root.
 
 Exported from `@netscript/database/adapters/postgres`.
 
+Call `allocateConnections` before opening pools. Use the same plan across replicas and assign
+each pool a distinct zero-based index within its role. A plan with `total: 32`, `web: 4`,
+`relays: 1`, `relayTotal: 2` and `reserve: 1` gives the web pools 8, 7, 7 and 7 connections.
+The relay gets two and one slot remains available for a listener. Pass
+`limits.limitFor('web', index)` as `poolSize`. Drain a pool before reusing its index.
+
 | Symbol                           | Kind      | Signature                                                  | Description                                                                        |
 | -------------------------------- | --------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `allocateConnections`            | function  | `function allocateConnections(plan: ConnectionPlan): Allocation` | Divide one budget across simultaneous pool owners. |
+| `ConnectionPlan`                 | interface | `interface ConnectionPlan`                                 | Required total and owner counts, optional reserve and combined relay limit. |
+| `Allocation`                     | interface | `interface Allocation`                                     | Frozen per-role maxima and a checked `limitFor(role, index)` lookup. |
 | `createPostgresAdapter`          | function  | `function createPostgresAdapter(options): PostgresAdapter` | Create a PostgreSQL adapter.                                                       |
 | `PostgresAdapter`                | class     | `class PostgresAdapter`                                    | PostgreSQL adapter forwarding `poolSize` (`max`), `schema`, and `adapterName`.     |
 | `PostgresDriverAdapter`          | interface | `interface PostgresDriverAdapter`                          | Public structural type returned by PostgreSQL driver adapter factories.            |
@@ -229,11 +239,21 @@ and messages solely in the trusted cause and preserve arbitrary callback errors.
 preserves this callback type independently of the root type without a root-client assertion.
 
 `@netscript/database/commands/postgres` exports `createPostgresCommandStore`,
-`PostgresCommandStoreOptions` and `PostgresCommandClient`. Supply the consumer's generated callback
-bridge and a finite `transactionTimeoutMs`. The consumer owns Prisma models, generated client,
-migrations and connections. The fixture in `packages/database/tests/fixtures/command-store/`
-provides the schema, SQL checks/indexes and explicit bridge. The bridge excludes and hides nested
-transaction and root lifecycle methods.
+`PostgresCommandStoreOptions` and `PostgresCommandClient`. Supply a bridge and a finite
+`transactionTimeoutMs`. The consumer owns Prisma models, generated client, migrations and
+connections. The fixture in `packages/database/tests/fixtures/command-store/` provides the
+schema, SQL checks and indexes.
+
+`@netscript/database/commands/prisma` exports `prismaTransactions(client)` with the structural
+`PrismaTransactionPort<T>` for the interactive PostgreSQL overload. `PrismaTransactionClient<T>`
+restricts the generated callback and `PrismaTransactionOptions` excludes SQL Server's Snapshot
+isolation level. Pass an unextended generated
+Prisma 7 client. The [command store](/services-sdk/commands/#put-every-database-write-on-the-supplied-transaction)
+and [outbox relay](/services-sdk/command-relay/#compose-one-relay-in-your-existing-backend)
+both accept this bridge. Generated model delegates and raw SQL methods stay bound to the callback.
+Nested transactions, registration, lifecycle and parent operations are unavailable. The adapter
+checks extension metadata on Prisma 7.10.1. Extended clients and TypedSQL are unsupported.
+Use this boundary for trusted application code and await every query before returning.
 
 Every claim, completion, audit and outbox insert uses that same callback. Receipt claims use
 `ON CONFLICT DO NOTHING RETURNING` and one indexed winner read. Claim wait must be 1–60,000

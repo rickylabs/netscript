@@ -650,3 +650,31 @@ Deno.test('static and cached authenticators freeze nested arrays inside custom c
   }
   cached.close();
 });
+
+Deno.test('cached authentication counts slow lookups against the trust window', async () => {
+  for (const duration of [5_000, 10_000, 10_001]) {
+    let now = 0;
+    let calls = 0;
+    const cached = createCachedAuthenticator({
+      authenticate() {
+        calls++;
+        now += duration;
+        return Promise.resolve({
+          ok: true as const,
+          principal: { subject: 'user', scheme: 'bearer', roles: [], scopes: [], claims: {} },
+        });
+      },
+    }, { ttlMs: 10_000, now: () => now });
+    const req = request({ authorization: 'Bearer slow' });
+    assertEquals((await cached.authenticate(req)).ok, true);
+    assertEquals(cached.size, duration < 10_000 ? 1 : 0);
+    if (duration < 10_000) {
+      now = 9_999;
+      await cached.authenticate(req);
+      assertEquals(calls, 1);
+      now++;
+    }
+    await cached.authenticate(req);
+    assertEquals(calls, 2);
+  }
+});

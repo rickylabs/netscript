@@ -752,6 +752,26 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
+// Only permit a dynamic base at a worker callsite we can identify, after
+// verifying that its source directory equals the emitted bundle directory.
+function isDynamicWorkerBase(tokens: readonly JsToken[], idx: number): boolean {
+  if (
+    tokens[idx - 1]?.text !== ',' || tokens[idx + 3]?.text !== '.' ||
+    tokens[idx + 4]?.text !== 'url' || tokens[idx + 5]?.text !== ')'
+  ) return false;
+  let depth = 0;
+  for (let i = idx - 2; i >= 0; i--) {
+    if (tokens[i].text === ')') depth++;
+    if (tokens[i].text !== '(') continue;
+    if (depth-- > 0) continue;
+    return tokens[i - 1]?.text === 'URL' && tokens[i - 2]?.text === 'new' &&
+      ((tokens[i - 3]?.text === '(' && tokens[i - 4]?.text === 'Worker' &&
+        tokens[i - 5]?.text === 'new') ||
+        (tokens[i - 3]?.text === ':' && tokens[i - 4]?.text === 'workerUrl'));
+  }
+  return false;
+}
+
 /**
  * Verify every surviving executable `import.meta` occurrence in `rawContent` against the
  * emitted Source Map v3, ignoring string/template/comment text, rejecting ambiguous,
@@ -762,6 +782,10 @@ export async function verifyAndRewriteBundleMetaUrls(
   rawContent: string,
   sourceMapJson: string | null,
   bundleDir: string,
+  service?: {
+    readonly declaredWorkers: boolean;
+    readonly workerBundles: ReadonlyMap<string, string>;
+  },
 ): Promise<BundleMetaUrlVerificationResult> {
   if (!rawContent.includes('import') || !rawContent.includes('meta')) {
     return { ok: true, content: rawContent, modified: false };
@@ -900,7 +924,8 @@ export async function verifyAndRewriteBundleMetaUrls(
       tokens[idx + 3].text === '.' &&
       tokens[idx + 4]?.kind === 'ident' &&
       tokens[idx + 4].text === 'dirname';
-    if (!isDirnameAccess) {
+    const declaredWorkerBase = service?.declaredWorkers && isDynamicWorkerBase(tokens, idx);
+    if (!isDirnameAccess && !declaredWorkerBase) {
       return {
         ok: false,
         skipReason: 'filename-sensitive import.meta usage in bundle output',
@@ -921,14 +946,18 @@ export async function verifyAndRewriteBundleMetaUrls(
     { readonly start: number; readonly end: number; readonly text: string }
   > = [];
   for (const site of callsites) {
-    if (site.absTarget === site.bundleDefaultAbs) continue;
-    if (!(await fileExists(site.absTarget))) {
+    const target = service?.workerBundles.get(site.absTarget) ?? site.absTarget;
+    if (!service && target === site.bundleDefaultAbs) continue;
+    if (!(await fileExists(target))) {
       return {
         ok: false,
-        skipReason: 'unverified relative import.meta.url target in bundle output',
+        skipReason: service
+          ? `Missing asset ${site.spec}. Provide --include <path> or --worker <path>.`
+          : 'unverified relative import.meta.url target in bundle output',
       };
     }
-    let rel = relative(resolvedBundleDir, site.absTarget).replaceAll('\\', '/');
+    if (target === site.bundleDefaultAbs) continue;
+    let rel = relative(resolvedBundleDir, target).replaceAll('\\', '/');
     if (rel === '') {
       rel = '.';
     } else if (rel !== '.' && !rel.startsWith('./') && !rel.startsWith('../')) {

@@ -376,3 +376,33 @@ Deno.test('command errors freeze redacted failure data and exclude trusted cause
     assertThrows(() => Reflect.construct(CommandError, [invalid]), TypeError);
   }
 });
+
+Deno.test('codec compares the exact checked snapshot even with a changing schema result', () => {
+  let reads = 0;
+  const source = { nested: { n: 1 } };
+  const schema: StandardSchemaV1<unknown, typeof source> = {
+    '~standard': {
+      version: 1,
+      vendor: 'fixture',
+      validate(input) {
+        assert(Object.isFrozen(input));
+        assertThrows(() => Object.assign(input as object, { changed: true }), TypeError);
+        return {
+          get value() {
+            reads++;
+            return reads === 1 ? source : { nested: { n: 2 } };
+          },
+        };
+      },
+    },
+  };
+  const codec = jsonCodec(schema);
+  const encoded = codec.encode(source);
+  assertEquals(reads, 1);
+  source.nested.n = 3;
+  assertEquals(canonicalCommandJson(encoded), '{"nested":{"n":1}}');
+  reads = 0;
+  assertEquals(codec.decode(source), source);
+  assertEquals(reads, 1);
+  assertThrows(() => codec.encode(source), TypeError, 'canonical JSON identity');
+});
