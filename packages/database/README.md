@@ -196,9 +196,11 @@ PostgreSQL lock_timeout and is refused. The timeout is finite and cancellation i
 Claims use the reviewed unique key with `INSERT ... ON CONFLICT DO NOTHING RETURNING`, then one
 indexed winner select. Successful claims restore the previous transaction-local lock timeout. A lock
 timeout produces terminal busy, rolls back the complete callback, and forbids subsequent side-record
-calls. Serialization/deadlock errors are retryable provider failures; the callback is never retried
-automatically. Each owned receipt must complete before commit. All audit/outbox SQL derives from the
-callback client; root business/lifecycle operations are refused.
+calls. Serialization and deadlock errors are retryable provider failures. A Prisma `P2028`
+without a more specific SQLSTATE is also retryable before callback entry, when the transaction
+has yet to start. This includes pool admission timeouts. The store never retries automatically.
+Each owned receipt must complete before commit. All audit/outbox SQL derives from the callback
+client. Root business and lifecycle operations are refused.
 
 Prisma currently exposes nested transactions on its callback proxy. The consumer bridge sample hides
 root operations at runtime as well as in the generated alias. It preserves model delegates and uses

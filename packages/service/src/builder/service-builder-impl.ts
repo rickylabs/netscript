@@ -308,21 +308,7 @@ export class ServiceBuilderImpl<
    * @param options.rpcAliases - Deprecated RPC prefixes serving the same router
    */
   withRPC(
-    options?: {
-      rpcPath?: string;
-      apiPath?: string;
-      debug?: boolean;
-      redactFields?: readonly string[];
-      traceContext?: boolean;
-      rpcAliases?: readonly string[];
-      deprecatedRpcRoutes?: readonly {
-        readonly pathPrefix: string;
-        readonly replacementPrefix: string;
-      }[];
-      rpcRouter?: ServiceRouter;
-      cors?: boolean;
-      smartCoercion?: boolean;
-    },
+    options?: RpcWiringOptions & { traceContext?: boolean },
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.rpcConfigured) return this;
     this.rpcConfigured = true;
@@ -403,6 +389,8 @@ export class ServiceBuilderImpl<
     traceContext: boolean,
   ): ServiceHandlerContext<TCustom> {
     return buildServiceRpcContext(c, traceContext, {
+      serviceId: this.serviceId,
+      serviceName: this.config.name,
       contextFactory: this.contextFactory,
       database: this.database,
       needsHttpMeta: this.procedureRateLimitStages.length > 0 ||
