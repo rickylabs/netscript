@@ -62,14 +62,21 @@ export function createServerServiceEnvKey(
 
 function getServerEnvironment(): ServerEnvironment | undefined {
   if (typeof Deno !== 'undefined') return Deno.env;
-  if (typeof window !== 'undefined') return;
-  // Deno's process.env shim still calls Deno.env when a host hides the Deno global.
-  const runtime = (globalThis as {
+  // In a sandbox that hides Deno, even loading the lazy process shim can
+  // reject asynchronously. Avoid initializing it in the first place.
+  if (typeof window !== 'undefined' || globalThis.navigator?.userAgent?.startsWith('Deno/')) return;
+  const host = globalThis as {
     process?: {
       versions?: { node?: string; deno?: string };
       env?: Record<string, string | undefined>;
     };
-  }).process;
+  };
+  let runtime;
+  try {
+    runtime = host.process;
+  } catch {
+    return;
+  }
   if (!runtime?.versions?.node || runtime.versions.deno || !runtime.env) return;
   const env = runtime.env;
   return {

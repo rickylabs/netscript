@@ -1,4 +1,5 @@
 import { assertEquals } from '@std/assert';
+import { readRuntimeEnv } from '../../src/config/runtime-env.ts';
 import {
   clearProviderRegistration,
   getTelemetryConfig,
@@ -19,6 +20,39 @@ function clearEnv(): void {
     Deno.env.delete(name);
   }
 }
+
+Deno.test('runtime configuration reads native Node and avoids browser and Deno shims', () => {
+  const originals = Object.getOwnPropertyDescriptors(globalThis);
+  const replace = (key: string, value: unknown) =>
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+  try {
+    Reflect.deleteProperty(globalThis, 'Deno');
+    let reads = 0;
+    Object.defineProperty(globalThis, 'process', {
+      configurable: true,
+      get() {
+        reads++;
+        throw new TypeError('Deno shim unavailable');
+      },
+    });
+    assertEquals(readRuntimeEnv('DENO_ENV'), undefined);
+    assertEquals(reads, 0);
+    replace('navigator', { userAgent: 'Node.js/24' });
+    const node = { versions: { node: '24' }, env: { DENO_ENV: 'production' } };
+    replace('process', node);
+    assertEquals(readRuntimeEnv('DENO_ENV'), 'production');
+    replace('window', {});
+    assertEquals(readRuntimeEnv('DENO_ENV'), undefined);
+    Reflect.deleteProperty(globalThis, 'window');
+    replace('process', { ...node, versions: { node: '24', deno: '2' } });
+    assertEquals(readRuntimeEnv('DENO_ENV'), undefined);
+  } finally {
+    for (const key of ['Deno', 'process', 'navigator', 'window'] as const) {
+      if (originals[key]) Object.defineProperty(globalThis, key, originals[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});
 
 function reset(): void {
   clearEnv();
