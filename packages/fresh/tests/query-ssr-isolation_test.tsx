@@ -316,6 +316,9 @@ Deno.test(
         useQueryClient,
       } = await import('./src/application/query/mod.ts');
 
+      if (render(h('p', null, 'probe')) !== '<p>probe</p>') {
+        throw new Error('The renderer must understand the browser probe’s Preact VNodes');
+      }
       const c1 = getIslandQueryClient();
       const c2 = getIslandQueryClient();
       if (c1 !== c2) {
@@ -353,7 +356,9 @@ Deno.test(
     `;
 
     const output = await new Deno.Command(Deno.execPath(), {
-      args: ['eval', '--no-lock', script],
+      // Use the same renderer and Query peers as the member running this test.
+      // Unlocked resolution can mix a Preact 10 VNode with Preact 11 consumers.
+      args: ['eval', '--frozen', script],
       cwd: freshRoot,
       stdout: 'piped',
       stderr: 'piped',
@@ -389,5 +394,12 @@ Deno.test(
       .filter((specifier) => specifier.startsWith('node:'));
 
     assertEquals(nodeModules, []);
+    const serverEntries = graph.modules
+      .map((module) => module.specifier)
+      .filter((id) =>
+        id.includes('/fresh-runtime/') ||
+        (id.includes('/@fresh/core/') && id.endsWith('/src/app.ts'))
+      );
+    assertEquals(serverEntries, [], 'QueryIsland must not load the server application graph');
   },
 );

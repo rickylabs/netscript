@@ -5,10 +5,11 @@
  * @description Generic multi-line text input with semantic token-driven states.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { TextareaHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
-interface TextareaProps extends Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElement>, 'class'> {
+interface TextareaProps
+  extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'class' | 'role'> {
   class?: string;
   error?: boolean;
 }

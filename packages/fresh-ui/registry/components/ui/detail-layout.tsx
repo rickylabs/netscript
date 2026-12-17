@@ -1,9 +1,9 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
 interface DetailLayoutSectionProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: Renderable;
   class?: string;
 }

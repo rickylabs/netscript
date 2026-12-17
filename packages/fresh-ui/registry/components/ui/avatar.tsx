@@ -6,7 +6,7 @@
  * presence, and agent variants.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -19,7 +19,7 @@ export type AvatarSize = 'sm' | 'md' | 'lg';
  */
 export type AvatarPresence = 'online' | 'away' | 'offline';
 
-interface AvatarProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class'> {
+interface AvatarProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'class'> {
   /** Full name — drives the accessible label and the initials fallback. */
   name: string;
   /** Optional image source; falls back to initials when absent or broken. */

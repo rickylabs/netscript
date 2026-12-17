@@ -1,4 +1,6 @@
-import { App, type FreshConfig, type Middleware } from 'fresh';
+import { App as RuntimeApp, createDefine as runtimeDefine } from '@netscript/fresh-runtime';
+import { createDefine, defineFreshApp as publicDefineApp } from './mod.ts';
+import { App, type FreshConfig, type Middleware } from './fresh-compat.ts';
 import { defineFreshApp } from './define-fresh-app.ts';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -267,4 +269,48 @@ Deno.test('defineFreshApp can disable or move the server-query invalidation rout
     ),
   );
   assert(movedResponse.status === 204, `Expected moved route 204, got ${movedResponse.status}`);
+});
+
+Deno.test('the public server exposes the runtime definition factory without changing the Fresh 2 app', async () => {
+  assert(createDefine === runtimeDefine, 'Expected the public definition factory itself');
+  const define = createDefine<{ user: string }>();
+  const handlers = define.handlers({ GET: (ctx) => ({ data: ctx.state.user }) });
+  const page = define.page<typeof handlers>(({ data }) => data.toUpperCase());
+  assert(define.page<typeof handlers>(page) === page, 'Expected the component identity to survive');
+  const middleware = define.middleware((ctx) => {
+    ctx.state.user = 'runtime';
+    return ctx.next();
+  });
+  assert(define.middleware(middleware) === middleware, 'Expected middleware identity to survive');
+
+  const runtime = new RuntimeApp<{ user: string }>().use(middleware);
+  runtime.get('/user', (ctx) => new Response(handlers.GET(ctx).data));
+  const runtimeResponse = await runtime.fetch(new Request('https://example.org/user'));
+  assert(
+    await runtimeResponse.text() === 'runtime',
+    'Expected the typed handler to read runtime state',
+  );
+
+  const app = publicDefineApp<{ user: string }>({
+    fsRoutes: false,
+    staticFiles: false,
+    middleware: [async (ctx) => {
+      ctx.state.user = 'guest';
+      return await ctx.next();
+    }],
+  });
+  assert(app instanceof App, 'Expected the active Fresh 2 app constructor');
+  app.get('/user', (ctx) => new Response(ctx.state.user));
+  const response = await app.handler()(new Request('https://example.org/user'));
+  assert(await response.text() === 'guest', 'Expected request state to reach a typed handler');
+});
+
+Deno.test('the public server forwards a prefixed filesystem route mount to the supplied app', () => {
+  const app = new TrackingApp();
+  const configured = publicDefineApp({ app, staticFiles: false, fsRoutes: '/admin' });
+  assert(configured === app, 'Expected the supplied application');
+  assert(
+    app.fsRouteCalls.length === 1 && app.fsRouteCalls[0] === '/admin',
+    'Expected one /admin mount',
+  );
 });

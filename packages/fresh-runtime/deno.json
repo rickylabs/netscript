@@ -1,0 +1,63 @@
+{
+  "name": "@netscript/fresh-runtime",
+  "version": "0.0.11",
+  "description": "NetScript's experimental Fresh 3 web runtime for typed routing, middleware and Preact server rendering.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./types": "./src/entrypoints/types.ts",
+    "./errors": "./src/entrypoints/errors.ts",
+    "./vite": "./src/entrypoints/vite.ts",
+    "./runtime": "./src/entrypoints/runtime.ts",
+    "./signals": "./src/entrypoints/signals.ts",
+    "./events": "./src/entrypoints/events.ts",
+    "./serializable": "./src/entrypoints/serializable.ts",
+    "./nitro": "./src/entrypoints/nitro.ts",
+    "./internal/client": "./src/entrypoints/internal-client.ts",
+    "./internal/server": "./src/entrypoints/internal-server.ts"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv --frozen mod.ts src scripts tests",
+    "test": "deno test --allow-all --frozen tests",
+    "lint": "deno lint mod.ts src scripts tests",
+    "fmt:check": "deno fmt --check mod.ts src scripts tests",
+    "doc-lint": "deno doc --lint mod.ts src/entrypoints/*.ts",
+    "publish:dry-run": "deno publish --dry-run --allow-dirty"
+  },
+  "imports": {
+    "@prefresh/vite": "catalog:",
+    "magic-string": "catalog:",
+    "nitro": "catalog:",
+    "preact": "npm:preact@^11.2.0",
+    "preact-render-to-string": "npm:preact-render-to-string@^6.8.3",
+    "preact/hooks": "npm:preact@^11.2.0/hooks",
+    "preact/jsx-runtime": "npm:preact@^11.2.0/jsx-runtime",
+    "preact/jsx-dev-runtime": "npm:preact@^11.2.0/jsx-dev-runtime",
+    "rolldown": "catalog:",
+    "rou3": "npm:rou3@^1.0.0",
+    "srvx": "catalog:",
+    "vite": "npm:vite@8.4.1"
+  },
+  "publish": {
+    "include": [
+      "deno.json",
+      "README.md",
+      "docs/architecture.md",
+      "THIRD_PARTY_NOTICES.md",
+      "UPSTREAM.md",
+      "mod.ts",
+      "src/**/*.ts",
+      "src/vendor/devalue/*.js"
+    ],
+    "exclude": [
+      "tests/",
+      "scripts/",
+      "**/*_test.ts"
+    ]
+  },
+  "compilerOptions": {
+    "isolatedDeclarations": true,
+    "jsx": "precompile",
+    "jsxImportSource": "preact"
+  }
+}

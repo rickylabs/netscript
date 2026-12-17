@@ -1,10 +1,10 @@
-import type { JSX, VNode } from 'preact';
+import type { AnchorHTMLAttributes, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
 interface PaginationSectionProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: Renderable;
   class?: string;
 }
@@ -17,23 +17,34 @@ type PaginationComponent = ((props: PaginationProps) => VNode) & {
   Meta: (props: PaginationSectionProps) => VNode;
   Actions: (props: PaginationSectionProps) => VNode;
   Link: (props: PaginationLinkProps) => VNode;
-  Previous: (props: Omit<PaginationLinkProps, 'type'>) => VNode;
-  Next: (props: Omit<PaginationLinkProps, 'type'>) => VNode;
-  Ellipsis: (props: JSX.HTMLAttributes<HTMLSpanElement>) => VNode;
+  Previous: (props: PaginationTileProps) => VNode;
+  Next: (props: PaginationTileProps) => VNode;
+  Ellipsis: (props: HTMLAttributes<HTMLSpanElement>) => VNode;
 };
 
-/** Native destination; href is required unless disabled or state=disabled. */
-export interface PaginationLinkProps
+interface PaginationAttributes
   extends
-    Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, 'class' | 'children' | 'href' | 'type'> {
+    Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'class' | 'children' | 'href' | 'role' | 'type'> {
   children?: Renderable;
-  href?: string;
+  role?: 'link';
   class?: string;
-  type?: 'page' | 'previous' | 'next';
   current?: boolean;
   disabled?: boolean;
   state?: 'rest' | 'hover' | 'focus' | 'current' | 'disabled';
 }
+
+type PaginationTileProps =
+  & PaginationAttributes
+  & (
+    | { href: string }
+    | { href?: undefined; disabled: true }
+    | { href?: undefined; state: 'disabled' }
+  );
+
+/** Enabled destinations require a URL. Disabled keys and tiles may omit it. */
+export type PaginationLinkProps = PaginationTileProps & {
+  type?: 'page' | 'previous' | 'next';
+};
 
 function PaginationRoot(
   { children, class: className, variant = 'numbered', ...props }: PaginationProps,
@@ -64,14 +75,15 @@ function PaginationDestination(
     disabled = false,
     state = 'rest',
     tile = false,
+    tabIndex,
+    tabindex,
+    onClick,
+    onclick,
     ...props
-  }: PaginationLinkProps & { tile?: boolean },
+  }: PaginationLinkProps & { tile?: boolean; onclick?: PaginationLinkProps['onClick'] },
 ): VNode {
   const unavailable = disabled || state === 'disabled';
   const active = current || state === 'current';
-  if (!unavailable && href === undefined) {
-    throw new RangeError('Enabled pagination links require href.');
-  }
   const previous = type === 'previous';
   const label = previous ? 'Previous' : type === 'next' ? 'Next' : 'Page';
   const icon = type !== 'page'
@@ -88,55 +100,63 @@ function PaginationDestination(
       </span>
     )
     : null;
-  return (
-    <a
-      {...props}
-      class={cn(tile ? 'ns-pagination__tile' : 'ns-pagination__key', className)}
-      href={unavailable ? undefined : href}
-      role={unavailable ? 'link' : props.role}
-      tabIndex={unavailable ? -1 : props.tabIndex}
-      rel={props.rel ?? (type === 'page' ? undefined : previous ? 'prev' : 'next')}
-      aria-disabled={unavailable ? 'true' : props['aria-disabled']}
-      aria-current={active ? 'page' : props['aria-current']}
-      data-scope='pagination'
-      data-part={tile ? type : 'key'}
-      data-type={type}
-      data-state={unavailable ? 'disabled' : active ? 'current' : state}
-      onClick={(event) => {
-        if (unavailable) {
+  // Consume both native spellings before spreading so SSR emits only one tabindex.
+  const attributes = {
+    ...props,
+    class: cn(tile ? 'ns-pagination__tile' : 'ns-pagination__key', className),
+    rel: props.rel ?? (type === 'page' ? undefined : previous ? 'prev' : 'next'),
+    'aria-current': active ? 'page' as const : props['aria-current'],
+    'data-scope': 'pagination',
+    'data-part': tile ? type : 'key',
+    'data-type': type,
+    'data-state': unavailable ? 'disabled' : active ? 'current' : state,
+  };
+  const content = tile
+    ? (
+      <>
+        <span class='ns-pagination__direction' data-scope='pagination' data-part='direction'>
+          {previous && icon}
+          {label}
+          {!previous && icon}
+        </span>
+        <span class='ns-pagination__title' data-scope='pagination' data-part='title'>
+          {children}
+        </span>
+      </>
+    )
+    : <>{previous && icon}{children ?? label}{type === 'next' && icon}</>;
+  if (unavailable) {
+    return (
+      <a
+        {...attributes}
+        role='link'
+        tabIndex={-1}
+        aria-disabled='true'
+        onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          return;
-        }
-        props.onClick?.(event);
-      }}
-    >
-      {tile
-        ? (
-          <>
-            <span class='ns-pagination__direction' data-scope='pagination' data-part='direction'>
-              {previous && icon}
-              {label}
-              {!previous && icon}
-            </span>
-            <span class='ns-pagination__title' data-scope='pagination' data-part='title'>
-              {children}
-            </span>
-          </>
-        )
-        : <>{previous && icon}{children ?? label}{type === 'next' && icon}</>}
+        }}
+      >
+        {content}
+      </a>
+    );
+  }
+  if (href === undefined) throw new RangeError('Enabled pagination links require href.');
+  return (
+    <a {...attributes} href={href} tabIndex={tabIndex ?? tabindex} onClick={onClick ?? onclick}>
+      {content}
     </a>
   );
 }
 
-function PaginationPrevious(props: Omit<PaginationLinkProps, 'type'>): VNode {
+function PaginationPrevious(props: PaginationTileProps): VNode {
   return <PaginationDestination {...props} type='previous' tile />;
 }
-function PaginationNext(props: Omit<PaginationLinkProps, 'type'>): VNode {
+function PaginationNext(props: PaginationTileProps): VNode {
   return <PaginationDestination {...props} type='next' tile />;
 }
 function PaginationEllipsis(
-  { class: className, children = '…', ...props }: JSX.HTMLAttributes<HTMLSpanElement>,
+  { class: className, children = '…', ...props }: HTMLAttributes<HTMLSpanElement>,
 ): VNode {
   return (
     <span

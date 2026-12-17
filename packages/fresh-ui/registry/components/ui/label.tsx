@@ -5,11 +5,12 @@
  * @description Accessible form label with optional required-state styling.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { LabelHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
-interface LabelProps extends Omit<JSX.LabelHTMLAttributes<HTMLLabelElement>, 'class' | 'children'> {
+interface LabelProps
+  extends Omit<LabelHTMLAttributes<HTMLLabelElement>, 'class' | 'role' | 'children'> {
   children: Renderable;
   class?: string;
   required?: boolean;

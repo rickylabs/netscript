@@ -333,13 +333,11 @@ export function createNetScriptVitePlugin(
         dedupe: ['preact', PREACT_SIGNALS_IMPORT],
       };
 
-      if (allowFsPaths.length > 0) {
-        config.server = {
-          fs: {
-            allow: allowFsPaths,
-          },
-        };
-      }
+      // Keep generated deployments out of HMR even when the app root is watched.
+      config.server = {
+        ...(allowFsPaths.length > 0 ? { fs: { allow: allowFsPaths } } : {}),
+        ...(_config.server?.watch === null ? {} : { watch: { ignored: ['**/.output/**'] } }),
+      };
 
       if (Object.keys(define).length > 0) {
         config.define = define;

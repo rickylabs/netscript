@@ -5,12 +5,12 @@
  * @description Dense secondary surface for sidebars, filter rails, and grouped dashboard controls.
  */
 
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 export type PanelTone = 'default' | 'muted' | 'raised';
 
-export interface PanelProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+export interface PanelProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: ComponentChildren;
   class?: string;
   tone?: PanelTone;
@@ -18,13 +18,12 @@ export interface PanelProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'cl
   variant?: PanelTone;
 }
 
-interface PanelSectionProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+interface PanelSectionProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: ComponentChildren;
   class?: string;
 }
 
-interface PanelTextProps
-  extends Omit<JSX.HTMLAttributes<HTMLParagraphElement>, 'class' | 'children'> {
+interface PanelTextProps extends Omit<HTMLAttributes<HTMLParagraphElement>, 'class' | 'children'> {
   children: ComponentChildren;
   class?: string;
 }

@@ -371,6 +371,14 @@
           "jsr:@std/assert@1"
         ]
       },
+      "jsr:@netscript/fresh-runtime@0.0.11": {
+        "dependencies": [
+          "npm:preact-render-to-string@^6.8.3",
+          "npm:preact@^11.2.0",
+          "npm:rou3@1",
+          "npm:vite@8.4.1"
+        ]
+      },
       "jsr:@netscript/fresh-ui-themes@0.0.11": {},
       "jsr:@netscript/fresh-ui@0.0.11": {
         "dependencies": [

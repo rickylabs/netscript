@@ -118,7 +118,10 @@ Deno.test('consumer scaffolder emits StreamDB, query island, and Fresh seed load
   assertStringIncludes(artifactText(artifacts[0]), 'createNetScriptStreamEventSourceV1');
   assertStringIncludes(artifactText(artifacts[1]), "event.event !== 'data'");
   assertStringIncludes(artifactText(artifacts[1]), "change.headers.operation === 'delete'");
-  assertStringIncludes(artifactText(artifacts[2]), "import { createDefine } from 'fresh'");
+  assertStringIncludes(
+    artifactText(artifacts[2]),
+    "import { createDefine } from '@netscript/fresh-runtime'",
+  );
 });
 
 Deno.test({
@@ -165,11 +168,14 @@ void (() => subscribeInvoicesStream(proxyOpts));
       );
       const allFiles = [...files, subscriberTypeCheckPath];
       const repoRoot = new URL('../../../../../', import.meta.url);
+      // Deno evaluates the local runtime's catalog references against this isolated project.
+      const { catalog } = JSON.parse(await Deno.readTextFile(new URL('deno.json', repoRoot)));
       await Deno.writeTextFile(
         `${root}/deno.json`,
         JSON.stringify(
           {
             catalog: {
+              ...catalog,
               zod: '^4.4.3',
             },
             imports: {
@@ -189,7 +195,7 @@ void (() => subscribeInvoicesStream(proxyOpts));
                 new URL('packages/telemetry/src/adapters/otel/mod.ts', repoRoot).href,
               '@opentelemetry/api': 'npm:@opentelemetry/api@^1.9.1',
               '@tanstack/react-db': 'npm:@tanstack/react-db@0.5.12',
-              fresh: 'jsr:@fresh/core@^2.3.3',
+              '@netscript/fresh-runtime': new URL('packages/fresh-runtime/mod.ts', repoRoot).href,
               preact: 'npm:preact@^10.29.8',
               'preact/hooks': 'npm:preact@^10.29.8/hooks',
               zod: 'catalog:',

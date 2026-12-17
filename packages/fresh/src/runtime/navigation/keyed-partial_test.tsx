@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
-import { Partial } from 'fresh/runtime';
+import { Partial } from '../../internal/fresh-compat.ts';
 import type { VNode } from 'preact';
 import { KeyedPartial } from './keyed-partial.tsx';
 

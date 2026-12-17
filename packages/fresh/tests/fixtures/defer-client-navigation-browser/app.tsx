@@ -1,5 +1,5 @@
-import { App } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
+import { Partial } from '../../../src/internal/fresh-compat.ts';
 import type { ComponentChildren } from 'preact';
 import { definePage } from '../../../src/application/builders/mod.ts';
 

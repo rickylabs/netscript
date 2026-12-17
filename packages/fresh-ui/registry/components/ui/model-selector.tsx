@@ -7,7 +7,7 @@
  * an app island may add outside-click-close and auto-close on select).
  */
 
-import type { JSX, VNode } from 'preact';
+import type { DetailsHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -21,7 +21,7 @@ export interface ModelOption {
 }
 
 interface ModelSelectorProps
-  extends Omit<JSX.DetailsHTMLAttributes<HTMLDetailsElement>, 'class' | 'onChange'> {
+  extends Omit<DetailsHTMLAttributes<HTMLDetailsElement>, 'class' | 'onChange'> {
   /** Selected model id. */
   value: string;
   /** Available models. */

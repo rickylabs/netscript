@@ -112,9 +112,7 @@ await Deno.writeTextFile(
     JSON.stringify(
       {
         lock: false,
-        catalog: {
-          zod: workspaceConfig.catalog.zod,
-        },
+        catalog: workspaceConfig.catalog,
         imports: {
           zod: zodSpecifier,
           '@netscript/aspire': new URL('mod.ts', aspirePackageRoot).href,

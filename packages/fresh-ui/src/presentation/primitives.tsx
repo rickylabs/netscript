@@ -7,7 +7,7 @@
  */
 
 import { createContext, h } from 'preact';
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, CSSProperties, HTMLAttributes, SVGAttributes } from 'preact';
 import { useContext } from 'preact/hooks';
 
 /*!
@@ -540,12 +540,12 @@ export type VisuallyHiddenStyle =
   | string
   | Record<string, string | number | null | undefined>;
 
-const visuallyHiddenStyle: JSX.CSSProperties = {
+const visuallyHiddenStyle: CSSProperties = {
   position: 'absolute',
-  width: 1,
-  height: 1,
+  width: '1px',
+  height: '1px',
   padding: 0,
-  margin: -1,
+  margin: '-1px',
   overflow: 'hidden',
   clip: 'rect(0, 0, 0, 0)',
   whiteSpace: 'nowrap',
@@ -630,7 +630,7 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
   return h(
     'svg',
     {
-      ...(svgProps as JSX.SVGAttributes<SVGSVGElement>),
+      ...(svgProps as SVGAttributes<SVGSVGElement>),
       'aria-hidden': ariaHidden ?? (hasAccessibleName ? undefined : true),
       'data-part': 'root',
       'data-scope': 'icon',
@@ -734,7 +734,7 @@ export interface VisuallyHiddenProps {
 export function VisuallyHidden(
   { children, style, ...props }: VisuallyHiddenProps,
 ): PrimitiveNode {
-  const spanProps = props as JSX.HTMLAttributes<HTMLSpanElement>;
+  const spanProps = props as HTMLAttributes<HTMLSpanElement>;
 
   return (
     <span {...spanProps} style={mergeVisuallyHiddenStyle(style)}>

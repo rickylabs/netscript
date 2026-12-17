@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Structured key-value table with per-row write-only secret toggle, key validation, and indexed form submission.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import {
   keyValueFieldName,
@@ -37,7 +37,7 @@ type ManagedRow = ManagedPlainRow | ManagedSecretRow;
 
 /** Props for the {@link KeyValueEditor} component. */
 export interface KeyValueEditorProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'id' | 'onChange'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'id' | 'onChange'> {
   /** Optional base identifier for accessible headings and row errors. */
   id?: string;
   /** Accessible label for the key-value table region. */
@@ -184,6 +184,7 @@ function SecretRowValueCell({
                 'data-scope': 'key-value-editor',
                 'data-part': 'value-input',
               })}
+              type='password'
             />
           )
           : field.hasStoredValue && !field.isCleared

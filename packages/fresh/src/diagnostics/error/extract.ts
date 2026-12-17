@@ -1,5 +1,5 @@
 import { isDefinedError } from '@netscript/sdk/client';
-import { HttpError } from 'fresh';
+import { HttpError } from '../../runtime/server/fresh-compat.ts';
 import { classifyErrorType, getDefaultMessage, isRetryable } from './classify.ts';
 import type { ErrorData } from './types.ts';
 

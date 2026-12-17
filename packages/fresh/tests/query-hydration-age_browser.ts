@@ -1,6 +1,13 @@
 import { assertEquals } from '@std/assert';
 import { fromFileUrl } from '@std/path';
 
+import {
+  reservePort,
+  runPlaywright,
+  startLockedVite,
+  stopVite,
+} from './_fixtures/browser-runtime.ts';
+
 const PLAYWRIGHT_SESSION = 'netscript-fresh-query-hydration-age';
 const FIXTURE_ROOT = fromFileUrl(
   new URL('./fixtures/query-hydration-age-browser/', import.meta.url),
@@ -19,24 +26,7 @@ Deno.test({
     const port = reservePort();
     const baseUrl = `http://127.0.0.1:${port}/`;
     const playwrightOutput = await Deno.makeTempDir({ prefix: 'netscript-query-age-browser-' });
-    const vite = new Deno.Command(Deno.execPath(), {
-      args: [
-        'run',
-        '--no-lock',
-        '-A',
-        'npm:vite@7.3.8',
-        '--config',
-        'vite.config.ts',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        String(port),
-        '--strictPort',
-      ],
-      cwd: FIXTURE_ROOT,
-      stdout: 'piped',
-      stderr: 'piped',
-    }).spawn();
+    const vite = startLockedVite(FIXTURE_ROOT, port, 'piped');
     const viteOutput = captureProcessOutput(vite);
 
     try {
@@ -144,12 +134,7 @@ Deno.test({
       });
     } finally {
       await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'close'], playwrightOutput, false);
-      try {
-        vite.kill('SIGTERM');
-      } catch {
-        // The fixture process already stopped; cleanup can continue.
-      }
-      await vite.status;
+      await stopVite(vite);
       await viteOutput.done;
       await Deno.remove(playwrightOutput, { recursive: true });
     }
@@ -182,36 +167,6 @@ function assertHydrationEvidence(evidence: HydrationEvidence, mode: string): voi
   assertEquals(evidence.queryClientFound, true, `${mode}: queryClientFound`);
   assertEquals(evidence.islandHydrated, true, `${mode}: islandHydrated`);
   assertEquals(evidence.islandInteractive, true, `${mode}: islandInteractive`);
-}
-
-async function runPlaywright(
-  args: readonly string[],
-  cwd: string,
-  check = true,
-): Promise<string> {
-  const output = await new Deno.Command('playwright-cli', {
-    args: [...args],
-    cwd,
-    stdout: 'piped',
-    stderr: 'piped',
-  }).output();
-  const stdout = new TextDecoder().decode(output.stdout);
-  const stderr = new TextDecoder().decode(output.stderr);
-
-  if (check && (!output.success || stdout.startsWith('### Error'))) {
-    throw new Error(
-      `playwright-cli ${args.join(' ')} failed (${output.code})\n${stdout}\n${stderr}`,
-    );
-  }
-
-  return stdout;
-}
-
-function reservePort(): number {
-  const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
-  const { port } = listener.addr as Deno.NetAddr;
-  listener.close();
-  return port;
 }
 
 interface ProcessOutputCapture {

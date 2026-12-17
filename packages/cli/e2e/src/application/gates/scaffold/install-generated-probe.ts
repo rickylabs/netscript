@@ -1,9 +1,10 @@
 import { join } from '@std/path';
 
-/** Reconcile an existing generated lock after workspace or consumer dependencies change. */
+/** Reconcile a workspace mutation, or require an exact match for a frozen reference project. */
 export async function installGeneratedProbe(
   projectRoot: string,
   entrypoints: readonly string[],
+  mode: 'reconcile' | 'frozen' = 'reconcile',
 ): Promise<void> {
   const lock = join(projectRoot, 'deno.lock');
   // Mutation may extend the installed graph, but must never start from an unlocked graph.
@@ -15,7 +16,7 @@ export async function installGeneratedProbe(
       join(projectRoot, 'deno.json'),
       '--lock',
       lock,
-      '--frozen=false',
+      mode === 'frozen' ? '--frozen' : '--frozen=false',
       '--entrypoint',
       ...entrypoints,
     ],

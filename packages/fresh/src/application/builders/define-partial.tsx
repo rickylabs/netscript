@@ -4,8 +4,8 @@
  * @module
  */
 
-import type { RouteConfig } from 'fresh';
-import { Partial } from 'fresh/runtime';
+import type { RouteConfig } from '../../runtime/server/fresh-compat.ts';
+import { Partial } from '../../internal/fresh-compat.ts';
 import { ErrorDisplay } from '../../diagnostics/error/ErrorDisplay.tsx';
 import { errorHandler, hasError } from '../../diagnostics/error/handler.ts';
 import type { ComponentLike } from './define-page/page-compat/shared-types.ts';

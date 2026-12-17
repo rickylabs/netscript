@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { CSSProperties } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 
 type PlatformPopoverElement = HTMLElement & {
@@ -23,8 +23,8 @@ export function getPositionArea(placement: string): string {
 
 export function mergePlatformStyle(
   style: unknown,
-  declarations: JSX.CSSProperties,
-): string | JSX.CSSProperties {
+  declarations: CSSProperties,
+): string | CSSProperties {
   if (typeof style === 'string') {
     const appended = Object.entries(declarations).map(([name, value]) => `${name}: ${value}`).join(
       '; ',
@@ -38,7 +38,7 @@ export function mergePlatformStyle(
   };
 }
 
-function isCssProperties(value: unknown): value is JSX.CSSProperties {
+function isCssProperties(value: unknown): value is CSSProperties {
   return value !== null && typeof value === 'object';
 }
 

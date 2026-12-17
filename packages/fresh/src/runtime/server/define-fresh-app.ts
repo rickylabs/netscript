@@ -1,4 +1,9 @@
-import { App, type FreshConfig, type Middleware, staticFiles as freshStaticFiles } from 'fresh';
+import {
+  App,
+  type FreshConfig,
+  type Middleware,
+  staticFiles as freshStaticFiles,
+} from './fresh-compat.ts';
 import { cacheQuery, setCacheProvider } from '@netscript/sdk/cache';
 import {
   type FreshQueryCacheInvalidationOptions,

@@ -4,7 +4,7 @@
  * @module
  */
 
-import { Partial } from 'fresh/runtime';
+import { Partial } from '../../internal/fresh-compat.ts';
 import { DeferComponent } from './DeferIsland.tsx';
 import { resolveDeferPolicy } from './policy.ts';
 import {

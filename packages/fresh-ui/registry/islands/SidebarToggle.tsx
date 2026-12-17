@@ -1,4 +1,4 @@
-import type { JSX, VNode } from 'preact';
+import type { ButtonHTMLAttributes, VNode } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { cn } from '../lib/cn.ts';
 import type { Renderable } from '../lib/public-types.ts';
@@ -19,7 +19,7 @@ const FOCUSABLE_SELECTOR = [
  * Props for the registry sidebar toggle island.
  */
 export interface SidebarToggleProps
-  extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, 'class' | 'children'> {
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'children'> {
   class?: string;
   sidebarSelector?: string;
   backdropSelector?: string;

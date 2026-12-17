@@ -46,6 +46,7 @@ export const MAINTAINED_REFERENCE_LOCK_FILES: readonly string[] = [
   'deno.lock',
   'resources/examples/expo-streams/deno.lock',
   'packages/cli/e2e/fixtures/desktop-native/deno.lock',
+  'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock',
 ];
 
 const RELEASE_SCAN_EXCLUSIONS: RegExp[] = [

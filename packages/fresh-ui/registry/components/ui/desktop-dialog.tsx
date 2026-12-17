@@ -5,7 +5,7 @@
  * @description Native-dialog request controls and a browser dialog surface with a separate result port.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { TargetedSubmitEvent, VNode } from 'preact';
 import { useId, useState } from 'preact/hooks';
 
 /** Native dialog operations exposed by `createDesktopChrome`. */
@@ -149,7 +149,7 @@ function DesktopDialogSurface({
   const report = (result: DesktopDialogResult) => {
     if (!disabled) onResult?.(result);
   };
-  const submit = (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
+  const submit = (event: TargetedSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (kind === 'alert') report({ kind });
     else if (kind === 'confirm') report({ kind, confirmed: true });

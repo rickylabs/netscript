@@ -1,6 +1,8 @@
 import { assertEquals } from '@std/assert';
 import { dirname, fromFileUrl, join, resolve, toFileUrl } from '@std/path';
 
+import sourceWorkspace from '../../../../../../../deno.json' with { type: 'json' };
+
 const REPO_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), '../../../../../../..');
 const CLI = Deno.env.get('NETSCRIPT_ASPIRE_CHECK_CLI') ??
   join(REPO_ROOT, 'packages/cli/bin/netscript.ts');
@@ -37,6 +39,7 @@ async function withInitializedProject(run: (root: string) => Promise<void>) {
     // No Aspire output is regenerated or altered by this test setup.
     const path = join(root, 'deno.json');
     const config = JSON.parse(await Deno.readTextFile(path));
+    config.catalog = sourceWorkspace.catalog;
     config.imports['@netscript/config'] = toFileUrl(join(REPO_ROOT, 'packages/config/mod.ts')).href;
     await Deno.writeTextFile(path, JSON.stringify(config));
     await run(root);

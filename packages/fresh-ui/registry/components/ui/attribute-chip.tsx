@@ -4,12 +4,12 @@
  * @depends theme-seed, cn
  * @description Escaped textual attribute example in two presentation sizes.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Scalar values are stringified as native escaped text, never inserted as HTML. */
 export interface AttributeChipProps
-  extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> {
   name: string;
   value: string | number | boolean | null;
   size?: 'sm' | 'md';

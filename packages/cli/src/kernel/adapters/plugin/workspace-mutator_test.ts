@@ -1340,3 +1340,20 @@ Deno.test('PluginWorkspaceMutator rewrite map covers every @netscript/telemetry 
     );
   }
 });
+
+Deno.test('AI and stream glue require the runtime JSR alias only outside local-source projects', async () => {
+  for (const kind of ['ai', 'stream'] as const) {
+    for (const local of [true, false]) {
+      const fs = new MemoryFileSystemAdapter();
+      await fs.writeFile('/project/deno.json', JSON.stringify({ workspace: [], imports: {} }));
+      if (local) await fs.writeFile(join('/project', 'packages', 'cli', 'deno.json'), '{}');
+      await new PluginWorkspaceMutator(fs).ensureRootImportsForPluginKind('/project', kind);
+      const imports = importMapFromJson(await fs.readFile('/project/deno.json'));
+      assertEquals(
+        importTarget(imports, '@netscript/fresh-runtime'),
+        local ? undefined : netscriptJsrSpecifier('fresh-runtime'),
+        kind,
+      );
+    }
+  }
+});

@@ -17,6 +17,7 @@ const EXCLUDED_DIRECTORIES = new Set([
   '.data',
   '.fresh',
   '_fresh',
+  '.output',
   'packages',
   'plugins',
   'aspire',

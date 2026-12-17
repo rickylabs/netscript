@@ -45,7 +45,8 @@ export function HoverCard(
   }: HoverCardProps,
 ): VNode {
   const [local, setLocal] = useState(defaultOpen), root = useRef<HTMLSpanElement>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(), blocked = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const blocked = useRef(false);
   const pointerPress = useRef(false);
   const isOpen = !disabled && (open ?? local);
   const clear = () => {

@@ -111,6 +111,9 @@ const PACKAGE_TO_JSR: Record<string, string> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_TYPES]: `${JSR_SPECIFIERS.aspire}/types`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_APPLICATION]: `${JSR_SPECIFIERS.aspire}/application`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH]: JSR_SPECIFIERS.fresh,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME]: JSR_SPECIFIERS['fresh-runtime'],
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME]: `${JSR_SPECIFIERS['fresh-runtime']}/runtime`,
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_VITE]: `${JSR_SPECIFIERS['fresh-runtime']}/vite`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND]: `${JSR_SPECIFIERS.fresh}/defer/island`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_BUILDERS]: `${JSR_SPECIFIERS.fresh}/builders`,
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_QUERY]: `${JSR_SPECIFIERS.fresh}/query`,
@@ -197,6 +200,11 @@ const PACKAGE_TO_LOCAL_PATH: Readonly<Record<string, string>> = {
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_TYPES]: 'packages/aspire/types.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_ASPIRE_APPLICATION]: 'packages/aspire/src/application/mod.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH]: 'packages/fresh/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME]: 'packages/fresh-runtime/mod.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME]:
+    'packages/fresh-runtime/src/entrypoints/runtime.ts',
+  [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_VITE]:
+    'packages/fresh-runtime/src/entrypoints/vite.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_DEFER_ISLAND]:
     'packages/fresh/src/application/defer/island.ts',
   [SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_BUILDERS]: 'packages/fresh/src/application/builders/mod.ts',

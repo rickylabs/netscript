@@ -5,7 +5,7 @@
  * @description Compact semantic status label for entity state, tags, and counters.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -21,7 +21,7 @@ export type BadgeVariant =
   | 'destructive'
   | 'muted';
 
-interface BadgeProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> {
+interface BadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'class' | 'children'> {
   children: Renderable;
   class?: string;
   variant?: BadgeVariant;

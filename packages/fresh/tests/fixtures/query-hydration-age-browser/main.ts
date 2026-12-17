@@ -1,4 +1,4 @@
-import { App } from 'fresh';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
 import { h } from 'preact';
 import QueryHydrationAgeBrowser from './app.tsx';
 

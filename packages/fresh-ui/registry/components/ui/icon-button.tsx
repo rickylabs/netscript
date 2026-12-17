@@ -5,7 +5,7 @@
  * @description Compact icon-only action button with accessible labeling.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, VNode } from 'preact';
 import { Button, type ButtonVariant } from './button.tsx';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -23,7 +23,7 @@ type IconButtonElementType = 'button' | 'submit' | 'reset';
 type IconButtonAsButtonProps =
   & SharedIconButtonProps
   & Omit<
-    JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    ButtonHTMLAttributes<HTMLButtonElement>,
     'children' | 'class' | 'type'
   >
   & {
@@ -35,8 +35,8 @@ type IconButtonAsButtonProps =
 type IconButtonAsLinkProps =
   & SharedIconButtonProps
   & Omit<
-    JSX.AnchorHTMLAttributes<HTMLAnchorElement>,
-    'children' | 'class' | 'href' | 'type'
+    AnchorHTMLAttributes<HTMLAnchorElement>,
+    'children' | 'class' | 'href' | 'role' | 'type'
   >
   & {
     type: 'link';

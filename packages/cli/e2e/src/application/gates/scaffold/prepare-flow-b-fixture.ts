@@ -107,7 +107,11 @@ const localSourcePackages = [
   ['@netscript/telemetry/testing', 'packages/telemetry/src/testing/mod.ts'],
   ['@netscript/telemetry/tracer', 'packages/telemetry/tracer.ts'],
 ].map(([specifier, entrypoint]) => ({ specifier, entrypoint }));
-const flowBConfigPath = `${projectRoot}/.netscript-flow-b-deno.json`;
+// The local install, frozen cache and Aspire worker must all discover the
+// same package.json overrides. Only the published launch uses a custom config.
+const flowBConfigPath = mode === 'local'
+  ? denoConfigPath
+  : `${projectRoot}/.netscript-flow-b-deno.json`;
 await Deno.mkdir(`${projectRoot}/.netscript/e2e`, { recursive: true });
 if (mode === 'local') {
   await prepareLocalSourceFixture({
@@ -115,10 +119,7 @@ if (mode === 'local') {
     sourceBase: sourceRoot,
     packages: localSourcePackages,
     imports: sharedNpmImports,
-    targets: [
-      { path: 'deno.json', includeConfig: true },
-      { path: '.netscript-flow-b-deno.json', includeConfig: true },
-    ],
+    targets: [{ path: 'deno.json', includeConfig: true }],
   });
 } else {
   const flowBImports = { ...denoConfig.imports, ...sharedNpmImports, ...publishedImports };

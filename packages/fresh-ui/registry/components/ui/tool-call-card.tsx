@@ -6,7 +6,7 @@
  * disclosure: name, status badge, and an args/result panel.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { DetailsHTMLAttributes, VNode } from 'preact';
 import { resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import { Badge, type BadgeVariant } from './badge.tsx';
@@ -17,7 +17,7 @@ import { Spinner } from './spinner.tsx';
  */
 export type ToolCallStatus = 'running' | 'done' | 'error';
 
-interface ToolCallCardProps extends Omit<JSX.HTMLAttributes<HTMLDetailsElement>, 'class'> {
+interface ToolCallCardProps extends Omit<DetailsHTMLAttributes<HTMLDetailsElement>, 'class'> {
   /** Fully-qualified tool name, e.g. `pkg.fn`. */
   name: string;
   /** Serialized invocation arguments. */

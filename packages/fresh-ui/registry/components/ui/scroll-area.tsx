@@ -4,12 +4,12 @@
  * @depends theme-seed, cn
  * @description Named native scrolling viewport with no simulated scrollbar controls.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Inputs for a named native scrolling region; root dimensions belong to the caller. */
 export interface ScrollAreaProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   /** Accessible name of the focusable viewport. */
   label: string;
   /** Native overflow axes; defaults to vertical. */

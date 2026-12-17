@@ -5,7 +5,7 @@
  * @description Persistent feedback banner with optional native dismissal and controlled visibility.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { Icon, type IconName } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
@@ -16,7 +16,7 @@ export type AlertVariant = 'neutral' | 'info' | 'success' | 'warning' | 'destruc
 /** Strong emphasis replaces the box edge with a leading rule on the neutral surface. */
 export type AlertEmphasis = 'subtle' | 'strong';
 
-type AlertProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'title'> & {
+type AlertProps = Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children' | 'title'> & {
   children?: Renderable;
   class?: string;
   /** False hides the decorative glyph; custom content replaces the default. */

@@ -4,12 +4,12 @@
  * @depends theme-seed, cn
  * @description CSS-responsive Docs introduction with caller-owned actions and aside content.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Useful SSR; omission of breakpoint measures this block's own width through CSS. */
 export interface HeroProps
-  extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class' | 'title' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'title' | 'children'> {
   layout?: 'split' | 'centered';
   breakpoint?: 'desktop' | 'mobile';
   eyebrow?: ComponentChildren;

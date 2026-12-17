@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Native document outline with an optional mobile disclosure.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { AnchorHTMLAttributes, ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
@@ -20,7 +20,7 @@ const ITEM_SELECTOR = 'a[data-scope="toc"][data-part="item"]';
 
 /** Responsive hooks run within the caller's island; forced mobile also works as native SSR. */
 export interface TocProps
-  extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class'>, SectionNavigationOptions {
+  extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'role'>, SectionNavigationOptions {
   children: ComponentChildren;
   links?: ComponentChildren;
   label?: string;
@@ -29,7 +29,8 @@ export interface TocProps
 }
 
 /** Current is root-owned; state only forces a rest/hover preview. */
-export interface TocItemProps extends Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, 'class'> {
+export interface TocItemProps
+  extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'class' | 'href' | 'role'> {
   href: string;
   children: ComponentChildren;
   level?: '2' | '3';
@@ -76,7 +77,7 @@ function TocRoot({
 }: TocProps): VNode {
   const root = useRef<HTMLElement>(null);
   const [measured, setMeasured] = useState<'desktop' | 'mobile'>('desktop');
-  const pendingFocus = useRef<{ href: string | null }>();
+  const pendingFocus = useRef<{ href: string | null } | undefined>(undefined);
   const view = breakpoint ?? measured;
   const navigation = useSectionNavigation(root, ITEM_SELECTOR, {
     currentId,

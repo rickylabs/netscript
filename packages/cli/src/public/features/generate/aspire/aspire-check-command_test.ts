@@ -5,7 +5,7 @@ import { assert, assertEquals, assertMatch } from '@std/assert';
 import { dirname, fromFileUrl, join, resolve, toFileUrl } from '@std/path';
 import { walk } from '@std/fs';
 import { SCAFFOLD_VERSIONS } from '../../../../kernel/constants/scaffold/scaffold-versions.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../../deno.json' with { type: 'json' };
 
 const REPO_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), '../../../../../../..');
 const CLI = Deno.env.get('NETSCRIPT_ASPIRE_CHECK_CLI') ??
@@ -67,7 +67,7 @@ async function withProject(run: (root: string) => Promise<void>) {
     await Deno.writeTextFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config': toFileUrl(join(REPO_ROOT, 'packages/config/mod.ts')).href,
         },

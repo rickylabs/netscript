@@ -8,7 +8,7 @@
  * messages are card-less prose. Exports `renderInline` and `TypingIndicator`.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import { Avatar } from './avatar.tsx';
 import { CitationChip } from './citation-chip.tsx';
@@ -132,7 +132,7 @@ function renderBlock(block: MessageBlock): VNode {
   return <CodeBlock code={block.code} filename={block.filename} lang={block.lang} />;
 }
 
-interface MessageProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+interface MessageProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   message: MessageData;
   ctx?: MessageCtx;
   class?: string;

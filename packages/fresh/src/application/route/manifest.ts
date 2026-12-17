@@ -17,7 +17,14 @@ export type {
 } from './manifest-types.ts';
 
 const ROUTE_FILE_EXTENSIONS = new Set(['.ts', '.tsx']);
-const IGNORED_DIRECTORIES = new Set(['.git', '_fresh', 'coverage', 'dist', 'node_modules']);
+const IGNORED_DIRECTORIES = new Set([
+  '.git',
+  '_fresh',
+  '.output',
+  'coverage',
+  'dist',
+  'node_modules',
+]);
 
 interface RawManifestExpression {
   __raw: string;
@@ -293,6 +300,13 @@ export function resolveNetScriptRouteManifestOptions(
   };
 }
 
+function isRouteSourcePath(filePath: string, routesDir: string): boolean {
+  if (!filePath.startsWith(routesDir)) return false;
+  const segments = toPosixRelativePath(routesDir, filePath).split('/');
+  return segments[0] !== '..' &&
+    !segments.slice(0, -1).some((name) => IGNORED_DIRECTORIES.has(name));
+}
+
 /**
  * Determine whether a file change should trigger a manifest rebuild.
  *
@@ -305,7 +319,7 @@ export function isRouteManifestRelevantPath(
   options: ResolvedNetScriptRouteManifestOptions,
 ): boolean {
   const normalizedPath = normalizeFsPath(filePath);
-  if (!normalizedPath.startsWith(options.routesDir)) {
+  if (!isRouteSourcePath(normalizedPath, options.routesDir)) {
     return false;
   }
 
@@ -325,7 +339,7 @@ export function isRouteManifestWatchPath(
   options: ResolvedNetScriptRouteManifestOptions,
 ): boolean {
   const normalizedPath = normalizeFsPath(filePath);
-  if (!normalizedPath.startsWith(options.routesDir)) {
+  if (!isRouteSourcePath(normalizedPath, options.routesDir)) {
     return false;
   }
 

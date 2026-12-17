@@ -5,15 +5,15 @@
  * @description One native editable input, rendered as grouped visual character slots.
  */
 import { Fragment } from 'preact';
-import type { JSX, VNode } from 'preact';
+import type { InputHTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 
 /** A single input preserves selection, IME, autofill, mobile keyboard and native editing. */
 export interface InputOTPProps extends
   Omit<
-    JSX.InputHTMLAttributes<HTMLInputElement>,
-    'class' | 'size' | 'value' | 'defaultValue' | 'maxLength' | 'children'
+    InputHTMLAttributes<HTMLInputElement>,
+    'class' | 'role' | 'type' | 'size' | 'value' | 'defaultValue' | 'maxLength' | 'children'
   > {
   label: string;
   length?: 4 | 6;

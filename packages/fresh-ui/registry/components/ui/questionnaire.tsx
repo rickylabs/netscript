@@ -4,7 +4,7 @@
  * @depends theme-seed, cn
  * @description Native answer form with caller-owned validation and progression.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, FormHTMLAttributes, GenericEventHandler, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 
@@ -20,8 +20,8 @@ export interface QuestionnaireOption {
 /** Native form attributes include caller onSubmit, onReset, action and method. */
 export interface QuestionnaireProps extends
   Omit<
-    JSX.HTMLAttributes<HTMLFormElement>,
-    'class' | 'title' | 'value' | 'defaultValue' | 'onReset'
+    FormHTMLAttributes<HTMLFormElement>,
+    'class' | 'role' | 'title' | 'value' | 'defaultValue' | 'onReset'
   > {
   title: ComponentChildren;
   description?: ComponentChildren;
@@ -40,7 +40,7 @@ export interface QuestionnaireProps extends
   defaultText?: string;
   onTextChange?: (text: string) => void;
   placeholder?: string;
-  onReset?: JSX.GenericEventHandler<HTMLFormElement>;
+  onReset?: GenericEventHandler<HTMLFormElement>;
   class?: string;
 }
 const DEFAULT_FIELD_NAME = 'answer';

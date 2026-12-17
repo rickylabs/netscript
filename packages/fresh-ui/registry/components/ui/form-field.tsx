@@ -5,12 +5,12 @@
  * @description Composed field wrapper for labels, help text, and error messaging.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 import { Label } from './label.tsx';
 
-interface FormFieldProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'children' | 'class'> {
+interface FormFieldProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'class'> {
   label: Renderable;
   name: string;
   required?: boolean;

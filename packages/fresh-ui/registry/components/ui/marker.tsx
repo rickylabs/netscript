@@ -4,14 +4,14 @@
  * @depends theme-seed
  * @description In-thread event label with optional icon and separator rules.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Presentation variants of a thread event label. */
 export type MarkerVariant = 'default' | 'border' | 'separator';
 
 /** Marker adds no live region or keyboard interaction of its own. */
-export interface MarkerProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+export interface MarkerProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   variant?: MarkerVariant;
   icon?: ComponentChildren;
   label?: ComponentChildren;

@@ -1,17 +1,7 @@
-import { fresh } from 'jsr:@fresh/plugin-vite@1.1.2';
-import { resolve } from 'node:path';
-import type { UserConfig } from 'vite';
+import { freshFixture } from '../../_fixtures/vite-runtime.ts';
 
-const config: UserConfig = {
-  root: import.meta.dirname,
-  resolve: {
-    alias: {
-      '@opentelemetry/api': resolve(import.meta.dirname!, 'otel-api.ts'),
-    },
-  },
-  plugins: [
-    fresh({ islandSpecifiers: ['@netscript/fresh/defer/island'] }),
-  ],
-};
+const config: ReturnType<typeof freshFixture> = freshFixture(import.meta.url, [
+  '@netscript/fresh/defer/island',
+]);
 
 export default config;

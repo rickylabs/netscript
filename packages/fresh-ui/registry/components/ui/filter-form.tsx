@@ -1,8 +1,9 @@
-import type { JSX, VNode } from 'preact';
+import type { FormHTMLAttributes, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
-interface FilterFormProps {
+interface FilterFormProps
+  extends Omit<FormHTMLAttributes<HTMLFormElement>, 'class' | 'children' | 'role'> {
   children: Renderable;
   class?: string;
   action?: string;
@@ -12,7 +13,7 @@ interface FilterFormProps {
 }
 
 interface FilterFormSectionProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: Renderable;
   class?: string;
 }

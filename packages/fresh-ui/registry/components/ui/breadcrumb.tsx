@@ -1,4 +1,4 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -14,7 +14,7 @@ export interface BreadcrumbItem {
   icon?: Renderable;
 }
 
-interface BreadcrumbProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class' | 'children'> {
+interface BreadcrumbProps extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'children' | 'role'> {
   items: readonly BreadcrumbItem[];
   class?: string;
 }

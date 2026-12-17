@@ -11,7 +11,7 @@ export function createFieldId(formId: string, path: string): string {
   return sanitizedPath ? `${formId}-${sanitizedPath}` : formId;
 }
 
-export function mergeControlProps<TOverrides extends Record<string, unknown>>(
+export function mergeControlProps<const TOverrides extends Record<string, unknown>>(
   base: ControlProps,
   overrides: TOverrides,
 ): ControlProps & TOverrides {

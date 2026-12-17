@@ -5,10 +5,10 @@
  * @description Native noninteractive keyboard notation and grouped shortcuts.
  */
 import { toChildArray } from 'preact';
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
-export interface KbdProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'size' | 'class'> {
+export interface KbdProps extends Omit<HTMLAttributes<HTMLElement>, 'size' | 'class'> {
   children: ComponentChildren;
   size?: 'sm' | 'md';
   variant?: 'default' | 'inverse';

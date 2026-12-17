@@ -6,7 +6,7 @@ import { defineConfig } from '@netscript/config';
 import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { DenoProcess } from '../../../../../kernel/adapters/runtime/process/deno-process.ts';
 import { RemoteError } from '../../../../../kernel/domain/errors/cli-exit-error.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../../../deno.json' with { type: 'json' };
 import { netscriptJsrSpecifier } from '../../../../../kernel/constants/jsr-specifiers.ts';
 import type { DiagnosticEvidencePort } from '@netscript/mcp';
 import { createInstalledRuntimeRegistryGenerator } from '../../../generate/plugins/installed-runtime-registry-generator.ts';
@@ -351,7 +351,7 @@ async function writeProjectConfig(projectRoot: string): Promise<void> {
     join(projectRoot, 'deno.json'),
     `${
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           ...rootConfig.imports,
           '@netscript/plugin/cli': toFileUrl(
@@ -374,7 +374,7 @@ async function writeAiProject(projectRoot: string): Promise<void> {
     join(projectRoot, 'deno.json'),
     `${
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           ...rootConfig.imports,
           '@netscript/plugin/cli': toFileUrl(

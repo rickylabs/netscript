@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Media and caller-owned transfer state with independent native actions.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
@@ -21,7 +21,7 @@ const STATE_LABELS: Readonly<Record<Exclude<AttachmentState, 'idle'>, string>> =
 
 /** Media alt text, progress and action handlers belong to the caller. */
 export interface AttachmentProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'title' | 'size' | 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'size' | 'class' | 'children'> {
   title: ComponentChildren;
   description?: ComponentChildren;
   media?: ComponentChildren;

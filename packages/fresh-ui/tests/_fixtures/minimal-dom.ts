@@ -60,6 +60,10 @@ export class MinimalNode implements ContainerNode {
     return node;
   }
 
+  remove(): void {
+    this.parentNode?.removeChild(this);
+  }
+
   removeChild(child: ContainerNode): ContainerNode {
     const node = child as MinimalNode;
     const idx = this.childNodes.indexOf(node);

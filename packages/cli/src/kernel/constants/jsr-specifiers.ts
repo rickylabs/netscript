@@ -12,6 +12,7 @@ export type NetscriptPackage =
   | 'database'
   | 'email'
   | 'fresh'
+  | 'fresh-runtime'
   | 'fresh-ui'
   | 'kv'
   | 'logger'
@@ -62,6 +63,7 @@ export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   database: netscriptJsrSpecifier('database'),
   email: netscriptJsrSpecifier('email'),
   fresh: netscriptJsrSpecifier('fresh'),
+  'fresh-runtime': netscriptJsrSpecifier('fresh-runtime'),
   'fresh-ui': netscriptJsrSpecifier('fresh-ui'),
   kv: netscriptJsrSpecifier('kv'),
   logger: netscriptJsrSpecifier('logger'),

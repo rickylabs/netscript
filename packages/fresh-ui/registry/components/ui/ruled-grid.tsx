@@ -4,11 +4,11 @@
  * @depends theme-seed, cn
  * @description Responsive Docs cards with native caller-owned controls and logical rules.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /** Column requests adapt to the block's available inline size without JavaScript. */
-export interface RuledGridProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+export interface RuledGridProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   columns?: '2' | '3' | '4';
   variant?: 'ruled' | 'feature';
   class?: string;
@@ -16,7 +16,7 @@ export interface RuledGridProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>,
 
 /** A private Docs card; supplied title/action controls retain native behavior. */
 export interface RuledGridCellProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'title'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'title'> {
   eyebrow?: ComponentChildren;
   icon?: ComponentChildren;
   title?: ComponentChildren;

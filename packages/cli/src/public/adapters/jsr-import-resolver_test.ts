@@ -13,6 +13,18 @@ describe('JsrImportResolver', () => {
       netscriptJsrSpecifier('fresh'),
     );
     assertEquals(
+      resolver.resolveImport(SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME),
+      netscriptJsrSpecifier('fresh-runtime', ''),
+    );
+    assertEquals(
+      resolver.resolveImport(SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_RUNTIME),
+      netscriptJsrSpecifier('fresh-runtime', '/runtime'),
+    );
+    assertEquals(
+      resolver.resolveImport(SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_RUNTIME_VITE),
+      netscriptJsrSpecifier('fresh-runtime', '/vite'),
+    );
+    assertEquals(
       resolver.resolveImport(SCAFFOLD_PACKAGES.NETSCRIPT_FRESH_VITE),
       netscriptJsrSpecifier('fresh', '/vite'),
     );

@@ -6,7 +6,7 @@
  * tokens and zero external graph dependencies.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { Icon, type IconName, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
@@ -43,7 +43,7 @@ export interface FlowDiagramEdge {
 }
 
 /** Props for {@link FlowDiagram}. */
-export interface FlowDiagramProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class' | 'title'> {
+export interface FlowDiagramProps extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'title'> {
   /** Ordered list of diagram nodes. */
   readonly nodes: readonly FlowDiagramNode[];
   /** Directed edges connecting nodes by ID. */

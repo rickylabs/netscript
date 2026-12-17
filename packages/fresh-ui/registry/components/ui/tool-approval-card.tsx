@@ -5,7 +5,7 @@
  * @description Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { Icon, resolveRiskTone, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
@@ -20,7 +20,7 @@ export type ToolApprovalSummarySegment = string | { readonly code: string };
 
 /** Props for {@link ToolApprovalCard}. */
 export interface ToolApprovalCardProps
-  extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class' | 'title'> {
+  extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'role' | 'title'> {
   /** Server-minted single-use Approval Intent identifier. */
   readonly intentId: string;
   /** Human-readable operation identifier (e.g. `deployments.rollback`). */

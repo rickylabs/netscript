@@ -1,4 +1,4 @@
-import { Partial } from 'fresh/runtime';
+import { Partial } from '../../../internal/fresh-compat.ts';
 import type { FormContent } from './form.tsx';
 
 /** Props accepted by the form partial-region helper. */

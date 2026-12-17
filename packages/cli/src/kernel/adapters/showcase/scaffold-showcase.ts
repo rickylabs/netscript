@@ -5,7 +5,7 @@ import type { ScaffoldResult } from '../../domain/core-types.ts';
 import { TEMPLATE_KEYS } from '../../assets/manifest.ts';
 import { netscriptJsrSpecifier } from '../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../templates/template-asset.ts';
-import { northwindVocabulary, showcaseFiles } from './showcase-files.ts';
+import { northwindVocabulary, showcaseFiles, showcaseHeadModule } from './showcase-files.ts';
 
 /** Compose the opt-in commerce recipe after the unchanged default scaffold phases. */
 export async function scaffoldShowcase(
@@ -26,6 +26,7 @@ export async function scaffoldShowcase(
   const patch = async (path: string, transform: (source: string) => string) =>
     write(path, transform(await read(path)));
   const variables = {
+    showcaseHead: showcaseHeadModule(),
     appName: options.appName,
     projectName: options.name,
     dbEngine: options.dbEngine,

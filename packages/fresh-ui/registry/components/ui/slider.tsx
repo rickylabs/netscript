@@ -4,13 +4,12 @@
  * @depends theme-seed
  * @description One or two native range inputs own keyboard, stepping and form semantics.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 
 /** Numeric thumb values are separate from the design's value-label visibility boolean. */
-export interface SliderProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
+export interface SliderProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'onChange'> {
   label: string;
   labels?: readonly string[];
   name?: string;

@@ -4,7 +4,7 @@
  * @depends theme-seed, cn
  * @description Native message viewport that follows growth only while pinned.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
@@ -27,7 +27,7 @@ const NATIVE_SCROLL_KEYS = new Set([
 
 /** Caller supplies a finite height or a constrained parent, plus an accessible name. */
 export interface MessageScrollerProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   label: string;
   children?: ComponentChildren;
   followEnd?: boolean;
@@ -56,7 +56,7 @@ function MessageScrollerRoot({
   const initialized = useRef(false);
   const pinned = useRef(followEnd);
   const [scrollable, setScrollable] = useState<MessageScrollability>('none');
-  const refresh = useRef<(() => void) | undefined>();
+  const refresh = useRef<(() => void) | undefined>(undefined);
   const latest = () => {
     viewport.current?.scrollTo({ top: viewport.current.scrollHeight, behavior: 'instant' });
     pinned.current = true;
@@ -187,7 +187,7 @@ function MessageScrollerRoot({
 
 /** Optional native message boundary; content semantics belong to its caller. */
 function MessageItem(
-  { class: className, children, ...props }: Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> & {
+  { class: className, children, ...props }: Omit<HTMLAttributes<HTMLDivElement>, 'class'> & {
     class?: string;
   },
 ): VNode {

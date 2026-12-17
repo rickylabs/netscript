@@ -8,6 +8,7 @@ import {
   NETSCRIPT_RELEASE_VERSION,
   netscriptJsrSpecifier,
 } from '../../../../kernel/constants/jsr-specifiers.ts';
+import sourceWorkspace from '../../../../../../../deno.json' with { type: 'json' };
 import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
 import type { ProcessPort, ProcessResult } from '../../../../kernel/ports/process-port.ts';
 import { registerGeneratedJobRegistry } from '../../../../../../../plugins/workers/src/runtime/generated-jobs.ts';
@@ -860,9 +861,13 @@ async function writeProjectConfig(
   imports: Readonly<Record<string, string>>,
   workspace?: readonly string[],
 ): Promise<void> {
+  // Only fixtures that import the checkout inherit its complete workspace catalog.
+  const catalog = imports['@netscript/plugin/cli']?.startsWith('file:')
+    ? sourceWorkspace.catalog
+    : SCAFFOLD_WORKSPACE_CATALOG;
   await write(
     join(projectRoot, 'deno.json'),
-    `${JSON.stringify({ catalog: SCAFFOLD_WORKSPACE_CATALOG, imports, workspace })}\n`,
+    `${JSON.stringify({ catalog, imports, workspace })}\n`,
   );
 }
 

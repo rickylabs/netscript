@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Ordered progress steps; only actual links participate in native keyboard navigation.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 export interface StepperStep {
@@ -14,7 +14,7 @@ export interface StepperStep {
   status: 'complete' | 'current' | 'upcoming' | 'error';
   href?: string;
 }
-export interface StepperProps extends Omit<JSX.HTMLAttributes<HTMLOListElement>, 'class'> {
+export interface StepperProps extends Omit<HTMLAttributes<HTMLOListElement>, 'class' | 'role'> {
   steps: readonly StepperStep[];
   orientation?: 'horizontal' | 'vertical';
   description?: boolean;

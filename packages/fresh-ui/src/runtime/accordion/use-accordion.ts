@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import type { DetailsHTMLAttributes, HTMLAttributes, TargetedKeyboardEvent } from 'preact';
 import { useSignal } from '@preact/signals';
 import { useCallback, useId, useRef } from 'preact/hooks';
 import { getNextCollectionIndex } from '../_internal/collection-navigation.ts';
@@ -153,7 +153,7 @@ export function useAccordion({
   );
 
   const getRootProps = useCallback(
-    (props: JSX.HTMLAttributes<HTMLDivElement> = {}): AccordionRootElementProps => ({
+    (props: HTMLAttributes<HTMLDivElement> = {}): AccordionRootElementProps => ({
       ...props,
       'data-orientation': orientation,
       'data-part': 'root',
@@ -166,7 +166,7 @@ export function useAccordion({
   const getItemProps = useCallback(
     (
       item: AccordionItemOptions,
-      props: JSX.HTMLAttributes<HTMLDivElement> = {},
+      props: DetailsHTMLAttributes<HTMLDetailsElement> = {},
     ): AccordionItemElementProps => {
       const state = getItemState(item);
 
@@ -181,7 +181,7 @@ export function useAccordion({
         'data-value': item.value,
         name: multiple ? undefined : rootId,
         open: state.expanded ? true : undefined,
-      } as AccordionItemElementProps;
+      };
     },
     [getItemState, multiple, orientation, rootId],
   );
@@ -189,7 +189,7 @@ export function useAccordion({
   const getItemTriggerProps = useCallback(
     (
       item: AccordionItemOptions,
-      props: JSX.HTMLAttributes<HTMLElement> = {},
+      props: HTMLAttributes<HTMLElement> = {},
     ): AccordionItemTriggerElementProps => {
       const state = getItemState(item);
       const triggerId = `${rootId}-trigger-${item.value}`;
@@ -213,7 +213,7 @@ export function useAccordion({
         onFocus: composeEventHandlers(props.onFocus, () => setFocusedValue(item.value)),
         onKeyDown: composeEventHandlers(
           props.onKeyDown,
-          (event: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+          (event: TargetedKeyboardEvent<HTMLElement>) => {
             const supportedKeys = [
               'ArrowLeft',
               'ArrowRight',
@@ -251,7 +251,7 @@ export function useAccordion({
   const getItemIndicatorProps = useCallback(
     (
       item: AccordionItemOptions,
-      props: JSX.HTMLAttributes<HTMLDivElement> = {},
+      props: HTMLAttributes<HTMLDivElement> = {},
     ): AccordionItemIndicatorElementProps => {
       const state = getItemState(item);
 
@@ -271,7 +271,7 @@ export function useAccordion({
   const getItemContentProps = useCallback(
     (
       item: AccordionItemOptions,
-      props: JSX.HTMLAttributes<HTMLDivElement> = {},
+      props: HTMLAttributes<HTMLDivElement> = {},
     ): AccordionItemContentElementProps => {
       const state = getItemState(item);
       const triggerId = `${rootId}-trigger-${item.value}`;

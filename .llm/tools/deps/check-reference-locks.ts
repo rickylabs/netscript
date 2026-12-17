@@ -2,6 +2,7 @@
 import { join } from '@std/path';
 import { prepareDesktopFixture } from '../../../packages/cli/e2e/src/adapters/native-desktop/fixture-workspace.ts';
 import { MAINTAINED_REFERENCE_LOCK_FILES } from './bump-version.ts';
+import { checkReadmeReferenceLock } from './readme-reference-lock.ts';
 
 /** Runtime and test entrypoints covered by the staged desktop reference lock. */
 export const DESKTOP_REFERENCE_ENTRYPOINTS: readonly string[] = [
@@ -66,6 +67,7 @@ export const REFERENCE_LOCK_CHECKS: Readonly<Record<string, (root: string) => Pr
   'resources/examples/expo-streams/deno.lock': (root) =>
     checkReferenceLock(join(root, 'resources/examples/expo-streams')),
   'packages/cli/e2e/fixtures/desktop-native/deno.lock': checkDesktopReferenceLock,
+  'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock': checkReadmeReferenceLock,
 };
 
 if (import.meta.main) {

@@ -1,6 +1,6 @@
 import { checkGeneratedFiles } from '../../../../../../.llm/tools/testing/check-generated-files.ts';
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
-import { join } from '@std/path';
+import { fromFileUrl, join } from '@std/path';
 import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
 import { StringTemplateAdapter } from '../../adapters/scaffold/template-adapter.ts';
 import { loadResourceSliceTemplateAssets } from '../../adapters/templates/scaffold-template-assets.ts';
@@ -17,6 +17,8 @@ import {
   QUERY_RESULT_SUCCESS_RETURN,
   QUERY_RESULT_TEMPLATE,
 } from '../ui/page/query-result-template.ts';
+
+const repo = fromFileUrl(new URL('../../../../../../', import.meta.url));
 
 const GOLDEN_HASHES: Readonly<
   Record<string, readonly (readonly [path: string, hash: string])[]>
@@ -320,7 +322,7 @@ Deno.test('combined render records every strict canonical page/view predecessor'
 });
 
 Deno.test('full render type-checks as a consumer without starting a server', async () => {
-  const fixtureParent = join(Deno.cwd(), 'packages', 'cli');
+  const fixtureParent = join(repo, 'packages', 'cli');
   const fixtureRoot = await Deno.makeTempDir({ dir: fixtureParent, prefix: '.resource-slice-' });
   try {
     const candidates = await render(['form', 'partial', 'stream']);
@@ -352,9 +354,8 @@ Deno.test('full render type-checks as a consumer without starting a server', asy
 });
 
 async function writeConsumerFixture(root: string): Promise<void> {
-  const repo = Deno.cwd();
-  const fresh = `${repo}/packages/fresh`;
-  const sdk = `${repo}/packages/sdk`;
+  const fresh = join(repo, 'packages', 'fresh');
+  const sdk = join(repo, 'packages', 'sdk');
   const workspaceConfig = JSON.parse(await Deno.readTextFile(join(repo, 'deno.json'))) as {
     readonly catalog: Readonly<Record<string, string>>;
   };

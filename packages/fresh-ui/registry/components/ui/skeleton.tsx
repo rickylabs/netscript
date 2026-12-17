@@ -5,10 +5,10 @@
  * @description Generic dashboard loading scaffold for table, stats, detail, and form surfaces.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
-interface SkeletonProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+interface SkeletonProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   cards?: number;
   class?: string;
   columns?: number;
@@ -21,7 +21,7 @@ function clamp(value: number, fallback: number): number {
 }
 
 function SkeletonBlock(
-  { class: className, style, ...props }: Omit<JSX.HTMLAttributes<HTMLSpanElement>, 'class'> & {
+  { class: className, style, ...props }: Omit<HTMLAttributes<HTMLSpanElement>, 'class'> & {
     class?: string;
   },
 ): VNode {

@@ -5,7 +5,7 @@
  * @description Native select wrapper with token-driven focus and error states.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { SelectHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -21,7 +21,7 @@ export interface SelectOption {
 }
 
 interface SelectProps
-  extends Omit<JSX.SelectHTMLAttributes<HTMLSelectElement>, 'class' | 'children'> {
+  extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'class' | 'role' | 'children'> {
   class?: string;
   error?: boolean;
   options: readonly SelectOption[];

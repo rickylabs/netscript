@@ -147,6 +147,16 @@ Deno.test('createNetScriptVitePlugin returns config through official plugin hook
     'Expected Preact Signals to be included in resolve.dedupe',
   );
   assert(config.server?.fs?.allow?.includes('C:/repo'), 'Expected workspace root in fs.allow');
+  const ignored = config.server?.watch?.ignored;
+  assert(
+    Array.isArray(ignored) && ignored.includes('**/.output/**'),
+    'Ignore generated deployments',
+  );
+  const disabled = asConfigHook(plugin)({ server: { watch: null } }, {
+    command: 'serve',
+    mode: 'development',
+  });
+  assert(disabled?.server?.watch === undefined, 'Respect disabled watching');
   assert(
     config.define?.['import.meta.env.VITE_USERS_URL'] === '"http://localhost:3000"',
     'Expected env define entry',

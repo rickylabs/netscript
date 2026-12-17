@@ -5,11 +5,11 @@
  * @description CSS-first toggle switch built on a native checkbox input.
  */
 
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
 export interface SwitchProps
-  extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type' | 'class' | 'children'> {
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'class' | 'role' | 'children'> {
   children: ComponentChildren;
   class?: string;
   description?: ComponentChildren;
