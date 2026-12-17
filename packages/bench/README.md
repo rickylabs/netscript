@@ -34,19 +34,30 @@ analysis from a trusted run. The command verifies the run and plan digest and ha
 exact contents of every receipt against the selected cell and block. Run it separately
 for each CPU allocation. Screening is exploratory and requires at least two blocks here.
 
-Each block must meet all three budgets. Capacity uses the passing end of a resolved
-open-loop bracket. Throughput counts correct responses within the 20-second closed-loop
-window at 64 connections. The latency ceiling is in milliseconds at 200 requests per
-second. The separate protocol test counts requests over 100 ms at each open-loop rate.
-This gate is strict about clean evidence. It rejects flagged steps, inconsistent timings
-or workload pins, send gaps, CPU saturation in the load generator or infrastructure,
-connection peaks above 32, and unreconciled writes. It accepts only the default full-ORM,
-non-preview Batteries variant. Check the build revision and framework version in its JSON
-output against the candidate you intended to measure.
+The reader accepts only the default full-ORM, non-preview Batteries variant. It checks
+the application CPU set, workload and build pins, generator windows, operation totals,
+ledger, verdicts and capacity bounds. Block numbers must be consecutive. A replacement
+may run after later blocks if the selected trials do not overlap in time.
 
-Exit zero means all blocks passed. A budget miss exits 1 and prints each block's result.
-Invalid evidence exits 2. The report makes no cross-framework comparison and does not
-certify a release or replace the matrix's analysis.
+Each block must meet all three budgets. Capacity uses the passing end of a resolved
+open-loop bracket. A higher probe can fail on latency, unsent requests, bad responses,
+timeouts, queue drain, writes or sustained connection overruns. Its reasons appear in
+`probes`. The passing and failing bounds remain visible when a search cannot resolve.
+Infrastructure pressure at either final bound sets `limitedBy` to `infra` and prevents an
+application capacity pass. Other flags, including a single connection overrun, restarts
+and busy load cores, appear in `caveats` alongside warm-up drift.
+
+Throughput counts correct responses inside the closed 64-connection window of 20 seconds.
+The latency ceiling applies at 200 requests per second. The independent protocol test
+counts requests over 100 ms at every open-loop rate. A latency-only miss keeps its p99.
+Wrong or unreconciled answers suppress the affected metric.
+
+Exit zero means all blocks passed. Exit 1 reports per-block reasons for a failed fixed
+profile, warm-up, budget or unproven application capacity. Exit 2 reports invalid
+measurements such as a saturated generator, inconsistent evidence or a selection error.
+Diagnostics include available receipt identity and provenance. Check the revision and
+framework version against the intended candidate. Screening remains exploratory.
+The report makes no cross-framework comparison and cannot certify a release.
 
 ## Why it exists
 

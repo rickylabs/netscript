@@ -5,46 +5,53 @@ const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const image = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const nonempty = z.string().min(1);
 const rate = z.int().positive();
-const zero = z.literal(0);
-const operation = z.object({ requests: rate, ok: rate, networkErrors: zero });
+const count = z.int().nonnegative();
+const offered = z.number().positive();
+const flag = z.union([
+  z.enum(['restarted-before-step', 'infra-limited', 'load-cores-busy']),
+  z.string().regex(/^connections-(?:3[3-9]|[4-9]\d|[1-9]\d{2,})-once$/),
+]);
+const outcome = z.object({
+  verdict: z.enum(['pass', 'fail', 'invalid']),
+  flags: z.array(flag),
+  reasons: z.array(nonempty),
+});
+const operation = z.object({ requests: count, ok: count, networkErrors: count });
 const profile = z.enum(['closed64', 'equal50', 'equal200', 'capacity']);
-const step = z.object({
+const step = outcome.extend({
   kind: profile,
-  rate: rate.nullable(),
-  verdict: z.enum(['pass', 'fail']),
-  correct: z.literal(true),
-  flags: z.array(z.string()).length(0),
-  reasons: z.array(z.string()),
+  rate: offered.nullable(),
+  correct: z.boolean(),
   window: z.object({ from: z.number(), to: z.number() }),
   foreign: z.object({
-    loadBusyPct: z.number().min(0).max(85),
+    loadBusyPct: z.number().nonnegative(),
     loadCpuPct: z.number().nonnegative(),
   }),
-  drainMs: z.number().min(0).max(15000),
-  connections: z.object({ max: rate.max(32), samples: rate.min(10), longestOver: zero }),
-  infraCpuPct: z.number().min(0).max(85),
+  drainMs: count,
+  connections: z.object({ max: count, samples: count, longestOver: count }),
+  infraCpuPct: z.number().nonnegative(),
   load: z.object({
     mode: z.enum(['open', 'closed']),
     startedUnixMs: z.number().positive(),
     endedUnixMs: z.number().positive(),
     seed: z.literal(20261215),
     durationSec: z.literal(20),
-    targetRps: rate.nullable(),
+    targetRps: offered.nullable(),
     scheduled: rate.optional(),
     requests: rate,
-    ok: rate,
-    okInWindow: rate,
-    networkErrors: zero,
-    bad: zero,
-    unsent: zero.optional(),
+    ok: count,
+    okInWindow: count,
+    networkErrors: count,
+    bad: count,
+    unsent: count.optional(),
     over100Ms: z.int().nonnegative(),
-    disposableExhausted: z.literal(false),
-    generatorCpuPct: z.number().min(0).max(85),
+    disposableExhausted: z.boolean(),
+    generatorCpuPct: z.number().nonnegative(),
     elapsedSec: z.number().positive(),
     connectionCap: rate,
-    peakConnections: rate,
-    connectionsOpened: rate,
-    throughputRps: z.number().positive(),
+    peakConnections: count,
+    connectionsOpened: count,
+    throughputRps: z.number().nonnegative(),
     latencyMs: z.object({ P99: z.number().positive() }),
     perOperation: z.strictObject({
       list: operation,
@@ -55,16 +62,16 @@ const step = z.object({
     }),
   }),
   ledger: z.object({
-    created: rate,
-    deleted: rate,
-    audited: z.object({ created: rate, updated: rate, deleted: rate }),
-    missing: zero,
-    extra: zero,
-    duplicates: zero,
-    untraced: zero,
-    sharedTraces: zero,
-    dead: zero,
-    pending: zero,
+    created: count,
+    deleted: count,
+    audited: z.object({ created: count, updated: count, deleted: count }),
+    missing: count,
+    extra: count,
+    duplicates: count,
+    untraced: count,
+    sharedTraces: count,
+    dead: count,
+    pending: count,
   }),
 });
 
@@ -75,7 +82,7 @@ export const pg18Trial = z.object({
   block: rate,
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime(),
-  status: z.literal('complete'),
+  status: z.enum(['complete', 'partially-invalid']),
   evidence: z.enum(['screening', 'confirmation']),
   planSha256: digest.nullable(),
   app: nonempty,
@@ -106,25 +113,19 @@ export const pg18Trial = z.object({
     denoHarness: nonempty,
   }),
   profileOrder: z.array(profile).length(4),
-  warmup: z.array(
-    z.object({
-      verdict: z.literal('pass'),
-      bad: zero,
-      flags: z.array(z.string()).length(0),
-      reasons: z.array(z.string()).length(0),
-    }),
-  ),
+  warmup: z.array(outcome.extend({ rps: z.number().nonnegative(), bad: count })),
+  warmupDriftPct: z.number().nullable(),
   closed64: step,
   equal50: step,
   equal200: step,
   capacity: z.object({
-    resolved: z.literal(true),
-    limitedBy: z.literal('app'),
+    resolved: z.boolean(),
+    limitedBy: z.enum(['app', 'infra', 'unknown']),
     resolution: z.number().gt(1).max(1.1),
-    passingRps: rate,
-    failingRps: rate,
-    capacityRps: rate,
-    steps: z.array(step).min(2).max(12),
+    passingRps: offered.nullable(),
+    failingRps: offered.nullable(),
+    capacityRps: offered.nullable(),
+    steps: z.array(step).min(1).max(12),
   }),
 });
 

@@ -1,5 +1,6 @@
 import { Command } from '@cliffy/command';
-import { checkPg18Slo } from '../application/scoring/pg18-slo.ts';
+import { z } from 'zod';
+import { checkPg18Slo, describePg18Receipt } from '../application/scoring/pg18-slo.ts';
 
 /** Read existing trial files only. The external PG18 harness owns load generation. */
 export function createPg18SloCommand() {
@@ -17,12 +18,12 @@ export function createPg18SloCommand() {
     .option('--analysis <file:string>', 'Completed PG18 analysis.json. Required for confirmation.')
     .option('--screening', 'Accept screening receipts only. Defaults to confirmation.')
     .action(async (options, ...paths) => {
+      const receipts: string[] = [];
       try {
+        for (const path of paths) receipts.push(await Deno.readTextFile(path));
         if (!options.screening && !options.analysis) {
           throw new Error('Confirmation requires --analysis');
         }
-        const receipts: string[] = [];
-        for (const path of paths) receipts.push(await Deno.readTextFile(path));
         const analysis = options.analysis
           ? JSON.parse(await Deno.readTextFile(options.analysis))
           : undefined;
@@ -30,9 +31,23 @@ export function createPg18SloCommand() {
         console.log(JSON.stringify(result, null, 2));
         if (!result.passed) Deno.exitCode = 1;
       } catch (error) {
+        const diagnostic = error instanceof z.ZodError
+          ? error.issues.slice(0, 8).map((i) => i.path.join('.') + ' ' + i.code).join(', ')
+          : error instanceof SyntaxError
+          ? 'Unreadable JSON'
+          : error instanceof Error
+          ? error.message
+          : 'Unreadable inputs';
         console.error(
-          'Invalid PG18 evidence',
-          error instanceof Error ? error.message : 'unreadable inputs',
+          JSON.stringify(
+            {
+              error: 'Invalid PG18 evidence',
+              diagnostic,
+              receipts: receipts.map(describePg18Receipt),
+            },
+            null,
+            2,
+          ),
         );
         Deno.exitCode = 2;
       }
