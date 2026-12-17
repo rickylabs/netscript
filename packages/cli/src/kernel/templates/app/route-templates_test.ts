@@ -497,10 +497,21 @@ describe('app route template rendering', () => {
       appDesignFloatingSurfaceDemoTemplate,
       "import { Popover, Sheet, Tooltip } from '@netscript/fresh-ui/interactive';",
     );
-    assertStringIncludes(appDesignComponentsViewTemplate, "<FormControlsDemo kind='loading-button' />");
+    assertStringIncludes(
+      appDesignComponentsViewTemplate,
+      "<FormControlsDemo kind='loading-button' />",
+    );
     assertStringIncludes(appDesignComponentsViewTemplate, '<DesktopDemo kind={name} />');
     assertStringIncludes(appDesignFormControlsDemoTemplate, "from '@app/components/ui/mod.ts';");
-    for (const name of ['SecretField', 'KeyValueEditor', 'ChipsInput', 'DesktopTrayMenu', 'DesktopOnly']) {
+    for (
+      const name of [
+        'SecretField',
+        'KeyValueEditor',
+        'ChipsInput',
+        'DesktopTrayMenu',
+        'DesktopOnly',
+      ]
+    ) {
       assertStringIncludes(appDesignFormControlsDemoTemplate, '<' + name);
     }
     assertStringIncludes(appDesignFormControlsDemoTemplate, '<Button loading>Deploying</Button>');
