@@ -21,6 +21,8 @@ interface GraphInfo {
 
 interface Edge {
   target: string;
+  /** Original Deno dependency requirement, including its locked range and subpath. */
+  requirement?: string;
   packageRoot?: string;
 }
 
@@ -30,6 +32,7 @@ export class DenoGraph {
   #edges = new Map<string, Map<string, Edge>>();
   #sources = new Map<string, Module>();
   #pending = new Map<string, Promise<void>>();
+  #aliases = new Map<string, string>();
   #root = '';
 
   constructor(private readonly registry: string | undefined = Deno.env.get('JSR_URL')) {}
@@ -37,6 +40,7 @@ export class DenoGraph {
   async index(graph: RouteGraph, extra: readonly string[]): Promise<void> {
     this.#edges.clear();
     this.#sources.clear();
+    this.#aliases.clear();
     this.#root = graph.root;
     const islands = extra.map((id) =>
       id.startsWith('.') || isAbsolute(id) ? pathToFileURL(resolve(graph.root, id)).href : id
@@ -116,9 +120,14 @@ export class DenoGraph {
         const url = edge.code?.specifier;
         if (!url) continue;
         const resolved = ids.get(redirects[url] ?? url);
-        if (resolved) edges.set(edge.specifier, resolved);
-        else if (url.startsWith('npm:')) {
-          edges.set(edge.specifier, { target: url.replace(/^npm:\//, 'npm:') });
+        if (resolved) {
+          edges.set(
+            edge.specifier,
+            url.startsWith('npm:') ? { ...resolved, requirement: url } : resolved,
+          );
+        } else if (url.startsWith('npm:')) {
+          const requirement = url.replace(/^npm:\//, 'npm:');
+          edges.set(edge.specifier, { target: requirement, requirement });
         }
       }
       this.#edges.set(id, edges);
@@ -126,16 +135,25 @@ export class DenoGraph {
   }
 
   invalidate(file: string): void {
-    this.#edges.delete(normalizePath(file));
+    const key = normalizePath(file.split('?', 1)[0]);
+    this.#edges.delete(this.#aliases.get(key) ?? key);
+    this.#aliases.delete(key);
   }
 
   async resolve(id: string, importer: string): Promise<Edge | undefined> {
+    const key = normalizePath(importer.split('?', 1)[0]);
+    importer = this.#aliases.get(key) ?? key;
     // A Vite alias can introduce a source file outside the initial Deno graph.
     // Index that subtree exactly once, even during concurrent client and SSR loads.
     if (
       this.#root && !this.#edges.has(importer) && /\.[cm]?[jt]sx?$/.test(importer) &&
       !/\/(?:node_modules|\.fresh|\.nitro|\.output)\//.test(importer)
     ) {
+      // With preserveSymlinks Vite can name the link, while Deno indexes
+      // the real file and resolves dependencies in its own workspace scope.
+      importer = normalizePath(await Deno.realPath(importer));
+      if (importer !== key) this.#aliases.set(key, importer);
+      if (this.#edges.has(importer)) return this.#edges.get(importer)?.get(id);
       let loading = this.#pending.get(importer);
       if (!loading) {
         loading = this.#indexFile(importer).finally(() => this.#pending.delete(importer));

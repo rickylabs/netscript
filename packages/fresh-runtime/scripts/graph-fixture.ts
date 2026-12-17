@@ -64,10 +64,17 @@ export async function verifyAliasGraph(): Promise<void> {
       graph.resolve('sample', alias),
     ]);
     assertEquals(old?.target, 'npm:rou3@0.7.12');
+    assertEquals(old?.requirement, 'npm:rou3@0.7.12');
+    assertEquals(await graph.resolve('rou3', alias + '?t=42'), old);
+    const link = join(root, 'linked.ts');
+    if (Deno.build.os !== 'windows') {
+      await Deno.symlink(alias, link);
+      assertEquals(await graph.resolve('rou3', link + '?v=3'), old);
+    }
     assert(old?.packageRoot && old.packageRoot !== edge?.packageRoot);
     assertEquals(missing, undefined);
     await write('plugin/mod.ts', 'import "sample";');
-    graph.invalidate(alias);
+    graph.invalidate((Deno.build.os === 'windows' ? alias : link) + '?t=42');
     const cached = await graph.resolve('sample', alias);
     assert(cached);
     assertStringIncludes(cached.target, '/.fresh/jsr/');

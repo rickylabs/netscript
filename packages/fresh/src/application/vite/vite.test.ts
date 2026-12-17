@@ -49,7 +49,7 @@ function asBuildStartHook(plugin: typeof assignablePlugin) {
   return plugin.buildStart as unknown as () => void;
 }
 
-function asResolveIdHook(plugin: typeof assignablePlugin) {
+function asResolveIdHook(plugin: Plugin) {
   return plugin.resolveId as unknown as (
     source: string,
     importer?: string,
@@ -74,6 +74,7 @@ function asResolveIdHook(plugin: typeof assignablePlugin) {
 
 Deno.test('SSR and Nitro preserve server dependencies before Fresh resolves npm files', async () => {
   const hook = asResolveIdHook(createNetScriptVitePlugin());
+  const composed = asResolveIdHook(applicationPlugins[0] as Plugin);
   for (const name of ['ssr', 'nitro', 'client']) {
     const context = {
       environment: { name, config: { consumer: name === 'client' ? 'client' : 'server' } },
@@ -87,6 +88,9 @@ Deno.test('SSR and Nitro preserve server dependencies before Fresh resolves npm 
       ]
     ) {
       const result = await hook.call(context, id);
+      const dev = { environment: { ...context.environment, mode: 'dev' } };
+      assert(await hook.call(dev, id) === null, 'Vite dev must resolve ' + id);
+      assert(await composed.call(context, id) === null, 'Keep the runtime importer for ' + id);
       if (name === 'client') {
         assert(result === null, 'Server externalization cannot apply to a client');
       } else {

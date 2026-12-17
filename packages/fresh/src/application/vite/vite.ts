@@ -384,6 +384,10 @@ export function createNetScriptVitePlugin(
         config.define = define;
       }
 
+      // The integrated runtime resolves externals against each importer's Deno
+      // graph. A blanket Rollup rule here would lose workspace catalog ranges.
+      if (options.islandSpecifiers) return config;
+
       // Externalize server-only packages with native CJS dynamic require()
       // calls that Vite cannot bundle correctly (e.g. ioredis, redis-errors).
       // Deno resolves these natively via npm: specifiers at runtime through
@@ -415,11 +419,12 @@ export function createNetScriptVitePlugin(
 
       return config;
     },
-    async resolveId(source, importer, options) {
+    async resolveId(source, importer, resolveOptions) {
       // Nitro follows SSR imports with a separate resolver. Return before the
       // runtime plugin turns the request into a path inside node_modules.
       if (
-        SERVER_EXTERNALS.some((pattern) => pattern.test(source)) &&
+        !options.islandSpecifiers && SERVER_EXTERNALS.some((pattern) => pattern.test(source)) &&
+        this.environment.mode !== 'dev' &&
         this.environment.config.consumer === 'server'
       ) return { id: source, external: true };
       const aliasImport = resolveAliasImport(source, aliasEntries);
@@ -428,7 +433,7 @@ export function createNetScriptVitePlugin(
       if (!preactSignalsImport && !PREACT_IMPORT_PATTERN.test(source)) return null;
 
       const resolved = await this.resolve(preactSignalsImport ?? source, importer, {
-        ...options,
+        ...resolveOptions,
         skipSelf: true,
       });
       if (!resolved) return null;
@@ -482,6 +487,7 @@ export function createNetScriptVitePlugin(
     return [
       plugin,
       fresh({
+        serverExternals: SERVER_EXTERNALS,
         outputDir: options.outputDir,
         islandSpecifiers: options.islandSpecifiers,
         ignore: options.ignore,

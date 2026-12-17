@@ -10,7 +10,7 @@ import '../entrypoints/signals.ts';
 import '../entrypoints/types.ts';
 import { builtinModules, createRequire, findPackageJSON, isBuiltin } from 'node:module';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { cwd } from 'node:process';
+import { cwd, env as processEnv } from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import prefresh from '@prefresh/vite';
 import * as Vite from 'vite';
@@ -30,11 +30,22 @@ export interface FreshPluginOptions extends NitroOptions {
   islandSpecifiers?: readonly string[];
   /** Additional directories mounted alongside routes, relative to the Vite root. */
   additionalRouteRoots?: readonly string[];
+  /** Packages with native CommonJS loading that must stay external on the server. */
+  serverExternals?: readonly RegExp[];
 }
 
 const runtime = '@netscript/fresh-runtime';
 const browserEntries = new Set(['runtime', 'signals', 'events', 'serializable', 'internal/client']);
 const serverEntries = new Set(['internal/server', 'errors', 'types', 'nitro', 'vite']);
+
+function packageManifest(id: string, parent: string): string | undefined {
+  try {
+    return findPackageJSON(id, parent);
+  } catch {
+    // Deno can throw for absent optional peers or a file with no package ancestor.
+    return undefined;
+  }
+}
 const serverOnly =
   /^(?:node:|(?:vite|nitro|rolldown|@prefresh\/vite|magic-string|srvx|rou3|h3|preact-render-to-string|preact\/compat\/server)(?:@|\/|$))/;
 
@@ -80,6 +91,8 @@ export function fresh(
   options: FreshPluginOptions = {},
 ): NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']> {
   let root: string;
+  const serverExternals = options.serverExternals;
+  const denoServer = (options.preset ?? processEnv.NITRO_PRESET ?? 'deno-server') === 'deno-server';
   const deno = new DenoGraph();
   let clientEntry: string | undefined;
   let modules: Map<string, string>;
@@ -204,6 +217,14 @@ export function fresh(
       }
       if (!importer || !isAbsolute(importer) || !/^[@a-zA-Z.]/.test(id) || isBuiltin(id)) return;
       const edge = await deno.resolve(id, importer);
+      if (
+        !client && this.environment.mode !== 'dev' &&
+        serverExternals?.some((pattern) => pattern.test(id))
+      ) {
+        // Preserve the importing workspace member's npm requirement in the
+        // Deno bundle. The generated app need not have the member's import map.
+        return { id: denoServer ? edge?.requirement ?? id : id, external: true };
+      }
       if (!edge && id === 'rou3') return fileURLToPath(import.meta.resolve('rou3'));
       let mapped = denoImport(id, imports, root, client, import.meta.resolve, edge);
       if (typeof mapped === 'string') return mapped;
@@ -214,14 +235,7 @@ export function fresh(
         } catch {
           // ESM-only packages can omit a require condition. Anchor the self
           // reference at the importing package's resolved dependency.
-          let file;
-          try {
-            file = findPackageJSON(id, importer);
-          } catch {
-            // Deno throws for absent optional dependencies. Leave the final
-            // missing-import decision to Vite, including optional require().
-            return;
-          }
+          const file = packageManifest(id, importer);
           if (!file) return;
           return await this.resolve(id, file, { skipSelf: true, kind: options.kind });
         }
@@ -240,7 +254,7 @@ export function fresh(
       // CommonJS packages to the host after choosing the actual export.
       if (!client && this.environment.mode === 'dev' && isAbsolute(selected.id)) {
         const file = selected.id;
-        const manifest = file.endsWith('.js') && findPackageJSON(file, import.meta.url);
+        const manifest = file.endsWith('.js') && packageManifest(file, import.meta.url);
         if (
           file.endsWith('.cjs') ||
           (manifest && createRequire(import.meta.url)(manifest).type !== 'module')
