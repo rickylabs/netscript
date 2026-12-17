@@ -62,11 +62,15 @@ export function createServerServiceEnvKey(
 
 function getServerEnvironment(): ServerEnvironment | undefined {
   if (typeof Deno !== 'undefined') return Deno.env;
-  // Discovery is also a browser entry. Never pull a Node shim into client bundles.
+  if (typeof window !== 'undefined') return;
+  // Deno's process.env shim still calls Deno.env when a host hides the Deno global.
   const runtime = (globalThis as {
-    process?: { versions?: { node?: string }; env?: Record<string, string | undefined> };
+    process?: {
+      versions?: { node?: string; deno?: string };
+      env?: Record<string, string | undefined>;
+    };
   }).process;
-  if (!runtime?.versions?.node || !runtime.env || typeof window !== 'undefined') return;
+  if (!runtime?.versions?.node || runtime.versions.deno || !runtime.env) return;
   const env = runtime.env;
   return {
     get: (name) => env[name],
