@@ -29,6 +29,9 @@ commands to Deno Deploy (`netscript deploy deno-deploy <op>`) and to the Aspire-
 
 Windows deploy settings live under `deploy.targets.windows` (previously `deploy.windows`).
 
+For listener sharing, database pool sizing, container builds and tracing checks, see
+[Tune a service for production](/services-sdk/how-to/run-a-service-in-production/).
+
 ## Prerequisites
 
 You need a working, type-checked workspace. If you haven't built one, start with the
