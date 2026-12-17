@@ -271,8 +271,11 @@ from the callback client. The store refuses root business and lifecycle operatio
 
 Pass an optional `notifyCommitted(signal)` to `createPostgresCommandStore` to wake a relay.
 The store calls it once after PostgreSQL acknowledges a transaction that inserted outbox rows.
-The append fails inside the transaction if the affected row count differs from the batch
-size, including when a trigger suppresses an insert.
+The store checks that PostgreSQL inserted every audit and outbox row. If a trigger
+suppresses an insert or a side-record write fails, the store rolls back the whole transaction
+even when the callback catches the error. Later store operations rethrow the first write error.
+Await every store operation inside the callback. Returning with a claim, completion or
+append still in flight forces rollback.
 A replay, empty write, rollback or uncertain commit sends no hint. The signal has its own 100 ms
 deadline, independent of request cancellation. The timer clears when the hint settles.
 The store never waits for a hint or retries a write because a hint failed. Use a bounded

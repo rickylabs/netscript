@@ -429,3 +429,127 @@ Deno.test('Prisma P2028 is retryable only at admission with no specific SQLSTATE
   assertEquals(entered, true);
   assertEquals(commit.failure, { kind: 'store_failure', phase: 'commit', retryable: false });
 });
+
+for (const side of ['audit', 'outbox'] as const) {
+  Deno.test(`a caught partial ${side} append still refuses further writes and commit`, async () => {
+    let hints = 0;
+    const commands = createPostgresCommandStore(root({}), {
+      transactionTimeoutMs: 1000,
+      notifyCommitted() {
+        hints++;
+        return Promise.resolve();
+      },
+    });
+    const audit = {
+      id: 'audit',
+      executionId: claim.id,
+      commandName: claim.commandName,
+      commandVersion: claim.commandVersion,
+      action: 'rename',
+      subjectType: 'project',
+      subjectId: 'p',
+      actorKind: 'system' as const,
+      actorSubject: 'worker',
+      correlationId: claim.correlationId,
+      occurredAt: claim.createdAt,
+    };
+    let caught: unknown;
+    let subsequent: unknown;
+    const error = await assertRejects(
+      () =>
+        commands.transaction(request, async (tx) => {
+          await tx.appendOutbox([message]);
+          try {
+            if (side === 'audit') {
+              await tx.appendAudit([audit, { ...audit, id: 'second' }]);
+            } else {
+              await tx.appendOutbox([{ ...message, id: 'second' }, { ...message, id: 'third' }]);
+            }
+          } catch (cause) {
+            caught = cause;
+          }
+          try {
+            await tx.appendAudit([audit]);
+          } catch (cause) {
+            subsequent = cause;
+          }
+        }),
+      CommandStoreError,
+    );
+    assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
+    assertStrictEquals(error, caught);
+    assertStrictEquals(subsequent, caught);
+    assertEquals(hints, 0);
+  });
+}
+
+Deno.test('caught combined count mismatch keeps its flush error through commit', async () => {
+  const commands = createPostgresCommandStore(root({}), { transactionTimeoutMs: 1000 });
+  let caught: unknown;
+  const error = await assertRejects(() =>
+    commands.transaction(request, async (tx) => {
+      await tx.claimReceipt(claim);
+      // The recording client returns a row without the required counts.
+      caught = await assertRejects(
+        () => tx.completeReceiptWithRecords!(completion, { audit: [], outbox: [message] }),
+        CommandStoreError,
+      );
+    }), CommandStoreError);
+  assertStrictEquals(error, caught);
+  assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
+});
+
+Deno.test('callback cannot finish while a store append is still in flight', async () => {
+  const gate = Promise.withResolvers<number>();
+  const business: PostgresCommandClient = {
+    $queryRawUnsafe: () => Promise.reject(new Error('unexpected query')),
+    $executeRawUnsafe: () => gate.promise,
+  };
+  const commands = createPostgresCommandStore({
+    $transaction: (work) => work(business),
+  }, { transactionTimeoutMs: 1000 });
+  let pending: Promise<void> | undefined;
+  try {
+    const error = await assertRejects(
+      () =>
+        commands.transaction(request, (tx) => {
+          pending = tx.appendOutbox([message]);
+          return Promise.resolve();
+        }),
+      CommandStoreError,
+    );
+    assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
+  } finally {
+    gate.resolve(1);
+    await pending;
+  }
+});
+
+Deno.test('combined counts use the submitted batch even if the caller reuses the array', async () => {
+  const business: PostgresCommandClient = {
+    $queryRawUnsafe<T>(sql: string): Promise<T> {
+      const row = sql.includes('current_setting')
+        ? { value: '0' }
+        : sql.startsWith('INSERT')
+        ? { id: claim.id }
+        : { audits: 0, messages: 1 };
+      return Promise.resolve([row] as T);
+    },
+    $executeRawUnsafe: () => Promise.reject(new Error('unexpected write')),
+  };
+  const commands = createPostgresCommandStore({
+    $transaction: (work) => work(business),
+  }, { transactionTimeoutMs: 1000 });
+  const error = await assertRejects(
+    () =>
+      commands.transaction(request, async (tx) => {
+        await tx.claimReceipt(claim);
+        const outbox = [message, { ...message, id: 'second' }];
+        const pending = tx.completeReceiptWithRecords!(completion, { audit: [], outbox });
+        outbox.pop();
+        await pending;
+      }),
+    CommandStoreError,
+  );
+  assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
+});

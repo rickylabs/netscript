@@ -123,8 +123,17 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
             }
           }
           let active = true, busy = false;
+          let inFlight = 0;
           const pending = new Set<string>();
+          // A suppressed insert leaves the database transaction usable. Preserve
+          // the first failure even if the caller catches it and returns normally.
+          let writeFailure: { cause: unknown } | undefined;
+          function failWrite(cause: unknown): never {
+            writeFailure ??= { cause };
+            throw cause;
+          }
           function checkpoint(stepSignal?: AbortSignal): void {
+            if (writeFailure) throw writeFailure.cause;
             if (!active || busy || signal?.aborted || stepSignal?.aborted) {
               throw new CommandStoreError({ kind: 'aborted', retryable: true });
             }
@@ -140,18 +149,32 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
             if (!pending.has(completion.receiptId)) {
               throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
             }
-            const inserted = await completePostgresCommandReceipt(business, completion, rows);
-            if (inserted > 0) wroteOutbox = true;
-            pending.delete(completion.receiptId);
+            inFlight++;
+            try {
+              const inserted = await completePostgresCommandReceipt(business, completion, rows);
+              if (inserted > 0) wroteOutbox = true;
+              pending.delete(completion.receiptId);
+            } catch (cause) {
+              failWrite(cause);
+            } finally {
+              inFlight--;
+            }
           }
           const tx: CommandTransaction<TTx> = {
             business,
             async claimReceipt(claim, stepSignal) {
               checkpoint(stepSignal);
-              const result = await postgresCommandClaim(business, claim, wait);
-              if (result.kind === 'busy') busy = true;
-              else if (result.kind === 'execute') pending.add(result.receiptId);
-              return result;
+              inFlight++;
+              try {
+                const result = await postgresCommandClaim(business, claim, wait);
+                if (result.kind === 'busy') busy = true;
+                else if (result.kind === 'execute') pending.add(result.receiptId);
+                return result;
+              } catch (cause) {
+                return failWrite(cause);
+              } finally {
+                inFlight--;
+              }
             },
             completeReceipt: complete,
             completeReceiptWithRecords(completion, rows, stepSignal) {
@@ -159,12 +182,26 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
             },
             async appendAudit(rows, stepSignal) {
               checkpoint(stepSignal);
-              await appendPostgresCommandAudit(business, rows);
+              inFlight++;
+              try {
+                await appendPostgresCommandAudit(business, rows);
+              } catch (cause) {
+                failWrite(cause);
+              } finally {
+                inFlight--;
+              }
             },
             async appendOutbox(rows, stepSignal) {
               checkpoint(stepSignal);
-              const inserted = await appendPostgresCommandOutbox(business, rows);
-              if (inserted > 0) wroteOutbox = true;
+              inFlight++;
+              try {
+                const inserted = await appendPostgresCommandOutbox(business, rows);
+                if (inserted > 0) wroteOutbox = true;
+              } catch (cause) {
+                failWrite(cause);
+              } finally {
+                inFlight--;
+              }
             },
           };
           try {
@@ -174,6 +211,14 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
               throw new BusyRollback();
             }
             checkpoint();
+            // Never ask the driver to commit before all row counts are known.
+            if (inFlight) {
+              throw new CommandStoreError({
+                kind: 'store_failure',
+                phase: 'flush',
+                retryable: false,
+              });
+            }
             if (pending.size) {
               throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
             }
