@@ -44,11 +44,12 @@ function denoImport(
   root: string,
   client: boolean,
   resolveNpm: (specifier: string) => string,
+  edge?: { target: string; packageRoot?: string },
 ): string | { request: string; file: string } | undefined {
   // JSR rewrites package imports to absolute npm: specifiers. Consumer aliases
   // still come from the application's deno.json and retain its version selection.
-  let target = id;
-  if (!id.startsWith('npm:')) {
+  let target = edge?.target ?? id;
+  if (!edge && !id.startsWith('npm:')) {
     const matches = Object.keys(imports).filter((key) =>
       key === id || key.endsWith('/') && id.startsWith(key)
     );
@@ -64,7 +65,9 @@ function denoImport(
     if (client && serverOnly.test(request)) {
       throw new Error('Server-only import in Fresh client: ' + id);
     }
-    // Only absolute npm: requests reach the runtime resolver. They require no JSR rewrite.
+    // Transitive versions can lack a top-level npm: mapping. Anchor Vite
+    // at the exact installed package chosen for this edge, including peers.
+    if (edge?.packageRoot) return { request, file: join(edge.packageRoot, 'package.json') };
     const url = resolveNpm(target);
     if (!url.startsWith('file:')) throw new Error('Unresolved Fresh npm import: ' + id);
     return { request, file: fileURLToPath(url) };
@@ -101,7 +104,7 @@ export function fresh(
       }
       const graph = await scanRoutes(root, options.additionalRouteRoots, options.ignore);
       await generateTypes(graph);
-      if (options.islandSpecifiers) await deno.index(graph, options.islandSpecifiers);
+      await deno.index(graph, options.islandSpecifiers ?? []);
       clientEntry = graph.client;
       islands = new Set(graph.islands.map(Vite.normalizePath));
       routeFiles = new Set(graph.routes.map((route) => Vite.normalizePath(route.file)));
@@ -165,6 +168,9 @@ export function fresh(
         },
       };
     },
+    hotUpdate({ file }) {
+      deno.invalidate(file);
+    },
     async resolveId(id, importer, options) {
       const client = this.environment.name === 'client';
       if (
@@ -196,11 +202,10 @@ export function fresh(
         return await this.resolve(id, preact, { skipSelf: true, kind: options.kind }) ??
           createRequire(preact).resolve(id);
       }
-      if (id === 'rou3') return fileURLToPath(import.meta.resolve('rou3'));
       if (!importer || !isAbsolute(importer) || !/^[@a-zA-Z.]/.test(id) || isBuiltin(id)) return;
-      const edge = deno.resolve(id, importer);
-      if (edge && isAbsolute(edge)) return edge;
-      let mapped = denoImport(edge ?? id, imports, root, client, import.meta.resolve);
+      const edge = await deno.resolve(id, importer);
+      if (!edge && id === 'rou3') return fileURLToPath(import.meta.resolve('rou3'));
+      let mapped = denoImport(id, imports, root, client, import.meta.resolve, edge);
       if (typeof mapped === 'string') return mapped;
       if (!mapped) {
         if (id.startsWith('.') || id.includes(':') || id.startsWith('nitro/')) return;
@@ -209,7 +214,14 @@ export function fresh(
         } catch {
           // ESM-only packages can omit a require condition. Anchor the self
           // reference at the importing package's resolved dependency.
-          const file = findPackageJSON(id, importer);
+          let file;
+          try {
+            file = findPackageJSON(id, importer);
+          } catch {
+            // Deno throws for absent optional dependencies. Leave the final
+            // missing-import decision to Vite, including optional require().
+            return;
+          }
           if (!file) return;
           return await this.resolve(id, file, { skipSelf: true, kind: options.kind });
         }
@@ -221,7 +233,9 @@ export function fresh(
         skipSelf: true,
         kind: options.kind,
       }) ??
-        { id: mapped.file };
+        {
+          id: edge?.packageRoot ? createRequire(mapped.file).resolve(mapped.request) : mapped.file,
+        };
       // The dev runner evaluates files outside node_modules as ESM. Give
       // CommonJS packages to the host after choosing the actual export.
       if (!client && this.environment.mode === 'dev' && isAbsolute(selected.id)) {

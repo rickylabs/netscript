@@ -7,21 +7,37 @@ import type { RouteGraph } from './fs-routes.ts';
 
 interface Module {
   specifier: string;
+  npmPackage?: string;
   local?: string;
   size?: number;
   dependencies?: { specifier: string; code?: { specifier?: string } }[];
 }
 
+interface GraphInfo {
+  modules: Module[];
+  redirects: Record<string, string>;
+  npmPackages?: Record<string, { localPath?: string }>;
+}
+
+interface Edge {
+  target: string;
+  packageRoot?: string;
+}
+
 /** Deno owns workspace, scope, catalog and JSR resolution. Keep each edge scoped to
  * its actual importer, including two packages using different versions of the same name. */
 export class DenoGraph {
-  #edges = new Map<string, Map<string, string>>();
+  #edges = new Map<string, Map<string, Edge>>();
   #sources = new Map<string, Module>();
+  #pending = new Map<string, Promise<void>>();
+  #root = '';
+
+  constructor(private readonly registry: string | undefined = Deno.env.get('JSR_URL')) {}
 
   async index(graph: RouteGraph, extra: readonly string[]): Promise<void> {
     this.#edges.clear();
     this.#sources.clear();
-    const runtime = new URL('../../', import.meta.url);
+    this.#root = graph.root;
     const islands = extra.map((id) =>
       id.startsWith('.') || isAbsolute(id) ? pathToFileURL(resolve(graph.root, id)).href : id
     );
@@ -38,48 +54,11 @@ export class DenoGraph {
       );
       for (const id of islands) code.push('import ' + JSON.stringify(id) + ';');
       await Deno.writeTextFile(entry, code.join('\n'));
-      const result = await new Deno.Command(Deno.execPath(), {
-        args: ['info', '--json', '--frozen', entry],
-        cwd: graph.root,
-      }).output();
-      const decoder = new TextDecoder();
-      if (!result.success) {
-        throw new Error('Cannot resolve app graph: ' + decoder.decode(result.stderr));
-      }
-      const { modules, redirects }: { modules: Module[]; redirects: Record<string, string> } = JSON
-        .parse(decoder.decode(result.stdout));
-      const ids = new Map<string, string>();
-      for (const mod of modules) {
-        const url = mod.specifier;
-        if (url.startsWith('file:')) ids.set(url, normalizePath(fileURLToPath(url)));
-        // A consumer and the generated router must use one runtime instance.
-        if (runtime.protocol !== 'file:' && url.startsWith(runtime.href)) {
-          ids.set(url, sourceId(graph.root, url.slice(runtime.href.length)));
-        } else if (url.startsWith('https://jsr.io/') && mod.local && mod.size !== undefined) {
-          const id = normalizePath(join(graph.root, '.fresh/jsr', new URL(url).pathname));
-          ids.set(url, id);
-          this.#sources.set(id, mod);
-        }
-      }
-      for (const mod of modules) {
-        const id = ids.get(mod.specifier);
-        if (!id) continue;
-        const edges = new Map<string, string>();
-        for (const edge of mod.dependencies ?? []) {
-          const url = edge.code?.specifier;
-          if (!url) continue;
-          const target = ids.get(redirects[url] ?? url);
-          if (target) edges.set(edge.specifier, target);
-          else if (url.startsWith('npm:')) {
-            edges.set(edge.specifier, url.replace(/^npm:\//, 'npm:'));
-          }
-        }
-        this.#edges.set(id, edges);
-      }
+      await this.#indexFile(entry);
       // Resolve package islands from the application's own import map,
       // including JSR exports that cannot be converted to a local file URL.
       for (const specifier of islands) {
-        const file = this.resolve(specifier, normalizePath(entry));
+        const file = this.#edges.get(normalizePath(entry))?.get(specifier)?.target;
         if (!file || !isAbsolute(file)) throw new Error('Unresolved island module: ' + specifier);
         if (!graph.islands.includes(file)) graph.islands.push(file);
       }
@@ -88,7 +67,82 @@ export class DenoGraph {
     }
   }
 
-  resolve(id: string, importer: string): string | undefined {
+  async #indexFile(entry: string): Promise<void> {
+    // Deno info does not inherit the parent process's import permissions.
+    // A configured JSR mirror needs its exact host and port, even offline.
+    const mirror = this.registry && URL.parse(this.registry);
+    const permissions = mirror && ['http:', 'https:'].includes(mirror.protocol)
+      ? ['--allow-import=' + mirror.host]
+      : [];
+    const result = await new Deno.Command(Deno.execPath(), {
+      args: ['info', '--json', '--frozen', ...permissions, entry],
+      cwd: this.#root,
+    }).output();
+    const decoder = new TextDecoder();
+    if (!result.success) {
+      throw new Error('Cannot resolve app graph: ' + decoder.decode(result.stderr));
+    }
+    const { modules, redirects, npmPackages }: GraphInfo = JSON.parse(
+      decoder.decode(result.stdout),
+    );
+    const runtime = new URL('../../', import.meta.url);
+    const ids = new Map<string, Edge>();
+    for (const mod of modules) {
+      const url = mod.specifier;
+      if (url.startsWith('file:')) {
+        ids.set(url, { target: normalizePath(fileURLToPath(url)) });
+      } else if (mod.npmPackage) {
+        ids.set(url, {
+          target: url.replace(/^npm:\//, 'npm:'),
+          packageRoot: npmPackages?.[mod.npmPackage]?.localPath,
+        });
+      } else if (runtime.protocol !== 'file:' && url.startsWith(runtime.href)) {
+        // The generated router and JSR application must use one runtime instance.
+        ids.set(url, { target: sourceId(this.#root, url.slice(runtime.href.length)) });
+      } else if (/^https?:\/\//.test(url) && mod.local && mod.size !== undefined) {
+        const { origin, pathname } = new URL(url);
+        const target = normalizePath(
+          join(this.#root, '.fresh/jsr', encodeURIComponent(origin), pathname),
+        );
+        ids.set(url, { target });
+        this.#sources.set(target, mod);
+      }
+    }
+    for (const mod of modules) {
+      const id = ids.get(mod.specifier)?.target;
+      if (!id || mod.npmPackage) continue;
+      const edges = new Map<string, Edge>();
+      for (const edge of mod.dependencies ?? []) {
+        const url = edge.code?.specifier;
+        if (!url) continue;
+        const resolved = ids.get(redirects[url] ?? url);
+        if (resolved) edges.set(edge.specifier, resolved);
+        else if (url.startsWith('npm:')) {
+          edges.set(edge.specifier, { target: url.replace(/^npm:\//, 'npm:') });
+        }
+      }
+      this.#edges.set(id, edges);
+    }
+  }
+
+  invalidate(file: string): void {
+    this.#edges.delete(normalizePath(file));
+  }
+
+  async resolve(id: string, importer: string): Promise<Edge | undefined> {
+    // A Vite alias can introduce a source file outside the initial Deno graph.
+    // Index that subtree exactly once, even during concurrent client and SSR loads.
+    if (
+      this.#root && !this.#edges.has(importer) && /\.[cm]?[jt]sx?$/.test(importer) &&
+      !/\/(?:node_modules|\.fresh|\.nitro|\.output)\//.test(importer)
+    ) {
+      let loading = this.#pending.get(importer);
+      if (!loading) {
+        loading = this.#indexFile(importer).finally(() => this.#pending.delete(importer));
+        this.#pending.set(importer, loading);
+      }
+      await loading;
+    }
     return this.#edges.get(importer)?.get(id);
   }
 

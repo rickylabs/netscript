@@ -72,6 +72,35 @@ function asResolveIdHook(plugin: typeof assignablePlugin) {
     >;
 }
 
+Deno.test('SSR and Nitro preserve server dependencies before Fresh resolves npm files', async () => {
+  const hook = asResolveIdHook(createNetScriptVitePlugin());
+  for (const name of ['ssr', 'nitro', 'client']) {
+    const context = {
+      environment: { name, config: { consumer: name === 'client' ? 'client' : 'server' } },
+    };
+    for (
+      const id of [
+        'ioredis',
+        'npm:ioredis@^5.11.1',
+        'redis-parser/lib/parser',
+        'npm:@fedify/redis@1.0.0/client',
+      ]
+    ) {
+      const result = await hook.call(context, id);
+      if (name === 'client') {
+        assert(result === null, 'Server externalization cannot apply to a client');
+      } else {
+        assert(
+          result && typeof result === 'object' && result.id === id &&
+            'external' in result && result.external === true,
+          'Expected external ' + id + ' in ' + name,
+        );
+      }
+    }
+    assert(await hook.call(context, 'ioredis-mock') === null, 'Preserve unrelated package names');
+  }
+});
+
 Deno.test('public Vite entrypoint discovers sidecars and writes route manifests', () => {
   const appRoot = Deno.makeTempDirSync({ prefix: 'netscript-fresh-vite-public-' });
   const routesDir = resolve(appRoot, 'staged-routes');

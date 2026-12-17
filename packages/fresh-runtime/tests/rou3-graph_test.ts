@@ -6,6 +6,7 @@ import {
   assertThrows,
 } from '@std/assert';
 import { installJsrConsumer } from '../scripts/jsr-fixture.ts';
+import { verifyAliasGraph } from '../scripts/graph-fixture.ts';
 import { frameworkSources } from '../src/build/framework-sources.ts';
 import { transformIsland } from '../src/build/island-transform.ts';
 import { scanRoutes } from '../src/build/fs-routes.ts';
@@ -80,6 +81,8 @@ function verifyOwners(graph: Graph): void {
     nitro: ['rou3@1.0.0'],
   });
 }
+
+Deno.test('Vite alias updates preserve Deno scopes and cached HTTP sources', verifyAliasGraph);
 
 Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the older Service edge', async () => {
   const service = await info('../../service/mod.ts');
@@ -168,8 +171,11 @@ async function fixture(dir: string) {
       },
     }),
     'node_modules/@fixture/codec/browser.mjs': 'export default "browser-codec"',
-    'node_modules/@fixture/codec/node.cjs':
-      'const {randomUUID} = require("node:crypto"); module.exports = "node-codec-" + randomUUID();',
+    'node_modules/@fixture/codec/node.cjs': `
+      const { randomUUID } = require("node:crypto");
+      let option = "absent";
+      try { option = require("@fixture/missing-optional"); } catch {}
+      module.exports = "node-codec-" + option + "-" + randomUUID();`,
     'entry.client.ts':
       'import label from "@fixture/codec/label";console.log("entry.client", label)',
     'routes/codec.ts': `import label from '@fixture/codec/label';
@@ -288,7 +294,7 @@ for (const preset of ['deno-server', 'node-server']) {
       const fetchPage = (path: string): Promise<Response> =>
         server.fetch(new Request('https://example.org' + path));
       assertEquals(await (await fetchPage('/ping')).text(), 'pong');
-      assertStringIncludes(await (await fetchPage('/codec')).text(), 'node-codec-');
+      assertStringIncludes(await (await fetchPage('/codec')).text(), 'node-codec-absent-');
       assertEquals(await (await fetchPage('/acme/docs/topic')).text(), 'docs/topic');
       assertEquals(await (await fetchPage('/meta')).json(), {
         resources: [{ group: 'Services', name: 'orders', enabled: true }],
@@ -442,9 +448,16 @@ Deno.test('client build refuses a server module even when the import would be tr
       JSON.stringify({ imports: { renderer: 'npm:preact@11.2.0/compat/server' } }),
     );
     await Deno.writeTextFile(join(dir, 'entry.client.ts'), "import 'renderer';");
+    const install = await new Deno.Command(Deno.execPath(), {
+      cwd: dir,
+      args: ['install', '--cached-only', '--entrypoint', 'entry.client.ts'],
+    }).output();
+    assert(install.success, new TextDecoder().decode(install.stderr));
+    const lock = await Deno.readTextFile(join(dir, 'deno.lock'));
     const alias = await build(dir, 'deno-server');
     assert(!alias.success);
     assertStringIncludes(alias.log, 'Server-only import in Fresh client: renderer');
+    assertEquals(await Deno.readTextFile(join(dir, 'deno.lock')), lock);
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

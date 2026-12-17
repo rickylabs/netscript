@@ -44,6 +44,20 @@ const PREACT_IMPORT_PATTERN = /^(?:npm:\/?)?preact(?:@[^/]+)?(?:\/|$)/;
 const PREACT_SIGNALS_IMPORT = '@preact/signals';
 const PREACT_SIGNALS_IMPORT_PATTERN = /^(?:npm:\/?)?@preact\/signals(?:@[^/]+)?(?<subpath>\/.*)?$/;
 
+// Preserve dynamic CommonJS requires all the way through the Nitro bundle.
+const SERVER_ONLY_PREFIXES = [
+  'ioredis',
+  'redis-errors',
+  'redis-parser',
+  'cluster-key-slot',
+  'standard-as-callback',
+  'denque',
+  '@fedify/redis',
+];
+const SERVER_EXTERNALS = SERVER_ONLY_PREFIXES.map((name) =>
+  new RegExp('^(?:npm:/?)?' + name + '(?:@[^/]+)?(?:/|$)')
+);
+
 function canonicalizePreactSignalsImport(source: string): string | undefined {
   const match = PREACT_SIGNALS_IMPORT_PATTERN.exec(source);
   if (!match) return undefined;
@@ -361,7 +375,9 @@ export function createNetScriptVitePlugin(
       // Keep generated deployments out of HMR even when the app root is watched.
       config.server = {
         ...(allowFsPaths.length > 0 ? { fs: { allow: allowFsPaths } } : {}),
-        ...(_config.server?.watch === null ? {} : { watch: { ignored: ['**/.output/**'] } }),
+        ...(_config.server?.watch === null ? {} : {
+          watch: { ignored: ['**/.fresh/**', '**/.nitro/**', '**/.output/**'] },
+        }),
       };
 
       if (Object.keys(define).length > 0) {
@@ -379,16 +395,6 @@ export function createNetScriptVitePlugin(
       // packages must also be in build.rollupOptions.external — otherwise Vite
       // inlines CJS shims (createRequire + require('./lib/modern')) that fail
       // at runtime under Deno. See: https://github.com/vitejs/vite/issues/11048
-      const SERVER_ONLY_PREFIXES = [
-        'ioredis',
-        'redis-errors',
-        'redis-parser',
-        'cluster-key-slot',
-        'standard-as-callback',
-        'denque',
-        '@fedify/redis',
-      ];
-
       // Dev mode: prevents SSR module runner from evaluating these packages.
       config.ssr = {
         external: SERVER_ONLY_PREFIXES,
@@ -401,7 +407,7 @@ export function createNetScriptVitePlugin(
         ssr: {
           build: {
             rolldownOptions: {
-              external: SERVER_ONLY_PREFIXES.map((name) => new RegExp('^' + name + '(?:/|$)')),
+              external: SERVER_EXTERNALS,
             },
           },
         },
@@ -410,6 +416,12 @@ export function createNetScriptVitePlugin(
       return config;
     },
     async resolveId(source, importer, options) {
+      // Nitro follows SSR imports with a separate resolver. Return before the
+      // runtime plugin turns the request into a path inside node_modules.
+      if (
+        SERVER_EXTERNALS.some((pattern) => pattern.test(source)) &&
+        this.environment.config.consumer === 'server'
+      ) return { id: source, external: true };
       const aliasImport = resolveAliasImport(source, aliasEntries);
       if (aliasImport) return aliasImport;
       const preactSignalsImport = canonicalizePreactSignalsImport(source);
