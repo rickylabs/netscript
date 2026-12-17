@@ -155,10 +155,11 @@ export function fresh(
             },
           }
           : undefined,
-        // The SSR service and its Nitro bundle must share one options object.
-        // Leaving hooks/compat external while bundling core splits Preact in two.
+        // Bundling one import style and externalizing the other splits singleton
+        // state between SSR and Nitro (Preact options and OpenTelemetry ROOT_CONTEXT).
         ssr: {
           noExternal: [
+            '@opentelemetry/api',
             'preact',
             'preact-render-to-string',
             '@preact/signals',

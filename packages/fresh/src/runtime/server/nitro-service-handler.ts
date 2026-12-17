@@ -71,7 +71,14 @@ function adapt(handle: NitroServiceHandle, { rpc, rest }: ReturnType<typeof moun
     if (matches(url.pathname, rpc)) return await handle.app.fetch(req);
     if (!matches(url.pathname, rest)) return new Response(null, { status: 404 });
     const suffix = url.pathname.slice(rest.length);
-    if (matches(suffix, '/rpc')) return new Response(null, { status: 404 });
+    // The service router decodes route segments. Classify the same path here
+    // while forwarding the original escapes in valid REST resource names.
+    try {
+      if (matches(decodeURIComponent(suffix), '/rpc')) return new Response(null, { status: 404 });
+    } catch (error) {
+      if (error instanceof URIError) return new Response(null, { status: 400 });
+      throw error;
+    }
     url.pathname = '/api' + suffix;
     // A new URL requires a new Request. srvx defines host capabilities on
     // the original instance, outside the platform RequestInit dictionary.

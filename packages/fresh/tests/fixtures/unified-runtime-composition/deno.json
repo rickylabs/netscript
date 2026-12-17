@@ -1,6 +1,6 @@
 {
   "tasks": {
-    "check": "cd ../../../../.. && deno check --frozen --unstable-kv packages/fresh/tests/fixtures/unified-runtime-composition/main.ts packages/fresh/tests/fixtures/unified-runtime-composition/routes/index.tsx",
-    "test": "cd ../../../../.. && deno test --frozen --allow-all packages/fresh/tests/unified-runtime-invariance_test.ts"
+    "check": "cd ../../../../.. && deno check --frozen --unstable-kv packages/fresh/tests/fixtures/unified-runtime-composition/main.ts packages/fresh/tests/fixtures/unified-runtime-composition/routes/index.tsx packages/fresh/tests/fixtures/unified-runtime-composition/server/api/stream.ts",
+    "test": "cd ../../../../.. && deno test --frozen --allow-all packages/fresh/tests/unified-runtime-invariance_test.ts packages/fresh/tests/nitro-service-handler_test.ts"
   }
 }

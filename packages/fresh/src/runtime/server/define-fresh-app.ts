@@ -37,6 +37,8 @@ export interface DefineFreshAppOptions<State extends object> {
   /**
    * Already-started services keyed by name. Register each app once in the
    * composition root. Build with unifiedRuntime to drain them on Nitro close.
+   * Service mounts run after preConfigure and before Fresh static files,
+   * telemetry and middleware. Configure authentication on the service itself.
    * Omitting this option keeps the split HTTP deployment unchanged.
    */
   unifiedServices?: Readonly<Record<string, UnifiedService>>;
@@ -113,6 +115,9 @@ export function defineFreshApp<State extends object>(
 
   options.preConfigure?.(app);
 
+  // A direct service request owns its request context and server span.
+  if (options.unifiedServices) mountUnifiedServices(app, options.unifiedServices);
+
   // Vite and Nitro serve the static directory. Preserve explicit middleware ordering.
   if (options.staticFiles) app.use(options.staticFiles);
 
@@ -128,7 +133,6 @@ export function defineFreshApp<State extends object>(
     registerQueryCacheInvalidationRoute(app, options.queryCacheInvalidation);
   }
 
-  if (options.unifiedServices) mountUnifiedServices(app, options.unifiedServices);
   options.configure?.(app);
   registerFsRoutes(app, options);
 

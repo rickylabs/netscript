@@ -5,9 +5,10 @@ import {
   assertStringIncludes,
   assertThrows,
 } from '@std/assert';
-import { fromFileUrl, join } from '@std/path';
+import { join } from '@std/path';
 import { createService, type StartedService } from '@netscript/service';
 import { createNitroServiceHandler, defineFreshApp } from '@netscript/fresh/server';
+import { withUnifiedRuntime } from './_fixtures/unified-runtime.ts';
 import { reservePort } from './_fixtures/browser-runtime.ts';
 
 // Type-check the real builder contract and reject a raw app or a handle without shutdown.
@@ -21,7 +22,6 @@ void contract;
 
 const rpc = '/api/rpc/v1/orders-rpc';
 const rest = '/api/orders';
-const fixture = fromFileUrl(new URL('./fixtures/unified-runtime-composition/', import.meta.url));
 
 Deno.test('Nitro preserves the RPC request and remaps only the REST mount with host capabilities', async () => {
   let calls = 0;
@@ -157,30 +157,6 @@ Deno.test('a failed stop still drains siblings and a duplicate mount is rejected
   }
 });
 
-async function build(root: string, outputDir: string) {
-  const result = await new Deno.Command(Deno.execPath(), {
-    cwd: join(fixture, '../../..'),
-    args: [
-      'eval',
-      '--frozen',
-      '--cached-only',
-      `
-      import { createBuilder } from 'vite';
-      import { createNetScriptVitePlugin } from '@netscript/fresh/vite';
-      const [root,outputDir] = Deno.args;
-      const builder=await createBuilder({root,configFile:false,plugins:[createNetScriptVitePlugin({
-        appRoot:root, outputDir, unifiedRuntime:{serverDir:'server'},
-      })]});
-      await builder.buildApp();
-    `,
-      root,
-      outputDir,
-    ],
-  }).output();
-  const decoder = new TextDecoder();
-  assertEquals(result.code, 0, decoder.decode(result.stdout) + decoder.decode(result.stderr));
-}
-
 type Evidence = { event: string; [key: string]: unknown };
 
 async function launch(dir: string, mode: string, options: Record<string, string> = {}) {
@@ -248,7 +224,7 @@ async function launch(dir: string, mode: string, options: Record<string, string>
       clearTimeout(timer);
     }
   }
-  return { origin: 'http://127.0.0.1:' + port, pid: child.pid, events, until, stop };
+  return { origin: 'http://127.0.0.1:' + port, pid: child.pid, events, until, stop, diagnostic };
 }
 
 type Host = Awaited<ReturnType<typeof launch>>;
@@ -290,35 +266,41 @@ const running = [
 ];
 const released = [{ event: 'unregister', removed: true }, { event: 'stopped', reason: 'manual' }];
 
+async function observeStartup(host: Host, event: string, expectedFailure?: string) {
+  try {
+    await host.until((e) => e.event === event);
+    if (event === 'starting') assert(!host.events().some((e) => e.event === 'started'));
+  } catch (error) {
+    await host.stop(expectedFailure).catch((cleanup) => {
+      throw new AggregateError([error, cleanup], 'Startup and shutdown both failed');
+    });
+    throw new Error(await host.diagnostic(), { cause: error });
+  }
+  return await host.stop(expectedFailure);
+}
+
 async function startup(dir: string) {
   // No request (including a readiness probe) may trigger root snapshot capture.
   for (const delayed of [false, true]) {
     const idle = await launch(dir, 'unified', { START_DELAY_MS: delayed ? '350' : '0' });
-    try {
-      await idle.until((e) => e.event === (delayed ? 'starting' : 'composed'));
-      if (delayed) assert(!idle.events().some((e) => e.event === 'started'));
-    } finally {
-      const events = await idle.stop();
-      assertEquals(lifecycle(events), [snapshot, ...running, ...released]);
-      assert(!events.some((e) => e.event === 'entered'));
-    }
+    const events = await observeStartup(idle, delayed ? 'starting' : 'composed');
+    assertEquals(lifecycle(events), [snapshot, ...running, ...released]);
+    assert(!events.some((e) => e.event === 'entered'));
   }
 
   for (const failure of ['builder', 'registered']) {
     const host = await launch(dir, 'unified', { FAIL_START: failure });
-    try {
-      await host.until((e) => e.event === 'stopped');
-    } finally {
-      const events = await host.stop(
-        failure === 'builder' ? 'intentional builder failure' : 'intentional composition failure',
-      );
-      assertEquals(
-        lifecycle(events),
-        failure === 'builder'
-          ? [snapshot, running[0], { event: 'stopped', reason: 'startup-failure' }]
-          : [snapshot, ...running.slice(0, 3), ...released],
-      );
-    }
+    const events = await observeStartup(
+      host,
+      'stopped',
+      failure === 'builder' ? 'intentional builder failure' : 'intentional composition failure',
+    );
+    assertEquals(
+      lifecycle(events),
+      failure === 'builder'
+        ? [snapshot, running[0], { event: 'stopped', reason: 'startup-failure' }]
+        : [snapshot, ...running.slice(0, 3), ...released],
+    );
   }
 }
 
@@ -429,11 +411,43 @@ async function parity(web: Host, api: Host) {
   }
 }
 
+async function streaming(host: Host) {
+  const controller = new AbortController();
+  const body = new ReadableStream<Uint8Array>({
+    start(stream) {
+      stream.enqueue(new TextEncoder().encode('two'));
+      stream.enqueue(new TextEncoder().encode(' chunks'));
+      stream.close();
+    },
+  });
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]);
+  try {
+    const response = await fetch(host.origin + '/api/stream', { method: 'POST', body, signal });
+    assertEquals(response.status, 200);
+    assertEquals(response.headers.get('content-type'), 'text/event-stream');
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let value = '';
+    while (!value.includes('\n\n')) {
+      const result = await reader.read();
+      assert(!result.done);
+      value += result.value;
+    }
+    assertEquals(value, 'data: /api two chunks\n\n');
+    const done = assertRejects(() => reader.read(), DOMException);
+    controller.abort();
+    assertEquals((await done).name, 'AbortError');
+    await host.until((e) => e.event === 'stream-aborted');
+  } finally {
+    controller.abort();
+  }
+}
+
 async function transports(dir: string) {
   const unified = await launch(dir, 'unified', { START_DELAY_MS: '200' });
   try {
     await unified.until((e) => e.event === 'starting');
     await parity(unified, unified);
+    await streaming(unified);
   } finally {
     assertEquals(lifecycle(await unified.stop()), [snapshot, ...running, ...released]);
   }
@@ -465,22 +479,8 @@ async function transports(dir: string) {
 }
 
 Deno.test('one compiled orders router and SSR route work over unified and split transports', async () => {
-  const dir = await Deno.makeTempDir();
-  // A nested deno.json owns the fixture commands, but Deno info treats it as
-  // an independent workspace. Stage these exact application inputs under the
-  // Fresh member to use the same frozen dependency graph as the compiler.
-  const root = await Deno.makeTempDir({ dir: join(fixture, '..'), prefix: '.orders-' });
-  try {
-    await Deno.mkdir(join(root, 'routes'));
-    for (const file of ['main.ts', 'utils.ts', 'orders.ts', 'routes/index.tsx']) {
-      await Deno.copyFile(join(fixture, file), join(root, file));
-    }
-    await build(root, join(dir, '.output'));
-    assert((await Deno.stat(join(dir, '.output/server/index.mjs'))).isFile);
+  await withUnifiedRuntime(async (dir) => {
     await startup(dir);
     await transports(dir);
-  } finally {
-    await Deno.remove(root, { recursive: true });
-    await Deno.remove(dir, { recursive: true });
-  }
+  });
 });

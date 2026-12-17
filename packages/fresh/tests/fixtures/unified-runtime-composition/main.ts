@@ -94,7 +94,7 @@ async function compose() {
     name: 'web',
     unifiedServices: handle ? { orders: { handle, routerName } } : undefined,
     middleware: [(ctx) => {
-      if (ctx.url.pathname !== '/') return ctx.next();
+      // Deliberately app-wide so any service traversing Fresh middleware sees the caller.
       ctx.state.client = client;
       return caller.run(ctx.req.headers.get('x-caller') ?? 'web', async () => {
         const response = await ctx.next();
