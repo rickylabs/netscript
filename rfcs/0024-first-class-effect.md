@@ -1,9 +1,10 @@
 ---
-rfc: 0000
+rfc: 0024
 title: First-class optional Effect support in NetScript
-status: Draft
+status: Accepted
 authors: ["NetScript Architecture Maintainers"]
 created: 2026-12-17
+accepted: 2026-12-17
 tracking-issue: https://github.com/rickylabs/netscript/issues/3001
 target-milestone: First-class Effect support
 ---
@@ -15,10 +16,17 @@ target-milestone: First-class Effect support
 Let teams opt in to Effect one handler at a time. A separate `@netscript/effect` package will
 supply typed services, own resource scopes and translate a program's exit into an ordinary
 NetScript result. Applications using async/await keep their dependency graph and public APIs.
-The proposal covers three pilots in [#3001](https://github.com/rickylabs/netscript/issues/3001)
+This decision covers three pilots in [#3001](https://github.com/rickylabs/netscript/issues/3001)
 under [milestone 42](https://github.com/rickylabs/netscript/milestone/42). Start with packaging
 and typing, then try an authenticated price lookup and one idempotent in-process job. Each
 pilot needs evidence before adoption. No release date or performance improvement is implied.
+
+**Decision, 2026-12-17.** The maintainer accepted the design for pilots 0–2 after two
+independent reviews and revisions in [PR #3002](https://github.com/rickylabs/netscript/pull/3002).
+The first review led to a separate package and explicit lifecycle prerequisites. The second
+clarified worker composition, admission during drain and interruption handling. The
+[tracking issue](https://github.com/rickylabs/netscript/issues/3001) stays open for implementation
+and validation. The remaining integrations and experiments require separate decisions.
 
 ## Motivation
 
@@ -77,7 +85,7 @@ request can reuse the pool without inheriting the previous request's authority.
 
 ## Reference-level explanation
 
-### Decisions requested
+### Accepted decisions
 
 1. Keep Effect optional at installation, declaration and execution time. Place the host and
    pilot adapters in a separate server package. The host owns one application scope per
@@ -85,8 +93,9 @@ request can reuse the pool without inheriting the previous request's authority.
 2. Adapt a unary procedure inside its ordinary handler. Preserve contract inference, admission,
    authentication, authorization, quotas, error serialization and telemetry. Require the
    Effect-free service lifecycle and admission hooks below before enabling this adapter.
-3. Adapt one job on `InProcessJobRunner`. Keep the existing retry and settlement policy.
-   Require a business operation that can safely withstand redelivery.
+3. Adapt one statically registered job through the worker plugin's in-process path. Keep the
+   existing retry and settlement policy. Require the worker lifecycle participant below and
+   a business operation that can safely withstand redelivery.
 4. Limit this decision to pilots 0–2. The [future work](#future-possibilities) names questions
    and prerequisites. It authorizes no storage API, isolate protocol, stream adapter, router
    change or replacement of the platform layer.
@@ -101,17 +110,21 @@ The runtime accepts narrow ports. Adapters depend only on published contracts. T
 worker core, first-party plugin wiring and generated consumers have no reverse import.
 
 Keep Effect out of default manifests, re-exports, declaration files, dynamic probes, CLI
-startup, contracts and browser clients. A separate subpath in a core package is insufficient
-when a registry combines dependencies across exports. Check the installed artifacts, including
-transitive metadata. An opted-in consumer must not acquire a database driver, another plugin
-runtime or a telemetry SDK merely to run the price lookup. If export resolution bundles those
-dependencies, split the affected adapter into a separate opt-in artifact or stop the pilot.
+startup, contracts and browser clients. Pilot 0 covers clean async-only service and worker consumers,
+including their ordinary generated client and CLI paths, without an optional database integration.
+A core package subpath is insufficient when a registry combines dependencies across exports.
+Check installed artifacts and transitive metadata. Measure what each export adds to the
+installed manifest, especially
+`./workers` and `./testing`. Report any worker-core cost in the service-only fixture. If the
+price lookup pulls in a worker runtime, test-only packages, a database driver or a telemetry
+SDK, split the responsible adapter into another opt-in artifact or stop the pilot.
 
 Use Effect 4.2.0 as the initial **test pin**. Check the application, host and every installed
-adapter against one exact resolution. At composition, each supplies the version from its
-resolved build metadata and the identities of `Context.Service` and `Effect.runFork` from
-its own imports. Compare versions and function references with the host before Layer
-acquisition. Reject missing or mismatched witnesses with a stable configuration diagnostic.
+adapter against one exact resolution. At composition, compare `getCurrentVersion()` from
+`effect/Version` and the identities of `Context.Service` and `Effect.runFork` from each
+module's own imports. The version API is unstable and its value can be overridden.
+Compare these witnesses with the host before Layer acquisition. Reject missing or mismatched
+witnesses with a stable configuration diagnostic.
 Treat this as a compatibility check for cooperating modules. Also inspect the resolved graph
 for duplicate copies, including equal-version duplicates. Do not depend on a global symbol
 alone. Prove each registry path before widening the version range.
@@ -129,6 +142,7 @@ type Declared<M> = { [K in keyof M]: M[K] extends (...args: never[]) => infer F 
 type Call<M> = {
   readonly input: unknown
   readonly context: object
+  readonly procedure: object
   readonly path: readonly string[]
   readonly signal?: AbortSignal
   readonly errors: M
@@ -149,9 +163,11 @@ the origin of an arbitrary object. A throwing mapper, invalid output or invalid 
 takes the defect path. Preserve the ordinary output validation and error serializer. Do not
 access private oRPC builder fields or widen public declarations to `any`.
 
-Pilot 1 accepts unary materialized outputs only. Exclude iterator and streaming contracts at
-registration. Refuse an unexpected lazy response before closing the scope and report a
-contract failure. Never return a live scoped capability as a DTO.
+Pilot 1 accepts unary materialized outputs only. At entry, match the public `args.procedure`
+and path against the owning service's admitted unary contract before running the program.
+The inline signature alone permits streaming routes. Reject unrecognized and streaming
+procedures, and report a contract failure for an unexpected lazy response before scope exit.
+Never return a live scoped capability as a DTO.
 
 ### Admission and trusted call services
 
@@ -163,16 +179,21 @@ path, live request scope and the original principal's expiry and revocation. A c
 a caller-supplied principal, a different service or a direct call outside the pipeline cannot
 satisfy it. Bind each admitted execution separately even when a transport shares a request.
 If the existing context object can be reused, the pipeline must issue a fresh per-call view.
-Consume the binding once. Invalidate it on return, request end or cancellation. No public
-constructor can mint one. Bind the resolver to the expected procedure at registration,
-check the original input and signal identity, and consume it before invoking user work.
+Redeem the single-use admission token at procedure entry for a per-call capability.
+No public constructor can mint either. Check the signal passed through the pipeline.
+Verify where input validation runs before relying on input object identity. The service must
+bind the validated input at the handler boundary if validation replaces the original value.
+Revoke business access on return, request end or cancellation. Only release operations
+remain available until finalization ends.
 
 The service retains the private trust record. Its resolver supplies a checked projection and
 a liveness check to a trusted composition callback. This callback, `deriveCallContext`,
 runs once per admitted call with requirements `R | Scope.Scope` and produces `Context.Context<C>`.
 With no callback, `C` is `never`. Reject collisions with shared or framework service keys.
-Derive tenant and actor using the configured identity policy here. Missing required authority
-denies the call. Never guess a tenant claim or a service deadline.
+Derive tenant and actor using the configured identity policy here. The factory's only typed
+failure is a host-owned denial, including missing required authority. Use the ordinary pipeline
+authorization denial code and sanitized payload, count the decision once and bypass the
+program's error mapper. Never guess a tenant claim or a service deadline.
 
 `Invocation` exposes a read-only path, effective abort signal, optional request ID and a
 minimal verified principal projection when present. A program can shadow a public Context
@@ -180,8 +201,10 @@ key. Treat it as informational. The trusted factory closes over the original bin
 creating the catalog. Privileged adapters require the original private call capability and
 check the private binding for the currently executing call against the captured binding
 at each operation. A live catalog borrowed from another concurrent invocation must also be
-refused. Missing, replaced, suspended or expired authority fails closed. A fiber-local or async-local value alone never grants access. The
-adapter does not sandbox arbitrary application code that already holds a raw client.
+refused. Missing, replaced, suspended or expired authority fails closed. A fiber-local or
+async-local value alone never grants access. This model assumes trusted application code.
+It cannot contain a deliberate transfer of both the lender's entire execution context and
+its catalog, or application code that already holds a raw client.
 Fixtures exercise the supported service pipeline. An isolated unit test may instead supply
 an explicitly fake catalog without production authority.
 
@@ -193,19 +216,21 @@ keep them alive through drain. A shared Layer never captures invocation state.
 
 | Transition | Required behavior |
 | --- | --- |
-| Idle to starting | Concurrent starts join one operation. Verify resolution and a clean async root. Build the closed `Layer.Layer<R, StartupError, never>` eagerly in an owned scope. |
+| Idle to starting | Concurrent starts join one operation. Only the initiating owner's signal can abort it. Verify resolution and a clean async root. Build the closed `Layer.Layer<R, StartupError, never>` eagerly in an owned scope. |
 | Starting to running | Publish readiness only after acquisition succeeds. Repeated starts while running do nothing. A partial failure unwinds in reverse order, reports the typed startup failure to the owner and enters failed. |
 | Starting to draining | A stop interrupts acquisition, prevents readiness, and includes late acquisitions in cleanup. Stop before start goes directly to stopped. |
-| Running to draining | Close admission synchronously. Signal the work cutoff and final cleanup deadline from one monotonic budget. Concurrent stops join the first operation. |
+| Running to draining | The owner closes new admissions and signals both cutoffs from one monotonic budget. Honor existing service admissions until the work cutoff. Concurrent stops join the first operation. |
 | Draining to stopped or failed | After dependent work finishes, close owned Layers once in reverse order. A missed deadline or cleanup error yields failed. Return the same report on later stops. Reject restart from draining or either terminal state. |
 
-The proposed host exposes `start(signal?)` and `stop({ interrupt, deadline })`. Startup returns a
+The host design exposes `start(signal?)` and `stop({ interrupt, deadline })`. Startup returns a
 discriminated success or failure result to the owner, including a typed acquisition error
 when applicable. Defects and cancellation have distinct outcomes. The two stop inputs are
 owner-controlled abort signals. An expired deadline implies interruption. The stop report
 includes `timedOut`, interrupted and outstanding scope counts, outstanding operations and
 sanitized finalizer failure codes. The owner receives the report even on timeout and treats
-incomplete disposal as a supervision failure. No host installs process signal handlers.
+incomplete disposal as a supervision failure. The report intentionally extends the ordinary
+`stop(): Promise<void>` convention. A lifecycle participant delivers the report to the owner
+and preserves the outer stop signature. No host installs process signal handlers.
 
 **Service prerequisite.** Introduce an Effect-free lifecycle participant in the service core.
 Use the same admission and work-cancellation tracking for `start()` and `serve()`. The
@@ -221,7 +246,19 @@ without participants. Until these hooks are available the service pilot stays bl
 Mounting a bare `build()` result and sharing a host through unrelated runtime phases are
 outside the pilot.
 
-**Worker ownership.** The in-process supervisor starts its own host before dispatch. On stop
+During drain, preserve the [service's admission rule](../packages/service/src/runtime/started-service.ts).
+An HTTP request admitted before drain may enter its procedure during drain. Accept its live
+binding up to the work cutoff, while honoring the service's cancellation signal on the same
+terms as an ordinary handler. Reject new calls without a live admission. Keep shared Layers
+alive until outstanding admissions have entered or expired and active calls have drained.
+Record the timing of `shutdownSignal` relative to interruption in both service paths.
+
+**Worker prerequisite.** The [worker shutdown manager](../packages/plugin-workers-core/src/shutdown/shutdown-manager.ts)
+currently calls `stop(reason)` and can finish waiting on timeout. Add a participant with the
+same owner-controlled budget signals and report delivery as the service participant. Preserve
+the report even if the manager times out. Until this exists, pilot 2 stays blocked.
+
+The in-process supervisor starts its own host before dispatch. On stop
 it stops scheduling, closes host admission and starts the runner's stop in the same turn.
 Runner cancellation and the host's interrupt signal reach active attempts. Join both under
 the same outer budget. The host tracks outstanding work independently of the runner's abort
@@ -257,10 +294,14 @@ no receipt.
 For Effect 4 inspect all structured cause reasons, with the following precedence while the
 response is open.
 
-1. A defect, invalid exit or failed finalizer takes the internal failure path. Preserve
-   protected diagnostics for supervision. If cancellation already won, only report the defect.
-2. Otherwise an external interruption that won the race, or interruption reasons alone,
-   preserve timeout, cancellation or shutdown. Never manufacture a successful job result.
+1. A defect, unrecognized exit shape or failed finalizer takes the internal failure path.
+   Preserve protected diagnostics for supervision. If cancellation already won, only report
+   the defect. A business write may have committed before cleanup failed. Safe redelivery
+   depends on the operation's durable idempotency record.
+2. If external interruption won, preserve its recorded timeout, cancellation or shutdown
+   reason. Interruption alone without an external reason is a defect. Return the ordinary
+   internal HTTP 500 or a sanitized job failure subject to normal retries. Never synthesize
+   an abort reason for self-interruption.
 3. Map the first typed failure in the observed reason sequence. Sibling interrupts do not
    obscure it. Retain other failures for protected diagnostics. Parallel ordering can vary.
    Programs needing a specific domain precedence must combine those failures explicitly.
@@ -285,14 +326,23 @@ strings. Keep correlation IDs out of metric dimensions.
 
 ### In-process job contract
 
-Pilot 2 targets [InProcessJobRunner](../packages/plugin-workers-core/src/runtime/in-process-job-runner.ts)
-only. Supply a fresh scoped program per attempt with requirements limited to the worker
+Pilot 2 runs [executeWorkerJob](../plugins/workers/worker/job-execution.ts) through
+[WorkerPool](../plugins/workers/worker/job-runner-pool.ts) with `poolSize: 1` and
+[InProcessJobRunner](../packages/plugin-workers-core/src/runtime/in-process-job-runner.ts).
+The plugin wraps execution with the retry policy. The runner owns a dispatch and its progress
+lifetime. The enclosing delivery path owns acknowledgment, quarantine and settlement.
+Require a static registry entry for the Effect job and refuse isolate configuration.
+The existing pool enables dynamic fallback. The pilot must disable it for this handler and
+reject a missing entry before import. Preserve ordinary registrations.
+
+Supply a fresh scoped program per attempt with requirements limited to the worker
 host's services, trusted attempt services, `JobAttempt` and `Scope.Scope`. Derive the
 projection from [JobContext](../packages/plugin-workers-core/src/domain/job-context.ts).
 Preserve `id`, validated `payload` and `signal`, plus optional `job`, `deadlineAt`,
 `correlationId`, `traceparent` and `tracestate`. If `reportProgress` exists, lift it lazily,
 check cancellation and liveness at dispatch and await completion. Do not infer an attempt
-number, retry count or idempotency key from fields the handler never receives.
+number, retry count or idempotency key from fields the handler never receives. Here `id`
+identifies the job definition, so it cannot distinguish two deliveries.
 
 Map live success to `{ success: true, data }` and expected failures to a sanitized
 `{ success: false, error }`. Surface defects to the owner and propagate a sanitized failure.
@@ -307,8 +357,8 @@ Use a validated stable operation key in the business payload. The receiving stor
 the key and result atomically with the mutation. On retry, verify the same input and return
 the stored outcome. Reject a key reused with different input. Exercise a crash between the
 mutation and `markApplied`, an unconfirmed marker and a lost delivery acknowledgment.
-The dispatcher retains settlement and quarantine authority. Reconcile an ambiguous outcome
-before a further write. The pilot proves one effective mutation for this store, with no
+Reconcile an ambiguous outcome before a further write. The pilot proves one effective
+mutation for this store, with no
 general exactly-once guarantee for remote effects.
 
 ### Pilot gates
@@ -319,11 +369,11 @@ them. A skipped negative control keeps its pilot open.
 | Pilot | Evidence required |
 | --- | --- |
 | 0. Packaging | Install packed default and opted-in consumers in clean directories. Inspect production installs, manifests, locks, runtime, browser and declaration graphs. Exercise Deno and the [RFC 0018](0018-multi-runtime-architecture.md) distribution paths as supported, including Node 24 and Bun. Require zero Effect packages in default consumers. Reject duplicate identities, incompatible versions and missing witnesses before acquisition. |
-| 0. Types | Compile an ordinary handler and opted-in consumer. Prove scoped acquire/release compiles. Reject missing services, invalid inputs and outputs, undeclared codes, wrong error data and partial error mappers. Require isolated declarations, public docs and publication dry runs without slow-type exemptions. |
-| 1. Service | Compare authorized, denied, missing and successful outcomes, policy counts and error payloads across HTTP, fetch-link and router client. Test forged or copied context, public Context shadowing, expiry, deferred work and cross-service calls. Require zero crossed identities or surviving capabilities. |
-| 1. Lifetime | Exercise both entry points, manual stop and signals. Force startup, listener, caller and shutdown races. Hang the listener and an async finalizer separately. Check reverse disposal, fencing, late cleanup and timeout reports. Test failure plus interrupt, two failures, failure plus defect and interruption plus finalizer defect. |
+| 0. Types | Compile an ordinary handler and opted-in consumer. Prove scoped acquire/release compiles. Reject missing services, invalid inputs and outputs, undeclared codes, wrong error data and mappers that leave a variant unhandled. A deliberate catch-all is total. Require isolated declarations, public docs and publication dry runs without slow-type exemptions. |
+| 1. Service | Compare authorized, denied, missing and successful outcomes, policy counts and error payloads across HTTP, fetch-link and router client. Test forged or copied context, public Context shadowing, expiry, deferred work, cross-service calls and trusted factory denial. Reject streaming routes before execution and verify input binding after validation. Require zero crossed identities or surviving capabilities. |
+| 1. Lifetime | Exercise both entry points, manual stop and signals. Force startup, listener, caller and shutdown races. Compare a pre-admitted request entering during drain in both styles. Hang the listener and an async finalizer separately. Check reverse disposal, fencing, late cleanup and timeout reports. Test failure plus interrupt, two failures, failure plus defect and interruption plus finalizer defect. A lone self-interrupt returns 500. |
 | 1. Telemetry | Interleave 32 callers and forked work mixing Effect and async spans. Check parent IDs, sampling, suppression, clean roots and redaction sentinels with native tracing, SDK-backed tracing and tracing off. Require zero cross-parent or duplicate entry spans. |
-| 2. Worker | With two retries, exercise three ordinary failed attempts. Cancel during progress and backoff. Lose acknowledgments and restart around the durable write. Count attempts, mutations and settlements. Require one effective mutation, no late success, no duplicate settlement and bounded drain. |
+| 2. Worker | Reject isolates and missing static handlers without dynamic import. With two retries, verify three attempts for ordinary failure and for self-interruption. Check that the host report reaches the owner on manager timeout. Cancel during progress and backoff. Lose acknowledgments and restart around the durable write. Count attempts, mutations and settlements. Require one effective mutation, no late success, no duplicate settlement and bounded drain. |
 
 Supply test Layers for the clock, repositories, random source and recorder. Drive the Effect
 scheduler and owner deadlines from a controlled timeline. Use barriers for races. Check
@@ -389,6 +439,9 @@ tests with no participant registered.
    and a separate core review before stabilizing those contracts.
 3. Which Effect upgrades can pass the identity, tracing and cancellation matrix? Keep the
    initial pin until the compatibility suite answers this.
+4. For RFC 0019 owners, does the PostgreSQL package's optional subpath add Effect to
+   ordinary installations through registry metadata even if the module graph is clean?
+   This decision does not amend RFC 0019 or its independent gates.
 
 ## Future possibilities
 
@@ -443,9 +496,10 @@ After pilots 0–2 and baseline conformance, compare A, the ordinary handler, wi
 Effect handler on the **same** listener, Hono and oRPC stack. Preserve input, wire codec,
 identity, policies, telemetry, engine, driver and resources. Predeclare noise and regression
 budgets. Use balanced, repeated, open-loop fixed rates at 1, 2 and 4 vCPUs. Include a small
-response, a real protected read, slow dependencies, overload and disconnects. Report
-successful requests per core, p50/p95/p99, errors, startup, peak resident memory, dependency
-cost and downstream operations begun after an observed disconnect. Record inconclusive or
+response, a real protected read, slow dependencies, overload and disconnects. Pair tracing
+on and off. Report the highest sustained successful requests per second per core meeting
+the predeclared latency and error budgets. Also report p50/p95/p99, errors, startup,
+peak resident memory, dependency cost and downstream operations begun after a disconnect. Record inconclusive or
 negative results. Compare database drivers separately.
 
 An Effect router or platform server can be studied in a separate diagnostic experiment.
