@@ -150,7 +150,6 @@ async function probeInScratch(
           '@netscript/fresh-runtime': runtime.startsWith('.')
             ? toFileUrl(resolve(projectRoot, 'apps/web', runtime)).href
             : runtime,
-          ...(appConfig.imports.fresh ? { fresh: appConfig.imports.fresh } : {}),
           '@guard-probe/contracts': toFileUrl(join(projectRoot, 'contracts/mod.ts')).href,
           '@std/assert': repoConfig.imports['@std/assert'],
           '@std/assert/equal': `${repoConfig.imports['@std/assert']}/equal`,

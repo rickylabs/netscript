@@ -33,24 +33,19 @@ Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and cano
   assertEquals(surface.catalogConflictCount, 0);
 });
 
-Deno.test('only router owners receive scoped imports and the workspace uses Fresh 3 peers', async () => {
+Deno.test('only rou3 is owner-scoped and Fresh consumers share the workspace Vite and Preact', async () => {
   const { scopes, imports } = await resolveWorkspaceSurface(repositoryRoot);
   const packages = toFileUrl(join(repositoryRoot, 'packages')).href;
   assertEquals(scopes, {
     [packages + '/service/']: { rou3: 'npm:rou3@^1.0.0' },
-    [packages + '/fresh-runtime/']: {
-      rou3: 'npm:rou3@^1.0.0',
-      vite: 'npm:vite@8.4.1',
-      preact: 'npm:preact@^11.2.0',
-      'preact/hooks': 'npm:preact@^11.2.0/hooks',
-      'preact/jsx-runtime': 'npm:preact@^11.2.0/jsx-runtime',
-      'preact/jsx-dev-runtime': 'npm:preact@^11.2.0/jsx-dev-runtime',
-    },
+    [packages + '/fresh-runtime/']: { rou3: 'npm:rou3@^1.0.0' },
   });
   assertEquals(imports.rou3, undefined);
   assertEquals(imports.vite, 'npm:vite@8.4.1');
   assertEquals(imports.preact, 'npm:preact@^11.2.0');
+  assertEquals(imports['preact-render-to-string'], 'npm:preact-render-to-string@^6.8.3');
   assertEquals(imports['preact/jsx-runtime'], 'npm:preact@^11.2.0/jsx-runtime');
+  assertEquals(imports['preact/jsx-dev-runtime'], 'npm:preact@^11.2.0/jsx-dev-runtime');
 });
 
 Deno.test('split router versions compile through scopes without relaxing other conflicts', async () => {

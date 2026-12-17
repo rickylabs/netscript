@@ -42,13 +42,18 @@ Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', asyn
       '@prefresh/vite': '^4.0.1',
       'magic-string': '^1.4.2',
       nitro: '3.0.261103-rc',
+      preact: '^11.2.0',
+      'preact-render-to-string': '^6.8.3',
       rolldown: '^1.2.12',
       srvx: '^1.0.8',
+      vite: '8.4.1',
     })
   ) {
     assertEquals(workspace.catalog[name], range, name);
     assertEquals(manifest.imports[name], 'catalog:', name);
   }
+  assertEquals(Object.keys(manifest.imports).filter((key) => key.startsWith('preact/')), []);
+  assertEquals(manifest.imports.rou3, 'npm:rou3@^1.0.0');
 });
 
 Deno.test('isolated stream consumers resolve the runtime catalog', async () => {

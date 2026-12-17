@@ -10,18 +10,10 @@ interface WorkspaceMember {
   config: JsonObject;
 }
 
-// RFC 0017. Keep router decisions local to each owner. Remove only the temporary
-// Vite and Preact aliases at S4c-3, after the workspace catalog switches.
+// Router ownership stays local even when both owners use the same version.
 const SCOPED_MEMBER_IMPORTS: ReadonlyMap<string, readonly string[]> = new Map([
   ['packages/service/deno.json', ['rou3']],
-  ['packages/fresh-runtime/deno.json', [
-    'rou3',
-    'vite',
-    'preact',
-    'preact/hooks',
-    'preact/jsx-runtime',
-    'preact/jsx-dev-runtime',
-  ]],
+  ['packages/fresh-runtime/deno.json', ['rou3']],
 ]);
 
 /** Resolved synthetic configuration inputs derived from the real workspace. */

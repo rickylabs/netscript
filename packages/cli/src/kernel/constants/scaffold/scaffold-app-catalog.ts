@@ -2,11 +2,9 @@
  * Catalog-backed dependency pins for scaffolded Fresh apps.
  *
  * NPM versions mirror the root `deno.json` catalog so scaffold output follows
- * workspace dependency bumps. JSR pins stay explicit because Deno catalogs are
- * npm-only in this workspace.
+ * workspace dependency bumps.
  */
 export const SCAFFOLD_APP_CATALOG = {
-  FRESH_PLUGIN_VITE: 'jsr:@fresh/plugin-vite@^1.1.2',
   ORPC_CLIENT: '^1.17.3',
   ORPC_CONTRACT: '^1.17.3',
   ORPC_OPENAPI: '^1.17.3',

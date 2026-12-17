@@ -29,6 +29,7 @@ Deno.test('scaffold runtime npm imports match workspace, Fresh, and SDK catalogs
   ]);
   const scaffoldImports: Readonly<Record<string, string>> = SCAFFOLD_APP_IMPORTS;
 
+  assertEquals('FRESH_PLUGIN_VITE' in SCAFFOLD_APP_CATALOG, false);
   assertEquals(scaffoldImports.fresh, undefined);
   assertEquals(scaffoldImports['@fresh/plugin-vite'], undefined);
   assertEquals(scaffoldImports.preact, 'npm:preact@' + root.catalog?.preact);
