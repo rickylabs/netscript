@@ -46,6 +46,19 @@ function packageManifest(id: string, parent: string): string | undefined {
     return undefined;
   }
 }
+
+// Vite's dev runner evaluates internal modules as ESM. Let the host load CommonJS
+// after export selection, even when an ESM wrapper imports it by a relative path.
+function devCommonJs(file: string) {
+  if (!isAbsolute(file)) return undefined;
+  // Anchor package lookup on disk. This plugin can have an HTTPS JSR URL.
+  const manifest = file.endsWith('.js') && packageManifest(file, file);
+  if (file.endsWith('.cjs') || (manifest && createRequire(file)(manifest).type !== 'module')) {
+    return { id: pathToFileURL(file).href + '?fresh-cjs', external: true };
+  }
+  return undefined;
+}
+
 const serverOnly =
   /^(?:node:|(?:vite|nitro|rolldown|@prefresh\/vite|magic-string|srvx|rou3|h3|preact-render-to-string|preact\/compat\/server)(?:@|\/|$))/;
 
@@ -106,6 +119,7 @@ export function fresh(
   options: FreshPluginOptions = {},
 ): NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']> {
   let root: string;
+  let npmCache: RegExp | undefined;
   const serverExternals = options.serverExternals;
   const denoServer = (options.preset ?? processEnv.NITRO_PRESET ?? 'deno-server') === 'deno-server';
   const deno = new DenoGraph();
@@ -121,6 +135,7 @@ export function fresh(
     sharedDuringBuild: true,
     async config(user, env) {
       root = resolve(user.root ?? cwd());
+      npmCache = env.command === 'serve' ? await npmCachePattern(root) : undefined;
       const extension = extname(new URL(import.meta.url).pathname);
       sources = await frameworkSources(
         root,
@@ -157,9 +172,7 @@ export function fresh(
         },
         server: env.command === 'serve'
           ? {
-            ...(user.server?.watch === null
-              ? {}
-              : { watch: { ignored: [await npmCachePattern(root)] } }),
+            ...(!npmCache || user.server?.watch === null ? {} : { watch: { ignored: [npmCache] } }),
             fs: {
               allow: [
                 root,
@@ -261,6 +274,15 @@ export function fresh(
           (id === 'preact' ? preact : createRequire(preact).resolve(id));
       }
       if (!importer || !isAbsolute(importer) || !/^[@a-zA-Z.]/.test(id) || isBuiltin(id)) return;
+      const devServer = !client && this.environment.mode === 'dev';
+      if (
+        devServer && id.startsWith('.') &&
+        (importer.includes('/node_modules/') || npmCache?.test(importer))
+      ) {
+        const selected = await this.resolve(id, importer, { skipSelf: true, kind: options.kind });
+        if (selected) return devCommonJs(selected.id) ?? selected;
+        return;
+      }
       const edge = await deno.resolve(id, importer);
       if (
         !client && this.environment.mode !== 'dev' &&
@@ -295,20 +317,7 @@ export function fresh(
         {
           id: edge?.packageRoot ? createRequire(mapped.file).resolve(mapped.request) : mapped.file,
         };
-      // The dev runner evaluates files outside node_modules as ESM. Give
-      // CommonJS packages to the host after choosing the actual export.
-      if (!client && this.environment.mode === 'dev' && isAbsolute(selected.id)) {
-        const file = selected.id;
-        // Anchor package lookup on disk. This plugin can have an HTTPS JSR URL.
-        const manifest = file.endsWith('.js') && packageManifest(file, file);
-        if (
-          file.endsWith('.cjs') ||
-          (manifest && createRequire(file)(manifest).type !== 'module')
-        ) {
-          return { id: pathToFileURL(file).href + '?fresh-cjs', external: true };
-        }
-      }
-      return selected;
+      return devServer ? devCommonJs(selected.id) ?? selected : selected;
     },
     load(id) {
       if (id.startsWith('\0')) return modules.get(id.slice(1));
