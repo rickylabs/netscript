@@ -130,6 +130,9 @@ function registerFsRoutes<State extends object>(
   const pattern = typeof options.fsRoutes === 'string' ? options.fsRoutes : undefined;
 
   if (typeof options.fsRoutes === 'function') {
+    // A custom registrar owns the mount. It can call fsRoutes(prefix) to
+    // explicitly opt back into Vite's generated file router.
+    app.fsRoutes(false);
     options.fsRoutes(app, pattern);
     return;
   }

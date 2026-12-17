@@ -370,6 +370,28 @@ Deno.test('a shared factory closes over the same revived signal across repeated 
   assertEquals(click().value, 42);
 });
 
+Deno.test('programmatic responses wrap fragments once and preserve explicit documents', async () => {
+  for (const stream of [false, true]) {
+    const app = new App({ stream });
+    app.get('/fragment', (ctx) => ctx.render(h('div', null, 'Hello')));
+    app.get(
+      '/document',
+      (ctx) =>
+        ctx.render(
+          h(() => h('html', { lang: 'fr' }, h('head', null), h('body', null, 'Bonjour')), null),
+        ),
+    );
+    assertEquals(
+      await (await app.fetch(req('/fragment'))).text(),
+      '<!DOCTYPE html><html><head></head><body><div>Hello</div></body></html>',
+    );
+    assertEquals(
+      await (await app.fetch(req('/document'))).text(),
+      '<!DOCTYPE html><html lang="fr"><head></head><body>Bonjour</body></html>',
+    );
+  }
+});
+
 Deno.test('programmatic documents and file handlers share SSR, headers and partial metadata', async () => {
   const app = new App();
   app.get(
