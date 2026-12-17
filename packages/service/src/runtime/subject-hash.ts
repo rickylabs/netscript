@@ -18,12 +18,12 @@ export function isAuthAuditEnabled(
   decision: 'allow' | 'deny',
 ): boolean {
   const maybeLevelAware = logger as Logger & {
-    readonly isEnabledFor?: (level: 'info' | 'warning') => boolean;
+    readonly isEnabledFor?: (level: 'debug' | 'warning') => boolean;
   };
   if (typeof maybeLevelAware.isEnabledFor !== 'function') {
     return true;
   }
-  const level = decision === 'allow' ? 'info' : 'warning';
+  const level = decision === 'allow' ? 'debug' : 'warning';
   return maybeLevelAware.isEnabledFor(level);
 }
 

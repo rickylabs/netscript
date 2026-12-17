@@ -956,3 +956,10 @@ objects implementing both `authorizeMatch` and `authorizeProcedure` are rejected
 Authenticated HTTP requests brand principals with a request-scoped `VerifiedPrincipalRecord` so
 `AuthenticatorPort` runs once per HTTP request while closing cross-service, expired/`NaN` `exp`,
 internal-audience, and post-request replay hazards.
+
+### Production logging
+
+The standard RPC stack emits one correlated procedure failure through LogTape. Authentication
+and authorization denials remain warnings. Successful decisions are debug records on HTTP and
+in-process calls. Set `NETSCRIPT_LOG_LEVEL=debug` to retain those records when auditing access.
+Standalone error handling still reports failures when the RPC logging plugin is disabled.

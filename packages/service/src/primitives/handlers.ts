@@ -120,8 +120,11 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
   if (config.errorHandling !== false && config.serviceName) {
     plugins.push(
       new ErrorHandlingPlugin({
+        // LoggingPlugin owns the correlated failure record when both are installed.
+        logger: config.logging === false ? undefined : { error() {} },
         serviceName: config.serviceName,
-        warnOnlyCodes: config.warnOnlyCodes ?? ['NOT_FOUND', 'VALIDATION_ERROR'],
+        warnOnlyCodes: config.warnOnlyCodes ??
+          (config.logging === false ? ['NOT_FOUND', 'VALIDATION_ERROR'] : undefined),
         errorStatusMap: config.errorStatusMap,
       }),
     );
@@ -131,6 +134,8 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
   if (config.logging !== false && config.serviceName) {
     plugins.push(
       new LoggingPlugin({
+        // Keep failures visible even on health procedures previously logged by the error plugin.
+        skipPaths: config.errorHandling === false ? undefined : [],
         serviceName: config.serviceName,
         debug: config.debug,
         redactFields: config.redactFields,
