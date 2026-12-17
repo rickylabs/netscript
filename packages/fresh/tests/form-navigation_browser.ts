@@ -39,7 +39,7 @@ Deno.test({
 
     try {
       await waitForServer(url, vite);
-      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', 'about:blank'], playwrightOutput);
       const result = await runPlaywright([
         '--raw',
         '-s',
@@ -113,7 +113,10 @@ Deno.test({
     let executionError: unknown;
     try {
       await waitForServer(new URL('/control/health', url).href, vite);
-      await runPlaywright(['-s', PARTIAL_NAVIGATION_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(
+        ['-s', PARTIAL_NAVIGATION_SESSION, 'open', 'about:blank'],
+        playwrightOutput,
+      );
       result = await runPlaywright([
         '--raw',
         '-s',
@@ -355,7 +358,7 @@ Deno.test({
 
     try {
       await waitForServer(url, vite);
-      await runPlaywright(['-s', ROUTE_BINDING_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(['-s', ROUTE_BINDING_SESSION, 'open', 'about:blank'], playwrightOutput);
       const result = await runPlaywright([
         '--raw',
         '-s',

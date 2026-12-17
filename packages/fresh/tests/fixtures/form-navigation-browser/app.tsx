@@ -60,6 +60,7 @@ function page(validationState?: RuntimeFormState<FormValues>) {
 /** Create the real Fresh app used by the managed-form browser contract test. */
 export function createFormNavigationBrowserApp(): App {
   const app = new App();
+  app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 
   app.get('/', (ctx) => ctx.render(page()));
   app.post('/validate', async (ctx) => {

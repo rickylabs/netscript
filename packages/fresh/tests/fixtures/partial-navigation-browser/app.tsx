@@ -190,6 +190,7 @@ function parseRegionName(value: string | null): RegionName | null {
 /** Create the Fresh app used by the ordered partial-navigation browser proof. */
 export function createPartialNavigationBrowserApp(): App {
   const app = new App();
+  app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 
   app.get('/control/health', () => new Response('ok'));
   app.get('/control/state', () => Response.json(snapshot()));

@@ -49,6 +49,7 @@ function document(body: ComponentChildren) {
 /** Create the real Fresh app used by the deferred client-navigation browser test. */
 export function createDeferClientNavigationBrowserApp(): App {
   const app = new App();
+  app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 
   app.get('/', (ctx) =>
     ctx.render(

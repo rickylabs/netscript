@@ -31,7 +31,7 @@ Deno.test({
 
     try {
       await waitForServer(url, vite);
-      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', url], playwrightOutput);
+      await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'open', 'about:blank'], playwrightOutput);
       const result = await runPlaywright([
         '--raw',
         '-s',
