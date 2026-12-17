@@ -176,7 +176,10 @@ export function fresh(
         // Bundling one import style and externalizing the other splits singleton
         // state between SSR and Nitro (Preact options and OpenTelemetry ROOT_CONTEXT).
         ssr: {
-          noExternal: [
+          // Vite dev caches externalization by bare name before calling resolveId.
+          // A package installed beside the app may also be imported from a linked
+          // workspace with no node_modules. Let Deno resolve each importer first.
+          noExternal: env.command === 'serve' ? true : [
             '@opentelemetry/api',
             'preact',
             'preact-render-to-string',

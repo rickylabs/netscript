@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { dirname, fromFileUrl, join } from '@std/path';
+import { dirname, fromFileUrl, join, relative } from '@std/path';
 import { installGeneratedProbe } from '../../src/application/gates/scaffold/install-generated-probe.ts';
 import {
   prepareReadmeFixture,
@@ -34,13 +34,13 @@ async function waitForRoute(url: string, expected: string, previous?: string) {
   throw new Error('Timed out waiting for ' + url + ' to return ' + expected);
 }
 
-async function exercise(app: string, dev: boolean) {
+async function exercise(app: string, mode: 'dev' | 'built' | 'linked') {
   const listener = Deno.listen({ hostname: host, port: 0 });
   const port = String(listener.addr.port);
   listener.close();
   const url = 'http://' + host + ':' + port;
   // Run the generated entrypoints directly so the process we stop owns the listener.
-  const args = dev
+  const args = mode !== 'built'
     ? ['vite', '--configLoader', 'native', '--host', host, '--port', port, '--strictPort']
     : [
       '--unstable-no-legacy-abort',
@@ -56,9 +56,9 @@ async function exercise(app: string, dev: boolean) {
     stderr: 'inherit',
   }).spawn();
   await waitForRoute(url + '/kv-probe', 'function');
-  await waitForRoute(url + '/npm-probe', dev ? 'one:function' : 'two:function');
-  await waitForRoute(url + '/alias-probe', dev ? 'c' : '/a/b');
-  if (dev) {
+  await waitForRoute(url + '/npm-probe', mode === 'dev' ? 'one:function' : 'two:function');
+  await waitForRoute(url + '/alias-probe', mode === 'dev' ? 'c' : '/a/b');
+  if (mode === 'dev') {
     // Vite reloads the route while keeping the same main.ts App alive.
     const route = join(app, 'routes/npm-probe.ts');
     const source = await Deno.readTextFile(route);
@@ -71,6 +71,25 @@ async function exercise(app: string, dev: boolean) {
       "export { dirname as basename } from 'jsr:@std/path@1';\n",
     );
     await waitForRoute(url + '/alias-probe', '/a/b', 'c');
+    await waitForRoute(url + '/kv-probe', 'function');
+  } else if (mode === 'linked') {
+    // The generated app has node_modules. A linked plugin can import the
+    // checkout's SDK, where the same bare package is resolved by Deno only.
+    const streams = join(app, '../../plugins/workers/streams');
+    const plugin = join(streams, 'mod.ts');
+    const original = await Deno.readTextFile(plugin);
+    const sdk = fromFileUrl(
+      new URL('../../../../sdk/src/client/service-client.ts', import.meta.url),
+    );
+    const sdkPath = relative(streams, sdk).replaceAll('\\', '/');
+    await Deno.writeTextFile(
+      plugin,
+      `import { createServiceClient } from ${JSON.stringify(sdkPath)};
+       export const basename = () => typeof createServiceClient;\n`,
+    );
+    await waitForRoute(url + '/alias-probe', 'function', '/a/b');
+    await Deno.writeTextFile(plugin, original);
+    await waitForRoute(url + '/alias-probe', '/a/b', 'function');
     await waitForRoute(url + '/kv-probe', 'function');
   }
 }
@@ -115,14 +134,31 @@ Deno.test('generated Vite dev reload and Nitro start resolve npm and workspace K
     await Deno.writeTextFile(
       join(app, 'routes/alias-probe.ts'),
       `
+      import { createORPCClient } from '@orpc/client';
       import { basename } from '@plugins/workers/streams';
-      export const handler = { GET: () => new Response(basename('/a/b/c')) };
+      export const handler = { GET: () => new Response(
+        typeof createORPCClient === 'function' ? basename('/a/b/c') : 'missing'
+      ) };
     `,
     );
-    await exercise(app, true);
+    await exercise(app, 'dev');
     await runCommand(Deno.execPath(), ['task', 'build'], app);
-    await exercise(app, false);
+    await exercise(app, 'built');
     assertEquals(await Deno.readTextFile(lock), expected);
+
+    // Local plugin install exposes these mappings at the workspace root.
+    // Keep the clean README lock assertion above separate from this mutation.
+    const manifest = join(projectRoot, 'deno.json');
+    const config = JSON.parse(await Deno.readTextFile(manifest));
+    config.imports ??= {};
+    for (const id of ['@orpc/client', '@orpc/contract']) {
+      config.imports[id] = 'npm:' + id + '@' + config.catalog[id];
+    }
+    await Deno.writeTextFile(manifest, JSON.stringify(config));
+    await installGeneratedProbe(projectRoot, 'workspace');
+    const installed = await Deno.readTextFile(lock);
+    await exercise(app, 'linked');
+    assertEquals(await Deno.readTextFile(lock), installed);
   } finally {
     await Deno.remove(parent, { recursive: true });
   }
