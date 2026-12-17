@@ -117,6 +117,20 @@ Deno.test('Fresh 3 uses the boot array index, independent of the module alias nu
   assertEquals(receipt.scripts.length, 3);
 });
 
+Deno.test('Fresh 3 counts repeated components serialized through a shared alias', async () => {
+  const repeated = INDEXED_PAGE
+    .replace(
+      '<!--fresh-island:1:key-->',
+      '<!--fresh-island:1-->Menu<!--/fresh-island--><!--fresh-island:2:key-->',
+    )
+    .replace('(function(a)', '(function(a,b)')
+    .replace('{Component:_0,props:', '{Component:b,props:{}},{Component:b,props:')
+    .replace('}}({}));', '}}({},_0));');
+  const receipt = await checkIndexedPage(repeated);
+  assertEquals(receipt.binding?.marker, 'fresh-island:2:key');
+  await assertRejects(() => checkIndexedPage(repeated.replace('island:2:key', 'island:3:key')));
+});
+
 Deno.test('Fresh 3 rejects unmatched markers, boot bindings, route modules and missing exports', async () => {
   for (
     const html of [

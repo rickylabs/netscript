@@ -75,7 +75,8 @@ function indexedBinding(html: string, pageUrl: string): IslandServedSurfaceRecei
     // Strip serialized strings first so text in props cannot invent an island.
     const state = data.replace(/"(?:[^"\\]|\\.)*"/g, '""');
     const islands = state.match(/\{islands:\[([\s\S]*?)\],events:\[/)?.[1] ?? '';
-    const index = [...islands.matchAll(/\{Component:(_\d+),props:/g)]
+    // A repeated component can use a shared devalue parameter instead of an import alias.
+    const index = [...islands.matchAll(/\{Component:([A-Za-z_$][\w$]*),props:/g)]
       .findIndex(([, alias]) => alias === entry[1]);
     if (index < 0) continue;
     const marker = new RegExp(`<!--(fresh-island:${index}(?::[^>]*)?)-->`, 'g');
