@@ -6,7 +6,13 @@ import {
   assertThrows,
 } from '@std/assert';
 import { installJsrConsumer } from '../scripts/jsr-fixture.ts';
-import { verifyAliasGraph, verifyCacheWatch, verifyDevPreact } from '../scripts/graph-fixture.ts';
+import {
+  build,
+  verifyAliasGraph,
+  verifyCacheWatch,
+  verifyDevCommonJs,
+  verifyDevPreact,
+} from '../scripts/graph-fixture.ts';
 import { frameworkSources } from '../src/build/framework-sources.ts';
 import { transformIsland } from '../src/build/island-transform.ts';
 import { scanRoutes } from '../src/build/fs-routes.ts';
@@ -85,6 +91,7 @@ function verifyOwners(graph: Graph): void {
 Deno.test('Vite alias updates preserve Deno scopes and cached HTTP sources', verifyAliasGraph);
 Deno.test('Fresh dev ignores the Deno npm cache and respects user watches', verifyCacheWatch);
 Deno.test('Fresh dev shares Preact across cache-only client imports', verifyDevPreact);
+Deno.test('Fresh dev SSR loads relative CommonJS files behind npm ESM wrappers', verifyDevCommonJs);
 
 Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the older Service edge', async () => {
   const service = await info('../../service/mod.ts');
@@ -133,27 +140,6 @@ Deno.test('browser entrypoints import only client or shared code and the scoped 
 });
 
 const root = new URL('../', import.meta.url);
-
-async function build(dir: string, preset: string) {
-  // Run native Vite plugins in a child so the Rust worker pool exits with the build.
-  const script = `
-    import { createBuilder } from "vite";
-    import { fresh } from "./src/entrypoints/vite.ts";
-    const builder = await createBuilder({
-      configFile: false, root: Deno.args[0],
-      plugins: fresh({ preset: Deno.args[1], additionalRouteRoots: ["extra"], serverDir: "server" }),
-    });
-    await builder.buildApp();
-  `;
-  const child = await new Deno.Command(Deno.execPath(), {
-    cwd: root,
-    args: ['eval', '--frozen', script, dir, preset],
-  }).output();
-  return {
-    success: child.success,
-    log: new TextDecoder().decode(child.stderr) + new TextDecoder().decode(child.stdout),
-  };
-}
 
 async function fixture(dir: string) {
   const files: Record<string, string> = {

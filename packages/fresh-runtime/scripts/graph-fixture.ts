@@ -158,3 +158,70 @@ export async function verifyDevPreact(): Promise<void> {
     await Deno.remove(root, { recursive: true });
   }
 }
+
+/** Run the production graph build under the selected Nitro preset. */
+export async function build(
+  dir: string,
+  preset: string,
+): Promise<{ success: boolean; log: string }> {
+  // Run native Vite plugins in a child so the Rust worker pool exits with the build.
+  const script = `
+    import { createBuilder } from "vite";
+    import { fresh } from "./src/entrypoints/vite.ts";
+    const builder = await createBuilder({
+      configFile: false, root: Deno.args[0],
+      plugins: fresh({ preset: Deno.args[1], additionalRouteRoots: ["extra"], serverDir: "server" }),
+    });
+    await builder.buildApp();
+  `;
+  const child = await new Deno.Command(Deno.execPath(), {
+    cwd: new URL('../', import.meta.url),
+    args: ['eval', '--frozen', script, dir, preset],
+  }).output();
+  return {
+    success: child.success,
+    log: new TextDecoder().decode(child.stderr) + new TextDecoder().decode(child.stdout),
+  };
+}
+
+/** Verify native CommonJS evaluation for relative imports from ESM wrappers in dev SSR. */
+export async function verifyDevCommonJs(): Promise<void> {
+  const root = await Deno.makeTempDir();
+  const pkg = join(root, 'node_modules', 'wrapped');
+  try {
+    await Deno.writeTextFile(join(root, 'deno.json'), '{}');
+    await Deno.mkdir(join(pkg, 'es'), { recursive: true });
+    await Deno.mkdir(join(pkg, 'lib'));
+    // Like highlight.js, only the nested entry directory opts into ES modules.
+    await Deno.writeTextFile(join(pkg, 'package.json'), '{"name":"wrapped","type":"commonjs"}');
+    await Deno.writeTextFile(join(pkg, 'es/package.json'), '{"type":"module"}');
+    await Deno.writeTextFile(
+      join(pkg, 'es/index.js'),
+      `
+      import core from '../lib/core.js';
+      import extra from './extra.cjs';
+      import { suffix } from './sibling.js';
+      export default core + extra + suffix;
+    `,
+    );
+    await Deno.writeTextFile(join(pkg, 'lib/core.js'), 'module.exports = "core";');
+    await Deno.writeTextFile(join(pkg, 'es/extra.cjs'), 'module.exports = ":extra";');
+    await Deno.writeTextFile(join(pkg, 'es/sibling.js'), 'export const suffix = ":esm";');
+    const server = await createServer({
+      root,
+      configFile: false,
+      plugins: [fresh()[0]],
+      server: { watch: null, middlewareMode: true },
+      logLevel: 'silent',
+    });
+    try {
+      const entry = '/node_modules/wrapped/es/index.js';
+      const result = await server.ssrLoadModule(entry);
+      assertEquals(result.default, 'core:extra:esm');
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+}
