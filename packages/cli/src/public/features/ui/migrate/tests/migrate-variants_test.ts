@@ -1,11 +1,11 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
 import { join } from '@std/path';
-import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
-import { createUiMigrateCommand } from './migrate-ui-command.ts';
-import { variantMigrations } from './variant-migration-data.ts';
-import { migrateVariantSource } from './migrate-source.ts';
-import { migrateVariantCss } from './migrate-css.ts';
-import { MigrateUiVariantsUseCase } from './migrate-ui-variants-use-case.ts';
+import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { createUiMigrateCommand } from '../migrate-ui-command.ts';
+import { variantMigrations } from '../variant-migration-data.ts';
+import { migrateVariantSource } from '../migrate-source.ts';
+import { migrateVariantCss } from '../migrate-css.ts';
+import { MigrateUiVariantsUseCase } from '../migrate-ui-variants-use-case.ts';
 
 Deno.test('literal app JSX migrates orthogonal values without touching comments, text or strings', () => {
   const input = `const example = "<b class='ns-badge ns-badge--primary'>";

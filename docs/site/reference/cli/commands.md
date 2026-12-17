@@ -468,15 +468,20 @@ component style; additional source maps use the same shared contract. Theme item
 See [customize Fresh UI](/web-layer/how-to/customize-fresh-ui/) and the
 [Fresh UI reference](/reference/fresh-ui/).
 
-## `ui:migrate` — migrate app-owned Fresh UI copies
+## `ui:migrate` — migrate app-owned Fresh UI copies and Fresh runtime code
 
-`netscript ui:migrate` shows the available migrations. `netscript ui:migrate variants` converts
-0.0.8 Utility component modifiers and anatomy to the shared data-attribute contract.
+`netscript ui:migrate` shows the available migrations:
+
+- `netscript ui:migrate variants` converts 0.0.8 Utility component modifiers and anatomy to the shared data-attribute contract.
+- `netscript ui:migrate preact11` rewrites `JSX.<DomAttributes>` references to `'preact'` type imports, supplies explicit `useRef` initializers, wraps `<a role='listitem'>` in `<div role='listitem'>`, and raises `preact` / `@preact/signals` / `preact-render-to-string` pins.
+- `netscript ui:migrate fresh3` migrates Fresh 2 apps (`deno.json`, `vite.config.ts`, `createDefine`, `Partial`, `Head`, `IS_BROWSER`, `HttpError`, and route `handler` → `handlers` while preserving `_middleware.ts`) to `@netscript/fresh` Fresh 3 and standalone Nitro `.output/`.
 
 Preview the changes before applying them:
 
 ```sh
 netscript ui:migrate variants --project-root apps/dashboard --dry-run
+netscript ui:migrate preact11 --project-root apps/dashboard --dry-run
+netscript ui:migrate fresh3 --project-root apps/dashboard --dry-run
 ```
 
 Run the same command without `--dry-run` to apply, then run the app's `deno task check`.
