@@ -37,7 +37,7 @@ type BundleResult =
  * Measured impact: without bundle ~879 MB, with bundle ~97 MB per binary.
  *
  * App-type targets whose entrypoint is already a pre-built JS file
- * (e.g. Fresh 2's compiled-entry.js from Vite) are skipped — their
+ * (e.g. Nitro's server/index.mjs) are skipped — their
  * build tool already performed tree-shaking.
  *
  * A post-bundle fix patches esbuild's broken minified CJS shim back to
@@ -52,8 +52,8 @@ export async function bundleTarget(
   const bundleExternalImports = options.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS;
   const bundleTimeoutMs = options.bundleTimeoutMs ?? DEFAULT_BUNDLE_TIMEOUT_MS;
 
-  // Skip pre-built JS entrypoints (e.g. Fresh 2 compiled-entry.js)
-  if (target.entrypoint.endsWith('.js')) {
+  // Skip pre-built JS entrypoints (e.g. Nitro server/index.mjs)
+  if (/\.m?js$/.test(target.entrypoint)) {
     return { skip: 'pre-built JS entrypoint (already tree-shaken)', prebuilt: true };
   }
 

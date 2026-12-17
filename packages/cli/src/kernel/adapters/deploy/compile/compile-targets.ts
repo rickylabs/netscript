@@ -1,3 +1,4 @@
+import { isNitroEntry } from '../../../constants/deploy.ts';
 /** Derive single-binary compile targets from resolved NetScript config. */
 import { join } from '@std/path';
 import {
@@ -153,10 +154,16 @@ export function extractCompileTargets(config: ResolvedConfig): CompileTarget[] {
       permissions: app.permissions,
       port: app.port,
       description: app.description ?? `${name} app`,
-      include: [
-        `${appWorkdir}/_fresh/client`,
-        `${appWorkdir}/static`,
-      ],
+      include: isNitroEntry(app.entrypoint)
+        ? [
+          join(appWorkdir, '.output/server'),
+          join(appWorkdir, '.output/public'),
+          join(appWorkdir, '.output/THIRD_PARTY_NOTICES.md'),
+        ]
+        : [
+          `${appWorkdir}/_fresh/client`,
+          `${appWorkdir}/static`,
+        ],
     });
   }
 

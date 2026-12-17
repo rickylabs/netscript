@@ -1,4 +1,5 @@
-import { join } from '@std/path';
+import { isNitroEntry, NITRO_ENTRYPOINT } from '../../constants/deploy.ts';
+import { dirname, join } from '@std/path';
 
 import type { DenoDeployPreflightPort } from '../../domain/deploy/deno-deploy-cli-port.ts';
 import type {
@@ -7,7 +8,18 @@ import type {
 } from '../../domain/deploy/unstable-api-guard.ts';
 
 /** Default entrypoint scanned when a target declares none. */
-const DEFAULT_ENTRYPOINT = 'main.ts';
+export async function deploymentEntry(
+  projectRoot: string,
+  explicit?: string,
+): Promise<string | undefined> {
+  if (explicit !== undefined) return explicit;
+  try {
+    if ((await Deno.stat(join(projectRoot, NITRO_ENTRYPOINT))).isFile) return NITRO_ENTRYPOINT;
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+  }
+  return undefined;
+}
 
 /**
  * Filesystem reader that feeds the pure unstable-API guard (F-CLI-16 / A11).
@@ -21,11 +33,13 @@ const DEFAULT_ENTRYPOINT = 'main.ts';
 export class DenoDeployPreflightReader implements DenoDeployPreflightPort {
   async readGuardInputs(
     projectRoot: string,
-    entrypoint = DEFAULT_ENTRYPOINT,
+    entrypoint?: string,
   ): Promise<UnstableApiScanInput> {
-    const denoJson = await this.#readJson(join(projectRoot, 'deno.json')) ??
-      await this.#readJson(join(projectRoot, 'deno.jsonc'));
-    const sources = await this.#readSources(projectRoot, entrypoint);
+    const entry = await deploymentEntry(projectRoot, entrypoint) ?? 'main.ts';
+    const dir = isNitroEntry(entry) ? join(projectRoot, dirname(dirname(entry))) : projectRoot;
+    const denoJson = await this.#readJson(join(dir, 'deno.json')) ??
+      await this.#readJson(join(dir, 'deno.jsonc'));
+    const sources = await this.#readSources(projectRoot, entry);
     return { denoJson, sources };
   }
 

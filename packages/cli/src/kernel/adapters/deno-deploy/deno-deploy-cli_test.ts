@@ -9,6 +9,8 @@ import {
   DenoDeployCliAdapter,
 } from './deno-deploy-cli.ts';
 
+import { DenoDeployPreflightReader } from './deno-deploy-preflight.ts';
+
 interface RecordedCall {
   readonly command: string;
   readonly args: readonly string[];
@@ -89,4 +91,31 @@ Deno.test('DenoDeployCliAdapter: propagates a non-zero exit code', async () => {
   assertEquals(process.calls[0]?.args, ['deploy', 'delete', '--app', 'orders']);
   assertEquals(result.code, 1);
   assertEquals(result.stderr, 'auth required');
+});
+
+Deno.test('a built Fresh app scans the deployed config and deploys only .output, respecting explicit entries', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const process = new FakeProcess();
+    const deploy = new DenoDeployCliAdapter(process);
+    const reader = new DenoDeployPreflightReader();
+    await Deno.writeTextFile(root + '/main.ts', 'development');
+    assertEquals((await reader.readGuardInputs(root)).sources?.[0]?.content, 'development');
+    await Deno.mkdir(root + '/.output/server', { recursive: true });
+    await Deno.writeTextFile(root + '/.output/deno.json', '{"unstable":["kv"]}');
+    await Deno.writeTextFile(root + '/.output/server/index.mjs', 'production');
+    const scanned = await reader.readGuardInputs(root);
+    assertEquals(scanned.denoJson, { unstable: ['kv'] });
+    assertEquals(scanned.sources?.[0]?.content, 'production');
+    await deploy.deploy({ projectRoot: root });
+    assertEquals(process.calls[0].args, ['deploy', '.output']);
+    await deploy.deploy({ projectRoot: root, entrypoint: 'main.ts' });
+    assertEquals(process.calls[1].args, ['deploy', 'main.ts']);
+    assertEquals(
+      (await reader.readGuardInputs(root, 'main.ts')).sources?.[0]?.content,
+      'development',
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
 });

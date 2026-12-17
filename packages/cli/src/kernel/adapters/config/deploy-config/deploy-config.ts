@@ -40,20 +40,20 @@ import { resolveBackgroundProcessors } from './deploy-config-background.ts';
 const DEFAULT_APP_SETTINGS_PATH = join('dotnet', 'AppHost', 'appsettings.json');
 
 async function loadAppSettings(projectRoot: string): Promise<AppSettingsJson> {
-  const path = join(projectRoot, DEFAULT_APP_SETTINGS_PATH);
-  try {
-    const text = await Deno.readTextFile(path);
-    return JSON.parse(text) as AppSettingsJson;
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) {
-      outputWarning(`[cli] Warning: appsettings.json not found at ${path}`);
-      return {};
+  for (const file of ['appsettings.json', DEFAULT_APP_SETTINGS_PATH]) {
+    const path = join(projectRoot, file);
+    try {
+      return JSON.parse(await Deno.readTextFile(path)) as AppSettingsJson;
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) continue;
+      throw new ConfigInvalidError(
+        `Failed to parse appsettings.json: ${(error as Error).message}`,
+        path,
+      );
     }
-    throw new ConfigInvalidError(
-      `Failed to parse appsettings.json: ${(error as Error).message}`,
-      path,
-    );
   }
+  outputWarning(`[cli] Warning: appsettings.json not found in ${projectRoot}`);
+  return {};
 }
 
 // ============================================================================
@@ -202,6 +202,27 @@ export async function loadDeployConfig(options?: LoadDeployConfigOptions): Promi
     )
     : undefined;
 
+  // Projects created without Aspire still declare Fresh apps in the Deno workspace.
+  // A workspace membership alone never opts a non-Fresh app into compilation.
+  const freshApps = new Set<string>();
+  for (const member of workspace?.apps ?? []) {
+    const leaf = member.path.replaceAll('\\', '/').split('/').at(-1) ?? member.name;
+    const name = Object.keys({ ...netscriptApps, ...ns.Apps }).find((key) =>
+      key === leaf || key === member.name.split('/').at(-1)
+    ) ?? leaf;
+    const dir = ns.Apps?.[name]?.Workdir ?? netscriptApps?.[name]?.workdir ?? member.path;
+    try {
+      const manifest = JSON.parse(await Deno.readTextFile(join(projectRoot, dir, 'deno.json')));
+      if (manifest.imports?.['@netscript/fresh/vite'] && manifest.tasks?.build) {
+        freshApps.add(name);
+      }
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) {
+        throw error;
+      }
+    }
+  }
+
   return {
     name: ns.Name ?? netscriptConfig.name ?? 'netscript-app',
     version: ns.Version ?? netscriptConfig.version ?? '1.0.0',
@@ -228,6 +249,7 @@ export async function loadDeployConfig(options?: LoadDeployConfigOptions): Promi
       defaults.permissions,
       netscriptConfig.paths,
       workspace,
+      freshApps,
     ),
     backgroundProcessors: resolveBackgroundProcessors(
       ns.BackgroundProcessors,

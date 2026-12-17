@@ -1,3 +1,6 @@
+import { dirname } from '@std/path';
+import { isNitroEntry } from '../../constants/deploy.ts';
+import { deploymentEntry } from './deno-deploy-preflight.ts';
 import type { ProcessPort } from '../../ports/process-port.ts';
 import type {
   DenoDeployCliPort,
@@ -22,8 +25,9 @@ export class DenoDeployCliAdapter implements DenoDeployCliPort {
     this.#process = process;
   }
 
-  deploy(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
-    return this.#run(buildDeployArgs(invocation), invocation.projectRoot);
+  async deploy(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
+    const entrypoint = await deploymentEntry(invocation.projectRoot, invocation.entrypoint);
+    return await this.#run(buildDeployArgs({ ...invocation, entrypoint }), invocation.projectRoot);
   }
 
   logs(invocation: DenoDeployInvocation): Promise<DenoDeployCliResult> {
@@ -58,7 +62,14 @@ export function buildDeployArgs(invocation: DenoDeployInvocation): string[] {
   if (invocation.prod) args.push('--prod');
   args.push(...targetFlags(invocation));
   if (invocation.envFile) args.push('--env-file', invocation.envFile);
-  if (invocation.entrypoint) args.push(invocation.entrypoint);
+  // Deno Deploy takes a project directory. Nitro emits the start task at the output root.
+  if (invocation.entrypoint) {
+    args.push(
+      isNitroEntry(invocation.entrypoint)
+        ? dirname(dirname(invocation.entrypoint))
+        : invocation.entrypoint,
+    );
+  }
   return args;
 }
 

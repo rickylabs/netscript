@@ -25,6 +25,7 @@ import {
   DEFAULT_OTLP_PROTOCOL,
   DEFAULT_RELEASE_RETENTION,
   DEFAULT_SECRET_ENV_FILE,
+  NITRO_ENTRYPOINT,
   RESTRICTED_SECRET_FILE_MODE,
 } from '../../../constants/deploy.ts';
 import type {
@@ -231,58 +232,36 @@ export function resolveApps(
   defaultPermissions: string[],
   paths: PathsConfig,
   workspace?: WorkspaceMap,
+  freshApps: ReadonlySet<string> = new Set(),
 ): Record<string, ResolvedAppConfig> {
   const apps: Record<string, ResolvedAppConfig> = {};
-
-  for (const [name, nsApp] of Object.entries(netscriptApps ?? {})) {
-    const rawApp = raw[name];
-    // Skip explicitly disabled apps (appsettings.json Enabled: false)
-    if (rawApp?.Enabled === false) continue;
-    const runtime = (rawApp?.Runtime ?? rawApp?.Type ?? nsApp.runtime ?? 'deno').toLowerCase();
-
-    // Only Deno-runtime apps are compiled and managed as Windows Services
+  const names = new Set([...Object.keys(netscriptApps ?? {}), ...Object.keys(raw), ...freshApps]);
+  for (const name of names) {
+    const app = raw[name];
+    const declared = netscriptApps?.[name];
+    if (app?.Enabled === false) continue;
+    const runtime = (app?.Runtime ?? app?.Type ?? declared?.runtime ?? 'deno').toLowerCase();
     if (runtime !== 'deno') continue;
-
-    const workspaceWorkdir = findWorkspaceMemberPath(workspace, 'app', name);
+    const entrypoint = app?.Entrypoint ?? declared?.entrypoint ??
+      (freshApps.has(name) ? NITRO_ENTRYPOINT : 'main.ts');
     apps[name] = {
       name,
       enabled: true,
       runtime: 'deno',
-      port: rawApp?.Port ?? nsApp.port ?? 8000,
-      entrypoint: rawApp?.Entrypoint ?? nsApp.entrypoint ?? 'main.ts',
+      port: app?.Port ?? declared?.port ?? 8000,
+      entrypoint,
       workdir: resolveWorkdir(
-        rawApp?.Workdir ?? nsApp.workdir,
-        workspaceWorkdir,
+        app?.Workdir ?? declared?.workdir,
+        findWorkspaceMemberPath(workspace, 'app', name),
         join(paths.apps, name),
       ),
-      permissions: rawApp?.Permissions ?? nsApp.permissions ??
+      permissions: app?.Permissions ?? declared?.permissions ??
         [...defaultPermissions, '--allow-write'],
-      description: rawApp?.Description ?? nsApp.description,
-      prebuild: rawApp?.Prebuild ?? nsApp.prebuild,
+      description: app?.Description ?? declared?.description,
+      prebuild: app?.Prebuild ?? declared?.prebuild ??
+        (entrypoint === NITRO_ENTRYPOINT ? 'build' : undefined),
     };
   }
-
-  for (const [name, rawApp] of Object.entries(raw)) {
-    if (name in apps) continue;
-    if (rawApp.Enabled === false) continue;
-
-    const runtime = (rawApp.Runtime ?? rawApp.Type ?? 'deno').toLowerCase();
-    if (runtime !== 'deno') continue;
-
-    const workspaceWorkdir = findWorkspaceMemberPath(workspace, 'app', name);
-    apps[name] = {
-      name,
-      enabled: true,
-      runtime: 'deno',
-      port: rawApp.Port ?? 8000,
-      entrypoint: rawApp.Entrypoint ?? 'main.ts',
-      workdir: resolveWorkdir(rawApp.Workdir, workspaceWorkdir, join(paths.apps, name)),
-      permissions: rawApp.Permissions ?? [...defaultPermissions, '--allow-write'],
-      description: rawApp.Description,
-      prebuild: rawApp.Prebuild,
-    };
-  }
-
   return apps;
 }
 
@@ -309,9 +288,7 @@ function resolveDeployBase(
     concurrency: base?.concurrency ?? 4,
     compileTimeoutMs: base?.compileTimeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS,
     bundleTimeoutMs: base?.bundleTimeoutMs ?? DEFAULT_BUNDLE_TIMEOUT_MS,
-    bundleExternal: base?.bundleExternal
-      ? base.bundleExternal
-      : DEFAULT_BUNDLE_EXTERNAL,
+    bundleExternal: base?.bundleExternal ? base.bundleExternal : DEFAULT_BUNDLE_EXTERNAL,
     bundleExternalImports: base?.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
     workspace: base?.workspace,
     v8HeapMb: {
@@ -346,7 +323,8 @@ function resolveDeployBase(
         timeoutMs: base?.activation?.healthGate?.timeoutMs ?? DEFAULT_HEALTH_GATE.timeoutMs,
         intervalMs: base?.activation?.healthGate?.intervalMs ?? DEFAULT_HEALTH_GATE.intervalMs,
         retries: base?.activation?.healthGate?.retries ?? DEFAULT_HEALTH_GATE.retries,
-        expectStatus: base?.activation?.healthGate?.expectStatus ?? DEFAULT_HEALTH_GATE.expectStatus,
+        expectStatus: base?.activation?.healthGate?.expectStatus ??
+          DEFAULT_HEALTH_GATE.expectStatus,
       },
     },
     secrets: {

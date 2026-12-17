@@ -1,6 +1,7 @@
+import { isNitroEntry } from '../../../constants/deploy.ts';
 import { outputText } from '../../../presentation/output/default-output.ts';
 /** Run deno compile for one or more single-binary targets (OS-generic). */
-import { join } from '@std/path';
+import { dirname, join, resolve } from '@std/path';
 import {
   DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
   DEFAULT_COMPILE_TIMEOUT_MS,
@@ -92,7 +93,10 @@ export async function compileTarget(
   });
   const timeoutMs = options.timeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS;
   const compileConfigFilename = `.compile-${target.name}.json`;
-  const compileConfigPath = join(options.projectRoot, compileConfigFilename);
+  const nitro = target.type === 'app' && isNitroEntry(target.entrypoint);
+  const compileRoot = nitro ? dirname(dirname(entrypointPath)) : options.projectRoot;
+  const compileConfigPath = join(compileRoot, compileConfigFilename);
+  let ownsConfig = !nitro;
   let compileEntrypoint = entrypointPath;
   let bundlePath: string | undefined;
   let wasmEngines: string[] = [];
@@ -105,7 +109,7 @@ export async function compileTarget(
     }
     // Clean up temp compile config (written by bundleTarget or Step 2)
     try {
-      await Deno.remove(compileConfigPath);
+      if (ownsConfig) await Deno.remove(compileConfigPath);
     } catch { /* ignore if not present */ }
   };
 
@@ -181,18 +185,24 @@ export async function compileTarget(
     // from embedding the entire node_modules directory (~280 MB) — instead only
     // modules reachable from the bundle entrypoint are included (~85 MB).
     // ── Ensure compile config exists ────────────────────────────────────────
-    // bundleTarget() skips pre-built .js entrypoints (e.g. Fresh compiled-entry.js)
+    // bundleTarget() skips pre-built .js and .mjs entrypoints
     // without writing the temp compile config. Write it now so deno compile uses
     // a filtered workspace (no other apps) instead of the root deno.json which
     // pulls all workspace members into the resolution graph.
     const isPrebuiltApp = target.type === 'app' &&
-      target.entrypoint.endsWith('.js');
+      /\.m?js$/.test(target.entrypoint);
     const configAlreadyExists = await Deno.stat(compileConfigPath).then(
       () => true,
       () => false,
     );
 
-    if (isPrebuiltApp || !configAlreadyExists) {
+    if (nitro) {
+      // The emitted graph owns all dependencies. Never inherit the development workspace or imports.
+      await Deno.writeTextFile(compileConfigPath, JSON.stringify({ nodeModulesDir: 'manual' }), {
+        createNew: true,
+      });
+      ownsConfig = true;
+    } else if (isPrebuiltApp || !configAlreadyExists) {
       try {
         const configContent = options.compileConfigContent ??
           (isPrebuiltApp
@@ -221,7 +231,8 @@ export async function compileTarget(
 
     let resolvedIncludes: string[];
     try {
-      resolvedIncludes = await resolveTargetWorkerIncludes(
+      // Nitro already traced its nested dependencies and worker chunks under server/.
+      resolvedIncludes = nitro ? [...(target.include ?? [])] : await resolveTargetWorkerIncludes(
         options.projectRoot,
         target,
         configFlag,
@@ -249,22 +260,23 @@ export async function compileTarget(
       'compile',
       `--config=${configFlag}`,
       `--target=${arch}`,
-      `--output=${outputPath}`,
+      `--output=${nitro ? resolve(options.projectRoot, outputPath) : outputPath}`,
       // --quiet suppresses the large VFS tree output that can hang the process
       '--quiet',
       // Prevent Deno 2.9.8 24-hour minimum dependency age boot traps during compilation
-      '--minimum-dependency-age=0',
-      ...(options.cachedOnly ? ['--cached-only'] : []),
+      ...(nitro ? ['--frozen'] : ['--minimum-dependency-age=0']),
+      ...(nitro || options.cachedOnly ? ['--cached-only'] : []),
       // Bake V8 memory + threading flags into the binary
       formatV8CompileArg(v8Profile),
       // Enable raw import attributes (e.g. scalar.min.js used by some packages)
       '--unstable-raw-imports',
+      ...(nitro ? ['--unstable-no-legacy-abort'] : []),
       // Skip the workspace lockfile — using deno.lock embeds ALL workspace npm
       // packages (~280 MB) instead of only those reachable from the entrypoint (~85 MB)
-      '--no-lock',
+      ...(nitro ? [] : ['--no-lock']),
       // Skip type-checking for bundles (plain JS) and app-type services
       // (Fresh/Vite use DOM types that fail strict deno compile checking)
-      ...(bundlePath || target.type === 'app' ? ['--no-check'] : []),
+      ...(!nitro && (bundlePath || target.type === 'app') ? ['--no-check'] : []),
       ...includeFlags,
       ...installationSecretPermissions(
         target.permissions,
@@ -283,7 +295,7 @@ export async function compileTarget(
     try {
       const cmd = new Deno.Command('deno', {
         args,
-        cwd: options.projectRoot,
+        cwd: compileRoot,
         stdin: 'null',
         stdout: options.verbose ? 'inherit' : 'piped',
         stderr: 'piped',

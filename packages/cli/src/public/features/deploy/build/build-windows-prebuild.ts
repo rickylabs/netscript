@@ -1,3 +1,4 @@
+import { isNitroEntry } from '../../../../kernel/constants/deploy.ts';
 import { outputError, outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import { buildViteEnvVarName } from '@netscript/aspire/application';
 import { bold, green, red } from '@std/fmt/colors';
@@ -73,7 +74,11 @@ export async function runAppPrebuilds(
           stdin: 'null',
           stdout: options.verbose ? 'inherit' : 'piped',
           stderr: 'piped',
-          env: { ...Deno.env.toObject(), ...viteEnv },
+          env: {
+            ...Deno.env.toObject(),
+            ...viteEnv,
+            ...(isNitroEntry(app.entrypoint) ? { NITRO_PRESET: 'deno-server' } : {}),
+          },
         });
 
         const output = await cmd.output();
