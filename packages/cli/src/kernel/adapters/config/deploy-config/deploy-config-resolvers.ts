@@ -1,6 +1,10 @@
 import { join } from '@std/path';
-import { discoverWorkspace } from '@netscript/config';
-import type { DeployConfig, DeployTargetBase, PathsConfig } from '@netscript/config';
+import type {
+  DeployConfig,
+  DeployTargetBase,
+  discoverWorkspace,
+  PathsConfig,
+} from '@netscript/config';
 import {
   DEFAULT_BUNDLE_EXTERNAL,
   DEFAULT_BUNDLE_EXTERNAL_IMPORTS,

@@ -229,6 +229,7 @@ async function exercise(
     assertEquals(health.status, 200);
     const payload = await health.json();
     assertEquals(payload.status, 'healthy', JSON.stringify(payload));
+    assertEquals(payload.app, 'web');
     assertEquals(
       payload.resources.map((
         x: { name: string; kind: string; state: string },
@@ -277,6 +278,15 @@ async function exercise(
       assertEquals(records.total, 40);
       assertEquals(records.items.length, 1);
     }
+    const oversized = await fetch(origin + '/api/rpc/v1/orders/list', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: new Uint8Array(1024 * 1024 + 1),
+    });
+    const rejected = await oversized.json();
+    assertEquals(oversized.status, 413);
+    assertEquals(rejected.error, 'PAYLOAD_TOO_LARGE');
+    assertEquals(rejected.maxBytes, 1024 * 1024);
     const denied = await fetch(origin + '/api/rpc/v1/orders/list', {
       method: 'OPTIONS',
       headers: { origin: 'https://not-allowed.example', 'access-control-request-method': 'POST' },
@@ -295,6 +305,8 @@ async function exercise(
       if (!passed) console.error(log.slice(-4000));
       assertEquals(out.code, 0, log.slice(-4000));
       if (passed) {
+        assertStringIncludes(log, '[web] starting — production');
+        assertStringIncludes(log, '[web] listening on ' + origin);
         assertEquals(
           log.split('Started service shutdown completed').length - 1,
           split ? 0 : 1,

@@ -20,7 +20,8 @@ Deno.test('production route template graph imports only small theme metadata', a
   try {
     // Capture the actual config callback's Fresh options without starting its plugin side effects.
     const stubs = `
-export let freshOptions: { ignore?: readonly RegExp[]; islandSpecifiers?: readonly string[] } | undefined;
+const config = {deploy:{ nitroPreset:'node-server' }};
+export let freshOptions: { unifiedRuntime?: {preset?: string}; ignore?: readonly RegExp[]; islandSpecifiers?: readonly string[] } | undefined;
 const createNetScriptVitePlugin = (options: NonNullable<typeof freshOptions>) => { freshOptions = options; return {}; };
 const tailwindCSS = () => ({});
 const loadEnv = (..._args: readonly string[]): Record<string, string> => ({});
@@ -34,7 +35,11 @@ const defineConfig = (configure: (env: { mode: string }) => unknown) => configur
     );
     const config = await import(toFileUrl(configPath).href);
     for (const mode of ['development', 'production'] as const) {
-      config.default({ mode });
+      await config.default({ mode, command: mode === 'production' ? 'build' : 'serve' });
+      assertEquals(
+        config.freshOptions.unifiedRuntime.preset,
+        Deno.env.get('NITRO_PRESET') ?? 'node-server',
+      );
       assertEquals(config.freshOptions.islandSpecifiers, ['@netscript/fresh/defer/island']);
       const ignored: unknown = config.freshOptions?.ignore;
       assert(Array.isArray(ignored) && ignored.every((pattern) => pattern instanceof RegExp));
@@ -43,7 +48,17 @@ const defineConfig = (configure: (env: { mode: string }) => unknown) => configur
   } finally {
     await Deno.remove(configRoot, { recursive: true });
   }
-  assertEquals(routeFilters.development, []);
+  const companions = /\.(layout|route)\.[jt]sx?$/;
+  assertEquals(routeFilters.development, [companions]);
+  assertEquals(routeFilters.production.length, 2);
+  for (const filters of Object.values(routeFilters)) {
+    for (
+      const path of ['/app/routes/orders/index.layout.tsx', '/app/routes/orders/index.route.ts']
+    ) {
+      assert(filters.some((pattern) => pattern.test(path)));
+    }
+    assert(!filters.some((pattern) => pattern.test('/app/routes/orders/index.tsx')));
+  }
   for (
     const path of [
       '/app/routes/(design)/design/tokens.tsx',
@@ -51,7 +66,8 @@ const defineConfig = (configure: (env: { mode: string }) => unknown) => configur
     ]
   ) {
     assert(
-      routeFilters.production.some((pattern) => pattern.test(path)),
+      !routeFilters.development.some((pattern) => pattern.test(path)) &&
+        routeFilters.production.some((pattern) => pattern.test(path)),
       'Production Vite routes must exclude the eager design-only token catalog import',
     );
   }
