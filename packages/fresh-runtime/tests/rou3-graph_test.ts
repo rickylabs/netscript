@@ -6,7 +6,7 @@ import {
   assertThrows,
 } from '@std/assert';
 import { installJsrConsumer } from '../scripts/jsr-fixture.ts';
-import { verifyAliasGraph, verifyCacheWatch } from '../scripts/graph-fixture.ts';
+import { verifyAliasGraph, verifyCacheWatch, verifyDevPreact } from '../scripts/graph-fixture.ts';
 import { frameworkSources } from '../src/build/framework-sources.ts';
 import { transformIsland } from '../src/build/island-transform.ts';
 import { scanRoutes } from '../src/build/fs-routes.ts';
@@ -84,6 +84,8 @@ function verifyOwners(graph: Graph): void {
 
 Deno.test('Vite alias updates preserve Deno scopes and cached HTTP sources', verifyAliasGraph);
 Deno.test('Fresh dev ignores the Deno npm cache and respects user watches', verifyCacheWatch);
+
+Deno.test('Fresh dev shares Preact across cache-only client imports', verifyDevPreact);
 
 Deno.test('direct Fresh and Service imports resolve v1, only OpenAPI retains the older Service edge', async () => {
   const service = await info('../../service/mod.ts');

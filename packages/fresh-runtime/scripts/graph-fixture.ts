@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { join } from 'node:path';
-import { normalizePath, resolveConfig, type WatchOptions } from 'vite';
+import { createServer, normalizePath, resolveConfig, type WatchOptions } from 'vite';
 import { DenoGraph } from '../src/build/deno-graph.ts';
 import { fresh } from '../src/build/vite-plugin.ts';
 
@@ -112,6 +112,49 @@ export async function verifyAliasGraph(): Promise<void> {
     assertEquals(await Deno.readTextFile(join(root, 'deno.lock')), lock);
   } finally {
     await server.shutdown();
+    await Deno.remove(root, { recursive: true });
+  }
+}
+
+/** Late client imports and virtual boot must share Preact without a node_modules tree. */
+export async function verifyDevPreact(): Promise<void> {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(join(root, 'deno.json'), JSON.stringify({ nodeModulesDir: 'none' }));
+    const server = await createServer({
+      root,
+      configFile: false,
+      plugins: [fresh()[0]],
+      server: { watch: null, middlewareMode: true },
+      logLevel: 'error',
+      optimizeDeps: { exclude: ['existing'] },
+    });
+    try {
+      const client = server.environments.client;
+      const resolve = async (id: string, importer: string) =>
+        (await client.pluginContainer.resolveId(id, importer))?.id;
+      const app = join(root, 'island.tsx');
+      const core = await resolve('preact', join(root, '.fresh/runtime/src/client/islands.js'));
+      assert(core);
+      assert(client.config.optimizeDeps.exclude?.includes('existing'));
+      assert(client.config.optimizeDeps.exclude?.includes('preact'));
+      assertEquals(await resolve('preact', app), core);
+      for (
+        const id of [
+          'preact/hooks',
+          'preact/jsx-dev-runtime',
+          'preact/jsx-runtime',
+          'preact/compat',
+        ]
+      ) {
+        const file = await resolve(id, app);
+        assert(file);
+        assertEquals(await resolve('preact', file), core);
+      }
+    } finally {
+      await server.close();
+    }
+  } finally {
     await Deno.remove(root, { recursive: true });
   }
 }

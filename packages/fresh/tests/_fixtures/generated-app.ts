@@ -133,10 +133,12 @@ export default define.page(function Destination() {
 async function exercise(
   app: string,
   dir: string,
-  mode: 'local' | 'jsr' | 'dev',
+  mode: 'local' | 'jsr',
+  phase: 'dev' | 'production',
   env: Record<string, string>,
 ) {
-  const dev = mode === 'dev';
+  const dev = phase === 'dev';
+  const boot = mode === 'local' ? 'internal-client.ts' : 'internal-client.js';
   const port = reservePort();
   const url = 'http://127.0.0.1:' + port + '/resolver';
   const session = 'resolver-' + mode + '-' + crypto.randomUUID().slice(0, 8);
@@ -179,7 +181,7 @@ async function exercise(
         'data-core="true"',
         'DeferComponent as ',
         'Counter as ',
-        dev ? '/entrypoints/internal-client.ts' : 'fresh.boot-',
+        dev ? '/entrypoints/' + boot : 'fresh.boot-',
         '<!--fresh-island:',
       ]
     ) assertStringIncludes(html, text);
@@ -359,11 +361,9 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
     const lock = await Deno.readTextFile(path);
     await command(app, ['install', '--entrypoint', '--cached-only', '--frozen', ...files], env);
     await command(app, ['check', '--cached-only', '--frozen', '--unstable-kv', ...files], env);
-    // Only a running dev server exercises Vite's optimized Preact and Signals modules.
-    if (mode === 'local') {
-      await exercise(app, dir, 'dev', env);
-      assertEquals(await Deno.readTextFile(path), lock);
-    }
+    // Dev resolution must share one Preact instance even when the boot entry is virtual.
+    await exercise(app, dir, mode, 'dev', env);
+    assertEquals(await Deno.readTextFile(path), lock);
     await command(app, ['task', 'build'], env);
     await assertProductionRoutes(app);
     assertEquals(await Deno.readTextFile(path), lock);
@@ -371,7 +371,7 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
     for (const subdir of [app, join(root, 'plugins')]) {
       await assertRejects(() => Deno.lstat(join(subdir, 'package.json')), Deno.errors.NotFound);
     }
-    await exercise(app, dir, mode, env);
+    await exercise(app, dir, mode, 'production', env);
     assertEquals(await Deno.readTextFile(path), lock);
   } finally {
     await Deno.remove(dir, { recursive: true });

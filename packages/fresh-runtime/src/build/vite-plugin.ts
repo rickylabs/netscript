@@ -187,6 +187,9 @@ export function fresh(
             '@preact/signals-core',
           ],
         },
+        // Keep Preact and its subpaths together even when the dev scanner
+        // cannot see the virtual runtime entry in installed JSR packages.
+        optimizeDeps: { exclude: ['preact'] },
         oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
         environments: {
           client: {
@@ -219,6 +222,11 @@ export function fresh(
       if (id.startsWith('./$') && importer && routeFiles.has(importer)) {
         return '\0fresh:internal/define';
       }
+      if (client && this.environment.mode === 'dev' && id.startsWith('/.fresh/')) {
+        const file = Vite.normalizePath(join(root, id));
+        // Boot and island URLs are root-relative. Only claim installed sources.
+        if (sources.has(file) || (islands.has(file) && deno.hasSource(file))) return file;
+      }
       const source = resolveSource(sources, id, importer);
       if (source) return source;
       // Package islands enter Rolldown without an importer. Their graph IDs and Nitro
@@ -236,8 +244,8 @@ export function fresh(
       if (id === 'react/jsx-runtime' || id === 'react/jsx-dev-runtime') id = 'preact' + id.slice(5);
       if (id === 'preact' || id.startsWith('preact/')) {
         const preact = fileURLToPath(import.meta.resolve('preact'));
-        // Dev hooks and Signals import Vite's optimized Preact. Resolving core
-        // directly from disk there gives hydration a different options object.
+        // Resolve dev core and lazy subpaths from the same runtime package
+        // even when the consumer has no Preact mapping of its own.
         if (id === 'preact' && (!client || this.environment.mode !== 'dev')) return preact;
         return await this.resolve(id, preact, { skipSelf: true, kind: options.kind }) ??
           (id === 'preact' ? preact : createRequire(preact).resolve(id));
@@ -254,7 +262,14 @@ export function fresh(
       }
       if (!edge && id === 'rou3') return fileURLToPath(import.meta.resolve('rou3'));
       let mapped = denoImport(id, imports, root, client, import.meta.resolve, edge);
-      if (typeof mapped === 'string') return mapped;
+      if (typeof mapped === 'string') {
+        // The dependency scanner reads physical files without calling our load hook.
+        // Leave installed JSR modules virtual until the request pipeline runs.
+        if ('scan' in options && options.scan && (deno.hasSource(mapped) || sources.has(mapped))) {
+          return '\0' + mapped;
+        }
+        return mapped;
+      }
       if (!mapped) {
         if (id.startsWith('.') || id.includes(':') || id.startsWith('nitro/')) return;
         try {
@@ -281,10 +296,11 @@ export function fresh(
       // CommonJS packages to the host after choosing the actual export.
       if (!client && this.environment.mode === 'dev' && isAbsolute(selected.id)) {
         const file = selected.id;
-        const manifest = file.endsWith('.js') && packageManifest(file, import.meta.url);
+        // Anchor package lookup on disk. This plugin can have an HTTPS JSR URL.
+        const manifest = file.endsWith('.js') && packageManifest(file, file);
         if (
           file.endsWith('.cjs') ||
-          (manifest && createRequire(import.meta.url)(manifest).type !== 'module')
+          (manifest && createRequire(file)(manifest).type !== 'module')
         ) {
           return { id: pathToFileURL(file).href + '?fresh-cjs', external: true };
         }
