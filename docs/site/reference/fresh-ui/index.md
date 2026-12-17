@@ -123,7 +123,7 @@ const appIcons = defineIconSet({
 `defineIconSet` copies the glyph table and every path list before freezing them, so later changes to
 the arrays or objects you passed in never alter a registered set.
 
-`IconProvider` is Preact context, and context does not cross a Fresh 2.x server-to-island boundary.
+`IconProvider` is Preact context, and context does not cross a Fresh server-to-island boundary.
 An island hydrates from its serialized props alone: a provider in a route or layout reaches the
 island's server-rendered markup, but icons the hydrated island renders fall back to Lucide. Provide
 the set inside the island instead, either by importing it in the island module or by passing it as

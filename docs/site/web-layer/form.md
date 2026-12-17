@@ -15,12 +15,12 @@ the state your component renders from. The page assumes you know the builder cha
 
 ## What bare Fresh makes you write
 
-Fresh 2 gives you a `Request` and a render function, and everything between them is yours. A minimal
+Bare Fresh gives you a `Request` and a render function, and everything between them is yours. A minimal
 server-validated contact form looks like this:
 
 ```tsx no-check:counter-example intentionally omits bare Fresh setup
 // routes/contact.tsx — bare Fresh
-export const handler = define.handlers({
+export const handlers = define.handlers({
   GET(_ctx) {
     return { data: { values: { email: '', message: '' }, errors: {} } };
   },

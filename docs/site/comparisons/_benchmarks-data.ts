@@ -256,7 +256,8 @@ export const CORE_MYSQL_AND_PG_FRAMEWORKS: readonly CoreFrameworkRow[] = [
     equalLoad975P99Ms: 31.06,
     isNetScript: true,
     priorV010RampRps: 1258.6,
-    note: 'Read-only PG 18 ramp. At about 500 RPS, p99 was 12.25 ms for NetScript and 270.42 ms for Encore.ts.',
+    note:
+      'Read-only PG 18 ramp. At about 500 RPS, p99 was 12.25 ms for NetScript and 270.42 ms for Encore.ts.',
   },
   {
     id: 'java-spring',
@@ -802,7 +803,7 @@ export const SUBSYSTEM_PANELS: readonly SubsystemTrackPanel[] = [
     badge: 'Wave F2 · S1',
     title: 'Full-Stack SSR, Streaming & Hydration',
     summary:
-      'Fresh 2 islands + canonical Preact dedupe cuts SSR RAM -64.8% (210.3 MiB) and leads Next.js 16 by 6.59x on 1 vCPU.',
+      'v0.0.11 Fresh 2 baseline hit 685.5 RPS (6.59x Next.js 16); converged Fresh 3 on next reaches 1,020.4 RPS (9.8x Next.js 16) with 1.10 ms TTFC and 176.6 MB image.',
     metricLabel: 'SSR Load (c=16)',
     unit: 'RPS',
     higherIsBetter: true,

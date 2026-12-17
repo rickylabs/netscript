@@ -16,7 +16,7 @@ It assumes you know the [builder chain](/web-layer/builders/).
 
 ## Compared with bare Fresh
 
-Fresh 2 gives you a request context and nothing above it. To share one session between two regions
+Bare Fresh gives you a request context and nothing above it. To share one session between two regions
 of one page, you hand-maintain a `State` interface, load the session in `routes/_middleware.ts`
 (the route handler runs too late for a layout to see it), fetch everything else in one
 `define.handlers({ GET })` function, and prop-drill the returned `{ data }` bag down to each child
@@ -30,7 +30,7 @@ export const handler = define.middleware(async (ctx) => {
 });
 
 // routes/orders.tsx — bare Fresh
-export const handler = define.handlers({
+export const handlers = define.handlers({
   async GET(ctx) {
     const session = ctx.state.session; // typed only as well as State claims
     const settings = await loadTenantSettings(session.tenantId);

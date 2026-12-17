@@ -20,11 +20,11 @@ only then reaches a page whose route contract parses path and search values.
 
 ## Compared with bare Fresh
 
-Fresh 2 hands you raw request values. A paginated, filtered list route looks like this:
+Bare Fresh hands you raw request values. A paginated, filtered list route looks like this:
 
 ```tsx
 // routes/orders/[status].tsx — bare Fresh
-export const handler = define.handlers({
+export const handlers = define.handlers({
   async GET(ctx) {
     const status = ctx.params.status; // string — any string
     if (status !== 'open' && status !== 'closed') return new Response('Not found', { status: 404 });

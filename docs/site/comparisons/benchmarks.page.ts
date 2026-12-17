@@ -1383,7 +1383,7 @@ export default function () {
         </tbody>
       </table>
     </div>
-    <p>In this matrix, NetScript's built-in implementations pair oRPC + OpenAPI 3.1 contracts, AsyncLocalStorage in-process RPC transport, GCRA rate limits, revocable Durable Streams SSE, native PG/KV sagas, Fresh 2 islands SSR with copied Fresh UI components, and Aspire 17 orchestration; entries marked <em>Built-in</em> on Next.js or .NET indicate that stack's own built-in SSR/component model rather than Fresh Islands.</p>
+    <p>In this matrix, NetScript's built-in implementations pair oRPC + OpenAPI 3.1 contracts, AsyncLocalStorage in-process RPC transport, GCRA rate limits, revocable Durable Streams SSE, native PG/KV sagas, Fresh islands SSR with copied Fresh UI components (Fresh 2 in the <code>v0.0.11</code> baseline, upgraded to Fresh 3 on <code>next</code>), and Aspire 17 orchestration; entries marked <em>Built-in</em> on Next.js or .NET indicate that stack's own built-in SSR/component model rather than Fresh Islands.</p>
 
     <div class="ns-bench-footprint-grid">
       <div class="ns-bench-foot-card">
@@ -1491,10 +1491,10 @@ export default function () {
     </div>
 
     <h2 id="horizon">Architecture horizon toward 0.1.0</h2>
-    <p>Two accepted architectural migrations define roadmap goals targeting bottlenecks observed in the baseline runs above before <code>0.1.0</code> ships:</p>
+    <p>Two accepted architectural migrations target the bottlenecks observed in the <code>v0.0.11</code> baseline runs above for <code>0.1.0</code>:</p>
     <ul>
-      <li><strong>Drizzle ORM v1 + Native Drivers (RFC 0019 roadmap goal):</strong> Targets replacing Prisma 7's query engine overhead observed in <code>S9</code> default (<code>1,641.5 RPS</code> default vs <code>3,448.7 RPS</code> <code>pg-fast</code>) and the core CRUD steady RAM runs (<code>278–350 MiB</code>), while adding native PostgreSQL realtime views and first-class MSSQL support.</li>
-      <li><strong>Fresh 3 Unified Web Runtime on Vite 8 + Nitro v3 (RFC 0017 roadmap goal):</strong> Targets unified SSR bundle tooling and lower per-isolate server memory, building on the verified <code>6.59×</code> S1 SSR throughput lead measured on <strong>Fresh 2</strong> over Next.js 16 (<code>685.50</code> vs <code>104.08 RPS</code>).</li>
+      <li><strong>Fresh 3 Unified Web Runtime on Vite 8 + Nitro v3 + Preact 11 (RFC 0017 — landed on <code>next</code>):</strong> Replaces Fresh 2 with the NetScript-owned <code>@netscript/fresh-runtime</code> single-pass SSR and standalone Nitro <code>.output/</code> pipeline. Verified on converged <code>next</code> (1-vCPU DinD Track S1): <code>1,020.4 RPS</code> (<strong>9.8×</strong> Next.js 16 and <strong>1.733×</strong> 1-pass vs 2-pass A/B), <code>1.10 ms</code> streaming TTFC, <code>247 ms</code> cold start, <code>176.6 MB</code> image (-60% vs Fresh 2), and <code>99</code> cold / <code>100</code> warm Lighthouse.</li>
+      <li><strong>Drizzle ORM v1 + Native Drivers (RFC 0019 — in progress for <code>0.1.0</code>):</strong> Targets replacing Prisma 7's query engine overhead observed in <code>S9</code> default (<code>1,641.5 RPS</code> default vs <code>3,448.7 RPS</code> <code>pg-fast</code>) and the core CRUD steady RAM runs (<code>278–350 MiB</code>), while adding native PostgreSQL realtime views and first-class MSSQL support.</li>
     </ul>
 
     <h2 id="methodology">Methodology &amp; reproducibility</h2>

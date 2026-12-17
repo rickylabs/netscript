@@ -18,12 +18,12 @@ runtime drive it.
 
 ## Compared with bare Fresh
 
-To refresh one region in Fresh 2, you author a second route module that:
+To refresh one region in bare Fresh, you author a second route module that:
 
 - exports `config = { skipAppWrapper: true, skipInheritedLayouts: true }`, so the app shell and
   layouts do not wrap the region a second time;
-- wraps its output in `<Partial name="orders-list">` from `fresh/runtime`, with a name that matches
-  the `Partial` boundary in the page;
+- wraps its output in `<Partial name="orders-list">` from `@netscript/fresh-runtime/runtime`, with a
+  name that matches the `Partial` boundary in the page;
 - is targeted by an anchor or form carrying `f-partial="/partials/orders/list?limit=20"`, with an
   ancestor marked `f-client-nav` so Fresh intercepts the navigation;
 - catches and renders its own error fallback, because an uncaught loader failure takes Fresh's
@@ -31,7 +31,7 @@ To refresh one region in Fresh 2, you author a second route module that:
 
 ```tsx
 // routes/partials/orders/list.tsx — bare Fresh
-import { Partial } from 'fresh/runtime';
+import { Partial } from '@netscript/fresh-runtime/runtime';
 
 export const config = { skipAppWrapper: true, skipInheritedLayouts: true };
 
