@@ -16,6 +16,7 @@ import type { FormIntent, FormReplyHelpers, FormValues } from './types.ts';
  * @typeParam TValues - Form values shape derived from the Zod schema's **input** type.
  * @typeParam TOutput - Mutation result type. Defaults to `unknown` in pre-mutation
  *   callbacks; narrowed to the actual return type in post-mutation callbacks.
+ * @internal
  */
 export type FormHandlerContext<
   TTypes extends AnyDefinePageTypeState,

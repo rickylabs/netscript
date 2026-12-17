@@ -1,5 +1,7 @@
-/** Partial-route compatibility types.
+/**
+ * Partial-route compatibility types.
  *
+ * @deprecated{removal: 0.2} Import directly from `'@netscript/fresh/builders'`.
  * @module
  */
 

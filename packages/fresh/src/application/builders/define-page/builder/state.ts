@@ -41,7 +41,7 @@ import type {
 /** @internal */
 export type FormSchemaInput<TSchema extends z.ZodTypeAny> = z.input<TSchema> & object;
 
-/** @internal */
+/** Canonical fluent page builder surface. */
 export interface DefinePageBuilder<
   TTypes extends AnyDefinePageTypeState = DefinePageRootTypeState,
   THasConfiguredRoute extends boolean = false,
@@ -186,6 +186,6 @@ export interface DefinePageBuilder<
   ): DefinePageBuildResultFor<TBuildOptions, TTypes>;
 }
 
-/** @internal */
+/** Canonical root page builder returned by `definePage()`. */
 export interface DefinePageRootBuilder<TState = EmptyRecord>
   extends DefinePageBuilder<DefinePageRootTypeState<TState>, false> {}

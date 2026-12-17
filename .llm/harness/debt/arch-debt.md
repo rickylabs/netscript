@@ -1957,33 +1957,52 @@ match the merged exemplars). IMPL-EVAL must not FAIL a slice for retaining eithe
 ## packages/fresh — PAGEBUILDER-LEGACY-COMPAT-TREE (`@netscript/fresh/builders` `PageBuilder`)
 
 - **Reason:** `packages/fresh/src/application/builders/define-page/page-compat.ts` plus
-  `page-compat/**` is a public "legacy page-builder compatibility types" tree kept beside the
-  successor `DefinePageBuilder`. It is re-exported through the builders surface and asserted in
-  surface tests.
-- **Why it is debt:** removing `PageBuilder` is a deliberate public API break, not mechanical
-  hygiene. It requires dropping the export, the compatibility tree, and the surface-test rows.
-- **Decision needed from maintainer:** deprecate now and schedule removal for a later alpha, break
-  now in the alpha zero-legacy sweep, or keep both as intentional parallel builder surfaces.
+  `page-compat/**` (and the 33 `./form` convenience re-exports on `@netscript/fresh/builders`) is a
+  legacy compatibility type tree kept beside the canonical `DefinePage*` builder surface for
+  `0.1.0` backwards compatibility.
+- **Why it is debt:** removing `page-compat.ts`, `page-compat/**`, the legacy `Page*` /
+  `PartialRouteConfig` / `RoutedPageDefinition` aliases, and the 33 `./builders` form convenience
+  re-exports is a deliberate semver-major public surface break
+  (`docs/architecture/doctrine/02-public-surface.md:244`).
+- **Decision (RFC 0017 §5.2, S8a/S8b):** Canonical `DefinePage*`, partial, and navigation types are
+  promoted onto `@netscript/fresh/builders` (with `definePage()` returning `DefinePageRootBuilder`
+  and `definePartial()` rewired off `page-compat/*`). All legacy `page-compat.ts` / `page-compat/**`
+  exports are annotated `@deprecated{removal: 0.2}` through `0.1.0` and verified by
+  `packages/fresh/tests/type-fixtures/builders-legacy-compat-0.1_type.tsx`. Hard deletion + explicit
+  semver-major surface declaration is scheduled for **`0.2.0`**.
 - **Owner:** Fresh framework architecture.
-- **Target:** Pre-1.0.
-- **Created:** 2026-06-23.
-- **Status:** open, DECISION_PENDING.
-- **Gate:** If removed, scoped check/lint/fmt plus `deno doc --lint` for Fresh, surface-test update,
-  `arch:check`, `publish:dry-run`, and a named grep over templates/docs/scaffold for `PageBuilder`.
+- **Target:** `0.2.0` (hard removal with explicit semver-major surface declaration).
+- **Created:** 2026-06-23 (scheduled for `0.2.0` removal on 2026-12-17 under RFC 0017 S8a/S8b).
+- **Status:** open, DEBT_ACCEPTED (deprecated in `0.1.0` via `@deprecated{removal: 0.2}`; scheduled
+  for breaking deletion in `0.2.0`).
+- **Gate:** In `0.2.0`, delete `page-compat.ts`, `page-compat/**`, and
+  `builders-legacy-compat-0.1_type.tsx`; declare the semver-major surface break per
+  `docs/architecture/doctrine/02-public-surface.md:244`; update `surface.test.ts` and
+  `packages/fresh/deno.json`; pass scoped check/lint/fmt, `doc-lint`, `arch:check`,
+  `publish:dry-run`, `check:mcp-export-corpus`, and a named grep over templates/docs/scaffold for
+  `PageBuilder` / `RoutedPageDefinition`.
 
 ## packages/fresh — FORMPAGEPROPS-PLAYGROUND-MIGRATION (`FormPageProps` transitional type)
 
-- **Reason:** `FormPageProps` is a live transitional page-form props type consumed by playground
-  routes while they migrate from legacy page builders. It is not a removable shim while those routes
-  still depend on it.
-- **Decision needed from maintainer:** schedule and complete the playground form migration off
-  legacy page builders, then retire `FormPageProps`. Tie sequencing to
-  `PAGEBUILDER-LEGACY-COMPAT-TREE`.
+- **Reason:** `FormPageProps` and `FormPageInvalidateContext`
+  (`packages/fresh/src/application/form/_internal/page-types.ts`, re-exported via `form/mod.ts`) are
+  transitional legacy page-form types superseded by `RuntimeFormState`, `EnhancedFormProps`,
+  `FormReplyHelpers`, and `definePage().withForm()`.
+- **Decision (RFC 0017 §5.2, S8a/S8b):** All checked-in fixtures and docs are migrated to
+  `RuntimeFormState` from `@netscript/fresh/form`. `FormPageProps` and `FormPageInvalidateContext`
+  are retained through `0.1.0` with `@deprecated{removal: 0.2}` (verified by
+  `builders-legacy-compat-0.1_type.tsx`) and scheduled for hard deletion alongside
+  `PAGEBUILDER-LEGACY-COMPAT-TREE` in **`0.2.0`** with an explicit semver-major surface declaration
+  (`docs/architecture/doctrine/02-public-surface.md:244`).
 - **Owner:** Fresh framework architecture.
-- **Target:** Pre-1.0, after the page-builder decision.
-- **Created:** 2026-06-23.
-- **Status:** open, DECISION_PENDING.
-- **Gate:** none until migration is scheduled.
+- **Target:** `0.2.0` (tied to `PAGEBUILDER-LEGACY-COMPAT-TREE` removal).
+- **Created:** 2026-06-23 (scheduled for `0.2.0` removal on 2026-12-17 under RFC 0017 S8a/S8b).
+- **Status:** open, DEBT_ACCEPTED (deprecated in `0.1.0` via `@deprecated{removal: 0.2}`; scheduled
+  for breaking deletion in `0.2.0`).
+- **Gate:** In `0.2.0`, remove `packages/fresh/src/application/form/_internal/page-types.ts` (or drop
+  `FormPageProps` and `FormPageInvalidateContext` from `form/mod.ts` and `form/runtime/types.ts`),
+  declare the semver-major surface break per `docs/architecture/doctrine/02-public-surface.md:244`,
+  and pass `packages/fresh` check/test/lint/fmt, `publish:dry-run`, and `check:mcp-export-corpus`.
 
 ## packages/kv — REDIS-LEGACY-VALUE-FALLBACK (pre-`StoredValue` envelope read path)
 

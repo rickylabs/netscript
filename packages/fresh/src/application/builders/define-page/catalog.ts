@@ -3,6 +3,8 @@ import type { ComponentChildren, ComponentType, JSX } from 'preact';
 import type { z } from 'zod';
 import type { DeferPolicyInput, DeferPolicyProfile } from '../../defer/policy.ts';
 import type { FormConfig } from '../../form/runtime/config.ts';
+import type { FormHandlerContext } from '../../form/runtime/handler-context.ts';
+import type { FormValues } from '../../form/runtime/types.ts';
 import type {
   AnyDefinePageTypeState,
   DefinePageAugmentedContextBase,
@@ -36,7 +38,7 @@ export type DefinePageResourceFactoryFor<
   ctx: DefinePageLayerContextBase<TTypes, THasRoute>,
 ) => TOut | Promise<TOut>;
 
-/** @internal */
+/** Canonical resource factory accepted by `withResource()` and `withResources()`. */
 export type DefinePageResourceFactory<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -69,7 +71,7 @@ export type DefinePageLayerLoaderFor<
   | undefined
   | Promise<TProps | CacheEntryLike<TProps> | null | undefined>;
 
-/** @internal */
+/** Canonical async loader accepted by `definePage().withLayer(...)`. */
 export type DefinePageLayerLoader<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -95,7 +97,6 @@ export type ResolveDefinePageLayerLoaderOutput<TOutput> = TOutput extends
   : Exclude<TOutput, null | undefined>;
 
 /** Infer the layer props produced by a page layer loader function. */
-/** @internal */
 export type InferDefinePageLayerLoaderProps<TLoader extends (...args: never[]) => unknown> =
   Awaited<ReturnType<TLoader>> extends { readonly data: infer TProps }
     ? TProps extends object ? TProps : never
@@ -125,7 +126,7 @@ export interface DefinePageLayerConfigFor<
   delivery?: DefinePageLayerDelivery;
 }
 
-/** @internal */
+/** Canonical configuration object accepted by `definePage().withLayer(...)`. */
 export type DefinePageLayerConfig<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -168,8 +169,9 @@ export type DefinePageRouteNavFor<TTypes extends AnyDefinePageTypeState> = Defin
   DefinePageSearchOf<TTypes>
 >;
 
-/** @internal */
+/** Build options accepted by `definePage().build(...)`. */
 export interface DefinePageBuildOptions {
+  /** Explicit route pattern when not using `withRoute(...)`. */
   routePattern?: string;
 }
 
@@ -181,7 +183,7 @@ export type DefinePageMethodHandlerFor<
   ctx: DefinePageLayerContextBase<TTypes, THasRoute>,
 ) => Response | { data: unknown } | Promise<Response | { data: unknown }>;
 
-/** @internal */
+/** Canonical form configuration accepted by `definePage().withForm(...)`. */
 export type DefinePageFormConfigFor<
   TTypes extends AnyDefinePageTypeState,
   THasRoute extends boolean = false,
@@ -189,7 +191,7 @@ export type DefinePageFormConfigFor<
   TOutput = unknown,
 > = FormConfig<TTypes, THasRoute, TSchema, TOutput>;
 
-/** @internal */
+/** Canonical handler function accepted by `definePage().withHandler(...)`. */
 export type DefinePageMethodHandler<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -206,12 +208,12 @@ export type DefinePageMethodHandler<
   false
 >;
 
-/** @internal */
+/** Canonical slot renderer exposed to page layouts. */
 export type DefinePageSlot<TProps extends DefinePageLayerProps> = (() => JSX.Element | null) & {
   data?: TProps;
 };
 
-/** @internal */
+/** Canonical map of slot renderers exposed to page layouts. */
 export type DefinePageSlots<TLayerData extends DefinePageLayerMap> = {
   [K in keyof TLayerData]: DefinePageSlot<TLayerData[K]>;
 };
@@ -229,14 +231,21 @@ export type DefinePageRuntimeContextBase<
   slots: DefinePageSlotsFor<TTypes>;
 };
 
-/** @internal */
+/** Metadata descriptor accepted by `definePage().withMeta(...)`. */
 export interface DefinePageMetaDescriptor {
+  /** Document `<title>` string. */
   title?: string;
+  /** Meta description content. */
   description?: string;
+  /** Canonical URL for `<link rel="canonical">`. */
   canonicalUrl?: string;
+  /** Robots directive string. */
   robots?: string;
+  /** Additional `<meta>` tag descriptors. */
   meta?: Array<{ name?: string; property?: string; content: string }>;
+  /** Additional `<link>` tag descriptors. */
   links?: Array<{ rel: string; href: string; title?: string; type?: string }>;
+  /** Optional JSON-LD structured-data payload or list. */
   jsonLd?: unknown | unknown[];
 }
 
@@ -248,7 +257,7 @@ export type DefinePageMetaResolverFor<
   ctx: DefinePageLayoutContextBase<TTypes, THasRoute>,
 ) => DefinePageMetaDescriptor | Promise<DefinePageMetaDescriptor>;
 
-/** @internal */
+/** Canonical metadata resolver accepted by `definePage().withMeta(...)`. */
 export type DefinePageMetaResolver<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -274,7 +283,7 @@ export type DefinePageHeaderResolverFor<
   ctx: DefinePageLayoutContextBase<TTypes, THasRoute>,
 ) => HeadersInit | Promise<HeadersInit>;
 
-/** @internal */
+/** Canonical header resolver accepted by `definePage().withHeader(...)`. */
 export type DefinePageHeaderResolver<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -301,7 +310,7 @@ export type DefinePageLayoutFor<
   ctx: DefinePageLayoutContextBase<TTypes, THasRoute>,
 ) => ComponentChildren;
 
-/** @internal */
+/** Canonical layout function accepted by `definePage().withLayout(...)`. */
 export type DefinePageLayout<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -331,7 +340,7 @@ export type DefinePageHandlersFor<TTypes extends AnyDefinePageTypeState> = Parti
   >
 >;
 
-/** @internal */
+/** Canonical handler map returned on `definePage().build().handler`. */
 export type DefinePageHandlers<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -357,7 +366,7 @@ export interface DefinePageDefinitionFor<TTypes extends AnyDefinePageTypeState> 
   handler?: DefinePageHandlersFor<TTypes>;
 }
 
-/** @internal */
+/** Canonical unrouted page definition returned by `definePage().build()`. */
 export type DefinePageDefinition<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -382,7 +391,7 @@ export interface DefinePageRoutedDefinitionFor<TTypes extends AnyDefinePageTypeS
   readonly hooks: DefinePageHooks<DefinePageRoutedDefinitionFor<TTypes>>;
 }
 
-/** @internal */
+/** Canonical routed page definition returned by `definePage().build(...)` with a route. */
 export type DefinePageRoutedDefinition<
   TStateOrTypes = EmptyRecord,
   TResources extends UnknownRecord = EmptyRecord,
@@ -421,4 +430,48 @@ export type DefinePageBuildResult<
     TSearch,
     TLayerData
   >
+>;
+
+/** Minimal component contract accepted by page and partial builders. */
+export interface ComponentLike<TProps extends object> {
+  /** Render the component with the provided props. */
+  (props: TProps): ComponentChildren;
+}
+
+/** Minimal cache-entry shape accepted by page layer loaders. */
+export interface DefinePageCacheEntry<T> {
+  /** Cached payload. */
+  readonly data: T;
+  /** Unix epoch timestamp in milliseconds. */
+  readonly cachedAt: number;
+}
+
+/** Infer the input object accepted by a schema-like value. */
+export type DefinePageSchemaInput<TSchema, TFallback extends object> = TSchema extends undefined
+  ? TFallback
+  : TSchema extends { readonly _input: infer TInput extends object } ? TInput
+  : TSchema extends { safeParse(input: infer TInput extends object): unknown } ? TInput
+  : TFallback;
+
+/** Canonical form handler context exposed to `definePage().withForm(...)` callbacks. */
+export type DefinePageFormHandlerContext<
+  TStateOrTypes = EmptyRecord,
+  TResources extends UnknownRecord = EmptyRecord,
+  TPath extends object = EmptyRecord,
+  TSearch extends object = EmptyRecord,
+  TLayerData extends DefinePageLayerMap = EmptyRecord,
+  TValues extends FormValues = FormValues,
+  TOutput = unknown,
+  THasRoute extends boolean = false,
+> = FormHandlerContext<
+  NormalizeDefinePageTypeState<
+    TStateOrTypes,
+    TResources,
+    TPath,
+    TSearch,
+    TLayerData
+  >,
+  THasRoute,
+  TValues,
+  TOutput
 >;

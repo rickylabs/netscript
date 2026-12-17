@@ -18,7 +18,7 @@ const entries: readonly ExportSurfaceEntry[] = [
     subpath: './builders',
     symbol: 'definePage',
     kind: 'function',
-    signature: 'function definePage<TState = EmptyRecord>(): PageRootBuilder<TState>',
+    signature: 'function definePage<TState = EmptyRecord>(): DefinePageRootBuilder<TState>',
     jsDoc: 'Start a new typed page builder chain.',
   },
   {

@@ -16,7 +16,7 @@ export {
 } from './nitro-service-handler.ts';
 export type { InProcessServiceApp } from '@netscript/sdk/in-process';
 export { createDefine } from '@netscript/fresh-runtime';
-export type { App, FreshConfig, Middleware } from './fresh-compat.ts';
+export type { App, FreshConfig, Middleware, RouteConfig } from './fresh-compat.ts';
 export {
   defineFreshApp,
   type DefineFreshAppOptions,

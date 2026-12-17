@@ -158,9 +158,9 @@ it. That is how values survive a failed submit, with no session storage or flash
 
 ## `RuntimeFormState`: the props contract
 
-Your component's props type is `RuntimeFormState<TValues>`, importable from
-`@netscript/fresh/builders` or `@netscript/fresh/form`. Its sixteen readonly members group as
-follows:
+Your component's props type is `RuntimeFormState<TValues>`, imported from `@netscript/fresh/form`
+(the legacy convenience re-export on `@netscript/fresh/builders` is deprecated for removal in
+`0.2.0`). Its sixteen readonly members group as follows:
 
 | Group | Members |
 | --- | --- |
@@ -200,7 +200,7 @@ same way as the values. Each descriptor carries the resolved facts (`value`, `in
 
 ```tsx
 // routes/contact/(_components)/ContactForm.tsx
-import type { RuntimeFormState } from '@netscript/fresh/builders';
+import type { RuntimeFormState } from '@netscript/fresh/form';
 
 type ContactValues = { email: string; message: string };
 
