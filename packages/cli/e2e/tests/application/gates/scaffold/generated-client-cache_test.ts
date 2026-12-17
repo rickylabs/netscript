@@ -66,6 +66,10 @@ Deno.test('generated production Fresh gives changed immutable client modules new
       '--yes',
       '--force',
     ]);
+    // Keep both production builds on the same graph, including the root config loaded by Vite.
+    const root = join(scratch, 'cache-app');
+    await runDeno(root, ['install']);
+    const lock = await Deno.readTextFile(join(root, 'deno.lock'));
     const client = await Deno.readTextFile(join(app, 'client.ts'));
     await Deno.writeTextFile(
       join(app, CLIENT_MODULES.island),
@@ -145,7 +149,9 @@ export default function Home() {
           ),
         ]);
         await runDeno(app, ['task', 'build']);
-        const { specifiers } = JSON.parse(await Deno.readTextFile(join(app, '../../deno.lock')));
+        const installed = await Deno.readTextFile(join(root, 'deno.lock'));
+        assertEquals(installed, lock, 'neither production build may change the installed graph');
+        const { specifiers } = JSON.parse(installed);
         const { imports } = JSON.parse(await Deno.readTextFile(join(app, 'deno.json')));
         assertEquals(
           specifiers['npm:vite@*'],
