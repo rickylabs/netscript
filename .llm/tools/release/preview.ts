@@ -1,5 +1,6 @@
 import { parseSemver } from '../deps/bump-version.ts';
 import { readRegistryVersions, validateStableTarget } from './canary.ts';
+import { checkJsrPublishBudget, type PublishBudget } from './check-jsr-publish-budget.ts';
 import { discoverWorkspaceMembers, type PublishableMember } from './publish-workspace.ts';
 import { runCommand } from './prepare-release.ts';
 import {
@@ -29,18 +30,33 @@ export interface PreviewAllocationRequest {
   readonly stage: PreviewStage;
   /** Required only when `stage === 'rc-canary'`, e.g. `1` for `0.1.0-rc.1.canary.M`. */
   readonly rcBaseOrdinal?: number;
+  /** Optional pending-cut quota reservation (attempts reserved for concurrent `main` cuts). */
+  readonly reserveAttempts?: number;
+  /** When set, verifies JSR rolling quota for all members + `reserveAttempts` before returning. */
+  readonly jsrApiToken?: string;
 }
 
 export interface PreviewVersionDependencies {
   readonly discoverMembers: (root: string) => Promise<readonly PublishableMember[]>;
   readonly readRegistryVersions: (packageName: string) => Promise<readonly string[] | null>;
   readonly listPreviewTags: (root: string) => Promise<readonly string[]>;
+  readonly checkBudget?: (
+    token: string,
+    requiredAttempts: number,
+    reserveAttempts: number,
+  ) => Promise<PublishBudget>;
 }
 
 const defaultPreviewDependencies: PreviewVersionDependencies = {
   discoverMembers: discoverWorkspaceMembers,
   readRegistryVersions,
   listPreviewTags,
+  checkBudget: (token, requiredAttempts, reserveAttempts) =>
+    checkJsrPublishBudget(token, requiredAttempts, {
+      scope: 'netscript',
+      reserveAttempts,
+      label: 'Preview',
+    }),
 };
 
 /** Validate the preview allocation input and return the canonical version regex for that stage. */
@@ -127,6 +143,11 @@ export async function derivePreviewVersion(
     throw new Error('Cannot derive a preview version for an empty publish set.');
   }
 
+  if (request.jsrApiToken !== undefined) {
+    const checkBudget = dependencies.checkBudget ?? defaultPreviewDependencies.checkBudget!;
+    await checkBudget(request.jsrApiToken, members.length, request.reserveAttempts ?? 0);
+  }
+
   const observed = new Set<string>();
   for (const member of members) {
     const versions = await dependencies.readRegistryVersions(member.name);
@@ -178,6 +199,15 @@ if (import.meta.main) {
     const idx = rest.indexOf(name);
     return idx >= 0 ? rest[idx + 1] : undefined;
   };
+  const readFlags = (name: string): string[] => {
+    const values: string[] = [];
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === name && rest[i + 1] !== undefined) {
+        values.push(rest[++i]);
+      }
+    }
+    return values;
+  };
   const root = readFlag('--root') ?? Deno.cwd();
 
   if (command === 'allocate') {
@@ -185,7 +215,17 @@ if (import.meta.main) {
     const stage = parseStage(readFlag('--stage') ?? '');
     const rcBaseRaw = readFlag('--rc-base');
     const rcBaseOrdinal = rcBaseRaw !== undefined ? Number(rcBaseRaw) : undefined;
-    const allocated = await derivePreviewVersion(root, { targetCore, stage, rcBaseOrdinal });
+    const reserveRaw = readFlag('--reserve-attempts');
+    const reserveAttempts = reserveRaw !== undefined ? Number(reserveRaw) : 0;
+    const checkBudgetFlag = rest.includes('--check-budget');
+    const jsrApiToken = checkBudgetFlag ? (Deno.env.get('JSR_API_TOKEN') ?? '') : undefined;
+    const allocated = await derivePreviewVersion(root, {
+      targetCore,
+      stage,
+      rcBaseOrdinal,
+      reserveAttempts,
+      ...(jsrApiToken !== undefined ? { jsrApiToken } : {}),
+    });
     console.log(JSON.stringify(allocated));
   } else if (command === 'verify-tag') {
     const tag = readFlag('--tag') ?? '';
@@ -201,6 +241,11 @@ if (import.meta.main) {
       releaseTreeSha: readFlag('--tree-sha') ?? '',
       trustedWorkflowRevision: readFlag('--workflow-rev') ?? '',
       denoVersion: readFlag('--deno-version') ?? '2.9.8',
+      stableBaseSha: readFlag('--stable-base'),
+      previousManifestSha256: readFlag('--previous-manifest-sha'),
+      includedPrs: readFlags('--included-pr'),
+      excludedFeatures: readFlags('--excluded-feature'),
+      migrationNotes: readFlags('--migration-note'),
     });
     const output = readFlag('--output');
     if (output) await Deno.writeTextFile(output, built.manifestJson);

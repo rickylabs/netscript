@@ -14,6 +14,7 @@ export interface PreviewMemberManifestEntry {
   readonly name: string;
   readonly path: string;
   readonly version: string;
+  readonly stagedInputDigestSha256: string;
   readonly dependencies: readonly string[];
   readonly publishOrderIndex: number;
 }
@@ -165,6 +166,19 @@ export async function buildPreviewTagManifest(options: {
     );
   }
   const ordered = await computeTopologicalPublishOrder(options.root, audit.effective);
+  const memberEntries: PreviewMemberManifestEntry[] = [];
+  for (let index = 0; index < ordered.length; index++) {
+    const { member, dependencies } = ordered[index];
+    const stagedInputDigestSha256 = await computeMemberStagedInputDigest(options.root, member.path);
+    memberEntries.push({
+      name: member.name,
+      path: member.path,
+      version: options.version,
+      stagedInputDigestSha256,
+      dependencies,
+      publishOrderIndex: index,
+    });
+  }
 
   let rootLockSha256: string | undefined;
   try {
@@ -198,13 +212,7 @@ export async function buildPreviewTagManifest(options: {
       denoVersion: options.denoVersion,
       ...(rootLockSha256 ? { rootLockSha256 } : {}),
     },
-    members: ordered.map(({ member, dependencies }, index) => ({
-      name: member.name,
-      path: member.path,
-      version: options.version,
-      dependencies,
-      publishOrderIndex: index,
-    })),
+    members: memberEntries,
     exclusions: audit.excluded,
   };
 
@@ -293,6 +301,50 @@ export async function verifyPreviewTagIdentity(
     throw new Error(
       `Tag ${tag} tree mismatch: ^{tree} is ${treeSha}, manifest declares ${manifest.identity.releaseTreeSha}.`,
     );
+  }
+  if (
+    manifest.identity.previousManifestSha256 !== undefined &&
+    !/^[0-9a-f]{64}$/i.test(manifest.identity.previousManifestSha256)
+  ) {
+    throw new Error(
+      `Tag ${tag} declares invalid previousManifestSha256: ${manifest.identity.previousManifestSha256}`,
+    );
+  }
+
+  // Confirm R is detached (off both main and next branches when those refs exist).
+  for (const branchRef of ['refs/heads/main', 'refs/heads/next']) {
+    const branchCheck = await runner('git', ['rev-parse', '--verify', '--quiet', branchRef], root);
+    if (branchCheck.code === 0) {
+      const branchTip = branchCheck.stdout.trim();
+      const isAncestor = await runner(
+        'git',
+        ['merge-base', '--is-ancestor', dereferencedCommitSha, branchTip],
+        root,
+      );
+      if (isAncestor.code === 0) {
+        throw new Error(
+          `Preview release commit R (${dereferencedCommitSha}) must be detached off ${branchRef}, not reachable from ${branchTip}.`,
+        );
+      }
+    }
+  }
+
+  // Re-verify workspace topological member order against the checked-out commit when HEAD === R.
+  const headCheck = await runner('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], root);
+  if (
+    headCheck.code === 0 &&
+    headCheck.stdout.trim().toLowerCase() === dereferencedCommitSha.toLowerCase()
+  ) {
+    const recomputed = await computeTopologicalPublishOrder(root);
+    const expectedOrder = recomputed.map((e) => e.member.name);
+    const declaredOrder = manifest.members.map((m) => m.name);
+    if (JSON.stringify(declaredOrder) !== JSON.stringify(expectedOrder)) {
+      throw new Error(
+        `Tag ${tag} member order mismatch: manifest declares [${
+          declaredOrder.join(', ')
+        }], workspace topological order is [${expectedOrder.join(', ')}].`,
+      );
+    }
   }
 
   const canonicalMessage = `${message.trimEnd()}\n`;
@@ -443,6 +495,44 @@ function assertFullSha(sha: string, field: string): void {
   if (!/^[0-9a-f]{40,64}$/i.test(sha)) {
     throw new Error(`${field} must be a full Git SHA: ${sha || '<empty>'}`);
   }
+}
+
+async function computeMemberStagedInputDigest(root: string, memberPath: string): Promise<string> {
+  const entries: Array<{ readonly rel: string; readonly digest: string }> = [];
+  const memberRoot = `${root}/${memberPath}`;
+  async function collect(dir: string, prefix: string): Promise<void> {
+    for await (const entry of Deno.readDir(dir)) {
+      if (
+        entry.name === 'node_modules' ||
+        entry.name === '.git' ||
+        entry.name === 'tests' ||
+        entry.name === 'e2e' ||
+        entry.name.startsWith('.')
+      ) {
+        continue;
+      }
+      const fullPath = `${dir}/${entry.name}`;
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory) {
+        await collect(fullPath, rel);
+      } else if (
+        entry.isFile &&
+        !entry.name.endsWith('_test.ts') &&
+        !entry.name.endsWith('_test.tsx') &&
+        !entry.name.endsWith('.test.ts') &&
+        !entry.name.endsWith('.test.tsx') &&
+        !entry.name.endsWith('_browser.ts') &&
+        !entry.name.endsWith('_browser.tsx')
+      ) {
+        const bytes = await Deno.readFile(fullPath);
+        entries.push({ rel, digest: await sha256HexBytes(bytes) });
+      }
+    }
+  }
+  await collect(memberRoot, '');
+  entries.sort((a, b) => a.rel.localeCompare(b.rel));
+  const summary = entries.map((e) => `${e.rel}\t${e.digest}`).join('\n');
+  return await sha256HexBytes(new TextEncoder().encode(summary));
 }
 
 async function sha256HexBytes(bytes: Uint8Array): Promise<string> {

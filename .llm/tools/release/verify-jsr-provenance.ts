@@ -1,4 +1,4 @@
-import { JSR_API_BASE_URL, JSR_REGISTRY_BASE_URL } from './config/endpoints.ts';
+import { JSR_API_BASE_URL, JSR_REGISTRY_BASE_URL, REKOR_API_BASE_URL } from './config/endpoints.ts';
 import { discoverWorkspaceMembers } from './publish-workspace.ts';
 
 export interface MemberProvenanceCheck {
@@ -7,10 +7,15 @@ export interface MemberProvenanceCheck {
   readonly integrityOk: boolean;
   readonly provenanceOk: boolean;
   readonly manifestFileCount: number;
-  readonly manifestDigestSha256: string;
+  readonly verifiedFileCount: number;
+  readonly rawMetaSha256: string;
+  readonly rekorLogId?: string;
+  readonly attestedSubjectSha256?: string;
   readonly attestedCommitSha?: string;
   readonly attestedRunId?: string;
-  readonly rekorLogId?: string;
+  readonly attestedRepository?: string;
+  readonly attestedWorkflowRef?: string;
+  readonly attestedWorkflowPath?: string;
   readonly errors: readonly string[];
 }
 
@@ -20,6 +25,8 @@ export interface ProvenanceVerificationReport {
   readonly expectedCommitSha: string;
   readonly expectedRunId: string;
   readonly expectedRepository: string;
+  readonly expectedTag?: string;
+  readonly expectedWorkflowPath?: string;
   readonly passed: boolean;
   readonly verifiedCount: number;
   readonly failedCount: number;
@@ -52,6 +59,11 @@ export interface VerifyMemberOptions {
   readonly expectedCommitSha: string;
   readonly expectedRunId: string;
   readonly expectedRepository: string;
+  readonly expectedTag?: string;
+  readonly expectedWorkflowPath?: string;
+  readonly expectedMetaSha256?: string;
+  /** Download and hash every file declared in `<version>_meta.json` against its declared SHA-256 checksum. Default `true`. */
+  readonly verifyFileBytes?: boolean;
   readonly fetcher?: typeof fetch;
 }
 
@@ -63,25 +75,56 @@ interface JsrApiVersionDetails {
   readonly version?: string;
   readonly yanked?: boolean;
   readonly rekorLogId?: string | null;
-  readonly meta?: {
-    readonly hasProvenance?: boolean;
-  };
-  readonly provenance?: {
-    readonly commitSha?: string;
-    readonly githubActionsRunId?: string;
-    readonly repository?: string;
+}
+
+interface InTotoStatementV1 {
+  readonly type?: string;
+  readonly subject?: readonly {
+    readonly name?: string;
+    readonly digest?: { readonly sha256?: string };
+  }[];
+  readonly predicateType?: string;
+  readonly predicate?: {
+    readonly buildDefinition?: {
+      readonly resolvedDependencies?: readonly {
+        readonly uri?: string;
+        readonly digest?: { readonly gitCommit?: string };
+      }[];
+      readonly externalParameters?: {
+        readonly workflow?: {
+          readonly ref?: string;
+          readonly repository?: string;
+          readonly path?: string;
+        };
+      };
+    };
+    readonly runDetails?: {
+      readonly metadata?: {
+        readonly invocationId?: string;
+      };
+    };
   };
 }
 
 /**
- * Verify one published JSR package version's manifest checksum table and OIDC
- * provenance claim against the detached release commit R (`^{commit}`) and
- * publishing GitHub Actions run ID.
+ * Verify one published JSR package version end-to-end and fail closed:
+ * 1. Downloads raw `<version>_meta.json`, computes `rawMetaSha256`, validates
+ *    every manifest entry, and downloads + SHA-256 hashes every declared file
+ *    against its manifest checksum and byte size.
+ * 2. Queries JSR API for `rekorLogId` and non-yanked status.
+ * 3. Fetches the Sigstore Rekor log entry, decodes the in-toto/SLSA v1
+ *    attestation, and strictly requires:
+ *    - subject `pkg:jsr/<packageName>@<version>` digest === `rawMetaSha256`
+ *    - `resolvedDependencies[].digest.gitCommit` === `expectedCommitSha` (R)
+ *    - `externalParameters.workflow.repository` === `https://github.com/<expectedRepository>`
+ *    - `runDetails.metadata.invocationId` matches `expectedRunId`
+ *    - optional `expectedTag` (`refs/tags/<tag>`) and `expectedWorkflowPath` match.
  */
 export async function verifyMemberJsrProvenance(
   options: VerifyMemberOptions,
 ): Promise<MemberProvenanceCheck> {
   const fetcher = options.fetcher ?? fetch;
+  const verifyFileBytes = options.verifyFileBytes ?? true;
   const errors: string[] = [];
   const scopeAndName = parseScopedPackage(options.packageName);
 
@@ -92,7 +135,8 @@ export async function verifyMemberJsrProvenance(
   });
 
   let manifestFileCount = 0;
-  let manifestDigestSha256 = '';
+  let verifiedFileCount = 0;
+  let rawMetaSha256 = '';
   let integrityOk = false;
 
   if (!metaResponse.ok) {
@@ -100,32 +144,87 @@ export async function verifyMemberJsrProvenance(
       `Version metadata lookup failed (${versionMetaUrl}): HTTP ${metaResponse.status} ${metaResponse.statusText}`,
     );
   } else {
-    const meta = (await metaResponse.json()) as JsrVersionMeta;
-    const manifestEntries = isRecord(meta?.manifest) ? Object.entries(meta.manifest) : [];
+    const rawMetaBytes = new Uint8Array(await metaResponse.arrayBuffer());
+    rawMetaSha256 = await sha256HexBytes(rawMetaBytes);
+    if (
+      options.expectedMetaSha256 &&
+      rawMetaSha256.toLowerCase() !== options.expectedMetaSha256.toLowerCase()
+    ) {
+      errors.push(
+        `Raw _meta.json SHA-256 ${rawMetaSha256} does not match expected ${options.expectedMetaSha256}.`,
+      );
+    }
+
+    let meta: JsrVersionMeta | null = null;
+    try {
+      meta = JSON.parse(new TextDecoder().decode(rawMetaBytes)) as JsrVersionMeta;
+    } catch (error) {
+      errors.push(
+        `Failed to parse _meta.json for ${options.packageName}@${options.version}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
+    const manifestEntries = meta && isRecord(meta.manifest) ? Object.entries(meta.manifest) : [];
     manifestFileCount = manifestEntries.length;
     if (manifestFileCount === 0) {
       errors.push(
         `Version metadata for ${options.packageName}@${options.version} has an empty manifest.`,
       );
     } else {
-      const canonicalLines: string[] = [];
-      let allChecksumsValid = true;
+      let allFilesValid = true;
       for (const [filePath, entry] of manifestEntries.sort(([a], [b]) => a.localeCompare(b))) {
         const checksum = entry?.checksum;
         if (typeof checksum !== 'string' || !/^sha256-[0-9a-f]{64}$/i.test(checksum)) {
           errors.push(`Invalid or missing sha256 checksum for ${options.packageName}:${filePath}`);
-          allChecksumsValid = false;
+          allFilesValid = false;
           continue;
         }
         if (typeof entry?.size !== 'number' || !Number.isInteger(entry.size) || entry.size < 0) {
           errors.push(`Invalid byte size for ${options.packageName}:${filePath}`);
-          allChecksumsValid = false;
+          allFilesValid = false;
           continue;
         }
-        canonicalLines.push(`${filePath}\t${entry.size}\t${checksum.toLowerCase()}`);
+        if (!filePath.startsWith('/')) {
+          errors.push(`Manifest path must be root-anchored for ${options.packageName}:${filePath}`);
+          allFilesValid = false;
+          continue;
+        }
+        if (verifyFileBytes) {
+          const fileUrl =
+            `${JSR_REGISTRY_BASE_URL}/${options.packageName}/${options.version}${filePath}`;
+          const fileResp = await fetcher(fileUrl);
+          if (!fileResp.ok) {
+            errors.push(
+              `Published file fetch failed (${fileUrl}): HTTP ${fileResp.status} ${fileResp.statusText}`,
+            );
+            allFilesValid = false;
+            continue;
+          }
+          const fileBytes = new Uint8Array(await fileResp.arrayBuffer());
+          if (fileBytes.byteLength !== entry.size) {
+            errors.push(
+              `Byte size mismatch for ${options.packageName}:${filePath}: downloaded ${fileBytes.byteLength}B, manifest declares ${entry.size}B.`,
+            );
+            allFilesValid = false;
+            continue;
+          }
+          const actualDigest = `sha256-${await sha256HexBytes(fileBytes)}`;
+          if (actualDigest.toLowerCase() !== checksum.toLowerCase()) {
+            errors.push(
+              `SHA-256 mismatch for ${options.packageName}:${filePath}: downloaded ${actualDigest}, manifest declares ${checksum}.`,
+            );
+            allFilesValid = false;
+            continue;
+          }
+          verifiedFileCount++;
+        }
       }
-      manifestDigestSha256 = await sha256Hex(canonicalLines.join('\n'));
-      integrityOk = allChecksumsValid;
+      integrityOk = allFilesValid &&
+        (!options.expectedMetaSha256 ||
+          rawMetaSha256.toLowerCase() === options.expectedMetaSha256.toLowerCase()) &&
+        (!verifyFileBytes || verifiedFileCount === manifestFileCount);
     }
   }
 
@@ -136,9 +235,13 @@ export async function verifyMemberJsrProvenance(
   });
 
   let provenanceOk = false;
+  let rekorLogId: string | undefined;
+  let attestedSubjectSha256: string | undefined;
   let attestedCommitSha: string | undefined;
   let attestedRunId: string | undefined;
-  let rekorLogId: string | undefined;
+  let attestedRepository: string | undefined;
+  let attestedWorkflowRef: string | undefined;
+  let attestedWorkflowPath: string | undefined;
 
   if (!apiResponse.ok) {
     errors.push(
@@ -149,43 +252,143 @@ export async function verifyMemberJsrProvenance(
     if (details.yanked === true) {
       errors.push(`${options.packageName}@${options.version} is yanked on JSR.`);
     }
-    if (typeof details.rekorLogId === 'string' && details.rekorLogId.trim().length > 0) {
-      rekorLogId = details.rekorLogId.trim();
-    } else if (details.meta?.hasProvenance !== true) {
+    const rawLogId = typeof details.rekorLogId === 'string' ? details.rekorLogId.trim() : '';
+    if (!/^\d+$/.test(rawLogId)) {
       errors.push(
-        `${options.packageName}@${options.version} has no JSR Rekor/OIDC provenance record.`,
+        `${options.packageName}@${options.version} is missing a numeric JSR rekorLogId; refusing fail-open provenance.`,
       );
-    }
+    } else {
+      rekorLogId = rawLogId;
+      const rekorUrl = `${REKOR_API_BASE_URL}/api/v1/log/entries?logIndex=${rekorLogId}`;
+      const rekorResp = await fetcher(rekorUrl, { headers: { accept: 'application/json' } });
+      if (!rekorResp.ok) {
+        errors.push(
+          `Sigstore Rekor lookup failed (${rekorUrl}): HTTP ${rekorResp.status} ${rekorResp.statusText}`,
+        );
+      } else {
+        const rekorBody: unknown = await rekorResp.json();
+        const statement = extractInTotoStatementFromRekor(rekorBody);
+        if (!statement) {
+          errors.push(
+            `Rekor entry ${rekorLogId} for ${options.packageName}@${options.version} is missing a valid in-toto SLSA attestation payload.`,
+          );
+        } else {
+          const expectedSubjectName = `pkg:jsr/${options.packageName}@${options.version}`;
+          const subject = statement.subject?.find((s) => s.name === expectedSubjectName);
+          attestedSubjectSha256 = subject?.digest?.sha256;
+          if (!attestedSubjectSha256) {
+            errors.push(
+              `Rekor attestation ${rekorLogId} does not contain subject '${expectedSubjectName}' with sha256 digest.`,
+            );
+          } else if (
+            !rawMetaSha256 ||
+            attestedSubjectSha256.toLowerCase() !== rawMetaSha256.toLowerCase()
+          ) {
+            errors.push(
+              `Rekor subject digest ${attestedSubjectSha256} does not match _meta.json SHA-256 ${
+                rawMetaSha256 || '<missing>'
+              }.`,
+            );
+          }
 
-    if (details.provenance) {
-      attestedCommitSha = details.provenance.commitSha;
-      attestedRunId = details.provenance.githubActionsRunId;
-      if (
-        attestedCommitSha &&
-        attestedCommitSha.toLowerCase() !== options.expectedCommitSha.toLowerCase()
-      ) {
-        errors.push(
-          `Attested commit ${attestedCommitSha} does not match expected release commit R ${options.expectedCommitSha}.`,
-        );
-      }
-      if (attestedRunId && String(attestedRunId) !== String(options.expectedRunId)) {
-        errors.push(
-          `Attested run ID ${attestedRunId} does not match expected publishing run ${options.expectedRunId}.`,
-        );
-      }
-      if (
-        details.provenance.repository &&
-        details.provenance.repository.toLowerCase() !== options.expectedRepository.toLowerCase()
-      ) {
-        errors.push(
-          `Attested repository ${details.provenance.repository} does not match ${options.expectedRepository}.`,
-        );
+          const buildDef = statement.predicate?.buildDefinition;
+          const gitDep = buildDef?.resolvedDependencies?.find(
+            (dep) => typeof dep.digest?.gitCommit === 'string',
+          );
+          attestedCommitSha = gitDep?.digest?.gitCommit;
+          if (!attestedCommitSha) {
+            errors.push(
+              `Rekor attestation ${rekorLogId} is missing buildDefinition.resolvedDependencies[].digest.gitCommit.`,
+            );
+          } else if (
+            attestedCommitSha.toLowerCase() !== options.expectedCommitSha.toLowerCase()
+          ) {
+            errors.push(
+              `Attested commit ${attestedCommitSha} does not match expected release commit R ${options.expectedCommitSha}.`,
+            );
+          }
+
+          const workflow = buildDef?.externalParameters?.workflow;
+          attestedRepository = workflow?.repository;
+          attestedWorkflowRef = workflow?.ref;
+          attestedWorkflowPath = workflow?.path;
+          const expectedRepoUrl = `https://github.com/${options.expectedRepository}`;
+          if (!attestedRepository) {
+            errors.push(
+              `Rekor attestation ${rekorLogId} is missing externalParameters.workflow.repository.`,
+            );
+          } else if (attestedRepository.toLowerCase() !== expectedRepoUrl.toLowerCase()) {
+            errors.push(
+              `Attested repository ${attestedRepository} does not match expected ${expectedRepoUrl}.`,
+            );
+          }
+
+          if (options.expectedTag) {
+            const expectedRef = options.expectedTag.startsWith('refs/tags/')
+              ? options.expectedTag
+              : `refs/tags/${options.expectedTag}`;
+            if (attestedWorkflowRef !== expectedRef) {
+              errors.push(
+                `Attested workflow ref '${
+                  attestedWorkflowRef ?? '<missing>'
+                }' does not match expected '${expectedRef}'.`,
+              );
+            }
+          }
+
+          if (options.expectedWorkflowPath) {
+            if (attestedWorkflowPath !== options.expectedWorkflowPath) {
+              errors.push(
+                `Attested workflow path '${
+                  attestedWorkflowPath ?? '<missing>'
+                }' does not match expected '${options.expectedWorkflowPath}'.`,
+              );
+            }
+          }
+
+          const invocationId = statement.predicate?.runDetails?.metadata?.invocationId ?? '';
+          const runMatch = /\/actions\/runs\/(\d+)(?:\/attempts\/\d+)?$/.exec(invocationId);
+          attestedRunId = runMatch?.[1];
+          if (!attestedRunId) {
+            errors.push(
+              `Rekor attestation ${rekorLogId} is missing GitHub Actions run ID in invocationId '${invocationId}'.`,
+            );
+          } else if (attestedRunId !== String(options.expectedRunId)) {
+            errors.push(
+              `Attested run ID ${attestedRunId} does not match expected publishing run ${options.expectedRunId}.`,
+            );
+          }
+
+          const expectedInvocationPrefix =
+            `${expectedRepoUrl}/actions/runs/${options.expectedRunId}`;
+          if (
+            invocationId &&
+            !invocationId.toLowerCase().startsWith(expectedInvocationPrefix.toLowerCase())
+          ) {
+            errors.push(
+              `Attested invocationId '${invocationId}' does not start with '${expectedInvocationPrefix}'.`,
+            );
+          }
+
+          provenanceOk = details.yanked !== true &&
+            Boolean(attestedSubjectSha256) &&
+            Boolean(rawMetaSha256) &&
+            attestedSubjectSha256!.toLowerCase() === rawMetaSha256.toLowerCase() &&
+            Boolean(attestedCommitSha) &&
+            attestedCommitSha!.toLowerCase() === options.expectedCommitSha.toLowerCase() &&
+            Boolean(attestedRepository) &&
+            attestedRepository!.toLowerCase() === expectedRepoUrl.toLowerCase() &&
+            attestedRunId === String(options.expectedRunId) &&
+            (!options.expectedTag ||
+              attestedWorkflowRef ===
+                (options.expectedTag.startsWith('refs/tags/')
+                  ? options.expectedTag
+                  : `refs/tags/${options.expectedTag}`)) &&
+            (!options.expectedWorkflowPath ||
+              attestedWorkflowPath === options.expectedWorkflowPath);
+        }
       }
     }
-
-    provenanceOk = (Boolean(rekorLogId) || details.meta?.hasProvenance === true) &&
-      details.yanked !== true &&
-      errors.filter((message) => message.startsWith('Attested ')).length === 0;
   }
 
   return {
@@ -194,10 +397,15 @@ export async function verifyMemberJsrProvenance(
     integrityOk,
     provenanceOk,
     manifestFileCount,
-    manifestDigestSha256,
+    verifiedFileCount,
+    rawMetaSha256,
+    ...(rekorLogId ? { rekorLogId } : {}),
+    ...(attestedSubjectSha256 ? { attestedSubjectSha256 } : {}),
     ...(attestedCommitSha ? { attestedCommitSha } : {}),
     ...(attestedRunId ? { attestedRunId } : {}),
-    ...(rekorLogId ? { rekorLogId } : {}),
+    ...(attestedRepository ? { attestedRepository } : {}),
+    ...(attestedWorkflowRef ? { attestedWorkflowRef } : {}),
+    ...(attestedWorkflowPath ? { attestedWorkflowPath } : {}),
     errors,
   };
 }
@@ -209,6 +417,9 @@ export async function verifyWorkspaceJsrProvenance(options: {
   readonly expectedCommitSha: string;
   readonly expectedRunId: string;
   readonly expectedRepository: string;
+  readonly expectedTag?: string;
+  readonly expectedWorkflowPath?: string;
+  readonly verifyFileBytes?: boolean;
   readonly fetcher?: typeof fetch;
 }): Promise<ProvenanceVerificationReport> {
   if (options.packageNames.length === 0) {
@@ -228,12 +439,16 @@ export async function verifyWorkspaceJsrProvenance(options: {
         expectedCommitSha: options.expectedCommitSha,
         expectedRunId: options.expectedRunId,
         expectedRepository: options.expectedRepository,
+        expectedTag: options.expectedTag,
+        expectedWorkflowPath: options.expectedWorkflowPath,
+        verifyFileBytes: options.verifyFileBytes,
         fetcher: options.fetcher,
       }),
     );
   }
-  const verifiedCount =
-    members.filter((m) => m.integrityOk && m.provenanceOk && m.errors.length === 0).length;
+  const verifiedCount = members.filter(
+    (m) => m.integrityOk && m.provenanceOk && m.errors.length === 0,
+  ).length;
   const failedCount = members.length - verifiedCount;
   return {
     schemaVersion: 1,
@@ -241,6 +456,8 @@ export async function verifyWorkspaceJsrProvenance(options: {
     expectedCommitSha: options.expectedCommitSha,
     expectedRunId: options.expectedRunId,
     expectedRepository: options.expectedRepository,
+    ...(options.expectedTag ? { expectedTag: options.expectedTag } : {}),
+    ...(options.expectedWorkflowPath ? { expectedWorkflowPath: options.expectedWorkflowPath } : {}),
     passed: failedCount === 0,
     verifiedCount,
     failedCount,
@@ -248,16 +465,25 @@ export async function verifyWorkspaceJsrProvenance(options: {
   };
 }
 
-/** Build the deterministic append-only receipt path under `refs/heads/release-receipts`. */
+/**
+ * Build the deterministic append-only receipt path under `refs/heads/release-receipts`
+ * keyed by tag object ID, manifest SHA-256, run ID, and run attempt (RFC 0025).
+ */
 export function buildReleaseReceiptPath(
   tag: string,
   tagObjectSha: string,
+  manifestSha256: string,
   runId: string,
   runAttempt: string,
 ): string {
+  assertCommitSha(tagObjectSha, 'tagObjectSha');
+  if (!/^[0-9a-f]{64}$/i.test(manifestSha256)) {
+    throw new Error(`Invalid manifestSha256: ${manifestSha256}`);
+  }
   const safeTag = tag.replace(/[^A-Za-z0-9._-]/g, '_');
   const shortTagSha = tagObjectSha.slice(0, 12);
-  return `receipts/${safeTag}/${shortTagSha}-run-${runId}-attempt-${runAttempt}.json`;
+  const shortManifestSha = manifestSha256.slice(0, 12);
+  return `receipts/${safeTag}/${shortTagSha}-${shortManifestSha}-run-${runId}-attempt-${runAttempt}.json`;
 }
 
 /** Validate and serialize an append-only release receipt record. */
@@ -276,6 +502,29 @@ export function serializeReleaseReceipt(receipt: ReleaseReceiptRecord): string {
   return `${JSON.stringify(receipt, null, 2)}\n`;
 }
 
+function extractInTotoStatementFromRekor(rekorBody: unknown): InTotoStatementV1 | null {
+  if (!isRecord(rekorBody)) return null;
+  const entries = Object.values(rekorBody);
+  if (entries.length !== 1 || !isRecord(entries[0])) return null;
+  const entry = entries[0];
+  const attestation = isRecord(entry.attestation) ? entry.attestation : null;
+  if (!attestation || typeof attestation.data !== 'string' || attestation.data.length === 0) {
+    return null;
+  }
+  try {
+    const decoded = new TextDecoder().decode(
+      Uint8Array.from(atob(attestation.data), (c) => c.charCodeAt(0)),
+    );
+    const parsed: unknown = JSON.parse(decoded);
+    if (!isRecord(parsed)) return null;
+    if (parsed.type !== 'https://in-toto.io/Statement/v1') return null;
+    if (parsed.predicateType !== 'https://slsa.dev/provenance/v1') return null;
+    return parsed as InTotoStatementV1;
+  } catch {
+    return null;
+  }
+}
+
 function parseScopedPackage(name: string): { readonly scope: string; readonly name: string } {
   const match = /^@([a-z0-9-]+)\/([a-z0-9-]+)$/i.exec(name);
   if (!match) {
@@ -290,9 +539,8 @@ function assertCommitSha(sha: string, field: string): void {
   }
 }
 
-async function sha256Hex(content: string): Promise<string> {
-  const bytes = new TextEncoder().encode(content);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
+async function sha256HexBytes(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -305,6 +553,8 @@ if (import.meta.main) {
   let commitSha = '';
   let runId = '';
   let repository = 'rickylabs/netscript';
+  let expectedTag: string | undefined;
+  let expectedWorkflowPath: string | undefined;
   let output: string | undefined;
   let requirePass = false;
 
@@ -314,6 +564,8 @@ if (import.meta.main) {
     else if (arg === '--commit') commitSha = Deno.args[++i] ?? '';
     else if (arg === '--run-id') runId = Deno.args[++i] ?? '';
     else if (arg === '--repo') repository = Deno.args[++i] ?? repository;
+    else if (arg === '--tag') expectedTag = Deno.args[++i];
+    else if (arg === '--workflow-path') expectedWorkflowPath = Deno.args[++i];
     else if (arg === '--output') output = Deno.args[++i];
     else if (arg === '--require-pass') requirePass = true;
     else if (arg === '--') continue;
@@ -327,6 +579,8 @@ if (import.meta.main) {
     expectedCommitSha: commitSha,
     expectedRunId: runId,
     expectedRepository: repository,
+    expectedTag,
+    expectedWorkflowPath,
   });
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (output) await Deno.writeTextFile(output, json);

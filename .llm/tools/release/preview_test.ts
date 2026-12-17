@@ -217,6 +217,27 @@ Deno.test('verifyPreviewTagIdentity dereferences annotated preview-* tag ^{commi
       '@netscript/mcp',
       '@netscript/cli',
     ]);
+    for (const member of verified.manifest.members) {
+      assert(/^[0-9a-f]{64}$/.test(member.stagedInputDigestSha256));
+    }
+
+    // Budget reservation check inside allocator must fail closed before returning a version.
+    await assertRejects(
+      () =>
+        derivePreviewVersion(
+          repoDir,
+          { targetCore: '0.1.0', stage: 'alpha', reserveAttempts: 46, jsrApiToken: 'token' },
+          {
+            discoverMembers: () =>
+              Promise.resolve([{ path: 'packages/cli', name: '@netscript/cli' }]),
+            readRegistryVersions: () => Promise.resolve([]),
+            listPreviewTags: () => Promise.resolve([]),
+            checkBudget: () => Promise.reject(new Error('Preview refused before version minting')),
+          },
+        ),
+      Error,
+      'Preview refused before version minting',
+    );
 
     // Lightweight (non-annotated) tag must be rejected fail-closed.
     await git('tag', 'preview-0.1.0-alpha.2', shaR);
@@ -224,6 +245,14 @@ Deno.test('verifyPreviewTagIdentity dereferences annotated preview-* tag ^{commi
       () => verifyPreviewTagIdentity(repoDir, 'refs/tags/preview-0.1.0-alpha.2'),
       Error,
       'must be an annotated tag',
+    );
+
+    // A commit R reachable from refs/heads/next (not detached) must be rejected fail-closed.
+    await git('branch', '-f', 'next', shaR);
+    await assertRejects(
+      () => verifyPreviewTagIdentity(repoDir, 'refs/tags/preview-0.1.0-alpha.1'),
+      Error,
+      'must be detached off refs/heads/next',
     );
   } finally {
     await Deno.remove(repoDir, { recursive: true });
