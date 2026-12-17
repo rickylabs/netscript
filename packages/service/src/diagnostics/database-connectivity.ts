@@ -5,6 +5,9 @@
  */
 
 import { createServiceLogger, type Logger } from '@netscript/logger';
+import { once } from 'node:events';
+import { createConnection } from 'node:net';
+import { env } from 'node:process';
 import type { Database } from '../types.ts';
 
 type DbEngine = 'mysql' | 'postgres' | 'mssql';
@@ -224,7 +227,7 @@ async function verifyDatabaseConnectivity(
  * in their environment, written from the configured provider during deployment.
  */
 function readConfiguredProvider(): string | undefined {
-  return Deno.env.get('DB_PROVIDER') ?? Deno.env.get('DATABASE_PROVIDER') ?? undefined;
+  return env.DB_PROVIDER ?? env.DATABASE_PROVIDER;
 }
 
 /**
@@ -264,10 +267,10 @@ export function resolveProbeEngine(
 }
 
 function resolveDatabaseEndpoint(engineCfg: EngineConfig): { host: string; port: number } {
-  const dbUri = Deno.env.get(engineCfg.uriEnv) ?? Deno.env.get(engineCfg.connStringEnv);
-  let host = Deno.env.get(engineCfg.hostEnv) ?? LOCALHOST;
+  const dbUri = env[engineCfg.uriEnv] ?? env[engineCfg.connStringEnv];
+  let host = env[engineCfg.hostEnv] ?? LOCALHOST;
   let port = Number.parseInt(
-    Deno.env.get(engineCfg.portEnv) ?? String(engineCfg.defaultPort),
+    env[engineCfg.portEnv] ?? String(engineCfg.defaultPort),
     10,
   );
 
@@ -290,6 +293,15 @@ async function checkTcpPort(host: string, port: number, timeoutMs: number): Prom
   const timeout = setTimeout(() => controller.abort(new Error('TCP timeout')), timeoutMs);
 
   try {
+    if (typeof globalThis.Deno?.connect !== 'function') {
+      const socket = createConnection({ host: resolvedHost, port, signal: controller.signal });
+      try {
+        await once(socket, 'connect');
+        return !controller.signal.aborted;
+      } finally {
+        socket.destroy();
+      }
+    }
     const conn = await Deno.connect({ hostname: resolvedHost, port, signal: controller.signal });
     try {
       return !controller.signal.aborted;
@@ -325,9 +337,9 @@ function buildConnectionDiagnostics(
   cfg: EngineConfig,
   errorMessage?: string,
 ): string {
-  const maskedUri = maskConnectionUri(Deno.env.get(cfg.uriEnv));
-  const databaseName = Deno.env.get(cfg.databaseEnv) ??
-    (cfg.databaseAltEnv ? Deno.env.get(cfg.databaseAltEnv) : undefined) ??
+  const maskedUri = maskConnectionUri(env[cfg.uriEnv]);
+  const databaseName = env[cfg.databaseEnv] ??
+    (cfg.databaseAltEnv ? env[cfg.databaseAltEnv] : undefined) ??
     '(not set)';
 
   const lines = [
@@ -365,8 +377,8 @@ function buildConnectionDiagnostics(
     `   │ own ${cfg.displayName} container only during \`aspire run\`.`,
     '   │',
     formatEnvLine(cfg.uriEnv, maskedUri),
-    formatEnvLine(cfg.hostEnv, Deno.env.get(cfg.hostEnv) ?? '(not set)'),
-    formatEnvLine(cfg.portEnv, Deno.env.get(cfg.portEnv) ?? '(not set)'),
+    formatEnvLine(cfg.hostEnv, env[cfg.hostEnv] ?? '(not set)'),
+    formatEnvLine(cfg.portEnv, env[cfg.portEnv] ?? '(not set)'),
     formatEnvLine(cfg.databaseEnv, databaseName),
     '   │',
     '   │ Quick checks:',
