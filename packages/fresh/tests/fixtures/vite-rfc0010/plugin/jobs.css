@@ -1,0 +1,10 @@
+@layer ns-plugins {
+  /* More specific than the host rule, so only layer order can let the host win. */
+  h1#overridden.jobs-title {
+    color: rgb(220, 38, 38);
+  }
+
+  .jobs-note {
+    color: rgb(37, 99, 235);
+  }
+}

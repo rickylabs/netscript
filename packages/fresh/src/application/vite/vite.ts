@@ -6,6 +6,7 @@
 
 import { resolve } from '@std/path';
 import type * as Vite from 'vite';
+import { createSignalsImporter, parseSignalsImport } from './signals-resolution.ts';
 import { unifiedRuntimePlugin } from './unified-runtime.ts';
 import { fresh } from '@netscript/fresh-runtime/vite';
 import {
@@ -42,8 +43,6 @@ export type {
 const ROUTE_MANIFEST_WATCH_DEBOUNCE_MS = 25;
 const ABSOLUTE_PATH_PATTERN = /^(?:[A-Za-z]:\/|\/)/;
 const PREACT_IMPORT_PATTERN = /^(?:npm:\/?)?preact(?:@[^/]+)?(?:\/|$)/;
-const PREACT_SIGNALS_IMPORT = '@preact/signals';
-const PREACT_SIGNALS_IMPORT_PATTERN = /^(?:npm:\/?)?@preact\/signals(?:@[^/]+)?(?<subpath>\/.*)?$/;
 
 // Preserve dynamic CommonJS requires all the way through the Nitro bundle.
 const SERVER_ONLY_PREFIXES = [
@@ -58,12 +57,6 @@ const SERVER_ONLY_PREFIXES = [
 const SERVER_EXTERNALS = SERVER_ONLY_PREFIXES.map((name) =>
   new RegExp('^(?:npm:/?)?' + name + '(?:@[^/]+)?(?:/|$)')
 );
-
-function canonicalizePreactSignalsImport(source: string): string | undefined {
-  const match = PREACT_SIGNALS_IMPORT_PATTERN.exec(source);
-  if (!match) return undefined;
-  return `${PREACT_SIGNALS_IMPORT}${match.groups?.subpath ?? ''}`;
-}
 
 function resolveConfigPath(path: string): string {
   return ABSOLUTE_PATH_PATTERN.test(path) ? normalizePath(path) : normalizePath(resolve(path));
@@ -239,11 +232,7 @@ function resolveAliasImport(
   source: string,
   aliasEntries: NetScriptViteAlias[],
 ): string | undefined {
-  const sortedEntries = [...aliasEntries].sort((left, right) =>
-    right.find.length - left.find.length
-  );
-
-  for (const alias of sortedEntries) {
+  for (const alias of aliasEntries) {
     if (source === alias.find) {
       return alias.replacement;
     }
@@ -343,11 +332,15 @@ export function createNetScriptVitePlugin(
   const appRoot = resolveConfigPath(options.appRoot ?? Deno.cwd());
   const workspaceRoot = resolveConfigPath(options.workspaceRoot ?? defaultWorkspaceRoot(appRoot));
   const aliasPrefix = options.aliasPrefix ?? '@app';
-  const aliasEntries = options.aliasEntries ??
-    createAliasEntries(appRoot, options.aliasDirectories ?? [], aliasPrefix);
+  // Vite's own alias step takes the first match, so list the most specific entry first.
+  const aliasEntries = [
+    ...options.aliasEntries ??
+      createAliasEntries(appRoot, options.aliasDirectories ?? [], aliasPrefix),
+  ].sort((left, right) => right.find.length - left.find.length);
   const routeManifest = options.routeManifest && options.routeManifest.enabled !== false
     ? resolveNetScriptRouteManifestOptions(appRoot, options.routeManifest)
     : undefined;
+  const signalsImporter = createSignalsImporter(appRoot);
   const pageModuleRouteBinding = options.pageModuleRouteBinding !== false;
   const allowFsPaths = dedupe([
     ...(options.includeWorkspaceRootInFsAllow === false ? [] : [normalizePath(workspaceRoot)]),
@@ -376,9 +369,9 @@ export function createNetScriptVitePlugin(
         ...(aliasEntries.length > 0 ? { alias: aliasEntries } : {}),
         // Dedupe selects one installed Preact runtime for linked/peer graphs.
         // The resolve hook below additionally canonicalizes slash variants of
-        // final Windows module IDs and converges Fresh's versioned Signals
-        // import on the app-owned import-map entry.
-        dedupe: ['preact', PREACT_SIGNALS_IMPORT, '@preact/signals-core'],
+        // final Windows module IDs and resolves both Signals packages from the
+        // app, because Deno gives each linked plugin its own dependency graph.
+        dedupe: ['preact', '@preact/signals', '@preact/signals-core'],
       };
 
       // Keep generated deployments out of HMR even when the app root is watched.
@@ -427,10 +420,13 @@ export function createNetScriptVitePlugin(
       ) return { id: source, external: true };
       const aliasImport = resolveAliasImport(source, aliasEntries);
       if (aliasImport) return aliasImport;
-      const preactSignalsImport = canonicalizePreactSignalsImport(source);
-      if (!preactSignalsImport && !PREACT_IMPORT_PATTERN.test(source)) return null;
+      const signals = parseSignalsImport(source);
+      // Standalone plugins leave the core package to the composed runtime.
+      const owned = integrated || signals?.name === '@preact/signals' ? signals : undefined;
+      if (!owned && !PREACT_IMPORT_PATTERN.test(source)) return null;
 
-      const resolved = await this.resolve(preactSignalsImport ?? source, importer, {
+      const from = owned && integrated ? await signalsImporter(owned, importer) : importer;
+      const resolved = await this.resolve(owned?.specifier ?? source, from, {
         ...resolveOptions,
         skipSelf: true,
       });
