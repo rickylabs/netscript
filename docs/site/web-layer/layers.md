@@ -16,11 +16,11 @@ It assumes you know the [builder chain](/web-layer/builders/).
 
 ## Compared with bare Fresh
 
-Fresh 2 gives a route one handler and one component. Regions are a convention you maintain:
+Bare Fresh gives a route one handler map and one component. Regions are a convention you maintain:
 
 ```tsx
 // routes/orders.tsx — bare Fresh
-export const handler = define.handlers({
+export const handlers = define.handlers({
   async GET(ctx) {
     const session = ctx.state.session;
     const [orders, openTickets] = await Promise.all([
@@ -31,7 +31,7 @@ export const handler = define.handlers({
   },
 });
 
-export default define.page<typeof handler>(({ data }) => (
+export default define.page<typeof handlers>(({ data }) => (
   <div class='shell'>
     <AccountHeader name={data.session.userId} roles={data.session.roles} />
     <main>

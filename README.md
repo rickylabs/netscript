@@ -243,8 +243,9 @@ The monorepo publishes **29 packages and 6 first-party plugins** to JSR as small
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | [`@netscript/aspire`](packages/aspire/README.md)     | [![JSR](https://jsr.io/badges/@netscript/aspire)](https://jsr.io/@netscript/aspire)     | `appsettings.json` → validated Aspire resource graphs, SDK-neutral by contract     |
 | [`@netscript/service`](packages/service/README.md)   | [![JSR](https://jsr.io/badges/@netscript/service)](https://jsr.io/@netscript/service)   | `defineService`: Hono + oRPC runtime, health probes, OpenAPI, graceful shutdown    |
-| [`@netscript/fresh`](packages/fresh/README.md)       | [![JSR](https://jsr.io/badges/@netscript/fresh)](https://jsr.io/@netscript/fresh)       | Fresh runtime extensions, builders, forms, defer primitives, route contracts       |
-| [`@netscript/fresh-ui`](packages/fresh-ui/README.md) | [![JSR](https://jsr.io/badges/@netscript/fresh-ui)](https://jsr.io/@netscript/fresh-ui) | Design-system components rendered server-side, hydrated in the browser             |
+| [`@netscript/fresh-runtime`](packages/fresh-runtime/README.md) | [![JSR](https://jsr.io/badges/@netscript/fresh-runtime)](https://jsr.io/@netscript/fresh-runtime) | NetScript-owned Fresh 3 web runtime (Vite 8, Nitro v3, Preact 11, single-pass & streaming SSR) |
+| [`@netscript/fresh`](packages/fresh/README.md)       | [![JSR](https://jsr.io/badges/@netscript/fresh)](https://jsr.io/@netscript/fresh)       | Fresh 3 web layer: typed route contracts, `definePage()` builders, forms, defer, query/stream islands |
+| [`@netscript/fresh-ui`](packages/fresh-ui/README.md) | [![JSR](https://jsr.io/badges/@netscript/fresh-ui)](https://jsr.io/@netscript/fresh-ui) | Design-system components for Fresh 3 & Preact 11 — SSR, copy-source registry, A2UI & MCP Apps |
 | [`@netscript/cli`](packages/cli/README.md)           | [![JSR](https://jsr.io/badges/@netscript/cli)](https://jsr.io/@netscript/cli)           | The `netscript` binary: scaffold, generate, plugin, db, deploy, and agent commands |
 
 </details>

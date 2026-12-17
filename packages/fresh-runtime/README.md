@@ -1,12 +1,19 @@
 # @netscript/fresh-runtime
 
-Experimental Fresh 3 runtime for NetScript. Register routes, run middleware and render Preact
-pages through the Fetch API. Existing applications continue to use `@netscript/fresh`.
+The NetScript-owned Fresh 3 web runtime on Vite 8, Nitro v3, and Preact 11: typed routing,
+middleware, island hydration, and single-pass or streaming Preact SSR over the Fetch API.
+
+Pair with `@netscript/fresh` for fluent `definePage()` builders, typed route contracts, managed
+forms, defer policies, and query/stream islands.
 
 ## Install
 
-Within the NetScript workspace, Deno resolves this package by name. Once the package is published,
-install it with `deno add jsr:@netscript/fresh-runtime` alongside the matching NetScript release.
+```bash
+deno add jsr:@netscript/fresh-runtime@<version>
+```
+
+Pin `<version>` to match your NetScript release. Inside a scaffolded NetScript workspace the import
+map already wires the matching pinned `@netscript/fresh-runtime` entry.
 
 ## Quick start
 

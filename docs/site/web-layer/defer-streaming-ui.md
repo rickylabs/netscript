@@ -14,10 +14,10 @@ settle, `@netscript/fresh/streams` keeps TanStack DB collections updated from a 
 
 ## Compared with bare Fresh
 
-Fresh 2 gives you the transport: `<Suspense>` through `preact/compat` covers a pending promise, and
-partial routes with `f-partial` / `f-client-nav` swap a named region without a navigation, the same
-mechanism `DeferPage` uses. It does not decide *when* to refresh a cached region, so you write that
-decision in each page:
+Bare Fresh gives you the transport: `<Suspense>` streams a pending promise, and partial routes with
+`f-partial` / `f-client-nav` swap a named region without a navigation, the same mechanism
+`DeferPage` uses. It does not decide *when* to refresh a cached region, so you write that decision in
+each page:
 
 ```tsx
 // islands/OrdersRefresh.tsx — bare Fresh

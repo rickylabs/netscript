@@ -279,8 +279,10 @@ for native, pseudo-element and planned-part representations.
 
 ## Compatibility
 
-Runs on Deno 2.x with Preact; the runtime helpers are pure functions and render in any modern
-browser. Registry copy commands (`netscript ui:*`) require the NetScript CLI.
+Runs on Deno 2.9+ with Fresh 3 (`@netscript/fresh-runtime`) and Preact 11; the runtime helpers are
+pure functions and render in any modern browser. Registry copy commands (`netscript ui:*`) and
+migration codemods (`netscript ui:migrate preact11`, `netscript ui:migrate fresh3`) require the
+NetScript CLI.
 
 ## License
 

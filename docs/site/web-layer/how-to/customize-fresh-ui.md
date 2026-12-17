@@ -54,7 +54,7 @@ app's own copies, against the active theme.
 
 ## Where the app lives
 
-Everything for the frontend is under `apps/dashboard/`, laid out by Fresh 2 file-system routing.
+Everything for the frontend is under `apps/dashboard/`, laid out by Fresh 3 file-system routing.
 [The scaffolded app](/web-layer/fresh-ui/#the-scaffolded-app-appsdashboard) maps each path. Import
 UI from your own `@app/components/ui/mod.ts` barrel, not from the `@netscript/fresh-ui` registry
 package; import the runtime from `@netscript/fresh` directly.

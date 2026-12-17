@@ -13,7 +13,7 @@ This recipe builds one Fresh frontend that runs as an ordinary browser or Aspire
 Desktop hosts it, gains native window chrome, tray menus, dialogs, notifications, typed RPC, and
 update-ready UX.
 
-Your route tree stays a normal Fresh 2 application. The native host owns window creation and
+Your route tree stays a normal Fresh 3 application. The native host owns window creation and
 policy. `@netscript/fresh/desktop` binds your existing oRPC router to that window,
 `@netscript/sdk/desktop` creates the typed webview client, and copied `@netscript/fresh-ui`
 components render the controls. None of these layers exits the process, starts an updater, or
