@@ -73,6 +73,7 @@ Deno.test('dependency mutation installs into the existing lock before frozen con
 
     // A static README reference must reject the same change before the clone is made.
     await assertRejects(() => installGeneratedProbe(root, [probe], 'frozen'), Error);
+    await assertRejects(() => installGeneratedProbe(root, 'workspace', 'frozen'), Error);
     assertEquals(await Deno.readTextFile(lock), before);
 
     await installGeneratedProbe(root, [probe]);
@@ -83,6 +84,7 @@ Deno.test('dependency mutation installs into the existing lock before frozen con
     assertEquals(serverDependency in JSON.parse(before).specifiers, false);
     assertEquals(specifiers[serverDependency].split('_')[0], serverVersion);
     await installGeneratedProbe(root, [probe], 'frozen');
+    await installGeneratedProbe(root, 'workspace', 'frozen');
     await runLockedProbe([probe], root, root);
     await runLockedProbe([probe], root, root);
     assertEquals(await Deno.readTextFile(lock), installed);
@@ -101,6 +103,7 @@ Deno.test('generated probe installation refuses an unlocked project', async () =
   const root = await Deno.makeTempDir({ prefix: 'unlocked-generated-probe-' });
   try {
     await assertRejects(() => installGeneratedProbe(root, ['probe.ts']), Deno.errors.NotFound);
+    await assertRejects(() => installGeneratedProbe(root, 'workspace'), Deno.errors.NotFound);
     await assertRejects(() => Deno.stat(join(root, 'deno.lock')), Deno.errors.NotFound);
   } finally {
     await Deno.remove(root, { recursive: true });
