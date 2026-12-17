@@ -85,7 +85,25 @@ console.log(`listening on :${service.addr.port}`);
 await service.stop();
 ```
 
-## Auth policy migration (breaking in 0.0.8)
+### Raw HTTP routes and in-process testing
+
+For webhooks, custom HTTP endpoints, or routes outside an oRPC contract, register handlers directly
+with `createService().route(method, path, handler)` (`'get' | 'post' | 'put' | 'patch' | 'delete' | 'all'`)
+and call `app.fetch(...)` in-process without opening a socket:
+
+```typescript
+import { createService } from '@netscript/service';
+
+const app = createService({}, { name: 'webhooks' })
+  .route('get', '/ping', (c) => c.json({ ok: true }))
+  .route('post', '/ingest', (c) => c.json({ accepted: true }, 201))
+  .build();
+
+const response = await app.fetch(new Request('http://localhost/ping'));
+console.log(response.status);
+```
+
+## Auth policy contract
 
 `DefineServiceOptions.auth` is required. Omission is a type error; JavaScript callers also receive
 an actionable `TypeError` before builder configuration, database startup, or listener creation.
@@ -161,7 +179,7 @@ returns 401. Add `'/health'` to retain the prefix capability, or use the six exa
 Omitted, empty and `['/health']` lists preserve public health. Configure health checks before
 `build()`; health checks snapshot when installed, while readiness checks retain their live array.
 
-## CORS migration (breaking in 0.0.8)
+## CORS policy
 
 Under `withCors()`, the service's native CORS decision is authoritative on every response, including
 RPC/OpenAPI projections, raw routes, proxied upstreams, health and errors. All six access-control
