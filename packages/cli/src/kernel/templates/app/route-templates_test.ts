@@ -497,10 +497,13 @@ describe('app route template rendering', () => {
       appDesignFloatingSurfaceDemoTemplate,
       "import { Popover, Sheet, Tooltip } from '@netscript/fresh-ui/interactive';",
     );
-    assertStringIncludes(
-      appDesignFormControlsDemoTemplate,
-      "import { ChipsInput, KeyValueEditor, SecretField } from '@app/components/ui/mod.ts';",
-    );
+    assertStringIncludes(appDesignComponentsViewTemplate, "<FormControlsDemo kind='loading-button' />");
+    assertStringIncludes(appDesignComponentsViewTemplate, '<DesktopDemo kind={name} />');
+    assertStringIncludes(appDesignFormControlsDemoTemplate, "from '@app/components/ui/mod.ts';");
+    for (const name of ['SecretField', 'KeyValueEditor', 'ChipsInput', 'DesktopTrayMenu', 'DesktopOnly']) {
+      assertStringIncludes(appDesignFormControlsDemoTemplate, '<' + name);
+    }
+    assertStringIncludes(appDesignFormControlsDemoTemplate, '<Button loading>Deploying</Button>');
     assertStringIncludes(appDesignTokenClipboardTemplate, '[data-token-copy]');
     assertStringIncludes(appDesignCssTemplate, '.ns-tokens-page');
     assert(!appDesignCssTemplate.includes('repeating-linear-gradient'));
