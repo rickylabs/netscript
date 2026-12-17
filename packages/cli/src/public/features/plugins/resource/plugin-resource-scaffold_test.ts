@@ -101,8 +101,14 @@ async function startBuiltWebServer(
   const port = getFreePort();
   const child = new Deno.Command(Deno.execPath(), {
     cwd: appDir,
-    args: ['serve', '-A', '--host', '127.0.0.1', '--port', String(port), '_fresh/server.js'],
-    env: buildEnvWithoutStreams(extraEnv),
+    args: [
+      'run',
+      '-A',
+      '--unstable-no-legacy-abort',
+      '--config=deno.json',
+      '.output/server/index.mjs',
+    ],
+    env: buildEnvWithoutStreams({ ...extraEnv, HOST: '127.0.0.1', PORT: String(port) }),
     clearEnv: true,
     stdout: 'piped',
     stderr: 'piped',

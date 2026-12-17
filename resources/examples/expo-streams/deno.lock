@@ -386,16 +386,11 @@
           "jsr:@netscript/fresh-ui-themes@0.0.11",
           "jsr:@netscript/sdk@0.0.11",
           "jsr:@std/assert@1",
-          "npm:@modelcontextprotocol/ext-apps@2.0.4",
-          "npm:@preact/signals@2.11.4",
-          "npm:highlight.js@11",
-          "npm:preact@^10.29.8"
+          "npm:highlight.js@11"
         ]
       },
       "jsr:@netscript/fresh@0.0.11": {
         "dependencies": [
-          "jsr:@fresh/core@^2.3.3",
-          "jsr:@fresh/plugin-vite@^1.1.2",
           "jsr:@netscript/ai@0.0.11",
           "jsr:@netscript/plugin-streams-core@0.0.11",
           "jsr:@netscript/sdk@0.0.11",
@@ -404,19 +399,10 @@
           "jsr:@std/http@1",
           "jsr:@std/path@1",
           "jsr:@std/text@1",
-          "npm:@durable-streams/client@0.2.7",
-          "npm:@durable-streams/state@0.3.2",
           "npm:@durable-streams/tanstack-ai-transport@0.0.10",
-          "npm:@preact/signals@2.11.4",
           "npm:@tanstack/ai-client@0.39.2",
           "npm:@tanstack/ai-preact@0.20.3",
-          "npm:@tanstack/ai@0.68.0",
-          "npm:@tanstack/preact-query@^5.108.4",
-          "npm:@tanstack/query-core@^5.108.4",
-          "npm:@tanstack/react-db@0.5.12",
-          "npm:preact-render-to-string@^6.8.3",
-          "npm:preact@^10.29.8",
-          "npm:vite@7.3.8"
+          "npm:@tanstack/ai@0.68.0"
         ]
       },
       "jsr:@netscript/kv@0.0.11": {

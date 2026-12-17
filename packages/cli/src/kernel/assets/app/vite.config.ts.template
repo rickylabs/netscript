@@ -1,4 +1,3 @@
-import { fresh } from '@fresh/plugin-vite';
 import tailwindCSS from '@tailwindcss/vite';
 import { resolve } from 'node:path';
 import process from 'node:process';
@@ -38,12 +37,10 @@ export default defineConfig(({ mode }) => {
       host: env.NETSCRIPT_VITE_HOST ?? '0.0.0.0',
     },
     plugins: [
-      fresh({
-        islandSpecifiers: ['@netscript/fresh/defer/island'],
-        ignore: mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN],
-      }),
       tailwindCSS(),
       createNetScriptVitePlugin({
+        islandSpecifiers: ['@netscript/fresh/defer/island'],
+        ignore: mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN],
         appRoot,
         workspaceRoot,
         aliasEntries,
@@ -69,8 +66,8 @@ export default defineConfig(({ mode }) => {
           rollupOptions: {
             output: {
               // Fresh serves the filenames from the client manifest as immutable assets.
-              entryFileNames: '[name]-[hash].mjs',
-              chunkFileNames: '[name]-[hash].mjs',
+              entryFileNames: 'assets/[name]-[hash].mjs',
+              chunkFileNames: 'assets/[name]-[hash].mjs',
             },
           },
         },

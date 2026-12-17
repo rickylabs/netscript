@@ -1,9 +1,4 @@
-import {
-  App,
-  type FreshConfig,
-  type Middleware,
-  staticFiles as freshStaticFiles,
-} from './fresh-compat.ts';
+import { App, type FreshConfig, type Middleware } from './fresh-compat.ts';
 import { cacheQuery, setCacheProvider } from '@netscript/sdk/cache';
 import {
   type FreshQueryCacheInvalidationOptions,
@@ -23,15 +18,17 @@ export interface FreshAppTelemetryOptions {
 }
 
 /** Adapter callback that registers file-system routes on a Fresh app. */
-export type FreshAppFsRoutes<State> = (app: App<State>, pattern?: string) => void;
+export type FreshAppFsRoutes<State extends object> = (app: App<State>, pattern?: string) => void;
 
 /** Factory callback that constructs the Fresh app instance. */
-export type FreshAppFactory<State> = (freshConfig?: FreshConfig) => App<State>;
+export type FreshAppFactory<State extends object> = (
+  freshConfig?: FreshConfig<State>,
+) => App<State>;
 
 /**
  * Contract for NetScript-managed Fresh app bootstrap.
  */
-export interface DefineFreshAppOptions<State> {
+export interface DefineFreshAppOptions<State extends object> {
   /**
    * Stable app identifier used as the default telemetry service name.
    */
@@ -43,13 +40,14 @@ export interface DefineFreshAppOptions<State> {
   /**
    * Fresh app constructor configuration.
    */
-  freshConfig?: FreshConfig;
+  freshConfig?: FreshConfig<State>;
   /**
    * Adapter seam for replacing Fresh app construction.
    */
   createApp?: FreshAppFactory<State>;
   /**
-   * Adapter seam for static-file middleware. `false` disables static files.
+   * Optional application middleware for static files. False skips the middleware.
+   * Set Vite publicDir to false to exclude the host's static directory from the build.
    */
   staticFiles?: Middleware<State> | false;
   /**
@@ -89,7 +87,9 @@ export interface DefineFreshAppOptions<State> {
  * explicitly installs the shared server cache provider; importing this module
  * alone does not mutate the provider registry.
  */
-export function defineFreshApp<State>(options: DefineFreshAppOptions<State> = {}): App<State> {
+export function defineFreshApp<State extends object>(
+  options: DefineFreshAppOptions<State> = {},
+): App<State> {
   setCacheProvider(cacheQuery);
 
   const app = options.app ?? options.createApp?.(options.freshConfig) ??
@@ -97,12 +97,8 @@ export function defineFreshApp<State>(options: DefineFreshAppOptions<State> = {}
 
   options.preConfigure?.(app);
 
-  if (options.staticFiles !== false) {
-    const staticMiddleware = options.staticFiles === undefined
-      ? freshStaticFiles<State>()
-      : options.staticFiles;
-    app.use(staticMiddleware);
-  }
+  // Vite and Nitro serve the static directory. Preserve explicit middleware ordering.
+  if (options.staticFiles) app.use(options.staticFiles);
 
   if (options.telemetry !== false) {
     app.use(createFreshAppTelemetryMiddleware(options));
@@ -122,8 +118,12 @@ export function defineFreshApp<State>(options: DefineFreshAppOptions<State> = {}
   return app;
 }
 
-function registerFsRoutes<State>(app: App<State>, options: DefineFreshAppOptions<State>): void {
+function registerFsRoutes<State extends object>(
+  app: App<State>,
+  options: DefineFreshAppOptions<State>,
+): void {
   if (options.fsRoutes === false) {
+    app.fsRoutes(false);
     return;
   }
 

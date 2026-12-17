@@ -58,7 +58,7 @@ function page(validationState?: RuntimeFormState<FormValues>) {
 }
 
 /** Create the real Fresh app used by the managed-form browser contract test. */
-export function createFormNavigationBrowserApp(): App<unknown> {
+export function createFormNavigationBrowserApp(): App {
   const app = new App();
 
   app.get('/', (ctx) => ctx.render(page()));
@@ -94,4 +94,4 @@ export function createFormNavigationBrowserApp(): App<unknown> {
 }
 
 /** Fresh application exported for the Vite browser fixture. */
-export const app: App<unknown> = createFormNavigationBrowserApp();
+export const app: App = createFormNavigationBrowserApp();

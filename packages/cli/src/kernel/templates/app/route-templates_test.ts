@@ -352,7 +352,7 @@ describe('app route template rendering', () => {
     const output = await makeAdapter().render(appLayoutTemplate, SAMPLE_APP_VARS);
     for (
       const fragment of [
-        "import { Partial } from 'fresh/runtime';",
+        "import { Partial } from '@netscript/fresh-runtime/runtime';",
         'visibleNavigation',
         'if (!rendersAppChrome(url.pathname)) {',
         'const navigation = visibleNavigation();',
@@ -532,10 +532,13 @@ describe('app route template rendering', () => {
 
   it('the design predicate still reads the runtime env after the Fresh Vite transform', async () => {
     const navigation = await readTemplateAsset(TEMPLATE_KEYS.appNavigation);
-    // Negative control: the literal form this predicate avoids is inlined by the same transform.
-    const literal = "export const nodeEnv = Deno.env.get('NODE_ENV');\n";
+    // Vite inlines import.meta.env.MODE while Deno.env remains a runtime read.
+    const literal = 'export const nodeEnv = import.meta.env.MODE;\n' +
+      "export const hostEnv = Deno.env.get('NODE_ENV');\n";
     const [transformed, inlined] = await freshViteTransform([navigation, literal]);
-    assertEquals(inlined.includes("Deno.env.get('NODE_ENV')"), false, inlined);
+    assertMatch(inlined, /import\.meta\.env = .*"MODE":\s*"development"/);
+    assertStringIncludes(inlined, 'nodeEnv = import.meta.env.MODE');
+    assertMatch(inlined, /hostEnv = Deno\.env\.get\(["']NODE_ENV["']\)/);
     const header = /export function developmentReferencesAvailable\(\)\s*\{/.exec(transformed);
     assert(header, transformed);
     const rest = transformed.slice(header.index + header[0].length);
@@ -792,27 +795,30 @@ describe('app route template rendering', () => {
   });
 });
 
-/** Run modules through Vite's TypeScript strip and Fresh's `fresh:patches` transform. */
+// Run the template through the same Vite 8 SSR transform chain used by the app.
 async function freshViteTransform(sources: readonly string[]): Promise<readonly string[]> {
   const script = `
-import { fresh } from '@fresh/plugin-vite';
-import { transformWithEsbuild } from 'vite';
+import { createServer } from 'vite';
+import { createNetScriptVitePlugin } from '@netscript/fresh/vite';
 const sources = JSON.parse(await new Response(Deno.stdin.readable).text());
-const plugin = [fresh()].flat(Infinity).find((candidate) => candidate?.name === 'fresh:patches');
-if (!plugin?.transform) throw new Error('fresh:patches transform not found');
-const handler = typeof plugin.transform === 'function' ? plugin.transform : plugin.transform.handler;
-const context = { environment: { name: 'ssr', config: { consumer: 'server' } }, warn() {} };
-const results = [];
-for (const source of sources) {
-  // Vite strips TypeScript before plugin transforms run.
-  const code = (await transformWithEsbuild(source, '/app/navigation.ts', { loader: 'ts' })).code;
-  const result = await handler.call(context, code, '/app/navigation.js', { ssr: true });
-  results.push(typeof result === 'string' ? result : result?.code ?? code);
-}
-console.log(JSON.stringify(results));
+const root = await Deno.makeTempDir({ prefix: 'fresh-transform-' });
+const server = await createServer({
+  root, configFile: false, logLevel:'silent', server:{middlewareMode:true, watch:null, hmr:false, ws:false},
+  plugins: [createNetScriptVitePlugin({ appRoot: root, workspaceRoot: root, islandSpecifiers: [] })],
+});
+try {
+  const results = [];
+  const ssr = server.environments.ssr;
+  for (const [index, source] of sources.entries()) {
+    const id = '/app/navigation-' + index + '.ts';
+    await ssr.moduleGraph.ensureEntryFromUrl(id);
+    results.push((await ssr.pluginContainer.transform(source, id)).code);
+  }
+  console.log(JSON.stringify(results));
+} finally { await server.close(); await Deno.remove(root,{ recursive:true }); }
 `;
   const child = new Deno.Command(Deno.execPath(), {
-    args: ['eval', '--no-lock', '--ext=ts', script],
+    args: ['eval', '--frozen', '--cached-only', '--ext=ts', script],
     cwd: new URL('../../../../../fresh/', import.meta.url),
     stdin: 'piped',
     stdout: 'piped',

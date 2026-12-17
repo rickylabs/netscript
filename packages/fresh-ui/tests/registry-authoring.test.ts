@@ -13,7 +13,7 @@ import { TOKEN_PRESETS } from '../src/tokens/domain/token-presets.ts';
 import { PREVIEW_TOKEN_FILES } from '../src/tokens/domain/token-output.ts';
 import { FRESH_UI_PACKAGE_VERSION } from '../src/package-metadata.generated.ts';
 
-/** Preserve every historical field, with only named additive runtime dependency repairs. */
+/** Preserve every historical field, with only named runtime dependency repairs. */
 function assertLegacyCompatibility(actual: Readonly<Record<string, unknown>>): void {
   const baselineNames = new Set(Object.keys(legacyBaseline));
   const existing = Object.fromEntries(
@@ -28,11 +28,16 @@ function assertLegacyCompatibility(actual: Readonly<Record<string, unknown>>): v
         ...item,
         ...('dependencies' in item
           ? {
-            dependencies: item.dependencies.map((dependency) =>
-              dependency.startsWith('jsr:@netscript/')
+            dependencies: item.dependencies.map((dependency) => {
+              // The two v1 items that consumed Preact must move with the app catalog.
+              if (
+                (name === 'desktop-only' || name === 'render-ui') &&
+                dependency === 'npm:preact@^10.29.8'
+              ) return 'npm:preact@^11.2.0';
+              return dependency.startsWith('jsr:@netscript/')
                 ? dependency.replace('@0.0.0-fixture', `@${FRESH_UI_PACKAGE_VERSION}`)
-                : dependency
-            ),
+                : dependency;
+            }),
           }
           : {}),
       }]),
@@ -85,6 +90,31 @@ Deno.test('JSON authoring preserves every legacy file target, dependency, CSS co
     tags: item.tags,
   }]));
   assertLegacyCompatibility(actual);
+  assertEquals(
+    Object.values(actual).flatMap(({ name, dependencies }) =>
+      (dependencies ?? []).filter((dep) => dep.startsWith('npm:preact@')).map((dep) => [name, dep])
+    ).sort(),
+    [
+      'a2ui-surface',
+      'desktop-only',
+      'flow-diagram',
+      'mcp-app-frame',
+      'render-ui',
+      'tool-approval-card',
+    ]
+      .map((name) => [name, 'npm:preact@^11.2.0']),
+  );
+  assertThrows(() =>
+    assertLegacyCompatibility({
+      ...actual,
+      'desktop-only': {
+        ...actual['desktop-only'],
+        dependencies: actual['desktop-only'].dependencies?.map((dep) =>
+          dep === 'npm:preact@^11.2.0' ? 'npm:preact@^10.29.8' : dep
+        ),
+      },
+    })
+  );
   const { button: _button, ...missing } = actual;
   assertEquals(_button.name, 'button');
   assertThrows(() => assertLegacyCompatibility(missing));

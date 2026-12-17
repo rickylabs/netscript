@@ -1,4 +1,4 @@
-import { App, staticFiles } from '../../../src/runtime/server/fresh-compat.ts';
+import { App } from '../../../src/runtime/server/fresh-compat.ts';
 import { h } from 'preact';
 import ModalHarness, { type ModalScenario } from './app.tsx';
 
@@ -21,8 +21,7 @@ function page(scenario: ModalScenario) {
   );
 }
 
-const app: App<unknown> = new App();
-app.use(staticFiles());
+const app: App = new App();
 app.get('/favicon.ico', () => new Response(null, { status: 204 }));
 app.get('/', (ctx) => ctx.render(page('interactive')));
 app.get('/initial', (ctx) => ctx.render(page('initial')));

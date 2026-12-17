@@ -21,9 +21,8 @@ Deno.test('production route template graph imports only small theme metadata', a
     // Capture the actual config callback's Fresh options without starting its plugin side effects.
     const stubs = `
 export let freshOptions: { ignore?: readonly RegExp[]; islandSpecifiers?: readonly string[] } | undefined;
-const fresh = (options: NonNullable<typeof freshOptions>) => { freshOptions = options; return {}; };
+const createNetScriptVitePlugin = (options: NonNullable<typeof freshOptions>) => { freshOptions = options; return {}; };
 const tailwindCSS = () => ({});
-const createNetScriptVitePlugin = (_options: unknown) => ({});
 const loadEnv = (..._args: readonly string[]): Record<string, string> => ({});
 const defineConfig = (configure: (env: { mode: string }) => unknown) => configure;
 `;
@@ -36,6 +35,7 @@ const defineConfig = (configure: (env: { mode: string }) => unknown) => configur
     const config = await import(toFileUrl(configPath).href);
     for (const mode of ['development', 'production'] as const) {
       config.default({ mode });
+      assertEquals(config.freshOptions.islandSpecifiers, ['@netscript/fresh/defer/island']);
       const ignored: unknown = config.freshOptions?.ignore;
       assert(Array.isArray(ignored) && ignored.every((pattern) => pattern instanceof RegExp));
       routeFilters[mode] = ignored;

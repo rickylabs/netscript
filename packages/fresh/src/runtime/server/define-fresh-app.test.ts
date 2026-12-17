@@ -14,11 +14,11 @@ function decode(bytes: Uint8Array): string {
 }
 
 class TrackingApp extends App<Record<string, never>> {
-  readonly fsRouteCalls: Array<string | null> = [];
+  readonly fsRouteCalls: Array<string | false | null> = [];
 
-  override fsRoutes(pattern?: string): this {
+  override fsRoutes(pattern?: string | false): this {
     this.fsRouteCalls.push(pattern ?? null);
-    return this;
+    return super.fsRoutes(pattern);
   }
 }
 
@@ -81,12 +81,16 @@ Deno.test('defineFreshApp reuses a provided app instance', () => {
   const result = defineFreshApp({ app, staticFiles: false, fsRoutes: false });
 
   assert(result === app, 'Expected defineFreshApp to return the provided app instance');
+  assert(
+    app.fsRouteCalls.length === 1 && app.fsRouteCalls[0] === false,
+    'Expected automatic file routes to be disabled',
+  );
 });
 
 Deno.test('defineFreshApp can construct through an adapter factory', () => {
   const app = new TrackingApp();
-  const freshConfig: FreshConfig = {};
-  let receivedConfig: FreshConfig | undefined;
+  const freshConfig: FreshConfig<Record<string, never>> = {};
+  let receivedConfig: FreshConfig<Record<string, never>> | undefined;
 
   const result = defineFreshApp({
     freshConfig,
@@ -271,7 +275,7 @@ Deno.test('defineFreshApp can disable or move the server-query invalidation rout
   assert(movedResponse.status === 204, `Expected moved route 204, got ${movedResponse.status}`);
 });
 
-Deno.test('the public server exposes the runtime definition factory without changing the Fresh 2 app', async () => {
+Deno.test('the public server exposes the runtime definition factory and shares the runtime app constructor', async () => {
   assert(createDefine === runtimeDefine, 'Expected the public definition factory itself');
   const define = createDefine<{ user: string }>();
   const handlers = define.handlers({ GET: (ctx) => ({ data: ctx.state.user }) });
@@ -299,7 +303,7 @@ Deno.test('the public server exposes the runtime definition factory without chan
       return await ctx.next();
     }],
   });
-  assert(app instanceof App, 'Expected the active Fresh 2 app constructor');
+  assert(app instanceof App && App === RuntimeApp, 'Expected the active NetScript app constructor');
   app.get('/user', (ctx) => new Response(ctx.state.user));
   const response = await app.handler()(new Request('https://example.org/user'));
   assert(await response.text() === 'guest', 'Expected request state to reach a typed handler');

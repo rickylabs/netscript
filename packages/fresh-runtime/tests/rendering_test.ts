@@ -369,3 +369,42 @@ Deno.test('a shared factory closes over the same revived signal across repeated 
   assert(click() === result.signals[0]);
   assertEquals(click().value, 42);
 });
+
+Deno.test('programmatic documents and file handlers share SSR, headers and partial metadata', async () => {
+  const app = new App();
+  app.get(
+    '/direct',
+    (ctx) =>
+      ctx.render(
+        h(
+          'html',
+          null,
+          h('head', null, h('title', null, 'Direct')),
+          h('body', null, h(Partial, { name: 'panel' }, 'Content')),
+        ),
+      ),
+  );
+  app.route('/file', {
+    handler: {
+      GET: (ctx) =>
+        ctx.render(h('p', null, 'Ready'), {
+          status: 201,
+          headers: { vary: 'Accept', 'x-ready': 'yes' },
+        }),
+    },
+    layouts: [({ children }) => h('section', null, children)],
+    page: () => {
+      throw new Error('must not render the page twice');
+    },
+  });
+  const html = await (await app.fetch(req('/direct'))).text();
+  assertEquals(html.match(/<html>/g)?.length, 1);
+  const fragment = await (await app.fetch(req('/direct', partial))).text();
+  assertStringIncludes(fragment, '<!--fresh-head--><title>Direct</title>');
+  assertStringIncludes(fragment, '<!--fresh-partial:replace:panel-->Content');
+  const file = await app.fetch(req('/file'));
+  assertEquals(file.status, 201);
+  assertEquals(file.headers.get('x-ready'), 'yes');
+  assertStringIncludes(file.headers.get('vary') ?? '', 'Accept, Fresh-Partial');
+  assertStringIncludes(await file.text(), '<section><p>Ready</p></section>');
+});

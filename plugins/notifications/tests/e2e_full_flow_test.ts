@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { h } from 'npm:preact@^10.29.8';
+import { h } from 'npm:preact@^11.2.0';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { DenoKvAdapter } from '@netscript/kv';
 import {

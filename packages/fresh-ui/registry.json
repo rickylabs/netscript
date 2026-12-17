@@ -3850,7 +3850,7 @@
       ],
       "dependencies": [
         "jsr:@netscript/sdk@0.0.11/desktop",
-        "npm:preact@^10.29.8"
+        "npm:preact@^11.2.0"
       ],
       "type": "registry:component",
       "files": [
@@ -3930,7 +3930,7 @@
       ],
       "dependencies": [
         "jsr:@netscript/ai@0.0.11",
-        "npm:preact@^10.29.8"
+        "npm:preact@^11.2.0"
       ],
       "type": "registry:lib",
       "files": [
@@ -6334,7 +6334,7 @@
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.11",
         "jsr:@netscript/ai@0.0.11",
-        "npm:preact@^10.29.8"
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -6401,7 +6401,7 @@
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.11",
-        "npm:preact@^10.29.8"
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed"
@@ -6444,7 +6444,7 @@
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.11",
-        "npm:preact@^10.29.8"
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -6488,7 +6488,7 @@
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.11",
-        "npm:preact@^10.29.8"
+        "npm:preact@^11.2.0"
       ],
       "registryDependencies": [
         "theme-seed",

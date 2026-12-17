@@ -51,6 +51,21 @@ export class App<State extends object = Record<string, unknown>> {
     return { app, stream, assets };
   }
 
+  #filePrefix: string | false = '/';
+
+  /** Mount Vite-discovered routes under a literal prefix, or disable the automatic mount. */
+  fsRoutes(prefix: string | false = '/'): this {
+    if (prefix && /[:*?{}()]/.test(prefix)) throw new TypeError('Expected a literal prefix');
+    this.#filePrefix = prefix === false ? false : pathKey(prefix);
+    return this;
+  }
+
+  /** @internal Supply the generated client manifest to programmatic handlers as well as file routes. */
+  bindAssets(assets: Readonly<Record<string, string>>): string | false {
+    this.#config.assets = { ...this.#config.assets, ...assets };
+    return this.#filePrefix;
+  }
+
   #router = createRouter<Endpoints<State>>();
   #routes = new Map<string, Endpoints<State>>();
   #middleware: Scope<State>[] = [];

@@ -5,7 +5,7 @@
  */
 
 import type { RouteConfig } from '../../runtime/server/fresh-compat.ts';
-import { Partial } from '../../internal/fresh-compat.ts';
+import { Partial as FreshPartial } from '../../internal/fresh-compat.ts';
 import { ErrorDisplay } from '../../diagnostics/error/ErrorDisplay.tsx';
 import { errorHandler, hasError } from '../../diagnostics/error/handler.ts';
 import type { ComponentLike } from './define-page/page-compat/shared-types.ts';
@@ -185,11 +185,11 @@ function materializePartial<
       const ErrorComponent = options.errorComponent;
 
       return (
-        <Partial name={options.name}>
+        <FreshPartial name={options.name}>
           <ErrorDisplay error={result.error} title={title}>
             {ErrorComponent ? (props) => <ErrorComponent {...props} /> : undefined}
           </ErrorDisplay>
-        </Partial>
+        </FreshPartial>
       );
     }
 
@@ -197,9 +197,9 @@ function materializePartial<
     const data = result as TProps;
 
     return (
-      <Partial name={options.name}>
+      <FreshPartial name={options.name}>
         <Component {...data} />
-      </Partial>
+      </FreshPartial>
     );
   };
 

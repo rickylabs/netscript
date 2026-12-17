@@ -8,12 +8,13 @@ import '../entrypoints/nitro.ts';
 import '../entrypoints/runtime.ts';
 import '../entrypoints/signals.ts';
 import '../entrypoints/types.ts';
-import { createRequire, isBuiltin } from 'node:module';
-import { extname, isAbsolute, join, resolve } from 'node:path';
+import { builtinModules, createRequire, findPackageJSON, isBuiltin } from 'node:module';
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { cwd } from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import prefresh from '@prefresh/vite';
 import * as Vite from 'vite';
+import { DenoGraph } from './deno-graph.ts';
 import { clientEntries, frameworkEntry, serviceEntry, virtualModules } from './codegen.ts';
 import { type FrameworkSources, frameworkSources, resolveSource } from './framework-sources.ts';
 import { projectPath, readConfig, runtimeManifest, scanRoutes } from './fs-routes.ts';
@@ -23,6 +24,10 @@ import { generateTypes } from './types-codegen.ts';
 
 /** File route and deployment options for the Fresh plugin. */
 export interface FreshPluginOptions extends NitroOptions {
+  /** Exclude matching route files or directories before registration. */
+  ignore?: readonly RegExp[];
+  /** Extra island modules in addition to file-discovered islands. */
+  islandSpecifiers?: readonly string[];
   /** Additional directories mounted alongside routes, relative to the Vite root. */
   additionalRouteRoots?: readonly string[];
 }
@@ -72,6 +77,8 @@ export function fresh(
   options: FreshPluginOptions = {},
 ): NonNullable<NonNullable<Parameters<(typeof Vite)['createBuilder']>[0]>['plugins']> {
   let root: string;
+  const deno = new DenoGraph();
+  let clientEntry: string | undefined;
   let modules: Map<string, string>;
   let sources: FrameworkSources = new Map();
   let islands: Set<string>;
@@ -81,7 +88,7 @@ export function fresh(
     name: 'netscript:fresh',
     enforce: 'pre',
     sharedDuringBuild: true,
-    async config(user) {
+    async config(user, env) {
       root = resolve(user.root ?? cwd());
       const extension = extname(new URL(import.meta.url).pathname);
       sources = await frameworkSources(
@@ -92,8 +99,10 @@ export function fresh(
       if (config?.imports && typeof config.imports === 'object') {
         imports = Object.fromEntries(Object.entries(config.imports));
       }
-      const graph = await scanRoutes(root, options.additionalRouteRoots);
+      const graph = await scanRoutes(root, options.additionalRouteRoots, options.ignore);
       await generateTypes(graph);
+      if (options.islandSpecifiers) await deno.index(graph, options.islandSpecifiers);
+      clientEntry = graph.client;
       islands = new Set(graph.islands.map(Vite.normalizePath));
       routeFiles = new Set(graph.routes.map((route) => Vite.normalizePath(route.file)));
       modules = virtualModules(graph, await runtimeManifest(root));
@@ -102,10 +111,44 @@ export function fresh(
       for (const [name, file] of clientEntries(graph)) {
         const key = name === 'fresh/internal/client'
           ? 'fresh.boot'
+          : graph.islands.includes(file)
+          ? 'fresh-island__' + index++ + '-' + name.replace(/[^a-zA-Z0-9_-]/g, '-')
           : 'fresh-' + index++ + '-' + name.split('/').at(-1);
         input[key] = file;
       }
+      const prefreshRequire = createRequire(import.meta.resolve('@prefresh/vite'));
       return {
+        resolve: {
+          alias: {
+            '@prefresh/core': prefreshRequire.resolve('@prefresh/core'),
+            '@prefresh/utils': prefreshRequire.resolve('@prefresh/utils'),
+          },
+        },
+        server: env.command === 'serve'
+          ? {
+            fs: {
+              allow: [
+                root,
+                dirname(fileURLToPath(import.meta.resolve('nitro/vite'))),
+                dirname(
+                  dirname(createRequire(import.meta.resolve('nitro/vite')).resolve('srvx/deno')),
+                ),
+                dirname(dirname(createRequire(import.meta.resolve('nitro/vite')).resolve('h3'))),
+                dirname(fileURLToPath(import.meta.resolve('rou3'))),
+              ],
+            },
+          }
+          : undefined,
+        // The SSR service and its Nitro bundle must share one options object.
+        // Leaving hooks/compat external while bundling core splits Preact in two.
+        ssr: {
+          noExternal: [
+            'preact',
+            'preact-render-to-string',
+            '@preact/signals',
+            '@preact/signals-core',
+          ],
+        },
         oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
         environments: {
           client: {
@@ -114,7 +157,11 @@ export function fresh(
               rolldownOptions: { input, preserveEntrySignatures: 'allow-extension' },
             },
           },
-          ssr: { consumer: 'server', build: { rolldownOptions: { input: serviceEntry } } },
+          ssr: {
+            consumer: 'server',
+            resolve: { builtins: [...builtinModules, /^node:/, /^file:\/\/.*\?fresh-cjs$/] },
+            build: { rolldownOptions: { input: serviceEntry } },
+          },
         },
       };
     },
@@ -141,6 +188,8 @@ export function fresh(
         return frameworkEntry(entry, root);
       }
       // Literal specifiers let Deno publish preserve the package's own dependency versions.
+      if (id === 'react' || id === 'react-dom') id = 'preact/compat';
+      if (id === 'react/jsx-runtime' || id === 'react/jsx-dev-runtime') id = 'preact' + id.slice(5);
       if (id === 'preact' || id.startsWith('preact/')) {
         const preact = fileURLToPath(import.meta.resolve('preact'));
         if (id === 'preact') return preact;
@@ -148,41 +197,72 @@ export function fresh(
           createRequire(preact).resolve(id);
       }
       if (id === 'rou3') return fileURLToPath(import.meta.resolve('rou3'));
-      if (!importer || !isAbsolute(importer) || !/^[@a-zA-Z]/.test(id) || isBuiltin(id)) return;
-      let mapped = denoImport(id, imports, root, client, import.meta.resolve);
+      if (!importer || !isAbsolute(importer) || !/^[@a-zA-Z.]/.test(id) || isBuiltin(id)) return;
+      const edge = deno.resolve(id, importer);
+      if (edge && isAbsolute(edge)) return edge;
+      let mapped = denoImport(edge ?? id, imports, root, client, import.meta.resolve);
       if (typeof mapped === 'string') return mapped;
       if (!mapped) {
-        if (id.includes(':') || id.startsWith('nitro/')) return;
+        if (id.startsWith('.') || id.includes(':') || id.startsWith('nitro/')) return;
         try {
           mapped = { request: id, file: createRequire(importer).resolve(id) };
         } catch {
-          return;
+          // ESM-only packages can omit a require condition. Anchor the self
+          // reference at the importing package's resolved dependency.
+          const file = findPackageJSON(id, importer);
+          if (!file) return;
+          return await this.resolve(id, file, { skipSelf: true, kind: options.kind });
         }
       }
-      if (!client) return mapped.file;
+
       // Deno selects the installed version. Resolve a package self-reference from that
       // entry so Vite applies client export conditions even without a node_modules tree.
-      return await this.resolve(mapped.request, mapped.file, {
+      const selected = await this.resolve(mapped.request, mapped.file, {
         skipSelf: true,
         kind: options.kind,
       }) ??
-        mapped.file;
+        { id: mapped.file };
+      // The dev runner evaluates files outside node_modules as ESM. Give
+      // CommonJS packages to the host after choosing the actual export.
+      if (!client && this.environment.mode === 'dev' && isAbsolute(selected.id)) {
+        const file = selected.id;
+        const manifest = file.endsWith('.js') && findPackageJSON(file, import.meta.url);
+        if (
+          file.endsWith('.cjs') ||
+          (manifest && createRequire(import.meta.url)(manifest).type !== 'module')
+        ) {
+          return { id: pathToFileURL(file).href + '?fresh-cjs', external: true };
+        }
+      }
+      return selected;
     },
     load(id) {
       if (id.startsWith('\0')) return modules.get(id.slice(1));
       const source = sources.get(id);
-      if (!source) return;
       // Guard the final ID too, including paths reached through a consumer alias.
-      if (this.environment.name === 'client') {
-        const entry = /^src\/entrypoints\/([\w-]+)\.[jt]s$/.exec(source.path)?.[1];
+      const prefix = Vite.normalizePath(dirname(frameworkEntry('.', root))) + '/';
+      const path = source?.path ??
+        (id.startsWith(prefix) ? id.slice(prefix.length).split('?')[0] : undefined);
+      if (
+        this.environment.name === 'client' && path &&
+        (path.startsWith('src/') || /^mod\.[jt]s$/.test(path))
+      ) {
+        const entry = /^src\/entrypoints\/([\w-]+)\.[jt]s$/.exec(path)?.[1];
         const allowed = entry
           ? browserEntries.has(entry.replace('internal-', 'internal/'))
-          : /^src\/(?:client|runtime)\//.test(source.path);
-        if (!allowed) throw new Error('Server-only import in Fresh client: ' + source.path);
+          : /^src\/(?:client|runtime)\//.test(path);
+        if (!allowed) throw new Error('Server-only import in Fresh client: ' + path);
       }
-      return source.code;
+      return source?.code ?? deno.load(id);
     },
     transform(code, id) {
+      if (
+        this.environment.name === 'client' && clientEntry &&
+        id === Vite.normalizePath(frameworkEntry('internal/client', root))
+      ) {
+        // Include the application's startup module in the boot chunk's content hash.
+        return 'import ' + JSON.stringify(clientEntry) + ';\n' + code;
+      }
       if (this.environment.name === 'ssr' && islands.has(id)) {
         return transformIsland(code, id, projectPath(root, id));
       }

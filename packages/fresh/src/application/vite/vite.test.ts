@@ -25,6 +25,8 @@ const defineConfigContract = defineConfig({ plugins: [createNetScriptVitePlugin(
 void pluginContract;
 void pluginOptionContract;
 void defineConfigContract;
+const applicationPlugins: PluginOption[] = createNetScriptVitePlugin({ islandSpecifiers: [] });
+void defineConfig({ plugins: applicationPlugins });
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -32,22 +34,22 @@ function assert(condition: unknown, message: string): asserts condition {
   }
 }
 
-function asConfigHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asConfigHook(plugin: typeof assignablePlugin) {
   return plugin.config as unknown as (
     config: UserConfig,
     env: ConfigEnv,
   ) => UserConfig | void | null;
 }
 
-function asConfigureServerHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asConfigureServerHook(plugin: typeof assignablePlugin) {
   return plugin.configureServer as unknown as (server: ViteDevServer) => void | Promise<void>;
 }
 
-function asBuildStartHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asBuildStartHook(plugin: typeof assignablePlugin) {
   return plugin.buildStart as unknown as () => void;
 }
 
-function asResolveIdHook(plugin: ReturnType<typeof createNetScriptVitePlugin>) {
+function asResolveIdHook(plugin: typeof assignablePlugin) {
   return plugin.resolveId as unknown as (
     source: string,
     importer?: string,

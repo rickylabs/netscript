@@ -12,7 +12,6 @@ const PLAYWRIGHT_SESSION = 'netscript-fresh-query-hydration-age';
 const FIXTURE_ROOT = fromFileUrl(
   new URL('./fixtures/query-hydration-age-browser/', import.meta.url),
 );
-const HYDRATION_NOW = 1_775_000_000_000;
 const VITE_STARTUP_TIMEOUT_MS = 60_000;
 const VITE_STARTUP_POLL_INTERVAL_MS = 100;
 const FIXTURE_OUTPUT_LIMIT = 16_384;
@@ -35,8 +34,11 @@ Deno.test({
         '-s',
         PLAYWRIGHT_SESSION,
         'open',
-        `${baseUrl}?hydrationNow=${HYDRATION_NOW}`,
+        `${baseUrl}?hydrationNow=${Date.now()}`,
       ], playwrightOutput);
+      // Compare snapshots on the same clock as SSR. Hydration preserves
+      // existing attributes, including a server's stale optimistic state.
+      const hydrationNow = Date.now();
       const result = await runPlaywright([
         '--raw',
         '-s',
@@ -45,13 +47,18 @@ Deno.test({
         `async page => {
           await page.addInitScript(now => {
             Date.now = () => now;
-          }, ${HYDRATION_NOW});
+          }, ${hydrationNow});
 
           async function observe(mode) {
-            await page.goto(
+            const response = await page.goto(
               ${JSON.stringify(baseUrl)} +
-                '?mode=' + mode + '&hydrationNow=' + ${HYDRATION_NOW},
+                '?mode=' + mode + '&hydrationNow=' + ${hydrationNow},
             );
+            const serverHtml = await response.text();
+            for (const flag of ['fetching', 'refetching']) {
+              const expected = 'data-' + flag + '="' + String(mode === 'old') + '"';
+              if (!serverHtml.includes(expected)) throw new Error('SSR ' + mode + ' expected ' + expected);
+            }
             const root = page.locator('main[data-hydrated="true"]');
             await root.waitFor();
             const freshIslandElement = await root.evaluate(element =>
@@ -121,16 +128,16 @@ Deno.test({
         count: 1,
         fetching: 'true',
         refetching: 'true',
-        updatedAt: HYDRATION_NOW - 60_000,
-        expectedUpdatedAt: HYDRATION_NOW - 60_000,
+        updatedAt: hydrationNow - 60_000,
+        expectedUpdatedAt: hydrationNow - 60_000,
       });
       assertEquals(evidence.fresh.age, {
         snapshot: 'server snapshot',
         count: 0,
         fetching: 'false',
         refetching: 'false',
-        updatedAt: HYDRATION_NOW,
-        expectedUpdatedAt: HYDRATION_NOW,
+        updatedAt: hydrationNow,
+        expectedUpdatedAt: hydrationNow,
       });
     } finally {
       await runPlaywright(['-s', PLAYWRIGHT_SESSION, 'close'], playwrightOutput, false);
@@ -209,7 +216,7 @@ async function waitForServer(
     if (fetchBudget <= 0) break;
 
     try {
-      const response = await fetch(`${url}?hydrationNow=${HYDRATION_NOW}`, {
+      const response = await fetch(`${url}?hydrationNow=${Date.now()}`, {
         signal: AbortSignal.timeout(
           Math.max(1, Math.min(VITE_STARTUP_POLL_INTERVAL_MS, fetchBudget)),
         ),

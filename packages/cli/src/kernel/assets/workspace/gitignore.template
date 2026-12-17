@@ -3,6 +3,9 @@ node_modules/
 
 # Build artifacts
 .deploy/
+.fresh/
+.nitro/
+.output/
 *.exe
 .data/
 .netscript/agent/diagnostics/

@@ -145,7 +145,7 @@ async function probeExplicitAny(projectRoot: string): Promise<void> {
 }
 
 async function removeBuildOutput(appRoot: string): Promise<void> {
-  await Deno.remove(join(appRoot, '_fresh'), { recursive: true }).catch((error: unknown) => {
+  await Deno.remove(join(appRoot, '.output'), { recursive: true }).catch((error: unknown) => {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   });
 }
@@ -179,7 +179,7 @@ async function* walkFiles(root: string): AsyncGenerator<string> {
 }
 
 async function findDesignRouteEvidence(appRoot: string): Promise<string | undefined> {
-  const buildRoot = join(appRoot, '_fresh');
+  const buildRoot = join(appRoot, '.output');
   const decoder = new TextDecoder();
   for await (const path of walkFiles(buildRoot)) {
     const relativePath = relative(buildRoot, path).replaceAll('\\', '/');

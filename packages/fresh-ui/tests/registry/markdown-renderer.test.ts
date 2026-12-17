@@ -71,7 +71,7 @@ Deno.test('copied Markdown type-checks and renders directly through Preact', asy
             name: '@netscript/fresh-ui-markdown-test',
             version: '0.0.0',
             imports: {
-              preact: 'npm:preact@^10.29.8',
+              preact: 'npm:preact@^11.2.0',
               'preact-render-to-string': 'npm:preact-render-to-string@^6.8.3',
             },
             compilerOptions: {
@@ -253,7 +253,7 @@ export default function MarkdownHydrationPage() {
       0,
       commandFailureMessage('Fresh Markdown production build', buildArgs, build),
     );
-    const serverBundle = await Deno.stat(join(dashboardRoot, '_fresh/server.js'));
+    const serverBundle = await Deno.stat(join(dashboardRoot, '.output/server/index.mjs'));
     assert(serverBundle.isFile, 'Fresh production server bundle was not emitted');
   } finally {
     await Deno.remove(parent, { recursive: true });

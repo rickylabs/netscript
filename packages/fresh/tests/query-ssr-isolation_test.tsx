@@ -397,7 +397,9 @@ Deno.test(
     const serverEntries = graph.modules
       .map((module) => module.specifier)
       .filter((id) =>
-        id.includes('/fresh-runtime/') ||
+        (id.includes('/fresh-runtime/') &&
+          !/\/fresh-runtime\/src\/(?:runtime\/components|entrypoints\/runtime|domain\/types)\.ts$/
+            .test(id)) ||
         (id.includes('/@fresh/core/') && id.endsWith('/src/app.ts'))
       );
     assertEquals(serverEntries, [], 'QueryIsland must not load the server application graph');

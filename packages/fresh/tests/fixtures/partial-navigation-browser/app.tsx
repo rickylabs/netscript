@@ -188,7 +188,7 @@ function parseRegionName(value: string | null): RegionName | null {
 }
 
 /** Create the Fresh app used by the ordered partial-navigation browser proof. */
-export function createPartialNavigationBrowserApp(): App<unknown> {
+export function createPartialNavigationBrowserApp(): App {
   const app = new App();
 
   app.get('/control/health', () => new Response('ok'));
@@ -228,4 +228,4 @@ export function createPartialNavigationBrowserApp(): App<unknown> {
 }
 
 /** Fresh application exported for the Vite browser fixture. */
-export const app: App<unknown> = createPartialNavigationBrowserApp();
+export const app: App = createPartialNavigationBrowserApp();

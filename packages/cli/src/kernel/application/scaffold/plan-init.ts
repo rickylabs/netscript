@@ -113,7 +113,7 @@ export async function scaffoldRoot(
   if (
     await context.scaffolder.writeFile(
       packageJsonPath,
-      generatePackageJson(options.importMode),
+      generatePackageJson(),
       options.force,
     )
   ) {

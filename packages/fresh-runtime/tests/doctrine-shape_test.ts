@@ -72,11 +72,12 @@ Deno.test('isolated stream consumers resolve the runtime catalog', async () => {
   }
 });
 
-Deno.test('Fresh 2 peers stay isolated until the S4 catalog cutover', async () => {
+Deno.test('Fresh, UI and the runtime share the Preact 11 and Vite 8 peer graph', async () => {
   // A fresh resolution can silently bind existing npm peers to the highest workspace major.
   for (const path of ['../../deno.lock', '../fresh-ui/deno.lock']) {
     const { specifiers } = JSON.parse(await Deno.readTextFile(new URL(path, root)));
-    assertMatch(specifiers['npm:preact@^10.29.8'], /^10\./);
+    assertEquals(specifiers['npm:preact@^10.29.8'], undefined);
+    assertEquals(specifiers['npm:vite@7.3.8'], undefined);
     assertMatch(specifiers['npm:preact@^11.2.0'], /^11\./);
     assertMatch(specifiers['npm:@prefresh/vite@^4.0.1'], /_preact@11\..*_vite@8\./);
     for (const [key, resolution] of Object.entries<string>(specifiers)) {
@@ -85,7 +86,7 @@ Deno.test('Fresh 2 peers stay isolated until the S4 catalog cutover', async () =
           key,
         )
       ) {
-        assertMatch(resolution, /_preact@10\./, key);
+        assertMatch(resolution, /_preact@11\./, key);
       }
     }
   }
@@ -244,7 +245,7 @@ Deno.test('definitions preserve state, method data inference and callback identi
   assertStrictEquals(define.middleware(middleware), middleware);
   assertStrictEquals(define.layout(layout), layout);
   const req = new Request('https://example.org/');
-  const ctx: HandlerContext<State> = {
+  const ctx: HandlerContext<State> & Parameters<typeof handlers.GET>[0] = {
     req,
     url: new URL(req.url),
     params: {},
@@ -253,6 +254,9 @@ Deno.test('definitions preserve state, method data inference and callback identi
     next: () => Promise.resolve(handlers.POST()),
     redirect: (url) => Response.redirect(url),
     waitUntil: () => {},
+    render: () => {
+      throw new Error('data handlers must not render');
+    },
   };
   assertEquals((await middleware(ctx)).status, 204);
   const props = { ...ctx, ...handlers.GET(ctx), Component: () => 'child' };

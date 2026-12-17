@@ -109,7 +109,7 @@ export async function withBuiltFixture(
   exercise: (fixture: BrowserFixture) => Promise<void>,
 ): Promise<void> {
   const output = await Deno.makeTempDir({ prefix: session + '-' });
-  const build = join(output, '_fresh');
+  const build = join(output, '.output');
   try {
     await buildFixture(fixture, build);
     const port = reservePort();
@@ -117,16 +117,14 @@ export async function withBuiltFixture(
     const url = new URL(path, origin).href;
     const server = new Deno.Command(Deno.execPath(), {
       args: [
-        'serve',
+        'run',
         '--frozen',
         '--cached-only',
         '-A',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        String(port),
-        join(build, 'server.js'),
+        '--unstable-no-legacy-abort',
+        join(build, 'server/index.mjs'),
       ],
+      env: { PORT: String(port), HOST: '127.0.0.1' },
       cwd: fixture,
       stdout: 'null',
       stderr: 'inherit',

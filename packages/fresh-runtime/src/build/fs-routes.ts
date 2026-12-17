@@ -48,12 +48,16 @@ function pattern(segments: string[]): string {
 export async function scanRoutes(
   root: string,
   extras: readonly string[] = [],
+  ignore: readonly RegExp[] = [],
 ): Promise<RouteGraph> {
   const graph: RouteGraph = { root, routes: [], islands: [] };
   const seen = new Map<string, string>();
   async function entries(dir: string) {
     return (await readdir(dir, { withFileTypes: true })).filter((item) =>
       !item.name.startsWith('.') &&
+      !ignore.some((expression) =>
+        expression.test(join(dir, item.name) + (item.isDirectory() ? sep : ''))
+      ) &&
       (item.isFile() && extension.test(item.name) &&
           !/(?:\.d|_test|\.test)\.[jt]sx?$/.test(item.name) ||
         item.isDirectory() && item.name !== 'node_modules')
@@ -71,8 +75,8 @@ export async function scanRoutes(
       ),
     );
   }
-  graph.client = entry('entry.client');
-  graph.server = entry('entry.server');
+  graph.client = entry('entry.client') ?? entry('client');
+  graph.server = entry('entry.server') ?? entry('main');
 
   async function islands(dir: string): Promise<void> {
     for (const item of await entries(dir)) {

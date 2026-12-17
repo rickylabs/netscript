@@ -61,7 +61,9 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
       const preloaded = await claimed;
       if (!preloaded && lifetime.aborted) return 'stale';
       const response = preloaded ?? await fetchPartial(url, {
-        signal: lifetime,
+        // Superseded finite reads still drain to EOF. The generation/region
+        // fence below governs DOM writes. Disposal cancels the network too.
+        signal,
         method: command?.method ?? 'GET',
         body: command?.body,
         headers,
@@ -166,6 +168,22 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     }
   }
 
+  document.addEventListener('click', (event) => {
+    if (
+      event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+      event.shiftKey || event.altKey || !(event.target instanceof Element)
+    ) return;
+    const button = event.target.closest('button[f-partial]');
+    if (
+      !(button instanceof HTMLButtonElement) || button.matches(':disabled') ||
+      button.type !== 'button' || !enabled(button)
+    ) return;
+    const path = button.getAttribute('f-partial');
+    const url = path && local(path);
+    if (!url) return;
+    event.preventDefault();
+    void run({ url: url.href, region: true });
+  }, { signal });
   document.addEventListener('submit', submit, { signal });
   installHistory(nav, signal, run);
 }

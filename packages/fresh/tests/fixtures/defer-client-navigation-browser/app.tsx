@@ -47,7 +47,7 @@ function document(body: ComponentChildren) {
 }
 
 /** Create the real Fresh app used by the deferred client-navigation browser test. */
-export function createDeferClientNavigationBrowserApp(): App<unknown> {
+export function createDeferClientNavigationBrowserApp(): App {
   const app = new App();
 
   app.get('/', (ctx) =>
@@ -74,4 +74,4 @@ export function createDeferClientNavigationBrowserApp(): App<unknown> {
 }
 
 /** Fresh application exported for the Vite browser fixture. */
-export const app: App<unknown> = createDeferClientNavigationBrowserApp();
+export const app: App = createDeferClientNavigationBrowserApp();

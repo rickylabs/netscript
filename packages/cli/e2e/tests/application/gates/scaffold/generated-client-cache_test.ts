@@ -12,13 +12,14 @@ const REPO = fromFileUrl(new URL('../../../../../../../', import.meta.url));
 const HOST = '127.0.0.1';
 const CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const CLIENT_MODULES = {
-  entry: 'fresh:client-entry',
+  entry: 'fresh.boot',
   island: 'islands/CacheButton.tsx',
   lazy: 'lib/cache-result.ts',
 } as const;
 
 interface ManifestChunk {
   readonly file: string;
+  readonly name?: string;
   readonly isEntry?: boolean;
   readonly dynamicImports?: readonly string[];
 }
@@ -100,7 +101,7 @@ export default function CacheButton() {
       assertEquals(cold.browser.clickResult, 'A');
       assertEquals(warm.browser.build, 'B', 'reload must receive the second production document');
       assertEquals(warm.browser.origin, cold.browser.origin);
-      assertEquals(cold.serverEntry, 'server-entry.mjs');
+      assertEquals(cold.serverEntry, 'server/index.mjs');
       assertEquals(warm.serverEntry, cold.serverEntry);
       assertNotEquals(cold.modules.entry.sha256, warm.modules.entry.sha256);
       assertNotEquals(cold.modules.lazy.sha256, warm.modules.lazy.sha256);
@@ -144,15 +145,31 @@ export default function Home() {
           ),
         ]);
         await runDeno(app, ['task', 'build']);
-        const clientManifest = await readManifest(app, 'client');
+        const { specifiers } = JSON.parse(await Deno.readTextFile(join(app, '../../deno.lock')));
+        const { imports } = JSON.parse(await Deno.readTextFile(join(app, 'deno.json')));
+        assertEquals(
+          specifiers['npm:vite@*'],
+          undefined,
+          'build must not add a wildcard Vite edge',
+        );
+        assertEquals(
+          specifiers[imports.vite]?.split('_')[0],
+          imports.vite.slice('npm:vite@'.length),
+        );
+        const clientManifest = await readManifest(app);
+        const entry = Object.values(clientManifest).find((chunk) =>
+          chunk.isEntry && chunk.name === CLIENT_MODULES.entry
+        );
+        assert(entry, 'missing Fresh boot entry');
         const island = clientManifest[CLIENT_MODULES.island];
         assert(island?.dynamicImports?.includes(CLIENT_MODULES.lazy), 'expected a lazy chunk');
-        const serverManifest = await readManifest(app, 'server');
-        const serverEntry = Object.values(serverManifest).find(({ isEntry }) => isEntry)?.file;
+        const { serverEntry } = JSON.parse(
+          await Deno.readTextFile(join(app, '.output/nitro.json')),
+        );
         assert(serverEntry, 'missing production server entry');
         return await withProductionServer(app, port, async (origin) => {
           const modules = {
-            entry: await readModule(origin, clientManifest[CLIENT_MODULES.entry]?.file),
+            entry: await readModule(origin, entry.file),
             island: await readModule(origin, island.file),
             lazy: await readModule(origin, clientManifest[CLIENT_MODULES.lazy]?.file),
           };
@@ -185,11 +202,23 @@ async function withProductionServer<T>(
   port: number,
   probe: (origin: string) => Promise<T>,
 ): Promise<T> {
+  if (!port) {
+    const listener = Deno.listen({ hostname: HOST, port: 0 });
+    port = listener.addr.port;
+    listener.close();
+  }
+  const origin = 'http://' + HOST + ':' + port;
   // Use the same launcher as the scaffold's start task, with a fixture-owned loopback port.
   const child = new Deno.Command(Deno.execPath(), {
-    args: ['serve', '--host', HOST, '--port', String(port), '-A', '_fresh/server.js'],
+    args: [
+      'run',
+      '-A',
+      '--unstable-no-legacy-abort',
+      '--config=deno.json',
+      '.output/server/index.mjs',
+    ],
     cwd: app,
-    env: { MODE: 'production' },
+    env: { MODE: 'production', HOST, PORT: String(port) },
     stdout: 'null',
     stderr: 'piped',
   }).spawn();
@@ -199,8 +228,12 @@ async function withProductionServer<T>(
     while (performance.now() < deadline) {
       const status = await Promise.race([child.status, delay(50)]);
       if (status) break;
-      const address = stderr.text().match(/Listening on (http:\/\/\S+)/)?.[1];
-      if (address) return await probe(new URL(address).origin);
+      // Nitro starts via srvx and does not guarantee a Deno.serve banner.
+      const ready = await fetch(origin + '/THIRD_PARTY_NOTICES.txt', {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(1000),
+      }).catch(() => undefined);
+      if (ready?.ok) return await probe(origin);
     }
     throw new Error(`generated production launcher did not start\n${stderr.text()}`);
   } finally {
@@ -210,10 +243,9 @@ async function withProductionServer<T>(
 
 async function readManifest(
   app: string,
-  environment: 'client' | 'server',
 ): Promise<Record<string, ManifestChunk>> {
   return JSON.parse(
-    await Deno.readTextFile(join(app, '_fresh', environment, '.vite/manifest.json')),
+    await Deno.readTextFile(join(app, '.output/public/.vite/manifest.json')),
   );
 }
 
