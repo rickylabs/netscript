@@ -20,8 +20,8 @@
  * Exit: 0 = every tagline fits; 1 = at least one is over the cap.
  */
 
-import { expandGlob } from 'jsr:@std/fs/expand-glob';
-import { relative } from 'jsr:@std/path';
+import { expandGlob } from 'jsr:@std/fs@1/expand-glob';
+import { relative } from 'jsr:@std/path@1';
 
 /** JSR validates the description in bytes and rejects/truncates past this. */
 export const DESCRIPTION_MAX_BYTES = 250;

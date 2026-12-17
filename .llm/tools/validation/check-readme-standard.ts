@@ -33,8 +33,8 @@
  * Read-only: safe as a CI gate (--allow-read only).
  */
 
-import { expandGlob } from 'jsr:@std/fs/expand-glob';
-import { relative } from 'jsr:@std/path';
+import { expandGlob } from 'jsr:@std/fs@1/expand-glob';
+import { relative } from 'jsr:@std/path@1';
 
 interface Args {
   paths: string[];
