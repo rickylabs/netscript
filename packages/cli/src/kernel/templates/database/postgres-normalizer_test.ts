@@ -48,11 +48,15 @@ async function withFixture(
       // Local scaffolds copy framework source. Keep the real tracing module in
       // its own workspace so the generated local mapping resolves unchanged.
       const framework = `${root}/packages/database`;
-      await Deno.mkdir(framework, { recursive: true });
-      await Deno.copyFile(
-        `${sourceRoot}/packages/database/prisma-tracing.ts`,
-        `${framework}/prisma-tracing.ts`,
-      );
+      await Deno.mkdir(`${framework}/src/adapters`, { recursive: true });
+      const tracingFiles = [
+        'prisma-tracing.ts',
+        'src/adapters/prisma-tracing-attachment.ts',
+        'src/adapters/prisma-poll-observation.ts',
+      ];
+      for (const file of tracingFiles) {
+        await Deno.copyFile(`${sourceRoot}/packages/database/${file}`, `${framework}/${file}`);
+      }
       const imports = JSON.parse(databaseConfig).imports;
       await Deno.writeTextFile(
         `${framework}/deno.json`,

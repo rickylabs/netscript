@@ -5,7 +5,7 @@ import { publishMemberDryRun, publishWorkspace } from './publish-workspace.ts';
 Deno.test('publish dry-run isolates catalog and Deno manifest rewrites in a throwaway workspace', async () => {
   const sourceRoot = await Deno.makeTempDir({ prefix: 'netscript-publish-source-' });
   try {
-    await writeFixture(sourceRoot);
+    await writeFixture(sourceRoot, '1.2.3+build-1');
     await Deno.writeTextFile(
       `${sourceRoot}/packages/service/package.json`,
       `${JSON.stringify({ dependencies: { '@orpc/server': 'catalog:' } }, null, 2)}\n`,
@@ -14,6 +14,7 @@ Deno.test('publish dry-run isolates catalog and Deno manifest rewrites in a thro
     const servicePkgPath = `${sourceRoot}/packages/service/package.json`;
     const mcpPath = `${sourceRoot}/packages/mcp/deno.json`;
     const lockPath = `${sourceRoot}/deno.lock`;
+    const rootBefore = await Deno.readTextFile(`${sourceRoot}/deno.json`);
     const before = await readFiles([servicePath, servicePkgPath, mcpPath, lockPath]);
 
     await publishWorkspace({
@@ -22,6 +23,7 @@ Deno.test('publish dry-run isolates catalog and Deno manifest rewrites in a thro
       commandRunner: async ({ args, cwd }) => {
         assertEquals(args, ['publish', '--allow-dirty', '--dry-run']);
 
+        assertEquals(await Deno.readTextFile(`${cwd}/deno.json`), rootBefore);
         const materializedService = await Deno.readTextFile(
           `${cwd}/packages/service/deno.json`,
         );
@@ -48,6 +50,118 @@ Deno.test('publish dry-run isolates catalog and Deno manifest rewrites in a thro
     await Deno.remove(sourceRoot, { recursive: true });
   }
 });
+
+Deno.test('prerelease dry-run pins bare sibling imports in the staged root only', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-prerelease-' });
+  const version = '0.0.12-canary.7';
+  const oauth = '@netscript/auth-kv-oauth';
+  const auth = '@netscript/plugin-auth-core';
+  const cli = '@netscript/cli';
+  const imports = { helper: './helper.ts' };
+  const workspace = ['packages/*', 'plugins/*'];
+  const config = { version, workspace, publish: false, catalog: {}, imports };
+  const source = [
+    `import { provider } from '${oauth}/providers';`,
+    `import type { Status } from '${auth}/sdk';`,
+    `export type { Status } from '${auth}/sdk';`,
+    `export { provider } from '${oauth}';`,
+    'export const name: Status = provider;',
+    `export const load = async (): Promise<string> => (await import('${auth}')).id;`,
+    '',
+  ].join('\n');
+  const providers = { '.': './mod.ts', './providers': './mod.ts' };
+  const sdk = { '.': './mod.ts', './sdk': './mod.ts' };
+  const members = [
+    ['packages/cli', cli, './mod.ts', source],
+    ['packages/oauth', oauth, providers, "export const provider: string = 'oauth';"],
+    ['plugins/auth', auth, sdk, "export type Status = string; export const id: string = 'auth';"],
+  ] as const;
+  try {
+    await Deno.writeTextFile(`${root}/deno.json`, JSON.stringify(config));
+    for (const [path, name, exports, code] of members) {
+      await Deno.mkdir(`${root}/${path}`, { recursive: true });
+      await Deno.writeTextFile(
+        `${root}/${path}/deno.json`,
+        JSON.stringify({ name, version, exports, license: 'MIT' }),
+      );
+      await Deno.writeTextFile(`${root}/${path}/mod.ts`, code);
+    }
+    const exact = {
+      ...imports,
+      [cli]: `jsr:${cli}@${version}`,
+      [oauth]: `jsr:${oauth}@${version}`,
+      [auth]: `jsr:${auth}@${version}`,
+    };
+    await publishWorkspace({
+      mode: 'dry-run',
+      root,
+      commandRunner: async ({ args, cwd }) => {
+        assertEquals(args, ['publish', '--allow-dirty', '--dry-run']);
+        assertEquals(JSON.parse(await Deno.readTextFile(`${cwd}/deno.json`)), {
+          ...config,
+          imports: exact,
+        });
+        for (const [path] of members) {
+          const manifest = JSON.parse(await Deno.readTextFile(`${cwd}/${path}/deno.json`));
+          assertEquals(manifest.imports, undefined);
+        }
+        assertEquals(await Deno.readTextFile(`${cwd}/packages/cli/mod.ts`), source);
+
+        // Deno reports the size after rewriting imports. Each fallback caret adds one byte.
+        const result = await new Deno.Command(Deno.execPath(), {
+          args: [...args, '--no-npm', '--no-remote'],
+          cwd,
+          env: { NO_COLOR: '1' },
+        }).output();
+        const output = new TextDecoder().decode(result.stderr);
+        assertEquals(result.code, 0, output);
+        const emitted = source.replaceAll(oauth, exact[oauth]).replaceAll(auth, exact[auth]);
+        const bytes = new TextEncoder().encode(emitted).byteLength;
+        assertStringIncludes(output, `/cli/mod.ts (${bytes}B)`);
+        return result;
+      },
+    });
+    await publishMemberDryRun(root, 'packages/cli', async ({ cwd }) => {
+      assertEquals(JSON.parse(await Deno.readTextFile(`${cwd}/../../deno.json`)).imports, exact);
+      return { code: 0, stdout: new Uint8Array(), stderr: new Uint8Array() };
+    });
+    assertEquals(await Deno.readTextFile(`${root}/deno.json`), JSON.stringify(config));
+
+    const conflicting = { ...config, imports: { [auth]: `jsr:${auth}@^${version}` } };
+    await Deno.writeTextFile(`${root}/deno.json`, JSON.stringify(conflicting));
+    await assertRejects(
+      () => publishWorkspace({ mode: 'dry-run', root, commandRunner: unexpectedPublish }),
+      Error,
+      `imports "${auth}" must resolve to ${exact[auth]}`,
+    );
+    assertEquals(await Deno.readTextFile(`${root}/deno.json`), JSON.stringify(conflicting));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('prerelease dry-run rejects a symlinked root before writing pins', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-prerelease-symlink-' });
+  try {
+    await writeFixture(root, '1.2.3-rc.1');
+    const target = `${root}/target.json`;
+    await Deno.rename(`${root}/deno.json`, target);
+    await Deno.symlink(target, `${root}/deno.json`);
+    const before = await Deno.readTextFile(target);
+    await assertRejects(
+      () => publishWorkspace({ mode: 'dry-run', root, commandRunner: unexpectedPublish }),
+      Error,
+      'Publish manifest must be a regular file',
+    );
+    assertEquals(await Deno.readTextFile(target), before);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+function unexpectedPublish(): never {
+  throw new Error('publisher must not run for an invalid manifest');
+}
 
 Deno.test('package dry-run isolates MCP publish array rewrites', async () => {
   const sourceRoot = await Deno.makeTempDir({ prefix: 'netscript-publish-member-source-' });
@@ -196,9 +310,7 @@ Deno.test('real publish rejects a symlinked member manifest before materializati
         publishWorkspace({
           mode: 'publish',
           root: sourceRoot,
-          commandRunner: async () => {
-            throw new Error('publisher must not run for a symlinked manifest');
-          },
+          commandRunner: unexpectedPublish,
         }),
       Error,
       'Publish manifest must be a regular file',
@@ -211,14 +323,20 @@ Deno.test('real publish rejects a symlinked member manifest before materializati
   }
 });
 
-async function writeFixture(root: string): Promise<void> {
+async function writeFixture(root: string, version = '1.2.3'): Promise<void> {
   await Deno.mkdir(`${root}/packages/service`, { recursive: true });
   await Deno.mkdir(`${root}/packages/mcp`, { recursive: true });
   await Deno.mkdir(`${root}/plugins`, { recursive: true });
   await Deno.writeTextFile(`${root}/plugins/.gitkeep`, '');
   await Deno.writeTextFile(
     `${root}/deno.json`,
-    `${JSON.stringify({ catalog: { '@orpc/server': '^1.16.6', zod: '^4.4.3' } }, null, 2)}\n`,
+    `${
+      JSON.stringify(
+        { version, catalog: { '@orpc/server': '^1.16.6', zod: '^4.4.3' } },
+        null,
+        2,
+      )
+    }\n`,
   );
   await Deno.writeTextFile(`${root}/deno.lock`, '{\n  "version": "5"\n}\n');
   await Deno.writeTextFile(

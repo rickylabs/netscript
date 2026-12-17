@@ -416,7 +416,14 @@ const RULES: readonly Rule[] = [
     test: starts('tools/bench/'),
     cls: 'tooling-doc',
     owner: 'web-runtime-S7',
-    disposition: 'standalone benchmark harness; --no-aspire scaffold references only, no version pins',
+    disposition:
+      'standalone benchmark harness; --no-aspire scaffold references only, no version pins',
+  },
+  {
+    test: starts('tools/docs-site/tour/'),
+    cls: 'tooling-doc',
+    owner: 'S11',
+    disposition: 'offline tour tooling and CLI examples, enforce Aspire version parity',
   },
   {
     test: starts('tools/fresh-ui-browser/'),
@@ -437,6 +444,12 @@ const RULES: readonly Rule[] = [
     disposition: 'tooling and gate docs regenerated into agent-tools corpus',
   },
   // ---- docs ----
+  {
+    test: starts('docs/presentation/'),
+    cls: 'doc:public-page',
+    owner: 'S11',
+    disposition: 'framework tour, generated examples and slides, enforce Aspire version parity',
+  },
   {
     test: re(
       /^docs\/site\/(explanation\/aspire|quickstart\/aspire|reference\/aspire\/|orchestration-runtime\/how-to\/deploy-local-aspire)/,

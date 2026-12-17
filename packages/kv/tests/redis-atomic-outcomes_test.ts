@@ -1,6 +1,6 @@
 /** Owning Redis adapter tests; the command transport is inert before any operation. */
-import { assert, assertEquals, assertRejects } from '@std/assert';
-import { RedisKvAdapter } from '../redis.ts';
+import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { KvError, RedisKvAdapter } from '../redis.ts';
 import type { AtomicMutation } from '../types/kv-store.ts';
 
 type Reply = (commands: number, attempt: number) => unknown;
@@ -13,14 +13,18 @@ function ioredisExecReplies(values: readonly unknown[]): unknown[] {
 }
 function fixture(
   reply: Reply,
-  options: { cleanupFails?: boolean; publicationFails?: boolean } = {},
+  options: { cleanupFails?: boolean; publicationFails?: boolean; watch?: boolean } = {},
 ) {
   let attempts = 0;
   let notifications = 0;
   let unwatches = 0;
   let closed = false;
+  const calls: string[] = [];
   const client = {
-    watch: () => Promise.resolve('OK'),
+    set: () => calls.push('SET'),
+    psetex: () => calls.push('PSETEX'),
+    del: () => calls.push('DEL'),
+    watch: () => calls.push('WATCH'),
     unwatch() {
       unwatches++;
       return options.cleanupFails
@@ -29,6 +33,7 @@ function fixture(
     },
     mget: (...keys: string[]) => Promise.resolve(keys.map(() => null)),
     multi() {
+      calls.push('MULTI');
       let commands = 0;
       const multi = {
         set() {
@@ -44,6 +49,7 @@ function fixture(
           return multi;
         },
         exec() {
+          calls.push('EXEC');
           attempts++;
           return Promise.resolve().then(() => reply(commands, attempts));
         },
@@ -51,6 +57,7 @@ function fixture(
       return multi;
     },
     pipeline() {
+      calls.push('pipeline');
       let commands = 0;
       const pipeline = {
         publish() {
@@ -66,7 +73,11 @@ function fixture(
       return pipeline;
     },
   };
-  const kv = new RedisKvAdapter({ url: 'redis://fixture.invalid', namespace: 'atomic-outcomes' });
+  const kv = new RedisKvAdapter({
+    url: 'redis://fixture.invalid',
+    namespace: 'atomic-outcomes',
+    watch: options.watch,
+  });
   Object.defineProperty(kv, 'connection', {
     value: {
       ensureClient: () => Promise.resolve(client),
@@ -78,6 +89,7 @@ function fixture(
   });
   return {
     kv,
+    calls,
     attempts: () => attempts,
     notifications: () => notifications,
     unwatches: () => unwatches,
@@ -239,3 +251,50 @@ Deno.test('Redis committed data is not replayed when later notification fails', 
     await f.kv.close();
   }
 });
+
+Deno.test('cache-only Redis rejects shared default namespaces and refuses both watch APIs', async () => {
+  for (const namespace of [undefined, '', '   ', 'kv', 'kv:cache']) {
+    assertThrows(() => new RedisKvAdapter({ namespace, watch: false }), TypeError, 'namespace');
+  }
+  await using kv = new RedisKvAdapter({ namespace: 'cache-only', watch: false });
+  assertEquals(kv.supportsWatch, false);
+  assertThrows(() => kv.watch([['x']]), KvError, 'watch is disabled');
+  await assertRejects(
+    () => kv.watchPrefix(['x'])[Symbol.asyncIterator]().next(),
+    KvError,
+    'watch is disabled',
+  );
+});
+
+for (const watch of [undefined, true, false]) {
+  Deno.test(`Redis watch=${watch} controls notifications independently of atomic WATCH`, async () => {
+    const f = fixture((n) => ioredisExecReplies(Array(n).fill('OK')), { watch });
+    await using kv = f.kv;
+    await kv.set(['x'], 3n);
+    await kv.set(['y'], 'cached', { expireIn: 500 });
+    await kv.delete(['y']);
+    const result = await kv.atomic([], [
+      { type: 'set', key: ['counter'], value: 1n },
+      { type: 'sum', key: ['counter'], value: 2n },
+      { type: 'delete', key: ['x'] },
+    ]);
+    assert(result.ok);
+    assertEquals(kv.supportsWatch, watch !== false);
+    assertEquals(f.notifications(), watch === false ? 0 : 6);
+    assertEquals(
+      f.calls,
+      watch === false ? ['SET', 'PSETEX', 'DEL', 'WATCH', 'MULTI', 'EXEC'] : [
+        'SET',
+        'pipeline',
+        'PSETEX',
+        'pipeline',
+        'DEL',
+        'pipeline',
+        'WATCH',
+        'MULTI',
+        'EXEC',
+        'pipeline',
+      ],
+    );
+  });
+}

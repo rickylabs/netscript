@@ -625,6 +625,269 @@ test(
   },
 );
 
+test('benchmark overview keeps a shared scale and fits a narrow manual column', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const graph = matrix.locator('.pg-graph').first();
+  const picker = graph.locator('.pg-picker');
+  const scale = () =>
+    graph.locator('.pg-tick').evaluateAll((ticks) =>
+      ticks.map((t) => [t.textContent, t.getAttribute('style')])
+    );
+  await expect(graph.locator('[data-dot="netscript"]')).toBeVisible();
+  await expect(graph.locator('.pg-owner')).toContainText('Deno');
+  await expect(graph.locator('.pg-head')).toContainText('p99 latency');
+  const axes = await scale();
+  expect(axes.length).toBeGreaterThan(1);
+  await picker.selectOption('nextjs');
+  await matrix.getByRole('button', { name: 'Database routes', exact: true }).click();
+  await expect(picker).toHaveValue('nextjs');
+  await expect(graph.locator('.pg-dot.pinned')).toHaveAttribute('data-dot', 'nextjs');
+  expect(await scale()).toEqual(axes);
+  await page.setViewportSize({ width: 320, height: 840 });
+  await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+});
+
+test('NetScript Next shares each chart and keeps its preview identity', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const next = matrix.locator('button[value="netscript-preview"]');
+  await expect(matrix.locator('.pg-graph')).toHaveCount(1);
+  await expect(matrix.locator('.pg-preview')).toContainText('Upcoming in 0.1.0');
+  // At phone width the selected square can cover the diamond. The plane
+  // resolves overlapping targets by distance from the pointer to each centre.
+  const position = await matrix.locator('[data-dot="netscript-preview"]').evaluate((dot) => {
+    const a = dot.getBoundingClientRect();
+    const b = dot.closest('.pg-plane')!.getBoundingClientRect();
+    return { x: a.x + a.width / 2 - b.x, y: a.y + a.height / 2 - b.y };
+  });
+  await matrix.locator('.pg-plane').click({ position });
+  await expect(matrix.locator('.pg-picker')).toHaveValue('netscript-preview');
+  await expect(matrix.locator('.pg-owner')).toContainText('Drizzle');
+  await expect(next).toContainText('NetScript Next');
+  await expect(next).toContainText('Preview');
+  await matrix.locator('[data-pg="measure"][value="0"]').click();
+  await expect(matrix.locator('.pg-area')).toHaveCount(1);
+  await expect(matrix.locator('.pg-node.preview')).toHaveCount(3);
+  await expect(matrix.locator('.pg-area path[stroke-dasharray]')).toHaveCount(2);
+  await matrix.locator('[data-control="cpu"] button[value="4"]').click();
+  await matrix.locator('[data-pg="mode"][value="raw"]').click();
+  await expect(next).toHaveAttribute('aria-pressed', 'true');
+  for (const view of ['1', '2', '3', '4']) {
+    await matrix.locator(`[data-pg="view"][value="${view}"]`).click();
+    await expect(matrix.locator('.pg-board')).toHaveCount(1);
+    await expect(matrix.locator('.pg-board [value="spring"]')).toBeVisible();
+    await expect(next).toHaveAttribute('aria-pressed', 'true');
+    await expect(matrix.locator('.pg-pairs > .pg-label')).toContainText('NetScript Next (preview)');
+  }
+});
+
+test('benchmark displays only eligible readings at each CPU budget', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  type Reading = {
+    cpu: string;
+    mode: string;
+    variant: string;
+    label: string;
+    id: string;
+    driverOnly: boolean;
+    retesting?: boolean;
+    values: Record<string, number[]>;
+  };
+  const { cells, preview } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}') as {
+    cells: Reading[];
+    preview: Reading[];
+  };
+  for (const cpu of ['1', '2', '4']) {
+    await matrix.locator('[data-control="cpu"] button[value="' + cpu + '"]').click();
+    const eligible = [...cells.filter((c) => c.variant === 'default' && !c.driverOnly), ...preview]
+      .filter((c) => c.mode === 'batteries' && c.cpu === cpu);
+    const count = eligible.filter((c) => c.values.throughput64Rps).length;
+    await expect(matrix.locator('.pg-dot')).toHaveCount(count);
+    const held = eligible.filter((c) => c.retesting);
+    await expect(matrix.locator('.pg-retest')).toHaveCount(held.length);
+    for (const c of held) {
+      await expect(matrix.locator('.pg-retest').filter({ hasText: c.label })).toContainText(
+        'Being re-measured',
+      );
+    }
+  }
+  await matrix.getByRole('button', { name: 'List', exact: true }).click();
+  const next = matrix.locator('[data-build="preview"]');
+  const measured = preview.find((c) => c.mode === 'batteries' && c.cpu === '4');
+  await expect(next).toHaveCount(measured ? 1 : 0);
+  if (measured) await expect(next).toContainText('NetScript Next (preview)');
+  else await expect(matrix.locator('.pg-pending')).toContainText('NetScript Next');
+  const labels = await matrix.locator('.pg-build strong').allTextContents();
+  const available = cells.filter((c) =>
+    c.mode === 'batteries' && c.cpu === '4' && c.variant === 'default' && !c.driverOnly
+  );
+  expect(labels.length).toBe(available.length + Number(!!measured));
+  expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'en')));
+});
+
+test('benchmark keeps throughput and latency paired and shows failed rate checks', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const { cells } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}');
+  const current = cells.find((c: { id: string; mode: string; cpu: string }) =>
+    c.id === 'netscript' && c.mode === 'batteries' && c.cpu === '1'
+  );
+  const format = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const keys = ['throughput64Rps', 'p99MsAt64Connections'];
+  const results = matrix.locator('.pg-head b');
+  await expect(results).toHaveText(keys.map((k) => format(current.selected[k])));
+  const ranges = matrix.locator('.pg-head .pg-interval');
+  const spans = keys.map((k) => current.values[k].slice(1).map(format).join(' – '));
+  await expect(ranges).toHaveText(spans);
+  await expect(matrix.locator('.pg-limit')).toContainText('Capacity at p99');
+  await expect(matrix.locator('.pg-run-note')).toContainText('minute five');
+  await matrix.getByRole('button', { name: 'Median', exact: true }).click();
+  await expect(results).toHaveText(keys.map((k) => format(current.values[k][0])));
+  await expect(ranges).toHaveText(spans);
+  await matrix.getByRole('button', { name: 'Best of two', exact: true }).click();
+  await expect(results).toHaveText(keys.map((k) => format(current.selected[k])));
+  await matrix.getByRole('button', { name: 'List', exact: true }).click();
+  for (const c of cells) {
+    if (c.cpu !== '1' || c.mode !== 'batteries' || c.driverOnly || !c.failures?.['200']) continue;
+    const row = matrix.locator('.pg-detail').filter({ hasText: c.label });
+    await row.locator(':scope > summary').click();
+    await expect(row.locator('.pg-notes')).toContainText(c.failures['200'] + ' of 2 runs missed');
+  }
+  await matrix.locator('[data-control="cpu"] button[value="4"]').click();
+  await matrix.locator('[data-pg="mode"][value="raw"]').click();
+  await expect(matrix.locator('.pg-run-note')).toContainText('Infrastructure limit');
+});
+
+test('benchmark keeps fixed-rate misses with the correct trial', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const button = (name: string) => matrix.getByRole('button', { name, exact: true });
+  await button('2 vCPU').click();
+  await button('Fixed rates').click();
+  const rates = matrix.locator('.pg-rates');
+  await expect(rates.locator('.pg-range')).toHaveCount(13);
+  await expect(rates.locator('.pg-miss')).toHaveCount(4);
+  const selected = rates.locator('[value="netscript"]');
+  await expect(selected.locator('.pg-miss')).toHaveAttribute('title', 'Run 2 missed');
+  const aligned = await rates.evaluate((board) => {
+    const center = (el: Element) => {
+      const { x, width } = el.getBoundingClientRect();
+      return x + width / 2;
+    };
+    const headers = [...board.querySelectorAll('.pg-rate-head span')].slice(1).map(center);
+    return [...board.querySelectorAll('.pg-range')].every((row) => {
+      const marks = [...row.querySelectorAll('.pg-marks')];
+      return marks.length === 2 && marks.every((el, i) => Math.abs(center(el) - headers[i]) < 1);
+    });
+  });
+  expect(aligned).toBe(true);
+  await selected.click();
+  const run = matrix.locator('.pg-observation').nth(1);
+  await expect(run).toContainText('Best of two');
+  await expect(run).toContainText('2.4% over 100 ms');
+  await expect(run).toContainText('Infrastructure limit · Busy load generator');
+  await run.locator('summary').click();
+  await expect(run.locator('.pg-probes')).toContainText('418 req/s');
+  await button('Plain SQL').click();
+  await expect(rates.locator('.pg-range')).toHaveCount(2);
+  await expect(rates.locator('.pg-miss')).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 840 });
+  await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+});
+
+test('benchmark separates plain SQL and uses one scale for labels and bars', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  await expect(matrix.locator('[data-dot="express"],[data-dot="go-gin"]')).toHaveCount(0);
+  await matrix.getByRole('button', { name: 'Plain SQL', exact: true }).click();
+  await expect(matrix.locator('.pg-dot')).toHaveCount(2);
+  await expect(matrix.locator('[data-dot="netscript"]')).toHaveCount(0);
+  await matrix.getByRole('button', { name: 'ORM', exact: true }).click();
+  await matrix.locator('[data-pg=view][value=code]').click();
+  await expect(matrix.locator('[data-app]')).toHaveCount(12);
+  await expect(matrix.locator('.pg-source')).not.toContainText('Quarkus');
+  const current = matrix.locator('[data-app="netscript"]');
+  await current.locator('summary').click();
+  for (const scope of ['app', 'all']) {
+    await matrix.locator('[data-pg=scope][value="' + scope + '"]').click();
+    await expect(current.locator('dl')).toBeVisible();
+    const axis = await matrix.locator('.pg-source-axis > div').boundingBox();
+    const track = await current.locator('.pg-strip').boundingBox();
+    expect(axis!.x).toBeCloseTo(track!.x, 1);
+    expect(axis!.width).toBeCloseTo(track!.width, 1);
+    const bars = await matrix.locator('[data-app]').evaluateAll((rows) =>
+      rows.map((row) => {
+        const strip = row.querySelector('.pg-strip')!;
+        const count = row.querySelector('.pg-lines')!.textContent!;
+        const widths = Array.from(strip.children, (n) => n.getBoundingClientRect().width);
+        const parts = Array.from(row.querySelectorAll('dd'), (n) =>
+          parseInt(n.textContent!.replaceAll(',', ''), 10)).slice(0, 4);
+        return {
+          shown: parseInt(count.replaceAll(',', ''), 10),
+          parts,
+          widths,
+          track: strip.getBoundingClientRect().width,
+        };
+      })
+    );
+    const max = Math.ceil(Math.max(...bars.map((r) => r.parts.reduce((a, b) => a + b, 0))) / 100) *
+      100;
+    for (const row of bars) {
+      const values = scope === 'all' ? row.parts : row.parts.slice(0, 1);
+      expect(row.shown).toBe(values.reduce((a, b) => a + b, 0));
+      expect(row.widths).toHaveLength(values.length);
+      values.forEach((v, i) =>
+        expect(Math.abs(row.widths[i] - row.track * v / max)).toBeLessThan(.1)
+      );
+    }
+  }
+  await matrix.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(matrix.locator('.pg-source-list [data-source=current] dd')).toHaveCount(5);
+  await matrix.getByRole('button', { name: 'Database routes', exact: true }).click();
+  await expect(matrix.locator('.pg-source')).toHaveCount(0);
+  await expect(matrix.locator('.pg-detail').first()).toBeVisible();
+});
+
+test('benchmark charts and run details follow the manual scheme', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  await expect(matrix.locator('.pg-graph').first()).toBeVisible();
+  const paint = await matrix.evaluate((root) => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--ns-bg)';
+    root.append(probe);
+    const background = getComputedStyle(probe).color;
+    probe.remove();
+    return {
+      background,
+      sheet: getComputedStyle(root).backgroundColor,
+      series: [...root.querySelectorAll('.pg-graph')].map((plot) => ({
+        legend: getComputedStyle(plot.querySelector('.pg-series[aria-pressed=true]')!, '::before')
+          .backgroundColor,
+        area: getComputedStyle(plot.querySelector('stop')!).stopColor,
+      })),
+    };
+  });
+  expect(paint.sheet).toBe(paint.background);
+  for (const { legend, area } of paint.series) {
+    expect(area).toBe(legend);
+    expect(contrastRatio(legend, paint.sheet)).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+  }
+  await matrix.getByRole('button', { name: 'List', exact: true }).click();
+  const row = matrix.locator('.pg-detail').first();
+  await row.locator(':scope > summary').click();
+  const detail = row.locator('.pg-notes');
+  await expect(detail).toBeVisible();
+  const colours = await detail.evaluate((el) => ({
+    text: getComputedStyle(el.querySelector('dt')!).color,
+    surface: getComputedStyle(el).backgroundColor,
+  }));
+  expect(contrastRatio(colours.text, colours.surface)).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+  expect(await matrix.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 async function collectFiles(
   root: string,
   excludeProtectedDesign = false,

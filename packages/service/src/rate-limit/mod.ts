@@ -9,12 +9,17 @@ export {
   type RateLimitPolicyKind,
   type RateLimitRequest,
 } from './domain/rate-limit.ts';
-export type { RateLimitPolicyConfig, RateLimitStore } from './ports/rate-limit-store.ts';
+export type {
+  RateLimitPolicyConfig,
+  RateLimitStore,
+  VariableWindowStore,
+} from './ports/rate-limit-store.ts';
 export type {
   ProcedureRateLimitKeyContext,
   ServiceProcedureRateLimitOptions,
   ServiceProxyTrust,
   ServiceRateLimitOptions,
+  VariableOptions,
 } from './middleware/options.ts';
 export type { Principal } from '../auth/types.ts';
 export { resolveServiceClientAddress } from './middleware/client-address.ts';
@@ -26,6 +31,7 @@ export {
 export {
   createKvRateLimitStore,
   type KvRateLimitStoreOptions,
+  type VariableKvRateLimitStoreOptions,
 } from './adapters/kv-rate-limit-store.ts';
 export type { ServiceContext, ServiceEnvironment, ServiceMiddleware } from '../types.ts';
 export type { KvKey, KvStore } from '@netscript/kv';
@@ -39,3 +45,4 @@ export type {
   KvListOptions,
   KvSetOptions,
 } from '@netscript/kv';
+export type { Reservation, WindowKv } from '@netscript/kv/quota';

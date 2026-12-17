@@ -60,6 +60,16 @@ export interface CompileOptions {
   cachedOnly?: boolean;
   /** Fail instead of falling back to direct unbundled `deno compile` if bundling fails or is skipped for safety. */
   requireBundle?: boolean;
+  /** An isolated single-service tree with a verified lock and pre-resolved includes. */
+  service?: {
+    readonly runtimeConfig: string;
+    readonly bundle: boolean;
+    readonly declaredWorkers: boolean;
+    readonly workerBundles: ReadonlyMap<string, string>;
+    readonly unstableNet: boolean;
+    readonly env: Record<string, string>;
+    readonly profile: ReturnType<typeof resolveV8Profile>;
+  };
 }
 
 /**
@@ -85,7 +95,7 @@ export async function compileTarget(
     `${target.name}${binaryExtensionForTarget(arch)}`,
   );
   const entrypointPath = join(options.projectRoot, target.entrypoint);
-  const v8Profile = resolveV8Profile(target, {
+  const v8Profile = options.service?.profile ?? resolveV8Profile(target, {
     targetTriple: arch,
     profile: options.profile,
     containerMemoryMb: options.containerMemoryMb,
@@ -130,7 +140,9 @@ export async function compileTarget(
 
   try {
     // ── Step 1: Bundle (tree-shake npm packages) ────────────────────────────
-    const bundleResult = await bundleTarget(target, options);
+    const bundleResult = options.service?.bundle === false
+      ? { skip: 'explicit --no-bundle', prebuilt: false }
+      : await bundleTarget(target, options);
 
     if ('bundlePath' in bundleResult) {
       compileEntrypoint = bundleResult.bundlePath;
@@ -218,7 +230,7 @@ export async function compileTarget(
           bundled: false,
         };
       }
-    } else if (isPrebuiltApp || !configAlreadyExists) {
+    } else if (!options.service && (isPrebuiltApp || !configAlreadyExists)) {
       try {
         const configContent = options.compileConfigContent ??
           (isPrebuiltApp
@@ -243,17 +255,21 @@ export async function compileTarget(
       () => true,
       () => false,
     );
-    const configFlag = compileConfigExists ? compileConfigFilename : 'deno.json';
+    const configFlag = options.service
+      ? (bundlePath ? options.service.runtimeConfig : 'deno.json')
+      : (compileConfigExists ? compileConfigFilename : 'deno.json');
 
     let resolvedIncludes: string[];
     try {
-      // Nitro already traced its nested dependencies and worker chunks under server/.
-      resolvedIncludes = nitro ? [...(target.include ?? [])] : await resolveTargetWorkerIncludes(
-        options.projectRoot,
-        target,
-        configFlag,
-        { cachedOnly: options.cachedOnly },
-      );
+      // Nitro and single-service staging already trace nested dependencies and worker chunks.
+      resolvedIncludes = nitro || options.service
+        ? [...(target.include ?? [])]
+        : await resolveTargetWorkerIncludes(
+          options.projectRoot,
+          target,
+          configFlag,
+          { cachedOnly: options.cachedOnly },
+        );
     } catch (error) {
       return {
         name: target.name,
@@ -280,7 +296,14 @@ export async function compileTarget(
       // --quiet suppresses the large VFS tree output that can hang the process
       '--quiet',
       // Prevent Deno 2.9.8 24-hour minimum dependency age boot traps during compilation
-      ...(nitro ? ['--frozen'] : ['--minimum-dependency-age=0']),
+      ...(nitro ? ['--frozen'] : options.service
+        ? [
+          '--frozen',
+          '--exclude-unused-npm',
+          '--no-prompt',
+          ...(options.service.unstableNet ? ['--unstable-net'] : []),
+        ]
+        : ['--minimum-dependency-age=0']),
       ...(nitro || options.cachedOnly ? ['--cached-only'] : []),
       // Bake V8 memory + threading flags into the binary
       formatV8CompileArg(v8Profile),
@@ -289,15 +312,15 @@ export async function compileTarget(
       ...(nitro ? ['--unstable-no-legacy-abort'] : []),
       // Skip the workspace lockfile — using deno.lock embeds ALL workspace npm
       // packages (~280 MB) instead of only those reachable from the entrypoint (~85 MB)
-      ...(nitro ? [] : ['--no-lock']),
+      ...(nitro || options.service ? [] : ['--no-lock']),
       // Skip type-checking for bundles (plain JS) and app-type services
       // (Fresh/Vite use DOM types that fail strict deno compile checking)
-      ...(!nitro && (bundlePath || target.type === 'app') ? ['--no-check'] : []),
+      ...(!nitro && (options.service || bundlePath || target.type === 'app') ? ['--no-check'] : []),
       ...includeFlags,
-      ...installationSecretPermissions(
+      ...(options.service ? target.permissions : installationSecretPermissions(
         target.permissions,
         target.type === 'app' ? undefined : PACKAGED_INSTALLATION_SECRET_FILE,
-      ),
+      )),
       compileEntrypoint,
     ];
 
@@ -311,6 +334,7 @@ export async function compileTarget(
     try {
       const cmd = new Deno.Command('deno', {
         args,
+        ...(options.service && { clearEnv: true, env: options.service.env }),
         cwd: compileRoot,
         stdin: 'null',
         stdout: options.verbose ? 'inherit' : 'piped',

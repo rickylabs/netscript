@@ -1,6 +1,7 @@
 /**
- * Bench CLI. Two run modes:
+ * Bench CLI. Run modes:
  *
+ *   - `pg18-slo`    — read completed PG18 Batteries receipts and check explicit budgets.
  *   - `self`        — live agent run against the pinned model. Requires an API
  *                     key and is gated pending the cost/cadence decision (OQ2);
  *                     without `--fake` it exits with a clear, actionable error.
@@ -16,6 +17,7 @@
  */
 
 import { Command } from '@cliffy/command';
+import { createPg18SloCommand } from './pg18-slo.ts';
 import { join } from '@std/path';
 import {
   ANCHORS,
@@ -231,6 +233,7 @@ export function buildCli() {
     .version('0.0.1-alpha.19')
     .description('@netscript/bench — NetScript self-bench instrument.')
     .command('self', createSelfCommand())
+    .command('pg18-slo', createPg18SloCommand())
     .command('conformance', createConformanceCommand());
 }
 

@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TypeScript for web apps and distributed systems | NetScript</title>
+    <meta
+      name="description"
+      content="NetScript is a TypeScript framework for full-stack web apps and distributed systems. Call a service in process or over HTTP with the same typed client."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <link rel="stylesheet" href="landing.css" />
+    <link rel="stylesheet" href="specimens.css" />
+    <script defer src="tour.js"></script>
+    <script defer src="examples.js"></script>
+    <script defer src="editor-data.js"></script>
+    <script defer src="editor.js"></script>
+    <script defer src="landing.js"></script>
+    <script defer src="optics.js"></script>
+    <noscript>
+      <style>
+      button,
+      .tabs,
+      .identities {
+        display: none !important;
+      }
+      </style>
+    </noscript>
+  </head>
+  <body class="landing">
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <div class="chapters">
+        <section class="intro" aria-labelledby="product">
+          <div class="opening">
+            <small>Version 0.0.12</small>
+            <h1 id="product">NetScript</h1>
+            <p class="definition">
+              A TypeScript framework for full-stack web apps and distributed
+              systems.
+            </p>
+            <p class="lead" aria-live="polite">
+              Start with orders in your web app. Move the service behind HTTP when you need to scale it separately. The client call stays the same.
+            </p>
+            <div class="actions">
+              <a
+                class="cta"
+                href="#start"
+              >
+                Get started ↗
+              </a>
+              <a href="#code" id="explore">See the code ↓</a>
+            </div>
+          </div>
+          <figure class="sculpture">
+            <div class="model">
+              <img
+                width="1254"
+                height="1254"
+                src="assembly.png"
+                alt="The NetScript N built from layers of glass and ribbed carbon."
+                fetchpriority="high"
+              />
+              <div class="annotations" aria-hidden="true">
+                <span>Orders</span><span>Queue</span><span>Worker</span><span hidden>Receipts</span>
+              </div>
+              <div class="endpoints" aria-hidden="true">
+                <span>Web app</span>
+                <span>Orders</span>
+              </div>
+            </div>
+            <figcaption class="console" hidden>
+              <div class="controls">
+                <div
+                  class="positions"
+                  role="group"
+                  aria-label="Order processing architecture"
+                >
+                  <button type="button" data-view="local" aria-pressed="true">
+                    In process
+                  </button>
+                  <button type="button" data-view="http" aria-pressed="false">
+                    HTTP
+                  </button>
+                  <button type="button" data-view="jobs" aria-pressed="false"
+                    aria-label="Background jobs"><span>Background&nbsp;</span>jobs</button>
+                  <button type="button" data-view="events" aria-pressed="false"
+                    aria-label="Event driven">Event<span>&nbsp;driven</span></button>
+                </div>
+                <button
+                  type="button"
+                  id="motion-control"
+                  aria-label="Pause motion"
+                  title="Pause motion"
+                >
+                  <svg
+                    viewBox="0 0 20 20"
+                    width="18"
+                    height="18"
+                    aria-hidden="true"
+                    fill="currentColor"
+                  >
+                    <path d="M5 4h3v12H5zm7 0h3v12h-3z" />
+                    <path d="M5 3l12 7-12 7z" />
+                  </svg>
+                </button>
+              </div>
+              <code
+                class="call">sdk.clients.orders.<b>get</b>({ id, region })</code>
+            </figcaption>
+          </figure>
+        </section>
+        <section class="chapter" id="code">
+          <div class="copy">
+            <small>Contracts and the typed SDK</small>
+            <h2>A new field in the order API</h2>
+            <p>The warehouse needs a region as well as an order ID. Make that field required in the contract and TypeScript flags callers that still send just an ID.</p>
+            <div class="sources" aria-label="Order lookup">
+              <div data-file="http.ts">
+                <pre tabindex="0"
+                  aria-label="http.ts"><span>const</span> sdk = <b>defineServices</b>({
+  orders: { contract: ordersContract },
+})
+
+<span>const</span> order =
+  <span>await</span> sdk.clients.orders.<b>get</b>({
+    id, region: <i>'CH'</i>,
+  })</pre>
+                <p
+                  class="annotation">Omit the local transport to use HTTP. The SDK also provides server queries and TanStack Query helpers.</p>
+              </div>
+              <div data-file="contract.ts">
+                <pre tabindex="0"
+                  aria-label="contract.ts"><span>const</span> ordersContract = {
+  get: baseContract
+    .<b>meta</b>({ access: { authentication: <i>'required'</i> } })
+    .<b>input</b>(z.<b>object</b>({
+      id: z.<b>string</b>(),
+      region: z.<b>string</b>(),
+    }))
+    .<b>output</b>(Order),
+}</pre>
+                <p
+                  class="annotation">The service validates the input at runtime. The client gets its types from the same contract.</p>
+              </div>
+              <div data-file="local.ts">
+                <pre tabindex="0"
+                  aria-label="local.ts"><span>const</span> registry = <b>createInProcessServiceRegistry</b>()
+registry.<b>register</b>(<i>'orders'</i>, ordersApp)
+
+<span>const</span> sdk = <b>defineServices</b>({
+  orders: {
+    contract: ordersContract,
+    transport: <b>createInProcessTransport</b>({ registry }),
+  },
+})</pre>
+                <p
+                  class="annotation">The orders service runs in the web process.</p>
+              </div>
+            </div>
+            <div class="actions">
+              <a class="cta" href="sdk.html">SDK and caching ↗</a>
+              <a href="https://rickylabs.github.io/netscript/services-sdk/sdk/">
+                Documentation →
+              </a>
+            </div>
+          </div>
+          <div class="visual">
+            <div class="contract-map plate">
+              <header><code>orders.get</code><span id="call-mode">HTTP</span></header>
+              <div class="field-map">
+                <div><small>Order lookup</small><small>Input schema</small></div>
+                <div><code>SO-10480</code><i></i><code>id</code></div>
+                <div><code>CH</code><i></i><code>region</code></div>
+              </div>
+              <div class="checker"><span>Returns</span><code>Order</code></div>
+            </div>
+            <p
+              class="caption">Hover over a symbol or tap it to inspect its TypeScript type.</p>
+          </div>
+        </section>
+        <section class="chapter" id="assistant">
+          <div class="copy">
+            <small>Application AI</small>
+            <h2>“Where’s my order?”</h2>
+            <p>The model supplies an order number. Your server supplies the customer ID from the session. Another customer who knows the order number still gets <code>null</code>.</p>
+            <div class="sources" aria-label="Support assistant">
+              <div data-file="tool.ts">
+                <pre tabindex="0"
+                  aria-label="tool.ts"><span>const</span> lookup = <b>defineAiTool</b>(<i>'order-status'</i>)
+  .<b>describe</b>(<i>'Look up the status of your order'</i>)
+  .<b>parameters</b>({
+    <span>type</span>: <i>'object'</i>,
+    properties: {
+      orderId: { <span>type</span>: <i>'string'</i> },
+    },
+    required: [<i>'orderId'</i>],
+  })
+  .<b>input</b>(z.<b>strictObject</b>({
+    orderId: z.<b>string</b>().<b>min</b>(1),
+  }))
+  .<b>server</b>(({ orderId }) =&gt; {
+    <span>const</span> order = orders.<b>find</b>((row) =&gt;
+      row.orderId === orderId &amp;&amp;
+      row.customerId === session.customerId
+    )
+    <span>return</span> order
+      ? { status: order.status }
+      : <span>null</span>
+  })</pre>
+                <p
+                  class="annotation"><a href="order-status.ts">Full handler</a> / <a href="order-status_test.ts">Three tests</a></p>
+              </div>
+              <div data-file="loop.ts">
+                <pre tabindex="0"
+                  aria-label="loop.ts"><span>const</span> loop = <b>createAgentLoop</b>({
+  modelProvider,
+  tools: <b>createToolRegistry</b>([lookup]),
+  history: <b>slidingWindowHistory</b>({ maxMessages: <i>12</i> }),
+})
+
+<span>for</span> <span>await</span> (<span>const</span> chunk <span>of</span> loop.<b>run</b>({ model, messages })) {
+  <span>if</span> (chunk.<span>type</span> === <i>'text'</i>) <b>streamToClient</b>(chunk.delta)
+  <span>if</span> (chunk.<span>type</span> === <i>'done'</i>) <b>recordUsage</b>(chunk.usage)
+}</pre>
+                <p
+                  class="annotation">Keep the last twelve messages in context. Stream the answer and record usage when the loop ends.</p>
+              </div>
+              <div data-file="surface.ts">
+                <pre tabindex="0"
+                  aria-label="surface.ts">const store = createA2uiSurfaceStore();
+store.processMessage({
+  version: '1.0',
+  createSurface: {
+    surfaceId: 'order-status',
+    catalogId: A2UI_BASIC_CATALOG_ID,
+    components: [{
+      id: 'root', component: 'Text',
+      text: { '@path': '/label' },
+      variant: 'body',
+    }],
+    dataModel: {
+      label: 'Order SO-10480 shipped',
+    },
+  },
+});</pre>
+                <p
+                  class="annotation">The text component reads the label from the data model. A model response supplies data to the catalog’s components.</p>
+              </div>
+            </div>
+            <div class="actions">
+              <a class="cta" href="ai.html">AI tools and chat ↗</a>
+              <a href="https://rickylabs.github.io/netscript/ai/">AI docs →</a>
+            </div>
+          </div>
+          <div class="visual">
+            <div class="lookup plate" data-lookup>
+              <header>
+                <code>order-status</code>
+                <span>Local tool call</span>
+              </header>
+              <div
+                class="identities"
+                role="group"
+                aria-label="Signed-in customer"
+              >
+                <button data-customer="C-17" aria-pressed="true">
+                  Order owner
+                </button>
+                <button data-customer="C-42" aria-pressed="false">
+                  Other customer
+                </button>
+              </div>
+              <dl>
+                <dt>Model input</dt>
+                <dd>
+                  orderId
+                  <em>SO-10480</em>
+                </dd>
+                <dt>Session</dt>
+                <dd>
+                  customerId
+                  <em data-session>C-17</em>
+                </dd>
+                <dt>Query</dt>
+                <dd data-count>1 matching order</dd>
+              </dl>
+              <div class="return" aria-live="polite">
+                <span>Tool result</span>
+                <strong data-output>Confirmed</strong>
+                <code data-payload>{ "status": "Confirmed" }</code>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="chapter" id="workflow">
+          <div class="copy">
+            <small>Durable workflows</small>
+            <h2>A 15-minute hold on stock</h2>
+            <p>Checkout gives the customer 15 minutes to pay. If the timer fires first, the saga runs the ReleaseStock handler and cancels the order.</p>
+            <div class="sources" aria-label="Checkout">
+              <div data-file="saga.ts">
+                <pre tabindex="0"
+                  aria-label="saga.ts">const orderSaga = defineSaga('order-fulfilment')
+  .state&lt;OrderState&gt;({ status: 'placed' })
+  .on&lt;'OrderPlaced', Placed&gt;('OrderPlaced', (saga, event) =&gt; {
+    saga.state.status = 'awaiting-payment';
+    return [schedule({
+      type: 'PaymentOverdue', payload: event.payload,
+    }, '15m')];
+  })
+  .on&lt;'PaymentReceived', Placed&gt;('PaymentReceived', (saga) =&gt; {
+    saga.state.status = 'paid';
+    return [sagaComplete()];
+  })
+  .on&lt;'PaymentOverdue', Placed&gt;('PaymentOverdue', (saga, event) =&gt;
+    saga.state.status === 'paid' ? [] :
+      [sagaCompensate({
+        type: 'ReleaseStock', payload: event.payload,
+      })])
+  .compensate&lt;'ReleaseStock', Placed&gt;('ReleaseStock', (saga) =&gt; {
+    saga.state.status = 'cancelled';
+    return [];
+  })
+  .build();</pre>
+                <p
+                  class="annotation">The timer carries the order ID. If payment wins the race, the late timer does nothing.</p>
+              </div>
+              <div data-file="job.ts">
+                <pre tabindex="0"
+                  aria-label="job.ts">const sendReceipt = defineJob('send-receipt')
+  .payload(Receipt)
+  .timeout(30_000)
+  .retry(5, {
+    backoff: 'exponential', delayMs: 1_000, maxDelayMs: 60_000,
+  })
+  .topic('workers.mail')
+  .handler(async (ctx) =&gt; {
+    await mailer.send(ctx.payload);
+    return createSuccessResult({ sent: true });
+  })
+  .build();</pre>
+                <p
+                  class="annotation">The worker sends the receipt outside the request. Omit <code>.handler()</code> and TypeScript rejects the build.</p>
+              </div>
+              <div data-file="task.ts">
+                <pre tabindex="0"
+                  aria-label="task.ts">const scoreRisk = defineTask('score-risk')
+  .runtime('python')
+  .entrypoint('tasks/score_risk.py')
+  .timeout(30_000)
+  .retry(3)
+  .build();</pre>
+                <p
+                  class="annotation">Run the existing Python model in a subprocess. The worker carries the trace context across the process boundary.</p>
+              </div>
+            </div>
+            <div class="actions">
+              <a class="cta" href="durable.html">Follow the order ↗</a>
+              <a
+                href="https://rickylabs.github.io/netscript/durable-workflows/sagas/"
+              >
+                Saga docs →
+              </a>
+            </div>
+          </div>
+          <div class="visual">
+            <div class="fulfilment plate">
+              <div class="journey" data-path="saga.ts" data-outcome="paid">
+                <header><span>Order <b>SO-10480</b></span><code>order-fulfilment</code></header>
+                <div class="branch-chooser" role="group"
+                  aria-label="Order outcome">
+                  <button data-outcome="paid"
+                    aria-pressed="true">Payment received</button>
+                  <button data-outcome="cancelled"
+                    aria-pressed="false">Time expired</button>
+                </div>
+                <div class="branch-diagram">
+                  <svg viewBox="0 0 400 167" preserveAspectRatio="none"
+                    aria-hidden="true">
+                    <path class="stem" d="M200 0V30" />
+                    <path class="paid"
+                      d="M200 76 V89 Q200 106 181 106 H108 Q90 106 90 126 V167" />
+                    <path class="cancelled"
+                      d="M200 76 V89 Q200 106 219 106 H292 Q310 106 310 126 V167" />
+                    <path class="spark" pathLength="100"
+                      d="M200 76 V89 Q200 106 181 106 H108 Q90 106 90 126 V167" />
+                  </svg>
+                  <div class="starting"><span></span>Order placed</div>
+                  <div class="hold">Awaiting payment</div>
+                  <div
+                    class="finish paid"><em>PaymentReceived</em><b>Paid</b></div>
+                  <div
+                    class="finish cancelled"><em>15m timeout</em><b>Cancelled</b></div>
+                </div>
+                <output class="event-summary"
+                  aria-live="polite">Payment completes the order. The timer has no effect.</output>
+              </div>
+              <div data-path="job.ts" hidden>
+                <header><span>Receipt delivery</span><code>workers.mail</code></header>
+                <div class="backoff"></div>
+                <p
+                  class="event-summary">A failed delivery gets five retries. Each wait is twice as long as the last.</p>
+              </div>
+              <div data-path="task.ts" hidden>
+                <header><span>Risk score</span><code>score-risk</code></header>
+                <div
+                  class="task-run"><div><b>Orders worker</b><code>SO-10480</code></div><i></i><div><b>Python</b><code>tasks/score_risk.py</code></div></div>
+                <p
+                  class="event-summary">30-second timeout per attempt. Up to three retries.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <canvas class="optics" aria-hidden="true"></canvas>
+      </div>
+      <section class="chapter spread reverse" id="access">
+        <div class="copy">
+          <small>Access control and OpenAPI</small>
+          <h2>Who can confirm an order?</h2>
+          <p>The contract gives operators permission to confirm orders. The service checks the role before it calls the handler. Scalar shows that same rule in the API reference.</p>
+          <div class="sources" aria-label="Order permissions">
+            <div data-file="orders.ts">
+              <pre tabindex="0" aria-label="orders.ts">import { z } from 'zod';
+import { baseContract } from '@netscript/contracts';
+import { createCrudContract } from '@netscript/contracts/crud';
+
+const Order = z.object({
+  id: z.string(), status: z.string(), total: z.number(),
+});
+
+const ordersCrud = createCrudContract({
+  resource: 'orders', entitySchema: Order,
+  createSchema: Order.pick({ total: true }),
+  updateSchema: Order.pick({ total: true }).partial(),
+  idSchema: z.string(),
+  filterSchema: z.object({
+    status: Order.shape.status.optional(),
+  }),
+});
+
+const ordersContract = {
+  ...ordersCrud,
+  confirm: baseContract
+    .route({ method: 'POST', path: '/orders/{id}/confirm' })
+    .meta({ access: {
+      authentication: 'required',
+      authorization: { roles: ['operator'] },
+    } })
+    .input(z.object({ id: z.string() }))
+    .output(Order),
+};</pre>
+              <p
+                class="annotation">The validator checks the input at runtime. TypeScript infers the client’s arguments from the same schema.</p>
+            </div>
+            <div data-file="main.ts">
+              <pre tabindex="0"
+                aria-label="main.ts">import { createService, createContractAuthorizer } from '@netscript/service';
+import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
+
+const service = await createService(ordersRouter, {
+  name: 'orders',
+  version: '1.0.0',
+})
+  .withRPC()
+  .withOpenAPI({ title: 'Orders API' })
+  .withDocs()
+  .withAuthn({ authenticator })
+  .withAuthz({
+    authorizer: createContractAuthorizer(ordersContract),
+  })
+  .withRateLimit({
+    routes: ['/api'], limit: 120, windowMs: 60_000,
+    store: createMemoryRateLimitStore(),
+  })
+  .withHealth()
+  .serve({ port: 3001 });</pre>
+              <p
+                class="annotation">The in-memory store limits each process to 120 requests per minute. Use a shared store for a quota across replicas.</p>
+            </div>
+            <div data-file="orders.tsx">
+              <pre tabindex="0"
+                aria-label="orders.tsx">import { definePage } from '@netscript/fresh/builders';
+
+const ordersPage = definePage()
+  .withRoute(ordersRoute)
+  .withTelemetry({
+    enabled: true, spanName: 'orders.view',
+  })
+  .withResource('orders', () =&gt; ordersApi.list())
+  .withForm('checkout', CheckoutForm, {
+    schema: checkoutSchema,
+    mutate: (input) =&gt; ordersApi.create(input),
+  })
+  .withLayer('list', OrdersTable, {
+    loader: async (ctx) =&gt; ({
+      orders: await ctx.resource('orders'),
+    }),
+    partial: '/partials/orders',
+  })
+  .withLayout((s) =&gt; &lt;main&gt;{s.checkout()}{s.list()}&lt;/main&gt;)
+  .build();</pre>
+              <p
+                class="annotation">Fresh checks the form for CSRF. After a write, the page reloads the order list with a partial.</p>
+            </div>
+            <div data-file="directory.ts">
+              <pre tabindex="0"
+                aria-label="directory.ts">const backend: AuthBackendPort = kvOAuthBackend;
+const registry = createAuthBackendRegistry(
+  new Map([[config.backend, backend]]), config.backend,
+);
+
+const directory: DirectoryPort = await createLdapDirectoryPort({
+  directoryInstance: 'corp-eu',
+  urls: ['ldaps://dc1.corp.test:636'],
+  baseDn: 'DC=corp,DC=test',
+  bindDn: 'CN=svc-directory,OU=ServiceAccounts,DC=corp,DC=test',
+  bindPasswordFile: '/run/secrets/ldap_bind_password',
+  tls: { caFile: '/etc/ssl/certs/corp-root-ca.pem' },
+});</pre>
+              <p
+                class="annotation">The directory adapter reads the bind password from a file. The service maps group membership to roles.</p>
+            </div>
+          </div>
+          <div
+            class="actions"><a class="cta" href="auth.html">Identity and access ↗</a><a href="https://rickylabs.github.io/netscript/services-sdk/how-to/expose-openapi-scalar/">Scalar setup →</a></div>
+        </div>
+        <div class="specimen">
+          <div class="instrument api-panel">
+            <header>Orders API <code>/api/docs</code></header>
+            <div class="readout">
+      <span class="method">POST</span> <code>/api/orders/{id}/confirm</code>
+      <div class="chooser" data-scenario="access" role="group" aria-label="Caller role">
+        <button aria-pressed="true">Operator</button><button aria-pressed="false">Viewer</button>
+      </div>
+      <div class="pairing"><span>Path parameter</span><code>SO-10480</code></div>
+      <div class="pairing"><span>Required role</span><code>operator</code></div>
+      <output aria-live="polite"><strong>200 OK</strong><code>{"id":"SO-10480","status":"confirmed","total":342.5}</code></output>
+    </div>
+          </div>
+          <p
+            class="legend"><a href="orders.openapi.json" download>Download OpenAPI 3.1.1 ↓</a> / Local role check</p>
+        </div>
+      </section>
+      <section class="chapter spread" id="cache">
+        <div class="copy">
+          <small>SDK and caching</small>
+          <h2>One pending read per account</h2>
+          <p>The SDK generates RPC clients, server queries and TanStack Query helpers. Group simultaneous reads by account so only one caller loads a missing summary.</p>
+          <div class="sources" aria-label="Caching">
+            <div data-file="reads.ts">
+              <pre tabindex="0" aria-label="reads.ts"><span>import</span> {
+  createSingleflight,
+} <span>from</span> <i>'@netscript/kv/singleflight'</i>
+
+<span>const</span> group = <b>createSingleflight</b>({
+  softTtlMs: <i>500</i>,
+  staleWhileRevalidateMs: <i>2_000</i>,
+})
+
+function <b>summary</b>(partition: string) {
+  <span>const</span> key = <i>`orders:summary:${partition}`</i>
+  <span>return</span> group.<b>do</b>(key, () =&gt;
+    <b>readSummary</b>(partition)
+  )
+}</pre>
+              <p
+                class="annotation">Use a separate key for each access scope. After 500 ms one caller refreshes the result. Others can use the previous value for up to two more seconds.</p>
+            </div>
+            <div data-file="sdk.ts">
+              <pre tabindex="0"
+                aria-label="sdk.ts"><span>const</span> bearer = defineSdkClientContribution&lt;AuthCtx&gt;()({
+  protocol: { family: <i>'netscript.sdk-client'</i>, major: <i>1</i> },
+  id: <i>'app:bearer'</i>,
+  context: { auth: <i>'required'</i> },
+  headerKeys: [<i>'authorization'</i>],
+  responseCache: {
+    mode: <i>'partitioned'</i>,
+    partition: ({ context }) =&gt;
+      context.auth.cachePartition,
+  },
+  prepare: <span>async</span> ({ context }) =&gt; ({
+    headers: {
+      authorization:
+        <i>`Bearer ${await context.auth.getAccessToken()}`</i>,
+    },
+  }),
+})</pre>
+              <p
+                class="annotation">Partition private SDK responses by account and locale. Keep tokens out of cache keys.</p>
+            </div>
+            <div data-file="queries.ts">
+              <pre tabindex="0"
+                aria-label="queries.ts"><b>setCacheProvider</b>(cacheQuery)
+
+<span>const</span> { clients, queries, queryUtils } = <b>defineServices</b>({
+  orders: {
+    contract: ordersContract,
+    contributions: [bearer, locale] <span>as</span> <span>const</span>,
+  },
+})</pre>
+              <p
+                class="annotation">Use the client for RPC, the query factory for server reads and the query helpers for TanStack Query. After a write, refresh both caches.</p>
+            </div>
+          </div>
+          <div
+            class="actions"><a class="cta" href="sdk.html">SDK and caching ↗</a><a href="https://rickylabs.github.io/netscript/web-layer/query-bridge/">Query bridge →</a></div>
+        </div>
+        <div class="specimen">
+          <div class="instrument cache-panel">
+            <header>Concurrent reads <code>100 requests</code></header>
+            <div class="readout">
+              <div class="chooser" data-scenario="cache" role="group"
+                aria-label="Cache partitions">
+      <button aria-pressed="true">1 account</button><button aria-pressed="false">2 accounts</button><button aria-pressed="false">10 accounts</button>
+    </div>
+              <div class="requests" aria-hidden="true"></div>
+              <output aria-live="polite">
+                <strong>1 loader</strong>
+                <code>99 joined</code>
+              </output>
+            </div>
+          </div>
+          <p
+            class="legend">Runs <a href="concurrent-reads_test.ts">createSingleflight</a> locally with an in-memory loader.</p>
+        </div>
+      </section>
+      <section class="chapter spread reverse" id="updates">
+        <div class="copy">
+          <small>Durable streams</small>
+          <h2>Resume a shipment feed</h2>
+          <p>The connection drops after event 43 arrives, before its control frame. The last committed offset is still 42. On reconnect, the client receives 43 again and waits for the next commit before updating the page.</p>
+          <div class="sources" aria-label="Delivery events">
+            <div data-file="stream.ts">
+              <pre tabindex="0"
+                aria-label="stream.ts">const schema = defineStreamSchema({
+  order: { schema: Order, type: 'order', primaryKey: 'id' },
+});
+const producer = createDurableStream({
+  streamPath: '/orders/events',
+  schema,
+  producerId: 'orders-service',
+  initialEpoch: 1,
+});
+
+producer.upsert('order', {
+  id: 'SO-10480', status: 'shipped', total: 342.5,
+}, {
+  correlationId: 'req-42', messageId: 'order-shipped-10480',
+});
+await producer.flush();</pre>
+              <p
+                class="annotation">The epoch fences out the previous producer. The message ID identifies the shipment across retries.</p>
+            </div>
+            <div data-file="webhook.ts">
+              <pre tabindex="0"
+                aria-label="webhook.ts"><span>const</span> paymentReceived = <b>defineWebhook</b>(
+  <span>async</span> (event) =&gt; [<b>enqueueJob</b>(sendReceipt, {
+    payload: Receipt.<b>parse</b>(event.payload.body),
+    idempotencyKey: event.idempotencyKey,
+  })],
+  {
+    id: <i>'payments'</i>,
+    path: <i>'/webhooks/payments'</i>,
+    verifier: <i>'hmac-sha256'</i>,
+    secretEnv: <i>'PAYMENTS_WEBHOOK_SECRET'</i>,
+  },
+)</pre>
+              <p
+                class="annotation">Use a signed webhook to queue a receipt. <a href="notifications.html">Triggers</a> also support schedules and file watches.</p>
+            </div>
+            <div data-file="schedule.ts">
+              <pre tabindex="0"
+                aria-label="schedule.ts">const nightlyImport = defineScheduledTrigger(
+  async () =&gt; [enqueueJob(importOrders, {
+    payload: { source: 'nightly' },
+  })],
+  {
+    id: 'nightly-import', cron: '0 2 * * *',
+    timezone: 'Europe/Berlin',
+  },
+);</pre>
+              <p
+                class="annotation">Run the import at 02:00 in Berlin. The trigger queues the job and the worker processes it.</p>
+            </div>
+            <div data-file="notice.ts">
+              <pre tabindex="0"
+                aria-label="notice.ts"><span>const</span> shipped = <b>defineNotificationKind</b>({
+  kind: <i>'order.shipped'</i>,
+  category: <i>'orders'</i>,
+  severity: <i>'info'</i>,
+  payload: z.<b>object</b>({
+    orderId: z.<b>string</b>(),
+    carrier: z.<b>string</b>(),
+  }),
+})
+
+<span>const</span> notices = <b>defineNotificationContract</b>({
+  version: <i>1</i>,
+  categories: {
+    orders: {
+      label: <i>'Orders'</i>,
+      defaultChannels: [<i>'in_app'</i>, <i>'push'</i>],
+    },
+  },
+  kinds: [shipped] <span>as</span> <span>const</span>,
+})</pre>
+              <p
+                class="annotation">Send the same typed event to the in-app inbox and a push channel.</p>
+            </div>
+          </div>
+          <div
+            class="actions"><a class="cta" href="streams.html">Durable streams ↗</a><a href="https://rickylabs.github.io/netscript/durable-workflows/streams/">Stream docs →</a></div>
+        </div>
+        <div class="specimen">
+          <div class="instrument replay-panel">
+            <header>Order events <code>Epoch 1</code></header>
+            <div class="readout">
+              <div class="chooser" data-scenario="stream" role="group"
+                aria-label="Delivery connection">
+                <button aria-pressed="true">Disconnect</button><button aria-pressed="false">Reconnect</button><button aria-pressed="false">Revoke access</button>
+              </div>
+              <div class="stream-track" aria-hidden="true"></div>
+              <output
+                aria-live="polite"><strong>Last commit 42</strong><code>43 buffered, then dropped</code></output>
+            </div>
+          </div>
+          <p class="legend">SSE replay / The client stores an opaque offset.</p>
+          <div class="instrument schedule-clock" hidden>
+            <header>Nightly import <code>Europe/Berlin</code></header>
+            <div class="clockface">
+              <div class="clock-ring"><time>02:00</time></div>
+              <div><b>Import orders</b><code>0 2 * * *</code></div>
+            </div>
+          </div>
+          <div class="instrument inbound" hidden>
+            <header>Payment webhook <code>POST</code></header>
+            <div class="readout">
+              <div class="chooser" role="group"
+                aria-label="Webhook verification"><button aria-pressed="true">Signed</button><button aria-pressed="false">Bad signature</button></div>
+              <div
+                class="flow"><span>Payment</span><i></i><span>HMAC</span><i></i><span>Job</span></div>
+              <output
+                aria-live="polite"><strong>Receipt queued</strong><code>workers.mail / send-receipt</code></output>
+            </div>
+          </div>
+          <div class="instrument distribution" hidden>
+            <header><code>order.shipped</code><span>Orders</span></header>
+            <div class="readout">
+              <div
+                class="message"><small>In-app inbox</small><b>Order SO-10480 shipped</b><span>Carrier / Northwind Express</span></div>
+              <div
+                class="message"><small>Push notification</small><b>Northwind</b><span>Your order is on the way.</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="chapter spread" id="system">
+        <div class="copy">
+          <small>Service architecture</small>
+          <h2>Presets, factories and ports</h2>
+          <p>Start with the service preset. When middleware order matters, assemble the service yourself. To keep an existing cache, implement its storage interface.</p>
+          <div class="sources" aria-label="Service layers">
+            <div data-file="Preset">
+              <pre tabindex="0"
+                aria-label="Preset"><span>await</span> <b>defineService</b>(router, {
+  name: <i>'orders'</i>,
+  version: <i>'1.0.0'</i>,
+  auth: authPolicy,
+  openapi: { title: <i>'Orders API'</i> },
+})</pre>
+              <p
+                class="annotation">The preset wires the common middleware and exposes the API reference.</p>
+            </div>
+            <div data-file="Factory">
+              <pre tabindex="0"
+                aria-label="Factory">const custom = await createService(ordersRouter, config)
+  .withAuthn({ authenticator })
+  .withAuthz({
+    authorizer: createContractAuthorizer(ordersContract),
+  })
+  .withRPC()
+  .withHealth()
+  .build();</pre>
+              <p
+                class="annotation">Choose the order of the middleware. The factory returns an app you can mount in the web process.</p>
+            </div>
+            <div data-file="Port">
+              <pre tabindex="0"
+                aria-label="Port"><span>const</span> store: CacheStore = {
+  descriptor,
+  get: readEntry,
+  set: writeEntry,
+  delete: removeEntry,
+  list: listByPrefix,
+  close: closeStore,
+}
+
+<b>setCacheProvider</b>(<span>new</span> <b>CacheQuery</b>(store))</pre>
+              <p
+                class="annotation">The adapter owns storage. The page and SDK still use the same cache provider.</p>
+            </div>
+          </div>
+          <div
+            class="actions"><a class="cta" href="architecture.html">Service architecture ↗</a></div>
+        </div>
+        <div class="specimen">
+          <div class="strata" aria-hidden="true">
+            <div><span>03</span>Preset<code>defineService</code></div>
+            <div><span>02</span>Factory<code>createService</code></div>
+            <div><span>01</span>Port<code>CacheStore</code></div>
+          </div>
+        </div>
+      </section>
+      <section class="chapter spread reverse" id="plugins">
+        <div class="copy">
+          <small>Plugins</small>
+          <h2>Ship the service with its settings page</h2>
+          <p>Publish an API and its Fresh interface in one package. Install the webhooks plugin to add a service to the backend and delivery history to Settings.</p>
+          <div class="sources" aria-label="Webhook plugin">
+            <div data-file="plugin.ts">
+              <pre tabindex="0"
+                aria-label="plugin.ts">const webhooksPlugin = definePlugin('@acme/webhooks', '1.0.0')
+  .withService({
+    name: 'webhooks-api',
+    entrypoint: 'services/api/main.ts',
+  })
+  .withFrontend({
+    export: './frontend', framework: 'fresh',
+  })
+  .build();</pre>
+              <p
+                class="annotation">The manifest names the service entry point and the module that exports its UI.</p>
+            </div>
+            <div data-file="settings.ts">
+              <pre tabindex="0"
+                aria-label="settings.ts">import { createRedactedSecretHandle } from '@netscript/plugin-frontend-core';
+
+function webhookSettings(hasSigningKey: boolean) {
+  return {
+    signingKey: createRedactedSecretHandle(hasSigningKey),
+  };
+}</pre>
+              <p
+                class="annotation">The settings page can tell whether a signing key exists. The key stays on the server.</p>
+            </div>
+          </div>
+          <div
+            class="actions"><a class="cta" href="https://rickylabs.github.io/netscript/explanation/plugin-system/">Plugin docs ↗</a></div>
+        </div>
+        <div class="specimen">
+          <div class="instrument plugin-demo">
+            <header><code>@acme/webhooks</code><button id="install" aria-pressed="true">Remove plugin</button></header>
+            <div class="readout" id="installed-services">
+              <small>Application services</small>
+              <div
+                class="ports"><code>orders</code><code data-addon>webhooks-api</code></div>
+              <div class="mini-app">
+                <div
+                  class="mini-nav"><span>Orders</span><span>Settings</span><b data-addon>Webhooks</b></div>
+                <div class="endpoint" data-addon>
+                  <small>Delivery history</small>
+                  <strong>order.confirmed</strong>
+                  <svg viewBox="0 0 300 32" role="img"
+                    aria-label="Webhook delivered on the second attempt">
+                    <path stroke="#625c57" stroke-dasharray="3 4"
+                      d="M12 16H288" />
+                    <circle cx="12" cy="16" r="5" fill="#aaa" />
+                    <circle cx="150" cy="16" r="6" fill="#ff724c" />
+                    <circle cx="288" cy="16" r="6" fill="#8bdcc2" />
+                  </svg>
+                  <div
+                    class="timeline"><span>Queued</span><span>503</span><span>200</span></div>
+                </div>
+                <div class="endpoint"
+                  hidden><small>Orders</small><strong>SO-10480</strong><p>Confirmed</p></div>
+              </div>
+            </div>
+            <div id="secret-response" class="readout" hidden>
+              <div class="chooser" role="group"
+                aria-label="Webhook signing key">
+                <button aria-pressed="true">Key configured</button>
+                <button aria-pressed="false">No key</button>
+              </div>
+              <small>Settings response</small>
+              <pre aria-live="polite"></pre>
+            </div>
+          </div>
+          <p
+            class="legend">Example installation / <code>services/api/main.ts</code> and <code>./frontend</code></p>
+        </div>
+      </section>
+      <section id="inspect" class="telemetry">
+        <small>OpenTelemetry and Aspire</small>
+        <h2>Follow an order across services</h2>
+        <p>The request ends when the order is confirmed. The trace continues through payment, the receipt job and the customer’s live feed.</p>
+        <div class="waterfall">
+          <header>
+            <div><strong>SO-10480</strong><span>8 spans</span></div>
+            <span>Example trace / 150 ms</span>
+          </header>
+          <div
+            class="axis"><span>Operation</span><div><span>0</span><span>30</span><span>60</span><span>90</span><span>120</span><span>150 ms</span></div><span>Duration</span></div>
+          <div class="span-list" role="group" aria-label="Trace spans"></div>
+          <div class="span-detail"
+            aria-live="polite"><code></code><span></span><a hidden></a></div>
+        </div>
+        <div class="agent-setup">
+          <div>
+            <h3>Investigate with a coding agent</h3>
+            <p>Find the failed run, then use its trace ID to inspect the request in Aspire. The agent can look up the recovery steps for your installed version.</p>
+            <div
+              class="actions"><a class="cta" href="agents.html">Coding agents ↗</a><a href="operations.html">Operations →</a></div>
+          </div>
+          <div class="sources" aria-label="Workspace diagnostics">
+            <div data-file="Workspace">
+              <pre tabindex="0"
+                aria-label="Workspace">netscript agent init --with-docs
+netscript plugin doctor</pre>
+              <p
+                class="annotation">Install versioned docs and check the plugin configuration.</p>
+            </div>
+            <div data-file="Aspire">
+              <pre tabindex="0" aria-label="Aspire">deno task aspire:start</pre>
+              <p
+                class="annotation">AppHost assigns ports and connects the web app, services and workers. Inspect their spans in the Aspire dashboard.</p>
+            </div>
+            <div data-file="MCP tools">
+              <pre tabindex="0" aria-label="MCP tools">list_runs
+get_run
+find_guidance</pre>
+              <p
+                class="annotation">Use the run ID to retrieve the failure and its retry history. <a href="https://rickylabs.github.io/netscript/reference/mcp/">MCP reference ↗</a></p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="themes" class="themes">
+        <small>Fresh and design systems</small>
+        <h2>Northwind in four themes</h2>
+        <p>Keep the Orders page and change its typography, spacing and controls. Fresh renders the table on the server. A Preact island handles the filters.</p>
+        <div class="tabs" data-themes role="group"
+          aria-label="Orders page theme">
+    <button aria-pressed="true">Studio Utility</button><button>Cupertino</button><button>Fluent</button><button>Tonal</button>
+  </div>
+        <div class="showcase" tabindex="0" aria-label="Order table preview">
+          <img class="screen" src="../assets/studio-utility--dark.png"
+            alt="Northwind Orders in Studio Utility" loading="lazy" />
+        </div>
+        <div class="theme-meta">
+          <details>
+            <summary><code id="preset">netscript ui:apply --preset studio-utility</code></summary>
+            <pre>netscript tokens check
+netscript ui:add data-table
+netscript ui:update</pre>
+          </details>
+          <a href="ui.html">Fresh UI ↗</a>
+        </div>
+      </section>
+      <section class="standard-band">
+        <small>Web standards</small>
+        <h2>From the browser to the worker</h2>
+        <div class="facets">
+          <div><b>Standard Schema v1</b><p>Use Zod, Valibot or ArkType to validate API inputs, job payloads and AI tool arguments.</p></div>
+          <div><b>Fresh forms</b><p>Submit <code>FormData</code>, check the CSRF token and refresh the orders table with a partial.</p></div>
+          <div><b>Health checks</b><p>Aspire and Kubernetes can probe <code>/health/live</code> and <code>/health/ready</code> separately.</p></div>
+        </div>
+      </section>
+      <section class="light performance">
+        <small>NetScript benchmarks / 4 vCPU</small>
+        <h2>750 requests per second</h2>
+        <p>
+          Over 60 seconds, two service replicas and a gateway handled feed
+          reads, writes and invalid requests. The 99th percentile response time
+          was 71.36 ms.
+        </p>
+        <p class="note">
+          Our internal test used NetScript 0.0.11-canary.2. Enabling auth
+          caching and singleflight raised the highest passing rate from 650 to
+          750 requests per second.
+        </p>
+        <div class="actions">
+          <a class="cta" href="benchmarks.html#tests">See the measurements ↗</a>
+          <a
+            href="benchmarks.html#paired"
+          >
+            Compare frameworks →
+          </a>
+        </div>
+      </section>
+      <section class="chapter spread" id="start">
+        <div class="copy">
+          <small>Run the showcase</small>
+          <h2>Run Northwind locally</h2>
+          <p>Start with the working Orders page. Follow a request from the browser to the service in Aspire, then make a change to the contract.</p>
+          <div
+            class="actions"><a class="cta" href="https://rickylabs.github.io/netscript/quickstart/">Setup guide ↗</a><a href="data.html">Data and storage →</a></div>
+        </div>
+        <div class="sources" aria-label="Northwind setup">
+          <div data-file="Quickstart">
+            <pre tabindex="0"
+              aria-label="Quickstart">deno run -A jsr:@netscript/cli@0.0.12 init northwind --from showcase
+cd northwind
+deno task showcase:setup
+deno task aspire:start</pre>
+            <p
+              class="annotation"><a href="https://rickylabs.github.io/netscript/quickstart/">Install Deno 2.9.8</a>, the Aspire CLI and the .NET SDK. Northwind starts with SQLite. PostgreSQL requires Docker.</p>
+          </div>
+          <div data-file="Fresh page">
+            <pre tabindex="0"
+              aria-label="Fresh page"><span>const</span> ordersPage = <b>definePage</b>()
+  .<b>withRoute</b>(ordersRoute)
+  .<b>withPolicy</b>(<i>'balanced'</i>)
+  .<b>withLayer</b>(<i>'list'</i>, OrdersTable, {
+    loader: <span>async</span> () =&gt; ({
+      orders: <span>await</span> <b>listOrders</b>({ limit: <i>20</i> }),
+    }),
+    partial: ordersPartialRoute.<b>href</b>(),
+    partialName: <i>'orders-list'</i>,
+    fallback: &lt;OrdersTableSkeleton /&gt;,
+    staleTime: <i>15_000</i>,
+    staleReloadMode: <i>'background'</i>,
+  })
+  .<b>build</b>()</pre>
+            <p
+              class="annotation">Refresh the order list without replacing the rest of the page.</p>
+          </div>
+        </div>
+      </section>
+      <section id="features">
+        <small>Framework index</small>
+        <h2>Inside NetScript</h2>
+        <div class="list">
+          <a href="ai.html">
+            <small>01</small>
+            Application AI
+            <span>↗</span>
+          </a>
+          <a href="sdk.html">
+            <small>02</small>
+            Contracts and caching
+            <span>↗</span>
+          </a>
+          <a href="ui.html">
+            <small>03</small>
+            Fresh and design systems
+            <span>↗</span>
+          </a>
+          <a href="auth.html">
+            <small>04</small>
+            Identity and access
+            <span>↗</span>
+          </a>
+          <a href="workers.html">
+            <small>05</small>
+            Workers and jobs
+            <span>↗</span>
+          </a>
+          <a href="durable.html">
+            <small>06</small>
+            Durable workflows
+            <span>↗</span>
+          </a>
+          <a href="streams.html">
+            <small>07</small>
+            Durable streams
+            <span>↗</span>
+          </a>
+          <a href="notifications.html">
+            <small>08</small>
+            Triggers and notifications
+            <span>↗</span>
+          </a>
+          <a href="data.html">
+            <small>09</small>
+            Database and storage
+            <span>↗</span>
+          </a>
+          <a href="architecture.html">
+            <small>10</small>
+            Architecture and plugins
+            <span>↗</span>
+          </a>
+          <a href="operations.html">
+            <small>11</small>
+            Observability and deployment
+            <span>↗</span>
+          </a>
+          <a href="agents.html">
+            <small>12</small>
+            Coding agents
+            <span>↗</span>
+          </a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

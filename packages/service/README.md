@@ -222,6 +222,30 @@ services. Browser-to-service credentialed CORS is not part of this topology. Gen
 and a real browser session round trip are follow-up scope of
 [#1386](https://github.com/rickylabs/netscript/issues/1386).
 
+## Supervised cluster listeners
+
+One listener remains the default. On supported POSIX hosts with `--unstable-net`,
+`cluster: { workers: 3 }` enables port sharing for externally managed replicas. Adding
+`workerUrl` starts two Web Workers alongside the primary. Existing worker URLs keep the
+listen/shutdown protocol without a readiness or heartbeat requirement.
+
+To require supervision, use `workerUrl: new URL('./worker.ts#netscript-cluster-v1', import.meta.url)`.
+The primary strips the fragment before loading the module. Include the worker in compiled builds.
+Use these messages in the worker, all prefixed with `netscript:cluster:`.
+
+1. On `listen`, use the supplied `workerIndex` (1 through `workers - 1`) to initialize the role.
+   Bind `hostname` and `port` with `reusePort: true`. Omit `workerUrl` in the sibling. Before
+   dispatching **every** request including health probes, return 503 unless
+   `Atomics.load(listen.accepting, 0) === 1`. After binding, post
+   `{ type: 'netscript:cluster:ready', workerIndex }` within 10 seconds.
+2. Answer each `ping` with `{ type: 'netscript:cluster:pong', workerIndex, probe: ping.probe }`.
+   The primary opens the shared gate and resolves `serve()` after all workers answer the first
+   probe. It probes again one second after each round. A worker error or a missing reply after
+   three seconds closes admission and triggers shutdown. Startup failures reject `serve()`.
+3. On `shutdown`, stop listening, drain in-flight work, release owned resources and post
+   `{ type: 'netscript:cluster:shutdown-complete' }`. The primary terminates remaining workers
+   after `drainTimeoutMs` (default sibling budget 5 seconds) or when the service budget expires.
+
 ## Runtime shutdown
 
 A service started through `serve()` owns its installed OS signal handlers by default. After a signal
@@ -633,7 +657,7 @@ HTAB, SP and opaque obs-text in unknown future fields.
 
 Defaults are 64 audit intents, 64 delivery intents and 64 KiB **aggregate** canonical side-row
 bytes, including persisted metadata. Configuration only tightens those ceilings. Each transaction
-receives a finite five-second timeout and validated provider claim-wait policy. Recorders perform no
+receives a finite timeout (default five seconds) and validated provider claim-wait policy. Recorders perform no
 IO and detach canonical JSON immediately. Required/forbidden/count/byte policy and response codec
 validation all precede flush. Audit, outbox and receipt completion flush in that order using one
 bound handle; their execution ID is the winning receipt ID. Optional unkeyed attempts still have an
@@ -646,6 +670,74 @@ Application errors preserve identity; typed database `CommandStoreError` classif
 to bounded service failures without reading driver text. Successful values and optional finite
 telemetry completion are reported only after commit. `CommandTelemetryPort` is an extension seam;
 this package supplies no OpenTelemetry implementation or production fault controls.
+
+### Bind a command to an authenticated procedure
+
+Pass the existing executor and definition to `bindCommand` from `@netscript/service/commands`.
+The route declares the three command conflicts. The service verifies identity before any projection.
+Direct local calls are a trusted boundary and supply the authenticated principal, request ID and key.
+When calling another service locally, construct a fresh context with the intended identity and key.
+Forwarding the entire HTTP handler context also carries the original request's private metadata.
+
+For HTTP calls, the command uses the resolved request ID when it fits in 1–256 UTF-8 bytes.
+Otherwise it generates a UUID for correlation. A same-key replay keeps the original receipt's
+correlation ID even if the retry sends a different header.
+
+```ts
+import { bindCommand, type CommandDefinition, type CommandExecutor } from '@netscript/service/commands';
+import { throwCommandContractError } from '@netscript/contracts/commands';
+
+type Change = { id: number; text: string };
+declare const executor: CommandExecutor<object>;
+declare const change: CommandDefinition<'note.edit', Change, Change, object>;
+const edit = bindCommand(executor, change, {
+  mapConflict: throwCommandContractError,
+  keyMode: 'sha256-hex',
+});
+```
+
+Use `actor` for tenant-local subjects and include the tenant in receipt scope and fingerprint.
+The default literal mode requires 16–256 UTF-8 bytes. SHA-256 mode digests every supplied key
+(1–256 bytes) to lowercase hex before the executor hashes it for storage. Never switch modes on
+a live receipt namespace. HTTP accepts one visible ASCII token without commas. Missing optional
+keys stay absent. The executor defaults to 5,000 ms. An explicit `transactionTimeoutMs` and
+every binding require a store-valid claim wait plus 500 ms strictly below the timeout. A lost
+commit reply requires a same-key retry. Cancellation alone says nothing about rollback.
+
+### Validate OpenAPI mutations
+
+Set `withRPC({ validationStatus: 422, smartCoercion: false })` to return only
+`{"code":"VALIDATION_ERROR"}` for malformed JSON, invalid procedure inputs and bad command keys
+on the OpenAPI endpoint. Select 400 for the same body with status 400. Omitting the option keeps
+the existing oRPC encoding. Business errors, output failures, 413 limits and native RPC retain
+their own responses.
+
+Use `inputStructure: 'detailed'` on mutations with path parameters. Coerce only individual path
+or query fields. Require `params: z.object({ id: z.coerce.number().int().positive() })` alongside
+a strict body such as `body: z.strictObject({ text: z.string() })`. Project the two fields into
+the command after validation. Compact decoding can discard a conflicting body ID or scalar
+before validation. For a bodyless DELETE require `body: z.undefined()`, store the deleted ID
+and use `output: () => undefined` with a void response schema and success status 204.
+
+### Invalidate cached reads
+
+Set `withRPC({ responseHeaders: true })` for reads without rate limiting. A quota stage already
+enables the same plugin. Authorize reads before calling `cache.read`. Map `null` to the route's
+404 and set `context.resHeaders?.set('X-Cache', hit ? 'HIT' : 'MISS')` on success. Cache capacity,
+deadline and storage failures return a redacted 503. Origin errors retain their own meaning.
+
+Add a pure `invalidate: ({ value, principal }) => [notes.key(tenantOf(principal), String(value.id))]`
+to the shared write policy. Use the same normalized ID and every visibility dimension on reads.
+The mapper sees the command input and decoded result, including the stored ID for DELETE. Each
+confirmed commit and replay awaits a bounded attempt for up to 16 keys before output projection.
+A rollback, refused claim or conflict does nothing to the cache. Resolve a lost reply by replay.
+
+Mapping and eviction failures leave the successful result intact. Mapping failures increment
+`netscript.command.cache.mapping_errors`. Observe queued repairs, retries, drops and expiry through
+the cache's `onEvent` callback. Eviction fences delayed fills. An already running reader can still
+receive its own snapshot. With an authoritative origin, later reads after successful eviction
+cannot refill from a pre-write generation. Process loss, invalid mappings or unavailable storage
+can leave stale data until the original finite TTL expires. Close the cache before its KV owner.
 
 ## Command store testing
 
@@ -910,11 +1002,72 @@ const app = createService({}, { name: 'orders' })
 void app;
 ```
 
+Select `.withRPC({ traceDetail: 'compact' })` for one HTTP server span and one span per
+invoked procedure on both RPC and OpenAPI. The built-in listener captures Deno's native
+server span at entry. In-memory requests have their own Hono server span and choose
+their own detail. A streamed procedure stays open until the iterator completes, fails
+or is cancelled. With an SDK, register a provider, context manager and W3C
+propagator before serving. Compact procedure spans use the declared procedure name, omit
+input and exception details, and report failures with ERROR. Deno's native server span
+can include the original URL before middleware runs. Keep credentials out of URLs and
+configure URL redaction at collection. Child work such as commands
+and SQL keeps the procedure parent. Select the same detail separately on
+`enablePrismaTracing` for database spans. Omission and `'verbose'` retain oRPC step spans.
+
 When `.withLogger()` and `.withRPC()` are combined, `ServiceBuilder` propagates the HTTP
 `requestId` (`X-Request-ID` or the ID minted by `loggerMiddleware`) into `LoggingPlugin` and
 `ServiceHandlerContext.requestId`, while wrapping both `router` and `withRPC({ rpcRouter })`
 leaves idempotently per service (failing closed with `ROUTER_CLIENT_CROSS_SERVICE_MOUNT` on
 cross-service remounts).
+
+### Variable fixed windows
+
+For example, give one verified principal 20 calls a minute and another 100. The authenticator
+supplies the numeric `quota` claim. Keep the KV connection open for the service lifetime.
+
+```ts
+import { RedisKvAdapter } from '@netscript/kv/redis';
+import { createService, type ServiceRouter } from '@netscript/service';
+import type { AuthenticatorPort, AuthorizerPort } from '@netscript/service/auth';
+import { createKvRateLimitStore } from '@netscript/service/rate-limit';
+
+declare const router: ServiceRouter;
+declare const authenticator: AuthenticatorPort;
+declare const authorizer: AuthorizerPort;
+const kv = await RedisKvAdapter.openFixedWindow();
+const app = createService(router, { name: 'orders' })
+  .withAuthn({ authenticator })
+  .withAuthz({ authorizer })
+  .withProcedureRateLimit({
+    store: createKvRateLimitStore(kv, { prefix: ['orders-v1'], variable: true }),
+    windowMs: 60_000,
+    anonymous: 'deny',
+    limit: ({ principal }) => {
+      const quota = principal.claims.quota;
+      if (typeof quota !== 'number') throw new Error('Missing quota');
+      return quota;
+    },
+  })
+  .withRPC()
+  .build();
+void app;
+```
+
+The synchronous resolver runs after authentication and authorization, before input validation.
+Invalid or unavailable policy returns 500 without reserving. A protected procedure always
+requires authentication. Public procedures can instead use a positive `anonymous` address
+budget. HTTP uses socket metadata and explicit proxy trust. On local calls, the service
+trims the address before deriving the key. Blank and missing addresses share one bucket.
+A custom key adds a partition within the verified tenant and subject or address. Use nonempty,
+well-formed UTF-8 fields of at most 256 bytes. Changing a limit keeps usage in the current
+window. GCRA remains static and uses its existing policy-specific namespace.
+
+Only exhaustion returns 429 with a store-derived `Retry-After`. Contention, capacity, storage
+failure and unconfirmed results return 503. An unconfirmed write might have consumed a slot.
+On `baseContract` procedures, SDK clients can distinguish `UNAUTHORIZED`, `RATE_LIMITED`
+and `SERVICE_UNAVAILABLE` with `isDefinedError` over HTTP and in process.
+Drain callers and switch all replicas at a window boundary when moving from static counters
+or changing the namespace or duration. Close the adapter after the service drains.
 
 ## Non-listening `start()` lifecycle and procedure-level auth
 
@@ -956,3 +1109,100 @@ objects implementing both `authorizeMatch` and `authorizeProcedure` are rejected
 Authenticated HTTP requests brand principals with a request-scoped `VerifiedPrincipalRecord` so
 `AuthenticatorPort` runs once per HTTP request while closing cross-service, expired/`NaN` `exp`,
 internal-audience, and post-request replay hazards.
+
+### Production logging
+
+The standard RPC stack emits one correlated procedure failure through LogTape. Authentication
+and authorization denials remain warnings. Successful decisions are debug records on HTTP and
+in-process calls. Set `NETSCRIPT_LOG_LEVEL=debug` to retain those records when auditing access.
+Standalone error handling still reports failures when the RPC logging plugin is disabled.
+
+By default, both LogTape and the built-in console fallback warn on 4xx responses and log
+5xx responses as errors. With error handling enabled, pass `warnOnlyCodes` to restrict
+warnings to specific 4xx codes. An empty list logs every failure as an error. The handler
+copies the list at construction. To retain the former console policy, pass
+`['NOT_FOUND', 'VALIDATION_ERROR']` to the service or `['NOT_FOUND']` to a directly
+constructed `ErrorHandlingPlugin`.
+
+Without error handling, oRPC turns ordinary throws into HTTP 500 even if they carry a
+code or status. A real `ORPCError` keeps its wire status. Successful health procedures
+are quiet by default and failed probes remain visible. An explicit `skipPaths` list
+excludes matching procedures from the logging plugin, including failures.
+
+Pairing the plugins directly in either order produces one procedure failure. A custom
+`errorClassifier` receives the original failure once. Only a `client` classification
+can produce a warning, subject to the HTTP status and `warnOnlyCodes`. An explicit
+`ErrorHandlingPlugin` logger owns that record. Custom loggers and `onError` callbacks
+receive the original diagnostic context and must protect sensitive values themselves.
+
+### Run the recovery relay
+
+`runCommandRelay` from `@netscript/service/commands/relay` owns the loop. Supply a migrated
+recovery store and a host shutdown signal. Legacy stores continue to use
+`createCommandOutboxRelay` and `drainOnce`.
+
+```ts
+import {
+  type CommandOutboxRecoveryStore,
+  type CommandRelaySink,
+  type CommandTerminalEvent,
+  runCommandRelay,
+} from '@netscript/service/commands/relay';
+
+declare const store: CommandOutboxRecoveryStore;
+declare const sink: CommandRelaySink;
+declare function saveDeadLetter(event: CommandTerminalEvent, signal: AbortSignal): Promise<void>;
+const shutdown = new AbortController();
+const stop = () => shutdown.abort();
+Deno.addSignalListener('SIGTERM', stop);
+try {
+  await runCommandRelay({
+    store,
+    sinks: new Map([[sink.id, sink]]),
+    terminalPolicy: 'dead-letter-v1',
+    onTerminal: saveDeadLetter,
+    signal: shutdown.signal,
+  });
+} finally {
+  Deno.removeSignalListener('SIGTERM', stop);
+}
+```
+
+Delivery and terminal callbacks are at least once. Deduplicate each effect on the stable event ID.
+A sink receives the frozen canonical payload, dedupe key, correlation, trace context and
+`attempt` including replacements. A failed decode goes straight to terminal. The callback receives
+`decoded: false` and the stable ID for quarantine. On successful decoding it also receives the
+topic and payload. The callback's attempt field always refers to the original delivery.
+Omit both callback options to retain terminal reasons without scheduling a callback.
+
+`batchSize` sets an upper bound on `concurrency`. Both accept 1 through 64 and default to
+32 and 4 respectively. Each wave claims at most `concurrency` rows, with no prefetch. Raising
+`batchSize` alone leaves the wave size unchanged. A delivery wave uses one batch settlement.
+Pending callbacks settle independently and can request up to `concurrency` transactions at once
+from the relay pool. Budget for pool waits within the lease and reserve a separate listener session.
+
+Leases default to 30 seconds with 500 ms reserved for settlement. Three verified failures
+exhaust the default retry budget. Delays use jittered exponential backoff
+with a 30 second ceiling. Expired, ambiguous deliveries have an independent budget of three
+replacements before parking for operator reconciliation. Never assume a timeout means the
+effect failed. Inspect `onAlert` for a parked ID, notification problems or a lost lease.
+Set `retentionConfigured` only when a separate host job is pruning settled rows.
+
+Callback claims are provisional. Returning a never-started callback under a live lease refunds
+only that claim. Previous callback errors and expired leases still count toward backoff.
+The runner alerts on the third committed retry or when it first replaces a third expired lease,
+counting errors and expiries together. Pending work continues until acknowledged.
+
+Optional `wakeup` subscriptions complement the one-second idle scan. Known due times can wake
+the loop sooner. When both queues are due, an empty claim immediately tries the other queue.
+Parking counts as progress. The runner waits 50 ms after losing all due claims to other replicas.
+Transient database errors back off and rescan. Missing schema and incompatible pending policies
+reject startup.
+
+Shutdown cancels acquisition. Active work and fenced returns get a separate drain signal and
+ten seconds by default. The runner awaits registered listener cleanup even on incomplete drain.
+`drainMs` bounds the work drain only. A subscription that ignores cancellation and finishes
+after the runner rejects must still close when it resolves. Use finite driver timeouts and
+supervise handlers that ignore cancellation. An incomplete stop rejects and leaves uncertain
+effects for lease recovery. Join the runner before exiting a shared process or disconnecting
+the database. The PostgreSQL adapter README describes upgrade, rollback and producer duties.

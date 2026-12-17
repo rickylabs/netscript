@@ -12,7 +12,7 @@
 import { type Context, Hono } from 'hono';
 import { ensureLogging } from '@netscript/logger';
 import { loggerMiddleware, type LoggerMiddlewareOptions } from '@netscript/logger/middleware';
-import { createHonoTracingMiddleware } from '@netscript/telemetry/hono';
+import { captureDenoServerSpan, createHonoTracingMiddleware } from '@netscript/telemetry/hono';
 import { createAuthnMiddleware, createAuthzMiddleware } from '../auth/auth-middleware.ts';
 import {
   createProcedurePipelineCache,
@@ -75,8 +75,8 @@ import {
 import type {
   ServiceProcedureRateLimitOptions,
   ServiceRateLimitOptions,
+  VariableOptions,
 } from '../rate-limit/middleware/options.ts';
-import type { RateLimitStore } from '../rate-limit/ports/rate-limit-store.ts';
 import type { ServiceBuilder, ServiceConfig } from './service-builder.ts';
 import {
   buildServicePipelineConfig,
@@ -152,16 +152,19 @@ export class ServiceBuilderImpl<
   private wrappedCanonicalRouter: TRouter | undefined;
   private started = false;
   private readonly serviceId: symbol;
-  private readonly httpRateLimitStores = new Set<RateLimitStore>();
+  private readonly httpRateLimitStores = new Set<PreparedProcedureRateLimitStage['store']>();
   private readonly procedureRateLimitStages: PreparedProcedureRateLimitStage[] = [];
   private readonly pipelineCache = createProcedurePipelineCache();
+
+  private httpTracing: ReturnType<typeof createHonoTracingMiddleware>;
 
   constructor(router: TRouter, config: ServiceConfig) {
     this.app = new Hono();
     this.router = router;
     this.config = config;
     this.serviceId = Symbol(`netscript:service:${config.name}`);
-    this.app.use('*', createHonoTracingMiddleware({ serviceName: this.config.name }));
+    this.httpTracing = createHonoTracingMiddleware({ serviceName: this.config.name });
+    this.app.use('*', (c, next) => this.httpTracing(c, next));
   }
 
   /**
@@ -308,23 +311,17 @@ export class ServiceBuilderImpl<
    * @param options.rpcAliases - Deprecated RPC prefixes serving the same router
    */
   withRPC(
-    options?: {
-      rpcPath?: string;
-      apiPath?: string;
-      debug?: boolean;
-      redactFields?: readonly string[];
-      traceContext?: boolean;
-      rpcAliases?: readonly string[];
-      deprecatedRpcRoutes?: readonly {
-        readonly pathPrefix: string;
-        readonly replacementPrefix: string;
-      }[];
-      rpcRouter?: ServiceRouter;
-      cors?: boolean;
-      smartCoercion?: boolean;
-    },
+    options?: RpcWiringOptions & { traceContext?: boolean },
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.rpcConfigured) return this;
+    if (options?.traceDetail === 'compact') {
+      this.httpTracing = createHonoTracingMiddleware({
+        serviceName: this.config.name,
+        traceDetail: 'compact',
+      });
+    } else if (options?.traceDetail !== undefined && options.traceDetail !== 'verbose') {
+      throw new TypeError('traceDetail must be compact or verbose');
+    }
     this.rpcConfigured = true;
     this.rpcOptions = options
       ? {
@@ -382,7 +379,7 @@ export class ServiceBuilderImpl<
 
   /** Adds a procedure-level quota stage executed inside the oRPC procedure pipeline. */
   withProcedureRateLimit(
-    options: ServiceProcedureRateLimitOptions,
+    options: ServiceProcedureRateLimitOptions | VariableOptions,
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.httpRateLimitStores.has(options.store)) {
       throw new Error(
@@ -403,6 +400,8 @@ export class ServiceBuilderImpl<
     traceContext: boolean,
   ): ServiceHandlerContext<TCustom> {
     return buildServiceRpcContext(c, traceContext, {
+      serviceId: this.serviceId,
+      serviceName: this.config.name,
       contextFactory: this.contextFactory,
       database: this.database,
       needsHttpMeta: this.procedureRateLimitStages.length > 0 ||
@@ -797,6 +796,7 @@ export class ServiceBuilderImpl<
       options?.disposeDatabaseOnSignal === false
         ? []
         : [() => disconnectServiceDatabases(this.databaseResources)],
+      this.rpcOptions?.traceDetail === 'compact' ? captureDenoServerSpan : undefined,
     );
   }
 }
