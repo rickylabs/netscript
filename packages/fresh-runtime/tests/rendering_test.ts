@@ -29,6 +29,40 @@ function mark<T>(fn: T, name: string) {
 
 const Counter = mark(({ label }: { label: string }) => h('b', null, label), 'Counter');
 
+Deno.test('a file update reuses the entry without mutating earlier routes or assets', async () => {
+  type State = { trace: string };
+  const child = new App<State>().use((ctx) => {
+    ctx.state.trace += '/child';
+    return ctx.next();
+  }).get('/', (ctx) => new Response(ctx.state.trace));
+  const entry = new App<State>({ assets, createState: () => ({ trace: 'init' }) })
+    .fsRoutes('/files')
+    .use((ctx) => {
+      ctx.state.trace += '/root';
+      return ctx.next();
+    })
+    .get('/', (ctx) => ctx.render(h(Counter, { label: ctx.state.trace })))
+    .use('/api', child);
+
+  const generations = ['first', 'second'].map((label) => {
+    const { app, prefix } = entry.bindAssets({ counter: '/' + label + '.js' });
+    assert(prefix === '/files');
+    const files = new App<State>().get('/', () => new Response(label));
+    app.use(prefix, files);
+    assertThrows(() => app.use(prefix, files), TypeError, 'Duplicate route');
+    return { app, label };
+  });
+  for (const { app, label } of generations) {
+    assertEquals(await (await app.fetch(req('/files'))).text(), label);
+    assertEquals(await (await app.fetch(req('/api'))).text(), 'init/root/child');
+    const html = await (await app.fetch(req())).text();
+    assertStringIncludes(html, '/' + label + '.js');
+    assertStringIncludes(html, '<b>init/root</b>');
+  }
+  assertEquals((await entry.fetch(req('/files'))).status, 404);
+  assertStringIncludes(await (await entry.fetch(req())).text(), '/counter.js');
+});
+
 for (const stream of [false, true]) {
   Deno.test(`renders page, layout and document once with a buffered head (stream=${stream})`, async () => {
     const steps: string[] = [];

@@ -223,13 +223,13 @@ Deno.test('defineFreshApp can override file-system route registration', () => {
 
   assert(receivedApp === app, 'Expected fsRoutes override to receive the app');
   assert(receivedPattern === undefined, `Unexpected fsRoutes pattern: ${receivedPattern}`);
-  assert(app.bindAssets({}) === false, 'The generated file router must stay disabled');
+  assert(app.bindAssets({}).prefix === false, 'The generated file router must stay disabled');
   assert(app.fsRouteCalls.length === 1 && app.fsRouteCalls[0] === false, 'Unexpected file mount');
   const optedIn = defineFreshApp({
     staticFiles: false,
     fsRoutes: (target) => target.fsRoutes('/explicit'),
   });
-  assert(optedIn.bindAssets({}) === '/explicit', 'The callback can opt into a file mount');
+  assert(optedIn.bindAssets({}).prefix === '/explicit', 'The callback can opt into a file mount');
 });
 
 Deno.test('defineFreshApp registers the standard server-query invalidation route', async () => {

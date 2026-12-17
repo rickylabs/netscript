@@ -68,8 +68,8 @@ function router(graph: RouteGraph): string {
   }
   const entry = graph.server && load(graph.server);
   const code = [
-    `const app=${entry ? `${entry}.default ?? ${entry}.app` : 'new App()'};`,
-    'const prefix=app.bindAssets(assets);',
+    `const source=${entry ? `${entry}.default ?? ${entry}.app` : 'new App()'};`,
+    'const {app,prefix}=source.bindAssets(assets);',
   ];
   const groups = new Map<string, string>();
   for (const route of graph.routes) {
