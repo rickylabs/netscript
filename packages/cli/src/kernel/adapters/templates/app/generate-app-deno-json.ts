@@ -146,8 +146,8 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
       dev:
         'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run -A vite --configLoader native',
       build:
-        'deno task deps:closure && deno install && deno run -A vite build --configLoader native',
-      serve: 'deno run -A vite preview',
+        'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run --frozen -A vite build --configLoader native',
+      serve: 'deno run --frozen -A vite preview --configLoader native',
       // The deployable output owns a standalone config. Keep workspace imports for
       // app plugins that load user modules dynamically from source at runtime.
       start: 'deno run -A --unstable-no-legacy-abort --config=deno.json .output/server/index.mjs',
@@ -157,7 +157,7 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
         tags: ['recommended'],
       },
     },
-    exclude: ['**/.output/*'],
+    exclude: ['**/.fresh/**', '**/.nitro/**', '**/.output/**'],
     imports: {
       '@app/': './',
       ...contractsImport,

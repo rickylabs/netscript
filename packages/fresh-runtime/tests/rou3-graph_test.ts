@@ -273,6 +273,10 @@ for (const preset of ['deno-server', 'node-server']) {
         await Deno.readTextFile(join(dir, '.fresh/types/routes/$[id].ts')),
         '"id": string',
       );
+      assertStringIncludes(
+        await Deno.readTextFile(join(dir, '.fresh/types/routes/$codec.ts')),
+        'export type Params = Record<PropertyKey, never>;',
+      );
       assertEquals(
         JSON.parse(await Deno.readTextFile(join(dir, '.fresh/tsconfig.json'))).compilerOptions
           .jsxImportSource,

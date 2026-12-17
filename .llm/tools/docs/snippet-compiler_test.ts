@@ -33,7 +33,7 @@ Deno.test('workspace resolver exposes exact exports, catalog fallbacks, and cano
   assertEquals(surface.catalogConflictCount, 0);
 });
 
-Deno.test('only the two router owners receive scoped imports and Fresh 2 stays global', async () => {
+Deno.test('only router owners receive scoped imports and the workspace uses Fresh 3 peers', async () => {
   const { scopes, imports } = await resolveWorkspaceSurface(repositoryRoot);
   const packages = toFileUrl(join(repositoryRoot, 'packages')).href;
   assertEquals(scopes, {
@@ -48,9 +48,9 @@ Deno.test('only the two router owners receive scoped imports and Fresh 2 stays g
     },
   });
   assertEquals(imports.rou3, undefined);
-  assertEquals(imports.vite, 'npm:vite@7.3.8');
-  assertEquals(imports.preact, 'npm:preact@^10.29.8');
-  assertEquals(imports['preact/jsx-runtime'], 'npm:preact@^10.29.8/jsx-runtime');
+  assertEquals(imports.vite, 'npm:vite@8.4.1');
+  assertEquals(imports.preact, 'npm:preact@^11.2.0');
+  assertEquals(imports['preact/jsx-runtime'], 'npm:preact@^11.2.0/jsx-runtime');
 });
 
 Deno.test('split router versions compile through scopes without relaxing other conflicts', async () => {

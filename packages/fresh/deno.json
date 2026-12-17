@@ -3,7 +3,7 @@
   "version": "0.0.11",
   "description": "Fresh runtime extensions, builders, forms, defer primitives, and route contracts for NetScript.",
   "license": "Apache-2.0",
-  "exclude": ["**/.output/**"],
+  "exclude": ["**/.fresh/**", "**/.nitro/**", "**/.output/**"],
   "exports": {
     ".": "./mod.ts",
     "./server": "./src/runtime/server/mod.ts",
@@ -70,6 +70,8 @@
       "README.md"
     ],
     "exclude": [
+      "**/.fresh/**",
+      "**/.nitro/**",
       "**/.output/**",
       "tests/",
       "tests/type-fixtures/",

@@ -93,9 +93,9 @@ describe('generateAppDenoJson', () => {
     );
     assertEquals(
       config.tasks.build,
-      'deno task deps:closure && deno install && deno run -A vite build --configLoader native',
+      'deno task deps:closure && deno task --cwd ../.. deps:verify && deno run --frozen -A vite build --configLoader native',
     );
-    assertEquals(config.tasks.serve, 'deno run -A vite preview');
+    assertEquals(config.tasks.serve, 'deno run --frozen -A vite preview --configLoader native');
   });
 
   it('should include Vite and Fresh plugin imports', () => {
@@ -177,7 +177,7 @@ describe('generateAppDenoJson', () => {
       'serve',
       'start',
     ]);
-    assertEquals(config.exclude, ['**/.output/*']);
+    assertEquals(config.exclude, ['**/.fresh/**', '**/.nitro/**', '**/.output/**']);
     assertEquals(Object.keys(config.imports).slice(0, 15), [
       '@app/',
       '@my-project/contracts',

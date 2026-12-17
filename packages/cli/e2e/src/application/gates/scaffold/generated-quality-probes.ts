@@ -49,7 +49,7 @@ class DesignRouteOutputError extends Error {}
 
 async function runQualityTask(
   projectRoot: string,
-  task: 'check' | 'lint',
+  task: 'check' | 'lint' | 'fmt:check',
 ): Promise<CommandResult> {
   const output = await new Deno.Command('deno', {
     args: ['task', task],
@@ -248,6 +248,14 @@ export async function runDesignProductionExclusionProbe(appRoot: string): Promis
   if (mutationError !== undefined) throw mutationError;
   if (!mutationRejected) {
     throw new Error('design exclusion detector accepted the planted design route output');
+  }
+
+  // Run while Fresh's type companions and the restored Nitro deployment exist.
+  for (const task of ['fmt:check', 'lint'] as const) {
+    const result = await runQualityTask(join(appRoot, '../..'), task);
+    if (result.code !== 0 || !parseReport(result, task).ok) {
+      throw new Error(`Post-build ${task} failed\n${result.stdout}\n${result.stderr}`);
+    }
   }
 
   console.log(JSON.stringify({
