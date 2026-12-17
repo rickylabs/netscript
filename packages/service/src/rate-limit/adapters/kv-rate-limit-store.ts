@@ -115,7 +115,7 @@ export function createKvRateLimitStore(
     reject: (error: unknown) => void;
   };
   type Group = { waiters: Set<Waiter>; start: () => void; cancelIfEmpty: () => void };
-  type Lane = { active: number; waiting?: Group };
+  type Lane = { active: number; waiting?: Group; retrying?: Set<Set<Waiter>> };
   const pending = new Map<string, Lane>();
 
   function fail(group: Set<Waiter>, error: unknown) {
@@ -156,7 +156,7 @@ export function createKvRateLimitStore(
     return { state, expireIn };
   }
 
-  async function reserve(key: KvKey, group: Set<Waiter>) {
+  async function reserve(key: KvKey, group: Set<Waiter>, lane: Lane) {
     try {
       for (let attempt = 0; attempt < maxAttempts && group.size; attempt++) {
         const entry = await kv.get<unknown>(key);
@@ -172,6 +172,9 @@ export function createKvRateLimitStore(
             expireIn,
           }]);
           if (!result.ok) {
+            // A stream of successors can otherwise repeatedly beat the same group
+            // between its read and CAS, exhausting the retry budget on our own writes.
+            (lane.retrying ??= new Set()).add(group);
             if (attempt + 1 === maxAttempts) {
               // Never include tentative admissions in the contention fallback.
               for (const waiter of group) {
@@ -215,6 +218,7 @@ export function createKvRateLimitStore(
     const deadline = setTimeout(() => {
       fail(waiters, new DOMException('KV reservation timed out', 'TimeoutError'));
       if (lane.waiting === group) delete lane.waiting;
+      else if (lane.retrying?.has(waiters)) lane.waiting?.start();
     }, 1000);
     queueMicrotask(() => {
       if (!lane.active) start();
@@ -223,7 +227,11 @@ export function createKvRateLimitStore(
     function cancelIfEmpty() {
       // Never let a future caller inherit an abandoned group's deadline.
       // Reads already submitted still count against the two-operation limit.
-      if (waiters.size || lane.waiting !== group) return;
+      if (waiters.size) return;
+      if (lane.waiting !== group) {
+        if (lane.retrying?.has(waiters)) lane.waiting?.start();
+        return;
+      }
       clearTimeout(bypass);
       clearTimeout(deadline);
       delete lane.waiting;
@@ -232,10 +240,16 @@ export function createKvRateLimitStore(
 
     function start() {
       if (lane.waiting !== group || lane.active >= 2) return;
+      // Aborted and timed-out groups still occupy their IO slot but cannot
+      // prevent the other slot making progress.
+      if (lane.retrying) {
+        for (const retry of lane.retrying) if (retry.size) return;
+      }
       delete lane.waiting;
       clearTimeout(bypass);
       lane.active++;
-      void reserve(key, waiters).finally(() => {
+      void reserve(key, waiters, lane).finally(() => {
+        lane.retrying?.delete(waiters);
         clearTimeout(deadline);
         lane.active--;
         if (lane.waiting) lane.waiting.start();

@@ -254,7 +254,8 @@ try {
 Use a new namespace when visibility, representation or lifetime changes. Tuple fields must
 be nonempty well-formed strings up to 256 UTF-8 bytes, with 1,024 bytes total including framing.
 Keys belong to one cache instance. `evictCacheKeys` validates up to 16 keys, deduplicates
-per owner and returns the worst outcome (`dropped`, `queued` or `evicted`). Keep mapping and
+per owner and returns the worst outcome (`dropped`, `queued` or `evicted`). An invalid key
+refuses the entire batch before any I/O. Keep mapping and
 eviction failures separate from the committed business result. Rollbacks never invalidate.
 
 Every admitted read checks the store. Readers in one cache share an active loader only for
@@ -267,7 +268,10 @@ and 2 seconds per caller and loader. Observe the loader signal and pass it to or
 
 `ReadCacheUnavailable` has code `READ_CACHE_UNAVAILABLE` and reason `capacity`, `deadline` or
 `storage`. Caller cancellation and origin exceptions pass through. A failed lookup only uses
-the bounded origin path when `fallbackOnStorageError` is true. It cannot fill. A failed fill
+the bounded origin path when `fallbackOnStorageError` is true. With this option the lookup
+waits at most 250 ms. The origin can use only the time left in the caller's budget and
+cannot fill. Cancellation, shutdown, capacity refusal and expiry of the caller's budget
+never trigger an origin read. A failed fill
 reports `fillError` and returns the successful origin snapshot. The optional `onEvent` receives
 only event names. No keys, values or raw failures are included.
 
@@ -332,7 +336,9 @@ Open the Redis adapter explicitly at startup. The opener checks Redis 7 expiry i
 before returning the capability and disables command replay on its connection.
 The probe connects immediately even when `lazyConnect` is set. Commands time out after
 1,000 ms by default. Set `options.commandTimeout` to a positive integer in milliseconds
-up to 2,147,483,647 to change that limit.
+up to 2,147,483,647 to change that limit. Each reservation shares one deadline
+across client acquisition and the reply. A timeout after dispatch leaves the outcome
+unknown. The adapter never retries the reservation.
 
 ```ts
 import { RedisKvAdapter } from '@netscript/kv/redis';

@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertNotEquals, assertRejects } from '@std/assert';
 import { stub } from '@std/testing/mock';
+import { RedisConnectionManager } from '../adapters/redis/connection.ts';
 import { Redis } from 'ioredis';
 import { RedisKvAdapter } from '@netscript/kv/redis';
 import { fixedWindowKey } from '../adapters/redis/fixed-window.ts';
@@ -156,5 +157,37 @@ Deno.test({
     }
     assert((await kv.reserveFixedWindow(key, 2, windowMs)).allowed);
     assert(!(await kv.reserveFixedWindow(key, 2, windowMs)).allowed);
+  },
+});
+
+Deno.test({
+  name: 'Redis quota acquisition times out before dispatch and a late client cannot write',
+  ignore: !url,
+  async fn() {
+    assert(url);
+    await using kv = await RedisKvAdapter.openFixedWindow({
+      url,
+      namespace: crypto.randomUUID(),
+      options: { commandTimeout: 250 },
+    });
+    const delayed = Promise.withResolvers<Redis>();
+    {
+      using acquire = stub(RedisConnectionManager.prototype, 'ensureClient', () => delayed.promise);
+      using send = stub(
+        Redis.prototype,
+        'eval',
+        () => Promise.reject(new Error('unexpected write')),
+      );
+      const failure = await assertRejects(
+        () => kv.reserveFixedWindow(key, 1, windowMs),
+        DOMException,
+      );
+      assertEquals(failure.name, 'TimeoutError');
+      assertEquals(acquire.calls.length, 1);
+      delayed.reject(new Error('late connection failure'));
+      await Promise.resolve();
+      assertEquals(send.calls.length, 0);
+    }
+    assert((await kv.reserveFixedWindow(key, 1, windowMs)).allowed);
   },
 });

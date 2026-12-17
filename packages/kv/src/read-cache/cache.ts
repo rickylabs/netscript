@@ -101,15 +101,22 @@ export function createReadCache<T>(kv: FencedKv, options: ReadCacheOptions): Rea
         : new Budget(loadMs, closing.signal);
       try {
         let opened: OpenFill<T> | undefined;
+        // Leave time for an unfenced origin read only when explicitly enabled.
+        // A tighter caller deadline still wins and never starts a fallback.
+        const lookup = fallbackOnStorageError && loadMs > 250
+          ? new Budget(250, caller.signal)
+          : caller;
         try {
-          opened = await caller.wait(() =>
-            storage.run(() => kv.openFill<T>([id], limits, caller.signal))
+          opened = await lookup.wait(() =>
+            storage.run(() => kv.openFill<T>([id], limits, lookup.signal))
           );
         } catch (error) {
           caller.check();
           if (error instanceof ReadCacheUnavailable && error.reason === 'capacity') throw error;
           report('lookupError');
           if (!fallbackOnStorageError) throw new ReadCacheUnavailable('storage');
+        } finally {
+          if (lookup !== caller) lookup.stop();
         }
         if (opened?.hit) return { value: opened.value, hit: true };
         return await flights.join(id, opened?.generation, load, caller);

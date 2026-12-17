@@ -17,8 +17,10 @@ The private test prefix is unique per process group. Tenant and subject use byte
 lengths. Neither limit nor request identity enters the counter key. A changing
 budget exercises 3 → 1 → 2 → 2 → 3, with admissions true, false, true, false, true.
 The probe checks malformed numbers, values beyond safe integers, the maximum safe
-count, missing time alignment, incorrect expiry, pre-abort and delimiter collisions.
-The server clock rejects reservations in a previous or future window. An invalid
+count, incorrect expiry, pre-abort and delimiter collisions. The client checks
+deadline alignment. The probe does not exercise a misaligned deadline. The script
+trusts the client's aligned deadline, duration and limit. It uses the server clock
+to reject reservations in a previous or future window. An invalid
 counter raises an error and remains unchanged. No fallback increments the key.
 
 [Raw readings](samples.jsonl) include worker process CPU summed across each burst,

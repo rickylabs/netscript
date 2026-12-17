@@ -70,6 +70,7 @@ export function fixedWindowKey(namespace: string, key: KvKey, windowMs: number):
 export async function openReservation(
   connection: RedisConnectionManager,
   namespace: string,
+  commandTimeout: number,
 ): Promise<WindowKv['reserveFixedWindow']> {
   field(namespace);
   const client = await connection.ensureClient();
@@ -85,11 +86,25 @@ export async function openReservation(
       throw new RangeError('Invalid quota bounds');
     }
     const counter = fixedWindowKey(namespace, key, windowMs);
-    const ready = connection.ensureClient();
-    const redis = await (signal ? abortable(ready, signal) : ready);
-    signal?.throwIfAborted();
-    const pending = redis.eval(RESERVE, 1, counter, limit, windowMs);
-    const reply = await (signal ? abortable(pending, signal) : pending);
+    // A reconnect may outlast a reservation. Detach this waiter without
+    // cancelling the shared connection or retrying a possibly committed write.
+    const deadline = performance.now() + commandTimeout;
+    const timer = new AbortController();
+    const cutoff = signal ? AbortSignal.any([signal, timer.signal]) : timer.signal;
+    const expire = () =>
+      timer.abort(new DOMException('Quota reservation timed out', 'TimeoutError'));
+    const id = setTimeout(expire, commandTimeout);
+    let reply: unknown;
+    try {
+      const redis = await abortable(connection.ensureClient(), cutoff);
+      if (performance.now() >= deadline) expire();
+      cutoff.throwIfAborted();
+      reply = await abortable(redis.eval(RESERVE, 1, counter, limit, windowMs), cutoff);
+      if (performance.now() >= deadline) expire();
+      cutoff.throwIfAborted();
+    } finally {
+      clearTimeout(id);
+    }
     if (!Array.isArray(reply) || reply.length !== 3) throw new Error('Invalid reservation reply');
     const [flag, observedAt, resetAt] = reply;
     if (

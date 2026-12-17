@@ -146,7 +146,7 @@ export class RedisKvAdapter implements WatchableKv {
       },
     });
     try {
-      const reserveFixedWindow = await openReservation(kv.connection, kv.namespace);
+      const reserveFixedWindow = await openReservation(kv.connection, kv.namespace, commandTimeout);
       return Object.assign(kv, { reserveFixedWindow });
     } catch (error) {
       await kv.close();
