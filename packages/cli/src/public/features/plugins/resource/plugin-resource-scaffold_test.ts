@@ -393,10 +393,19 @@ Deno.test({
         assertEquals(parsed.provenance.resource, 'chat-route');
       }
 
+      // Mirror the generated README. Checking just the four starter files cannot resolve
+      // the project config and plugin dependencies used by a frozen production build.
+      const install = await new Deno.Command(Deno.execPath(), {
+        cwd: projectRoot,
+        args: ['install'],
+      }).output();
+      assert(install.success, new TextDecoder().decode(install.stderr));
+      const lock = await Deno.readTextFile(join(projectRoot, 'deno.lock'));
+
       // 1. Type-check all 4 landed starter files directly inside the scaffolded app.
       const checkResult = await checkGeneratedFiles({
         cwd: projectRoot,
-        args: ['check', '--unstable-kv', ...landedAppFiles],
+        args: ['check', '--frozen', '--unstable-kv', ...landedAppFiles],
       });
       assertEquals(
         checkResult.code,
@@ -450,6 +459,8 @@ Deno.test({
           new TextDecoder().decode(buildResult.stdout)
         }`,
       );
+
+      assertEquals(await Deno.readTextFile(join(projectRoot, 'deno.lock')), lock);
 
       // 5. Start the built server WITHOUT a streams env and verify /health, /chat, POST, and no SSRF.
       runningServer = await startBuiltWebServer(appDir);

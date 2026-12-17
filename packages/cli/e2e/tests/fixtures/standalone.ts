@@ -44,11 +44,9 @@ async function generate(dir: string, aspire: boolean) {
   const settings = JSON.parse(await Deno.readTextFile(join(root, 'appsettings.json'))).NetScript;
   assert(settings.Services.orders && settings.Services.orders.Enabled !== false);
   assertEquals(Boolean(settings.Apps?.web), aspire);
-  // Use the reviewed consumer resolution for the initial install, freeze every build.
-  await Deno.copyFile(
-    join(repo, 'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock'),
-    join(root, 'deno.lock'),
-  );
+  // Start with the actual generated workspace. Materialize its graph once as the README
+  // prescribes, then require every check and production build to keep that lock intact.
+  await run(root, ['install']);
   const entries = [
     'main.ts',
     'client.ts',
@@ -58,7 +56,6 @@ async function generate(dir: string, aspire: boolean) {
     'routes/index.tsx',
     'routes/health.tsx',
   ];
-  await run(web, ['install', '--entrypoint', ...entries]);
   const lock = await Deno.readTextFile(join(root, 'deno.lock'));
   await run(web, ['check', '--unstable-kv', '--frozen', ...entries]);
   return { root, web, lock };
