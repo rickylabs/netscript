@@ -42,7 +42,7 @@ if (negative === '1') {
   const path = join(app, 'components/ui/code-block.tsx');
   const source = readFileSync(path, 'utf8');
   const withoutMemo = source.replace(
-    /const highlighted = useMemo\(\s*\(\)\s*=>\s*([\s\S]*?),\s*\[code, lang\],\s*\);/,
+    /const highlighted = useMemo\(\s*\(\)\s*=>\s*([\s\S]*?),\s*\[source, language\],\s*\);/,
     'const highlighted = $1;',
   );
   if (withoutMemo === source) throw new Error('No-memo negative control did not match CodeBlock');
