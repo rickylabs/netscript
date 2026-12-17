@@ -110,7 +110,7 @@ Deno.test('generated Vite dev reload and Nitro start resolve npm and workspace K
     await Deno.mkdir(streams, { recursive: true });
     await Deno.writeTextFile(
       join(streams, 'mod.ts'),
-      "export { basename } from 'jsr:@std/path@^1.1.6';\n",
+      "export { basename } from 'jsr:@std/path@1/basename';\n",
     );
     await Deno.writeTextFile(
       join(app, 'routes/alias-probe.ts'),
