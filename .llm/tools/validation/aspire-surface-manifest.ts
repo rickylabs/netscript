@@ -413,6 +413,12 @@ const RULES: readonly Rule[] = [
   },
   // ---- maintainer tooling ----
   {
+    test: starts('tools/bench/'),
+    cls: 'tooling-doc',
+    owner: 'web-runtime-S7',
+    disposition: 'standalone benchmark harness; --no-aspire scaffold references only, no version pins',
+  },
+  {
     test: starts('tools/fresh-ui-browser/'),
     cls: 'tooling-doc',
     owner: 'design-system-S0',
