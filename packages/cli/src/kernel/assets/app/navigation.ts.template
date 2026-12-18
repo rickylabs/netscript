@@ -71,7 +71,9 @@ export function developmentReferencesAvailable(): boolean {
       env?: Readonly<Record<string, string | undefined>>;
     };
   }).process;
-  if ((!runtime?.versions?.node && !runtime?.versions?.bun) || runtime.versions?.deno || !runtime.env) {
+  if (
+    (!runtime?.versions?.node && !runtime?.versions?.bun) || runtime.versions?.deno || !runtime.env
+  ) {
     return false;
   }
   // Indexed lookup prevents Vite from statically inlining process.env.NODE_ENV.
