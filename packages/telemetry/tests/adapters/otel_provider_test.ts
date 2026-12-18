@@ -158,21 +158,34 @@ Deno.test('SDK provider binds and unbinds exit hooks cleanly on Node/Bun without
   const replace = (key: string, value: unknown) =>
     Object.defineProperty(globalThis, key, { configurable: true, value });
 
-  const listeners = new Map<string, Set<() => void>>();
-  const fakeProcess = {
-    versions: { bun: '1.5.0', node: '24.0.0' },
-    on(event: string, listener: () => void) {
-      const set = listeners.get(event) ?? new Set();
-      set.add(listener);
-      listeners.set(event, set);
-    },
-    off(event: string, listener: () => void) {
-      listeners.get(event)?.delete(listener);
-    },
+  const makeFakeProcess = () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const kills: Array<[number, string | undefined]> = [];
+    const proc = {
+      pid: 4242,
+      versions: { bun: '1.5.0', node: '24.0.0' },
+      on(event: string, listener: () => void) {
+        const set = listeners.get(event) ?? new Set();
+        set.add(listener);
+        listeners.set(event, set);
+      },
+      once(event: string, listener: () => void) {
+        const set = listeners.get(event) ?? new Set();
+        set.add(listener);
+        listeners.set(event, set);
+      },
+      off(event: string, listener: () => void) {
+        listeners.get(event)?.delete(listener);
+      },
+      listenerCount(event: string) {
+        return listeners.get(event)?.size ?? 0;
+      },
+      kill(pid: number, signal?: string) {
+        kills.push([pid, signal]);
+      },
+    };
+    return { listeners, kills, proc };
   };
-
-  const fake = createFakeSdk();
-  const provider = createOtelSdkProvider({}, fake.loadSdk);
 
   try {
     Reflect.deleteProperty(globalThis, 'Deno');
@@ -180,23 +193,49 @@ Deno.test('SDK provider binds and unbinds exit hooks cleanly on Node/Bun without
     replace('navigator', { userAgent: 'Bun/1.5.0' });
     replace('addEventListener', undefined);
     replace('removeEventListener', undefined);
-    replace('process', fakeProcess);
 
-    await provider.register();
-    assertEquals(listeners.get('beforeExit')?.size, 1);
-    assertEquals(listeners.get('SIGTERM')?.size, 1);
+    // Case 1: No host SIGTERM handler — beforeExit detaches on first fire, SIGTERM re-raises after drain.
+    {
+      const { listeners, kills, proc } = makeFakeProcess();
+      replace('process', proc);
+      const fake = createFakeSdk();
+      const provider = createOtelSdkProvider({}, fake.loadSdk);
 
-    // Fire beforeExit and SIGTERM hooks to prove flush + shutdown run without Deno APIs.
-    for (const fn of [...(listeners.get('beforeExit') ?? [])]) fn();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    assert(fake.calls.includes('trace:forceFlush'));
+      await provider.register();
+      assertEquals(listeners.get('beforeExit')?.size, 1);
+      assertEquals(listeners.get('SIGTERM')?.size, 1);
 
-    for (const fn of [...(listeners.get('SIGTERM') ?? [])]) fn();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    assert(fake.calls.includes('trace:shutdown'));
-    assert(fake.calls.includes('meter:shutdown'));
-    assertEquals(listeners.get('beforeExit')?.size, 0);
-    assertEquals(listeners.get('SIGTERM')?.size, 0);
+      for (const fn of [...(listeners.get('beforeExit') ?? [])]) fn();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assertEquals(listeners.get('beforeExit')?.size, 0);
+      assertEquals(fake.calls.filter((c) => c === 'trace:forceFlush').length, 1);
+
+      for (const fn of [...(listeners.get('SIGTERM') ?? [])]) fn();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert(fake.calls.includes('trace:shutdown'));
+      assert(fake.calls.includes('meter:shutdown'));
+      assertEquals(listeners.get('SIGTERM')?.size, 0);
+      assertEquals(kills, [[4242, 'SIGTERM']]);
+    }
+
+    // Case 2: Host owns a SIGTERM listener — provider drains and does not re-raise SIGTERM.
+    {
+      const { listeners, kills, proc } = makeFakeProcess();
+      const hostHandler = () => {};
+      proc.on('SIGTERM', hostHandler);
+      replace('process', proc);
+      const fake = createFakeSdk();
+      const provider = createOtelSdkProvider({}, fake.loadSdk);
+
+      await provider.register();
+      assertEquals(listeners.get('SIGTERM')?.size, 2);
+
+      for (const fn of [...(listeners.get('SIGTERM') ?? [])]) fn();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert(fake.calls.includes('trace:shutdown'));
+      assertEquals(listeners.get('SIGTERM')?.size, 1);
+      assertEquals(kills, []);
+    }
   } finally {
     for (
       const key of [

@@ -278,8 +278,12 @@ export const defaultSdkLoader: SdkLoader = async (options): Promise<SdkBinding> 
 
 interface SignalProcessLike {
   readonly on?: (event: string, listener: () => void) => unknown;
+  readonly once?: (event: string, listener: () => void) => unknown;
   readonly off?: (event: string, listener: () => void) => unknown;
   readonly removeListener?: (event: string, listener: () => void) => unknown;
+  readonly listenerCount?: (event: string) => number;
+  readonly kill?: (pid: number, signal?: string) => unknown;
+  readonly pid?: number;
 }
 
 function getSignalProcess(): SignalProcessLike | undefined {
@@ -350,10 +354,27 @@ export class OtelSdkTracerProvider implements TracerProviderPort {
     void this.forceFlush();
   };
 
+  readonly #onProcessBeforeExit = (): void => {
+    // Fire at most once so ref'd exporter I/O cannot re-trigger Node/Bun's `beforeExit` loop.
+    const proc = this.#boundProcessBeforeExit;
+    this.#boundProcessBeforeExit = undefined;
+    if (proc) {
+      try {
+        const detach = proc.off ?? proc.removeListener;
+        detach?.call(proc, 'beforeExit', this.#onProcessBeforeExit);
+      } catch {
+        // Best-effort cleanup.
+      }
+    }
+    this.#onBeforeUnload();
+  };
+
   readonly #onSigterm = (): void => {
-    // The composing runtime owns termination and the exit code after its drain.
-    // SDK shutdown removes listeners before awaiting exporters; a stalled exporter
-    // cannot retain this signal flush indefinitely.
+    // On Deno (and on Node/Bun when the composing runtime installed its own
+    // SIGTERM handler), the composing runtime owns termination and exit code.
+    // On Node/Bun with no other SIGTERM listener, re-raise SIGTERM after the
+    // bounded drain so registering telemetry never traps process termination.
+    const proc = this.#boundProcessSigterm;
     let timer: ReturnType<typeof setTimeout> | undefined;
     void Promise.race([
       this.shutdown(),
@@ -361,7 +382,19 @@ export class OtelSdkTracerProvider implements TracerProviderPort {
         timer = setTimeout(resolve, 5_000);
         unrefRuntimeTimer(timer);
       }),
-    ]).catch(() => undefined).finally(() => clearTimeout(timer));
+    ]).catch(() => undefined).finally(() => {
+      clearTimeout(timer);
+      if (
+        proc && typeof proc.kill === 'function' && typeof proc.pid === 'number' &&
+        (proc.listenerCount?.('SIGTERM') ?? 0) === 0
+      ) {
+        try {
+          proc.kill(proc.pid, 'SIGTERM');
+        } catch {
+          // Process may already be exiting or platform lacks POSIX signals.
+        }
+      }
+    });
   };
 
   /**
@@ -426,9 +459,10 @@ export class OtelSdkTracerProvider implements TracerProviderPort {
       this.#boundBeforeUnload = true;
     } else {
       const proc = getSignalProcess();
-      if (typeof proc?.on === 'function') {
+      const bindOnce = proc?.once ?? proc?.on;
+      if (typeof bindOnce === 'function') {
         try {
-          proc.on('beforeExit', this.#onBeforeUnload);
+          bindOnce.call(proc, 'beforeExit', this.#onProcessBeforeExit);
           this.#boundProcessBeforeExit = proc;
         } catch {
           // Best-effort exit hook; explicit shutdown remains primary.
@@ -469,7 +503,7 @@ export class OtelSdkTracerProvider implements TracerProviderPort {
       try {
         const detach = this.#boundProcessBeforeExit.off ??
           this.#boundProcessBeforeExit.removeListener;
-        detach?.call(this.#boundProcessBeforeExit, 'beforeExit', this.#onBeforeUnload);
+        detach?.call(this.#boundProcessBeforeExit, 'beforeExit', this.#onProcessBeforeExit);
       } catch {
         // Mirror the guard in #bindExitFlush.
       }

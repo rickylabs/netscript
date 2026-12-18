@@ -242,11 +242,14 @@ async function initializeKv(config?: SharedKvConfig): Promise<WatchableKv> {
   }
 
   if (typeof Deno === 'undefined' || typeof Deno.openKv !== 'function') {
-    throw new KvConnectionError(
-      'Deno KV is not available in this runtime. ' +
+    const detail = typeof Deno !== 'undefined'
+      ? 'Deno KV requires running Deno with `--unstable-kv`. ' +
+        "Pass `--unstable-kv`, opt into Redis/Garnet (`import '@netscript/kv/redis'` and set `REDIS_URI` or `GARNET_URI`), " +
+        'or disable server KV caching (`deploy.serverCache: false` / `NETSCRIPT_SERVER_CACHE=false`).'
+      : 'Deno KV is not available in this runtime. ' +
         "On Node or Bun, opt into Redis/Garnet (`import '@netscript/kv/redis'` and set `REDIS_URI` or `GARNET_URI`), " +
-        'or disable server KV caching (`deploy.serverCache: false` / `NETSCRIPT_SERVER_CACHE=false`).',
-    );
+        'or disable server KV caching (`deploy.serverCache: false` / `NETSCRIPT_SERVER_CACHE=false`).';
+    throw new KvConnectionError(detail);
   }
 
   activeProvider = 'deno-kv';
