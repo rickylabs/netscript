@@ -31,9 +31,9 @@ on:
         default: '47'
         type: string
       dispatch-publish:
-        description: Automatically dispatch release-preview-publish.yml at the created preview-* tag
+        description: Optional bot dispatch of release-preview-publish.yml (default false — JSR scope membership requires a human scope-member actor to dispatch OIDC upload)
         required: false
-        default: true
+        default: false
         type: boolean
       dry-run:
         description: Prepare and verify detached release commit R and tag manifest locally without pushing
@@ -359,5 +359,8 @@ jobs:
             echo "- Dry run: \`${DRY_RUN}\`"
             if [[ -n "$DISPATCH_URL" ]]; then
               echo "- Publisher run (awaiting \`preview-publish\` maintainer approval): ${DISPATCH_URL}"
+            elif [[ "$DRY_RUN" != "true" && -n "$PREVIEW_TAG" ]]; then
+              echo "- Next step (dispatch publisher as a \`@netscript\` JSR scope member so OIDC actor passes scope-membership check):"
+              echo "  \`gh workflow run release-preview-publish.yml --ref ${PREVIEW_TAG}\`"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
