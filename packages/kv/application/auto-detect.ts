@@ -3,6 +3,7 @@
  */
 
 import { createPackageLogger } from '@netscript/logger';
+import { readKvRuntimeEnv } from './_runtime-env.ts';
 
 const logger = createPackageLogger('kv');
 
@@ -49,14 +50,14 @@ export function maskRedisUrl(url: string): string {
  */
 export function getRedisConnectionFromEnv(): string | undefined {
   for (const key of REDIS_ENV_KEYS) {
-    const value = Deno.env.get(key);
+    const value = readKvRuntimeEnv(key);
     if (value) {
       return value;
     }
   }
 
   for (const key of REDIS_CONNECTION_STRING_KEYS) {
-    const connectionString = Deno.env.get(key);
+    const connectionString = readKvRuntimeEnv(key);
     if (!connectionString) {
       continue;
     }
@@ -77,7 +78,7 @@ export function getRedisConnectionFromEnv(): string | undefined {
   }
 
   for (const key of REDIS_SERVICE_DISCOVERY_KEYS) {
-    const value = Deno.env.get(key);
+    const value = readKvRuntimeEnv(key);
     if (!value) {
       continue;
     }
@@ -99,14 +100,14 @@ export function getRedisConnectionFromEnv(): string | undefined {
  */
 export function getDenoKvConnectionFromEnv(): string | undefined {
   for (const key of DENO_KV_SERVICE_DISCOVERY_KEYS) {
-    const value = Deno.env.get(key);
+    const value = readKvRuntimeEnv(key);
     if (value) {
       return value;
     }
   }
 
   for (const key of DENO_KV_ENV_KEYS) {
-    const value = Deno.env.get(key);
+    const value = readKvRuntimeEnv(key);
     if (value) {
       return value;
     }
@@ -121,7 +122,7 @@ export function getDenoKvConnectionFromEnv(): string | undefined {
  * @returns The chosen provider and any discovered connection URL/path
  */
 export function autoDetectProvider(): AutoDetectedProvider {
-  const cacheProvider = Deno.env.get('CACHE_PROVIDER')?.toLowerCase();
+  const cacheProvider = readKvRuntimeEnv('CACHE_PROVIDER')?.toLowerCase();
 
   if (cacheProvider === 'denokv' || cacheProvider === 'deno-kv') {
     const url = getDenoKvConnectionFromEnv();
@@ -144,9 +145,9 @@ export function autoDetectProvider(): AutoDetectedProvider {
     });
   }
 
-  if (Deno.env.get('NITRO_PRESET')) {
+  if (readKvRuntimeEnv('NITRO_PRESET')) {
     logger.debug('Nitro runtime detected; falling back to current Deno KV implementation', {
-      nitroPreset: Deno.env.get('NITRO_PRESET'),
+      nitroPreset: readKvRuntimeEnv('NITRO_PRESET'),
     });
   }
 

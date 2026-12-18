@@ -1,9 +1,16 @@
 // Server-only: project configuration and filesystem paths never enter island props.
 import { findWorkspaceRoot } from '@netscript/config';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import process from 'node:process';
 import { z } from 'zod';
 import { capabilityCommands, type ScaffoldCapability, type ScaffoldRecords } from './scaffold-contract.ts';
 import { probeScaffoldPlugin } from './scaffold-plugin-capabilities.ts';
+
+function isNotFound(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error &&
+    (error as { code?: unknown }).code === 'ENOENT';
+}
 
 const resourceSchema = z.object({ Enabled: z.boolean().optional(), PluginReferences: z.array(z.string()).optional() });
 const settingsSchema = z.object({ NetScript: z.object({
@@ -22,15 +29,15 @@ export async function readScaffoldPluginIdentities(root: string) {
   const installed = new Map<string, { name: string; apps: readonly string[] }>();
   for (const parent of [root, join(root, 'plugins')]) {
     try {
-      for await (const entry of Deno.readDir(parent)) {
-        if (!entry.isDirectory || entry.name.startsWith('.')) continue;
+      for (const entry of await readdir(parent, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
         try {
-          const manifest = manifestSchema.parse(JSON.parse(await Deno.readTextFile(join(parent, entry.name, 'scaffold.plugin.json'))));
+          const manifest = manifestSchema.parse(JSON.parse(await readFile(join(parent, entry.name, 'scaffold.plugin.json'), 'utf8')));
           const identity = manifest.linking ?? (manifest.officialSource ? { canonicalName: manifest.officialSource.canonicalName, resourceConfigKey: manifest.officialSource.serviceConfigKey ?? entry.name } : undefined);
           if (identity) installed.set(identity.canonicalName, { name: identity.resourceConfigKey, apps: manifest.linking?.consumers?.apps ?? [] });
-        } catch (error) { if (!(error instanceof Deno.errors.NotFound)) throw error; }
+        } catch (error) { if (!isNotFound(error)) throw error; }
       }
-    } catch (error) { if (!(error instanceof Deno.errors.NotFound)) throw error; }
+    } catch (error) { if (!isNotFound(error)) throw error; }
   }
   return installed;
 }
@@ -54,10 +61,10 @@ export async function readScaffoldInventory() {
     const installed = new Map(manifest.plugins.map(plugin => [plugin.name, {name:plugin.key, apps:plugin.consumers ?? []}]));
     return {settings,installed,root:undefined};
   }
-  const root = await findWorkspaceRoot(Deno.cwd());
-  const text = await Deno.readTextFile(join(root, 'appsettings.json')).catch((error) => {
-    if (!(error instanceof Deno.errors.NotFound)) throw error;
-    return Deno.readTextFile(join(root, 'dotnet/AppHost/appsettings.json'));
+  const root = await findWorkspaceRoot(process.cwd());
+  const text = await readFile(join(root, 'appsettings.json'), 'utf8').catch((error) => {
+    if (!isNotFound(error)) throw error;
+    return readFile(join(root, 'dotnet/AppHost/appsettings.json'), 'utf8');
   });
   const settings = settingsSchema.parse(JSON.parse(text));
   return {settings,installed:await readScaffoldPluginIdentities(root),root};
@@ -83,8 +90,8 @@ export async function readScaffoldCapabilities(request?: Request, records?: Scaf
       if (identity && !scoped) return { id, label: labels[id], state: 'installed-unwired', description: 'Installed, but not linked to this application.', command: 'netscript plugin doctor' };
       if (id === 'auth') {
         let authRoute = import.meta.env?.NETSCRIPT_BUILD && Object.keys(import.meta.glob('../routes/auth/[[]action[]].ts')).length > 0;
-        if (root) try { authRoute = (await Deno.stat(join(Deno.cwd(), 'routes/auth/[action].ts'))).isFile; }
-        catch (error) { if (!(error instanceof Deno.errors.NotFound)) throw error; }
+        if (root) try { authRoute = (await stat(join(process.cwd(), 'routes/auth/[action].ts'))).isFile(); }
+        catch (error) { if (!isNotFound(error)) throw error; }
         return { id, label: labels[id], state: authRoute && resource ? 'ready' : 'installed-unwired', description: authRoute && resource ? 'Continue with your configured identity provider.' : 'The authentication route is not connected to this app.', command: authRoute && resource ? undefined : 'netscript plugin doctor' };
       }
       if (!resource && id !== 'ai') return { id, label: labels[id], state: 'installed-unwired', description: 'Installed, but its runtime resource is not configured.', command: 'netscript plugin doctor' };

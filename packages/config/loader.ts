@@ -4,8 +4,12 @@
  * Configuration file loading and caching utilities.
  */
 
-import { join } from '@std/path';
+import { join, resolve } from '@std/path';
+import { stat } from 'node:fs/promises';
+import process from 'node:process';
+import { pathToFileURL } from 'node:url';
 import { NetScriptConfigSchema } from './src/domain/mod.ts';
+import { readRuntimeEnv } from './src/runtime-env.ts';
 import type { LoadConfigOptions, NetScriptConfig } from './types.ts';
 
 /**
@@ -48,7 +52,7 @@ let cachedConfig: NetScriptConfig | null = null;
 export async function loadConfig(options?: LoadConfigOptions): Promise<NetScriptConfig> {
   // In compiled binaries, NETSCRIPT_PROJECT_ROOT points to the compile-time project root
   // which matches the VFS paths embedded in the binary. Fall back to CWD for development.
-  const cwd = options?.cwd ?? Deno.env.get('NETSCRIPT_PROJECT_ROOT') ?? Deno.cwd();
+  const cwd = options?.cwd ?? readRuntimeEnv('NETSCRIPT_PROJECT_ROOT') ?? process.cwd();
 
   // If explicit file provided, use it
   if (options?.configFile) {
@@ -66,8 +70,8 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<NetScript
   for (const file of CONFIG_FILES) {
     const path = join(cwd, file);
     try {
-      const stat = await Deno.stat(path);
-      if (stat.isFile) {
+      const info = await stat(path);
+      if (info.isFile()) {
         return loadConfigFile(path);
       }
     } catch {
@@ -87,8 +91,8 @@ export async function loadConfig(options?: LoadConfigOptions): Promise<NetScript
  */
 async function loadConfigFile(path: string): Promise<NetScriptConfig> {
   // If already a file:// URL (from import.meta.resolve), use directly
-  // Otherwise convert Windows path to file URL
-  const fileUrl = path.startsWith('file://') ? path : `file:///${path.replace(/\\/g, '/')}`;
+  // Otherwise convert filesystem path to file URL cross-platform
+  const fileUrl = path.startsWith('file://') ? path : pathToFileURL(resolve(path)).href;
 
   const module = await import(fileUrl);
   const config = module.default ?? module;

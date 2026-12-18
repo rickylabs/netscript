@@ -1,5 +1,7 @@
 import { assertEquals } from '@std/assert';
-import { readRuntimeEnv } from '../../src/config/runtime-env.ts';
+import { readRuntimeEnv, readRuntimeEnvObject } from '../../src/config/runtime-env.ts';
+import { extractJobTraceContext } from '../../context.ts';
+import { createJobSubprocessEnv } from '../../instrumentation.ts';
 import {
   clearProviderRegistration,
   getTelemetryConfig,
@@ -41,8 +43,21 @@ Deno.test('runtime configuration reads native Node and avoids browser and Deno s
     const node = { versions: { node: '24' }, env: { DENO_ENV: 'production' } };
     replace('process', node);
     assertEquals(readRuntimeEnv('DENO_ENV'), 'production');
+    assertEquals(readRuntimeEnvObject(), { DENO_ENV: 'production' });
+    replace('navigator', { userAgent: 'Bun/1.5.0' });
+    replace('process', {
+      versions: { bun: '1.5.0' },
+      env: {
+        DENO_ENV: 'production',
+        TRACEPARENT: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      },
+    });
+    assertEquals(readRuntimeEnv('DENO_ENV'), 'production');
+    assertEquals(extractJobTraceContext() !== null, true);
+    assertEquals(createJobSubprocessEnv().DENO_ENV, 'production');
     replace('window', {});
     assertEquals(readRuntimeEnv('DENO_ENV'), undefined);
+    assertEquals(readRuntimeEnvObject(), {});
     Reflect.deleteProperty(globalThis, 'window');
     replace('process', { ...node, versions: { node: '24', deno: '2' } });
     assertEquals(readRuntimeEnv('DENO_ENV'), undefined);

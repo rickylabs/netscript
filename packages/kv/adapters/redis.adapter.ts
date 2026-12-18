@@ -17,6 +17,7 @@
 import { createWatchHandle } from '../application/watch-handle.ts';
 import { KvConnectionError, KvError } from '../application/errors.ts';
 import { createPackageLogger } from '@netscript/logger';
+import { readKvRuntimeEnv } from '../application/_runtime-env.ts';
 import { combineAtomicValue } from '../application/atomic-combine.ts';
 import { generateVersionstamp, keyHasPrefix, keyToString } from '../application/keys.ts';
 import type { AtomicMutation } from '../types/kv-store.ts';
@@ -161,8 +162,8 @@ export class RedisKvAdapter implements WatchableKv {
    */
   constructor(config: import('./redis/types.ts').RedisKvOptions = {}) {
     const url = config.url ??
-      Deno.env.get('REDIS_URI') ??
-      Deno.env.get('GARNET_URI') ??
+      readKvRuntimeEnv('REDIS_URI') ??
+      readKvRuntimeEnv('GARNET_URI') ??
       DEFAULT_REDIS_URL;
     this.namespace = config.namespace ?? DEFAULT_REDIS_NAMESPACE;
     this.supportsWatch = config.watch !== false;

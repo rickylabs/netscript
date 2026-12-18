@@ -58,9 +58,28 @@ export function rendersAppChrome(pathname: string): boolean {
  */
 export function developmentReferencesAvailable(): boolean {
   if (import.meta.env.MODE !== 'development') return false;
-  if (typeof Deno === 'undefined') return false;
-  const env = Deno.env;
-  return (env.get('MODE') ?? env.get('NODE_ENV')) === 'development';
+  if (typeof Deno !== 'undefined') {
+    const env = Deno.env;
+    return (env.get('MODE') ?? env.get('NODE_ENV')) === 'development';
+  }
+  if (typeof window !== 'undefined' || globalThis.navigator?.userAgent?.startsWith('Deno/')) {
+    return false;
+  }
+  const runtime = (globalThis as {
+    process?: {
+      versions?: { node?: string; bun?: string; deno?: string };
+      env?: Readonly<Record<string, string | undefined>>;
+    };
+  }).process;
+  if (
+    (!runtime?.versions?.node && !runtime?.versions?.bun) || runtime.versions?.deno || !runtime.env
+  ) {
+    return false;
+  }
+  // Indexed lookup prevents Vite from statically inlining process.env.NODE_ENV.
+  const modeKey = 'MODE';
+  const nodeEnvKey = 'NODE_ENV';
+  return (runtime.env[modeKey] ?? runtime.env[nodeEnvKey]) === 'development';
 }
 
 /** Navigation and command results exclude references unavailable in production. */

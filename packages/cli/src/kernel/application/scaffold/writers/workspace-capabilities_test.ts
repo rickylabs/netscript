@@ -28,7 +28,7 @@ async function capabilityFixture(root: string, app: string) {
       "import { probeScaffoldPlugin } from './scaffold-plugin-capabilities.ts';",
       "export let liveReads = 0; const probeScaffoldPlugin = async (_id: string, name: string) => { liveReads++; return {state: 'ready' as const, description: name}; };",
     )
-    .replaceAll('Deno.cwd()', JSON.stringify(app))
+    .replaceAll('process.cwd()', JSON.stringify(app))
     .replace("'./scaffold-contract.ts'", JSON.stringify(contract))
     .replace("'zod'", JSON.stringify(import.meta.resolve('zod')));
   return await import(moduleUrl(source));
