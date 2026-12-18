@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish and update, for example v0.0.1-alpha.1."
+        description: "Optional tag for dry_run from main; for real publish recovery, dispatch at the v* tag ref (gh workflow run publish.yml --ref vX.Y.Z)."
         required: false
         type: string
       dry_run:
@@ -15,15 +15,24 @@ on:
         default: false
         type: boolean
 
-permissions:
-  id-token: write
-  contents: write
-  statuses: read
+# Least-privilege default: no workflow-level OIDC or write permissions (RFC 0025).
+# Verification, JSR_API_TOKEN provisioning, OIDC upload (under maintainer-approved
+# v*-tag-only environment `release-stable-publish`), JSR settings reconciliation,
+# and GitHub Release note updates run in isolated jobs with minimal permissions.
+permissions: {}
 
 jobs:
-  publish:
+  verify-and-readiness:
+    if: (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && github.repository == 'rickylabs/netscript'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      dry_run: ${{ steps.release.outputs.dry_run }}
     steps:
       # Human release flow:
       # 1. The supervisor drafts one GitHub Release for v0.0.1-alpha.1.
@@ -47,6 +56,18 @@ jobs:
           dry_run="${INPUT_DRY_RUN:-false}"
           if [ "$EVENT_NAME" = "release" ]; then
             dry_run="false"
+          fi
+          if [ "$dry_run" != "true" ] && [[ "${GITHUB_REF:-}" != refs/tags/v* ]]; then
+            echo "Real stable publication must run at a refs/tags/v* tag ref so OIDC provenance attests the tagged commit (use: gh workflow run publish.yml --ref ${tag:-vX.Y.Z}); got ref: ${GITHUB_REF:-<empty>}." >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] && [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$GITHUB_REF_NAME" ]; then
+            echo "inputs.tag ($INPUT_TAG) does not match dispatched tag ref ($GITHUB_REF_NAME)." >&2
+            exit 1
+          fi
+          if [ "$dry_run" != "true" ] && [[ "$tag" != v* ]]; then
+            echo "Stable publication requires a v* release tag; got: $tag" >&2
+            exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -79,10 +100,80 @@ jobs:
       - name: Publish readiness
         run: deno task publish:readiness
 
+  provision-jsr:
+    needs: verify-and-readiness
+    if: (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && github.repository == 'rickylabs/netscript'
+    environment: release-stable-provision
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.verify-and-readiness.outputs.tag || github.ref }}
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
+
       - name: Ensure JSR packages exist
         env:
           JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
-        run: deno run --allow-net --allow-read --allow-env .llm/tools/release/jsr-provision-packages.ts
+        run: |
+          deno run \
+            --allow-net=api.jsr.io \
+            --allow-read \
+            --allow-env=JSR_API_TOKEN \
+            .llm/tools/release/jsr-provision-packages.ts
+
+  publish-dry-run:
+    needs: [verify-and-readiness, provision-jsr]
+    if: needs.verify-and-readiness.outputs.dry_run == 'true' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.verify-and-readiness.outputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
+
+      - name: Publish dry-run
+        run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --dry-run
+
+      - name: Publish preflight (real graph build, no upload)
+        run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --preflight
+
+  publish:
+    needs: [verify-and-readiness, provision-jsr]
+    if: needs.verify-and-readiness.outputs.dry_run != 'true' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'rickylabs/netscript'
+    environment: release-stable-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.verify-and-readiness.outputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
 
       - name: Publish dry-run
         run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --dry-run
@@ -110,24 +201,39 @@ jobs:
       #   - asset inclusion (denoland/deno#35331): non-code package assets are
       #     carried in the published tarball.
       - name: Publish
-        if: steps.release.outputs.dry_run != 'true'
         run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts
 
       - name: Require exact-version registry completion
-        if: steps.release.outputs.dry_run != 'true'
-        run: deno run --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts --version "${{ steps.release.outputs.version }}" --require-complete
+        run: deno run --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts --version "${{ needs.verify-and-readiness.outputs.version }}" --require-complete
 
       - name: Write published version
-        if: steps.release.outputs.dry_run != 'true'
-        run: printf '%s\n' "${{ steps.release.outputs.version }}" > version.txt
+        run: printf '%s\n' "${{ needs.verify-and-readiness.outputs.version }}" > version.txt
 
       - name: Upload published version
-        if: steps.release.outputs.dry_run != 'true'
         uses: actions/upload-artifact@v5
         with:
           name: netscript-published-version-${{ github.run_id }}
           path: version.txt
           if-no-files-found: error
+
+  sync-jsr-settings:
+    needs: [verify-and-readiness, publish]
+    if: needs.verify-and-readiness.outputs.dry_run != 'true' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'rickylabs/netscript'
+    environment: release-stable-provision
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.verify-and-readiness.outputs.tag || github.ref }}
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
 
       # Master switch for the settings reconciliation below. Reads
       # `applyOnPublish` from jsr-package-settings.json (absent => true for
@@ -154,18 +260,40 @@ jobs:
       # failures and continue-on-error covers unexpected crashes; recover with the
       # standalone jsr-settings.yml dispatch (optionally per package).
       - name: Apply JSR package settings
-        if: steps.release.outputs.dry_run != 'true' && steps.jsr_settings.outputs.apply == 'true'
+        if: steps.jsr_settings.outputs.apply == 'true'
         continue-on-error: true
         env:
           JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
-        run: deno run --allow-net --allow-read --allow-env .llm/tools/release/jsr-set-package-settings.ts --best-effort
+        run: |
+          deno run \
+            --allow-net=api.jsr.io \
+            --allow-read \
+            --allow-env=JSR_API_TOKEN \
+            .llm/tools/release/jsr-set-package-settings.ts --best-effort
+
+  update-github-release:
+    needs: [verify-and-readiness, publish]
+    if: needs.verify-and-readiness.outputs.dry_run != 'true' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.verify-and-readiness.outputs.tag || github.ref }}
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
 
       - name: Update GitHub Release with JSR links
-        if: steps.release.outputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.release.outputs.tag }}
-          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ needs.verify-and-readiness.outputs.tag }}
+          VERSION: ${{ needs.verify-and-readiness.outputs.version }}
         run: |
           set -euo pipefail
           if [ -z "$TAG" ]; then

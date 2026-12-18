@@ -13,13 +13,11 @@ on:
         required: false
         type: string
 
-permissions:
-  actions: write
-  contents: write
-  id-token: write
-  issues: write
-  pull-requests: write
-  statuses: write
+# Least-privilege default: no workflow-level OIDC or write permissions (RFC 0025).
+# Budget check, tag creation, JSR_API_TOKEN provisioning, OIDC upload (under
+# maintainer-approved environment `release-canary-publish`), and post-publish E2E /
+# labeling / status recording run in isolated jobs with minimal permissions.
+permissions: {}
 
 # Queue policy: one immutable registry version is a global entity across every
 # branch, so the key intentionally stays version-keyed and branch-agnostic. A
@@ -39,9 +37,44 @@ concurrency:
   queue: max
 
 jobs:
-  publish-and-prove:
+  check-budget:
+    if: ((inputs.republish-version == '' && github.ref == 'refs/heads/main') || (inputs.republish-version != '' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-canary.'))))) && github.repository == 'rickylabs/netscript'
+    environment: release-canary-provision
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        if: inputs.republish-version == ''
+        uses: actions/checkout@v5
+
+      - name: Setup Deno
+        if: inputs.republish-version == ''
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
+      - name: Check JSR publish-attempt budget before minting
+        if: inputs.republish-version == ''
+        env:
+          JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
+        run: deno run --allow-net=api.jsr.io --allow-read --allow-env=JSR_API_TOKEN .llm/tools/release/check-jsr-publish-budget.ts
+
+  prepare-and-tag:
+    needs: check-budget
+    if: ((inputs.republish-version == '' && github.ref == 'refs/heads/main') || (inputs.republish-version != '' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-canary.'))))) && github.repository == 'rickylabs/netscript'
+    environment: release-canary-provision
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      statuses: write
+    outputs:
+      source_sha: ${{ steps.context.outputs.source_sha }}
+      version: ${{ steps.canary.outputs.version }}
+      tag: ${{ steps.canary.outputs.tag }}
+      branch: ${{ steps.canary.outputs.branch }}
     steps:
       - name: Checkout complete history
         uses: actions/checkout@v5
@@ -52,12 +85,6 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-
-      - name: Check JSR publish-attempt budget before minting
-        if: inputs.republish-version == ''
-        env:
-          JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
-        run: deno run --allow-net=api.jsr.io --allow-read --allow-env=JSR_API_TOKEN .llm/tools/release/check-jsr-publish-budget.ts
 
       - name: Record content SHA and pending pair
         id: context
@@ -123,10 +150,59 @@ jobs:
       - name: Publish readiness
         run: deno task publish:readiness
 
+  provision-jsr:
+    needs: prepare-and-tag
+    if: ((inputs.republish-version == '' && github.ref == 'refs/heads/main') || (inputs.republish-version != '' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-canary.'))))) && github.repository == 'rickylabs/netscript'
+    environment: release-canary-provision
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout immutable canary tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare-and-tag.outputs.tag }}
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
       - name: Ensure JSR packages exist
         env:
           JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
-        run: deno run --allow-net --allow-read --allow-env .llm/tools/release/jsr-provision-packages.ts
+        run: |
+          deno run \
+            --allow-net=api.jsr.io \
+            --allow-read \
+            --allow-env=JSR_API_TOKEN \
+            .llm/tools/release/jsr-provision-packages.ts
+
+  publish-canary:
+    needs: [prepare-and-tag, provision-jsr]
+    if: ((inputs.republish-version == '' && github.ref == 'refs/heads/main') || (inputs.republish-version != '' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-canary.'))))) && github.repository == 'rickylabs/netscript'
+    environment: release-canary-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      outcome_kind: ${{ steps.publish-outcome.outputs.kind }}
+      outcome_published: ${{ steps.publish-outcome.outputs.published }}
+      outcome_missing: ${{ steps.publish-outcome.outputs.missing }}
+    steps:
+      - name: Checkout immutable canary tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare-and-tag.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
 
       - name: Publish dry-run
         run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --dry-run
@@ -140,9 +216,9 @@ jobs:
 
       - name: Detect exact-version registry outcome after publish failure
         id: publish-outcome
-        if: failure() && steps.publish.outcome == 'failure' && steps.canary.outputs.version != ''
+        if: failure() && steps.publish.outcome == 'failure' && needs.prepare-and-tag.outputs.version != ''
         env:
-          CANARY_VERSION: ${{ steps.canary.outputs.version }}
+          CANARY_VERSION: ${{ needs.prepare-and-tag.outputs.version }}
           OUTCOME_FILE: ${{ runner.temp }}/publish-outcome.json
         run: |
           deno run --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
@@ -155,12 +231,36 @@ jobs:
           echo "missing=$missing" >> "$GITHUB_OUTPUT"
           cat "$OUTCOME_FILE"
 
+  verify-and-finalize:
+    needs: [prepare-and-tag, publish-canary]
+    if: always() && ((inputs.republish-version == '' && github.ref == 'refs/heads/main') || (inputs.republish-version != '' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-canary.'))))) && github.repository == 'rickylabs/netscript' && needs.prepare-and-tag.outputs.source_sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Checkout immutable canary tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare-and-tag.outputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
       - name: Dispatch exact canary production E2E
         id: dispatch
+        if: needs.publish-canary.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          CANARY_TAG: ${{ steps.canary.outputs.tag }}
-          CANARY_VERSION: ${{ steps.canary.outputs.version }}
+          CANARY_TAG: ${{ needs.prepare-and-tag.outputs.tag }}
+          CANARY_VERSION: ${{ needs.prepare-and-tag.outputs.version }}
         run: |
           set -euo pipefail
           response="$(gh api --method POST \
@@ -175,17 +275,18 @@ jobs:
 
       - name: Await canary-pinned production E2E
         id: e2e
+        if: needs.publish-canary.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           E2E_RUN_ID: ${{ steps.dispatch.outputs.run_id }}
         run: bash .llm/tools/release/watch-canary-e2e.sh "$E2E_RUN_ID"
 
       - name: Label published canary payload and verify drift
-        if: always() && steps.publish.outcome == 'success'
+        if: always() && needs.publish-canary.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          CANARY_VERSION: ${{ steps.canary.outputs.version }}
-          SOURCE_SHA: ${{ steps.context.outputs.source_sha }}
+          CANARY_VERSION: ${{ needs.prepare-and-tag.outputs.version }}
+          SOURCE_SHA: ${{ needs.prepare-and-tag.outputs.source_sha }}
           E2E_OUTCOME: ${{ steps.e2e.outcome }}
           E2E_RUN_ID: ${{ steps.dispatch.outputs.run_id }}
         run: |
@@ -200,18 +301,19 @@ jobs:
 
       - name: Delete ephemeral canary branch
         id: cleanup
-        if: always() && inputs.republish-version == '' && steps.canary.outputs.branch != ''
+        if: always() && inputs.republish-version == '' && needs.prepare-and-tag.outputs.branch != ''
         continue-on-error: true
         env:
-          CANARY_BRANCH: ${{ steps.canary.outputs.branch }}
+          CANARY_BRANCH: ${{ needs.prepare-and-tag.outputs.branch }}
         run: git push origin --delete "$CANARY_BRANCH"
 
       - name: Record green canary pair
+        if: needs.publish-canary.result == 'success' && steps.e2e.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.context.outputs.source_sha }}
+          SOURCE_SHA: ${{ needs.prepare-and-tag.outputs.source_sha }}
           RUN_URL: ${{ steps.dispatch.outputs.run_url }}
-          VERSION: ${{ steps.canary.outputs.version }}
+          VERSION: ${{ needs.prepare-and-tag.outputs.version }}
         run: |
           gh api --method POST \
             "/repos/${GITHUB_REPOSITORY}/statuses/${SOURCE_SHA}" \
@@ -221,16 +323,16 @@ jobs:
             -f target_url="$RUN_URL"
 
       - name: Record failed canary pair
-        if: failure() && steps.context.outputs.source_sha != ''
+        if: always() && (needs.publish-canary.result != 'success' || steps.e2e.outcome != 'success') && needs.prepare-and-tag.outputs.source_sha != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.context.outputs.source_sha }}
+          SOURCE_SHA: ${{ needs.prepare-and-tag.outputs.source_sha }}
           E2E_STATE: ${{ steps.e2e.outputs.state }}
           E2E_CONCLUSION: ${{ steps.e2e.outputs.conclusion }}
         run: |
-          if [[ "${{ steps.publish-outcome.outputs.kind }}" == "partial" ]]; then
-            description="Canary partial publish: ${{ steps.publish-outcome.outputs.published }} live, ${{ steps.publish-outcome.outputs.missing }} missing"
-          elif [[ "${{ steps.publish.outcome }}" == "success" ]]; then
+          if [[ "${{ needs.publish-canary.outputs.outcome_kind }}" == "partial" ]]; then
+            description="Canary partial publish: ${{ needs.publish-canary.outputs.outcome_published }} live, ${{ needs.publish-canary.outputs.outcome_missing }} missing"
+          elif [[ "${{ needs.publish-canary.result }}" == "success" ]]; then
             description="$(bash .llm/tools/release/canary-failure-description.sh)"
           else
             description='Canary publish failed before pinned production E2E'
@@ -241,17 +343,18 @@ jobs:
             -f context=release/canary-pair \
             -f description="$description" \
             -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          exit 1
 
       - name: Write green-pair summary
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
-          VERSION: ${{ steps.canary.outputs.version }}
-          SOURCE_SHA: ${{ steps.context.outputs.source_sha }}
+          VERSION: ${{ needs.prepare-and-tag.outputs.version }}
+          SOURCE_SHA: ${{ needs.prepare-and-tag.outputs.source_sha }}
           E2E_URL: ${{ steps.dispatch.outputs.run_url }}
-          PUBLISH_OUTCOME: ${{ steps.publish-outcome.outputs.kind }}
-          PUBLISHED_COUNT: ${{ steps.publish-outcome.outputs.published }}
-          MISSING_COUNT: ${{ steps.publish-outcome.outputs.missing }}
+          PUBLISH_OUTCOME: ${{ needs.publish-canary.outputs.outcome_kind }}
+          PUBLISHED_COUNT: ${{ needs.publish-canary.outputs.outcome_published }}
+          MISSING_COUNT: ${{ needs.publish-canary.outputs.outcome_missing }}
         run: |
           {
             echo '## Canary green-pair verdict'
