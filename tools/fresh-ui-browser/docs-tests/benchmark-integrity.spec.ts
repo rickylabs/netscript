@@ -3,117 +3,128 @@ import { readFile } from 'node:fs/promises';
 
 const manual = new URL('../../../docs/site/_site/', import.meta.url);
 
-test('benchmark list uses one linear scale per unit across both columns', async ({ page }) => {
+test('benchmark rank panels use one linear scale per workload and CPU budget', async ({ page }) => {
   await page.goto('comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  await matrix.getByRole('button', { name: 'List', exact: true }).click();
-  for (const name of ['Images', 'CPU time', 'Startup', 'Traffic']) {
-    await matrix.getByRole('button', { name, exact: true }).click();
-    const readings = await matrix.locator('.pg-track').evaluateAll((tracks) =>
-      tracks.map((track) => {
-        const cell = track.parentElement!;
-        const value = Number(cell.querySelector('strong')!.textContent!.replaceAll(',', ''));
-        const at = parseFloat(getComputedStyle(track).getPropertyValue('--at'));
-        return { value, at, width: track.getBoundingClientRect().width };
+  const layers = page.locator('.ns-bench-rank-layer');
+  await expect(layers).toHaveCount(6);
+  for (const layer of await layers.all()) {
+    const readings = await layer.locator('.ns-bench-rank-row').evaluateAll((rows) =>
+      rows.map((row) => {
+        const cells = [...row.querySelectorAll('td')];
+        const value = Number(cells[1].textContent!.replaceAll(',', ''));
+        const at = parseFloat((row.querySelector('.ns-bench-fill') as HTMLElement).style.width);
+        return { value, at };
       })
     );
-    expect(readings.length).toBeGreaterThan(2);
-    const columns = name === 'Traffic' ? 2 : 1;
-    for (let i = 0; i < columns; i++) {
-      const entries = readings.filter((_, j) => j % columns === i);
-      const ref = entries.reduce((a, b) => a.at > b.at ? a : b);
-      for (const { value, width, at } of entries) {
-        // Compare rendered distances to the printed units, allowing for rounding.
-        const implied = (ref.value * at * width) / (ref.at * ref.width);
-        expect(Math.abs(value - implied), name).toBeLessThan(name === 'CPU time' ? 0.0011 : 0.11);
-      }
+    expect(readings.length).toBe(13);
+    const ref = readings.reduce((a, b) => a.value > b.value ? a : b);
+    expect(ref.at).toBeCloseTo(100, 1);
+    for (const { value, at } of readings) {
+      const expectedAt = Math.max(2, (value / ref.value) * 100);
+      expect(Math.abs(at - expectedAt)).toBeLessThan(0.06);
     }
+  }
+  const runtimeReadings = await page.locator('.ns-bench-grid-asymmetric .ns-bench-rank-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => {
+        const cells = [...row.querySelectorAll('td')];
+        const value = Number(cells[1].textContent!.replaceAll(',', ''));
+        const at = parseFloat((row.querySelector('.ns-bench-fill') as HTMLElement).style.width);
+        return { value, at };
+      })
+    );
+  expect(runtimeReadings.length).toBe(5);
+  for (const { value, at } of runtimeReadings) {
+    const expectedAt = Math.max(2, (value / 1150) * 100);
+    expect(Math.abs(at - expectedAt)).toBeLessThan(0.06);
   }
 });
 
-test('benchmark isolates missing budgets and counts only recorded fixed-rate trials', async ({ page }) => {
+test('benchmark removes previous NetScript versions and keeps two series', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('comparisons/benchmarks/');
-  await page.evaluate(() => {
-    const data = JSON.parse(document.querySelector('#pg18-data')!.textContent!);
-    delete data.preview;
-    data.cells = data.cells.filter((c: { id: string; cpu: string }) =>
-      (c.id === 'netscript' && c.cpu === '1') || c.id === 'rails' || c.id === 'spring'
-    );
-    for (const c of data.cells) {
-      if (c.id !== 'rails' || c.cpu !== '2') delete c.runs;
-      else c.runs[0].steps.push({ kind: 'equal50', rate: 50, passed: false, flags: [], unsent: 3 });
-    }
-    const root = document.querySelector('#ns-matrix')!;
-    const fresh = root.cloneNode(false);
-    root.replaceWith(fresh);
-    const api = globalThis as typeof globalThis & {
-      renderNetScriptBench(root: Node, report: unknown): void;
-    };
-    api.renderNetScriptBench(fresh, data);
-  });
-  const matrix = page.locator('#ns-matrix');
-  const press = (name: string) => matrix.getByRole('button', { name, exact: true }).click();
-  await press('req/s');
-  await matrix.locator('[data-control="cpu"] [value="2"]').click();
-  await expect(matrix.locator('.pg-head')).toContainText('Pending');
-  await expect(matrix.locator('.pg-figure .pg-evidence')).toHaveCount(0);
-  await expect(matrix.locator('.pg-area svg')).toHaveAttribute('aria-hidden', 'true');
-  await press('Fixed rates');
-  await expect(matrix.locator('.pg-range')).toHaveCount(1);
-  await expect(matrix.locator('.pg-result')).toContainText('1 of 2 passed at 50 req/s');
-  await expect(matrix.locator('.pg-result')).toContainText('3 requests never sent');
-  await expect(matrix.locator('.pg-pending')).toContainText([
-    /Not measured yet at 2 vCPU.*NetScript/,
-    /Run details unavailable.*Spring Boot/,
+  const root = page.locator('.ns-bench-page');
+  const html = await root.innerHTML();
+  const text = await root.innerText();
+  for (const stale of ['0.0.11', '0.0.10', '0.0.9', 'pg18-features', 'ns-matrix', 'pg18-data']) {
+    expect(html).not.toContain(stale);
+  }
+  expect(text).not.toContain('0.0.11');
+  const legend = root.locator('.ns-bench-legend--hero').first();
+  await expect(legend.locator('.ns-bench-legend__item')).toHaveCount(2);
+  await expect(legend).toContainText('NetScript Next');
+  await expect(legend).toContainText('NetScript 0.0.12');
+  await expect(root.locator('.ns-bench-eyebrow')).toHaveText([
+    'NETSCRIPT / PERFORMANCE',
+    '01 / POSTGRESQL 18 MATRIX',
+    '02 / FRESH 3 WEB & MULTI-RUNTIME',
+    '03 / IMPLEMENTATIONS',
+    '04 / GENERATIONAL LEAP',
   ]);
-  await press('List');
-  await expect(matrix.getByRole('img', { name: '50 req/s, run 1 missed, run 2 passed' }))
-    .toBeVisible();
-  await press('Charts');
-  await press('4 vCPU');
-  await expect(matrix.locator('.pg-range, .pg-evidence')).toHaveCount(0);
-  await expect(matrix.locator('.pg-result')).toContainText('Run details unavailable');
+  const markdown = await readFile(new URL('comparisons/benchmarks/index.md', manual), 'utf8');
+  for (const stale of ['0.0.11', '0.0.10', 'pg18-features']) {
+    expect(markdown).not.toContain(stale);
+  }
+  for (
+    const expected of ['NetScript Next', 'NetScript 0.0.12', 'Latest Stable', '5,934', '15,218']
+  ) {
+    expect(markdown).toContain(expected);
+  }
   expect(errors).toEqual([]);
 });
 
-test('benchmark pairs remain readable without scripts and in the Markdown manual', async ({ browser, baseURL, viewport, colorScheme }) => {
+test('benchmark remains readable without scripts and in the Markdown manual', async ({ browser, baseURL, viewport, colorScheme }) => {
   const page = await browser.newPage({ javaScriptEnabled: false, baseURL, viewport, colorScheme });
   try {
     await page.goto('comparisons/benchmarks/');
-    const summary = page.locator('#ns-matrix');
-    await expect(summary.locator('tbody tr')).toHaveCount(78);
-    await expect(summary).toContainText('preview, not shipped yet');
-    await expect(summary).toContainText('Infrastructure limit');
-    await expect.poll(() => summary.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+    const root = page.locator('.ns-bench-page');
+    await expect(root.locator('.ns-bench-kpi')).toHaveCount(4);
+    await expect(root.locator('.ns-bench-rank-layer[data-layer="batteries-4v"]')).toBeVisible();
+    await expect(root.locator('.ns-bench-rank-layer[data-layer="batteries-1v"]')).toBeHidden();
+    await expect(root.locator('[data-layer="batteries-4v"] tbody tr')).toHaveCount(13);
+    await expect(root.locator('svg.ns-bench-svg')).toBeVisible();
+    await expect(root.locator('.ns-bench-grid-asymmetric .ns-bench-rank-table tbody tr'))
+      .toHaveCount(
+        5,
+      );
+    await expect(root.locator('.ns-bench-db-table tbody tr')).toHaveCount(6);
+    await expect.poll(() => root.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
     const markdown = await readFile(new URL('comparisons/benchmarks/index.md', manual), 'utf8');
     for (
-      const text of ['64 connections', 'preview, not shipped yet', 'NetScript 0.0.11', 'p99 (ms)']
+      const text of [
+        '01 / POSTGRESQL 18 MATRIX',
+        '02 / FRESH 3 WEB & MULTI-RUNTIME',
+        '03 / IMPLEMENTATIONS',
+        '04 / GENERATIONAL LEAP',
+        '**Full application · 1 vCPU**',
+        '**Database routes · 4 vCPU**',
+        '| 15,218 | 10.4 |',
+        '| 1,069 |',
+        '130 ms',
+        '385 ms',
+        '99 / 100 · 100',
+      ]
     ) {
       expect(markdown).toContain(text);
     }
-    const { cells, preview } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}');
-    const rows = await summary.locator('section').evaluateAll((groups) =>
-      groups.flatMap((group) =>
-        [...group.querySelectorAll('tbody tr')].map((row) => [
-          group.querySelector('h3')!.textContent,
-          row.querySelector('th')!.firstChild!.textContent!.trim(),
-          ...[...row.querySelectorAll('td')].map((td) => td.textContent),
-        ])
-      )
+    const rows = await root.locator('.ns-bench-rank-layer tbody tr').evaluateAll((trs) =>
+      trs.map((tr) => {
+        const cells = [...tr.querySelectorAll('td')];
+        return {
+          stack: tr.querySelector('th')!.textContent!.trim(),
+          rps: cells[1].textContent!.trim(),
+          p99: cells[2].textContent!.trim(),
+        };
+      })
     );
-    const format = new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: 1,
-      maximumFractionDigits: 1,
-    });
-    for (const c of [...cells, ...preview]) {
-      if (c.driverOnly) continue;
-      const mode = c.mode === 'batteries' ? 'Full application' : 'Database routes';
-      const rps = format.format(c.selected.throughput64Rps);
-      const p99 = format.format(c.selected.p99MsAt64Connections);
-      expect(rows).toContainEqual([mode + ' · ' + c.cpu + ' vCPU', c.label, rps, p99]);
-      expect(markdown).toContain('| ' + rps + ' | ' + p99 + ' |');
+    expect(rows).toHaveLength(78);
+    for (const row of rows) {
+      expect(markdown).toContain('| ' + row.stack.replace('*', '\\*') + ' |');
+      expect(markdown).toContain('| ' + row.rps + ' | ' + row.p99 + ' |');
     }
   } finally {
     await page.close();
