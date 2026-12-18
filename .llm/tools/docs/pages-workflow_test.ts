@@ -170,6 +170,12 @@ Deno.test('Pages structurally revalidates docs for package and plugin changes be
   );
 });
 
+Deno.test('Pages deploys on pushes to both main and next so the next channel stays current', async () => {
+  const source = await Deno.readTextFile('.github/workflows/pages.yml');
+  assert(source.includes('  pull_request:\n    branches: [main, next]'));
+  assert(source.includes('  push:\n    branches: [main, next]'));
+});
+
 Deno.test('Pages deploy releases the serial queue within its own finite deadline', async () => {
   const workflow = parsePagesWorkflow(await Deno.readTextFile('.github/workflows/pages.yml'));
   assert(
