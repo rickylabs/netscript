@@ -155,13 +155,16 @@ Deno.test('browser hydration and refetch use the public shared query singleton',
     ),
   );
   assertStringIncludes(source, "const QUERY_MODULE_PATH = '/@id/@netscript/fresh/query';");
+  assertStringIncludes(source, 'queryModuleResolverExpression(QUERY_MODULE_PATH)');
   const observation = await Deno.readTextFile(
     new URL(
       '../../../src/application/gates/scaffold/runtime/island-hydration-observation.ts',
       import.meta.url,
     ),
   );
-  assertStringIncludes(observation, 'const { getIslandQueryClient } = await import(');
+  assertStringIncludes(observation, "performance.getEntriesByType('resource')");
+  assertStringIncludes(observation, '/\\\\/application\\\\/query\\\\/mod\\\\.ts(?:\\\\?|$)/');
+  assertStringIncludes(observation, "typeof module.getIslandQueryClient === 'function'");
   assertStringIncludes(source, 'queryClient.invalidateQueries');
   assertFalse(source.includes('new WeakSet'));
 });
