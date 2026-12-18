@@ -11,9 +11,9 @@ const appRoot = resolve(import.meta.dirname!, '.');
 const workspaceRoot = resolve(import.meta.dirname!, '../..');
 const DESIGN_ROUTE_GROUP_PATTERN = /[\\/]routes[\\/]\(design\)[\\/]/;
 
-async function projectPreset(source: NetScriptConfig | (() => Promise<NetScriptConfig>)) {
+async function projectDeploy(source: NetScriptConfig | (() => Promise<NetScriptConfig>)) {
   const project = typeof source === 'function' ? await source() : source;
-  return project.deploy?.nitroPreset;
+  return project.deploy;
 }
 
 async function configuredServices() {
@@ -48,8 +48,25 @@ async function serviceEntries(names: string[]) {
 export default defineConfig(async ({ mode, command }) => {
   const services = command === 'build' ? (process.env.NETSCRIPT_UNIFIED_SERVICES ?? '').split(',').map(name => name.trim()).filter(Boolean) : [];
   const entries = await serviceEntries(services);
-  const preset = process.env.NITRO_PRESET?.trim() || await projectPreset(config) || 'deno-server';
-  if (preset !== 'deno-server' && preset !== 'node-server') throw new Error('Unsupported Nitro preset: ' + preset);
+  const deploy = await projectDeploy(config);
+  const preset = process.env.NITRO_PRESET?.trim() || deploy?.nitroPreset || 'deno-server';
+  if (preset !== 'deno-server' && preset !== 'node-server' && preset !== 'bun') {
+    throw new Error('Unsupported Nitro preset: ' + preset);
+  }
+  // NETSCRIPT_SERVER_CACHE takes precedence over deploy.serverCache in netscript.config.ts.
+  const serverCacheEnv = process.env.NETSCRIPT_SERVER_CACHE?.trim().toLowerCase();
+  if (
+    serverCacheEnv &&
+    serverCacheEnv !== 'false' && serverCacheEnv !== '0' &&
+    serverCacheEnv !== 'true' && serverCacheEnv !== '1'
+  ) {
+    throw new Error('Invalid NETSCRIPT_SERVER_CACHE: expected true, false, 1, or 0');
+  }
+  const serverCache = serverCacheEnv === 'false' || serverCacheEnv === '0'
+    ? false
+    : serverCacheEnv === 'true' || serverCacheEnv === '1'
+    ? true
+    : deploy?.serverCache;
 
   const env = loadEnv(mode, appRoot, '');
   const aliasEntries = [
@@ -96,7 +113,11 @@ export default defineConfig(async ({ mode, command }) => {
       } satisfies Plugin,
       createNetScriptVitePlugin({
         islandSpecifiers: ['@netscript/fresh/defer/island'],
-        unifiedRuntime: { serverDir: 'server', preset },
+        unifiedRuntime: {
+          serverDir: 'server',
+          preset,
+          ...(serverCache !== undefined ? { serverCache } : {}),
+        },
         // Resource layout and route definitions are imported companions, not pages.
         ignore: [/\.(layout|route)\.[jt]sx?$/, ...(mode === 'development' ? [] : [DESIGN_ROUTE_GROUP_PATTERN])],
         appRoot,

@@ -493,5 +493,5 @@ export class CacheQuery {
   }
 }
 
-/** Shared cache-query singleton. */
-export const cacheQuery: CacheQuery = new CacheQuery();
+/** Shared cache-query singleton (load-time pure so unused imports tree-shake cleanly). */
+export const cacheQuery: CacheQuery = /* @__PURE__ */ new CacheQuery();

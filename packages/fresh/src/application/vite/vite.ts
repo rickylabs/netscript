@@ -111,7 +111,15 @@ export interface NetScriptVitePluginOptions {
    * Pass [] for file discovery alone. Either this or unifiedRuntime enables the app build. */
   islandSpecifiers?: readonly string[];
   /** Start the SSR composition root at production Nitro startup and await disposal on close. */
-  unifiedRuntime?: { serverDir?: string | false; preset?: 'deno-server' | 'node-server' };
+  unifiedRuntime?: {
+    serverDir?: string | false;
+    preset?: 'deno-server' | 'node-server' | 'bun';
+    /**
+     * When `false`, replaces `default-server-cache.ts` with a zero-import no-op in SSR
+     * production builds so Rolldown prunes `_ssr/kv.mjs` (`@netscript/kv`). Defaults to `true`.
+     */
+    serverCache?: boolean;
+  };
   /** Route files or directories excluded from discovery. */
   ignore?: readonly RegExp[];
   /** Fresh app root used for aliases and route manifest output. */
@@ -304,6 +312,32 @@ function logRouteManifestResult(
   }
 }
 
+const PRUNED_SERVER_CACHE_ID = '\0netscript:pruned-server-cache';
+const DEFINE_FRESH_APP_IMPORTER_RE = /\/runtime\/server\/define-fresh-app\.ts(?:$|\?)/;
+
+function pruneDefaultServerCachePlugin() {
+  return {
+    name: 'netscript:prune-server-cache',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer?: string) {
+      if (
+        (source === './default-server-cache.ts' || source.endsWith('/default-server-cache.ts')) &&
+        importer !== undefined &&
+        DEFINE_FRESH_APP_IMPORTER_RE.test(importer.replaceAll('\\', '/'))
+      ) {
+        return PRUNED_SERVER_CACHE_ID;
+      }
+      return null;
+    },
+    load(id: string) {
+      if (id === PRUNED_SERVER_CACHE_ID) {
+        return 'export function installDefaultServerCache() { return false; }\n';
+      }
+      return null;
+    },
+  };
+}
+
 /** Create the NetScript Fresh Vite plugin for aliases, env mapping, and route manifests. */
 export function createNetScriptVitePlugin(
   options:
@@ -481,6 +515,7 @@ export function createNetScriptVitePlugin(
     return [
       plugin,
       ...(options.unifiedRuntime ? [unifiedRuntimePlugin(appRoot)] : []),
+      ...(options.unifiedRuntime?.serverCache === false ? [pruneDefaultServerCachePlugin()] : []),
       fresh({
         serverDir: options.unifiedRuntime?.serverDir,
         preset: options.unifiedRuntime?.preset,

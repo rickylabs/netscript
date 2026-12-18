@@ -1,6 +1,6 @@
 import { mountUnifiedServices, type UnifiedService } from './nitro-service-handler.ts';
 import { App, type FreshConfig, type Middleware } from './fresh-compat.ts';
-import { cacheQuery, setCacheProvider } from '@netscript/sdk/cache';
+import { installDefaultServerCache } from './default-server-cache.ts';
 import {
   type FreshQueryCacheInvalidationOptions,
   registerQueryCacheInvalidationRoute,
@@ -82,9 +82,17 @@ export interface DefineFreshAppOptions<State extends object> {
   telemetry?: boolean | FreshAppTelemetryOptions;
   /**
    * Configure the standard server query-cache invalidation route. `false`
-   * disables it; the route is registered at its default path when omitted.
+   * disables it; the route is registered at its default path when omitted
+   * (unless `serverCache` is disabled).
    */
   queryCacheInvalidation?: FreshQueryCacheInvalidationOptions | false;
+  /**
+   * Install the default KV-backed `@netscript/sdk/cache` provider (`cacheQuery`)
+   * on startup. Set to `false` for frontends that do not use server-side KV
+   * caching (combine with `unifiedRuntime.serverCache: false` in Vite to prune
+   * `_ssr/kv.mjs` from production SSR bundles). Defaults to `true`.
+   */
+  serverCache?: boolean;
 }
 
 /** Return a disposable application when mounting started services. */
@@ -108,7 +116,15 @@ export function defineFreshApp<State extends object>(
 export function defineFreshApp<State extends object>(
   options: DefineFreshAppOptions<State> = {},
 ): App<State> {
-  setCacheProvider(cacheQuery);
+  let serverCacheEnabled = false;
+  if (options.serverCache !== false) {
+    serverCacheEnabled = installDefaultServerCache();
+    if (!serverCacheEnabled && options.serverCache === true) {
+      throw new Error(
+        'defineFreshApp({ serverCache: true }) conflicts with Vite unifiedRuntime.serverCache: false.',
+      );
+    }
+  }
 
   const app = options.app ?? options.createApp?.(options.freshConfig) ??
     new App<State>(options.freshConfig);
@@ -129,7 +145,10 @@ export function defineFreshApp<State extends object>(
     app.use(...options.middleware);
   }
 
-  if (options.queryCacheInvalidation !== false) {
+  if (
+    options.queryCacheInvalidation !== false &&
+    (serverCacheEnabled || options.queryCacheInvalidation !== undefined)
+  ) {
     registerQueryCacheInvalidationRoute(app, options.queryCacheInvalidation);
   }
 
