@@ -1,8 +1,15 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { join } from 'jsr:@std/path@^1.0.0';
 import { cutPreviewRelease, preparePreviewBundle } from './cut-preview.ts';
-import { PREVIEW_GENERATED_OUTPUTS } from './generated-outputs.ts';
-import { PREPARED_RELEASE_GENERATED_OUTPUTS, runCommand } from './prepare-release.ts';
+import {
+  isAllowedPreparedReleaseDiffPath,
+  PREVIEW_GENERATED_OUTPUTS,
+} from './generated-outputs.ts';
+import {
+  discoverPreparedReleaseFiles,
+  PREPARED_RELEASE_GENERATED_OUTPUTS,
+  runCommand,
+} from './prepare-release.ts';
 import { TRUSTED_PREVIEW_PATHS, verifyPreviewTagIdentity } from './preview.ts';
 import { tagPreparedPreviewBundle } from './tag-preview-bundle.ts';
 
@@ -13,8 +20,30 @@ const FIXTURE_TRUSTED_PATHS = [
   '.llm/tools/release/preview.ts',
 ] as const;
 
-Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS with zero drift', () => {
+Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS and allowlist covers 100% of discoverPreparedReleaseFiles', async () => {
   assertEquals(PREVIEW_GENERATED_OUTPUTS, PREPARED_RELEASE_GENERATED_OUTPUTS);
+  const root = Deno.cwd().replace(/\\/g, '/');
+  const discovered = await discoverPreparedReleaseFiles(Deno.cwd());
+  assert(
+    discovered.length >= 80,
+    `Expected full workspace release surface, got ${discovered.length}`,
+  );
+  const missing = discovered
+    .map((file) => {
+      const normalized = file.replace(/\\/g, '/');
+      return normalized.startsWith(`${root}/`) ? normalized.slice(root.length + 1) : normalized;
+    })
+    .filter((rel) => !isAllowedPreparedReleaseDiffPath(rel));
+  assertEquals(
+    missing,
+    [],
+    `Allowlist missed discovered prepared-release file(s): ${missing.join(', ')}`,
+  );
+  // Negative controls: workflows, scripts, and package source files must never be admitted.
+  assertEquals(isAllowedPreparedReleaseDiffPath('.github/workflows/e2e-cli-prod.yml'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('.llm/tools/release/preview.ts'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('packages/mcp/mod.ts'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('plugins/ai/mod.ts'), false);
 });
 
 Deno.test('every path in TRUSTED_PREVIEW_PATHS exists and covers 100% of privileged preview script transitive local imports', async () => {
