@@ -319,7 +319,7 @@ Deno.test('root and workspace app inventory select only Fresh builds and preserv
 Deno.test('config accepts only deployable Fresh presets and keeps an unset default', () => {
   const config = { name: 'suite', databases: { config: [] } };
   assertEquals(defineConfig(config).deploy?.nitroPreset, undefined);
-  for (const preset of ['deno-server', 'node-server'] as const) {
+  for (const preset of ['deno-server', 'node-server', 'bun'] as const) {
     assertEquals(
       defineConfig({ ...config, deploy: { nitroPreset: preset } }).deploy?.nitroPreset,
       preset,

@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createNetScriptVitePlugin } from '../src/application/vite/vite.ts';
 
 interface MinimalPlugin {
@@ -163,6 +163,27 @@ export const app = defineFreshApp({ name: 'prune-fixture', telemetry: false });`
     assert(
       defaultServerFiles.some((f) => kvChunkRe.test(f)),
       `Expected _ssr/kv*.mjs chunk when serverCache is true, got: ${defaultServerFiles.join(', ')}`,
+    );
+
+    // Explicit defineFreshApp({ serverCache: true }) fails fast if Vite pruned serverCache.
+    await Deno.remove(outDir, { recursive: true });
+    await Deno.writeTextFile(
+      join(dir, 'main.ts'),
+      `import { defineFreshApp } from '@netscript/fresh/server';
+export const app = defineFreshApp({ name: 'conflict-fixture', telemetry: false, serverCache: true });`,
+    );
+    const conflictBuild = await buildDefineFreshAppFixture(dir, false);
+    assert(conflictBuild.success, conflictBuild.log);
+    const ssrEntry = join(outDir, 'server/_ssr/ssr.mjs');
+    const boot = await new Deno.Command(Deno.execPath(), {
+      args: ['eval', `await import(${JSON.stringify(pathToFileURL(ssrEntry).href)});`],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(boot.success, false, 'Expected pruned build + explicit serverCache: true to fail');
+    assertStringIncludes(
+      new TextDecoder().decode(boot.stderr),
+      'defineFreshApp({ serverCache: true }) conflicts with Vite unifiedRuntime.serverCache: false.',
     );
   } finally {
     await Deno.remove(dir, { recursive: true });

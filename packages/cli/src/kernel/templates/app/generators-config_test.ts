@@ -454,4 +454,18 @@ describe('generateAppViteConfig', () => {
     assertEquals(fallback?.[1] !== undefined, true);
     assertEquals(Number(fallback?.[1]) >= 49_152, true);
   });
+
+  it('allows the Nitro bun preset and validates NETSCRIPT_SERVER_CACHE overrides', () => {
+    const output = generateAppViteConfig({
+      appName: 'dashboard',
+      appPort: 50_123,
+    });
+    assertStringIncludes(output, "preset !== 'bun'");
+    assertStringIncludes(output, 'NETSCRIPT_SERVER_CACHE');
+    assertStringIncludes(
+      output,
+      'Invalid NETSCRIPT_SERVER_CACHE: expected true, false, 1, or 0',
+    );
+    assertStringIncludes(output, '...(serverCache !== undefined ? { serverCache } : {})');
+  });
 });
