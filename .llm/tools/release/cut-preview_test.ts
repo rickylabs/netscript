@@ -39,11 +39,14 @@ Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS 
     [],
     `Allowlist missed discovered prepared-release file(s): ${missing.join(', ')}`,
   );
-  // Negative controls: workflows, scripts, and package source files must never be admitted.
+  // Negative controls: workflows, scripts, package source files, and traversal paths must never be admitted.
   assertEquals(isAllowedPreparedReleaseDiffPath('.github/workflows/e2e-cli-prod.yml'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('.llm/tools/release/preview.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('packages/mcp/mod.ts'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('plugins/ai/mod.ts'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('../../evil/deno.lock'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('/etc/deno.lock'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('packages//deno.lock'), false);
 });
 
 Deno.test('every path in TRUSTED_PREVIEW_PATHS exists and covers 100% of privileged preview script transitive local imports', async () => {

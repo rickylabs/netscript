@@ -388,7 +388,7 @@ Deno.test('revision: failed E2E still publishes its labelled prerelease and late
     workflow.indexOf('- name: Label published canary'),
     workflow.indexOf('- name: Delete ephemeral'),
   );
-  assertStringIncludes(labelStep, "if: always() && steps.publish.outcome == 'success'");
+  assertStringIncludes(labelStep, "if: always() && needs.publish-canary.result == 'success'");
   assertStringIncludes(labelStep, 'E2E_OUTCOME: ${{ steps.e2e.outcome }}');
   assertStringIncludes(labelStep, '--production-e2e-outcome "$E2E_OUTCOME"');
   assert(
