@@ -8,7 +8,6 @@
  * Receipts:
  * - PG18 Matrix: `marketing-20261218` (24/24 trials, 2 randomized blocks × 64 connections, 0 failed)
  * - Cold Start: `cold-marketing-20261218` (60/60 trials, n=15 per cell, 1 vCPU)
- * - Production Scenarios: `pg18-features` (1 vCPU PostgreSQL 18 + Redis 7, NetScript 0.0.11 baseline)
  * - Fresh 3 Multi-Runtime: `2026-12-18-fresh3-multi-runtime-spike` (1 vCPU DinD, 5 passing 6/6 targets)
  * - Fresh 3 Real Browser: `2026-12-17-fresh3-s7` (`deno-server-dind-next-converged.json`, Chromium 156)
  * - Implementations Matrix: `pg18-matrix` `xb.json` `batteries` manifests for the 11 framework families shown (NetScript + 10 peer families covering all 11 ORM peer apps)
@@ -41,22 +40,6 @@ export interface ScalingSeries {
   readonly label: string;
   readonly kind: 'next' | 'stable' | 'spring' | 'peer' | 'subtle';
   readonly values: readonly [number, number, number];
-}
-
-export interface StampedeRow {
-  readonly stack: string;
-  readonly loads: string;
-  readonly p99Ms: string;
-  readonly cpuMs: string;
-  readonly highlight?: boolean;
-}
-
-export interface WebhookRow {
-  readonly stack: string;
-  readonly rps: string;
-  readonly p99Ms: string;
-  readonly recoveryMs: string;
-  readonly highlight?: boolean;
 }
 
 export interface FreshRuntimeRow {
@@ -271,49 +254,6 @@ export const WORKLOAD_MIX = [
   { label: 'Update', pct: 10, token: 'accent' },
   { label: 'Delete', pct: 5, token: 'ink' },
 ] as const;
-
-/** Default-vs-default comparison from `pg18-features/SUMMARY.md` (1 vCPU, NetScript 0.0.11 baseline). */
-export const STAMPEDE_ROWS: readonly StampedeRow[] = [
-  {
-    stack: 'NetScript 0.0.11 (@netscript/kv singleflight)',
-    loads: '1.0×',
-    p99Ms: '139',
-    cpuMs: '22.0',
-    highlight: true,
-  },
-  { stack: "Next.js 16 ('use cache', in-memory)", loads: '1.0×', p99Ms: '321', cpuMs: '143' },
-  { stack: 'Laravel 13 Octane (Cache::remember)', loads: '3.0×', p99Ms: '519', cpuMs: '179' },
-  { stack: 'Laravel 13 PHP-FPM (Cache::remember)', loads: '7.0×', p99Ms: '1,615', cpuMs: '684' },
-];
-
-/** Tuned-vs-tuned comparison from `pg18-features/SUMMARY.md` (plus Next.js custom baseline, which has no tuned variant). */
-export const WEBHOOK_ROWS: readonly WebhookRow[] = [
-  {
-    stack: 'NetScript 0.0.11 (inbox as queue, tuned)',
-    rps: '4,780',
-    p99Ms: '6.35',
-    recoveryMs: '112 ms',
-    highlight: true,
-  },
-  {
-    stack: 'Next.js 16 (custom crypto + Node worker)',
-    rps: '1,644',
-    p99Ms: '6.93',
-    recoveryMs: '102 ms',
-  },
-  {
-    stack: 'Laravel 13 Octane (atomic lock, tuned)',
-    rps: '310',
-    p99Ms: '13.9',
-    recoveryMs: '75.0 ms',
-  },
-  {
-    stack: 'Laravel 13 PHP-FPM (atomic lock, tuned)',
-    rps: '82.1',
-    p99Ms: '4,163',
-    recoveryMs: '123 ms',
-  },
-];
 
 /** Single-run 1-vCPU DinD matrix (`2026-12-18-fresh3-multi-runtime-spike`) on the `origin/next` Fresh 3 app. */
 export const FRESH3_RUNTIME_ROWS: readonly FreshRuntimeRow[] = [

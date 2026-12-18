@@ -12,8 +12,6 @@ import {
   PG18_RANKINGS,
   type Pg18RankRow,
   SCALING_SUMMARY_ROWS,
-  STAMPEDE_ROWS,
-  WEBHOOK_ROWS,
   WORKLOAD_MIX,
   type WorkloadMode,
 } from './_two-series-data.ts';
@@ -256,24 +254,6 @@ export default function (): string {
     } ${seg.pct}%</span>`
   ).join('');
 
-  const stampedeHtml = STAMPEDE_ROWS.map((r) =>
-    `<tr class="${r.highlight ? 'ns-bench-row--stable' : ''}">
-      <th scope="row">${esc(r.stack)}</th>
-      <td class="num">${esc(r.loads)}</td>
-      <td class="num">${esc(r.p99Ms)}</td>
-      <td class="num">${esc(r.cpuMs)}</td>
-    </tr>`
-  ).join('');
-
-  const webhookHtml = WEBHOOK_ROWS.map((r) =>
-    `<tr class="${r.highlight ? 'ns-bench-row--stable' : ''}">
-      <th scope="row">${esc(r.stack)}</th>
-      <td class="num">${esc(r.rps)}</td>
-      <td class="num">${esc(r.p99Ms)}</td>
-      <td class="num">${esc(r.recoveryMs)}</td>
-    </tr>`
-  ).join('');
-
   const maxRtRps = 1150;
   const runtimeHtml = FRESH3_RUNTIME_ROWS.map((r) => {
     const pct = ((r.rps / maxRtRps) * 100).toFixed(1);
@@ -368,58 +348,7 @@ export default function (): string {
   } / 2 blocks × 64 conn / 0 failed trials</p>
 
     <hr class="ns-bench-rule" />
-    <p class="ns-bench-eyebrow">02 / PRODUCTION SCENARIOS</p>
-    <h2 id="production-scenarios">Built-in reliability under failure</h2>
-    <p>Two real-world stress tests from the <code>pg18-features</code> suite (1 vCPU PostgreSQL 18 + Redis 7, measured on NetScript 0.0.11 baseline): 200 concurrent clients per tenant (400 total) across 20 cold report keys, and HMAC-signed webhooks surviving two worker <code>SIGKILL</code> crashes.</p>
-
-    <div class="ns-bench-grid-2">
-      <section class="ns-bench-card">
-        <div class="ns-bench-card__head">
-          <div>
-            <h3 class="ns-bench-card__title">Cache stampede coalescing (default vs default)</h3>
-            <p class="ns-bench-card__sub">200 clients/tenant (400 total) × 20 cold keys · 1 vCPU</p>
-          </div>
-        </div>
-        <table class="ns-bench-data-table">
-          <caption class="ns-sr-only">Cache stampede coalescing, default implementations, 1 vCPU</caption>
-          <thead>
-            <tr>
-              <th scope="col">Implementation</th>
-              <th scope="col" class="num">Loads</th>
-              <th scope="col" class="num">p99 ms</th>
-              <th scope="col" class="num">CPU ms</th>
-            </tr>
-          </thead>
-          <tbody>${stampedeHtml}</tbody>
-        </table>
-        <p class="ns-bench-card__foot">2.3× lower p99 and 6.5× less CPU than Next.js; 100% single origin load.</p>
-      </section>
-
-      <section class="ns-bench-card">
-        <div class="ns-bench-card__head">
-          <div>
-            <h3 class="ns-bench-card__title">Signed HMAC webhooks + 2× worker SIGKILL (tuned)</h3>
-            <p class="ns-bench-card__sub">Reconciled delivery ledger &amp; balances after two worker kills · 1 vCPU</p>
-          </div>
-        </div>
-        <table class="ns-bench-data-table">
-          <caption class="ns-sr-only">Signed HMAC webhooks with two worker kills, tuned variants, 1 vCPU</caption>
-          <thead>
-            <tr>
-              <th scope="col">Implementation</th>
-              <th scope="col" class="num">req/s</th>
-              <th scope="col" class="num">p99 ms</th>
-              <th scope="col" class="num">Recover</th>
-            </tr>
-          </thead>
-          <tbody>${webhookHtml}</tbody>
-        </table>
-        <p class="ns-bench-card__foot">2.9× faster than Next.js (custom worker) and 15.4× faster than Laravel Octane (tuned). Note: NetScript 0.0.11's default outbox-relay webhook variant failed conformance in that run (0 of 1,101 deliveries stored); the tuned inbox-as-queue variant passed all correctness gates (0 problems).</p>
-      </section>
-    </div>
-
-    <hr class="ns-bench-rule" />
-    <p class="ns-bench-eyebrow">03 / FRESH 3 WEB &amp; MULTI-RUNTIME</p>
+    <p class="ns-bench-eyebrow">02 / FRESH 3 WEB &amp; MULTI-RUNTIME</p>
     <h2 id="fresh-3-multi-runtime">One Fresh 3 app. Every JavaScript runtime.</h2>
     <p>The upcoming <code>origin/next</code> Fresh 3 app (Vite 8, Nitro v3, Preact 11) built once and measured across five passing 6/6 targets on Deno, Node, and Bun in pinned 1-vCPU containers (<code>bun compile --no-aot</code> failed 2/6 static-asset checks and is excluded) — alongside five cold and five warm Chromium 156 Lighthouse runs.</p>
 
@@ -431,19 +360,21 @@ export default function (): string {
             <p class="ns-bench-card__sub">16 concurrent connections · streaming SSR + islands + SSE · 0 errors</p>
           </div>
         </div>
-        <table class="ns-bench-rank-table">
-          <caption class="ns-sr-only">Fresh 3 multi-runtime 1-vCPU SSR matrix</caption>
-          <thead>
-            <tr>
-              <th scope="col">Target runtime</th>
-              <th scope="col" class="ns-bench-rank-bar-head" data-twin-ignore><span class="ns-sr-only">Relative RPS</span></th>
-              <th scope="col" class="num">SSR RPS</th>
-              <th scope="col" class="num">RAM (MiB)</th>
-              <th scope="col" class="num">Image</th>
-            </tr>
-          </thead>
-          <tbody>${runtimeHtml}</tbody>
-        </table>
+        <div class="ns-bench-table-scroll">
+          <table class="ns-bench-rank-table">
+            <caption class="ns-sr-only">Fresh 3 multi-runtime 1-vCPU SSR matrix</caption>
+            <thead>
+              <tr>
+                <th scope="col">Target runtime</th>
+                <th scope="col" class="ns-bench-rank-bar-head" data-twin-ignore><span class="ns-sr-only">Relative RPS</span></th>
+                <th scope="col" class="num">SSR RPS</th>
+                <th scope="col" class="num">RAM (MiB)</th>
+                <th scope="col" class="num">Image</th>
+              </tr>
+            </thead>
+            <tbody>${runtimeHtml}</tbody>
+          </table>
+        </div>
         <p class="ns-bench-card__foot">With <code>serverCache: false</code>, a separate pruned Bun 1.5 AOT PGO build ships a 67.1 MB single binary in a 142.0 MB image at 1,030 req/s and 4.0 / 32.0 MiB RAM (8.6× lower peak RAM than Node 24).</p>
       </section>
 
@@ -454,21 +385,23 @@ export default function (): string {
             <p class="ns-bench-card__sub">5 cold + 5 warm Lighthouse runs · Playwright SSE (Deno 2.9.8)</p>
           </div>
         </div>
-        <table class="ns-bench-data-table">
-          <caption class="ns-sr-only">Chromium 156 real-browser Lighthouse and SSE measurements</caption>
-          <thead>
-            <tr>
-              <th scope="col">Metric</th>
-              <th scope="col" class="num">Measured</th>
-            </tr>
-          </thead>
-          <tbody>${cwvHtml}</tbody>
-        </table>
+        <div class="ns-bench-table-scroll">
+          <table class="ns-bench-data-table">
+            <caption class="ns-sr-only">Chromium 156 real-browser Lighthouse and SSE measurements</caption>
+            <thead>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col" class="num">Measured</th>
+              </tr>
+            </thead>
+            <tbody>${cwvHtml}</tbody>
+          </table>
+        </div>
       </section>
     </div>
 
     <hr class="ns-bench-rule" />
-    <p class="ns-bench-eyebrow">04 / IMPLEMENTATIONS</p>
+    <p class="ns-bench-eyebrow">03 / IMPLEMENTATIONS</p>
     <h2 id="implementations">Where each feature comes from</h2>
     <p>Each column reflects the actual <code>pg18-matrix</code> full-application manifest for the 11 framework rows below (collapsing NetScript 0.0.12 &amp; Next and Laravel Octane &amp; PHP-FPM, whose manifests match). Framework means first-party; Package means a third-party library; Custom means the benchmark authors wrote that part by hand.</p>
 
@@ -495,7 +428,7 @@ export default function (): string {
     </section>
 
     <hr class="ns-bench-rule" />
-    <p class="ns-bench-eyebrow">05 / GENERATIONAL LEAP</p>
+    <p class="ns-bench-eyebrow">04 / GENERATIONAL LEAP</p>
     <h2 id="generational-leap">What changes from 0.0.12 to Next?</h2>
     <p>NetScript Next combines Drizzle 1.0, Hono 5, oRPC v2, and Bun 1.5 AOT (<code>--trim</code>) on the identical PostgreSQL 18 + Redis 7 + OpenTelemetry application. Each row uses its own scale — lower is better across every footprint metric.</p>
 
@@ -528,7 +461,7 @@ export default function (): string {
     esc(BENCHMARK_PROVENANCE.matrixRun)
   }</code> (24/24 trials, 0 failed) · Cold start: <code>${
     esc(BENCHMARK_PROVENANCE.coldRun)
-  }</code> (n=15) · Feature scenarios: <code>pg18-features</code> (0.0.11 baseline) · Fresh 3: 5 passing DinD targets + Chromium 156 Lighthouse · Full JSON receipts and conformance harnesses live in <a href="${
+  }</code> (n=15) · Fresh 3: 5 passing DinD targets + Chromium 156 Lighthouse · Full JSON receipts and conformance harnesses live in <a href="${
     esc(BENCHMARK_PROVENANCE.repoUrl)
   }"><code>rickylabs/laravel-framework-benchmarking-2026</code></a>. See also the <a href="/comparisons/enterprise-recovery/">worker failure &amp; recovery case study</a>.</p>
     </div>

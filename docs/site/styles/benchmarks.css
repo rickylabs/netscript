@@ -297,13 +297,15 @@
 
 /* Ranking & data tables */
 .ns-bench-table-scroll {
+  position: relative;
   overflow-x: auto;
 }
 
-.ns-bench-rank-table,
-.ns-bench-data-table,
-.ns-bench-db-table {
+.ns-prose .ns-bench-page :is(.ns-bench-rank-table, .ns-bench-data-table, .ns-bench-db-table) {
+  display: table;
   width: 100%;
+  max-width: none;
+  overflow-x: visible;
   border-collapse: collapse;
   margin: 0;
   font-size: 13px;
