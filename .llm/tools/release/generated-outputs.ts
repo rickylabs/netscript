@@ -34,7 +34,13 @@ export const PREVIEW_GENERATED_OUTPUTS: readonly string[] = [
 
 /** Check whether a repo-relative path is permitted to change between candidate S and detached release commit R. */
 export function isAllowedPreparedReleaseDiffPath(relativePath: string): boolean {
+  if (relativePath.includes('\0')) return false;
   const normalized = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (
+    normalized.startsWith('/') || normalized.split('/').some((seg) => seg === '..' || seg === '')
+  ) {
+    return false;
+  }
   if (normalized === 'deno.json' || normalized === 'deno.lock') return true;
   if (normalized === 'packages/fresh-ui/registry.json') return true;
   if (normalized === 'packages/cli/e2e/deno.json') return true;
