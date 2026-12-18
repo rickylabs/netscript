@@ -30,8 +30,18 @@ Deno.test('next receives the same PR checks as main without enabling push or dep
     const source = await Deno.readTextFile(`.github/workflows/${name}`);
     assertStringIncludes(source, '  pull_request:\n    branches: [main, next]', name);
     assertMatch(source, / {2}pull_request:\n(?: {4}.+\n)*? {4}paths:\n/, name);
-    assertStringIncludes(source, '  push:\n    branches: [main]', name);
   }
+  assertStringIncludes(
+    await Deno.readTextFile('.github/workflows/fresh-ui-quality.yml'),
+    '  push:\n    branches: [main]',
+    'fresh-ui-quality.yml',
+  );
+  // pages.yml also deploys the `/next/` channel on push to `next`, so docs merges there refresh Pages.
+  assertStringIncludes(
+    await Deno.readTextFile('.github/workflows/pages.yml'),
+    '  push:\n    branches: [main, next]',
+    'pages.yml',
+  );
   // The remaining PR workflows admit all bases. A main-only filter would silently
   // remove those checks from next, even if the four filters above still pass.
   for (

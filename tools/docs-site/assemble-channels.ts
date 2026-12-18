@@ -296,7 +296,7 @@ async function main(): Promise<void> {
     await Deno.readTextFile(join(repoRoot, 'packages', 'cli', 'deno.json')),
   ) as { version: string };
 
-  const tagsOutput = await runCommand('git', ['tag', '-l', 'v*'], { cwd: repoRoot });
+  const tagsOutput = await runCommand('git', ['tag', '-l', 'v*', 'preview-*'], { cwd: repoRoot });
   const tags = tagsOutput.stdout.split('\n').filter(Boolean);
   const resolved = resolveChannelFromTags(tags, cliManifest.version);
 
