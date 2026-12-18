@@ -91,7 +91,6 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.allocate.outputs.version }}
-      tag: ${{ steps.allocate.outputs.tag }}
       source_sha: ${{ steps.context.outputs.source_sha }}
       trusted_workflow_rev: ${{ steps.context.outputs.trusted_workflow_rev }}
       previous_manifest_sha: ${{ steps.allocate.outputs.previous_manifest_sha }}
@@ -123,7 +122,7 @@ jobs:
           fi
           trusted_workflow_rev="$(git rev-parse HEAD)"
           git merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/next
-          deno run --allow-read --allow-run=git .llm/tools/release/preview.ts \
+          deno run --no-config --no-lock --allow-read --allow-run=git .llm/tools/release/preview.ts \
             verify-trusted-workflow \
             --candidate-sha "$SOURCE_SHA" \
             --trusted-rev "$trusted_workflow_rev"
@@ -155,6 +154,8 @@ jobs:
             args+=(--rc-base "$RC_BASE")
           fi
           deno run \
+            --no-config \
+            --no-lock \
             --allow-net=jsr.io,api.jsr.io \
             --allow-read \
             --allow-write \
@@ -162,10 +163,8 @@ jobs:
             --allow-env=JSR_API_TOKEN \
             .llm/tools/release/preview.ts "${args[@]}"
           version="$(jq -er '.version' "$ALLOC_OUT")"
-          tag="$(jq -er '.tag' "$ALLOC_OUT")"
           prev="$(jq -r '.previousManifestSha256 // ""' "$ALLOC_OUT")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "previous_manifest_sha=$prev" >> "$GITHUB_OUTPUT"
 
   prepare-release-tree:
@@ -304,6 +303,8 @@ jobs:
             args+=(--dry-run)
           fi
           deno run \
+            --no-config \
+            --no-lock \
             --allow-read \
             --allow-write \
             --allow-run=git,tar \

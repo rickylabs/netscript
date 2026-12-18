@@ -809,6 +809,33 @@ Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher 
   assertStringIncludes(archiveJobIf, 'always()');
   assertStringIncludes(archiveJobIf, "needs.verify-tag-identity.result == 'success'");
 
+  // F7: Every `deno run` invocation in `release-preview-publish.yml` and privileged controller
+  // jobs must pass `--no-config` and `--no-lock` so R's root `deno.json` / `deno.lock` cannot
+  // hijack imports inside parity-verified scripts.
+  for (
+    const [label, slice] of [
+      ['controller allocate-and-check-budget', allocateJobSlice],
+      ['controller verify-and-tag', verifyTagSlice],
+      ['publisher (all jobs)', publisherSource],
+    ] as const
+  ) {
+    const denoRunInvocations = slice.match(/deno run[\s\S]*?\.llm\/tools\/release\/[^\s"']+/g) ??
+      [];
+    assert(denoRunInvocations.length > 0, `Expected deno run invocations in ${label}`);
+    for (const invocation of denoRunInvocations) {
+      assertStringIncludes(
+        invocation,
+        '--no-config',
+        `${label} deno run missing --no-config: ${invocation}`,
+      );
+      assertStringIncludes(
+        invocation,
+        '--no-lock',
+        `${label} deno run missing --no-lock: ${invocation}`,
+      );
+    }
+  }
+
   const orderedPublisherSteps = [
     '.llm/tools/release/preview.ts verify-tag',
     '--expected-commit "$GITHUB_SHA"',

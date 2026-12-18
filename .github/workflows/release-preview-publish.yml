@@ -18,8 +18,9 @@ on:
 # Tag identity + readiness checks (read-only, zero credentials), JSR_API_TOKEN
 # provisioning, OIDC upload (under maintainer-approved environment `preview-publish`),
 # pinned E2E, and append-only receipt archiving run in isolated jobs with minimal
-# permissions. Every script executed in privileged jobs belongs to TRUSTED_PREVIEW_PATHS
-# and is parity-verified against reviewed `main` before any credentialed job starts.
+# permissions. Every privileged `deno run` invocation passes `--no-config --no-lock`
+# so R's root `deno.json` import map or `deno.lock` can never redirect specifiers in
+# parity-verified TRUSTED_PREVIEW_PATHS scripts.
 permissions: {}
 
 concurrency:
@@ -68,6 +69,8 @@ jobs:
         run: |
           set -euo pipefail
           deno run \
+            --no-config \
+            --no-lock \
             --allow-read \
             --allow-write \
             --allow-run=git,tar \
@@ -111,6 +114,8 @@ jobs:
           RESERVE_ATTEMPTS: ${{ inputs.reserve-attempts }}
         run: |
           deno run \
+            --no-config \
+            --no-lock \
             --allow-net=api.jsr.io \
             --allow-read \
             --allow-env=JSR_API_TOKEN \
@@ -122,6 +127,8 @@ jobs:
           JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
         run: |
           deno run \
+            --no-config \
+            --no-lock \
             --allow-net=api.jsr.io \
             --allow-read \
             --allow-env=JSR_API_TOKEN \
@@ -160,14 +167,14 @@ jobs:
           deno-version: '2.9.8'
 
       - name: Publish dry-run
-        run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --dry-run
+        run: deno run --no-config --no-lock --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --dry-run
 
       - name: Publish preflight (real graph build, no upload)
-        run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --preflight
+        run: deno run --no-config --no-lock --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --preflight
 
       - name: Publish preview workspace through OIDC
         id: publish
-        run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts
+        run: deno run --no-config --no-lock --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts
 
       - name: Record exact-version JSR publish outcome
         if: always()
@@ -176,14 +183,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .llm/tmp
-          deno run --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
+          deno run --no-config --no-lock --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
             --version "$VERSION" > .llm/tmp/preview-outcome.json || true
 
       - name: Require exact-version registry completion
         env:
           VERSION: ${{ needs.verify-tag-identity.outputs.version }}
         run: |
-          deno run --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
+          deno run --no-config --no-lock --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
             --version "$VERSION" \
             --require-complete
 
@@ -197,6 +204,8 @@ jobs:
           set -euo pipefail
           mkdir -p .llm/tmp
           deno run \
+            --no-config \
+            --no-lock \
             --allow-net=jsr.io,api.jsr.io,rekor.sigstore.dev \
             --allow-read \
             --allow-write \
@@ -301,7 +310,7 @@ jobs:
           set -euo pipefail
           mkdir -p .llm/tmp/evidence
           if [[ ! -f .llm/tmp/evidence/preview-outcome.json ]]; then
-            deno run --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
+            deno run --no-config --no-lock --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
               --version "$VERSION" > .llm/tmp/evidence/preview-outcome.json
           fi
 
@@ -344,6 +353,8 @@ jobs:
             args+=(--known-blocker "$KNOWN_BLOCKERS")
           fi
           deno run \
+            --no-config \
+            --no-lock \
             --allow-read \
             --allow-write \
             --allow-run=git \

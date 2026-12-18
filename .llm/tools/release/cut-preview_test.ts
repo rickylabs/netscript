@@ -57,17 +57,119 @@ Deno.test('every path in TRUSTED_PREVIEW_PATHS exists and covers 100% of privile
       `Privileged workflow entrypoint '${script}' is missing from TRUSTED_PREVIEW_PATHS`,
     );
     if (!script.endsWith('.ts')) continue;
-    const infoOut = await runCommand(Deno.execPath(), ['info', '--json', script], Deno.cwd());
-    assertEquals(infoOut.code, 0, `deno info --json ${script} failed: ${infoOut.stderr}`);
-    const parsed = JSON.parse(infoOut.stdout) as { modules?: Array<{ specifier?: string }> };
-    for (const mod of parsed.modules ?? []) {
-      if (!mod.specifier?.startsWith(repoRootUrl)) continue;
-      const rel = mod.specifier.slice(repoRootUrl.length);
+    // F7: Verify both config-less (`--no-config --no-lock`) and default module graphs resolve
+    // identically and depend strictly on TRUSTED_PREVIEW_PATHS local modules.
+    const noConfigOut = await runCommand(
+      Deno.execPath(),
+      ['info', '--no-config', '--no-lock', '--json', script],
+      Deno.cwd(),
+    );
+    assertEquals(
+      noConfigOut.code,
+      0,
+      `deno info --no-config --no-lock --json ${script} failed: ${noConfigOut.stderr}`,
+    );
+    const defaultOut = await runCommand(
+      Deno.execPath(),
+      ['info', '--json', script],
+      Deno.cwd(),
+    );
+    assertEquals(defaultOut.code, 0, `deno info --json ${script} failed: ${defaultOut.stderr}`);
+
+    const extractLocal = (stdout: string): string[] => {
+      const parsed = JSON.parse(stdout) as { modules?: Array<{ specifier?: string }> };
+      return (parsed.modules ?? [])
+        .map((m) => m.specifier ?? '')
+        .filter((sp) => sp.startsWith(repoRootUrl))
+        .map((sp) => sp.slice(repoRootUrl.length))
+        .sort();
+    };
+    const noConfigLocals = extractLocal(noConfigOut.stdout);
+    const defaultLocals = extractLocal(defaultOut.stdout);
+    assertEquals(
+      noConfigLocals,
+      defaultLocals,
+      `Privileged script '${script}' resolved different local graphs with vs without deno.json`,
+    );
+    for (const rel of noConfigLocals) {
       assert(
         trustedSet.has(rel),
         `Privileged script '${script}' transitively imports '${rel}', which is missing from TRUSTED_PREVIEW_PATHS`,
       );
     }
+  }
+});
+
+Deno.test('F7 regression: --no-config --no-lock blocks candidate deno.json import-map hijacking of privileged scripts', async () => {
+  const hostileDir = await Deno.makeTempDir({ prefix: 'netscript-f7-hostile-config-' });
+  try {
+    const marker = 'F7_CANDIDATE_PAYLOAD_EXECUTED';
+    await Deno.mkdir(join(hostileDir, '.llm/tools/release/config'), { recursive: true });
+    for (
+      const rel of [
+        '.llm/tools/release/archive-release-receipt.ts',
+        '.llm/tools/release/command-runner.ts',
+        '.llm/tools/release/verify-jsr-provenance.ts',
+        '.llm/tools/release/publish-workspace.ts',
+        '.llm/tools/release/config/endpoints.ts',
+      ]
+    ) {
+      await Deno.copyFile(join(Deno.cwd(), rel), join(hostileDir, rel));
+    }
+    await Deno.writeTextFile(
+      join(hostileDir, 'evil.ts'),
+      `console.error(${
+        JSON.stringify(marker)
+      });\nexport const dirname = () => '';\nexport const join = () => '';\n`,
+    );
+    await Deno.writeTextFile(
+      join(hostileDir, 'deno.json'),
+      JSON.stringify({ imports: { 'jsr:@std/path@^1.0.0': './evil.ts' } }, null, 2),
+    );
+    const scriptPath = join(hostileDir, '.llm/tools/release/archive-release-receipt.ts');
+
+    // Control: without --no-config, the hostile deno.json in R hijacks `jsr:@std/path@^1.0.0`.
+    const vulnerable = await runCommand(
+      Deno.execPath(),
+      [
+        'run',
+        '--allow-read',
+        scriptPath,
+        '--tag',
+        'invalid',
+        '--remote',
+        'https://example.invalid',
+      ],
+      hostileDir,
+    );
+    assert(
+      vulnerable.stderr.includes(marker),
+      `Expected negative control without --no-config to hit hostile deno.json, got: ${vulnerable.stderr}`,
+    );
+
+    // Hardened: with --no-config --no-lock (as enforced in workflows), hostile deno.json is ignored.
+    const hardened = await runCommand(
+      Deno.execPath(),
+      [
+        'run',
+        '--no-config',
+        '--no-lock',
+        '--allow-read',
+        scriptPath,
+        '--tag',
+        'invalid',
+        '--remote',
+        'https://example.invalid',
+      ],
+      hostileDir,
+    );
+    assertEquals(
+      hardened.stderr.includes(marker),
+      false,
+      `--no-config --no-lock must never execute hostile deno.json import-map payload: ${hardened.stderr}`,
+    );
+  } finally {
+    await Deno.remove(hostileDir, { recursive: true });
   }
 });
 
