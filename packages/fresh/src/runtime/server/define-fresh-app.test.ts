@@ -292,6 +292,42 @@ Deno.test('defineFreshApp can disable or move the server-query invalidation rout
   assert(movedResponse.status === 204, `Expected moved route 204, got ${movedResponse.status}`);
 });
 
+Deno.test('defineFreshApp skips cache provider and default invalidation route when serverCache is false', async () => {
+  const moduleUrl = new URL('./define-fresh-app.ts', import.meta.url).href;
+  const childSource = `
+    const { resetCacheProvider } = await import('@netscript/sdk/cache');
+    const { hasCacheProvider } = await import('@netscript/sdk/query');
+    resetCacheProvider();
+
+    const { defineFreshApp } = await import(${JSON.stringify(moduleUrl)});
+    const app = defineFreshApp({
+      fsRoutes: false,
+      staticFiles: false,
+      telemetry: false,
+      serverCache: false,
+    });
+    if (hasCacheProvider() !== false) {
+      throw new Error('defineFreshApp({ serverCache: false }) unexpectedly installed cache provider');
+    }
+    const res = await app.handler()(
+      new Request('http://localhost/_netscript/query-cache/invalidate', { method: 'POST' }),
+    );
+    if (res.status !== 404) {
+      throw new Error('Expected default invalidation route to be omitted when serverCache is false, got ' + res.status);
+    }
+  `;
+  const child = await new Deno.Command(Deno.execPath(), {
+    args: ['eval', '--quiet', childSource],
+    stderr: 'piped',
+    stdout: 'piped',
+  }).output();
+
+  assert(
+    child.success,
+    `Fresh serverCache: false child failed (exit ${child.code}):\n${decode(child.stderr)}`,
+  );
+});
+
 Deno.test('the public server exposes the runtime definition factory and shares the runtime app constructor', async () => {
   assert(createDefine === runtimeDefine, 'Expected the public definition factory itself');
   const define = createDefine<{ user: string }>();

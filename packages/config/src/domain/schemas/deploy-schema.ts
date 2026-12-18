@@ -287,7 +287,8 @@ export const CloudRunDeployTargetSchema: z.ZodType<CloudRunDeployTarget> = z.obj
  */
 export const DeployConfigSchema: z.ZodType<DeployConfig | undefined> = z
   .object({
-    nitroPreset: z.enum(['deno-server', 'node-server']).optional(),
+    nitroPreset: z.enum(['deno-server', 'node-server', 'bun']).optional(),
+    serverCache: z.boolean().optional(),
     /** Deployment targets keyed by name. */
     targets: z
       .object({

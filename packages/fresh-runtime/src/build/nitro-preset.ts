@@ -30,7 +30,7 @@ async function normalizeManifest(publicDir: string) {
 /** Configure the production Fetch host and optional Nitro server directory. */
 export interface NitroOptions {
   /** Defaults to NITRO_PRESET or deno-server. */
-  preset?: 'deno-server' | 'node-server';
+  preset?: 'deno-server' | 'node-server' | 'bun';
   /** Override the deployment directory, including the client manifest and server output. */
   outputDir?: string;
   /** Enable a Nitro server directory relative to the application root. */
@@ -40,7 +40,7 @@ export interface NitroOptions {
 /** Compose Nitro's Vite environments and carry all three verbatim MIT notices into the output. */
 export function nitroPreset(options: NitroOptions = {}): ReturnType<(typeof Nitro)['nitro']> {
   const preset = options.preset ?? env.NITRO_PRESET ?? 'deno-server';
-  if (preset !== 'deno-server' && preset !== 'node-server') {
+  if (preset !== 'deno-server' && preset !== 'node-server' && preset !== 'bun') {
     throw new TypeError('Unsupported Nitro preset: ' + preset);
   }
   return Nitro.nitro({
@@ -64,6 +64,8 @@ export function nitroPreset(options: NitroOptions = {}): ReturnType<(typeof Nitr
         const deno = preset === 'deno-server';
         const start = deno
           ? 'deno run -A --unstable-no-legacy-abort ./server/index.mjs'
+          : preset === 'bun'
+          ? 'bun run ./server/index.mjs'
           : 'node ./server/index.mjs';
         const metadata = deno
           ? { tasks: { start } }

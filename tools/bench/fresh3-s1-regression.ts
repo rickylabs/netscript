@@ -950,7 +950,7 @@ async function cleanBuildOutput(appDir: string): Promise<void> {
 
 async function measureCleanBuilds(
   appDir: string,
-  preset: 'deno-server' | 'node-server',
+  preset: 'deno-server' | 'node-server' | 'bun',
   runs: number,
   extraEnv: Record<string, string> = {},
 ): Promise<{ trialsMs: number[]; medianMs: number }> {
@@ -1206,13 +1206,15 @@ async function runAutocannon(
 
 async function startLocalServer(
   appDir: string,
-  preset: 'deno-server' | 'node-server',
+  preset: 'deno-server' | 'node-server' | 'bun',
   port: number,
   passes: 1 | 2,
 ): Promise<{ child: Deno.ChildProcess; baseUrl: string }> {
   const entry = join(appDir, '.output/server/index.mjs');
   const cmd = preset === 'deno-server'
     ? [Deno.execPath(), 'run', '-A', '--cached-only', '--unstable-no-legacy-abort', entry]
+    : preset === 'bun'
+    ? ['bun', 'run', entry]
     : ['node', entry];
   const child = new Deno.Command(cmd[0]!, {
     args: cmd.slice(1),
@@ -1279,7 +1281,7 @@ async function stopLocalServer(child: Deno.ChildProcess): Promise<void> {
 
 async function runPassBenchmarkLocal(opts: {
   appDir: string;
-  preset: 'deno-server' | 'node-server';
+  preset: 'deno-server' | 'node-server' | 'bun';
   port: number;
   passes: 1 | 2;
   ssrRuns: number;
@@ -1324,7 +1326,7 @@ function extractHostFromDockerHost(dockerHost: string): string {
 
 async function buildRuntimeDockerImage(opts: {
   appDir: string;
-  preset: 'deno-server' | 'node-server';
+  preset: 'deno-server' | 'node-server' | 'bun';
   imageTag: string;
   dockerEnv: Record<string, string>;
 }): Promise<{ imageSizeMB: number }> {
@@ -1336,6 +1338,14 @@ COPY .output /app/.output
 RUN deno cache /app/.output/server/index.mjs
 EXPOSE 8000
 ENTRYPOINT ["sh", "-c", "ulimit -n \\"$(ulimit -Hn)\\" 2>/dev/null || true; exec deno run -A --cached-only --unstable-no-legacy-abort /app/.output/server/index.mjs", "--"]
+`
+    : opts.preset === 'bun'
+    ? `FROM oven/bun:canary
+WORKDIR /app
+ENV NODE_ENV=production PORT=8000 HOST=0.0.0.0
+COPY .output /app/.output
+EXPOSE 8000
+ENTRYPOINT ["sh", "-c", "ulimit -n \\"$(ulimit -Hn)\\" 2>/dev/null || true; exec bun run /app/.output/server/index.mjs", "--"]
 `
     : `FROM node:24-slim
 WORKDIR /app
@@ -1361,7 +1371,7 @@ ENTRYPOINT ["sh", "-c", "ulimit -n \\"$(ulimit -Hn)\\" 2>/dev/null || true; exec
 
 async function measureDindCleanBuilds(opts: {
   appDir: string;
-  preset: 'deno-server' | 'node-server';
+  preset: 'deno-server' | 'node-server' | 'bun';
   runs: number;
 }): Promise<
   { trialsMs: number[]; medianMs: number; viteOnlyTrialsMs: number[]; viteOnlyMedianMs: number }
@@ -1620,7 +1630,11 @@ async function main() {
     strict: true,
   });
 
-  const preset = args.preset === 'node-server' ? 'node-server' : 'deno-server';
+  const preset = args.preset === 'node-server'
+    ? 'node-server'
+    : args.preset === 'bun'
+    ? 'bun'
+    : 'deno-server';
   const port = Number.parseInt(args.port ?? '18080', 10);
   const buildRuns = Number.parseInt(args['build-runs'] ?? '5', 10);
   const ssrRuns = Number.parseInt(args['ssr-runs'] ?? '3', 10);

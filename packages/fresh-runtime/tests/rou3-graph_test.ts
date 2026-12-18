@@ -216,7 +216,7 @@ async function fixture(dir: string) {
   }
 }
 
-for (const preset of ['deno-server', 'node-server']) {
+for (const preset of ['deno-server', 'node-server', 'bun']) {
   Deno.test(`Vite + ${preset} compile the generated router, isolated client and verbatim notices`, async () => {
     const dir = await Deno.makeTempDir();
     try {
@@ -262,6 +262,8 @@ for (const preset of ['deno-server', 'node-server']) {
       assert((await read('server/index.mjs')).includes('THIRD_PARTY_NOTICES.txt'));
       if (preset === 'deno-server') {
         assertStringIncludes(await read('deno.json'), '--unstable-no-legacy-abort');
+      } else if (preset === 'bun') {
+        assertStringIncludes(await read('package.json'), 'bun run ./server/index.mjs');
       } else assertStringIncludes(await read('package.json'), 'node ./server/index.mjs');
       assertStringIncludes(
         await Deno.readTextFile(join(dir, '.fresh/types/routes/$[id].ts')),
