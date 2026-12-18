@@ -240,4 +240,56 @@ Deno.test('release receipt path keys by tag object SHA, manifest SHA-256, run ID
     recordedAt: '2026-12-17T22:00:00Z',
   });
   assertEquals(JSON.parse(serialized).manifestSha256, MANIFEST_SHA);
+
+  // M4: serializeReleaseReceipt rejects invalid runId, runAttempt, recordedAt, overlapping uploaded/missing, and empty coverage.
+  const baseReceipt = JSON.parse(serialized);
+  for (
+    const [label, patch, expectedErr] of [
+      ['non-numeric runId', { runId: 'abc' }, 'Invalid receipt runId'],
+      ['zero runAttempt', { runAttempt: '0' }, 'Invalid receipt runAttempt'],
+      ['invalid recordedAt', { recordedAt: 'not-a-date' }, 'Invalid receipt recordedAt'],
+      [
+        'overlapping uploaded and missing',
+        { missing: ['@netscript/cli'] },
+        'both uploaded and missing',
+      ],
+      [
+        'empty uploaded and missing',
+        { uploaded: [], missing: [] },
+        'at least one uploaded or missing',
+      ],
+    ] as const
+  ) {
+    await assertRejects(
+      () => Promise.resolve().then(() => serializeReleaseReceipt({ ...baseReceipt, ...patch })),
+      Error,
+      expectedErr,
+      `Expected failure for ${label}`,
+    );
+  }
+});
+
+Deno.test('verifyWorkspaceJsrProvenance retries bounded transient 404/503 responses before succeeding', async () => {
+  const baseFetcher = await createMockRegistryFetcher({ packageName: '@netscript/cli' });
+  let metaCalls = 0;
+  const flakyFetcher: typeof fetch = (input, init) => {
+    if (String(input).endsWith('_meta.json') && metaCalls++ < 1) {
+      return Promise.resolve(new Response('propagating', { status: 404 }));
+    }
+    return baseFetcher(input, init);
+  };
+  const report = await verifyWorkspaceJsrProvenance({
+    packageNames: ['@netscript/cli'],
+    version: '0.1.0-alpha.1',
+    expectedCommitSha: VALID_SHA,
+    expectedRunId: '50100000001',
+    expectedRepository: 'rickylabs/netscript',
+    expectedTag: 'preview-0.1.0-alpha.1',
+    expectedWorkflowPath: '.github/workflows/release-preview-publish.yml',
+    fetcher: flakyFetcher,
+    maxRetries: 2,
+    retryBaseDelayMs: 1,
+  });
+  assertEquals(report.passed, true);
+  assertEquals(metaCalls, 2);
 });

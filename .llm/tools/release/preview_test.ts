@@ -247,7 +247,167 @@ Deno.test('verifyPreviewTagIdentity dereferences annotated preview-* tag ^{commi
       'must be an annotated tag',
     );
 
+    // R1: Topological order and R2: stagedInputDigestSha256 are verified against R's committed
+    // git tree even when HEAD is checked out off-R (e.g. on S / main).
+    await git('checkout', 'next');
+    const verifiedOffR = await verifyPreviewTagIdentity(
+      repoDir,
+      'refs/tags/preview-0.1.0-alpha.1',
+    );
+    assertEquals(verifiedOffR.dereferencedCommitSha, shaR);
+
+    // Reversed member order (CLI before MCP) must fail closed even when HEAD !== R (R1).
+    const parsedManifest = JSON.parse(manifestJson) as Record<string, unknown>;
+    const membersArr = (parsedManifest.members as Array<Record<string, unknown>>)
+      .slice()
+      .reverse()
+      .map((m, idx) => ({ ...m, publishOrderIndex: idx }));
+    const reversedJson = `${JSON.stringify({ ...parsedManifest, members: membersArr }, null, 2)}\n`;
+    await git('tag', '-a', 'preview-0.1.0-alpha.3', '-m', reversedJson, shaR);
+    await assertRejects(
+      () => verifyPreviewTagIdentity(repoDir, 'refs/tags/preview-0.1.0-alpha.3'),
+      Error,
+      'version mismatch',
+    );
+    const reversedSameVersion = `${
+      JSON.stringify(
+        {
+          ...parsedManifest,
+          identity: {
+            ...(parsedManifest.identity as Record<string, unknown>),
+            version: '0.1.0-alpha.4',
+            tag: 'preview-0.1.0-alpha.4',
+          },
+          members: membersArr.map((m) => ({ ...m, version: '0.1.0-alpha.4' })),
+        },
+        null,
+        2,
+      )
+    }\n`;
+    await git('tag', '-a', 'preview-0.1.0-alpha.4', '-m', reversedSameVersion, shaR);
+    await assertRejects(
+      () => verifyPreviewTagIdentity(repoDir, 'refs/tags/preview-0.1.0-alpha.4'),
+      Error,
+      'member order mismatch',
+    );
+
+    // Tampered stagedInputDigestSha256 must fail closed against R's committed git tree (R2).
+    const tamperedDigest = `${
+      JSON.stringify(
+        {
+          ...parsedManifest,
+          identity: {
+            ...(parsedManifest.identity as Record<string, unknown>),
+            version: '0.1.0-alpha.5',
+            tag: 'preview-0.1.0-alpha.5',
+          },
+          members: (parsedManifest.members as Array<Record<string, unknown>>).map((m, idx) => ({
+            ...m,
+            version: '0.1.0-alpha.5',
+            stagedInputDigestSha256: idx === 0 ? '0'.repeat(64) : m.stagedInputDigestSha256,
+          })),
+        },
+        null,
+        2,
+      )
+    }\n`;
+    await git('tag', '-a', 'preview-0.1.0-alpha.5', '-m', tamperedDigest, shaR);
+    await assertRejects(
+      () => verifyPreviewTagIdentity(repoDir, 'refs/tags/preview-0.1.0-alpha.5'),
+      Error,
+      'stagedInputDigestSha256 mismatch',
+    );
+
+    // Bogus previousManifestSha256 must fail closed against existing preview-* tag chain (R3).
+    const bogusPrev = `${
+      JSON.stringify(
+        {
+          ...parsedManifest,
+          identity: {
+            ...(parsedManifest.identity as Record<string, unknown>),
+            version: '0.1.0-alpha.6',
+            tag: 'preview-0.1.0-alpha.6',
+            previousManifestSha256: 'e'.repeat(64),
+          },
+          members: (parsedManifest.members as Array<Record<string, unknown>>).map((m) => ({
+            ...m,
+            version: '0.1.0-alpha.6',
+          })),
+        },
+        null,
+        2,
+      )
+    }\n`;
+    await git('tag', '-a', 'preview-0.1.0-alpha.6', '-m', bogusPrev, shaR);
+    await assertRejects(
+      () => verifyPreviewTagIdentity(repoDir, 'refs/tags/preview-0.1.0-alpha.6'),
+      Error,
+      'previousManifestSha256',
+    );
+
+    // Stage/version inconsistency must fail closed at build time (L4).
+    await assertRejects(
+      () =>
+        buildPreviewTagManifest({
+          root: repoDir,
+          version: '0.1.0-rc.1',
+          stage: 'alpha',
+          sourceCommitSha: shaS,
+          releaseCommitSha: shaR,
+          releaseTreeSha: treeR,
+          trustedWorkflowRevision: shaS,
+          denoVersion: '2.9.8',
+        }),
+      Error,
+      "Preview stage 'alpha' is inconsistent with version '0.1.0-rc.1'",
+    );
+
+    // Passing reserveAttempts without jsrApiToken must fail closed instead of being ignored (R5).
+    await assertRejects(
+      () =>
+        derivePreviewVersion(
+          repoDir,
+          { targetCore: '0.1.0', stage: 'alpha', reserveAttempts: 47 },
+          {
+            discoverMembers: () =>
+              Promise.resolve([{ path: 'packages/cli', name: '@netscript/cli' }]),
+            readRegistryVersions: () => Promise.resolve([]),
+            listPreviewTags: () => Promise.resolve([]),
+          },
+        ),
+      Error,
+      'requires a JSR rolling-quota check with JSR_API_TOKEN',
+    );
+
+    // CLI guard: combining --skip-budget-check with --reserve-attempts must fail closed (F6).
+    const cliConflict = await runCommand(
+      Deno.execPath(),
+      [
+        'run',
+        '--allow-read',
+        '--allow-run=git',
+        '.llm/tools/release/preview.ts',
+        'allocate',
+        '--target',
+        '0.1.0',
+        '--stage',
+        'alpha',
+        '--reserve-attempts',
+        '47',
+        '--skip-budget-check',
+        '--root',
+        repoDir,
+      ],
+      Deno.cwd(),
+    );
+    assert(cliConflict.code !== 0, 'Expected CLI conflict guard to exit non-zero');
+    assert(
+      cliConflict.stderr.includes('--skip-budget-check cannot be combined with --reserve-attempts'),
+      `Unexpected stderr: ${cliConflict.stderr}`,
+    );
+
     // A commit R reachable from refs/heads/next (not detached) must be rejected fail-closed.
+    await git('checkout', '--detach', shaR);
     await git('branch', '-f', 'next', shaR);
     await assertRejects(
       () => verifyPreviewTagIdentity(repoDir, 'refs/tags/preview-0.1.0-alpha.1'),

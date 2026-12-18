@@ -1,0 +1,49 @@
+/**
+ * Pure static path list of generator-owned outputs staged by release preparation.
+ * Kept free of generator/package imports so privileged preview verification scripts
+ * remain isolated from candidate-branch `packages/**` code. Parity with
+ * `PREPARED_RELEASE_GENERATED_OUTPUTS` is enforced by `cut-preview_test.ts`.
+ */
+export const PREVIEW_GENERATED_OUTPUTS: readonly string[] = [
+  'packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts',
+  'packages/mcp/src/infrastructure/docs/llms-policy.generated.ts',
+  '.llm/assets/agent-docs/provenance.json',
+  'packages/cli/src/kernel/assets/agent-tools.generated.ts',
+  'packages/cli/src/kernel/assets/agent-docs.generated.ts',
+  'packages/cli/src/kernel/assets/embedded.generated.ts',
+  'packages/cli/src/kernel/assets/generated/database/postgres-connection-string.ts.template',
+  'packages/cli/src/kernel/assets/skills.generated.ts',
+  'packages/plugin/src/kernel/assets/embedded.generated.ts',
+  'packages/fresh-ui/registry.generated.ts',
+  'packages/fresh-ui-themes/themes.generated.ts',
+  'packages/service/src/primitives/scalar.generated.ts',
+  'packages/mcp/src/publish-assets.generated.ts',
+  'packages/cli/src/kernel/assets/publish-assets.generated.ts',
+  'packages/fresh-ui/src/package-metadata.generated.ts',
+  'packages/plugin-sagas-core/src/package-metadata.generated.ts',
+  'packages/plugin-streams-core/src/package-metadata.generated.ts',
+  'plugins/ai/src/package-metadata.generated.ts',
+  'plugins/auth/src/package-metadata.generated.ts',
+  'plugins/sagas/src/package-metadata.generated.ts',
+  'plugins/streams/src/package-metadata.generated.ts',
+  'plugins/triggers/src/package-metadata.generated.ts',
+  'plugins/workers/src/package-metadata.generated.ts',
+  'packages/mcp/src/infrastructure/export-surfaces/export-surface-corpus.generated.ts',
+  'packages/fresh-ui/src/registry/assets/registry.generated.ts',
+];
+
+/** Check whether a repo-relative path is permitted to change between candidate S and detached release commit R. */
+export function isAllowedPreparedReleaseDiffPath(relativePath: string): boolean {
+  const normalized = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (normalized === 'deno.json' || normalized === 'deno.lock') return true;
+  if (normalized === 'packages/fresh-ui/registry.json') return true;
+  if (
+    normalized === '.agents/generated/consumer-skills/.llm/tools/release.json' ||
+    normalized === '.agents/generated/consumer-skills/.mcp.json'
+  ) {
+    return true;
+  }
+  if (/^(?:packages|plugins)\/[a-z0-9-]+\/deno\.json$/.test(normalized)) return true;
+  if (normalized.endsWith('/deno.lock')) return true;
+  return PREVIEW_GENERATED_OUTPUTS.includes(normalized);
+}
