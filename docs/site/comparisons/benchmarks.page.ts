@@ -174,6 +174,8 @@ function renderScalingSvg(): string {
     </g>`;
   }).join('');
 
+  // Intentionally omit the SVG from the Markdown/AI twin via data-twin-ignore: the 1/2/4 vCPU
+  // ranking tables above already emit every scaling series value into the twin without duplication.
   return `<svg class="ns-bench-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="Full-application scaling across 1, 2, and 4 vCPUs" data-twin-ignore>
     ${grid}
     ${xAxis}
@@ -468,7 +470,7 @@ export default function (): string {
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">04 / IMPLEMENTATIONS</p>
     <h2 id="implementations">Where each feature comes from</h2>
-    <p>Each column reflects the actual <code>pg18-matrix</code> full-application manifest for the 11 framework rows shown above (Laravel Octane and PHP-FPM share identical manifests). Framework means first-party; Package means a third-party library; Custom means the benchmark authors wrote that part by hand.</p>
+    <p>Each column reflects the actual <code>pg18-matrix</code> full-application manifest for the 11 framework rows below (collapsing NetScript 0.0.12 &amp; Next and Laravel Octane &amp; PHP-FPM, whose manifests match). Framework means first-party; Package means a third-party library; Custom means the benchmark authors wrote that part by hand.</p>
 
     <section class="ns-bench-card">
       <div class="ns-bench-legend ns-bench-legend--panel">
