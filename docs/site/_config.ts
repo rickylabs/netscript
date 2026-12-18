@@ -1,4 +1,5 @@
 import { DOCS_SITE_LOCATION } from './_plugins/llms-policy.ts';
+import { readOptionalEnv, resolveDocsSiteBaseUrl } from '../../tools/docs-site/channels.ts';
 import lume from 'lume/mod.ts';
 import basePath from 'lume/plugins/base_path.ts';
 import nav from 'lume/plugins/nav.ts';
@@ -79,8 +80,13 @@ const plaintextLanguage = () => ({
   contains: [],
 });
 
+const siteLocation = resolveDocsSiteBaseUrl(
+  DOCS_SITE_LOCATION,
+  readOptionalEnv('DOCS_SITE_BASE_URL'),
+);
+
 const site: ReturnType<typeof lume> = lume({
-  location: new URL(DOCS_SITE_LOCATION),
+  location: siteLocation,
   src: '.',
   dest: '_site',
 }, {

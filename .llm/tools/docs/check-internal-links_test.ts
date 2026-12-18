@@ -72,3 +72,27 @@ Deno.test('checkInternalLinks validates same-page fragment, cross-page fragment,
     await Deno.remove(siteDir, { recursive: true });
   }
 });
+
+Deno.test('checkInternalLinks resolves multi-segment base paths for channel mounts', async () => {
+  const siteDir = await Deno.makeTempDir();
+  try {
+    const guideDir = join(siteDir, 'quickstart');
+    await Deno.mkdir(guideDir, { recursive: true });
+    await Deno.writeTextFile(
+      join(siteDir, 'index.html'),
+      `<!doctype html><html><body>
+        <a href="/netscript/canary/quickstart/">Quickstart</a>
+        <a href="https://rickylabs.github.io/netscript/">Stable</a>
+      </body></html>`,
+    );
+    await Deno.writeTextFile(
+      join(guideDir, 'index.html'),
+      '<!doctype html><html><body><h1>Quickstart</h1></body></html>',
+    );
+    const result = await checkInternalLinks(siteDir, '/netscript/canary/');
+    assertEquals(result.unresolved.size, 0);
+    assertEquals(result.internalLinkCount, 1);
+  } finally {
+    await Deno.remove(siteDir, { recursive: true });
+  }
+});
