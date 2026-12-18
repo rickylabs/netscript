@@ -26,6 +26,11 @@ interface Edge {
   packageRoot?: string;
 }
 
+export interface IndexOptions {
+  /** Allow updating an incomplete or stale deno.lock during Vite dev serve. */
+  allowLockUpdate?: boolean;
+}
+
 /** Deno owns workspace, scope, catalog and JSR resolution. Keep each edge scoped to
  * its actual importer, including two packages using different versions of the same name. */
 export class DenoGraph {
@@ -34,14 +39,21 @@ export class DenoGraph {
   #pending = new Map<string, Promise<void>>();
   #aliases = new Map<string, string>();
   #root = '';
+  #allowLockUpdate = false;
+  #lockUpdate: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly registry: string | undefined = Deno.env.get('JSR_URL')) {}
 
-  async index(graph: RouteGraph, extra: readonly string[]): Promise<void> {
+  async index(
+    graph: RouteGraph,
+    extra: readonly string[],
+    options: IndexOptions = {},
+  ): Promise<void> {
     this.#edges.clear();
     this.#sources.clear();
     this.#aliases.clear();
     this.#root = graph.root;
+    this.#allowLockUpdate = options.allowLockUpdate ?? false;
     const islands = extra.map((id) =>
       id.startsWith('.') || isAbsolute(id) ? pathToFileURL(resolve(graph.root, id)).href : id
     );
@@ -78,11 +90,23 @@ export class DenoGraph {
     const permissions = mirror && ['http:', 'https:'].includes(mirror.protocol)
       ? ['--allow-import=' + mirror.host]
       : [];
-    const result = await new Deno.Command(Deno.execPath(), {
-      args: ['info', '--json', '--frozen', ...permissions, entry],
-      cwd: this.#root,
-    }).output();
+    const run = (frozen: boolean) =>
+      new Deno.Command(Deno.execPath(), {
+        args: ['info', '--json', frozen ? '--frozen' : '--frozen=false', ...permissions, entry],
+        cwd: this.#root,
+      }).output();
+    let result = await run(true);
     const decoder = new TextDecoder();
+    if (!result.success) {
+      const stderr = decoder.decode(result.stderr);
+      if (this.#allowLockUpdate && /lockfile is out of date/i.test(stderr)) {
+        const retry = this.#lockUpdate.then(() => run(false), () => run(false));
+        this.#lockUpdate = retry;
+        result = await retry;
+      } else {
+        throw new Error('Cannot resolve app graph: ' + stderr);
+      }
+    }
     if (!result.success) {
       throw new Error('Cannot resolve app graph: ' + decoder.decode(result.stderr));
     }
