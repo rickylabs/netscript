@@ -61,10 +61,10 @@ export interface VerifyMemberOptions {
   readonly expectedRepository: string;
   readonly expectedTag?: string;
   readonly expectedWorkflowPath?: string;
-  readonly expectedMetaSha256?: string;
-  /** Download and hash every file declared in `<version>_meta.json` against its declared SHA-256 checksum. Default `true`. */
-  readonly verifyFileBytes?: boolean;
   readonly fetcher?: typeof fetch;
+  /** Bounded retries for transient JSR/Rekor CDN propagation 404/429/5xx errors. Default `0`. */
+  readonly maxRetries?: number;
+  readonly retryBaseDelayMs?: number;
 }
 
 interface JsrVersionMeta {
@@ -123,8 +123,13 @@ interface InTotoStatementV1 {
 export async function verifyMemberJsrProvenance(
   options: VerifyMemberOptions,
 ): Promise<MemberProvenanceCheck> {
-  const fetcher = options.fetcher ?? fetch;
-  const verifyFileBytes = options.verifyFileBytes ?? true;
+  const baseFetcher = options.fetcher ?? fetch;
+  const maxRetries = options.maxRetries ?? 0;
+  const retryBaseDelayMs = options.retryBaseDelayMs ?? 2000;
+  const fetcher: typeof fetch = maxRetries > 0
+    ? (input, init) =>
+      fetchWithTransientRetry(baseFetcher, input, init, maxRetries, retryBaseDelayMs)
+    : baseFetcher;
   const errors: string[] = [];
   const scopeAndName = parseScopedPackage(options.packageName);
 
@@ -146,14 +151,6 @@ export async function verifyMemberJsrProvenance(
   } else {
     const rawMetaBytes = new Uint8Array(await metaResponse.arrayBuffer());
     rawMetaSha256 = await sha256HexBytes(rawMetaBytes);
-    if (
-      options.expectedMetaSha256 &&
-      rawMetaSha256.toLowerCase() !== options.expectedMetaSha256.toLowerCase()
-    ) {
-      errors.push(
-        `Raw _meta.json SHA-256 ${rawMetaSha256} does not match expected ${options.expectedMetaSha256}.`,
-      );
-    }
 
     let meta: JsrVersionMeta | null = null;
     try {
@@ -191,40 +188,35 @@ export async function verifyMemberJsrProvenance(
           allFilesValid = false;
           continue;
         }
-        if (verifyFileBytes) {
-          const fileUrl =
-            `${JSR_REGISTRY_BASE_URL}/${options.packageName}/${options.version}${filePath}`;
-          const fileResp = await fetcher(fileUrl);
-          if (!fileResp.ok) {
-            errors.push(
-              `Published file fetch failed (${fileUrl}): HTTP ${fileResp.status} ${fileResp.statusText}`,
-            );
-            allFilesValid = false;
-            continue;
-          }
-          const fileBytes = new Uint8Array(await fileResp.arrayBuffer());
-          if (fileBytes.byteLength !== entry.size) {
-            errors.push(
-              `Byte size mismatch for ${options.packageName}:${filePath}: downloaded ${fileBytes.byteLength}B, manifest declares ${entry.size}B.`,
-            );
-            allFilesValid = false;
-            continue;
-          }
-          const actualDigest = `sha256-${await sha256HexBytes(fileBytes)}`;
-          if (actualDigest.toLowerCase() !== checksum.toLowerCase()) {
-            errors.push(
-              `SHA-256 mismatch for ${options.packageName}:${filePath}: downloaded ${actualDigest}, manifest declares ${checksum}.`,
-            );
-            allFilesValid = false;
-            continue;
-          }
-          verifiedFileCount++;
+        const fileUrl =
+          `${JSR_REGISTRY_BASE_URL}/${options.packageName}/${options.version}${filePath}`;
+        const fileResp = await fetcher(fileUrl);
+        if (!fileResp.ok) {
+          errors.push(
+            `Published file fetch failed (${fileUrl}): HTTP ${fileResp.status} ${fileResp.statusText}`,
+          );
+          allFilesValid = false;
+          continue;
         }
+        const fileBytes = new Uint8Array(await fileResp.arrayBuffer());
+        if (fileBytes.byteLength !== entry.size) {
+          errors.push(
+            `Byte size mismatch for ${options.packageName}:${filePath}: downloaded ${fileBytes.byteLength}B, manifest declares ${entry.size}B.`,
+          );
+          allFilesValid = false;
+          continue;
+        }
+        const actualDigest = `sha256-${await sha256HexBytes(fileBytes)}`;
+        if (actualDigest.toLowerCase() !== checksum.toLowerCase()) {
+          errors.push(
+            `SHA-256 mismatch for ${options.packageName}:${filePath}: downloaded ${actualDigest}, manifest declares ${checksum}.`,
+          );
+          allFilesValid = false;
+          continue;
+        }
+        verifiedFileCount++;
       }
-      integrityOk = allFilesValid &&
-        (!options.expectedMetaSha256 ||
-          rawMetaSha256.toLowerCase() === options.expectedMetaSha256.toLowerCase()) &&
-        (!verifyFileBytes || verifiedFileCount === manifestFileCount);
+      integrityOk = allFilesValid && verifiedFileCount === manifestFileCount;
     }
   }
 
@@ -419,8 +411,9 @@ export async function verifyWorkspaceJsrProvenance(options: {
   readonly expectedRepository: string;
   readonly expectedTag?: string;
   readonly expectedWorkflowPath?: string;
-  readonly verifyFileBytes?: boolean;
   readonly fetcher?: typeof fetch;
+  readonly maxRetries?: number;
+  readonly retryBaseDelayMs?: number;
 }): Promise<ProvenanceVerificationReport> {
   if (options.packageNames.length === 0) {
     throw new Error('Cannot verify JSR provenance for an empty package list.');
@@ -441,8 +434,9 @@ export async function verifyWorkspaceJsrProvenance(options: {
         expectedRepository: options.expectedRepository,
         expectedTag: options.expectedTag,
         expectedWorkflowPath: options.expectedWorkflowPath,
-        verifyFileBytes: options.verifyFileBytes,
         fetcher: options.fetcher,
+        maxRetries: options.maxRetries,
+        retryBaseDelayMs: options.retryBaseDelayMs,
       }),
     );
   }
@@ -480,6 +474,12 @@ export function buildReleaseReceiptPath(
   if (!/^[0-9a-f]{64}$/i.test(manifestSha256)) {
     throw new Error(`Invalid manifestSha256: ${manifestSha256}`);
   }
+  if (!/^\d+$/.test(runId)) {
+    throw new Error(`Invalid runId (expected numeric GitHub Actions run ID): ${runId}`);
+  }
+  if (!/^[1-9]\d*$/.test(runAttempt)) {
+    throw new Error(`Invalid runAttempt (expected positive integer): ${runAttempt}`);
+  }
   const safeTag = tag.replace(/[^A-Za-z0-9._-]/g, '_');
   const shortTagSha = tagObjectSha.slice(0, 12);
   const shortManifestSha = manifestSha256.slice(0, 12);
@@ -499,7 +499,66 @@ export function serializeReleaseReceipt(receipt: ReleaseReceiptRecord): string {
   if (!/^[0-9a-f]{64}$/i.test(receipt.manifestSha256)) {
     throw new Error(`Invalid manifestSha256: ${receipt.manifestSha256}`);
   }
+  if (!/^\d+$/.test(receipt.runId)) {
+    throw new Error(`Invalid receipt runId: ${receipt.runId}`);
+  }
+  if (!/^[1-9]\d*$/.test(receipt.runAttempt)) {
+    throw new Error(`Invalid receipt runAttempt: ${receipt.runAttempt}`);
+  }
+  if (Number.isNaN(Date.parse(receipt.recordedAt))) {
+    throw new Error(`Invalid receipt recordedAt timestamp: ${receipt.recordedAt}`);
+  }
+  if (
+    receipt.e2eVerdict !== 'pending' &&
+    receipt.e2eVerdict !== 'passed' &&
+    receipt.e2eVerdict !== 'failed' &&
+    receipt.e2eVerdict !== 'skipped'
+  ) {
+    throw new Error(`Invalid receipt e2eVerdict: ${String(receipt.e2eVerdict)}`);
+  }
+  if (receipt.e2eRunId !== undefined && !/^\d+$/.test(receipt.e2eRunId)) {
+    throw new Error(`Invalid receipt e2eRunId: ${receipt.e2eRunId}`);
+  }
+  if (receipt.uploaded.length === 0 && receipt.missing.length === 0) {
+    throw new Error('Release receipt must record at least one uploaded or missing package.');
+  }
+  const uploadedSet = new Set(receipt.uploaded);
+  for (const pkg of receipt.uploaded) {
+    parseScopedPackage(pkg);
+  }
+  for (const pkg of receipt.missing) {
+    parseScopedPackage(pkg);
+    if (uploadedSet.has(pkg)) {
+      throw new Error(`Release receipt lists ${pkg} in both uploaded and missing.`);
+    }
+  }
   return `${JSON.stringify(receipt, null, 2)}\n`;
+}
+
+async function fetchWithTransientRetry(
+  baseFetcher: typeof fetch,
+  input: string | URL | Request,
+  init: RequestInit | undefined,
+  maxRetries: number,
+  retryBaseDelayMs: number,
+): Promise<Response> {
+  let attempt = 0;
+  while (true) {
+    try {
+      const response = await baseFetcher(input, init);
+      const transient = response.status === 404 || response.status === 429 ||
+        response.status >= 500;
+      if (!transient || attempt >= maxRetries) {
+        return response;
+      }
+      await response.body?.cancel();
+    } catch (error) {
+      if (attempt >= maxRetries) throw error;
+    }
+    const delayMs = retryBaseDelayMs * Math.pow(2, attempt);
+    attempt++;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
 }
 
 function extractInTotoStatementFromRekor(rekorBody: unknown): InTotoStatementV1 | null {
@@ -557,6 +616,7 @@ if (import.meta.main) {
   let expectedWorkflowPath: string | undefined;
   let output: string | undefined;
   let requirePass = false;
+  let maxRetries = 0;
 
   for (let i = 0; i < Deno.args.length; i++) {
     const arg = Deno.args[i];
@@ -567,9 +627,13 @@ if (import.meta.main) {
     else if (arg === '--tag') expectedTag = Deno.args[++i];
     else if (arg === '--workflow-path') expectedWorkflowPath = Deno.args[++i];
     else if (arg === '--output') output = Deno.args[++i];
+    else if (arg === '--retries') maxRetries = Number(Deno.args[++i] ?? '0');
     else if (arg === '--require-pass') requirePass = true;
     else if (arg === '--') continue;
     else throw new Error(`Unexpected argument: ${arg}`);
+  }
+  if (!Number.isInteger(maxRetries) || maxRetries < 0) {
+    throw new Error(`--retries must be a non-negative integer, got: ${maxRetries}`);
   }
 
   const members = await discoverWorkspaceMembers();
@@ -581,6 +645,7 @@ if (import.meta.main) {
     expectedRepository: repository,
     expectedTag,
     expectedWorkflowPath,
+    maxRetries,
   });
   const json = `${JSON.stringify(report, null, 2)}\n`;
   if (output) await Deno.writeTextFile(output, json);

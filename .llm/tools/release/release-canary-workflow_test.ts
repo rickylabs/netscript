@@ -84,6 +84,7 @@ function classifyConcurrencyGroup(group: string): string {
   }
   if (
     group.includes('inputs.republish-version') ||
+    group.includes('inputs.target-version') ||
     group.includes('github.event.pull_request.number')
   ) {
     return 'entity-keyed';
@@ -253,6 +254,8 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     'pr-metadata-gates.yml',
     'publish.yml',
     'release-canary.yml',
+    'release-preview-controller.yml',
+    'release-preview-publish.yml',
     'surface-diff.yml',
   ]);
 
@@ -345,6 +348,22 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
       scope: 'workflow',
       group: 'release-canary-${{ inputs.republish-version || inputs.target-version }}',
       classification: 'entity-keyed',
+      cancelInProgress: false,
+      queue: 'max',
+    },
+    {
+      workflow: 'release-preview-controller.yml',
+      scope: 'workflow',
+      group: 'release-preview-controller-${{ inputs.target-version }}-${{ inputs.stage }}',
+      classification: 'entity-keyed',
+      cancelInProgress: false,
+      queue: 'max',
+    },
+    {
+      workflow: 'release-preview-publish.yml',
+      scope: 'workflow',
+      group: 'release-preview-publish-${{ github.ref }}',
+      classification: 'ref-templated',
       cancelInProgress: false,
       queue: 'max',
     },
@@ -551,4 +570,171 @@ Deno.test('production README starts with fresh application state and permits ima
   }
   const upload = source.slice(source.indexOf('- name: Upload production E2E artifacts'));
   assertStringIncludes(upload, '.llm/tmp/readme-cold-baseline.json');
+});
+
+Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher enforce ref allowlists, job-scoped OIDC, deployment environments, and fail-closed verification', async () => {
+  const controllerSource = await Deno.readTextFile(
+    new URL('.github/workflows/release-preview-controller.yml', root),
+  );
+  const publisherSource = await Deno.readTextFile(
+    new URL('.github/workflows/release-preview-publish.yml', root),
+  );
+
+  // Neither preview workflow may ever grant workflow-level OIDC or write permissions.
+  for (
+    const [name, source] of [
+      ['release-preview-controller.yml', controllerSource],
+      ['release-preview-publish.yml', publisherSource],
+    ] as const
+  ) {
+    const parsed = parseWorkflowYaml(source, name);
+    assertEquals(
+      parsed.scalars.get('permissions'),
+      '{}',
+      `${name} must declare least-privilege workflow-level permissions: {}`,
+    );
+    assertEquals(
+      parsed.scalars.get('permissions.id-token'),
+      undefined,
+      `${name} must never grant workflow-level id-token`,
+    );
+    assertEquals(
+      parsed.scalars.get('permissions.contents'),
+      undefined,
+      `${name} must never grant workflow-level contents`,
+    );
+    assertEquals(source.includes('gh release'), false, `${name} must never manage GitHub Releases`);
+    assertEquals(
+      source.includes('release/canary-pair'),
+      false,
+      `${name} must never touch release/canary-pair status`,
+    );
+    assertEquals(source.includes('make_latest'), false, `${name} must never touch Latest badge`);
+  }
+
+  // Controller confinement: main-only ref allowlist, preview-controller environment, zero OIDC,
+  // JSR_API_TOKEN isolated to read-only allocate job, contents:write isolated to prepare-and-tag.
+  const controllerDoc = parseWorkflowYaml(controllerSource, 'release-preview-controller.yml');
+  assertEquals(
+    controllerSource.includes('id-token: write'),
+    false,
+    'preview controller must never request id-token: write',
+  );
+  for (const job of ['allocate-and-check-budget', 'prepare-and-tag']) {
+    assertEquals(
+      controllerDoc.scalars.get(`jobs.${job}.if`),
+      "github.ref == 'refs/heads/main' && github.repository == 'rickylabs/netscript'",
+      `controller job ${job} must confine execution to refs/heads/main`,
+    );
+    assertEquals(
+      controllerDoc.scalars.get(`jobs.${job}.environment`),
+      'preview-controller',
+      `controller job ${job} must require preview-controller environment`,
+    );
+  }
+  assertEquals(
+    controllerDoc.scalars.get('jobs.allocate-and-check-budget.permissions.contents'),
+    'read',
+  );
+  assertEquals(
+    controllerDoc.scalars.get('jobs.prepare-and-tag.permissions.contents'),
+    'write',
+  );
+  const prepareJobSlice = controllerSource.slice(controllerSource.indexOf('  prepare-and-tag:'));
+  assertEquals(
+    prepareJobSlice.includes('JSR_API_TOKEN'),
+    false,
+    'prepare-and-tag must not receive JSR_API_TOKEN',
+  );
+  assertStringIncludes(controllerSource, 'verify-trusted-workflow');
+  assertStringIncludes(controllerSource, '--include-remote-tags');
+  assertStringIncludes(controllerSource, '.llm/tools/release/cut-preview.ts');
+  assertStringIncludes(controllerSource, 'release-preview-publish.yml/dispatches');
+
+  // Publisher confinement: preview-* tag allowlist on every job, JSR_API_TOKEN isolated in
+  // provision-jsr, id-token: write granted ONLY in publish-preview under preview-publish environment,
+  // and mandatory verify-tag-identity -> provision-jsr -> publish-preview -> dispatch-pinned-e2e -> archive-receipt chain.
+  const publisherDoc = parseWorkflowYaml(publisherSource, 'release-preview-publish.yml');
+  for (
+    const job of [
+      'verify-tag-identity',
+      'provision-jsr',
+      'publish-preview',
+      'dispatch-pinned-e2e',
+      'archive-receipt',
+    ]
+  ) {
+    const jobIf = String(publisherDoc.scalars.get(`jobs.${job}.if`) ?? '');
+    assertStringIncludes(
+      jobIf,
+      "startsWith(github.ref, 'refs/tags/preview-')",
+      `publisher job ${job} must enforce preview-* tag allowlist`,
+    );
+    assertStringIncludes(
+      jobIf,
+      "github.repository == 'rickylabs/netscript'",
+      `publisher job ${job} must enforce repository allowlist`,
+    );
+  }
+
+  assertEquals(publisherDoc.scalars.get('jobs.provision-jsr.environment'), 'preview-provision');
+  assertEquals(publisherDoc.scalars.get('jobs.publish-preview.environment'), 'preview-publish');
+  assertEquals(
+    publisherDoc.scalars.get('jobs.publish-preview.permissions.id-token'),
+    'write',
+  );
+  assertEquals(
+    publisherDoc.scalars.get('jobs.publish-preview.permissions.contents'),
+    'read',
+  );
+  for (
+    const nonOidcJob of [
+      'verify-tag-identity',
+      'provision-jsr',
+      'dispatch-pinned-e2e',
+      'archive-receipt',
+    ]
+  ) {
+    assertEquals(
+      publisherDoc.scalars.get(`jobs.${nonOidcJob}.permissions.id-token`),
+      undefined,
+      `publisher job ${nonOidcJob} must not receive id-token: write`,
+    );
+  }
+
+  const publishJobSlice = publisherSource.slice(
+    publisherSource.indexOf('  publish-preview:'),
+    publisherSource.indexOf('  dispatch-pinned-e2e:'),
+  );
+  assertEquals(
+    publishJobSlice.includes('JSR_API_TOKEN'),
+    false,
+    'OIDC publish-preview job must not receive JSR_API_TOKEN',
+  );
+
+  const orderedPublisherSteps = [
+    '.llm/tools/release/preview.ts verify-tag',
+    '--expected-commit "$GITHUB_SHA"',
+    '--verify-trusted-workflow',
+    '.llm/tools/release/check-jsr-publish-budget.ts',
+    '.llm/tools/release/jsr-provision-packages.ts',
+    'deno task publish:readiness',
+    '.llm/tools/release/run-publish.ts --dry-run',
+    '.llm/tools/release/run-publish.ts --preflight',
+    '.llm/tools/release/run-publish.ts\n',
+    '.llm/tools/release/report-jsr-publish-outcome.ts',
+    '--require-complete',
+    '.llm/tools/release/verify-jsr-provenance.ts',
+    '--workflow-path .github/workflows/release-preview-publish.yml',
+    '--require-pass',
+    'e2e-cli-prod.yml/dispatches',
+    'bash .llm/tools/release/watch-canary-e2e.sh "$E2E_RUN_ID"',
+    '.llm/tools/release/archive-release-receipt.ts',
+  ];
+  let cursor = -1;
+  for (const needle of orderedPublisherSteps) {
+    const idx = publisherSource.indexOf(needle, cursor + 1);
+    assert(idx > cursor, `release-preview-publish.yml missing ordered step: ${needle}`);
+    cursor = idx;
+  }
 });
