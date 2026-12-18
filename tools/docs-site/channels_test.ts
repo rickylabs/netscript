@@ -108,6 +108,35 @@ Deno.test('resolveChannelFromTags ignores historical prereleases at or below lat
   assertEquals(afterStable.nextVersion, 'next');
 });
 
+Deno.test('resolveChannelFromTags recognizes RFC 0025 preview-* tags as the next channel', () => {
+  const resolved = resolveChannelFromTags(
+    [
+      'v0.0.11',
+      'v0.0.12-canary.7',
+      'preview-0.1.0-alpha.1',
+      'preview-0.1.0-alpha.2',
+      'preview-0.0.10-alpha.9',
+    ],
+    '0.0.11',
+  );
+  assertEquals(resolved.stableTag, 'v0.0.11');
+  assertEquals(resolved.stableVersion, 'v0.0.11');
+  assertEquals(resolved.canaryTag, 'v0.0.12-canary.7');
+  assertEquals(resolved.canaryVersion, 'v0.0.12-canary.7');
+  assertEquals(resolved.nextTag, 'preview-0.1.0-alpha.2');
+  assertEquals(resolved.nextVersion, 'preview-0.1.0-alpha.2');
+});
+
+Deno.test('resolveChannelFromTags ignores preview-* tags at or below latest stable core', () => {
+  const resolved = resolveChannelFromTags(
+    ['v0.0.11', 'preview-0.0.11-alpha.1', 'v0.1.0'],
+    '0.0.11',
+  );
+  assertEquals(resolved.stableVersion, 'v0.1.0');
+  assertEquals(resolved.nextTag, undefined);
+  assertEquals(resolved.nextVersion, 'next');
+});
+
 Deno.test('buildVersionsManifest omits next channel when next version is omitted', () => {
   const manifest = buildVersionsManifest('https://rickylabs.github.io', '/netscript/', {
     stable: 'main',

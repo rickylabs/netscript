@@ -40,6 +40,8 @@ const VALID_CHANNELS = new Set<DocsChannelId>(['stable', 'canary', 'next']);
 const STABLE_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const CANARY_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)-canary\.(\d+)$/;
 const NEXT_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)-(alpha|beta|rc)\.(\d+)(?:\.canary\.(\d+))?$/;
+const PREVIEW_NEXT_TAG_RE =
+  /^preview-(\d+)\.(\d+)\.(\d+)-(alpha|beta|rc)\.(\d+)(?:\.canary\.(\d+))?$/;
 const NEXT_STAGE_RANK: Record<string, number> = { alpha: 1, beta: 2, rc: 3 };
 
 /** Read an optional environment variable without failing in sandboxes lacking `--allow-env`. */
@@ -181,7 +183,7 @@ export function resolveChannelFromTags(
       continue;
     }
 
-    const nextMatch = NEXT_TAG_RE.exec(trimmed);
+    const nextMatch = NEXT_TAG_RE.exec(trimmed) ?? PREVIEW_NEXT_TAG_RE.exec(trimmed);
     if (nextMatch) {
       const core: [number, number, number] = [
         Number(nextMatch[1]),
