@@ -379,6 +379,33 @@ Deno.test('verifyPreviewTagIdentity dereferences annotated preview-* tag ^{commi
       'requires a JSR rolling-quota check with JSR_API_TOKEN',
     );
 
+    // CLI guard: combining --skip-budget-check with --reserve-attempts must fail closed (F6).
+    const cliConflict = await runCommand(
+      Deno.execPath(),
+      [
+        'run',
+        '--allow-read',
+        '--allow-run=git',
+        '.llm/tools/release/preview.ts',
+        'allocate',
+        '--target',
+        '0.1.0',
+        '--stage',
+        'alpha',
+        '--reserve-attempts',
+        '47',
+        '--skip-budget-check',
+        '--root',
+        repoDir,
+      ],
+      Deno.cwd(),
+    );
+    assert(cliConflict.code !== 0, 'Expected CLI conflict guard to exit non-zero');
+    assert(
+      cliConflict.stderr.includes('--skip-budget-check cannot be combined with --reserve-attempts'),
+      `Unexpected stderr: ${cliConflict.stderr}`,
+    );
+
     // A commit R reachable from refs/heads/next (not detached) must be rejected fail-closed.
     await git('checkout', '--detach', shaR);
     await git('branch', '-f', 'next', shaR);

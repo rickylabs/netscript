@@ -40,6 +40,10 @@ on:
         required: false
         default: false
         type: boolean
+      stable-base-sha:
+        description: Optional explicit stable base commit SHA (auto-derived from merge-base origin/main S when omitted)
+        required: false
+        type: string
       included-prs:
         description: Comma- or newline-separated PR numbers included in this preview
         required: false
@@ -48,13 +52,28 @@ on:
         description: Comma- or newline-separated features explicitly held back
         required: false
         type: string
+      reversions:
+        description: Comma- or newline-separated reverted PRs or commits in this preview
+        required: false
+        type: string
       migration-notes:
         description: Comma- or newline-separated consumer migration notes
         required: false
         type: string
+      source-test-evidence:
+        description: Comma- or newline-separated source, consumer, and feature test evidence links or receipts
+        required: false
+        type: string
+      external-preview-pins:
+        description: Comma- or newline-separated external preview pins as key=value (for example fresh=3.0.0-alpha.1)
+        required: false
+        type: string
 
 # Least-privilege default: no workflow-level write or OIDC permissions.
-# Each job declares its own minimal permissions and isolates JSR_API_TOKEN from git writes.
+# Privileged jobs (`allocate-and-check-budget` holding JSR_API_TOKEN and `verify-and-tag`
+# holding contents:write + actions:write) stay checked out on reviewed `main` and NEVER
+# execute code from candidate S or R. Candidate-tree preparation runs in an unprivileged
+# `prepare-release-tree` job (`contents: read` only, zero secrets, zero OIDC).
 permissions: {}
 
 concurrency:
@@ -111,7 +130,7 @@ jobs:
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           echo "trusted_workflow_rev=$trusted_workflow_rev" >> "$GITHUB_OUTPUT"
 
-      - name: Allocate next preview version and verify JSR rolling publish budget
+      - name: Allocate next preview version and verify JSR rolling publish budget (executing reviewed main only)
         id: allocate
         env:
           JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
@@ -123,11 +142,11 @@ jobs:
           ALLOC_OUT: ${{ runner.temp }}/preview-allocation.json
         run: |
           set -euo pipefail
-          git checkout --detach "$SOURCE_SHA"
           args=(
             allocate
             --target "$TARGET_VERSION"
             --stage "$STAGE"
+            --candidate-sha "$SOURCE_SHA"
             --reserve-attempts "${RESERVE_ATTEMPTS:-47}"
             --include-remote-tags
             --output "$ALLOC_OUT"
@@ -139,7 +158,7 @@ jobs:
             --allow-net=jsr.io,api.jsr.io \
             --allow-read \
             --allow-write \
-            --allow-run=git \
+            --allow-run=git,tar \
             --allow-env=JSR_API_TOKEN \
             .llm/tools/release/preview.ts "${args[@]}"
           version="$(jq -er '.version' "$ALLOC_OUT")"
@@ -149,17 +168,63 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "previous_manifest_sha=$prev" >> "$GITHUB_OUTPUT"
 
-  prepare-and-tag:
+  prepare-release-tree:
     needs: allocate-and-check-budget
+    if: github.ref == 'refs/heads/main' && github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout candidate S on next (unprivileged preparation, zero secrets or write permissions)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.allocate-and-check-budget.outputs.source_sha }}
+          fetch-depth: 0
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
+      - name: Prepare detached release commit R and export single-commit git bundle
+        env:
+          VERSION: ${{ needs.allocate-and-check-budget.outputs.version }}
+          STAGE: ${{ inputs.stage }}
+          SOURCE_SHA: ${{ needs.allocate-and-check-budget.outputs.source_sha }}
+          BUNDLE_OUT: ${{ runner.temp }}/preview-prepared.bundle
+          PREP_OUT: ${{ runner.temp }}/preview-prepared.json
+        run: |
+          set -euo pipefail
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          deno run --allow-all .llm/tools/release/cut-preview.ts \
+            --version "$VERSION" \
+            --stage "$STAGE" \
+            --source-sha "$SOURCE_SHA" \
+            --bundle-out "$BUNDLE_OUT" \
+            --output "$PREP_OUT"
+
+      - name: Upload prepared detached commit bundle
+        uses: actions/upload-artifact@v5
+        with:
+          name: preview-prepared-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/preview-prepared.bundle
+            ${{ runner.temp }}/preview-prepared.json
+          if-no-files-found: error
+
+  verify-and-tag:
+    needs: [allocate-and-check-budget, prepare-release-tree]
     if: github.ref == 'refs/heads/main' && github.repository == 'rickylabs/netscript'
     environment: preview-controller
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: write
       actions: write
     steps:
-      - name: Checkout complete history on reviewed main
+      - name: Checkout complete history on reviewed main (never executes candidate code)
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -174,31 +239,46 @@ jobs:
         with:
           deno-version: '2.9.8'
 
-      - name: Prepare detached release commit R, verify tag manifest, and push preview-* tag
-        id: cut
+      - name: Download prepared detached commit bundle
+        uses: actions/download-artifact@v5
+        with:
+          name: preview-prepared-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/prepared
+
+      - name: Verify S..R diff allowlist, trusted workflow parity, build manifest, tag R, and push preview-* tag
+        id: tag
         env:
           VERSION: ${{ needs.allocate-and-check-budget.outputs.version }}
           STAGE: ${{ inputs.stage }}
           SOURCE_SHA: ${{ needs.allocate-and-check-budget.outputs.source_sha }}
           TRUSTED_REV: ${{ needs.allocate-and-check-budget.outputs.trusted_workflow_rev }}
           PREV_MANIFEST_SHA: ${{ needs.allocate-and-check-budget.outputs.previous_manifest_sha }}
+          STABLE_BASE_SHA: ${{ inputs.stable-base-sha }}
           INCLUDED_PRS: ${{ inputs.included-prs }}
           EXCLUDED_FEATURES: ${{ inputs.excluded-features }}
+          REVERSIONS: ${{ inputs.reversions }}
           MIGRATION_NOTES: ${{ inputs.migration-notes }}
+          SOURCE_TEST_EVIDENCE: ${{ inputs.source-test-evidence }}
+          EXTERNAL_PREVIEW_PINS: ${{ inputs.external-preview-pins }}
           DRY_RUN: ${{ inputs.dry-run }}
-          CUT_OUT: ${{ runner.temp }}/preview-cut.json
+          BUNDLE_PATH: ${{ runner.temp }}/prepared/preview-prepared.bundle
+          TAG_OUT: ${{ runner.temp }}/preview-tag-result.json
         run: |
           set -euo pipefail
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           args=(
+            --bundle "$BUNDLE_PATH"
             --version "$VERSION"
             --stage "$STAGE"
             --source-sha "$SOURCE_SHA"
             --workflow-rev "$TRUSTED_REV"
             --deno-version 2.9.8
-            --output "$CUT_OUT"
+            --output "$TAG_OUT"
           )
+          if [[ -n "$STABLE_BASE_SHA" ]]; then
+            args+=(--stable-base "$STABLE_BASE_SHA")
+          fi
           if [[ -n "$PREV_MANIFEST_SHA" ]]; then
             args+=(--previous-manifest-sha "$PREV_MANIFEST_SHA")
           fi
@@ -208,25 +288,39 @@ jobs:
           if [[ -n "$EXCLUDED_FEATURES" ]]; then
             args+=(--excluded-features "$EXCLUDED_FEATURES")
           fi
+          if [[ -n "$REVERSIONS" ]]; then
+            args+=(--reversions "$REVERSIONS")
+          fi
           if [[ -n "$MIGRATION_NOTES" ]]; then
             args+=(--migration-notes "$MIGRATION_NOTES")
+          fi
+          if [[ -n "$SOURCE_TEST_EVIDENCE" ]]; then
+            args+=(--source-test-evidence "$SOURCE_TEST_EVIDENCE")
+          fi
+          if [[ -n "$EXTERNAL_PREVIEW_PINS" ]]; then
+            args+=(--external-pins "$EXTERNAL_PREVIEW_PINS")
           fi
           if [[ "$DRY_RUN" == "true" ]]; then
             args+=(--dry-run)
           fi
-          deno run --allow-all .llm/tools/release/cut-preview.ts "${args[@]}"
-          echo "tag=$(jq -er '.tag' "$CUT_OUT")" >> "$GITHUB_OUTPUT"
-          echo "release_commit_sha=$(jq -er '.releaseCommitSha' "$CUT_OUT")" >> "$GITHUB_OUTPUT"
-          echo "release_tree_sha=$(jq -er '.releaseTreeSha' "$CUT_OUT")" >> "$GITHUB_OUTPUT"
-          echo "tag_object_sha=$(jq -er '.tagObjectSha' "$CUT_OUT")" >> "$GITHUB_OUTPUT"
-          echo "manifest_sha256=$(jq -er '.manifestSha256' "$CUT_OUT")" >> "$GITHUB_OUTPUT"
+          deno run \
+            --allow-read \
+            --allow-write \
+            --allow-run=git,tar \
+            .llm/tools/release/tag-preview-bundle.ts "${args[@]}"
+          echo "tag=$(jq -er '.tag' "$TAG_OUT")" >> "$GITHUB_OUTPUT"
+          echo "release_commit_sha=$(jq -er '.releaseCommitSha' "$TAG_OUT")" >> "$GITHUB_OUTPUT"
+          echo "release_tree_sha=$(jq -er '.releaseTreeSha' "$TAG_OUT")" >> "$GITHUB_OUTPUT"
+          echo "stable_base_sha=$(jq -r '.stableBaseSha // ""' "$TAG_OUT")" >> "$GITHUB_OUTPUT"
+          echo "tag_object_sha=$(jq -er '.tagObjectSha' "$TAG_OUT")" >> "$GITHUB_OUTPUT"
+          echo "manifest_sha256=$(jq -er '.manifestSha256' "$TAG_OUT")" >> "$GITHUB_OUTPUT"
 
       - name: Dispatch preview publisher at immutable preview-* tag ref
         id: dispatch
         if: inputs.dry-run != true && inputs.dispatch-publish == true
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIEW_TAG: ${{ steps.cut.outputs.tag }}
+          PREVIEW_TAG: ${{ steps.tag.outputs.tag }}
           RESERVE_ATTEMPTS: ${{ inputs.reserve-attempts }}
         run: |
           set -euo pipefail
@@ -244,10 +338,11 @@ jobs:
         if: always()
         env:
           VERSION: ${{ needs.allocate-and-check-budget.outputs.version }}
-          PREVIEW_TAG: ${{ steps.cut.outputs.tag }}
+          PREVIEW_TAG: ${{ steps.tag.outputs.tag }}
           SOURCE_SHA: ${{ needs.allocate-and-check-budget.outputs.source_sha }}
-          RELEASE_SHA: ${{ steps.cut.outputs.release_commit_sha }}
-          MANIFEST_SHA: ${{ steps.cut.outputs.manifest_sha256 }}
+          RELEASE_SHA: ${{ steps.tag.outputs.release_commit_sha }}
+          STABLE_BASE: ${{ steps.tag.outputs.stable_base_sha }}
+          MANIFEST_SHA: ${{ steps.tag.outputs.manifest_sha256 }}
           DISPATCH_URL: ${{ steps.dispatch.outputs.run_url }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
@@ -258,6 +353,7 @@ jobs:
             echo "- Tag: \`${PREVIEW_TAG}\`"
             echo "- Candidate S: \`${SOURCE_SHA}\`"
             echo "- Detached commit R: \`${RELEASE_SHA}\`"
+            echo "- Stable base SHA: \`${STABLE_BASE}\`"
             echo "- Manifest SHA-256: \`${MANIFEST_SHA}\`"
             echo "- Dry run: \`${DRY_RUN}\`"
             if [[ -n "$DISPATCH_URL" ]]; then

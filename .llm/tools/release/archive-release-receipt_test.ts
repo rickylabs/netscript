@@ -80,6 +80,18 @@ Deno.test('archiveReleaseReceipt initializes orphan release-receipts branch, app
       Error,
       'refusing overwrite',
     );
+
+    // Unreachable/invalid remote fails closed on ls-remote instead of initializing a fresh orphan commit (F6).
+    await assertRejects(
+      () =>
+        archiveReleaseReceipt({
+          remoteUrl: `${bareRemote}-nonexistent-remote-path`,
+          receipt: makeReceipt({ runAttempt: '3', e2eVerdict: 'passed' }),
+          maxPushAttempts: 1,
+        }),
+      Error,
+      'Failed to probe remote branch refs/heads/release-receipts',
+    );
   } finally {
     await Deno.remove(bareRemote, { recursive: true });
   }

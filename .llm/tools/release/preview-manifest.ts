@@ -5,11 +5,8 @@ import {
   type IntentionalPublishExclusion,
 } from './preflight-release.ts';
 import type { PublishableMember } from './publish-workspace.ts';
-import {
-  PREPARED_RELEASE_GENERATED_OUTPUTS,
-  type ReleaseCommandRunner,
-  runCommand,
-} from './prepare-release.ts';
+import { type ReleaseCommandRunner, runCommand } from './command-runner.ts';
+import { PREVIEW_GENERATED_OUTPUTS } from './generated-outputs.ts';
 import {
   formatPreviewTag,
   parsePreviewStage,
@@ -23,27 +20,34 @@ const JSR_SCOPE = '@netscript/';
 const SCOPED_IMPORT_PATTERN = /@netscript\/[a-z0-9-]+/g;
 
 /**
- * Privileged workflow and release-helper paths that must match the reviewed
+ * Complete set of privileged preview workflows (including pinned E2E) and
+ * transitive release/publish/verification modules that must match the reviewed
  * `main` revision (`trustedWorkflowRevision`) byte-for-byte before tagging or
- * publishing a preview from `next`.
+ * publishing a preview from `next`. Completeness against every privileged
+ * entrypoint's `deno info --json` local graph is enforced by CI test.
  */
 export const TRUSTED_PREVIEW_PATHS: readonly string[] = [
+  '.github/workflows/e2e-cli-prod.yml',
   '.github/workflows/release-preview-controller.yml',
   '.github/workflows/release-preview-publish.yml',
-  '.llm/tools/release/preview-stage.ts',
-  '.llm/tools/release/preview-manifest.ts',
-  '.llm/tools/release/preview.ts',
-  '.llm/tools/release/cut-preview.ts',
-  '.llm/tools/release/verify-jsr-provenance.ts',
+  '.llm/tools/deps/workspace.ts',
   '.llm/tools/release/archive-release-receipt.ts',
   '.llm/tools/release/check-jsr-publish-budget.ts',
-  '.llm/tools/release/report-jsr-publish-outcome.ts',
-  '.llm/tools/release/publish-workspace.ts',
-  '.llm/tools/release/run-publish.ts',
+  '.llm/tools/release/command-runner.ts',
+  '.llm/tools/release/config/endpoints.ts',
+  '.llm/tools/release/generated-outputs.ts',
   '.llm/tools/release/jsr-provision-packages.ts',
   '.llm/tools/release/preflight-release.ts',
-  '.llm/tools/release/canary.ts',
-  '.llm/tools/release/config/endpoints.ts',
+  '.llm/tools/release/preview-manifest.ts',
+  '.llm/tools/release/preview-stage.ts',
+  '.llm/tools/release/preview.ts',
+  '.llm/tools/release/publish-workspace.ts',
+  '.llm/tools/release/registry-versions.ts',
+  '.llm/tools/release/report-jsr-publish-outcome.ts',
+  '.llm/tools/release/run-publish.ts',
+  '.llm/tools/release/semver.ts',
+  '.llm/tools/release/tag-preview-bundle.ts',
+  '.llm/tools/release/verify-jsr-provenance.ts',
   '.llm/tools/release/watch-canary-e2e.sh',
 ];
 
@@ -257,7 +261,7 @@ export async function buildPreviewTagManifest(options: {
   }
 
   const generatedAssetHashes: Record<string, string> = {};
-  for (const relPath of [...PREPARED_RELEASE_GENERATED_OUTPUTS].sort()) {
+  for (const relPath of [...PREVIEW_GENERATED_OUTPUTS].sort()) {
     try {
       const bytes = await Deno.readFile(`${options.root}/${relPath}`);
       generatedAssetHashes[relPath] = await sha256HexBytes(bytes);
@@ -595,41 +599,17 @@ async function verifyPreviousManifestChain(
   expectedPreviousSha: string,
   runner: ReleaseCommandRunner,
 ): Promise<void> {
-  const currentParsed = parseStdSemver(currentVersion);
-  const tagListRes = await runner('git', ['tag', '--list', `${PREVIEW_TAG_PREFIX}*`], root);
-  if (tagListRes.code !== 0) {
-    throw new Error(`git tag --list failed with exit ${tagListRes.code}.`);
+  const latest = await findLatestPriorPreviewManifest(root, currentVersion, runner);
+  if (!latest) {
+    throw new Error(
+      `previousManifestSha256 ${expectedPreviousSha} declared, but no strictly older annotated preview-* tag exists in repository.`,
+    );
   }
-
-  const expectedLower = expectedPreviousSha.toLowerCase();
-  for (
-    const rawTag of tagListRes.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-  ) {
-    let priorVersion: string;
-    try {
-      priorVersion = parsePreviewTagVersion(rawTag);
-    } catch {
-      continue;
-    }
-    if (compareSemver(parseStdSemver(priorVersion), currentParsed) >= 0) continue;
-
-    const fullRef = `refs/tags/${rawTag}`;
-    const typeRes = await runner('git', ['cat-file', '-t', fullRef], root);
-    if (typeRes.code !== 0 || typeRes.stdout.trim() !== 'tag') continue;
-
-    const msgRes = await runner('git', ['for-each-ref', '--format=%(contents)', fullRef], root);
-    if (msgRes.code !== 0) continue;
-
-    const canonical = `${msgRes.stdout.trimEnd()}\n`;
-    const digest = await sha256HexBytes(new TextEncoder().encode(canonical));
-    if (digest.toLowerCase() === expectedLower) {
-      return;
-    }
+  if (latest.manifestSha256.toLowerCase() !== expectedPreviousSha.toLowerCase()) {
+    throw new Error(
+      `previousManifestSha256 ${expectedPreviousSha} does not match the latest strictly older preview tag ${latest.tag} (${latest.manifestSha256}).`,
+    );
   }
-
-  throw new Error(
-    `previousManifestSha256 ${expectedPreviousSha} does not match any strictly older annotated preview-* tag manifest in repository.`,
-  );
 }
 
 async function verifyManifestAgainstCommitTree(
@@ -695,10 +675,10 @@ async function verifyManifestAgainstCommitTree(
   }
 }
 
-async function extractCommitTreeToTemp(
+export async function extractCommitTreeToTemp(
   root: string,
   commitSha: string,
-  runner: ReleaseCommandRunner,
+  runner: ReleaseCommandRunner = runCommand,
 ): Promise<string> {
   const topEntriesRaw = await mustStdout(root, ['ls-tree', '--name-only', commitSha], runner);
   const topEntries = new Set(
@@ -711,6 +691,7 @@ async function extractCommitTreeToTemp(
   const rootDenoRaw = await mustStdout(root, ['show', `${commitSha}:deno.json`], runner);
   const rootDeno = JSON.parse(rootDenoRaw) as { workspace?: unknown };
   const selectedPaths = new Set<string>(['deno.json']);
+  if (topEntries.has('deno.lock')) selectedPaths.add('deno.lock');
   if (Array.isArray(rootDeno.workspace)) {
     for (const entry of rootDeno.workspace) {
       if (typeof entry !== 'string') continue;
@@ -722,6 +703,10 @@ async function extractCommitTreeToTemp(
   }
   for (const fallback of ['packages', 'plugins']) {
     if (topEntries.has(fallback)) selectedPaths.add(fallback);
+  }
+  for (const genPath of PREVIEW_GENERATED_OUTPUTS) {
+    const check = await runner('git', ['cat-file', '-e', `${commitSha}:${genPath}`], root);
+    if (check.code === 0) selectedPaths.add(genPath);
   }
 
   const tmpDir = await Deno.makeTempDir({ prefix: 'netscript-preview-verify-tree-' });

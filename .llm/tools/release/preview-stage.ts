@@ -1,4 +1,4 @@
-import { parseSemver } from '../deps/bump-version.ts';
+import { parseSemver } from './semver.ts';
 
 export type PreviewStage = 'alpha' | 'beta' | 'rc' | 'rc-canary';
 

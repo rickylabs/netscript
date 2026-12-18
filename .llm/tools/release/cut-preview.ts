@@ -1,11 +1,7 @@
 import { dirname, join } from 'jsr:@std/path@^1.0.0';
 import { type BumpResult, type VersionBumpMode } from '../deps/bump-version.ts';
-import {
-  mustRun,
-  prepareRelease,
-  type ReleaseCommandRunner,
-  runCommand,
-} from './prepare-release.ts';
+import { mustRun, type ReleaseCommandRunner, runCommand } from './command-runner.ts';
+import { prepareRelease } from './prepare-release.ts';
 import {
   buildPreviewTagManifest,
   findLatestPriorPreviewManifest,
@@ -19,6 +15,22 @@ import {
   type PreviewStage,
   validatePreviewStageVersion,
 } from './preview-stage.ts';
+
+export interface PreparePreviewBundleOptions {
+  readonly root: string;
+  readonly version: string;
+  readonly stage: PreviewStage;
+  readonly sourceCommitSha: string;
+  readonly bundlePath: string;
+}
+
+export interface PreparePreviewBundleResult {
+  readonly version: string;
+  readonly sourceCommitSha: string;
+  readonly releaseCommitSha: string;
+  readonly releaseTreeSha: string;
+  readonly bundlePath: string;
+}
 
 export interface CutPreviewOptions {
   readonly root: string;
@@ -67,8 +79,77 @@ const defaultCutPreviewDependencies: CutPreviewDependencies = {
 };
 
 /**
- * Prepare detached release commit R (with candidate S on `next` as sole parent),
- * build and attach the immutable RFC 0025 JSON manifest to annotated tag
+ * Unprivileged preparation helper executed inside `prepare-release-tree`
+ * (`contents: read` only, zero secrets/OIDC): checks out candidate S detached,
+ * runs `prepareRelease`, commits detached R with sole parent S, and writes a
+ * single-commit git bundle (`S..HEAD`) for the reviewed-`main` `verify-and-tag` job.
+ */
+export async function preparePreviewBundle(
+  options: PreparePreviewBundleOptions,
+  dependencies: CutPreviewDependencies = defaultCutPreviewDependencies,
+): Promise<PreparePreviewBundleResult> {
+  const { root, version, stage, sourceCommitSha, bundlePath } = options;
+  const runner = dependencies.runner;
+  validatePreviewStageVersion(stage, version);
+  assertFullSha(sourceCommitSha, 'sourceCommitSha');
+
+  const status = await runner('git', ['status', '--porcelain'], root);
+  if (status.code !== 0) {
+    throw new Error(`git status --porcelain failed with exit ${status.code}.`);
+  }
+  if (status.stdout.trim() !== '') {
+    throw new Error(
+      'Preview release preparation refused: working tree is dirty; R must be prepared from a clean checkout.',
+    );
+  }
+
+  await mustRun('git', ['checkout', '--detach', sourceCommitSha], root, runner);
+
+  const bump = await dependencies.prepare(root, version, 'release:preview', 'preview');
+  const stageFiles = [...new Set(bump.files)];
+  if (stageFiles.length === 0) {
+    throw new Error('prepareRelease returned no versioned files to commit for R.');
+  }
+
+  await mustRun('git', ['add', '--', ...stageFiles], root, runner);
+  await mustRun('git', ['commit', '-m', `chore(release): preview ${version}`], root, runner);
+
+  const postStatus = await runner('git', ['status', '--porcelain'], root);
+  if (postStatus.code !== 0 || postStatus.stdout.trim() !== '') {
+    throw new Error(
+      `Preview release preparation refused: unexpected unstaged or untracked files remain after committing R:\n${postStatus.stdout}`,
+    );
+  }
+
+  const releaseCommitSha = (await mustGitStdout(root, ['rev-parse', 'HEAD'], runner)).trim();
+  const releaseTreeSha = (await mustGitStdout(root, ['rev-parse', 'HEAD^{tree}'], runner)).trim();
+  const parentSha = (await mustGitStdout(root, ['rev-parse', 'HEAD^'], runner)).trim();
+  if (parentSha.toLowerCase() !== sourceCommitSha.toLowerCase()) {
+    throw new Error(
+      `Detached release commit R (${releaseCommitSha}) parent ${parentSha} does not match S (${sourceCommitSha}).`,
+    );
+  }
+
+  await Deno.mkdir(dirname(bundlePath), { recursive: true });
+  await mustRun(
+    'git',
+    ['bundle', 'create', bundlePath, `${sourceCommitSha}..HEAD`],
+    root,
+    runner,
+  );
+
+  return {
+    version,
+    sourceCommitSha,
+    releaseCommitSha,
+    releaseTreeSha,
+    bundlePath,
+  };
+}
+
+/**
+ * All-in-one local rehearsal helper: prepare detached release commit R, build
+ * and attach the immutable RFC 0025 JSON manifest to annotated tag
  * `preview-<version>`, verify the tag fail-closed, and push ONLY `refs/tags/preview-<version>`.
  */
 export async function cutPreviewRelease(
@@ -82,17 +163,6 @@ export async function cutPreviewRelease(
   assertFullSha(sourceCommitSha, 'sourceCommitSha');
   assertFullSha(trustedWorkflowRevision, 'trustedWorkflowRevision');
 
-  const status = await runner('git', ['status', '--porcelain'], root);
-  if (status.code !== 0) {
-    throw new Error(`git status --porcelain failed with exit ${status.code}.`);
-  }
-  if (status.stdout.trim() !== '') {
-    throw new Error(
-      'Preview release cut refused: working tree is dirty; R must be prepared from a clean checkout.',
-    );
-  }
-
-  // Confirm sourceCommitSha S is reachable from the protected next ref.
   const sourceBranchRef = options.sourceBranchRef ?? 'refs/remotes/origin/next';
   const nextTipRes = await runner(
     'git',
@@ -116,7 +186,6 @@ export async function cutPreviewRelease(
     );
   }
 
-  // Verify privileged preview workflows and release helpers in S match reviewed main before cutting R.
   await verifyTrustedWorkflowParity(
     root,
     sourceCommitSha,
@@ -125,47 +194,47 @@ export async function cutPreviewRelease(
     options.trustedPaths ?? TRUSTED_PREVIEW_PATHS,
   );
 
-  // Check out S detached so R is never on main or next.
-  await mustRun('git', ['checkout', '--detach', sourceCommitSha], root, runner);
-
-  const bump = await dependencies.prepare(root, version, 'release:preview', 'preview');
-  const stageFiles = [...new Set(bump.files)];
-  if (stageFiles.length === 0) {
-    throw new Error('prepareRelease returned no versioned files to commit for R.');
-  }
-
-  await mustRun('git', ['add', '--', ...stageFiles], root, runner);
-  await mustRun('git', ['commit', '-m', `chore(release): preview ${version}`], root, runner);
-
-  const postStatus = await runner('git', ['status', '--porcelain'], root);
-  if (postStatus.code !== 0 || postStatus.stdout.trim() !== '') {
-    throw new Error(
-      `Preview release cut refused: unexpected unstaged or untracked files remain after committing R:\n${postStatus.stdout}`,
+  const tmpBundleDir = await Deno.makeTempDir({ prefix: 'netscript-preview-bundle-' });
+  let prepared: PreparePreviewBundleResult;
+  try {
+    prepared = await preparePreviewBundle(
+      {
+        root,
+        version,
+        stage,
+        sourceCommitSha,
+        bundlePath: join(tmpBundleDir, 'preview.bundle'),
+      },
+      dependencies,
     );
-  }
-
-  const releaseCommitSha = (await mustGitStdout(root, ['rev-parse', 'HEAD'], runner)).trim();
-  const releaseTreeSha = (await mustGitStdout(root, ['rev-parse', 'HEAD^{tree}'], runner)).trim();
-  const parentSha = (await mustGitStdout(root, ['rev-parse', 'HEAD^'], runner)).trim();
-  if (parentSha.toLowerCase() !== sourceCommitSha.toLowerCase()) {
-    throw new Error(
-      `Detached release commit R (${releaseCommitSha}) parent ${parentSha} does not match S (${sourceCommitSha}).`,
-    );
+  } finally {
+    await Deno.remove(tmpBundleDir, { recursive: true }).catch(() => {});
   }
 
   const previousManifestSha256 = options.previousManifestSha256 ??
     (await findLatestPriorPreviewManifest(root, version, runner))?.manifestSha256;
+
+  let stableBaseSha = options.stableBaseSha;
+  if (!stableBaseSha) {
+    for (const mainRef of ['refs/remotes/origin/main', 'refs/heads/main']) {
+      const mb = await runner('git', ['merge-base', mainRef, sourceCommitSha], root);
+      if (mb.code === 0 && /^[0-9a-f]{40,64}$/i.test(mb.stdout.trim())) {
+        stableBaseSha = mb.stdout.trim();
+        break;
+      }
+    }
+  }
 
   const built = await buildPreviewTagManifest({
     root,
     version,
     stage,
     sourceCommitSha,
-    releaseCommitSha,
-    releaseTreeSha,
+    releaseCommitSha: prepared.releaseCommitSha,
+    releaseTreeSha: prepared.releaseTreeSha,
     trustedWorkflowRevision,
     denoVersion: options.denoVersion ?? '2.9.8',
-    stableBaseSha: options.stableBaseSha,
+    stableBaseSha,
     previousManifestSha256,
     includedPrs: options.includedPrs,
     excludedFeatures: options.excludedFeatures,
@@ -179,14 +248,18 @@ export async function cutPreviewRelease(
   const msgPath = join(tmpMsgDir, 'manifest.json');
   try {
     await Deno.writeTextFile(msgPath, built.manifestJson);
-    await mustRun('git', ['tag', '-a', tag, '-F', msgPath, releaseCommitSha], root, runner);
+    await mustRun(
+      'git',
+      ['tag', '-a', tag, '-F', msgPath, prepared.releaseCommitSha],
+      root,
+      runner,
+    );
   } finally {
-    await Deno.remove(tmpMsgDir, { recursive: true });
+    await Deno.remove(tmpMsgDir, { recursive: true }).catch(() => {});
   }
 
-  // Re-verify the created annotated tag fail-closed before pushing anything.
   const verified = await verifyPreviewTagIdentity(root, `refs/tags/${tag}`, runner, {
-    expectedCommitSha: releaseCommitSha,
+    expectedCommitSha: prepared.releaseCommitSha,
     verifyTrustedWorkflow: true,
     trustedPaths: options.trustedPaths ?? TRUSTED_PREVIEW_PATHS,
   });
@@ -200,8 +273,8 @@ export async function cutPreviewRelease(
     version,
     tag,
     sourceCommitSha,
-    releaseCommitSha,
-    releaseTreeSha,
+    releaseCommitSha: prepared.releaseCommitSha,
+    releaseTreeSha: prepared.releaseTreeSha,
     tagObjectSha: verified.tagObjectSha,
     manifestSha256: verified.manifestSha256,
     pushed,
@@ -226,79 +299,32 @@ function assertFullSha(sha: string, field: string): void {
   }
 }
 
-function splitListInput(raw: string | undefined): string[] {
-  if (!raw) return [];
-  return raw
-    .split(/[\r\n,]+/)
-    .map((item) => item.trim())
-    .filter(Boolean);
-}
-
 if (import.meta.main) {
   const args = Deno.args;
   const readFlag = (name: string): string | undefined => {
     const idx = args.indexOf(name);
     return idx >= 0 ? args[idx + 1] : undefined;
   };
-  const readFlags = (name: string): string[] => {
-    const values: string[] = [];
-    for (let i = 0; i < args.length; i++) {
-      if (args[i] === name && args[i + 1] !== undefined) {
-        values.push(args[++i]);
-      }
-    }
-    return values;
-  };
 
   const root = readFlag('--root') ?? Deno.cwd();
   const version = readFlag('--version') ?? '';
   const stage = parsePreviewStage(readFlag('--stage') ?? '');
   const sourceCommitSha = readFlag('--source-sha') ?? '';
-  const trustedWorkflowRevision = readFlag('--workflow-rev') ?? '';
-  const denoVersion = readFlag('--deno-version') ?? '2.9.8';
-  const sourceBranchRef = readFlag('--source-branch-ref');
-  const stableBaseSha = readFlag('--stable-base');
-  const previousManifestSha256 = readFlag('--previous-manifest-sha');
+  const bundlePath = readFlag('--bundle-out');
   const output = readFlag('--output');
-  const dryRun = args.includes('--dry-run');
 
-  const includedPrs = [
-    ...readFlags('--included-pr'),
-    ...splitListInput(readFlag('--included-prs')),
-  ];
-  const excludedFeatures = [
-    ...readFlags('--excluded-feature'),
-    ...splitListInput(readFlag('--excluded-features')),
-  ];
-  const reversions = [
-    ...readFlags('--reversion'),
-    ...splitListInput(readFlag('--reversions')),
-  ];
-  const migrationNotes = [
-    ...readFlags('--migration-note'),
-    ...splitListInput(readFlag('--migration-notes')),
-  ];
-  const sourceTestEvidence = [
-    ...readFlags('--test-evidence'),
-    ...splitListInput(readFlag('--source-test-evidence')),
-  ];
+  if (!bundlePath) {
+    throw new Error(
+      'cut-preview.ts CLI requires --bundle-out <path> (run inside unprivileged prepare-release-tree).',
+    );
+  }
 
-  const result = await cutPreviewRelease({
+  const result = await preparePreviewBundle({
     root,
     version,
     stage,
     sourceCommitSha,
-    trustedWorkflowRevision,
-    denoVersion,
-    sourceBranchRef,
-    stableBaseSha,
-    previousManifestSha256,
-    includedPrs,
-    excludedFeatures,
-    reversions,
-    migrationNotes,
-    sourceTestEvidence,
-    dryRun,
+    bundlePath,
   });
 
   const serialized = `${JSON.stringify(result, null, 2)}\n`;

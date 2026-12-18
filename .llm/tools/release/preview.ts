@@ -1,8 +1,8 @@
-import { parseSemver } from '../deps/bump-version.ts';
-import { readRegistryVersions, validateStableTarget } from './canary.ts';
+import { parseSemver } from './semver.ts';
+import { readRegistryVersions, validateStableTarget } from './registry-versions.ts';
 import { checkJsrPublishBudget, type PublishBudget } from './check-jsr-publish-budget.ts';
 import { discoverWorkspaceMembers, type PublishableMember } from './publish-workspace.ts';
-import { runCommand } from './prepare-release.ts';
+import { runCommand } from './command-runner.ts';
 import {
   formatPreviewTag,
   parsePreviewStage,
@@ -14,6 +14,7 @@ import {
 import {
   buildPreviewTagManifest,
   computeTopologicalPublishOrder,
+  extractCommitTreeToTemp,
   findLatestPriorPreviewManifest,
   type PreviewMemberManifestEntry,
   type PreviewTagManifest,
@@ -26,6 +27,7 @@ import {
 export {
   buildPreviewTagManifest,
   computeTopologicalPublishOrder,
+  extractCommitTreeToTemp,
   findLatestPriorPreviewManifest,
   formatPreviewTag,
   parsePreviewStage,
@@ -251,35 +253,46 @@ if (import.meta.main) {
     const rcBaseOrdinal = rcBaseRaw !== undefined ? Number(rcBaseRaw) : undefined;
     const reserveRaw = readFlag('--reserve-attempts');
     const reserveAttempts = reserveRaw !== undefined ? Number(reserveRaw) : 0;
+    const candidateSha = readFlag('--candidate-sha');
     const skipBudgetCheck = rest.includes('--skip-budget-check');
     const includeRemoteTags = rest.includes('--include-remote-tags');
     if (skipBudgetCheck && reserveRaw !== undefined) {
       throw new Error('--skip-budget-check cannot be combined with --reserve-attempts.');
     }
     const jsrApiToken = skipBudgetCheck ? undefined : (Deno.env.get('JSR_API_TOKEN') ?? '');
-    const allocated = await derivePreviewVersion(
-      root,
-      {
-        targetCore,
-        stage,
-        rcBaseOrdinal,
-        reserveAttempts,
-        ...(jsrApiToken !== undefined ? { jsrApiToken } : {}),
-      },
-      {
-        ...defaultPreviewDependencies,
-        listPreviewTags: (r) => listPreviewTags(r, includeRemoteTags),
-      },
-    );
-    const prior = await findLatestPriorPreviewManifest(root, allocated.version);
-    const output = readFlag('--output');
-    const payload = {
-      ...allocated,
-      ...(prior ? { previousTag: prior.tag, previousManifestSha256: prior.manifestSha256 } : {}),
-    };
-    const serialized = `${JSON.stringify(payload)}\n`;
-    if (output) await Deno.writeTextFile(output, serialized);
-    console.log(JSON.stringify(payload));
+    // When --candidate-sha is provided (controller running on reviewed main), inspect S's
+    // member list via read-only git archive extraction without ever checking out S into root.
+    const memberRoot = candidateSha ? await extractCommitTreeToTemp(root, candidateSha) : root;
+    try {
+      const allocated = await derivePreviewVersion(
+        root,
+        {
+          targetCore,
+          stage,
+          rcBaseOrdinal,
+          reserveAttempts,
+          ...(jsrApiToken !== undefined ? { jsrApiToken } : {}),
+        },
+        {
+          ...defaultPreviewDependencies,
+          discoverMembers: () => discoverWorkspaceMembers(memberRoot),
+          listPreviewTags: (r) => listPreviewTags(r, includeRemoteTags),
+        },
+      );
+      const prior = await findLatestPriorPreviewManifest(root, allocated.version);
+      const output = readFlag('--output');
+      const payload = {
+        ...allocated,
+        ...(prior ? { previousTag: prior.tag, previousManifestSha256: prior.manifestSha256 } : {}),
+      };
+      const serialized = `${JSON.stringify(payload)}\n`;
+      if (output) await Deno.writeTextFile(output, serialized);
+      console.log(JSON.stringify(payload));
+    } finally {
+      if (candidateSha) {
+        await Deno.remove(memberRoot, { recursive: true }).catch(() => {});
+      }
+    }
   } else if (command === 'verify-tag') {
     const tag = readFlag('--tag') ?? '';
     const expectedCommitSha = readFlag('--expected-commit');

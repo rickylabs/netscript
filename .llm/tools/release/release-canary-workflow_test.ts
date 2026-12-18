@@ -573,6 +573,10 @@ Deno.test('production README starts with fresh application state and permits ima
 });
 
 Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher enforce ref allowlists, job-scoped OIDC, deployment environments, and fail-closed verification', async () => {
+  // Scope note (RFC 0025 Slice 2 deferral — F4):
+  // `release-canary.yml` and `publish.yml` are intentionally left untouched during Slice 2 while
+  // the concurrent `0.0.12-canary.N` / `0.0.12` stable train uses them on `main`. Extending this
+  // confinement gate to `release-canary.yml` and `publish.yml` is tracked as RFC 0025 Slice 2b.
   const controllerSource = await Deno.readTextFile(
     new URL('.github/workflows/release-preview-controller.yml', root),
   );
@@ -612,24 +616,28 @@ Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher 
     assertEquals(source.includes('make_latest'), false, `${name} must never touch Latest badge`);
   }
 
-  // Controller confinement: main-only ref allowlist, preview-controller environment, zero OIDC,
-  // JSR_API_TOKEN isolated to read-only allocate job, contents:write isolated to prepare-and-tag.
+  // Controller confinement: main-only ref allowlist on all 3 jobs, zero OIDC anywhere,
+  // JSR_API_TOKEN isolated to reviewed-main `allocate-and-check-budget` (never checks out S!),
+  // candidate-tree prep isolated to unprivileged `prepare-release-tree` (`contents: read` only,
+  // zero secrets), and `contents: write` + `actions: write` isolated to reviewed-main `verify-and-tag`.
   const controllerDoc = parseWorkflowYaml(controllerSource, 'release-preview-controller.yml');
   assertEquals(
-    controllerSource.includes('id-token: write'),
+    /id-token\s*:\s*write/.test(controllerSource),
     false,
-    'preview controller must never request id-token: write',
+    'preview controller must never request id-token: write (block or flow style)',
   );
-  for (const job of ['allocate-and-check-budget', 'prepare-and-tag']) {
+  for (const job of ['allocate-and-check-budget', 'prepare-release-tree', 'verify-and-tag']) {
     assertEquals(
       controllerDoc.scalars.get(`jobs.${job}.if`),
       "github.ref == 'refs/heads/main' && github.repository == 'rickylabs/netscript'",
       `controller job ${job} must confine execution to refs/heads/main`,
     );
+  }
+  for (const envJob of ['allocate-and-check-budget', 'verify-and-tag']) {
     assertEquals(
-      controllerDoc.scalars.get(`jobs.${job}.environment`),
+      controllerDoc.scalars.get(`jobs.${envJob}.environment`),
       'preview-controller',
-      `controller job ${job} must require preview-controller environment`,
+      `controller job ${envJob} must require preview-controller environment`,
     );
   }
   assertEquals(
@@ -637,23 +645,75 @@ Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher 
     'read',
   );
   assertEquals(
-    controllerDoc.scalars.get('jobs.prepare-and-tag.permissions.contents'),
+    controllerDoc.scalars.get('jobs.prepare-release-tree.permissions.contents'),
+    'read',
+  );
+  assertEquals(
+    controllerDoc.scalars.get('jobs.prepare-release-tree.permissions.actions'),
+    undefined,
+  );
+  assertEquals(
+    controllerDoc.scalars.get('jobs.verify-and-tag.permissions.contents'),
     'write',
   );
-  const prepareJobSlice = controllerSource.slice(controllerSource.indexOf('  prepare-and-tag:'));
-  assertEquals(
-    prepareJobSlice.includes('JSR_API_TOKEN'),
-    false,
-    'prepare-and-tag must not receive JSR_API_TOKEN',
+
+  const allocateJobSlice = controllerSource.slice(
+    controllerSource.indexOf('  allocate-and-check-budget:'),
+    controllerSource.indexOf('  prepare-release-tree:'),
   );
+  assertEquals(
+    allocateJobSlice.includes('git checkout'),
+    false,
+    'allocate-and-check-budget (holding JSR_API_TOKEN) must never check out candidate S',
+  );
+  assertStringIncludes(allocateJobSlice, '--candidate-sha "$SOURCE_SHA"');
+
+  const prepareTreeSlice = controllerSource.slice(
+    controllerSource.indexOf('  prepare-release-tree:'),
+    controllerSource.indexOf('  verify-and-tag:'),
+  );
+  assertEquals(
+    prepareTreeSlice.includes('JSR_API_TOKEN'),
+    false,
+    'prepare-release-tree must not receive JSR_API_TOKEN',
+  );
+
+  const verifyTagSlice = controllerSource.slice(controllerSource.indexOf('  verify-and-tag:'));
+  assertEquals(
+    verifyTagSlice.includes('JSR_API_TOKEN'),
+    false,
+    'verify-and-tag must not receive JSR_API_TOKEN',
+  );
+  assertEquals(
+    verifyTagSlice.includes('git checkout'),
+    false,
+    'verify-and-tag (holding contents:write) must never check out candidate S or R',
+  );
+
   assertStringIncludes(controllerSource, 'verify-trusted-workflow');
   assertStringIncludes(controllerSource, '--include-remote-tags');
   assertStringIncludes(controllerSource, '.llm/tools/release/cut-preview.ts');
+  assertStringIncludes(controllerSource, '.llm/tools/release/tag-preview-bundle.ts');
   assertStringIncludes(controllerSource, 'release-preview-publish.yml/dispatches');
+  // F3: all RFC manifest table operator fields must be exposed and threaded through verify-and-tag.
+  for (
+    const inputFlag of [
+      '--stable-base',
+      '--included-prs',
+      '--excluded-features',
+      '--reversions',
+      '--migration-notes',
+      '--source-test-evidence',
+      '--external-pins',
+    ]
+  ) {
+    assertStringIncludes(verifyTagSlice, inputFlag);
+  }
 
   // Publisher confinement: preview-* tag allowlist on every job, JSR_API_TOKEN isolated in
-  // provision-jsr, id-token: write granted ONLY in publish-preview under preview-publish environment,
-  // and mandatory verify-tag-identity -> provision-jsr -> publish-preview -> dispatch-pinned-e2e -> archive-receipt chain.
+  // provision-jsr (with strictly scoped Deno permissions), id-token: write granted ONLY in
+  // publish-preview under preview-publish environment, and mandatory verify-tag-identity ->
+  // provision-jsr -> publish-preview -> dispatch-pinned-e2e -> archive-receipt chain.
   const publisherDoc = parseWorkflowYaml(publisherSource, 'release-preview-publish.yml');
   for (
     const job of [
@@ -702,6 +762,23 @@ Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher 
     );
   }
 
+  // F6: Raw-source check defeats flow-style permissions bypasses — `id-token: write` may appear
+  // once and ONLY inside `publish-preview`.
+  const idTokenMatches = [...publisherSource.matchAll(/id-token\s*:\s*write/g)];
+  assertEquals(idTokenMatches.length, 1, 'id-token: write must appear exactly once in publisher');
+
+  const provisionJobSlice = publisherSource.slice(
+    publisherSource.indexOf('  provision-jsr:'),
+    publisherSource.indexOf('  publish-preview:'),
+  );
+  assertStringIncludes(provisionJobSlice, '--allow-net=api.jsr.io');
+  assertStringIncludes(provisionJobSlice, '--allow-env=JSR_API_TOKEN');
+  assertEquals(
+    /deno run[^\n]*--allow-net\s/.test(provisionJobSlice),
+    false,
+    'provision-jsr must not grant unscoped --allow-net',
+  );
+
   const publishJobSlice = publisherSource.slice(
     publisherSource.indexOf('  publish-preview:'),
     publisherSource.indexOf('  dispatch-pinned-e2e:'),
@@ -711,14 +788,34 @@ Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher 
     false,
     'OIDC publish-preview job must not receive JSR_API_TOKEN',
   );
+  assertEquals(
+    publishJobSlice.includes('publish:readiness'),
+    false,
+    'publish:readiness must run in unprivileged verify-tag-identity, not under id-token: write',
+  );
+
+  // F4: E2E head_sha === R binding and fail-closed always() receipt archiving are explicitly guarded.
+  const e2eJobSlice = publisherSource.slice(
+    publisherSource.indexOf('  dispatch-pinned-e2e:'),
+    publisherSource.indexOf('  archive-receipt:'),
+  );
+  assertStringIncludes(
+    e2eJobSlice,
+    'e2e_head_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq \'.head_sha\')"',
+  );
+  assertStringIncludes(e2eJobSlice, 'if [[ "$e2e_head_sha" != "$EXPECTED_R" ]]; then');
+
+  const archiveJobIf = String(publisherDoc.scalars.get('jobs.archive-receipt.if') ?? '');
+  assertStringIncludes(archiveJobIf, 'always()');
+  assertStringIncludes(archiveJobIf, "needs.verify-tag-identity.result == 'success'");
 
   const orderedPublisherSteps = [
     '.llm/tools/release/preview.ts verify-tag',
     '--expected-commit "$GITHUB_SHA"',
     '--verify-trusted-workflow',
+    'deno task publish:readiness',
     '.llm/tools/release/check-jsr-publish-budget.ts',
     '.llm/tools/release/jsr-provision-packages.ts',
-    'deno task publish:readiness',
     '.llm/tools/release/run-publish.ts --dry-run',
     '.llm/tools/release/run-publish.ts --preflight',
     '.llm/tools/release/run-publish.ts\n',

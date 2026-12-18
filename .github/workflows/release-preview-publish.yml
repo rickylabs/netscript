@@ -15,9 +15,11 @@ on:
         type: string
 
 # Least-privilege default: no workflow-level OIDC or write permissions.
-# Tag identity check, JSR_API_TOKEN provisioning, OIDC upload (under maintainer-approved
-# environment `preview-publish`), pinned E2E, and append-only receipt archiving run in
-# isolated jobs with minimal permissions.
+# Tag identity + readiness checks (read-only, zero credentials), JSR_API_TOKEN
+# provisioning, OIDC upload (under maintainer-approved environment `preview-publish`),
+# pinned E2E, and append-only receipt archiving run in isolated jobs with minimal
+# permissions. Every script executed in privileged jobs belongs to TRUSTED_PREVIEW_PATHS
+# and is parity-verified against reviewed `main` before any credentialed job starts.
 permissions: {}
 
 concurrency:
@@ -29,7 +31,7 @@ jobs:
   verify-tag-identity:
     if: startsWith(github.ref, 'refs/tags/preview-') && github.repository == 'rickylabs/netscript'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
@@ -46,7 +48,7 @@ jobs:
           ref: ${{ github.ref }}
           fetch-depth: 0
 
-      - name: Fetch main, next, and preview tags for detachment and chain verification
+      - name: Fetch main, next, and preview tags for detachment, chain, and parity verification
         run: |
           set -euo pipefail
           git fetch origin \
@@ -59,7 +61,7 @@ jobs:
         with:
           deno-version: '2.9.8'
 
-      - name: Verify annotated preview-* tag ^{commit}, sole parent S, git tree digests, and trusted workflow parity
+      - name: Verify annotated preview-* tag ^{commit}, sole parent S, git tree digests, latest chain, and trusted workflow parity
         id: verify
         env:
           VERIFY_OUT: ${{ runner.temp }}/preview-tag-verified.json
@@ -80,6 +82,9 @@ jobs:
           echo "manifest_sha256=$(jq -er '.manifestSha256' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
           echo "release_commit_sha=$(jq -er '.dereferencedCommitSha' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
           echo "source_commit_sha=$(jq -er '.parentCommitSha' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish readiness (unprivileged read-only check before any credentialed job)
+        run: deno task publish:readiness
 
   provision-jsr:
     needs: verify-tag-identity
@@ -115,7 +120,12 @@ jobs:
       - name: Ensure all JSR packages exist in @netscript scope
         env:
           JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
-        run: deno run --allow-net --allow-read --allow-env .llm/tools/release/jsr-provision-packages.ts
+        run: |
+          deno run \
+            --allow-net=api.jsr.io \
+            --allow-read \
+            --allow-env=JSR_API_TOKEN \
+            .llm/tools/release/jsr-provision-packages.ts
 
   publish-preview:
     needs: [verify-tag-identity, provision-jsr]
@@ -148,9 +158,6 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
-
-      - name: Publish readiness
-        run: deno task publish:readiness
 
       - name: Publish dry-run
         run: deno run --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --dry-run
@@ -225,7 +232,6 @@ jobs:
     outputs:
       e2e_run_id: ${{ steps.dispatch.outputs.run_id }}
       e2e_run_url: ${{ steps.dispatch.outputs.run_url }}
-      e2e_verdict: ${{ steps.e2e.outputs.state == 'success' && 'passed' || 'failed' }}
     steps:
       - name: Checkout preview-* tag for E2E watcher
         uses: actions/checkout@v5
@@ -308,7 +314,6 @@ jobs:
           VERSION: ${{ needs.verify-tag-identity.outputs.version }}
           RELEASE_SHA: ${{ needs.verify-tag-identity.outputs.release_commit_sha }}
           E2E_RESULT: ${{ needs.dispatch-pinned-e2e.result }}
-          E2E_VERDICT_OUT: ${{ needs.dispatch-pinned-e2e.outputs.e2e_verdict }}
           E2E_RUN_ID: ${{ needs.dispatch-pinned-e2e.outputs.e2e_run_id }}
           KNOWN_BLOCKERS: ${{ inputs.known-blockers }}
         run: |
@@ -318,8 +323,6 @@ jobs:
             e2e_verdict="passed"
           elif [[ "$E2E_RESULT" == "failure" || "$E2E_RESULT" == "cancelled" ]]; then
             e2e_verdict="failed"
-          elif [[ -n "$E2E_VERDICT_OUT" ]]; then
-            e2e_verdict="$E2E_VERDICT_OUT"
           fi
           args=(
             --tag "$PREVIEW_TAG"

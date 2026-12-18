@@ -1,5 +1,5 @@
 import { dirname, join } from 'jsr:@std/path@^1.0.0';
-import { type ReleaseCommandRunner, runCommand } from './prepare-release.ts';
+import { type ReleaseCommandRunner, runCommand } from './command-runner.ts';
 import {
   buildReleaseReceiptPath,
   type ProvenanceVerificationReport,
@@ -77,15 +77,31 @@ export async function archiveReleaseReceipt(
       await mustGit(tmpDir, ['remote', 'add', 'origin', options.remoteUrl], runner);
 
       const authArgs = buildGitAuthArgs(options.remoteUrl);
-      const fetchRes = await runner(
+      const lsRemote = await runner(
         'git',
-        [...authArgs, 'fetch', '--depth=1', 'origin', `refs/heads/${branch}`],
+        [...authArgs, 'ls-remote', '--heads', 'origin', `refs/heads/${branch}`],
         tmpDir,
       );
-      if (fetchRes.code === 0) {
+      if (lsRemote.code !== 0) {
+        throw new Error(
+          `Failed to probe remote branch refs/heads/${branch} (exit ${lsRemote.code}): ${lsRemote.stderr.trim()}`,
+        );
+      }
+      const remoteBranchExists = lsRemote.stdout.trim().length > 0;
+      if (remoteBranchExists) {
+        const fetchRes = await runner(
+          'git',
+          [...authArgs, 'fetch', '--depth=1', 'origin', `refs/heads/${branch}`],
+          tmpDir,
+        );
+        if (fetchRes.code !== 0) {
+          throw new Error(
+            `git fetch origin refs/heads/${branch} failed (exit ${fetchRes.code}): ${fetchRes.stderr.trim()}`,
+          );
+        }
         await mustGit(tmpDir, ['checkout', '-B', branch, 'FETCH_HEAD'], runner);
       } else {
-        // Initialize the append-only orphan branch on first receipt.
+        // Initialize the append-only orphan branch only when remote definitively reports branch absent.
         await mustGit(tmpDir, ['checkout', '--orphan', branch], runner);
       }
 

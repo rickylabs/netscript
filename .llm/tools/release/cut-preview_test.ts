@@ -1,18 +1,73 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
-import { cutPreviewRelease } from './cut-preview.ts';
-import { runCommand } from './prepare-release.ts';
+import { join } from 'jsr:@std/path@^1.0.0';
+import { cutPreviewRelease, preparePreviewBundle } from './cut-preview.ts';
+import { PREVIEW_GENERATED_OUTPUTS } from './generated-outputs.ts';
+import { PREPARED_RELEASE_GENERATED_OUTPUTS, runCommand } from './prepare-release.ts';
 import { TRUSTED_PREVIEW_PATHS, verifyPreviewTagIdentity } from './preview.ts';
+import { tagPreparedPreviewBundle } from './tag-preview-bundle.ts';
 
 const FIXTURE_TRUSTED_PATHS = [
+  '.github/workflows/e2e-cli-prod.yml',
   '.github/workflows/release-preview-controller.yml',
   '.github/workflows/release-preview-publish.yml',
   '.llm/tools/release/preview.ts',
 ] as const;
 
-Deno.test('every path in TRUSTED_PREVIEW_PATHS exists in the repository', async () => {
+Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS with zero drift', () => {
+  assertEquals(PREVIEW_GENERATED_OUTPUTS, PREPARED_RELEASE_GENERATED_OUTPUTS);
+});
+
+Deno.test('every path in TRUSTED_PREVIEW_PATHS exists and covers 100% of privileged preview script transitive local imports', async () => {
+  const trustedSet = new Set(TRUSTED_PREVIEW_PATHS);
   for (const relPath of TRUSTED_PREVIEW_PATHS) {
     const stat = await Deno.stat(relPath);
     assert(stat.isFile, `Expected TRUSTED_PREVIEW_PATHS entry to be a file: ${relPath}`);
+  }
+
+  // F2: pinned E2E workflow dispatched at the preview-* tag must be parity-checked.
+  assert(
+    trustedSet.has('.github/workflows/e2e-cli-prod.yml'),
+    'TRUSTED_PREVIEW_PATHS must include .github/workflows/e2e-cli-prod.yml',
+  );
+
+  // F1: dynamically parse every script invoked in privileged jobs across both preview workflows
+  // and prove every local transitive TypeScript module (via `deno info --json`) is parity-checked.
+  const controllerSource = await Deno.readTextFile(
+    '.github/workflows/release-preview-controller.yml',
+  );
+  const publisherSource = await Deno.readTextFile('.github/workflows/release-preview-publish.yml');
+  const privilegedControllerSource = controllerSource.slice(
+    0,
+    controllerSource.indexOf('  prepare-release-tree:'),
+  ) +
+    controllerSource.slice(controllerSource.indexOf('  verify-and-tag:'));
+
+  const scriptRefs = new Set<string>();
+  for (const source of [privilegedControllerSource, publisherSource]) {
+    for (const match of source.matchAll(/\.llm\/tools\/release\/[A-Za-z0-9_./-]+\.(?:ts|sh)/g)) {
+      scriptRefs.add(match[0]);
+    }
+  }
+  assert(scriptRefs.size >= 8, `Expected at least 8 privileged scripts, found ${scriptRefs.size}`);
+
+  const repoRootUrl = new URL('../../../', import.meta.url).href;
+  for (const script of scriptRefs) {
+    assert(
+      trustedSet.has(script),
+      `Privileged workflow entrypoint '${script}' is missing from TRUSTED_PREVIEW_PATHS`,
+    );
+    if (!script.endsWith('.ts')) continue;
+    const infoOut = await runCommand(Deno.execPath(), ['info', '--json', script], Deno.cwd());
+    assertEquals(infoOut.code, 0, `deno info --json ${script} failed: ${infoOut.stderr}`);
+    const parsed = JSON.parse(infoOut.stdout) as { modules?: Array<{ specifier?: string }> };
+    for (const mod of parsed.modules ?? []) {
+      if (!mod.specifier?.startsWith(repoRootUrl)) continue;
+      const rel = mod.specifier.slice(repoRootUrl.length);
+      assert(
+        trustedSet.has(rel),
+        `Privileged script '${script}' transitively imports '${rel}', which is missing from TRUSTED_PREVIEW_PATHS`,
+      );
+    }
   }
 });
 
@@ -43,6 +98,10 @@ async function initPreviewFixtureRepo(): Promise<{
   await Deno.mkdir(`${workDir}/packages/cli`, { recursive: true });
   await Deno.mkdir(`${workDir}/plugins`, { recursive: true });
 
+  await Deno.writeTextFile(
+    `${workDir}/.github/workflows/e2e-cli-prod.yml`,
+    'name: e2e-cli-prod\n',
+  );
   await Deno.writeTextFile(
     `${workDir}/.github/workflows/release-preview-controller.yml`,
     'name: release-preview-controller\n',
@@ -92,9 +151,16 @@ async function initPreviewFixtureRepo(): Promise<{
   return { bareRemote, workDir, shaMain, shaNext };
 }
 
-Deno.test('cutPreviewRelease creates detached R off next, builds and verifies manifest, and pushes only refs/tags/preview-*', async () => {
+Deno.test('two-stage controller bundle flow: preparePreviewBundle + reviewed-main tagPreparedPreviewBundle populates all RFC fields, rejects disallowed diffs, and enforces latest-prior chain', async () => {
   const { bareRemote, workDir, shaMain, shaNext } = await initPreviewFixtureRepo();
+  const prepDir = await Deno.makeTempDir({ prefix: 'netscript-prep-clone-' });
+  const bundleDir = await Deno.makeTempDir({ prefix: 'netscript-bundles-' });
   try {
+    const cloneRes = await runCommand('git', ['clone', bareRemote, prepDir], bundleDir);
+    assertEquals(cloneRes.code, 0, cloneRes.stderr);
+    await runCommand('git', ['config', 'user.name', 'Test'], prepDir);
+    await runCommand('git', ['config', 'user.email', 'test@example.com'], prepDir);
+
     const mockPrepare = async (root: string, version: string) => {
       const files = [
         `${root}/deno.json`,
@@ -109,86 +175,170 @@ Deno.test('cutPreviewRelease creates detached R off next, builds and verifies ma
       return { oldVersion: '0.0.12', newVersion: version, files };
     };
 
-    const result = await cutPreviewRelease(
+    // Stage 1 (unprivileged prepare-release-tree): produce bundle for 0.1.0-alpha.1.
+    const bundle1 = join(bundleDir, 'alpha1.bundle');
+    const prepared1 = await preparePreviewBundle(
       {
-        root: workDir,
+        root: prepDir,
         version: '0.1.0-alpha.1',
         stage: 'alpha',
         sourceCommitSha: shaNext,
-        trustedWorkflowRevision: shaMain,
-        includedPrs: ['#3023', '#3025'],
-        migrationNotes: ['Fresh 3 + Vite 8'],
-        trustedPaths: FIXTURE_TRUSTED_PATHS,
+        bundlePath: bundle1,
       },
       { prepare: mockPrepare, runner: runCommand },
     );
 
-    assertEquals(result.version, '0.1.0-alpha.1');
-    assertEquals(result.tag, 'preview-0.1.0-alpha.1');
-    assertEquals(result.sourceCommitSha, shaNext);
-    assertEquals(result.pushed, true);
-    assert(result.releaseCommitSha !== shaNext);
+    // Stage 2 (reviewed-main verify-and-tag): stays on main, never checks out S or R.
+    const tagged1 = await tagPreparedPreviewBundle({
+      root: workDir,
+      bundlePath: bundle1,
+      version: '0.1.0-alpha.1',
+      stage: 'alpha',
+      sourceCommitSha: shaNext,
+      trustedWorkflowRevision: shaMain,
+      includedPrs: ['#3023', '#3025'],
+      excludedFeatures: ['drizzle-v1'],
+      reversions: ['#2991'],
+      migrationNotes: ['Fresh 3 + Vite 8'],
+      sourceTestEvidence: ['deno-server-dind-next-converged.json'],
+      externalPreviewPins: { '@fresh/core': '3.0.0-alpha.1', vite: '8.0.0' },
+      trustedPaths: FIXTURE_TRUSTED_PATHS,
+    });
 
-    // Remote must contain ONLY main, next, and refs/tags/preview-0.1.0-alpha.1 (no release branch, no v* tag).
-    const remoteRefs = await runCommand('git', ['show-ref'], bareRemote);
-    assertEquals(remoteRefs.code, 0);
-    const refNames = remoteRefs.stdout
-      .split(/\r?\n/)
-      .map((line) => line.split(/\s+/)[1])
-      .filter(Boolean)
-      .sort();
-    assertEquals(refNames, [
-      'refs/heads/main',
-      'refs/heads/next',
-      'refs/tags/preview-0.1.0-alpha.1',
-    ]);
+    assertEquals(tagged1.releaseCommitSha, prepared1.releaseCommitSha);
+    assertEquals(tagged1.stableBaseSha, shaMain);
+    assertEquals(tagged1.pushed, true);
 
-    // Verify tag identity from a checkout of main (off-R!), exercising R1/R2/trusted parity.
-    await runCommand('git', ['checkout', 'main'], workDir);
-    const verified = await verifyPreviewTagIdentity(
+    // Confirm controller checkout stayed on main the entire time.
+    const headBranch = (await runCommand('git', ['rev-parse', '--abbrev-ref', 'HEAD'], workDir))
+      .stdout.trim();
+    assertEquals(headBranch, 'main');
+
+    // Verify all RFC manifest table fields (including F3 fields) are populated and verified.
+    const verified1 = await verifyPreviewTagIdentity(
       workDir,
       'refs/tags/preview-0.1.0-alpha.1',
       runCommand,
       {
-        expectedCommitSha: result.releaseCommitSha,
+        expectedCommitSha: tagged1.releaseCommitSha,
         verifyTrustedWorkflow: true,
         trustedPaths: FIXTURE_TRUSTED_PATHS,
       },
     );
-    assertEquals(verified.manifest.scope.includedPrs, ['#3023', '#3025']);
-    assertEquals(verified.manifest.members.map((m) => m.name), [
-      '@netscript/mcp',
-      '@netscript/cli',
+    assertEquals(verified1.manifest.identity.stableBaseSha, shaMain);
+    assertEquals(verified1.manifest.scope.includedPrs, ['#3023', '#3025']);
+    assertEquals(verified1.manifest.scope.excludedFeatures, ['drizzle-v1']);
+    assertEquals(verified1.manifest.scope.reversions, ['#2991']);
+    assertEquals(verified1.manifest.scope.migrationNotes, ['Fresh 3 + Vite 8']);
+    assertEquals(verified1.manifest.scope.sourceTestEvidence, [
+      'deno-server-dind-next-converged.json',
     ]);
+    assertEquals(verified1.manifest.inputs.externalPreviewPins, {
+      '@fresh/core': '3.0.0-alpha.1',
+      vite: '8.0.0',
+    });
 
-    // Cutting alpha.2 automatically chains previousManifestSha256 to alpha.1 and verifies cleanly.
-    const result2 = await cutPreviewRelease(
+    // Disallowed file modification in bundle (S..R modifies source code or workflow) must fail closed.
+    const badBundle = join(bundleDir, 'bad.bundle');
+    await preparePreviewBundle(
       {
-        root: workDir,
+        root: prepDir,
         version: '0.1.0-alpha.2',
         stage: 'alpha',
         sourceCommitSha: shaNext,
-        trustedWorkflowRevision: shaMain,
-        dryRun: true,
-        trustedPaths: FIXTURE_TRUSTED_PATHS,
+        bundlePath: badBundle,
+      },
+      {
+        prepare: async (root, version) => {
+          const base = await mockPrepare(root, version);
+          const evilPath = `${root}/packages/mcp/mod.ts`;
+          await Deno.writeTextFile(evilPath, 'export const mcp = 999;\n');
+          return { ...base, files: [...base.files, evilPath] };
+        },
+        runner: runCommand,
+      },
+    );
+    await assertRejects(
+      () =>
+        tagPreparedPreviewBundle({
+          root: workDir,
+          bundlePath: badBundle,
+          version: '0.1.0-alpha.2',
+          stage: 'alpha',
+          sourceCommitSha: shaNext,
+          trustedWorkflowRevision: shaMain,
+          trustedPaths: FIXTURE_TRUSTED_PATHS,
+        }),
+      Error,
+      'modified disallowed non-release path(s): packages/mcp/mod.ts',
+    );
+
+    // Cut alpha.2 cleanly, then confirm alpha.3 trying to skip alpha.2 and chain to alpha.1 fails (F5).
+    const bundle2 = join(bundleDir, 'alpha2.bundle');
+    await preparePreviewBundle(
+      {
+        root: prepDir,
+        version: '0.1.0-alpha.2',
+        stage: 'alpha',
+        sourceCommitSha: shaNext,
+        bundlePath: bundle2,
       },
       { prepare: mockPrepare, runner: runCommand },
     );
-    assertEquals(result2.pushed, false);
+    const tagged2 = await tagPreparedPreviewBundle({
+      root: workDir,
+      bundlePath: bundle2,
+      version: '0.1.0-alpha.2',
+      stage: 'alpha',
+      sourceCommitSha: shaNext,
+      trustedWorkflowRevision: shaMain,
+      dryRun: true,
+      trustedPaths: FIXTURE_TRUSTED_PATHS,
+    });
     const verified2 = await verifyPreviewTagIdentity(
       workDir,
       'refs/tags/preview-0.1.0-alpha.2',
       runCommand,
       { verifyTrustedWorkflow: true, trustedPaths: FIXTURE_TRUSTED_PATHS },
     );
-    assertEquals(verified2.manifest.identity.previousManifestSha256, result.manifestSha256);
+    assertEquals(verified2.manifest.identity.previousManifestSha256, tagged1.manifestSha256);
+
+    const bundle3 = join(bundleDir, 'alpha3.bundle');
+    await preparePreviewBundle(
+      {
+        root: prepDir,
+        version: '0.1.0-alpha.3',
+        stage: 'alpha',
+        sourceCommitSha: shaNext,
+        bundlePath: bundle3,
+      },
+      { prepare: mockPrepare, runner: runCommand },
+    );
+    await assertRejects(
+      () =>
+        tagPreparedPreviewBundle({
+          root: workDir,
+          bundlePath: bundle3,
+          version: '0.1.0-alpha.3',
+          stage: 'alpha',
+          sourceCommitSha: shaNext,
+          trustedWorkflowRevision: shaMain,
+          previousManifestSha256: tagged1.manifestSha256, // stale! latest is tagged2
+          dryRun: true,
+          trustedPaths: FIXTURE_TRUSTED_PATHS,
+        }),
+      Error,
+      `does not match the latest strictly older preview tag preview-0.1.0-alpha.2 (${tagged2.manifestSha256})`,
+    );
   } finally {
     await Deno.remove(workDir, { recursive: true });
+    await Deno.remove(prepDir, { recursive: true });
+    await Deno.remove(bundleDir, { recursive: true });
     await Deno.remove(bareRemote, { recursive: true });
   }
 });
 
-Deno.test('cutPreviewRelease rejects candidate S not on origin/next and rejects workflow drift from main', async () => {
+Deno.test('cutPreviewRelease rejects candidate S not on origin/next and rejects workflow drift (including e2e-cli-prod.yml) from main', async () => {
   const { bareRemote, workDir, shaMain } = await initPreviewFixtureRepo();
   try {
     const git = async (...args: string[]) => {
@@ -223,14 +373,14 @@ Deno.test('cutPreviewRelease rejects candidate S not on origin/next and rejects 
       'not reachable from refs/remotes/origin/next',
     );
 
-    // Commit on next that modifies a privileged preview workflow relative to main must be refused.
+    // Commit on next that modifies e2e-cli-prod.yml relative to main must be refused (F2).
     await git('checkout', 'next');
     await Deno.writeTextFile(
-      `${workDir}/.github/workflows/release-preview-publish.yml`,
-      'name: drifted-publisher\n',
+      `${workDir}/.github/workflows/e2e-cli-prod.yml`,
+      'name: vacuous-e2e\n',
     );
-    await git('add', '.github/workflows/release-preview-publish.yml');
-    await git('commit', '-m', 'chore: drift workflow on next');
+    await git('add', '.github/workflows/e2e-cli-prod.yml');
+    await git('commit', '-m', 'chore: drift e2e workflow on next');
     const driftedSha = await git('rev-parse', 'HEAD');
     await git('push', 'origin', 'next');
     await git('checkout', 'main');
