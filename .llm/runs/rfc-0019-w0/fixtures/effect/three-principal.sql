@@ -1,0 +1,16 @@
+CREATE ROLE migration_owner LOGIN PASSWORD '{secret}';
+CREATE ROLE tenant_runtime LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';
+CREATE ROLE replication_reader LOGIN REPLICATION NOSUPERUSER NOBYPASSRLS PASSWORD '{secret}';
+CREATE ROLE netscript_app_tenant NOLOGIN;
+GRANT netscript_app_tenant TO tenant_runtime WITH SET TRUE;
+CREATE SCHEMA parity AUTHORIZATION migration_owner;
+SET ROLE migration_owner;
+CREATE TABLE parity.items (id integer PRIMARY KEY, tenant text NOT NULL);
+INSERT INTO parity.items VALUES (1,'tenant-sentinel-A'), (2,'tenant-sentinel-B');
+ALTER TABLE parity.items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE parity.items FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON parity.items TO netscript_app_tenant USING (tenant=current_setting('netscript.tenant_id', true)) WITH CHECK (tenant=current_setting('netscript.tenant_id', true));
+GRANT USAGE ON SCHEMA parity TO netscript_app_tenant, replication_reader;
+GRANT SELECT, INSERT ON parity.items TO netscript_app_tenant;
+GRANT SELECT ON parity.items TO replication_reader;
+RESET ROLE;

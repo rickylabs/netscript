@@ -34,7 +34,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/config` | `@netscript/config` | 1 | Keep | Keep schemas and project configuration contracts cohesive. |
 | `packages/contracts` | `@netscript/contracts` | 1 | Keep | Keep contract primitives free of runtime ownership. |
 | `packages/cron` | `@netscript/cron` | 2 | Keep | Preserve the runtime-agnostic scheduling seam. |
-| `packages/database` | `@netscript/database` | 2 | Refactor | Finish the adapter/extension file splits without changing its port contract. |
+| `packages/database` | `@netscript/database` | 2 | Refactor | Split the adapter into narrow ports in W1 and remove the legacy contract in W9. |
 | `packages/devtools-core` | `@netscript/devtools-core` | 1 | Keep | Keep the contribution spine and DevTools vocabulary pure: types and pure functions, no IO or framework. |
 | `packages/directory-ldap` | `@netscript/directory-ldap` | 2 | Keep | Keep LDAP/AD transport, strict TLS, and `ldapts` filters behind `DirectoryPort`. |
 | `packages/email` | `@netscript/email` | 2 | Keep | Keep standalone provider-neutral email transport, SMTP/Resend/Bird adapters, signed webhooks, and address verification behind `EmailTransportPort` with zero npm runtime deps. |
@@ -56,7 +56,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/plugin-streams-core` | `@netscript/plugin-streams-core` | 3 | Keep | Preserve producer, schema, telemetry, and diagnostics seams. |
 | `packages/plugin-triggers-core` | `@netscript/plugin-triggers-core` | 3 | Keep | Preserve trigger DSL/runtime ports and adapters. |
 | `packages/plugin-workers-core` | `@netscript/plugin-workers-core` | 3 | Refactor | Reduce contract/domain cardinality without moving conventions into the plugin. |
-| `packages/prisma-adapter-mysql` | `@netscript/prisma-adapter-mysql` | 2 | Keep | Keep the MySQL implementation behind the database-owned port. |
+| `packages/prisma-adapter-mysql` | `@netscript/prisma-adapter-mysql` | 2 | Defer | Scheduled for W9 removal, superseded by `@netscript/database-drizzle-mysql`. |
 | `packages/push-fcm` | `@netscript/push-fcm` | 2 | Keep | Keep FCM HTTP v1 RS256 OAuth2 transport behind `PushProviderAdapter` with zero npm runtime deps. |
 | `packages/push-webpush` | `@netscript/push-webpush` | 2 | Keep | Keep RFC 8030/8291/8292 Web Push crypto & transport behind `PushProviderAdapter` with zero npm runtime deps. |
 | `packages/queue` | `@netscript/queue` | 2 | Keep | Preserve the provider-neutral queue abstraction. |
@@ -111,6 +111,10 @@ documentation surface exposed by the typed implementation boundary. This focused
 debt does not reopen the package's current Keep verdict. The closing gate is
 `deno task doc:lint --root packages/fresh` returning zero route-entrypoint diagnostics without
 restoring compatibility casts or adding scanner allowances.
+
+RFC 0019 adds verdict rows only when each package manifest lands
+(core W2, PostgreSQL W3, remaining engines W7). W9 moves the MySQL
+Prisma adapter row to removed-row provenance on deletion.
 
 ## Open verdict remediations
 

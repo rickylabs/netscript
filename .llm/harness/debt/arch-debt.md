@@ -619,13 +619,28 @@ finding into a debt entry.
 
 ## packages/database — AP-17 / doctrine verdict Refactor
 
-- **Reason:** `interfaces/` should become `ports/`; composition root needs confirmation.
-- **Owner:** Architecture doctrine follow-up.
-- **Target:** 2026-Q3 doctrine remediation.
-- **Linked plan:** `.llm/tmp/run/doc-harness-doctrine-refactor--harness-v2-plan/plan.md`
+- **Reason:** The package has `ports/`. W1 must verify layering and explicit composition
+  when the narrow ports land. The legacy adapter remains until its consumers migrate.
+- **Owner:** RFC 0019 database maintainers (#2791, #2799).
+- **Target:** W1 checks, W9 closure.
+- **Linked plan:** RFC 0019 § Required Architecture Doctrine Amendments, #2790.
 - **Created:** 2026-04-29
 - **Status:** open
-- **Gate:** F-3, F-11
+- **Gate:** W9 must show passing F-3 and F-11 on the database family, no legacy adapter,
+  no `interfaces/` folder, and an explicit composition root.
+
+## packages/database — AP-3 (DatabaseAdapter)
+
+- **Reason:** `DatabaseAdapter<TClient>` in `ports/database-client.ts` groups unrelated
+  responsibilities. W1 introduces the seven narrow ports before consumers move.
+- **Owner:** RFC 0019 database maintainers (#2791, #2799).
+- **Target:** W9 removal.
+- **Linked plan:** RFC 0019 § W1 and W9, #2790.
+- **Created:** 2026-12-16
+- **Status:** open
+- **Gate:** Remove the interface, exports, factories and final callers. Require zero live
+  references from `git grep -n -w DatabaseAdapter -- packages plugins`, passing public
+  surface and layering checks (F-5, F-3), and consumer type checks against the narrow ports.
 
 ## packages/queue — AP-16 / doctrine verdict Refactor
 
