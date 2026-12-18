@@ -52,6 +52,31 @@ Deno.test('selectChannelPlan builds all 3 channels when stable tag and next bran
   ]);
 });
 
+Deno.test('selectChannelPlan labels next with the latest RFC 0025 preview-* tag', () => {
+  const resolved = resolveChannelFromTags(
+    ['v0.0.11', 'v0.0.12-canary.7', 'preview-0.1.0-alpha.1', 'preview-0.1.0-alpha.2'],
+    '0.0.11',
+  );
+  const plan = selectChannelPlan({
+    resolved,
+    mainRef: 'origin/main',
+    stableTagSupportsSwitcher: true,
+    hasNextRef: true,
+    nextRef: 'origin/next',
+    nextRefSupportsSwitcher: true,
+  });
+  assertEquals(plan.builds.map((b) => [b.channel, b.ref, b.label]), [
+    ['stable', 'v0.0.11', 'v0.0.11'],
+    ['canary', 'origin/main', 'v0.0.12-canary.7'],
+    ['next', 'origin/next', 'preview-0.1.0-alpha.2'],
+  ]);
+  assertEquals(plan.manifest.channels.map((c) => [c.id, c.version]), [
+    ['stable', 'v0.0.11'],
+    ['canary', 'v0.0.12-canary.7'],
+    ['next', 'preview-0.1.0-alpha.2'],
+  ]);
+});
+
 Deno.test('assertSafeOutputDir permits nested repo or temp directories and rejects unsafe roots', () => {
   assertSafeOutputDir('/workspace/repo/.llm/tmp/pages-combined', '/workspace/repo');
   assertSafeOutputDir('/tmp/pages-combined', '/workspace/repo');

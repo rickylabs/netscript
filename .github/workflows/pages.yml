@@ -28,7 +28,7 @@ on:
       - .github/scripts/ci-classify-changes.test.ts
       - .github/workflows/pages.yml
   push:
-    branches: [main]
+    branches: [main, next]
     paths:
       - docs/site/**
       - docs/design-system/**
