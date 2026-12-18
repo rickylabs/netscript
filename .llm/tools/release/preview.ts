@@ -1,29 +1,47 @@
-import { parseSemver } from '../deps/bump-version.ts';
-import { readRegistryVersions, validateStableTarget } from './canary.ts';
+import { parseSemver } from './semver.ts';
+import { readRegistryVersions, validateStableTarget } from './registry-versions.ts';
 import { checkJsrPublishBudget, type PublishBudget } from './check-jsr-publish-budget.ts';
 import { discoverWorkspaceMembers, type PublishableMember } from './publish-workspace.ts';
-import { runCommand } from './prepare-release.ts';
+import { runCommand } from './command-runner.ts';
+import {
+  formatPreviewTag,
+  parsePreviewStage,
+  parsePreviewTagVersion,
+  PREVIEW_TAG_PREFIX,
+  type PreviewStage,
+  validatePreviewStageVersion,
+} from './preview-stage.ts';
 import {
   buildPreviewTagManifest,
   computeTopologicalPublishOrder,
+  extractCommitTreeToTemp,
+  findLatestPriorPreviewManifest,
   type PreviewMemberManifestEntry,
   type PreviewTagManifest,
   type PreviewTagVerificationResult,
+  TRUSTED_PREVIEW_PATHS,
   verifyPreviewTagIdentity,
+  verifyTrustedWorkflowParity,
 } from './preview-manifest.ts';
 
 export {
   buildPreviewTagManifest,
   computeTopologicalPublishOrder,
+  extractCommitTreeToTemp,
+  findLatestPriorPreviewManifest,
+  formatPreviewTag,
+  parsePreviewStage,
+  parsePreviewTagVersion,
+  PREVIEW_TAG_PREFIX,
   type PreviewMemberManifestEntry,
+  type PreviewStage,
   type PreviewTagManifest,
   type PreviewTagVerificationResult,
+  TRUSTED_PREVIEW_PATHS,
+  validatePreviewStageVersion,
   verifyPreviewTagIdentity,
+  verifyTrustedWorkflowParity,
 };
-
-export type PreviewStage = 'alpha' | 'beta' | 'rc' | 'rc-canary';
-
-export const PREVIEW_TAG_PREFIX = 'preview-';
 
 export interface PreviewAllocationRequest {
   readonly targetCore: string;
@@ -50,7 +68,7 @@ export interface PreviewVersionDependencies {
 const defaultPreviewDependencies: PreviewVersionDependencies = {
   discoverMembers: discoverWorkspaceMembers,
   readRegistryVersions,
-  listPreviewTags,
+  listPreviewTags: (root) => listPreviewTags(root, false),
   checkBudget: (token, requiredAttempts, reserveAttempts) =>
     checkJsrPublishBudget(token, requiredAttempts, {
       scope: 'netscript',
@@ -97,31 +115,7 @@ export function formatPreviewVersion(
     ? `${request.targetCore}-rc.${request.rcBaseOrdinal}.canary.${ordinal}`
     : `${request.targetCore}-${request.stage}.${ordinal}`;
   parseSemver(version);
-  return version;
-}
-
-/** Derive the immutable preview tag (`preview-<version>` — never `v*`). */
-export function formatPreviewTag(version: string): string {
-  parseSemver(version);
-  if (!version.includes('-')) {
-    throw new Error(`Preview tag requires a prerelease version, got stable version: ${version}`);
-  }
-  return `${PREVIEW_TAG_PREFIX}${version}`;
-}
-
-/** Parse and validate the exact prerelease version encoded in a `preview-*` tag. */
-export function parsePreviewTagVersion(tag: string): string {
-  const normalized = tag.startsWith('refs/tags/') ? tag.slice('refs/tags/'.length) : tag;
-  if (!normalized.startsWith(PREVIEW_TAG_PREFIX)) {
-    throw new Error(
-      `Preview publisher requires a refs/tags/${PREVIEW_TAG_PREFIX}* tag (never v*); got: ${tag}`,
-    );
-  }
-  const version = normalized.slice(PREVIEW_TAG_PREFIX.length);
-  parseSemver(version);
-  if (!version.includes('-')) {
-    throw new Error(`Preview tag ${tag} does not carry a prerelease suffix: ${version}`);
-  }
+  validatePreviewStageVersion(request.stage, version);
   return version;
 }
 
@@ -129,8 +123,8 @@ export function parsePreviewTagVersion(tag: string): string {
  * Allocate the next immutable preview version across every publishable workspace
  * member (including yanked JSR versions and existing `preview-*` tags).
  *
- * Refuses empty inventory or tag/version collision and guarantees monotonic
- * progression within `(targetCore, stage[, rcBaseOrdinal])`.
+ * Refuses empty inventory, unverified quota reservations, or tag/version collision
+ * and guarantees monotonic progression within `(targetCore, stage[, rcBaseOrdinal])`.
  */
 export async function derivePreviewVersion(
   root: string,
@@ -138,6 +132,16 @@ export async function derivePreviewVersion(
   dependencies: PreviewVersionDependencies = defaultPreviewDependencies,
 ): Promise<{ readonly version: string; readonly tag: string }> {
   const pattern = buildPreviewVersionPattern(request);
+  const reserveAttempts = request.reserveAttempts ?? 0;
+  if (!Number.isInteger(reserveAttempts) || reserveAttempts < 0) {
+    throw new Error(`reserveAttempts must be a non-negative integer, got: ${reserveAttempts}`);
+  }
+  if (reserveAttempts > 0 && request.jsrApiToken === undefined) {
+    throw new Error(
+      `Preview allocation refused: reserveAttempts (${reserveAttempts}) requires a JSR rolling-quota check with JSR_API_TOKEN.`,
+    );
+  }
+
   const members = await dependencies.discoverMembers(root);
   if (members.length === 0) {
     throw new Error('Cannot derive a preview version for an empty publish set.');
@@ -145,7 +149,7 @@ export async function derivePreviewVersion(
 
   if (request.jsrApiToken !== undefined) {
     const checkBudget = dependencies.checkBudget ?? defaultPreviewDependencies.checkBudget!;
-    await checkBudget(request.jsrApiToken, members.length, request.reserveAttempts ?? 0);
+    await checkBudget(request.jsrApiToken, members.length, reserveAttempts);
   }
 
   const observed = new Set<string>();
@@ -176,21 +180,53 @@ export async function derivePreviewVersion(
   return { version: nextVersion, tag: nextTag };
 }
 
-async function listPreviewTags(root: string): Promise<readonly string[]> {
-  const result = await runCommand('git', ['tag', '--list', `${PREVIEW_TAG_PREFIX}*`], root);
-  if (result.code !== 0) throw new Error(`git tag --list failed with exit ${result.code}.`);
-  return result.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+/** List local `preview-*` tags and optionally query `origin` remote tags to close remote-only collisions. */
+export async function listPreviewTags(
+  root: string,
+  includeRemote = false,
+): Promise<readonly string[]> {
+  const tags = new Set<string>();
+  const local = await runCommand('git', ['tag', '--list', `${PREVIEW_TAG_PREFIX}*`], root);
+  if (local.code !== 0) throw new Error(`git tag --list failed with exit ${local.code}.`);
+  for (const line of local.stdout.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed) tags.add(trimmed);
+  }
+
+  if (includeRemote) {
+    const remote = await runCommand(
+      'git',
+      ['ls-remote', '--tags', 'origin', `refs/tags/${PREVIEW_TAG_PREFIX}*`],
+      root,
+    );
+    if (remote.code !== 0) {
+      throw new Error(
+        `git ls-remote --tags origin failed with exit ${remote.code}: ${remote.stderr.trim()}`,
+      );
+    }
+    for (const line of remote.stdout.split(/\r?\n/)) {
+      const match = /\trefs\/tags\/(preview-[^\s^]+)$/.exec(line.trim());
+      if (match) tags.add(match[1]);
+    }
+  }
+
+  return [...tags].sort();
 }
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function parseStage(value: string): PreviewStage {
-  if (value === 'alpha' || value === 'beta' || value === 'rc' || value === 'rc-canary') {
-    return value;
+function parseKeyValueFlags(entries: readonly string[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const entry of entries) {
+    const eq = entry.indexOf('=');
+    if (eq <= 0) {
+      throw new Error(`Expected key=value pair, got: ${entry}`);
+    }
+    map[entry.slice(0, eq)] = entry.slice(eq + 1);
   }
-  throw new Error(`Unsupported preview stage '${value}'. Expected alpha | beta | rc | rc-canary.`);
+  return map;
 }
 
 if (import.meta.main) {
@@ -212,30 +248,73 @@ if (import.meta.main) {
 
   if (command === 'allocate') {
     const targetCore = readFlag('--target') ?? '';
-    const stage = parseStage(readFlag('--stage') ?? '');
+    const stage = parsePreviewStage(readFlag('--stage') ?? '');
     const rcBaseRaw = readFlag('--rc-base');
     const rcBaseOrdinal = rcBaseRaw !== undefined ? Number(rcBaseRaw) : undefined;
     const reserveRaw = readFlag('--reserve-attempts');
     const reserveAttempts = reserveRaw !== undefined ? Number(reserveRaw) : 0;
-    const checkBudgetFlag = rest.includes('--check-budget');
-    const jsrApiToken = checkBudgetFlag ? (Deno.env.get('JSR_API_TOKEN') ?? '') : undefined;
-    const allocated = await derivePreviewVersion(root, {
-      targetCore,
-      stage,
-      rcBaseOrdinal,
-      reserveAttempts,
-      ...(jsrApiToken !== undefined ? { jsrApiToken } : {}),
-    });
-    console.log(JSON.stringify(allocated));
+    const candidateSha = readFlag('--candidate-sha');
+    const skipBudgetCheck = rest.includes('--skip-budget-check');
+    const includeRemoteTags = rest.includes('--include-remote-tags');
+    if (skipBudgetCheck && reserveRaw !== undefined) {
+      throw new Error('--skip-budget-check cannot be combined with --reserve-attempts.');
+    }
+    const jsrApiToken = skipBudgetCheck ? undefined : (Deno.env.get('JSR_API_TOKEN') ?? '');
+    // When --candidate-sha is provided (controller running on reviewed main), inspect S's
+    // member list via read-only git archive extraction without ever checking out S into root.
+    const memberRoot = candidateSha ? await extractCommitTreeToTemp(root, candidateSha) : root;
+    try {
+      const allocated = await derivePreviewVersion(
+        root,
+        {
+          targetCore,
+          stage,
+          rcBaseOrdinal,
+          reserveAttempts,
+          ...(jsrApiToken !== undefined ? { jsrApiToken } : {}),
+        },
+        {
+          ...defaultPreviewDependencies,
+          discoverMembers: () => discoverWorkspaceMembers(memberRoot),
+          listPreviewTags: (r) => listPreviewTags(r, includeRemoteTags),
+        },
+      );
+      const prior = await findLatestPriorPreviewManifest(root, allocated.version);
+      const output = readFlag('--output');
+      const payload = {
+        ...allocated,
+        ...(prior ? { previousTag: prior.tag, previousManifestSha256: prior.manifestSha256 } : {}),
+      };
+      const serialized = `${JSON.stringify(payload)}\n`;
+      if (output) await Deno.writeTextFile(output, serialized);
+      console.log(JSON.stringify(payload));
+    } finally {
+      if (candidateSha) {
+        await Deno.remove(memberRoot, { recursive: true }).catch(() => {});
+      }
+    }
   } else if (command === 'verify-tag') {
     const tag = readFlag('--tag') ?? '';
-    const verified = await verifyPreviewTagIdentity(root, tag);
+    const expectedCommitSha = readFlag('--expected-commit');
+    const verifyTrustedWorkflow = rest.includes('--verify-trusted-workflow');
+    const verified = await verifyPreviewTagIdentity(root, tag, runCommand, {
+      ...(expectedCommitSha ? { expectedCommitSha } : {}),
+      verifyTrustedWorkflow,
+    });
+    const output = readFlag('--output');
+    const serialized = `${JSON.stringify(verified, null, 2)}\n`;
+    if (output) await Deno.writeTextFile(output, serialized);
     console.log(JSON.stringify(verified, null, 2));
+  } else if (command === 'verify-trusted-workflow') {
+    const candidateSha = readFlag('--candidate-sha') ?? '';
+    const trustedRev = readFlag('--trusted-rev') ?? '';
+    await verifyTrustedWorkflowParity(root, candidateSha, trustedRev);
+    console.log(JSON.stringify({ ok: true, candidateSha, trustedWorkflowRevision: trustedRev }));
   } else if (command === 'build-manifest') {
     const built = await buildPreviewTagManifest({
       root,
       version: readFlag('--version') ?? '',
-      stage: parseStage(readFlag('--stage') ?? ''),
+      stage: parsePreviewStage(readFlag('--stage') ?? ''),
       sourceCommitSha: readFlag('--source-sha') ?? '',
       releaseCommitSha: readFlag('--release-sha') ?? '',
       releaseTreeSha: readFlag('--tree-sha') ?? '',
@@ -245,12 +324,21 @@ if (import.meta.main) {
       previousManifestSha256: readFlag('--previous-manifest-sha'),
       includedPrs: readFlags('--included-pr'),
       excludedFeatures: readFlags('--excluded-feature'),
+      reversions: readFlags('--reversion'),
       migrationNotes: readFlags('--migration-note'),
+      sourceTestEvidence: readFlags('--test-evidence'),
+      externalPreviewPins: parseKeyValueFlags(readFlags('--external-pin')),
     });
     const output = readFlag('--output');
-    if (output) await Deno.writeTextFile(output, built.manifestJson);
-    console.log(JSON.stringify({ manifestSha256: built.manifestSha256 }));
+    if (output) {
+      await Deno.writeTextFile(output, built.manifestJson);
+    } else {
+      console.log(built.manifestJson.trimEnd());
+    }
   } else {
-    throw new Error('Usage: preview.ts <allocate|verify-tag|build-manifest> [options]');
+    console.error(
+      'Usage: preview.ts <allocate|verify-tag|verify-trusted-workflow|build-manifest> [flags]',
+    );
+    Deno.exit(1);
   }
 }

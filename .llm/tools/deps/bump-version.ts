@@ -11,7 +11,7 @@ export interface BumpResult {
   readonly files: readonly string[];
 }
 
-export type VersionBumpMode = 'stable' | 'canary';
+export type VersionBumpMode = 'stable' | 'canary' | 'preview';
 
 interface Args {
   readonly json: boolean;
@@ -151,6 +151,14 @@ export function validateNewerVersion(
     sameCore(nextSemver, currentSemver) &&
     currentSemver.prerelease.length === 0 &&
     nextSemver.prerelease[0] === 'canary'
+  ) return;
+  if (
+    mode === 'preview' &&
+    sameCore(nextSemver, currentSemver) &&
+    currentSemver.prerelease.length === 0 &&
+    (nextSemver.prerelease[0] === 'alpha' ||
+      nextSemver.prerelease[0] === 'beta' ||
+      nextSemver.prerelease[0] === 'rc')
   ) return;
   throw new Error(`Release version ${next} must be newer than current version ${current}.`);
 }
