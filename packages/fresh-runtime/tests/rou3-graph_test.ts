@@ -5,7 +5,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from '@std/assert';
-import { installJsrConsumer } from '../scripts/jsr-fixture.ts';
+import { installJsrConsumer, verifyJsrDevPartialLock } from '../scripts/jsr-fixture.ts';
 import {
   build,
   verifyAliasGraph,
@@ -410,6 +410,11 @@ for (const format of ['source', 'pack'] as const) {
     }
   });
 }
+
+Deno.test(
+  'JSR /vite dev resolves framework deps and updates a partial lockfile while build stays frozen',
+  verifyJsrDevPartialLock,
+);
 
 Deno.test('client build refuses a server module even when the import would be tree-shaken', async () => {
   const dir = await Deno.makeTempDir();

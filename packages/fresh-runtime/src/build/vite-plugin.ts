@@ -16,7 +16,7 @@ import prefresh from '@prefresh/vite';
 import * as Vite from 'vite';
 import { DenoGraph } from './deno-graph.ts';
 import { clientEntries, frameworkEntry, serviceEntry, virtualModules } from './codegen.ts';
-import { type FrameworkSources, frameworkSources, resolveSource } from './framework-sources.ts';
+import { frameworkRuntime, type FrameworkSources, resolveSource } from './framework-sources.ts';
 import { projectPath, readConfig, runtimeManifest, scanRoutes } from './fs-routes.ts';
 import { transformIsland } from './island-transform.ts';
 import { type NitroOptions, nitroPreset } from './nitro-preset.ts';
@@ -126,6 +126,11 @@ export function fresh(
   let clientEntry: string | undefined;
   let modules: Map<string, string>;
   let sources: FrameworkSources = new Map();
+  let runtimeDeps = new Map<string, string>();
+  // deno publish rewrites static imports to npm: specifiers, not import.meta.resolve() literals.
+  // Use the framework's own installed npm specifiers when loaded from an HTTP(S) origin.
+  const resolveUrl = import.meta.resolve;
+  const resolveRuntime = (id: string): string => resolveUrl(runtimeDeps.get(id) ?? id);
   let islands: Set<string>;
   let routeFiles: Set<string>;
   let imports: Record<string, unknown> = {};
@@ -137,17 +142,21 @@ export function fresh(
       root = resolve(user.root ?? cwd());
       npmCache = env.command === 'serve' ? await npmCachePattern(root) : undefined;
       const extension = extname(new URL(import.meta.url).pathname);
-      sources = await frameworkSources(
+      const loaded = await frameworkRuntime(
         root,
         new URL('../entrypoints/vite' + extension, import.meta.url),
       );
+      sources = loaded.sources;
+      runtimeDeps = loaded.dependencies;
       const config = await readConfig(join(root, 'deno.json'));
       if (config?.imports && typeof config.imports === 'object') {
         imports = Object.fromEntries(Object.entries(config.imports));
       }
       const graph = await scanRoutes(root, options.additionalRouteRoots, options.ignore);
       await generateTypes(graph);
-      await deno.index(graph, options.islandSpecifiers ?? []);
+      await deno.index(graph, options.islandSpecifiers ?? [], {
+        allowLockUpdate: env.command === 'serve',
+      });
       clientEntry = graph.client;
       islands = new Set(graph.islands.map(Vite.normalizePath));
       routeFiles = new Set(graph.routes.map((route) => Vite.normalizePath(route.file)));
@@ -162,7 +171,9 @@ export function fresh(
           : 'fresh-' + index++ + '-' + name.split('/').at(-1);
         input[key] = file;
       }
-      const prefreshRequire = createRequire(import.meta.resolve('@prefresh/vite'));
+      const prefreshRequire = createRequire(resolveRuntime('@prefresh/vite'));
+      const nitroVite = env.command === 'serve' ? resolveRuntime('nitro/vite') : undefined;
+      const nitroRequire = nitroVite ? createRequire(nitroVite) : undefined;
       return {
         resolve: {
           alias: {
@@ -170,18 +181,16 @@ export function fresh(
             '@prefresh/utils': prefreshRequire.resolve('@prefresh/utils'),
           },
         },
-        server: env.command === 'serve'
+        server: env.command === 'serve' && nitroVite && nitroRequire
           ? {
             ...(!npmCache || user.server?.watch === null ? {} : { watch: { ignored: [npmCache] } }),
             fs: {
               allow: [
                 root,
-                dirname(fileURLToPath(import.meta.resolve('nitro/vite'))),
-                dirname(
-                  dirname(createRequire(import.meta.resolve('nitro/vite')).resolve('srvx/deno')),
-                ),
-                dirname(dirname(createRequire(import.meta.resolve('nitro/vite')).resolve('h3'))),
-                dirname(fileURLToPath(import.meta.resolve('rou3'))),
+                dirname(fileURLToPath(nitroVite)),
+                dirname(dirname(nitroRequire.resolve('srvx/deno'))),
+                dirname(dirname(nitroRequire.resolve('h3'))),
+                dirname(fileURLToPath(resolveRuntime('rou3'))),
               ],
             },
           }
@@ -266,7 +275,7 @@ export function fresh(
       if (id === 'react' || id === 'react-dom') id = 'preact/compat';
       if (id === 'react/jsx-runtime' || id === 'react/jsx-dev-runtime') id = 'preact' + id.slice(5);
       if (id === 'preact' || id.startsWith('preact/')) {
-        const preact = fileURLToPath(import.meta.resolve('preact'));
+        const preact = fileURLToPath(resolveRuntime('preact'));
         // Resolve dev core and lazy subpaths from the same runtime package
         // even when the consumer has no Preact mapping of its own.
         if (id === 'preact' && (!client || this.environment.mode !== 'dev')) return preact;
@@ -292,7 +301,7 @@ export function fresh(
         // Deno bundle. The generated app need not have the member's import map.
         return { id: denoServer ? edge?.requirement ?? id : id, external: true };
       }
-      if (!edge && id === 'rou3') return fileURLToPath(import.meta.resolve('rou3'));
+      if (!edge && id === 'rou3') return fileURLToPath(resolveRuntime('rou3'));
       let mapped = denoImport(id, imports, root, client, import.meta.resolve, edge);
       if (typeof mapped === 'string') return resolvedId(mapped);
       if (!mapped) {
