@@ -1,7 +1,10 @@
 /** Headless-browser acceptance probe for generated route-local island hydration. */
 
 import { dirname } from '@std/path';
-import { islandHydrationObservationExpression } from './island-hydration-observation.ts';
+import {
+  islandHydrationObservationExpression,
+  queryModuleResolverExpression,
+} from './island-hydration-observation.ts';
 import type { IslandHydrationReceipt } from './island-receipts.ts';
 import { findBrowserExecutable, resolveProjectAppUrls } from './probe-app-reference.ts';
 
@@ -380,7 +383,9 @@ type RequestCounts = Readonly<{ requestCount: number; completedCount: number }>;
 
 function resourceQueryExpression(invalidate: boolean): string {
   return `(async () => {
-    const { getIslandQueryClient } = await import(${JSON.stringify(QUERY_MODULE_PATH)});
+    const queryModule = await ${queryModuleResolverExpression(QUERY_MODULE_PATH)};
+    if (!queryModule) return { queryClientFound: false, listQueryFound: false };
+    const { getIslandQueryClient } = queryModule;
     const queryClient = getIslandQueryClient();
     const queries = queryClient.getQueryCache().getAll();
     const listQuery = queries.find((query) =>
