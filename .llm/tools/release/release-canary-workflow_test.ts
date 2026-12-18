@@ -809,9 +809,9 @@ Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher 
   assertStringIncludes(archiveJobIf, 'always()');
   assertStringIncludes(archiveJobIf, "needs.verify-tag-identity.result == 'success'");
 
-  // F7: Every `deno run` invocation in `release-preview-publish.yml` and privileged controller
-  // jobs must pass `--no-config` and `--no-lock` so R's root `deno.json` / `deno.lock` cannot
-  // hijack imports inside parity-verified scripts.
+  // F7 & F8a: Strip YAML comment lines first so comments cannot mask real commands, then verify
+  // EVERY `deno run` invocation in `release-preview-publish.yml` and privileged controller jobs
+  // passes `--no-config` and `--no-lock`.
   for (
     const [label, slice] of [
       ['controller allocate-and-check-budget', allocateJobSlice],
@@ -819,10 +819,17 @@ Deno.test('RFC 0025 workflow-confinement gate: preview controller and publisher 
       ['publisher (all jobs)', publisherSource],
     ] as const
   ) {
-    const denoRunInvocations = slice.match(/deno run[\s\S]*?\.llm\/tools\/release\/[^\s"']+/g) ??
-      [];
-    assert(denoRunInvocations.length > 0, `Expected deno run invocations in ${label}`);
-    for (const invocation of denoRunInvocations) {
+    const uncommented = slice
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('#'))
+      .join('\n')
+      .replace(/\\\n\s*/g, ' ');
+    const denoRunLines = uncommented
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /\bdeno run\b/.test(line));
+    assert(denoRunLines.length > 0, `Expected deno run invocations in ${label}`);
+    for (const invocation of denoRunLines) {
       assertStringIncludes(
         invocation,
         '--no-config',
