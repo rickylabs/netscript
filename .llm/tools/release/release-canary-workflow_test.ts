@@ -725,6 +725,19 @@ Deno.test('RFC 0025 workflow-confinement gate: all publish, canary, and preview 
     false,
     'publish.yml OIDC publish job must not receive JSR_API_TOKEN',
   );
+  // F1 & F2: real publish from non-tag ref (e.g. main with inputs.tag) and mismatched inputs.tag fail closed.
+  assertStringIncludes(
+    stableSource,
+    'if [ "$dry_run" != "true" ] && [[ "${GITHUB_REF:-}" != refs/tags/v* ]]; then',
+  );
+  assertStringIncludes(
+    stableSource,
+    'inputs.tag ($INPUT_TAG) does not match dispatched tag ref ($GITHUB_REF_NAME)',
+  );
+  assertEquals(
+    canaryDoc.scalars.get('jobs.prepare-and-tag.environment'),
+    'release-canary-provision',
+  );
 
   // Controller dispatch-publish must default to false so a human JSR scope member dispatches
   // release-preview-publish.yml (preventing JSR actorNotScopeMember failures on github-actions[bot]).

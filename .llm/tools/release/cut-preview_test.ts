@@ -47,6 +47,7 @@ Deno.test('PREVIEW_GENERATED_OUTPUTS matches PREPARED_RELEASE_GENERATED_OUTPUTS 
   assertEquals(isAllowedPreparedReleaseDiffPath('../../evil/deno.lock'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('/etc/deno.lock'), false);
   assertEquals(isAllowedPreparedReleaseDiffPath('packages//deno.lock'), false);
+  assertEquals(isAllowedPreparedReleaseDiffPath('packages/cli/deno.json\0'), false);
 });
 
 Deno.test('every path in TRUSTED_PREVIEW_PATHS exists and covers 100% of privileged preview script transitive local imports', async () => {

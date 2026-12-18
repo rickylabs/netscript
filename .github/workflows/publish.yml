@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to publish and update, for example v0.0.1-alpha.1."
+        description: "Optional tag for dry_run from main; for real publish recovery, dispatch at the v* tag ref (gh workflow run publish.yml --ref vX.Y.Z)."
         required: false
         type: string
       dry_run:
@@ -56,6 +56,14 @@ jobs:
           dry_run="${INPUT_DRY_RUN:-false}"
           if [ "$EVENT_NAME" = "release" ]; then
             dry_run="false"
+          fi
+          if [ "$dry_run" != "true" ] && [[ "${GITHUB_REF:-}" != refs/tags/v* ]]; then
+            echo "Real stable publication must run at a refs/tags/v* tag ref so OIDC provenance attests the tagged commit (use: gh workflow run publish.yml --ref ${tag:-vX.Y.Z}); got ref: ${GITHUB_REF:-<empty>}." >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]] && [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$GITHUB_REF_NAME" ]; then
+            echo "inputs.tag ($INPUT_TAG) does not match dispatched tag ref ($GITHUB_REF_NAME)." >&2
+            exit 1
           fi
           if [ "$dry_run" != "true" ] && [[ "$tag" != v* ]]; then
             echo "Stable publication requires a v* release tag; got: $tag" >&2
