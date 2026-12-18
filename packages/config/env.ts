@@ -4,6 +4,7 @@
  * Environment variable resolution with type coercion.
  */
 
+import { readRuntimeEnv } from './src/runtime-env.ts';
 import type { EnvDef, ResolvedEnvType } from './types.ts';
 
 /**
@@ -40,7 +41,7 @@ export function resolveEnv<T extends Record<string, EnvDef>>(
 
   for (const [key, def] of Object.entries(schema)) {
     const envKey = def.env ?? key;
-    const rawValue = Deno.env.get(envKey);
+    const rawValue = readRuntimeEnv(envKey);
 
     if (rawValue === undefined) {
       if (def.required && def.default === undefined) {
@@ -106,7 +107,7 @@ export function getEnv<T extends EnvDef>(name: string, options?: T): ResolvedEnv
  * @returns True if the variable is set (even if empty string)
  */
 export function hasEnv(name: string): boolean {
-  return Deno.env.get(name) !== undefined;
+  return readRuntimeEnv(name) !== undefined;
 }
 
 /**
@@ -117,7 +118,7 @@ export function hasEnv(name: string): boolean {
  * @returns Current environment mode
  */
 export function getMode(): 'development' | 'production' | 'test' {
-  const mode = Deno.env.get('DENO_ENV') ?? Deno.env.get('NODE_ENV') ?? 'development';
+  const mode = readRuntimeEnv('DENO_ENV') ?? readRuntimeEnv('NODE_ENV') ?? 'development';
   if (mode === 'production' || mode === 'test') {
     return mode;
   }

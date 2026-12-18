@@ -7,6 +7,8 @@
  * @module
  */
 
+import { readKvRuntimeEnv } from '../../application/_runtime-env.ts';
+
 /**
  * Default Redis key namespace prefix applied to every key managed by the
  * adapter.
@@ -43,7 +45,7 @@ export const DEFAULT_REDIS_URL = 'redis://localhost:6379';
  */
 export const REDIS_SCAN_COUNT: number = (() => {
   try {
-    const env = Deno.env.get('REDIS_SCAN_BATCH_SIZE');
+    const env = readKvRuntimeEnv('REDIS_SCAN_BATCH_SIZE');
     if (env) {
       const parsed = parseInt(env, 10);
       if (!isNaN(parsed) && parsed > 0) return parsed;
@@ -82,7 +84,7 @@ export const REDIS_SCAN_COUNT: number = (() => {
  */
 export const REDIS_MGET_BATCH_SIZE: number = (() => {
   try {
-    const env = Deno.env.get('REDIS_MGET_BATCH_SIZE');
+    const env = readKvRuntimeEnv('REDIS_MGET_BATCH_SIZE');
     if (env) {
       const parsed = parseInt(env, 10);
       if (!isNaN(parsed) && parsed > 0) return parsed;

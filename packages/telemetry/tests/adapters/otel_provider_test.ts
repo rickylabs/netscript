@@ -152,3 +152,64 @@ Deno.test({
     assert(new TextDecoder().decode(child.stdout).includes('OWNER_DRAINED'));
   },
 });
+
+Deno.test('SDK provider binds and unbinds exit hooks cleanly on Node/Bun without Deno or globalThis.addEventListener', async () => {
+  const originals = Object.getOwnPropertyDescriptors(globalThis);
+  const replace = (key: string, value: unknown) =>
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+
+  const listeners = new Map<string, Set<() => void>>();
+  const fakeProcess = {
+    versions: { bun: '1.5.0', node: '24.0.0' },
+    on(event: string, listener: () => void) {
+      const set = listeners.get(event) ?? new Set();
+      set.add(listener);
+      listeners.set(event, set);
+    },
+    off(event: string, listener: () => void) {
+      listeners.get(event)?.delete(listener);
+    },
+  };
+
+  const fake = createFakeSdk();
+  const provider = createOtelSdkProvider({}, fake.loadSdk);
+
+  try {
+    Reflect.deleteProperty(globalThis, 'Deno');
+    Reflect.deleteProperty(globalThis, 'window');
+    replace('navigator', { userAgent: 'Bun/1.5.0' });
+    replace('addEventListener', undefined);
+    replace('removeEventListener', undefined);
+    replace('process', fakeProcess);
+
+    await provider.register();
+    assertEquals(listeners.get('beforeExit')?.size, 1);
+    assertEquals(listeners.get('SIGTERM')?.size, 1);
+
+    // Fire beforeExit and SIGTERM hooks to prove flush + shutdown run without Deno APIs.
+    for (const fn of [...(listeners.get('beforeExit') ?? [])]) fn();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert(fake.calls.includes('trace:forceFlush'));
+
+    for (const fn of [...(listeners.get('SIGTERM') ?? [])]) fn();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert(fake.calls.includes('trace:shutdown'));
+    assert(fake.calls.includes('meter:shutdown'));
+    assertEquals(listeners.get('beforeExit')?.size, 0);
+    assertEquals(listeners.get('SIGTERM')?.size, 0);
+  } finally {
+    for (
+      const key of [
+        'Deno',
+        'process',
+        'navigator',
+        'window',
+        'addEventListener',
+        'removeEventListener',
+      ] as const
+    ) {
+      if (originals[key]) Object.defineProperty(globalThis, key, originals[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});

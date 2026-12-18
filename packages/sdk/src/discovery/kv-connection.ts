@@ -4,7 +4,11 @@
  * @module
  */
 
-import { getServiceUrl } from './service-url.ts';
+import { getServerEnvironment, getServiceUrl } from './service-url.ts';
+
+function readEnv(name: string): string | undefined {
+  return getServerEnvironment()?.get(name);
+}
 
 /**
  * PostgreSQL connection details discovered from Aspire-managed environment variables.
@@ -91,13 +95,13 @@ export function getKvConnection(kvName = 'kv'): string | undefined {
  */
 export function getPostgresConnection(dbName = 'postgresdb'): PostgresConnectionInfo | undefined {
   const prefix = dbName.toUpperCase();
-  const database = Deno.env.get(`${prefix}_DATABASE`);
-  const host = Deno.env.get(`${prefix}_HOST`);
-  const portStr = Deno.env.get(`${prefix}_PORT`);
-  const username = Deno.env.get(`${prefix}_USERNAME`);
-  const password = Deno.env.get(`${prefix}_PASSWORD`);
-  const uri = Deno.env.get(`${prefix}_URI`);
-  const jdbcConnectionString = Deno.env.get(`${prefix}_JDBCCONNECTIONSTRING`);
+  const database = readEnv(`${prefix}_DATABASE`);
+  const host = readEnv(`${prefix}_HOST`);
+  const portStr = readEnv(`${prefix}_PORT`);
+  const username = readEnv(`${prefix}_USERNAME`);
+  const password = readEnv(`${prefix}_PASSWORD`);
+  const uri = readEnv(`${prefix}_URI`);
+  const jdbcConnectionString = readEnv(`${prefix}_JDBCCONNECTIONSTRING`);
 
   if (!database && !host && !uri) {
     return undefined;
@@ -143,15 +147,15 @@ export function getPostgresUri(dbName = 'postgresdb'): string | undefined {
  */
 export function getMssqlConnection(dbName = 'mssqldb'): MssqlConnectionInfo | undefined {
   const prefix = dbName.toUpperCase();
-  const database = Deno.env.get(`${prefix}_DATABASE`);
-  const host = Deno.env.get(`${prefix}_HOST`);
-  const portStr = Deno.env.get(`${prefix}_PORT`);
-  const instanceName = Deno.env.get(`${prefix}_INSTANCENAME`);
-  const username = Deno.env.get(`${prefix}_USERNAME`);
-  const password = Deno.env.get(`${prefix}_PASSWORD`);
-  const uri = Deno.env.get(`${prefix}_URI`);
-  const trustCertStr = Deno.env.get(`${prefix}_TRUSTSERVERCERTIFICATE`);
-  const encryptStr = Deno.env.get(`${prefix}_ENCRYPT`);
+  const database = readEnv(`${prefix}_DATABASE`);
+  const host = readEnv(`${prefix}_HOST`);
+  const portStr = readEnv(`${prefix}_PORT`);
+  const instanceName = readEnv(`${prefix}_INSTANCENAME`);
+  const username = readEnv(`${prefix}_USERNAME`);
+  const password = readEnv(`${prefix}_PASSWORD`);
+  const uri = readEnv(`${prefix}_URI`);
+  const trustCertStr = readEnv(`${prefix}_TRUSTSERVERCERTIFICATE`);
+  const encryptStr = readEnv(`${prefix}_ENCRYPT`);
 
   if (!database && !host && !uri) {
     return undefined;
@@ -219,13 +223,13 @@ export function getMssqlUri(dbName = 'mssqldb'): string | undefined {
  */
 export function getMysqlConnection(dbName = 'mysqldb'): MysqlConnectionInfo | undefined {
   const prefix = dbName.toUpperCase();
-  const database = Deno.env.get(`${prefix}_DATABASE`);
-  const host = Deno.env.get(`${prefix}_HOST`);
-  const portStr = Deno.env.get(`${prefix}_PORT`);
-  const username = Deno.env.get(`${prefix}_USERNAME`);
-  const password = Deno.env.get(`${prefix}_PASSWORD`);
-  const uri = Deno.env.get(`${prefix}_URI`);
-  const sslStr = Deno.env.get(`${prefix}_SSL`);
+  const database = readEnv(`${prefix}_DATABASE`);
+  const host = readEnv(`${prefix}_HOST`);
+  const portStr = readEnv(`${prefix}_PORT`);
+  const username = readEnv(`${prefix}_USERNAME`);
+  const password = readEnv(`${prefix}_PASSWORD`);
+  const uri = readEnv(`${prefix}_URI`);
+  const sslStr = readEnv(`${prefix}_SSL`);
 
   if (!database && !host && !uri) {
     return undefined;
@@ -274,7 +278,7 @@ export function getMysqlUri(dbName = 'mysqldb'): string | undefined {
 
 function getSqliteCacheConnection(kvName = 'kv'): string | undefined {
   const envKey = `ConnectionStrings__${kvName}`;
-  const connectionString = Deno.env.get(envKey);
+  const connectionString = readEnv(envKey);
 
   if (!connectionString) {
     return undefined;

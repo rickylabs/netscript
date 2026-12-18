@@ -573,12 +573,42 @@ describe('app route template rendering', () => {
       [{ MODE: 'development', NODE_ENV: 'production' }, true],
       [{ MODE: 'production', NODE_ENV: 'development' }, false],
     ];
-    assertEquals(new Function('Deno', runtime)(undefined), false, 'a Node host has no Deno.env');
+    assertEquals(new Function('Deno', runtime)(undefined), false, 'a hidden-Deno shim returns false');
     for (const [env, expected] of cases) {
       const values = new Map(Object.entries(env));
       const run = new Function('Deno', runtime) as (deno: unknown) => boolean;
       assertEquals(run({ env: { get: (key: string) => values.get(key) } }), expected);
+
+      for (
+        const host of [
+          { userAgent: 'Bun/1.5.0', versions: { bun: '1.5.0' } },
+          { userAgent: 'Node.js/24', versions: { node: '24.24.0' } },
+        ]
+      ) {
+        const runNonDeno = new Function('Deno', 'window', 'globalThis', runtime) as (
+          deno: unknown,
+          win: unknown,
+          gt: unknown,
+        ) => boolean;
+        assertEquals(
+          runNonDeno(undefined, undefined, {
+            navigator: { userAgent: host.userAgent },
+            process: { versions: host.versions, env },
+          }),
+          expected,
+        );
+      }
     }
+
+    // Scaffold server capability helpers must remain free of Deno.* runtime globals.
+    const capTemplate = await Deno.readTextFile(
+      new URL('../../assets/app/lib/scaffold-capabilities.ts.template', import.meta.url),
+    );
+    const pluginCapTemplate = await Deno.readTextFile(
+      new URL('../../assets/app/lib/scaffold-plugin-capabilities.ts.template', import.meta.url),
+    );
+    assertEquals(/\bDeno\./.test(capTemplate), false);
+    assertEquals(/\bDeno\./.test(pluginCapTemplate), false);
   });
 
   it('design links appear only when the design middleware would serve them (#2410)', async () => {

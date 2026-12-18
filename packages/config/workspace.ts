@@ -7,6 +7,9 @@
 import { expandGlob } from '@std/fs';
 import { parse as parseJsonc } from '@std/jsonc';
 import { join, relative, resolve } from '@std/path';
+import { readFile } from 'node:fs/promises';
+import process from 'node:process';
+import { isNotFoundError } from './src/runtime-env.ts';
 
 /** Workspace member category inferred from its relative path. */
 export type WorkspaceMemberType = 'service' | 'plugin' | 'background' | 'package' | 'app' | 'other';
@@ -63,10 +66,10 @@ function classifyMember(path: string): WorkspaceMemberType {
 
 async function readJsonFile<T>(path: string): Promise<T | null> {
   try {
-    const content = await Deno.readTextFile(path);
+    const content = await readFile(path, 'utf8');
     return parseJsonc(content) as T;
   } catch (error: unknown) {
-    if (error instanceof Deno.errors.NotFound) {
+    if (isNotFoundError(error)) {
       return null;
     }
     throw error;
@@ -79,7 +82,7 @@ async function readJsonFile<T>(path: string): Promise<T | null> {
  * @param startDir - Directory to start searching from.
  * @returns Absolute path to the workspace root.
  */
-export async function findWorkspaceRoot(startDir: string = Deno.cwd()): Promise<string> {
+export async function findWorkspaceRoot(startDir: string = process.cwd()): Promise<string> {
   let currentDir = resolve(startDir);
 
   for (;;) {

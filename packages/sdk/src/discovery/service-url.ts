@@ -60,14 +60,15 @@ export function createServerServiceEnvKey(
   return `services__${serviceName}__${protocol}__${index}`;
 }
 
-function getServerEnvironment(): ServerEnvironment | undefined {
+/** Internal cross-runtime server environment reader shared across discovery modules. */
+export function getServerEnvironment(): ServerEnvironment | undefined {
   if (typeof Deno !== 'undefined') return Deno.env;
   // In a sandbox that hides Deno, even loading the lazy process shim can
   // reject asynchronously. Avoid initializing it in the first place.
   if (typeof window !== 'undefined' || globalThis.navigator?.userAgent?.startsWith('Deno/')) return;
   const host = globalThis as {
     process?: {
-      versions?: { node?: string; deno?: string };
+      versions?: { node?: string; bun?: string; deno?: string };
       env?: Record<string, string | undefined>;
     };
   };
@@ -77,7 +78,11 @@ function getServerEnvironment(): ServerEnvironment | undefined {
   } catch {
     return;
   }
-  if (!runtime?.versions?.node || runtime.versions.deno || !runtime.env) return;
+  if (
+    (!runtime?.versions?.node && !runtime?.versions?.bun) || runtime.versions.deno || !runtime.env
+  ) {
+    return;
+  }
   const env = runtime.env;
   return {
     get: (name) => env[name],

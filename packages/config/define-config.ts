@@ -5,6 +5,7 @@
  */
 
 import { NetScriptConfigSchema } from './src/domain/mod.ts';
+import { readRuntimeArgs, readRuntimeEnv } from './src/runtime-env.ts';
 import type { ConfigEnv, NetScriptConfig, NetScriptConfigInput } from './types.ts';
 
 /**
@@ -72,8 +73,8 @@ export function defineConfigAsync(
 ): () => Promise<NetScriptConfig> {
   return async () => {
     const env: ConfigEnv = {
-      mode: (Deno.env.get('DENO_ENV') as ConfigEnv['mode']) ?? 'development',
-      command: Deno.args[0] ?? 'dev',
+      mode: (readRuntimeEnv('DENO_ENV') as ConfigEnv['mode']) ?? 'development',
+      command: readRuntimeArgs()[0] ?? 'dev',
     };
     const config = await configFn(env);
     return NetScriptConfigSchema.parse(config);

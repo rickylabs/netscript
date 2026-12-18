@@ -1,4 +1,5 @@
 import type { Context } from '../application/mod.ts';
+import { readRuntimeEnv } from '../config/runtime-env.ts';
 import { extractContext, extractFromTraceContext, resolveTraceContext } from './w3c.ts';
 import type { JobTraceEnv, PropagationHeaders, SerializedTraceContext } from './types.ts';
 
@@ -25,7 +26,7 @@ export function createJobTraceEnv(ctx?: Context): JobTraceEnv {
  * Extract a parent context from job subprocess environment variables.
  */
 export function extractJobTraceContext(): Context | null {
-  const jsonContext = Deno.env.get('JOB_TRACE_CONTEXT');
+  const jsonContext = readRuntimeEnv('JOB_TRACE_CONTEXT');
   if (jsonContext) {
     try {
       return extractFromTraceContext(JSON.parse(jsonContext) as SerializedTraceContext);
@@ -34,13 +35,13 @@ export function extractJobTraceContext(): Context | null {
     }
   }
 
-  const traceparent = Deno.env.get('TRACEPARENT');
+  const traceparent = readRuntimeEnv('TRACEPARENT');
   if (!traceparent) {
     return null;
   }
 
   const headers: PropagationHeaders = { traceparent };
-  const tracestate = Deno.env.get('TRACESTATE');
+  const tracestate = readRuntimeEnv('TRACESTATE');
   if (tracestate) {
     headers.tracestate = tracestate;
   }

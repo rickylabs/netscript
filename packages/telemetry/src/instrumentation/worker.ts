@@ -20,6 +20,7 @@ import {
   SpanKind,
   withSpan,
 } from '../application/mod.ts';
+import { readRuntimeEnvObject } from '../config/runtime-env.ts';
 import {
   createJobTraceEnv,
   extractJobTraceContext,
@@ -449,7 +450,7 @@ export function createJobSubprocessEnv(
 ): Record<string, string> {
   return {
     // Pass through all existing environment (includes OTEL_* from Aspire)
-    ...Deno.env.toObject(),
+    ...readRuntimeEnvObject(),
     // Pass OTEL environment variables explicitly
     ...getOtelEnvVars(),
     // Reduce batch span processor delay to minimize subprocess exit wait time
