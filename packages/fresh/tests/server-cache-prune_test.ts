@@ -48,6 +48,11 @@ Deno.test('createNetScriptVitePlugin attaches server-cache pruner only when unif
     null,
     'Must not intercept unrelated importers',
   );
+  assertEquals(
+    pruner.resolveId?.('./default-server-cache.ts', '/workspace/custom/define-fresh-app-helper.ts'),
+    null,
+    'Must not match arbitrary paths containing define-fresh-app substring',
+  );
   const loaded = pruner.load?.(resolved);
   assert(
     typeof loaded === 'string' && loaded.includes('installDefaultServerCache') &&

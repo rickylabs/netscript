@@ -313,6 +313,7 @@ function logRouteManifestResult(
 }
 
 const PRUNED_SERVER_CACHE_ID = '\0netscript:pruned-server-cache';
+const DEFINE_FRESH_APP_IMPORTER_RE = /\/runtime\/server\/define-fresh-app\.ts(?:$|\?)/;
 
 function pruneDefaultServerCachePlugin() {
   return {
@@ -321,7 +322,8 @@ function pruneDefaultServerCachePlugin() {
     resolveId(source: string, importer?: string) {
       if (
         (source === './default-server-cache.ts' || source.endsWith('/default-server-cache.ts')) &&
-        importer?.replaceAll('\\', '/').includes('define-fresh-app')
+        importer !== undefined &&
+        DEFINE_FRESH_APP_IMPORTER_RE.test(importer.replaceAll('\\', '/'))
       ) {
         return PRUNED_SERVER_CACHE_ID;
       }

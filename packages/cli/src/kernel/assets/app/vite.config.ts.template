@@ -53,7 +53,15 @@ export default defineConfig(async ({ mode, command }) => {
   if (preset !== 'deno-server' && preset !== 'node-server' && preset !== 'bun') {
     throw new Error('Unsupported Nitro preset: ' + preset);
   }
+  // NETSCRIPT_SERVER_CACHE takes precedence over deploy.serverCache in netscript.config.ts.
   const serverCacheEnv = process.env.NETSCRIPT_SERVER_CACHE?.trim().toLowerCase();
+  if (
+    serverCacheEnv &&
+    serverCacheEnv !== 'false' && serverCacheEnv !== '0' &&
+    serverCacheEnv !== 'true' && serverCacheEnv !== '1'
+  ) {
+    throw new Error('Invalid NETSCRIPT_SERVER_CACHE: expected true, false, 1, or 0');
+  }
   const serverCache = serverCacheEnv === 'false' || serverCacheEnv === '0'
     ? false
     : serverCacheEnv === 'true' || serverCacheEnv === '1'

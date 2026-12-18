@@ -116,7 +116,15 @@ export function defineFreshApp<State extends object>(
 export function defineFreshApp<State extends object>(
   options: DefineFreshAppOptions<State> = {},
 ): App<State> {
-  const serverCacheEnabled = options.serverCache !== false && installDefaultServerCache();
+  let serverCacheEnabled = false;
+  if (options.serverCache !== false) {
+    serverCacheEnabled = installDefaultServerCache();
+    if (!serverCacheEnabled && options.serverCache === true) {
+      throw new Error(
+        'defineFreshApp({ serverCache: true }) conflicts with Vite unifiedRuntime.serverCache: false.',
+      );
+    }
+  }
 
   const app = options.app ?? options.createApp?.(options.freshConfig) ??
     new App<State>(options.freshConfig);
