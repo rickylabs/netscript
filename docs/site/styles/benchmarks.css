@@ -654,13 +654,6 @@
   border: 2px solid var(--bench-spring);
 }
 
-.ns-glyph--mixed {
-  width: 10px;
-  height: 10px;
-  background: var(--bench-stable);
-  clip-path: polygon(0 0, 100% 0, 0 100%);
-}
-
 .ns-glyph--custom {
   font: 400 14px/10px var(--ns-font-mono);
   color: var(--ns-muted-fg);

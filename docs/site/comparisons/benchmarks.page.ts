@@ -61,8 +61,9 @@ function renderRankPanel(
 
     const body = rows.map((r) => {
       const pct = Math.max(2, (r.rps / maxRps) * 100).toFixed(1);
+      const label = `${r.label}${r.infraLimited ? '*' : ''}`;
       return `<tr class="ns-bench-rank-row ns-bench-rank-row--${r.kind}">
-        <th scope="row">${esc(r.label)}</th>
+        <th scope="row">${esc(label)}</th>
         <td class="ns-bench-rank-bar-cell" data-twin-ignore>
           <span class="ns-bench-track"><span class="ns-bench-fill ns-bench-fill--${r.kind}" style="width:${pct}%"></span></span>
         </td>
@@ -332,7 +333,7 @@ export default function (): string {
       'raw',
       'Database routes',
       'Full ORM + validation + PG18 · 64 conn',
-      '*NetScript Next 4 vCPU raw (15,218 req/s) hit the harness infra-limited flag (>85% PostgreSQL/loadgen CPU); the shared database infrastructure, not the app binary, capped throughput.',
+      '*NetScript Next 4 vCPU raw (15,218 req/s) hit the harness infra-limited flag (>85% PostgreSQL, Redis, and OTel collector CPU); the shared infrastructure, not the app binary, capped throughput.',
       true,
     )
   }
@@ -467,7 +468,7 @@ export default function (): string {
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">04 / IMPLEMENTATIONS</p>
     <h2 id="implementations">Where each feature comes from</h2>
-    <p>Each column reflects the actual <code>pg18-matrix</code> full-application manifest for every benchmarked stack. Framework means first-party; Package means a third-party library; Custom means the benchmark authors wrote that part by hand.</p>
+    <p>Each column reflects the actual <code>pg18-matrix</code> full-application manifest for the 11 framework rows shown above (Laravel Octane and PHP-FPM share identical manifests). Framework means first-party; Package means a third-party library; Custom means the benchmark authors wrote that part by hand.</p>
 
     <section class="ns-bench-card">
       <div class="ns-bench-legend ns-bench-legend--panel">

@@ -11,7 +11,7 @@
  * - Production Scenarios: `pg18-features` (1 vCPU PostgreSQL 18 + Redis 7, NetScript 0.0.11 baseline)
  * - Fresh 3 Multi-Runtime: `2026-12-18-fresh3-multi-runtime-spike` (1 vCPU DinD, 5 passing 6/6 targets)
  * - Fresh 3 Real Browser: `2026-12-17-fresh3-s7` (`deno-server-dind-next-converged.json`, Chromium 156)
- * - Implementations Matrix: `pg18-matrix` `xb.json` / `batteries` manifests across all 11 ORM peer apps
+ * - Implementations Matrix: `pg18-matrix` `xb.json` `batteries` manifests for the 11 framework families shown (NetScript + 10 peer families covering all 11 ORM peer apps)
  */
 
 export type SeriesKind = 'next' | 'stable' | 'peer';
@@ -118,8 +118,8 @@ export const HERO_KPIS: readonly HeroKpi[] = [
     label: 'Full application · 4 vCPU',
     value: '5,934',
     unit: 'req/s',
-    highlight: '2.2× faster than NestJS & Express',
-    detail: '0.0.12: 1,960 req/s · 24/24 trials',
+    highlight: '2.2× NestJS & Express · p99 38.1 ms',
+    detail: '0.0.12: 1,960 req/s · p99 114.2 ms',
     accent: true,
   },
   {
@@ -226,7 +226,7 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
     4: [
       {
         id: 'netscript-next',
-        label: 'NetScript Next*',
+        label: 'NetScript Next',
         rps: 15218,
         p99Ms: 10.4,
         kind: 'next',
@@ -370,7 +370,7 @@ export const CHROMIUM_CWV_ROWS: readonly BrowserMetricRow[] = [
   { metric: 'Live SSE DOM (p50 / p99)', value: '13.8 / 22.8 ms' },
 ];
 
-/** Exact 6-column `pg18-matrix` `batteries` manifests across all 12 benchmarked ORM/full-app stacks. */
+/** Exact 6-column `pg18-matrix` `batteries` manifests for the 11 framework rows shown (NetScript + 10 peer families covering all 11 ORM peer apps). */
 export const IMPLEMENTATION_COLUMNS = [
   'Validation',
   'Auth',
