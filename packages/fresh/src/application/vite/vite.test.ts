@@ -34,6 +34,19 @@ function assert(condition: unknown, message: string): asserts condition {
   }
 }
 
+async function withRestoredNodeEnv<T>(run: () => Promise<T>): Promise<T> {
+  const previousNodeEnv = Deno.env.get('NODE_ENV');
+  try {
+    return await run();
+  } finally {
+    if (previousNodeEnv === undefined) {
+      Deno.env.delete('NODE_ENV');
+    } else {
+      Deno.env.set('NODE_ENV', previousNodeEnv);
+    }
+  }
+}
+
 function asConfigHook(plugin: typeof assignablePlugin) {
   return plugin.config as unknown as (
     config: UserConfig,
@@ -477,22 +490,31 @@ Deno.test('createNetScriptVitePlugin collapses Windows Preact slash variants in 
     },
   };
 
-  const result = await build({
-    logLevel: 'silent',
-    resolve: { dedupe: ['consumer-package'] },
-    plugins: [
-      createNetScriptVitePlugin({
-        appRoot: 'C:/repo/apps/chat',
-        aliasEntries: [],
-      }),
-      fixtureResolver,
-    ],
-    build: {
-      minify: false,
-      write: false,
-      rollupOptions: { input: 'virtual:entry' },
-    },
-  });
+  const previousNodeEnv = Deno.env.get('NODE_ENV');
+  const result = await withRestoredNodeEnv(() =>
+    build({
+      logLevel: 'silent',
+      resolve: { dedupe: ['consumer-package'] },
+      plugins: [
+        createNetScriptVitePlugin({
+          appRoot: 'C:/repo/apps/chat',
+          aliasEntries: [],
+        }),
+        fixtureResolver,
+      ],
+      build: {
+        minify: false,
+        write: false,
+        rollupOptions: { input: 'virtual:entry' },
+      },
+    })
+  );
+  assert(
+    Deno.env.get('NODE_ENV') === previousNodeEnv,
+    `Expected Vite build test to restore NODE_ENV (${previousNodeEnv}), got ${
+      Deno.env.get('NODE_ENV')
+    }`,
+  );
 
   assert(!('on' in result), 'Expected a completed Vite production build, not a watcher');
   const outputs = Array.isArray(result) ? result : [result];
@@ -692,23 +714,31 @@ for (const phase of ['dev', 'build'] as const) {
       for (let pass = 0; pass < 2; pass += 1) {
         if (phase === 'dev') {
           // Real Vite lifecycle: configureServer runs without starting a listening server.
-          const server = await createServer({
-            root: appRoot,
-            configFile: false,
-            logLevel: 'silent',
-            plugins: [createNetScriptVitePlugin({ appRoot, routeManifest: {} })],
-            server: { middlewareMode: true, watch: null, ws: false },
-            optimizeDeps: { noDiscovery: true, include: [] },
+          await withRestoredNodeEnv(async () => {
+            const server = await createServer({
+              root: appRoot,
+              configFile: false,
+              logLevel: 'silent',
+              plugins: [createNetScriptVitePlugin({ appRoot, routeManifest: {} })],
+              server: { middlewareMode: true, watch: null, ws: false },
+              optimizeDeps: { noDiscovery: true, include: [] },
+            });
+            try {
+              // Ensure the server is always closed even if assertions or lifecycle hooks fail.
+            } finally {
+              await server.close();
+            }
           });
-          await server.close();
         } else {
-          await build({
-            root: appRoot,
-            configFile: false,
-            logLevel: 'silent',
-            plugins: [createNetScriptVitePlugin({ appRoot, routeManifest: {} })],
-            build: { write: false, rollupOptions: { input: resolve(appRoot, 'entry.ts') } },
-          });
+          await withRestoredNodeEnv(() =>
+            build({
+              root: appRoot,
+              configFile: false,
+              logLevel: 'silent',
+              plugins: [createNetScriptVitePlugin({ appRoot, routeManifest: {} })],
+              build: { write: false, rollupOptions: { input: resolve(appRoot, 'entry.ts') } },
+            })
+          );
         }
         for (const [path, source] of sources) {
           const actual = Deno.readTextFileSync(path);

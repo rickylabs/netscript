@@ -1,0 +1,362 @@
+name: release-preview-publish
+run-name: preview-publish ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      reserve-attempts:
+        description: Pending-cut JSR rolling quota attempts reserved for concurrent main cuts
+        required: false
+        default: '47'
+        type: string
+      known-blockers:
+        description: Comma- or newline-separated explicit known blockers to record in the receipt (for example #2910 item 2)
+        required: false
+        type: string
+
+# Least-privilege default: no workflow-level OIDC or write permissions.
+# Tag identity + readiness checks (read-only, zero credentials), JSR_API_TOKEN
+# provisioning, OIDC upload (under maintainer-approved environment `preview-publish`),
+# pinned E2E, and append-only receipt archiving run in isolated jobs with minimal
+# permissions. Every privileged `deno run` invocation passes `--no-config --no-lock`
+# so R's root `deno.json` import map or `deno.lock` can never redirect specifiers in
+# parity-verified TRUSTED_PREVIEW_PATHS scripts.
+permissions: {}
+
+concurrency:
+  group: release-preview-publish-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  verify-tag-identity:
+    if: startsWith(github.ref, 'refs/tags/preview-') && github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      tag: ${{ steps.verify.outputs.tag }}
+      tag_object_sha: ${{ steps.verify.outputs.tag_object_sha }}
+      manifest_sha256: ${{ steps.verify.outputs.manifest_sha256 }}
+      release_commit_sha: ${{ steps.verify.outputs.release_commit_sha }}
+      source_commit_sha: ${{ steps.verify.outputs.source_commit_sha }}
+    steps:
+      - name: Checkout annotated preview-* tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Fetch main, next, and preview tags for detachment, chain, and parity verification
+        run: |
+          set -euo pipefail
+          git fetch origin \
+            refs/heads/main:refs/remotes/origin/main \
+            refs/heads/next:refs/remotes/origin/next \
+            'refs/tags/preview-*:refs/tags/preview-*'
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
+      - name: Verify annotated preview-* tag ^{commit}, sole parent S, git tree digests, latest chain, and trusted workflow parity
+        id: verify
+        env:
+          VERIFY_OUT: ${{ runner.temp }}/preview-tag-verified.json
+        run: |
+          set -euo pipefail
+          deno run \
+            --no-config \
+            --no-lock \
+            --allow-read \
+            --allow-write \
+            --allow-run=git,tar \
+            .llm/tools/release/preview.ts verify-tag \
+            --tag "$GITHUB_REF" \
+            --expected-commit "$GITHUB_SHA" \
+            --verify-trusted-workflow \
+            --output "$VERIFY_OUT"
+          echo "version=$(jq -er '.version' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
+          echo "tag=$(jq -er '.tag' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
+          echo "tag_object_sha=$(jq -er '.tagObjectSha' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
+          echo "manifest_sha256=$(jq -er '.manifestSha256' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
+          echo "release_commit_sha=$(jq -er '.dereferencedCommitSha' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
+          echo "source_commit_sha=$(jq -er '.parentCommitSha' "$VERIFY_OUT")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish readiness (unprivileged read-only check before any credentialed job)
+        run: deno task publish:readiness
+
+  provision-jsr:
+    needs: verify-tag-identity
+    if: startsWith(github.ref, 'refs/tags/preview-') && github.repository == 'rickylabs/netscript'
+    environment: preview-provision
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout verified preview commit R
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.verify-tag-identity.outputs.release_commit_sha }}
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
+      - name: Recheck JSR rolling publish budget before upload
+        env:
+          JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
+          RESERVE_ATTEMPTS: ${{ inputs.reserve-attempts }}
+        run: |
+          deno run \
+            --no-config \
+            --no-lock \
+            --allow-net=api.jsr.io \
+            --allow-read \
+            --allow-env=JSR_API_TOKEN \
+            .llm/tools/release/check-jsr-publish-budget.ts \
+            --reserve-attempts "${RESERVE_ATTEMPTS:-47}"
+
+      - name: Ensure all JSR packages exist in @netscript scope
+        env:
+          JSR_API_TOKEN: ${{ secrets.JSR_API_TOKEN }}
+        run: |
+          deno run \
+            --no-config \
+            --no-lock \
+            --allow-net=api.jsr.io \
+            --allow-read \
+            --allow-env=JSR_API_TOKEN \
+            .llm/tools/release/jsr-provision-packages.ts
+
+  publish-preview:
+    needs: [verify-tag-identity, provision-jsr]
+    if: startsWith(github.ref, 'refs/tags/preview-') && github.repository == 'rickylabs/netscript'
+    environment: preview-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout immutable preview-* tag at commit R
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+
+      - name: Assert checked-out HEAD equals verified commit R
+        env:
+          EXPECTED_R: ${{ needs.verify-tag-identity.outputs.release_commit_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$EXPECTED_R" ]]; then
+            echo "HEAD ($actual) does not equal verified release commit R ($EXPECTED_R)." >&2
+            exit 1
+          fi
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
+      - name: Publish dry-run
+        run: deno run --no-config --no-lock --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --dry-run
+
+      - name: Publish preflight (real graph build, no upload)
+        run: deno run --no-config --no-lock --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts --preflight
+
+      - name: Publish preview workspace through OIDC
+        id: publish
+        run: deno run --no-config --no-lock --allow-read --allow-write --allow-run .llm/tools/release/run-publish.ts
+
+      - name: Record exact-version JSR publish outcome
+        if: always()
+        env:
+          VERSION: ${{ needs.verify-tag-identity.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p .llm/tmp
+          deno run --no-config --no-lock --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
+            --version "$VERSION" > .llm/tmp/preview-outcome.json || true
+
+      - name: Require exact-version registry completion
+        env:
+          VERSION: ${{ needs.verify-tag-identity.outputs.version }}
+        run: |
+          deno run --no-config --no-lock --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
+            --version "$VERSION" \
+            --require-complete
+
+      - name: Verify JSR file byte checksums and Sigstore Rekor SLSA provenance against commit R
+        id: provenance
+        env:
+          VERSION: ${{ needs.verify-tag-identity.outputs.version }}
+          RELEASE_SHA: ${{ needs.verify-tag-identity.outputs.release_commit_sha }}
+          PREVIEW_TAG: ${{ needs.verify-tag-identity.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p .llm/tmp
+          deno run \
+            --no-config \
+            --no-lock \
+            --allow-net=jsr.io,api.jsr.io,rekor.sigstore.dev \
+            --allow-read \
+            --allow-write \
+            .llm/tools/release/verify-jsr-provenance.ts \
+            --version "$VERSION" \
+            --commit "$RELEASE_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$PREVIEW_TAG" \
+            --workflow-path .github/workflows/release-preview-publish.yml \
+            --retries 3 \
+            --output .llm/tmp/preview-provenance.json \
+            --require-pass
+
+      - name: Upload publish outcome and provenance evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: preview-publish-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .llm/tmp/preview-outcome.json
+            .llm/tmp/preview-provenance.json
+          if-no-files-found: ignore
+
+  dispatch-pinned-e2e:
+    needs: [verify-tag-identity, publish-preview]
+    if: startsWith(github.ref, 'refs/tags/preview-') && github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      e2e_run_id: ${{ steps.dispatch.outputs.run_id }}
+      e2e_run_url: ${{ steps.dispatch.outputs.run_url }}
+    steps:
+      - name: Checkout preview-* tag for E2E watcher
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Dispatch exact preview production E2E at preview-* tag ref
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_TAG: ${{ needs.verify-tag-identity.outputs.tag }}
+          VERSION: ${{ needs.verify-tag-identity.outputs.version }}
+          EXPECTED_R: ${{ needs.verify-tag-identity.outputs.release_commit_sha }}
+        run: |
+          set -euo pipefail
+          response="$(gh api --method POST \
+            "/repos/${GITHUB_REPOSITORY}/actions/workflows/e2e-cli-prod.yml/dispatches" \
+            -f ref="$PREVIEW_TAG" \
+            -F return_run_details=true \
+            -f "inputs[published-version]=$VERSION")"
+          run_id="$(jq -er '.workflow_run_id' <<< "$response")"
+          run_url="$(jq -er '.html_url' <<< "$response")"
+          e2e_head_sha="$(gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" --jq '.head_sha')"
+          if [[ "$e2e_head_sha" != "$EXPECTED_R" ]]; then
+            echo "Dispatched E2E run ${run_id} checked out ${e2e_head_sha}, expected R=${EXPECTED_R}." >&2
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "run_url=$run_url" >> "$GITHUB_OUTPUT"
+
+      - name: Await preview-pinned production E2E
+        id: e2e
+        env:
+          GH_TOKEN: ${{ github.token }}
+          E2E_RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: bash .llm/tools/release/watch-canary-e2e.sh "$E2E_RUN_ID"
+
+  archive-receipt:
+    needs: [verify-tag-identity, publish-preview, dispatch-pinned-e2e]
+    if: always() && startsWith(github.ref, 'refs/tags/preview-') && github.repository == 'rickylabs/netscript' && needs.verify-tag-identity.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout preview-* tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+
+      - name: Download publish and provenance evidence
+        continue-on-error: true
+        uses: actions/download-artifact@v5
+        with:
+          name: preview-publish-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .llm/tmp/evidence
+
+      - name: Capture fallback registry outcome when publish aborted early
+        env:
+          VERSION: ${{ needs.verify-tag-identity.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p .llm/tmp/evidence
+          if [[ ! -f .llm/tmp/evidence/preview-outcome.json ]]; then
+            deno run --no-config --no-lock --allow-net=jsr.io --allow-read .llm/tools/release/report-jsr-publish-outcome.ts \
+              --version "$VERSION" > .llm/tmp/evidence/preview-outcome.json
+          fi
+
+      - name: Archive append-only JSON receipt onto refs/heads/release-receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_TAG: ${{ needs.verify-tag-identity.outputs.tag }}
+          TAG_OBJECT_SHA: ${{ needs.verify-tag-identity.outputs.tag_object_sha }}
+          MANIFEST_SHA: ${{ needs.verify-tag-identity.outputs.manifest_sha256 }}
+          VERSION: ${{ needs.verify-tag-identity.outputs.version }}
+          RELEASE_SHA: ${{ needs.verify-tag-identity.outputs.release_commit_sha }}
+          E2E_RESULT: ${{ needs.dispatch-pinned-e2e.result }}
+          E2E_RUN_ID: ${{ needs.dispatch-pinned-e2e.outputs.e2e_run_id }}
+          KNOWN_BLOCKERS: ${{ inputs.known-blockers }}
+        run: |
+          set -euo pipefail
+          e2e_verdict="skipped"
+          if [[ "$E2E_RESULT" == "success" ]]; then
+            e2e_verdict="passed"
+          elif [[ "$E2E_RESULT" == "failure" || "$E2E_RESULT" == "cancelled" ]]; then
+            e2e_verdict="failed"
+          fi
+          args=(
+            --tag "$PREVIEW_TAG"
+            --tag-object-sha "$TAG_OBJECT_SHA"
+            --manifest-sha "$MANIFEST_SHA"
+            --version "$VERSION"
+            --commit-sha "$RELEASE_SHA"
+            --run-id "$GITHUB_RUN_ID"
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+            --repo "$GITHUB_REPOSITORY"
+            --outcome-report .llm/tmp/evidence/preview-outcome.json
+            --provenance-report .llm/tmp/evidence/preview-provenance.json
+            --e2e-verdict "$e2e_verdict"
+          )
+          if [[ -n "$E2E_RUN_ID" ]]; then
+            args+=(--e2e-run-id "$E2E_RUN_ID")
+          fi
+          if [[ -n "$KNOWN_BLOCKERS" ]]; then
+            args+=(--known-blocker "$KNOWN_BLOCKERS")
+          fi
+          deno run \
+            --no-config \
+            --no-lock \
+            --allow-read \
+            --allow-write \
+            --allow-run=git \
+            --allow-env=GH_TOKEN,GITHUB_TOKEN \
+            .llm/tools/release/archive-release-receipt.ts "${args[@]}"

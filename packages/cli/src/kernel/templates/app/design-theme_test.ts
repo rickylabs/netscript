@@ -61,6 +61,7 @@ for (
 ) {
   Deno.test(`${scenario.surface} design preset query ${scenario.name} never links missing CSS`, async () => {
     const root = await Deno.makeTempDir({ prefix: 'netscript-design-preview-' });
+    const previousNodeEnv = Deno.env.get('NODE_ENV');
     let server: ViteDevServer | undefined;
     try {
       for (
@@ -131,6 +132,11 @@ for (
       }
     } finally {
       await server?.close();
+      if (previousNodeEnv === undefined) {
+        Deno.env.delete('NODE_ENV');
+      } else {
+        Deno.env.set('NODE_ENV', previousNodeEnv);
+      }
       await Deno.remove(root, { recursive: true });
     }
   });

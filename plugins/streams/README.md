@@ -221,7 +221,7 @@ $ deno x -A jsr:@netscript/plugin-streams@<version>/cli list-topics
 }
 ```
 
-## Breaking migration in 0.0.8
+## Durable stream producer API
 
 The root no longer exports `defineStreamProducer`, `defineStreamConsumer`, `StreamProducerHandle`,
 `StreamConsumerHandle`, `StreamUnsupportedOperationError`, or `unsupportedStreamOperation`.

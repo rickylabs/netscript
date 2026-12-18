@@ -323,6 +323,197 @@ Deno.test('real publish rejects a symlinked member manifest before materializati
   }
 });
 
+Deno.test('local-registry emitted-requirement test: post-unfurl uploaded tarballs pin every @netscript/* prerelease edge with zero ^ or ~ ranges', async () => {
+  const sourceRoot = await Deno.makeTempDir({ prefix: 'netscript-local-jsr-' });
+  const version = '0.1.0-alpha.1';
+  const uploadedTarballs = new Map<string, Uint8Array>();
+
+  const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen: () => {} }, async (req) => {
+    const url = new URL(req.url);
+    const pkgMatch = /^\/api\/scopes\/([^/]+)\/packages\/([^/]+)$/.exec(url.pathname);
+    if (req.method === 'GET' && pkgMatch) {
+      return Response.json({ scope: pkgMatch[1], name: pkgMatch[2] });
+    }
+    const match = /^\/api\/scopes\/([^/]+)\/packages\/([^/]+)\/versions\/([^/]+)$/.exec(
+      url.pathname,
+    );
+    if (req.method === 'GET' && match) {
+      return new Response('Not Found', { status: 404 });
+    }
+    if (req.method === 'POST' && match) {
+      const pkg = `@${match[1]}/${match[2]}`;
+      const body = new Uint8Array(await req.arrayBuffer());
+      uploadedTarballs.set(pkg, body);
+      return Response.json({
+        id: `task-${match[2]}`,
+        status: 'success',
+        packageScope: match[1],
+        packageName: match[2],
+        packageVersion: match[3],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/api/publishing_tasks/')) {
+      const name = url.pathname.slice('/api/publishing_tasks/task-'.length);
+      return Response.json({
+        id: `task-${name}`,
+        status: 'success',
+        packageScope: 'netscript',
+        packageName: name,
+        packageVersion: version,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return new Response('Not Found', { status: 404 });
+  });
+
+  try {
+    const { port } = server.addr;
+    const registryUrl = `http://127.0.0.1:${port}`;
+    await Deno.mkdir(`${sourceRoot}/packages/mcp`, { recursive: true });
+    await Deno.mkdir(`${sourceRoot}/packages/cli`, { recursive: true });
+    await Deno.mkdir(`${sourceRoot}/plugins`, { recursive: true });
+    await Deno.writeTextFile(`${sourceRoot}/plugins/.gitkeep`, '');
+    await Deno.writeTextFile(
+      `${sourceRoot}/deno.json`,
+      `${
+        JSON.stringify(
+          { version, workspace: ['packages/*', 'plugins/*'], publish: false, catalog: {} },
+          null,
+          2,
+        )
+      }\n`,
+    );
+    await Deno.writeTextFile(`${sourceRoot}/deno.lock`, '{\n  "version": "5"\n}\n');
+    await Deno.writeTextFile(
+      `${sourceRoot}/packages/mcp/deno.json`,
+      `${
+        JSON.stringify(
+          {
+            name: '@netscript/mcp',
+            version,
+            license: 'Apache-2.0',
+            exports: { '.': './mod.ts', './docs': './docs.ts' },
+          },
+          null,
+          2,
+        )
+      }\n`,
+    );
+    await Deno.writeTextFile(
+      `${sourceRoot}/packages/mcp/mod.ts`,
+      'export type McpInfo = { readonly name: string };\nexport const mcpName: string = "mcp";\n',
+    );
+    await Deno.writeTextFile(
+      `${sourceRoot}/packages/mcp/docs.ts`,
+      'export const docsReady: boolean = true;\n',
+    );
+    await Deno.writeTextFile(
+      `${sourceRoot}/packages/cli/deno.json`,
+      `${
+        JSON.stringify(
+          {
+            name: '@netscript/cli',
+            version,
+            license: 'Apache-2.0',
+            exports: './mod.ts',
+          },
+          null,
+          2,
+        )
+      }\n`,
+    );
+    await Deno.writeTextFile(
+      `${sourceRoot}/packages/cli/mod.ts`,
+      [
+        "import { mcpName } from '@netscript/mcp';",
+        "import type { McpInfo } from '@netscript/mcp';",
+        "import { docsReady } from '@netscript/mcp/docs';",
+        "export { docsReady } from '@netscript/mcp/docs';",
+        'export const info: McpInfo = { name: `${mcpName}:${String(docsReady)}` };',
+        "export const loadDynamic = async (): Promise<string> => (await import('@netscript/mcp')).mcpName;",
+        '',
+      ].join('\n'),
+    );
+    await initializeGitRepository(sourceRoot, [
+      'deno.json',
+      'deno.lock',
+      'packages/mcp/deno.json',
+      'packages/mcp/mod.ts',
+      'packages/mcp/docs.ts',
+      'packages/cli/deno.json',
+      'packages/cli/mod.ts',
+      'plugins/.gitkeep',
+    ]);
+
+    await publishWorkspace({
+      mode: 'publish',
+      root: sourceRoot,
+      commandRunner: async ({ args, cwd }) => {
+        const result = await new Deno.Command(Deno.execPath(), {
+          args: [...args, '--no-provenance', '--token', 'local-test-token'],
+          cwd,
+          env: { JSR_URL: registryUrl, NO_COLOR: '1' },
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        return { code: result.code, stdout: result.stdout, stderr: result.stderr };
+      },
+    });
+
+    const cliTarball = uploadedTarballs.get('@netscript/cli');
+    assertEquals(cliTarball !== undefined, true, 'Expected @netscript/cli tarball upload');
+    const files = await extractGzipTarTextFiles(cliTarball!);
+    const emittedMod = files.get('mod.ts') ?? files.get('./mod.ts');
+    assertEquals(typeof emittedMod, 'string', `Expected mod.ts in tarball: ${[...files.keys()]}`);
+
+    const jsrSpecifiers = [...emittedMod!.matchAll(/jsr:@netscript\/[^\s'"]+/g)].map((m) => m[0]);
+    assertEquals(
+      jsrSpecifiers.length >= 4,
+      true,
+      `Expected emitted jsr specifiers, got: ${emittedMod}`,
+    );
+    for (const specifier of jsrSpecifiers) {
+      assertEquals(
+        specifier.includes('^') || specifier.includes('~'),
+        false,
+        `Emitted JSR requirement must not contain caret or tilde range: ${specifier}`,
+      );
+      assertStringIncludes(specifier, `@${version}`);
+    }
+    assertEquals(await gitOutput(sourceRoot, ['status', '--porcelain']), '');
+  } finally {
+    await server.shutdown();
+    await Deno.remove(sourceRoot, { recursive: true });
+  }
+});
+
+async function extractGzipTarTextFiles(gzipBytes: Uint8Array): Promise<Map<string, string>> {
+  const decompressed = new Uint8Array(
+    await new Response(
+      new Blob([new Uint8Array(gzipBytes)]).stream().pipeThrough(new DecompressionStream('gzip')),
+    ).arrayBuffer(),
+  );
+  const decoder = new TextDecoder();
+  const files = new Map<string, string>();
+  let offset = 0;
+  while (offset + 512 <= decompressed.byteLength) {
+    const header = decompressed.subarray(offset, offset + 512);
+    if (header.every((b) => b === 0)) break;
+    const rawName = decoder.decode(header.subarray(0, 100)).replace(/\0.*$/, '');
+    const rawSize = decoder.decode(header.subarray(124, 136)).replace(/\0.*$/, '').trim();
+    const size = rawSize ? Number.parseInt(rawSize, 8) : 0;
+    offset += 512;
+    if (rawName && size > 0 && offset + size <= decompressed.byteLength) {
+      files.set(rawName, decoder.decode(decompressed.subarray(offset, offset + size)));
+    }
+    offset += Math.ceil(size / 512) * 512;
+  }
+  return files;
+}
+
 async function writeFixture(root: string, version = '1.2.3'): Promise<void> {
   await Deno.mkdir(`${root}/packages/service`, { recursive: true });
   await Deno.mkdir(`${root}/packages/mcp`, { recursive: true });

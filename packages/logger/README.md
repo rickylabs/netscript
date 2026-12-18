@@ -59,15 +59,19 @@ withContext({ requestId: 'req-42' }, () => {
 ```
 
 In development this prints readable lines under the service category
-(`netscript·services·users Service starting`); in production the same calls emit structured JSON.
-Use `ensureLogging()` instead of `configureLogging()` on shared startup paths that may run more than
-once.
+(`netscript·services·users Service starting`); in production (`DENO_ENV=production`,
+`NODE_ENV=production`, or `DENO_DEPLOYMENT_ID` set) the same calls emit structured JSON at `info`
+level by default. Use `ensureLogging()` instead of `configureLogging()` on shared startup paths that
+may run more than once.
 
-### oRPC request correlation
+### oRPC request correlation and production noise control
 
 `LoggingPlugin` reuses an incoming `requestId` from oRPC context (such as the ID propagated by
 `loggerMiddleware` / `X-Request-ID` in `@netscript/service`) and falls back to a fresh per-request
-ID when absent, keeping HTTP access logs, RPC logs, and procedure handlers correlated:
+ID when absent, keeping HTTP access logs, RPC logs, and procedure handlers correlated. In
+production, failed procedures emit one correlated error record aligned with the wire HTTP status;
+successful `v1.health.*` RPC checks stay quiet by default (while failures still log), and HTTP
+`loggerMiddleware` skips `/health*` paths by default:
 
 ```typescript
 import { LoggingPlugin } from '@netscript/logger/orpc';
