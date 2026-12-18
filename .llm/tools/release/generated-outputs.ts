@@ -37,6 +37,10 @@ export function isAllowedPreparedReleaseDiffPath(relativePath: string): boolean 
   const normalized = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
   if (normalized === 'deno.json' || normalized === 'deno.lock') return true;
   if (normalized === 'packages/fresh-ui/registry.json') return true;
+  if (normalized === 'packages/cli/e2e/deno.json') return true;
+  if (normalized === 'packages/cli/tests/fixtures/plugin-scaffolder/scaffold.plugin.json') {
+    return true;
+  }
   if (
     normalized === '.agents/generated/consumer-skills/.llm/tools/release.json' ||
     normalized === '.agents/generated/consumer-skills/.mcp.json'
@@ -44,6 +48,7 @@ export function isAllowedPreparedReleaseDiffPath(relativePath: string): boolean 
     return true;
   }
   if (/^(?:packages|plugins)\/[a-z0-9-]+\/deno\.json$/.test(normalized)) return true;
+  if (/^plugins\/[a-z0-9-]+\/scaffold\.plugin\.json$/.test(normalized)) return true;
   if (normalized.endsWith('/deno.lock')) return true;
   return PREVIEW_GENERATED_OUTPUTS.includes(normalized);
 }
