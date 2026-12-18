@@ -25,7 +25,7 @@ export const url = '/comparisons/benchmarks/';
 export const order = 4;
 export const edit_source = '/comparisons/benchmarks.page.ts';
 export const description =
-  'PostgreSQL 18, Redis 8, background workers, OpenTelemetry, and Fresh 3 multi-runtime benchmarks comparing NetScript 0.0.12 (Latest Stable) and NetScript Next across 1, 2, and 4 vCPUs.';
+  'PostgreSQL 18, Redis 7, background workers, OpenTelemetry, and Fresh 3 multi-runtime benchmarks comparing NetScript 0.0.12 (Latest Stable) and NetScript Next across 1, 2, and 4 vCPUs.';
 
 function esc(value: unknown): string {
   return String(value ?? '')
@@ -44,6 +44,7 @@ function renderRankPanel(
   mode: WorkloadMode,
   heading: string,
   subtitle: string,
+  footnote?: string,
   accentSubtitle = false,
 ): string {
   const budgets: readonly CpuBudget[] = [1, 2, 4];
@@ -88,6 +89,8 @@ function renderRankPanel(
     </div>`;
   }).join('');
 
+  const foot = footnote ? `<p class="ns-bench-card__foot">${esc(footnote)}</p>` : '';
+
   return `<section class="ns-bench-card" data-layer-panel>
     <div class="ns-bench-card__head">
       <div>
@@ -101,6 +104,7 @@ function renderRankPanel(
   } CPU budget" data-twin-ignore>${buttons}</div>
     </div>
     ${layers}
+    ${foot}
   </section>`;
 }
 
@@ -122,9 +126,9 @@ function renderScalingSvg(): string {
     return `<line class="ns-bench-grid-line" x1="${padL}" y1="${y}" x2="${
       padL + plotW
     }" y2="${y}" />
-      <text class="ns-bench-tick" x="${padL - 10}" y="${Number(y) + 4}" text-anchor="end">${
-      fmtInt(tick)
-    }</text>`;
+      <text class="ns-bench-tick" x="${padL - 10}" y="${
+      Number(y) + 4
+    }" text-anchor="end" aria-hidden="true">${fmtInt(tick)}</text>`;
   }).join('');
 
   const xAxis = ['1 vCPU', '2 vCPU', '4 vCPU'].map((label, i) => {
@@ -134,7 +138,7 @@ function renderScalingSvg(): string {
       : '';
     return `${vline}<text class="ns-bench-tick${
       i === 2 ? ' ns-bench-tick--accent' : ''
-    }" x="${x}" y="${padT + plotH + 22}" text-anchor="middle">${label}</text>`;
+    }" x="${x}" y="${padT + plotH + 22}" text-anchor="middle" aria-hidden="true">${label}</text>`;
   }).join('');
 
   const lines = FULL_APP_SCALING_SERIES.map((s) => {
@@ -144,10 +148,12 @@ function renderScalingSvg(): string {
 
     const dots = pts.map(([x, y], i) => {
       const cpu = i === 0 ? '1 vCPU' : i === 1 ? '2 vCPU' : '4 vCPU';
-      const tip = `${fmtInt(s.values[i])} req/s · Full application (PG18 + Redis + workers + OTel)`;
-      return `<g class="ns-bench-point" tabindex="0" data-tip-title="${
-        esc(`${s.label} · ${cpu}`)
-      }" data-tip-body="${esc(tip)}">
+      const tip = `${
+        fmtInt(s.values[i])
+      } req/s · Full application (PG18 + Redis 7 + workers + OTel)`;
+      return `<g class="ns-bench-point" tabindex="0" role="button" aria-label="${
+        esc(`${s.label} ${cpu}: ${fmtInt(s.values[i])} req/s`)
+      }" data-tip-title="${esc(`${s.label} · ${cpu}`)}" data-tip-body="${esc(tip)}">
         <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="transparent" />
         <circle class="ns-bench-dot ns-bench-dot--${s.kind}" cx="${x.toFixed(1)}" cy="${
         y.toFixed(1)
@@ -158,7 +164,7 @@ function renderScalingSvg(): string {
     const dy = s.id === 'spring' ? -6 : s.id === 'netscript-next' ? 8 : 4;
     const endLabel = `<text class="ns-bench-end-label ns-bench-end-label--${s.kind}" x="${
       (pts[2][0] + 10).toFixed(1)
-    }" y="${(pts[2][1] + dy).toFixed(1)}">${fmtInt(s.values[2])}</text>`;
+    }" y="${(pts[2][1] + dy).toFixed(1)}" aria-hidden="true">${fmtInt(s.values[2])}</text>`;
 
     return `<g>
       <polyline class="ns-bench-series ns-bench-series--${s.kind}" points="${poly}" />
@@ -167,7 +173,7 @@ function renderScalingSvg(): string {
     </g>`;
   }).join('');
 
-  return `<svg class="ns-bench-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Full-application scaling across 1, 2, and 4 vCPUs">
+  return `<svg class="ns-bench-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="Full-application scaling across 1, 2, and 4 vCPUs" data-twin-ignore>
     ${grid}
     ${xAxis}
     ${lines}
@@ -184,10 +190,6 @@ function renderGlyph(origin: FeatureOrigin, includeLabel = false): string {
     case 'package':
       return `<span class="ns-glyph ns-glyph--package" title="Third-party package" aria-hidden="true"></span>${
         sr('Package')
-      }`;
-    case 'mixed':
-      return `<span class="ns-glyph ns-glyph--mixed" title="Mixed framework and custom" aria-hidden="true"></span>${
-        sr('Mixed')
       }`;
     case 'custom':
       return `<span class="ns-glyph ns-glyph--custom" title="Custom benchmark code" aria-hidden="true">×</span>${
@@ -236,7 +238,7 @@ export default function (): string {
   ).join('');
 
   const scalingStatsHtml = SCALING_SUMMARY_ROWS.map(([label, val]) =>
-    `<div class="ns-bench-stat-row"><span>${esc(label)}</span><strong>${esc(val)}</strong></div>`
+    `<div class="ns-bench-stat-row"><span>${esc(label)}: </span><strong>${esc(val)}</strong></div>`
   ).join('');
 
   const mixBarsHtml = WORKLOAD_MIX.map((seg) =>
@@ -252,7 +254,7 @@ export default function (): string {
   ).join('');
 
   const stampedeHtml = STAMPEDE_ROWS.map((r) =>
-    `<tr class="${r.highlight ? 'ns-bench-row--next' : ''}">
+    `<tr class="${r.highlight ? 'ns-bench-row--stable' : ''}">
       <th scope="row">${esc(r.stack)}</th>
       <td class="num">${esc(r.loads)}</td>
       <td class="num">${esc(r.p99Ms)}</td>
@@ -261,7 +263,7 @@ export default function (): string {
   ).join('');
 
   const webhookHtml = WEBHOOK_ROWS.map((r) =>
-    `<tr class="${r.highlight ? 'ns-bench-row--next' : ''}">
+    `<tr class="${r.highlight ? 'ns-bench-row--stable' : ''}">
       <th scope="row">${esc(r.stack)}</th>
       <td class="num">${esc(r.rps)}</td>
       <td class="num">${esc(r.p99Ms)}</td>
@@ -292,8 +294,7 @@ export default function (): string {
 
   const implHeaders = IMPLEMENTATION_COLUMNS.map((c) =>
     `<th scope="col" class="center">${esc(c)}</th>`
-  )
-    .join('');
+  ).join('');
   const implRows = IMPLEMENTATION_ROWS.map((r) =>
     `<tr class="${r.highlight ? 'ns-bench-row--next' : ''}">
       <th scope="row">${esc(r.name)}</th>
@@ -304,7 +305,7 @@ export default function (): string {
   return `<div class="ns-bench-page">
     <p class="ns-bench-eyebrow">NETSCRIPT / PERFORMANCE</p>
     <h1>NetScript benchmarks</h1>
-    <p class="ns-lede">PostgreSQL 18, Redis 8, background workers, and OpenTelemetry on pinned 1, 2, and 4 vCPU containers. Two NetScript series: <strong>0.0.12</strong> (Latest Stable) and <strong>Next</strong> (Drizzle 1.0, Hono 5, oRPC v2, Fresh 3, Bun 1.5 AOT).</p>
+    <p class="ns-lede">PostgreSQL 18, Redis 7, background workers, and OpenTelemetry on pinned 1, 2, and 4 vCPU containers. Two NetScript series: <strong>0.0.12</strong> (Latest Stable) and <strong>Next</strong> (Drizzle 1.0, Hono 5, oRPC v2, Fresh 3, Bun 1.5 AOT).</p>
 
     <div class="ns-bench-legend ns-bench-legend--hero">
       <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--next"></span><strong>NetScript Next</strong> (upcoming 0.1.0 · Drizzle 1.0 + Hono 5 + oRPC v2 + Bun 1.5 AOT)</span>
@@ -316,21 +317,22 @@ export default function (): string {
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">01 / POSTGRESQL 18 MATRIX</p>
     <h2 id="postgresql-18">Full application and database routes across 1, 2, and 4 vCPUs</h2>
-    <p>Every stack runs the same 5-operation PostgreSQL 18 workload at 64 connections (two randomized blocks per cell, higher passing run selected). Full application adds Redis caching with write invalidation, background audit workers, and OpenTelemetry trace export.</p>
+    <p>Every stack runs the same 5-operation PostgreSQL 18 workload at 64 connections (two randomized blocks per cell, higher passing run selected). Full application adds Redis 7 caching with write invalidation, background audit workers, and OpenTelemetry trace export.</p>
 
     <div class="ns-bench-grid-2">
       ${
     renderRankPanel(
       'batteries',
       'Full application',
-      'PG18 + Redis + workers + OTel traces · 64 conn',
+      'PG18 + Redis 7 + workers + OTel traces · 64 conn',
     )
   }
       ${
     renderRankPanel(
       'raw',
       'Database routes',
-      'Full ORM + validation + PG18 · NetScript Next #1 at 4 vCPU',
+      'Full ORM + validation + PG18 · 64 conn',
+      '*NetScript Next 4 vCPU raw (15,218 req/s) hit the harness infra-limited flag (>85% PostgreSQL/loadgen CPU); the shared database infrastructure, not the app binary, capped throughput.',
       true,
     )
   }
@@ -358,24 +360,25 @@ export default function (): string {
     <div class="ns-bench-legend ns-bench-legend--mix">${mixLegendHtml}</div>
     <p class="ns-bench-meta">${
     esc(BENCHMARK_PROVENANCE.matrixRun)
-  } / PostgreSQL 18 / Redis 8 / OTel Collector / ${
-    esc(BENCHMARK_PROVENANCE.hardware)
+  } / PostgreSQL 18 / Redis 7 / OTel Collector / ${
+    esc(BENCHMARK_PROVENANCE.environment)
   } / 2 blocks × 64 conn / 0 failed trials</p>
 
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">02 / PRODUCTION SCENARIOS</p>
     <h2 id="production-scenarios">Built-in reliability under failure</h2>
-    <p>Two real-world stress tests on 1 vCPU PostgreSQL 18 and Redis: 200 concurrent clients hitting 20 cold tenant keys, and HMAC-signed webhooks surviving two worker <code>SIGKILL</code> crashes with exact-once ledger reconciliation.</p>
+    <p>Two real-world stress tests from the <code>pg18-features</code> suite (1 vCPU PostgreSQL 18 + Redis 7, measured on NetScript 0.0.11 baseline): 200 concurrent clients per tenant (400 total) across 20 cold report keys, and HMAC-signed webhooks surviving two worker <code>SIGKILL</code> crashes.</p>
 
     <div class="ns-bench-grid-2">
       <section class="ns-bench-card">
         <div class="ns-bench-card__head">
           <div>
-            <h3 class="ns-bench-card__title">Cache stampede coalescing</h3>
-            <p class="ns-bench-card__sub">200 concurrent clients × 20 cold keys · 1 vCPU</p>
+            <h3 class="ns-bench-card__title">Cache stampede coalescing (default vs default)</h3>
+            <p class="ns-bench-card__sub">200 clients/tenant (400 total) × 20 cold keys · 1 vCPU</p>
           </div>
         </div>
         <table class="ns-bench-data-table">
+          <caption class="ns-sr-only">Cache stampede coalescing, default implementations, 1 vCPU</caption>
           <thead>
             <tr>
               <th scope="col">Implementation</th>
@@ -392,11 +395,12 @@ export default function (): string {
       <section class="ns-bench-card">
         <div class="ns-bench-card__head">
           <div>
-            <h3 class="ns-bench-card__title">Signed HMAC webhooks + 2× worker SIGKILL</h3>
-            <p class="ns-bench-card__sub">100% verified ledger &amp; exact-once balances after kills · 1 vCPU</p>
+            <h3 class="ns-bench-card__title">Signed HMAC webhooks + 2× worker SIGKILL (tuned)</h3>
+            <p class="ns-bench-card__sub">Reconciled delivery ledger &amp; balances after two worker kills · 1 vCPU</p>
           </div>
         </div>
         <table class="ns-bench-data-table">
+          <caption class="ns-sr-only">Signed HMAC webhooks with two worker kills, tuned variants, 1 vCPU</caption>
           <thead>
             <tr>
               <th scope="col">Implementation</th>
@@ -407,24 +411,25 @@ export default function (): string {
           </thead>
           <tbody>${webhookHtml}</tbody>
         </table>
-        <p class="ns-bench-card__foot">2.9× faster ingestion than Next.js and 19.4× faster than Laravel Octane; 0 lost deliveries.</p>
+        <p class="ns-bench-card__foot">2.9× faster than Next.js (custom worker) and 15.4× faster than Laravel Octane (tuned). Note: NetScript 0.0.11's default outbox-relay webhook variant failed conformance in that run (0 of 1,101 deliveries stored); the tuned inbox-as-queue variant passed all correctness gates (0 problems).</p>
       </section>
     </div>
 
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">03 / FRESH 3 WEB &amp; MULTI-RUNTIME</p>
     <h2 id="fresh-3-multi-runtime">One Fresh 3 app. Every JavaScript runtime.</h2>
-    <p>Built once on Fresh 3, Vite 8, Nitro v3, and Preact 11, then measured across Deno, Node, and Bun in pinned 1-vCPU containers — alongside five cold and five warm Chromium 156 Lighthouse runs and live SSE DOM checks.</p>
+    <p>The upcoming <code>origin/next</code> Fresh 3 app (Vite 8, Nitro v3, Preact 11) built once and measured across five passing 6/6 targets on Deno, Node, and Bun in pinned 1-vCPU containers (<code>bun compile --no-aot</code> failed 2/6 static-asset checks and is excluded) — alongside five cold and five warm Chromium 156 Lighthouse runs.</p>
 
     <div class="ns-bench-grid-asymmetric">
       <section class="ns-bench-card">
         <div class="ns-bench-card__head">
           <div>
-            <h3 class="ns-bench-card__title">Multi-runtime 1-vCPU SSR matrix (6/6 functional pass)</h3>
+            <h3 class="ns-bench-card__title">Multi-runtime 1-vCPU SSR matrix (5 passing targets)</h3>
             <p class="ns-bench-card__sub">16 concurrent connections · streaming SSR + islands + SSE · 0 errors</p>
           </div>
         </div>
         <table class="ns-bench-rank-table">
+          <caption class="ns-sr-only">Fresh 3 multi-runtime 1-vCPU SSR matrix</caption>
           <thead>
             <tr>
               <th scope="col">Target runtime</th>
@@ -436,17 +441,24 @@ export default function (): string {
           </thead>
           <tbody>${runtimeHtml}</tbody>
         </table>
-        <p class="ns-bench-card__foot">*Pruned Bun 1.5 AOT PGO with <code>serverCache: false</code> ships a 67 MB single binary in a 142 MB image (1,030 req/s, 8.6× lower peak RAM than Node 24).</p>
+        <p class="ns-bench-card__foot">With <code>serverCache: false</code>, a separate pruned Bun 1.5 AOT PGO build ships a 67.1 MB single binary in a 142.0 MB image at 1,030 req/s and 4.0 / 32.0 MiB RAM (8.6× lower peak RAM than Node 24).</p>
       </section>
 
       <section class="ns-bench-card">
         <div class="ns-bench-card__head">
           <div>
             <h3 class="ns-bench-card__title">Chromium 156 real-browser proof</h3>
-            <p class="ns-bench-card__sub">5 cold + 5 warm Lighthouse runs · Playwright SSE</p>
+            <p class="ns-bench-card__sub">5 cold + 5 warm Lighthouse runs · Playwright SSE (Deno 2.9.8)</p>
           </div>
         </div>
         <table class="ns-bench-data-table">
+          <caption class="ns-sr-only">Chromium 156 real-browser Lighthouse and SSE measurements</caption>
+          <thead>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col" class="num">Measured</th>
+            </tr>
+          </thead>
           <tbody>${cwvHtml}</tbody>
         </table>
       </section>
@@ -455,7 +467,7 @@ export default function (): string {
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">04 / IMPLEMENTATIONS</p>
     <h2 id="implementations">Where each feature comes from</h2>
-    <p>Each column shows how the benchmarked application implements a production requirement. Framework means first-party; Custom means the benchmark authors had to write it by hand.</p>
+    <p>Each column reflects the actual <code>pg18-matrix</code> full-application manifest for every benchmarked stack. Framework means first-party; Package means a third-party library; Custom means the benchmark authors wrote that part by hand.</p>
 
     <section class="ns-bench-card">
       <div class="ns-bench-legend ns-bench-legend--panel">
@@ -463,11 +475,11 @@ export default function (): string {
     renderGlyph('framework')
   } Framework (first-party)</span>
         <span class="ns-bench-legend__item">${renderGlyph('package')} Package</span>
-        <span class="ns-bench-legend__item">${renderGlyph('mixed')} Mixed</span>
         <span class="ns-bench-legend__item">${renderGlyph('custom')} Custom</span>
       </div>
       <div class="ns-bench-table-scroll">
         <table class="ns-bench-data-table ns-bench-impl-table">
+          <caption class="ns-sr-only">Feature provenance across benchmarked PostgreSQL 18 full-application stacks</caption>
           <thead>
             <tr>
               <th scope="col">Implementation</th>
@@ -482,7 +494,7 @@ export default function (): string {
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">05 / GENERATIONAL LEAP</p>
     <h2 id="generational-leap">What changes from 0.0.12 to Next?</h2>
-    <p>NetScript Next combines Drizzle 1.0, Hono 5, oRPC v2, and Bun 1.5 AOT (<code>--trim</code>) on the identical PostgreSQL 18 + Redis + OpenTelemetry application. Each row uses its own scale — lower is better across every footprint metric.</p>
+    <p>NetScript Next combines Drizzle 1.0, Hono 5, oRPC v2, and Bun 1.5 AOT (<code>--trim</code>) on the identical PostgreSQL 18 + Redis 7 + OpenTelemetry application. Each row uses its own scale — lower is better across every footprint metric.</p>
 
     <div class="ns-bench-legend ns-bench-legend--hero">
       <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--next"></span>NetScript Next</span>
@@ -492,6 +504,7 @@ export default function (): string {
     <section class="ns-bench-card">
       <div class="ns-bench-table-scroll">
         <table class="ns-bench-db-table">
+          <caption class="ns-sr-only">Footprint and startup comparison from NetScript 0.0.12 to NetScript Next</caption>
           <thead>
             <tr>
               <th scope="col">Metric</th>
@@ -512,7 +525,7 @@ export default function (): string {
     esc(BENCHMARK_PROVENANCE.matrixRun)
   }</code> (24/24 trials, 0 failed) · Cold start: <code>${
     esc(BENCHMARK_PROVENANCE.coldRun)
-  }</code> (n=15) · Fresh 3: 6-target DinD + Chromium 156 Lighthouse · Full JSON receipts and conformance harnesses live in <a href="${
+  }</code> (n=15) · Feature scenarios: <code>pg18-features</code> (0.0.11 baseline) · Fresh 3: 5 passing DinD targets + Chromium 156 Lighthouse · Full JSON receipts and conformance harnesses live in <a href="${
     esc(BENCHMARK_PROVENANCE.repoUrl)
   }"><code>rickylabs/laravel-framework-benchmarking-2026</code></a>. See also the <a href="/comparisons/enterprise-recovery/">worker failure &amp; recovery case study</a>.</p>
     </div>

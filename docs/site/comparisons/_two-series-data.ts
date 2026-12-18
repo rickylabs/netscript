@@ -1,17 +1,17 @@
 /**
  * Verified two-series benchmark dataset for `/comparisons/benchmarks/`.
  *
- * Shows only two NetScript series:
+ * Shows two NetScript series:
  * - **NetScript 0.0.12** (Latest Stable, measured on `0.0.12-canary.7`, Deno 2.9.8 + Prisma 7)
  * - **NetScript Next** (upcoming 0.1.0, Drizzle 1.0 + Hono 5 + oRPC v2 + Fresh 3 + Bun 1.5 AOT `--trim`)
  *
  * Receipts:
  * - PG18 Matrix: `marketing-20261218` (24/24 trials, 2 randomized blocks × 64 connections, 0 failed)
  * - Cold Start: `cold-marketing-20261218` (60/60 trials, n=15 per cell, 1 vCPU)
- * - Peer Cohort: `cohort-20261215T2003` (11 major PostgreSQL 18 peer frameworks, 2 blocks each)
- * - Production Scenarios: `pg18-features` (1 vCPU PostgreSQL 18 + Redis: Stampede + HMAC Webhooks)
- * - Fresh 3 Multi-Runtime & Browser: `2026-12-18-fresh3-multi-runtime-spike` (6 targets, 1 vCPU DinD)
- *   + `2026-12-17-fresh3-s7` (Chromium 156 Lighthouse, Playwright hydration & SSE DOM)
+ * - Production Scenarios: `pg18-features` (1 vCPU PostgreSQL 18 + Redis 7, NetScript 0.0.11 baseline)
+ * - Fresh 3 Multi-Runtime: `2026-12-18-fresh3-multi-runtime-spike` (1 vCPU DinD, 5 passing 6/6 targets)
+ * - Fresh 3 Real Browser: `2026-12-17-fresh3-s7` (`deno-server-dind-next-converged.json`, Chromium 156)
+ * - Implementations Matrix: `pg18-matrix` `xb.json` / `batteries` manifests across all 11 ORM peer apps
  */
 
 export type SeriesKind = 'next' | 'stable' | 'peer';
@@ -24,6 +24,7 @@ export interface Pg18RankRow {
   readonly rps: number;
   readonly p99Ms: number;
   readonly kind: SeriesKind;
+  readonly infraLimited?: boolean;
 }
 
 export interface HeroKpi {
@@ -73,7 +74,7 @@ export interface BrowserMetricRow {
   readonly accent?: boolean;
 }
 
-export type FeatureOrigin = 'framework' | 'package' | 'mixed' | 'custom';
+export type FeatureOrigin = 'framework' | 'package' | 'custom';
 
 export interface ImplementationRow {
   readonly name: string;
@@ -100,8 +101,7 @@ export interface DumbbellRow {
 export const BENCHMARK_PROVENANCE = {
   matrixRun: 'marketing-20261218',
   coldRun: 'cold-marketing-20261218',
-  peerCohort: 'cohort-20261215T2003',
-  hardware: 'AMD Ryzen 7 255 · pinned 1 / 2 / 4 vCPU containers',
+  environment: 'pinned 1 / 2 / 4 vCPU Docker containers',
   repoUrl: 'https://github.com/rickylabs/laravel-framework-benchmarking-2026',
 } as const;
 
@@ -110,8 +110,8 @@ export const HERO_KPIS: readonly HeroKpi[] = [
     label: 'Database routes · 4 vCPU',
     value: '15,218',
     unit: 'req/s',
-    highlight: 'NetScript Next · #1 overall',
-    detail: '0.0.12: 6,554 req/s · p99 10.4 ms',
+    highlight: 'NetScript Next · p99 10.4 ms (infra-limited*)',
+    detail: '0.0.12: 6,554 req/s · p99 29.4 ms',
     accent: true,
   },
   {
@@ -119,7 +119,7 @@ export const HERO_KPIS: readonly HeroKpi[] = [
     value: '5,934',
     unit: 'req/s',
     highlight: '2.2× faster than NestJS & Express',
-    detail: '0.0.12: 1,960 req/s · 25/25 verified',
+    detail: '0.0.12: 1,960 req/s · 24/24 trials',
     accent: true,
   },
   {
@@ -133,8 +133,8 @@ export const HERO_KPIS: readonly HeroKpi[] = [
     label: 'Fresh 3 SSR & browser · 1 vCPU',
     value: '1,069',
     unit: 'req/s',
-    highlight: '99/100 Lighthouse · 28.1 KB gzip JS',
-    detail: '3.98 MiB idle · 142 MB pruned image',
+    highlight: '99/100 Lighthouse · 28.14 KB gzip JS',
+    detail: '4.0 MiB idle · 153 MB AOT (142 MB pruned)',
   },
 ];
 
@@ -224,7 +224,14 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
       { id: 'laravel-fpm', label: 'Laravel 13 PHP-FPM', rps: 236, p99Ms: 402.2, kind: 'peer' },
     ],
     4: [
-      { id: 'netscript-next', label: 'NetScript Next #1', rps: 15218, p99Ms: 10.4, kind: 'next' },
+      {
+        id: 'netscript-next',
+        label: 'NetScript Next*',
+        rps: 15218,
+        p99Ms: 10.4,
+        kind: 'next',
+        infraLimited: true,
+      },
       { id: 'go-gin-gorm', label: 'Gin 1.12 + GORM', rps: 13189, p99Ms: 15.5, kind: 'peer' },
       { id: 'spring', label: 'Spring Boot 4.2', rps: 11976, p99Ms: 16.6, kind: 'peer' },
       { id: 'dotnet-minimal', label: 'ASP.NET Core 10', rps: 11393, p99Ms: 14.0, kind: 'peer' },
@@ -265,9 +272,10 @@ export const WORKLOAD_MIX = [
   { label: 'Delete', pct: 5, token: 'ink' },
 ] as const;
 
+/** Default-vs-default comparison from `pg18-features/SUMMARY.md` (1 vCPU, NetScript 0.0.11 baseline). */
 export const STAMPEDE_ROWS: readonly StampedeRow[] = [
   {
-    stack: 'NetScript (@netscript/kv singleflight)',
+    stack: 'NetScript 0.0.11 (@netscript/kv singleflight)',
     loads: '1.0×',
     p99Ms: '139',
     cpuMs: '22.0',
@@ -278,9 +286,10 @@ export const STAMPEDE_ROWS: readonly StampedeRow[] = [
   { stack: 'Laravel 13 PHP-FPM (Cache::remember)', loads: '7.0×', p99Ms: '1,615', cpuMs: '684' },
 ];
 
+/** Tuned-vs-tuned comparison from `pg18-features/SUMMARY.md` (plus Next.js custom baseline, which has no tuned variant). */
 export const WEBHOOK_ROWS: readonly WebhookRow[] = [
   {
-    stack: 'NetScript (HmacSha256Verifier + inbox)',
+    stack: 'NetScript 0.0.11 (inbox as queue, tuned)',
     rps: '4,780',
     p99Ms: '6.35',
     recoveryMs: '112 ms',
@@ -292,69 +301,82 @@ export const WEBHOOK_ROWS: readonly WebhookRow[] = [
     p99Ms: '6.93',
     recoveryMs: '102 ms',
   },
-  { stack: 'Laravel 13 Octane (DB queue)', rps: '246', p99Ms: '25.1', recoveryMs: '97 ms' },
-  { stack: 'Laravel 13 PHP-FPM (DB queue)', rps: '96.5', p99Ms: '2,796', recoveryMs: '142 ms' },
+  {
+    stack: 'Laravel 13 Octane (atomic lock, tuned)',
+    rps: '310',
+    p99Ms: '13.9',
+    recoveryMs: '75.0 ms',
+  },
+  {
+    stack: 'Laravel 13 PHP-FPM (atomic lock, tuned)',
+    rps: '82.1',
+    p99Ms: '4,163',
+    recoveryMs: '123 ms',
+  },
 ];
 
+/** Single-run 1-vCPU DinD matrix (`2026-12-18-fresh3-multi-runtime-spike`) on the `origin/next` Fresh 3 app. */
 export const FRESH3_RUNTIME_ROWS: readonly FreshRuntimeRow[] = [
   {
-    target: 'Bun 1.5 AOT (--trim, Next)',
+    target: 'Bun 1.5 AOT (--trim --asset public)',
     rps: 1069,
     p99Ms: 30.1,
-    ramMiB: '4.0 / 32',
-    imageMB: '142 MB*',
+    ramMiB: '4.0 / 32.1',
+    imageMB: '153 MB',
     kind: 'next',
   },
   {
-    target: 'Bun 1.5 JIT (Nitro bun)',
+    target: 'Bun 1.5 (bun run, Nitro bun)',
     rps: 1124,
     p99Ms: 31.5,
-    ramMiB: '13.9 / 55',
+    ramMiB: '13.9 / 55.1',
     imageMB: '294 MB',
     kind: 'peer',
   },
   {
-    target: 'Node 24 LTS (node-server)',
+    target: 'Node 24.24 LTS (node-server)',
     rps: 1122,
     p99Ms: 32.4,
-    ramMiB: '28.2 / 277',
+    ramMiB: '28.2 / 277.1',
     imageMB: '232 MB',
     kind: 'peer',
   },
   {
-    target: 'Node 26 Latest (node-server)',
+    target: 'Node 26.15 Latest (node-server)',
     rps: 1024,
     p99Ms: 33.8,
-    ramMiB: '29.9 / 231',
+    ramMiB: '29.9 / 231.3',
     imageMB: '263 MB',
     kind: 'peer',
   },
   {
-    target: 'Deno 2.9.8 (deno-server, 0.0.12)',
-    rps: 1020,
-    p99Ms: 29.0,
-    ramMiB: '25.7 / 199',
+    target: 'Deno 2.9.8 (deno-server)',
+    rps: 1007,
+    p99Ms: 29.3,
+    ramMiB: '25.7 / 198.9',
     imageMB: '177 MB',
-    kind: 'stable',
+    kind: 'peer',
   },
 ];
 
+/** Single-run Chromium 156 proof (`deno-server-dind-next-converged.json` in `2026-12-17-fresh3-s7`). */
 export const CHROMIUM_CWV_ROWS: readonly BrowserMetricRow[] = [
   { metric: 'Cold / warm Lighthouse', value: '99 / 100 · 100', accent: true },
   { metric: 'Accessibility / SEO', value: '100 / 100' },
   { metric: 'Client JS (gzip on /)', value: '28.14 KB', accent: true },
   { metric: 'Streaming TTFC (p50 / p95)', value: '1.10 / 1.92 ms' },
-  { metric: 'Warm FCP / LCP', value: '218 / 226 ms' },
+  { metric: 'Warm FCP / LCP', value: '226 / 232 ms' },
   { metric: 'CLS / TBT', value: '0.000 / 0 ms' },
   { metric: 'Live SSE DOM (p50 / p99)', value: '13.8 / 22.8 ms' },
 ];
 
+/** Exact 6-column `pg18-matrix` `batteries` manifests across all 12 benchmarked ORM/full-app stacks. */
 export const IMPLEMENTATION_COLUMNS = [
   'Validation',
   'Auth',
-  'Cache & SF',
-  'Webhooks',
-  'Workers',
+  'Rate limits',
+  'Cache',
+  'Writes',
   'Tracing',
 ] as const;
 
@@ -362,42 +384,46 @@ export const IMPLEMENTATION_ROWS: readonly ImplementationRow[] = [
   {
     name: 'NetScript (0.0.12 & Next)',
     highlight: true,
-    features: ['framework', 'framework', 'framework', 'framework', 'framework', 'framework'],
+    features: ['framework', 'framework', 'custom', 'framework', 'framework', 'framework'],
   },
   {
     name: 'Laravel 13 (Octane / FPM)',
-    features: ['framework', 'framework', 'framework', 'mixed', 'framework', 'package'],
-  },
-  {
-    name: 'Spring Boot 4.2',
-    features: ['framework', 'framework', 'framework', 'custom', 'package', 'framework'],
-  },
-  {
-    name: 'ASP.NET Core 10',
-    features: ['framework', 'framework', 'framework', 'custom', 'package', 'package'],
-  },
-  {
-    name: 'Rails 8.1',
-    features: ['framework', 'framework', 'framework', 'custom', 'framework', 'package'],
-  },
-  {
-    name: 'Django REST 3.18',
-    features: ['framework', 'framework', 'framework', 'custom', 'package', 'package'],
+    features: ['framework', 'framework', 'framework', 'framework', 'framework', 'package'],
   },
   {
     name: 'NestJS 12',
-    features: ['package', 'package', 'package', 'custom', 'package', 'package'],
+    features: ['framework', 'framework', 'framework', 'framework', 'custom', 'package'],
+  },
+  {
+    name: 'Spring Boot 4.2',
+    features: ['framework', 'framework', 'custom', 'framework', 'custom', 'framework'],
+  },
+  {
+    name: 'Rails 8.1',
+    features: ['framework', 'framework', 'custom', 'framework', 'framework', 'package'],
+  },
+  {
+    name: 'ASP.NET Core 10',
+    features: ['framework', 'framework', 'custom', 'framework', 'custom', 'package'],
+  },
+  {
+    name: 'Django REST 3.18',
+    features: ['framework', 'framework', 'custom', 'framework', 'custom', 'package'],
+  },
+  {
+    name: 'FastAPI 0.168',
+    features: ['framework', 'framework', 'custom', 'custom', 'custom', 'package'],
   },
   {
     name: 'Next.js 16',
-    features: ['package', 'custom', 'framework', 'custom', 'custom', 'package'],
-  },
-  {
-    name: 'Express 5',
     features: ['package', 'custom', 'custom', 'custom', 'custom', 'package'],
   },
   {
-    name: 'Gin 1.12',
+    name: 'Express 5 + Prisma 7',
+    features: ['package', 'custom', 'custom', 'custom', 'custom', 'package'],
+  },
+  {
+    name: 'Gin 1.12 + GORM',
     features: ['package', 'custom', 'custom', 'custom', 'custom', 'package'],
   },
 ];

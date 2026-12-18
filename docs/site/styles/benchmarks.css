@@ -380,9 +380,15 @@
   color: var(--bench-next);
 }
 
-.ns-bench-rank-row--stable th {
+.ns-bench-rank-row--stable th,
+.ns-bench-row--stable th,
+.ns-bench-row--stable td {
   font-weight: 500;
   color: var(--ns-fg);
+}
+
+.ns-bench-row--stable {
+  background: var(--ns-muted);
 }
 
 .ns-bench-val--next {
@@ -586,7 +592,8 @@
 }
 
 .ns-bench-point:focus-visible {
-  outline: none;
+  outline: 2px solid var(--ns-ring);
+  outline-offset: 2px;
 }
 
 /* Workload mix bar */
@@ -710,8 +717,14 @@
   transform: translate(-50%, -50%);
 }
 
-.ns-bench-db-row:hover {
+.ns-bench-db-row:hover,
+.ns-bench-db-row:focus-visible {
   background: var(--ns-hover);
+}
+
+.ns-bench-db-row:focus-visible {
+  outline: 2px solid var(--ns-ring);
+  outline-offset: -2px;
 }
 
 /* Receipts footer */
