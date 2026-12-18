@@ -159,3 +159,66 @@ fallback?.addEventListener('toggle', async () => {
     target.textContent = 'Search is unavailable. Use the navigation to browse the documentation.';
   }
 });
+
+// Multi-channel docs version switcher: preserve relative page path & hydrate live labels from versions.json.
+const versionSwitcher = document.querySelector('[data-version-switcher]');
+if (versionSwitcher instanceof HTMLDetailsElement) {
+  const currentMount = versionSwitcher.dataset.mountPath || '/netscript/';
+  const versionsUrl = versionSwitcher.dataset.versionsUrl;
+  const rewriteHref = (targetMount) => {
+    const pathname = location.pathname;
+    if (!pathname.startsWith(currentMount)) return null;
+    const suffix = pathname.slice(currentMount.length).replace(/^\/+/, '');
+    return suffix ? `${targetMount}${suffix}` : targetMount;
+  };
+  for (const link of document.querySelectorAll('a[data-channel-link][data-channel-mount]')) {
+    const mount = link.getAttribute('data-channel-mount');
+    const rewritten = mount ? rewriteHref(mount) : null;
+    if (rewritten) link.setAttribute('href', rewritten);
+  }
+  document.addEventListener('click', (event) => {
+    if (versionSwitcher.open && !versionSwitcher.contains(event.target)) {
+      versionSwitcher.open = false;
+    }
+  });
+  versionSwitcher.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && versionSwitcher.open) {
+      event.preventDefault();
+      versionSwitcher.open = false;
+      versionSwitcher.querySelector('summary')?.focus();
+    }
+  });
+  let versionsLoaded = false;
+  const loadVersions = () => {
+    if (versionsLoaded || !versionsUrl) return;
+    versionsLoaded = true;
+    fetch(versionsUrl, { cache: 'no-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((manifest) => {
+        if (!manifest || !Array.isArray(manifest.channels)) return;
+        const available = new Map(manifest.channels.map((entry) => [entry.id, entry]));
+        for (const link of document.querySelectorAll('a[data-channel-link]')) {
+          const id = link.getAttribute('data-channel-link');
+          if (id && !available.has(id)) link.setAttribute('hidden', '');
+          else link.removeAttribute('hidden');
+        }
+        for (const badge of document.querySelectorAll('[data-channel-version]')) {
+          const id = badge.getAttribute('data-channel-version');
+          const entry = id ? available.get(id) : undefined;
+          if (entry && typeof entry.version === 'string') badge.textContent = entry.version;
+        }
+        const current = available.get(versionSwitcher.dataset.currentChannel);
+        const currentLabel = versionSwitcher.querySelector('[data-current-version-label]');
+        const summary = versionSwitcher.querySelector('summary');
+        if (current && currentLabel && typeof current.version === 'string') {
+          currentLabel.textContent = current.version;
+          summary?.setAttribute('aria-label', `Documentation version ${current.version}`);
+        }
+      })
+      .catch(() => {/* versions.json is optional in local/PR previews */});
+  };
+  versionSwitcher.addEventListener('toggle', () => {
+    if (versionSwitcher.open) loadVersions();
+  });
+  trigger?.addEventListener('click', loadVersions);
+}
