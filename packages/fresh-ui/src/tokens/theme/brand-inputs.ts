@@ -65,15 +65,18 @@ const GENERIC_FONT_KEYWORDS = new Set([
 // deno-lint-ignore no-control-regex
 const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
 
-/** Parse and validate an opaque concrete `--primary` CSS color into sRGB. */
-export function parseBrandPrimaryColor(raw: string): Color {
+/** Parse and validate an opaque concrete `--primary` or `--primary-dark` CSS color into sRGB. */
+export function parseBrandColor(
+  raw: string,
+  option: '--primary' | '--primary-dark' = '--primary',
+): Color {
   const trimmed = raw.trim();
   if (
     !trimmed ||
     /^(?:var\(|inherit|initial|unset|revert|currentcolor|transparent)/i.test(trimmed)
   ) {
     throw new Error(
-      `Invalid --primary color "${raw}": supply a concrete opaque CSS color (for example #2563eb or oklch(55% 0.19 260)).`,
+      `Invalid ${option} color "${raw}": supply a concrete opaque CSS color (for example #2563eb or oklch(55% 0.19 260)).`,
     );
   }
   let parsed: Color;
@@ -81,12 +84,12 @@ export function parseBrandPrimaryColor(raw: string): Color {
     parsed = new Color(trimmed);
   } catch {
     throw new Error(
-      `Invalid --primary color "${raw}": could not parse as a CSS color (for example #2563eb or oklch(55% 0.19 260)).`,
+      `Invalid ${option} color "${raw}": could not parse as a CSS color (for example #2563eb or oklch(55% 0.19 260)).`,
     );
   }
   if (!Number.isFinite(Number(parsed.alpha)) || Number(parsed.alpha) < 1) {
     throw new Error(
-      `Unsafe --primary color "${raw}": primary color must be opaque (alpha = 1) so button labels and focus rings remain legible.`,
+      `Invalid ${option} color "${raw}": the color must be opaque (alpha = 1) so button labels and focus rings remain legible.`,
     );
   }
   return toSrgb(parsed);

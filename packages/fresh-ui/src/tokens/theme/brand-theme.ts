@@ -1,109 +1,67 @@
 import Color from 'npm:colorjs.io@0.5.2';
-import { CONTROL_CONTRAST_MINIMUM, TEXT_CONTRAST_MINIMUM } from '../domain/contrast-contract.ts';
+import { deriveBrandColors } from './brand-colors.ts';
+import { BRAND_RADIUS_KNOBS, normalizeBrandFontStack, parseBrandColor } from './brand-inputs.ts';
 import {
-  BRAND_RADIUS_KNOBS,
-  normalizeBrandFontStack,
-  parseBrandPrimaryColor,
-} from './brand-inputs.ts';
-import {
-  hexAlphaOf,
+  collectReferencedCustomProps,
   hexOf,
-  mixOklab,
-  mixWithTransparent,
   oklchCssOf,
   resolveCssColorExpression,
-  sourceOver,
-  toSrgb,
 } from './color-math.ts';
+import { closestShade } from './contrast-shades.ts';
 import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
 import { checkSegmentedTokensCssContrast } from './css-contrast.ts';
 import { lineAtOffset } from './css-syntax.ts';
-import { parseGeneratedBlock, segmentTokensCss } from './generated-blocks.ts';
+import {
+  parseGeneratedBlock,
+  type SegmentedTokensCss,
+  segmentTokensCss,
+} from './generated-blocks.ts';
 import {
   BRAND_RADIUS_PRESETS,
   BRAND_THEME_END_MARKER,
   BRAND_THEME_START_MARKER,
+  type BrandColorAdjustment,
   type BrandThemeInput,
   type BrandThemeResult,
+  type CssContrastFailure,
+  type CssTokenContrastReport,
+  type CssTokenScheme,
 } from './theme-contract.ts';
 
-function pickAccessibleForeground(
-  fill: Color,
-  lightCandidate: Color,
-  darkCandidate: Color,
-): { readonly color: Color; readonly isLight: boolean; readonly ratio: number } {
-  const white = new Color('srgb', [1, 1, 1]);
-  const deepInk = new Color('srgb', [0.07, 0.07, 0.08]);
+const SCHEMES = ['light', 'dark'] as const;
 
-  const lightRatio = Color.contrast(fill, lightCandidate, 'WCAG21');
-  const whiteRatio = Color.contrast(fill, white, 'WCAG21');
-  const bestLight = lightRatio >= TEXT_CONTRAST_MINIMUM
-    ? { color: lightCandidate, ratio: lightRatio }
-    : { color: white, ratio: whiteRatio };
+/** Roles that a new brand color always rewrites. A reference to one of them follows by itself. */
+const BRAND_ROOTS: ReadonlySet<string> = new Set([
+  '--ns-primary',
+  '--ns-primary-fg',
+  '--ns-primary-hover',
+  '--ns-primary-text',
+  '--ns-primary-subtle',
+  '--ns-primary-border',
+  '--ns-primary-container',
+  '--ns-accent',
+  '--ns-accent-fg',
+  '--ns-accent-hover',
+  '--ns-accent-text',
+  '--ns-accent-subtle',
+  '--ns-accent-border',
+  '--ns-ring',
+]);
 
-  const darkRatio = Color.contrast(fill, darkCandidate, 'WCAG21');
-  const deepRatio = Color.contrast(fill, deepInk, 'WCAG21');
-  const bestDark = darkRatio >= TEXT_CONTRAST_MINIMUM
-    ? { color: darkCandidate, ratio: darkRatio }
-    : { color: deepInk, ratio: deepRatio };
+/**
+ * One correction can uncover the next, because a role can refer to a corrected role. The themes
+ * need one pass; the limit only stops a stylesheet whose roles have no solution.
+ */
+const MAX_REPAIR_PASSES = 4;
 
-  return bestLight.ratio >= bestDark.ratio
-    ? { color: bestLight.color, isLight: true, ratio: bestLight.ratio }
-    : { color: bestDark.color, isLight: false, ratio: bestDark.ratio };
+/** Declarations of one scheme, by feature layer. Keys are complete custom property names. */
+interface SchemeLayers {
+  readonly base: Record<string, string>;
+  readonly oklch: Record<string, string>;
+  readonly mix: Record<string, string>;
 }
 
-function minContrast(color: Color, backgrounds: readonly Color[]): number {
-  return Math.min(...backgrounds.map((bg) => Color.contrast(color, bg, 'WCAG21')));
-}
-
-function designDarkPrimary(
-  lightPrimary: Color,
-  darkSurfaces: readonly Color[],
-  darkFg: Color,
-  darkBg: Color,
-): Color {
-  const currentRing = minContrast(lightPrimary, darkSurfaces);
-  const currentFg = pickAccessibleForeground(lightPrimary, darkFg, darkBg);
-  if (currentRing >= CONTROL_CONTRAST_MINIMUM && currentFg.ratio >= TEXT_CONTRAST_MINIMUM) {
-    return lightPrimary;
-  }
-
-  const oklch = lightPrimary.to('oklch');
-  const l = Number(oklch.coords[0] ?? 0);
-  const c = Number(oklch.coords[1] ?? 0);
-  const h = Number.isNaN(Number(oklch.coords[2])) ? 0 : Number(oklch.coords[2]);
-  if (l < 0.35) return lightPrimary;
-
-  for (let step = 2; step <= 24; step++) {
-    const candidate = toSrgb(new Color('oklch', [Math.min(0.82, l + step / 100), c * 0.94, h]));
-    const ring = minContrast(candidate, darkSurfaces);
-    const fg = pickAccessibleForeground(candidate, darkFg, darkBg);
-    if (ring >= CONTROL_CONTRAST_MINIMUM + 0.05 && fg.ratio >= TEXT_CONTRAST_MINIMUM + 0.1) {
-      return candidate;
-    }
-  }
-  return lightPrimary;
-}
-
-function derivePrimaryText(
-  primary: Color,
-  scheme: 'light' | 'dark',
-  surfaces: readonly Color[],
-): Color | undefined {
-  if (minContrast(primary, surfaces) >= TEXT_CONTRAST_MINIMUM) return undefined;
-  const oklch = primary.to('oklch');
-  const l = Number(oklch.coords[0] ?? 0);
-  const c = Number(oklch.coords[1] ?? 0);
-  const h = Number.isNaN(Number(oklch.coords[2])) ? 0 : Number(oklch.coords[2]);
-  const direction = scheme === 'light' ? -1 : 1;
-
-  for (let step = 2; step <= 60; step++) {
-    const nextL = Math.max(0.12, Math.min(0.95, l + direction * (step / 100)));
-    const candidate = toSrgb(new Color('oklch', [nextL, c, h]));
-    if (minContrast(candidate, surfaces) >= TEXT_CONTRAST_MINIMUM + 0.1) return candidate;
-  }
-  return undefined;
-}
+type BrandLayers = Readonly<Record<CssTokenScheme, SchemeLayers>>;
 
 /** Extract an existing delimited brand-theme block from `assets/tokens.css`, failing closed if malformed. */
 export function extractBrandThemeBlock(css: string): {
@@ -138,94 +96,133 @@ export function stripBrandThemeBlock(css: string): string {
   return eol === '\r\n' ? withoutBrand.replaceAll('\n', '\r\n') : withoutBrand;
 }
 
-function assignPrimarySchemeKnobs(
-  params: {
-    readonly base: Record<string, string>;
-    readonly oklch: Record<string, string>;
-    readonly mix: Record<string, string>;
-    readonly primary: Color;
-    readonly fgHex: string;
-    readonly hover: Color;
-    readonly hoverTargetVar: string;
-    readonly bg: Color;
-    readonly textAdjusted?: Color;
-    readonly weights: {
-      readonly subtle: number;
-      readonly border: number;
-      readonly container: number;
-      readonly accentSubtle: number;
-      readonly accentBorder: number;
-    };
-  },
-): void {
-  const { base, oklch, mix, primary, fgHex, hover, hoverTargetVar, bg, textAdjusted, weights } =
-    params;
-  const subtle = mixWithTransparent(primary, weights.subtle);
-  const border = mixWithTransparent(primary, weights.border);
-  const accentSubtle = mixWithTransparent(primary, weights.accentSubtle);
-  const accentBorder = mixWithTransparent(primary, weights.accentBorder);
-  const container = mixOklab(primary, bg, weights.container);
-
-  Object.assign(base, {
-    '--ns-primary': hexOf(primary),
-    '--ns-primary-fg': fgHex,
-    '--ns-primary-hover': hexOf(hover),
-    '--ns-primary-subtle': hexAlphaOf(subtle),
-    '--ns-primary-border': hexAlphaOf(border),
-    '--ns-primary-container': hexOf(container),
-    '--ns-primary-on-container': 'var(--ns-fg)',
-    '--ns-primary-text': textAdjusted ? hexOf(textAdjusted) : 'var(--ns-primary)',
-    '--ns-primary-stroke': 'var(--ns-ring)',
-    '--ns-action-primary-bg': 'var(--ns-primary)',
-    '--ns-action-primary-fg': 'var(--ns-primary-fg)',
-    '--ns-action-primary-border': 'var(--ns-primary)',
-    '--ns-accent': 'var(--ns-primary)',
-    '--ns-accent-fg': 'var(--ns-primary-fg)',
-    '--ns-accent-hover': 'var(--ns-primary-hover)',
-    '--ns-accent-subtle': hexAlphaOf(accentSubtle),
-    '--ns-accent-border': hexAlphaOf(accentBorder),
-    '--ns-accent-text': 'var(--ns-primary-text)',
-    '--ns-ring': 'var(--ns-primary)',
-  });
-  oklch['--ns-primary'] = oklchCssOf(primary);
-  if (textAdjusted) oklch['--ns-primary-text'] = oklchCssOf(textAdjusted);
-  Object.assign(mix, {
-    '--ns-primary-hover': `color-mix(in oklab, var(--ns-primary) 88%, ${hoverTargetVar})`,
-    '--ns-primary-subtle': `color-mix(in oklab, var(--ns-primary) ${
-      Math.round(weights.subtle * 100)
-    }%, transparent)`,
-    '--ns-primary-border': `color-mix(in oklab, var(--ns-primary) ${
-      Math.round(weights.border * 100)
-    }%, transparent)`,
-    '--ns-primary-container': `color-mix(in oklab, var(--ns-primary) ${
-      Math.round(weights.container * 100)
-    }%, var(--ns-bg))`,
-    '--ns-accent-subtle': `color-mix(in oklab, var(--ns-accent) ${
-      Math.round(weights.accentSubtle * 100)
-    }%, transparent)`,
-    '--ns-accent-border': `color-mix(in oklab, var(--ns-accent) ${
-      Math.round(weights.accentBorder * 100)
-    }%, transparent)`,
-  });
-}
-
 function formatBlock(selector: string, declarations: Readonly<Record<string, string>>): string {
   const lines = Object.entries(declarations).map(([prop, value]) => `  ${prop}: ${value};`);
   return `${selector} {\n${lines.join('\n')}\n}`;
 }
 
+/** Render the delimited brand block, one section per feature layer. */
+function brandSections(
+  selectors: Readonly<Record<CssTokenScheme, string>>,
+  layers: BrandLayers,
+): readonly string[] {
+  const rules = (layer: keyof SchemeLayers): string =>
+    SCHEMES.filter((scheme) => Object.keys(layers[scheme][layer]).length > 0)
+      .map((scheme) => formatBlock(selectors[scheme], layers[scheme][layer]))
+      .join('\n\n');
+  const sections = SCHEMES.map((scheme) => formatBlock(selectors[scheme], layers[scheme].base));
+  const oklch = rules('oklch');
+  const mix = rules('mix');
+  if (oklch) sections.push(`@supports (color: oklch(50% 0.1 120)) {\n${oklch}\n}`);
+  if (mix) {
+    sections.push(
+      `@supports (color: oklch(50% 0.1 120)) and (color: color-mix(in oklab, red, blue)) {\n${mix}\n}`,
+    );
+  }
+  return sections;
+}
+
+/** Check the stylesheet as it will be after the brand block is appended. */
+function checkWithBrand(
+  baseCss: string,
+  segmented: SegmentedTokensCss,
+  sections: readonly string[],
+  preset: string | undefined,
+): CssTokenContrastReport {
+  const trimmed = baseCss.trimEnd();
+  const parsed = parseGeneratedBlock(
+    `\n\n${sections.join('\n\n')}\n\n`,
+    lineAtOffset(trimmed, trimmed.length) + 2,
+    'strict',
+    (segmented.generatedRules.at(-1)?.order ?? -1) + 1,
+  );
+  return checkSegmentedTokensCssContrast(
+    {
+      generatedRules: [...segmented.generatedRules, ...parsed.rules],
+      appRegions: segmented.appRegions,
+      violations: [...segmented.violations, ...parsed.violations],
+      hasManagedMarkers: segmented.hasManagedMarkers,
+    },
+    { preset },
+  );
+}
+
+/** Identity of a failure that stays equal when lines move but not when a color changes. */
+function failureKey(failure: CssContrastFailure): string {
+  const detail = failure.reason
+    ? failure.reason.replace(/at line \d+/g, 'at line ?')
+    : `${failure.foreground}/${failure.background}`;
+  return `${failure.scheme}/${failure.pair}/${detail}`;
+}
+
 /**
- * Rewrite only the brand knobs (`--primary`, `--radius`, `--font`) in an app's `assets/tokens.css`.
+ * Move every failing foreground to its closest passing shade. Returns whether a role changed.
  *
- * Derives tints, borders, hovers, accent, and focus ring using OKLab `color-mix(in oklab, ...)`
- * rules with computed sRGB fallbacks, validates Light and Dark contrast against the full
- * stylesheet using the same evaluator as `tokens check`, refuses any newly failing pair with a
- * clear diagnostic, preserves original line endings, and leaves every other token untouched.
+ * This covers roles that the brand rules do not know, such as a role of one theme or of the
+ * application that refers to the brand color on a ground of its own.
+ */
+function repairForegrounds(
+  failures: readonly CssContrastFailure[],
+  report: CssTokenContrastReport,
+  layers: BrandLayers,
+  expression: (scheme: CssTokenScheme, role: string) => string | undefined,
+  adjustments: BrandColorAdjustment[],
+): boolean {
+  const failing = new Set(failures.map((row) => `${row.scheme}/${row.foregroundRole}`));
+  let changed = false;
+  for (const id of failing) {
+    const [scheme, role] = id.split('/') as [CssTokenScheme, string];
+    const prop = `--ns-${role}`;
+    const value = layers[scheme].base[prop] ?? expression(scheme, role) ?? '';
+    // A reference to another failing role is correct as soon as that role is.
+    const alias = value.match(/^var\(--ns-([\w-]+)\)$/)?.[1];
+    if (alias && failing.has(`${scheme}/${alias}`)) continue;
+    const rows = report.results.filter((row) =>
+      row.scheme === scheme && row.foregroundRole === role && !row.reason
+    );
+    const failed = rows.find((row) => !row.passed);
+    if (!failed) continue;
+    const minimum = Math.max(...rows.map((row) => row.minimum));
+    const shade = closestShade(
+      new Color(failed.foreground),
+      rows.map((row) => new Color(row.background)),
+      minimum,
+    );
+    if (!shade) continue;
+    layers[scheme].base[prop] = hexOf(shade);
+    layers[scheme].oklch[prop] = oklchCssOf(shade);
+    delete layers[scheme].mix[prop];
+    adjustments.push({
+      scheme,
+      role,
+      requested: failed.foreground,
+      applied: hexOf(shade),
+      minimum,
+    });
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * Apply brand settings (`--primary`, `--primary-dark`, `--radius`, `--font`) to an app's
+ * `assets/tokens.css`, and check the result.
+ *
+ * Every opaque color is accepted. Buttons keep the exact color. The focus ring, links, text in the
+ * brand color, and any other role that would fail its contrast minimum take the closest shade that
+ * passes, and the result lists each one in `adjustments`. Tints, hover shades and the roles that a
+ * theme colors with its own brand follow the new color. All other tokens and the line endings stay.
+ *
+ * The contrast check is the one behind `tokens check`. The function throws when the stylesheet
+ * cannot be verified, or when a role of the application fails and has no passing shade.
  */
 export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
-  if (input.primary === undefined && input.radius === undefined && input.font === undefined) {
+  if (
+    input.primary === undefined && input.primaryDark === undefined &&
+    input.radius === undefined && input.font === undefined
+  ) {
     throw new Error(
-      'Specify at least one brand option: --primary <color>, --radius <sharp|default|soft>, or --font <family>.',
+      'Specify at least one brand option: --primary <color>, --primary-dark <color>, --radius <sharp|default|soft>, or --font <family>.',
     );
   }
   if (input.radius !== undefined && !BRAND_RADIUS_PRESETS.includes(input.radius)) {
@@ -234,241 +231,123 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     );
   }
   const fontStack = input.font !== undefined ? normalizeBrandFontStack(input.font) : undefined;
-  const primaryColor = input.primary !== undefined
-    ? parseBrandPrimaryColor(input.primary)
+  const primary = input.primary !== undefined ? parseBrandColor(input.primary) : undefined;
+  const ownDark = input.primaryDark !== undefined
+    ? parseBrandColor(input.primaryDark, '--primary-dark')
     : undefined;
 
   const eol = input.existingCss.includes('\r\n') ? '\r\n' : '\n';
   const { withoutBrand: baseCss } = extractBrandThemeBlock(input.existingCss);
-  const segmentedBase = segmentTokensCss(baseCss);
-  const resolved = resolveSegmentedSchemeTokens(segmentedBase, input.preset);
+  const segmented = segmentTokensCss(baseCss);
+  const resolved = resolveSegmentedSchemeTokens(segmented, input.preset);
   if (resolved.violation) {
     throw new Error(resolved.violation.reason);
   }
-  const failureBaselineKey = (
-    failure: { readonly scheme: string; readonly pair: string; readonly reason?: string },
-  ): string => {
-    if (failure.pair.endsWith('/app-css') && failure.reason) {
-      return `app/${failure.pair}/${failure.reason.replace(/at line \d+/g, 'at line ?')}`;
-    }
-    return `${failure.scheme}/${failure.pair}`;
-  };
-  const baselineAppConflictKeys = segmentedBase.appRegions.length > 0
-    ? new Set(
-      checkSegmentedTokensCssContrast(segmentedBase, { preset: input.preset }).failures
-        .filter((failure) => failure.pair.endsWith('/app-css'))
-        .map(failureBaselineKey),
-    )
-    : new Set<string>();
 
-  const schemeColor = (scheme: 'light' | 'dark', role: string, fallback: Color): Color => {
-    const map = resolved[scheme];
-    return resolveCssColorExpression(map.nsTokens[role] ?? '', map.customProps, scheme) ?? fallback;
-  };
-  const optionalSchemeColor = (scheme: 'light' | 'dark', role: string): Color | undefined => {
-    const map = resolved[scheme];
-    const expr = map.nsTokens[role];
-    return expr ? resolveCssColorExpression(expr, map.customProps, scheme) : undefined;
-  };
-
-  const fallbackWhite = new Color('srgb', [1, 1, 1]);
-  const fallbackBlack = new Color('srgb', [0.09, 0.09, 0.1]);
-  const lightBg = schemeColor('light', 'bg', fallbackWhite);
-  const lightSurface = schemeColor('light', 'surface', lightBg);
-  const lightCard = schemeColor('light', 'card', lightBg);
-  const lightMuted = optionalSchemeColor('light', 'muted');
-  const lightFg = schemeColor('light', 'fg', fallbackBlack);
-
-  const darkBg = schemeColor('dark', 'bg', fallbackBlack);
-  const darkSurface = schemeColor('dark', 'surface', darkBg);
-  const darkCard = schemeColor('dark', 'card', darkBg);
-  const darkMuted = optionalSchemeColor('dark', 'muted');
-  const darkFg = schemeColor('dark', 'fg', fallbackWhite);
-
-  const lightBase: Record<string, string> = {};
-  const lightOklch: Record<string, string> = {};
-  const lightMix: Record<string, string> = {};
-  const darkBase: Record<string, string> = {};
-  const darkOklch: Record<string, string> = {};
-  const darkMix: Record<string, string> = {};
-
-  let lightPrimaryHex: string | undefined;
-  let darkPrimaryHex: string | undefined;
-  let lightPrimaryFgHex: string | undefined;
-  let darkPrimaryFgHex: string | undefined;
-
-  if (primaryColor) {
-    const lightSurfaces = [lightBg, lightSurface, lightCard];
-    const darkSurfaces = [darkBg, darkSurface, darkCard];
-
-    const lightPrimary = primaryColor;
-    const darkPrimary = designDarkPrimary(lightPrimary, darkSurfaces, darkFg, darkBg);
-
-    const lightFgPick = pickAccessibleForeground(lightPrimary, lightBg, lightFg);
-    const darkFgPick = pickAccessibleForeground(darkPrimary, darkFg, darkBg);
-
-    lightPrimaryHex = hexOf(lightPrimary);
-    darkPrimaryHex = hexOf(darkPrimary);
-    lightPrimaryFgHex = hexOf(lightFgPick.color);
-    darkPrimaryFgHex = hexOf(darkFgPick.color);
-
-    const lightHoverTargetVar = lightFgPick.isLight ? 'var(--ns-fg)' : 'var(--ns-bg)';
-    const lightHoverTargetColor = lightFgPick.isLight ? lightFg : lightBg;
-    const lightHover = mixOklab(lightPrimary, lightHoverTargetColor, 0.88);
-
-    const darkHoverTargetVar = darkFgPick.isLight ? 'var(--ns-bg)' : 'var(--ns-fg)';
-    const darkHoverTargetColor = darkFgPick.isLight ? darkBg : darkFg;
-    const darkHover = mixOklab(darkPrimary, darkHoverTargetColor, 0.88);
-
-    const lightSubtle = mixWithTransparent(lightPrimary, 0.1);
-    const darkSubtle = mixWithTransparent(darkPrimary, 0.14);
-
-    const lightTextSurfaces = [
-      ...lightSurfaces,
-      sourceOver(lightSubtle, lightBg),
-      ...(lightMuted ? [sourceOver(lightMuted, lightBg)] : []),
-    ];
-    const darkTextSurfaces = [
-      ...darkSurfaces,
-      sourceOver(darkSubtle, darkBg),
-      ...(darkMuted ? [sourceOver(darkMuted, darkBg)] : []),
-    ];
-    const lightTextAdjusted = derivePrimaryText(lightPrimary, 'light', lightTextSurfaces);
-    const darkTextAdjusted = derivePrimaryText(darkPrimary, 'dark', darkTextSurfaces);
-
-    assignPrimarySchemeKnobs({
-      base: lightBase,
-      oklch: lightOklch,
-      mix: lightMix,
-      primary: lightPrimary,
-      fgHex: lightPrimaryFgHex,
-      hover: lightHover,
-      hoverTargetVar: lightHoverTargetVar,
-      bg: lightBg,
-      textAdjusted: lightTextAdjusted,
-      weights: {
-        subtle: 0.1,
-        border: 0.25,
-        container: 0.12,
-        accentSubtle: 0.08,
-        accentBorder: 0.18,
-      },
-    });
-    assignPrimarySchemeKnobs({
-      base: darkBase,
-      oklch: darkOklch,
-      mix: darkMix,
-      primary: darkPrimary,
-      fgHex: darkPrimaryFgHex,
-      hover: darkHover,
-      hoverTargetVar: darkHoverTargetVar,
-      bg: darkBg,
-      textAdjusted: darkTextAdjusted,
-      weights: {
-        subtle: 0.14,
-        border: 0.28,
-        container: 0.16,
-        accentSubtle: 0.12,
-        accentBorder: 0.24,
-      },
-    });
-  }
-
-  if (input.radius) {
-    Object.assign(lightBase, BRAND_RADIUS_KNOBS[input.radius]);
-    Object.assign(darkBase, BRAND_RADIUS_KNOBS[input.radius]);
-  }
-
-  if (fontStack) {
-    const fontKnobs = {
-      '--ns-font-sans': fontStack,
-      '--ns-font-heading': 'var(--ns-font-sans)',
-      '--ns-font-label': 'var(--ns-font-sans)',
-      '--ns-font-kpi': 'var(--ns-font-sans)',
+  const expression = (scheme: CssTokenScheme, role: string): string | undefined =>
+    resolved[scheme].nsTokens[role];
+  const followsPrimary = (scheme: CssTokenScheme, role: string): boolean => {
+    const seen = new Set<string>();
+    const visit = (prop: string): boolean => {
+      if (seen.has(prop)) return false;
+      seen.add(prop);
+      return collectReferencedCustomProps(resolved[scheme].customProps[prop] ?? '')
+        .some((next) => BRAND_ROOTS.has(next) || visit(next));
     };
-    Object.assign(lightBase, fontKnobs);
-    Object.assign(darkBase, fontKnobs);
-  }
+    return visit(`--ns-${role}`);
+  };
 
-  const lightSelector = resolved.context.lightSelectors.join(',\n');
-  const darkSelector = resolved.context.darkSelectors.join(',\n');
-  const sections: string[] = [
-    BRAND_THEME_START_MARKER,
-    formatBlock(lightSelector, lightBase),
-    formatBlock(darkSelector, darkBase),
-  ];
-
-  if (Object.keys(lightOklch).length > 0 || Object.keys(darkOklch).length > 0) {
-    const inner = [
-      Object.keys(lightOklch).length > 0 ? formatBlock(lightSelector, lightOklch) : '',
-      Object.keys(darkOklch).length > 0 ? formatBlock(darkSelector, darkOklch) : '',
-    ].filter(Boolean).join('\n\n');
-    sections.push(`@supports (color: oklch(50% 0.1 120)) {\n${inner}\n}`);
-  }
-  if (Object.keys(lightMix).length > 0 || Object.keys(darkMix).length > 0) {
-    const inner = [
-      Object.keys(lightMix).length > 0 ? formatBlock(lightSelector, lightMix) : '',
-      Object.keys(darkMix).length > 0 ? formatBlock(darkSelector, darkMix) : '',
-    ].filter(Boolean).join('\n\n');
-    sections.push(
-      `@supports (color: oklch(50% 0.1 120)) and (color: color-mix(in oklab, red, blue)) {\n${inner}\n}`,
-    );
-  }
-  sections.push(BRAND_THEME_END_MARKER);
-
-  const trimmedBase = baseCss.trimEnd();
-  const nextCssLf = `${trimmedBase}\n\n${sections.join('\n\n')}\n`;
-  const brandInner = `\n\n${sections.slice(1, -1).join('\n\n')}\n\n`;
-  const brandContentStartLine = lineAtOffset(trimmedBase, trimmedBase.length) + 2;
-  const nextOrder = (segmentedBase.generatedRules.at(-1)?.order ?? -1) + 1;
-  const brandParsed = parseGeneratedBlock(brandInner, brandContentStartLine, 'strict', nextOrder);
-  const contrast = checkSegmentedTokensCssContrast(
-    {
-      generatedRules: [...segmentedBase.generatedRules, ...brandParsed.rules],
-      appRegions: segmentedBase.appRegions,
-      violations: [...segmentedBase.violations, ...brandParsed.violations],
-      hasManagedMarkers: segmentedBase.hasManagedMarkers,
-    },
-    { preset: input.preset },
-  );
-
-  // Pre-existing app-region conflicts are reported but do not block the write; any failing
-  // generated-block pair or newly introduced app-region conflict refuses with no writes.
-  const newFailures = contrast.failures.filter((failure) => {
-    if (failure.pair.endsWith('/app-css')) {
-      return !baselineAppConflictKeys.has(failureBaselineKey(failure));
+  const layers: BrandLayers = {
+    light: { base: {}, oklch: {}, mix: {} },
+    dark: { base: {}, oklch: {}, mix: {} },
+  };
+  const adjustments: BrandColorAdjustment[] = [];
+  const solved: Partial<Record<CssTokenScheme, { primary: string; foreground: string }>> = {};
+  for (const scheme of SCHEMES) {
+    const color = scheme === 'dark' ? ownDark ?? primary : primary;
+    if (color) {
+      const brand = deriveBrandColors({
+        scheme,
+        language: resolved.context.language,
+        primary: color,
+        exact: scheme === 'light' || ownDark !== undefined,
+        themeColor: (role) => {
+          const value = expression(scheme, role);
+          return value
+            ? resolveCssColorExpression(value, resolved[scheme].customProps, scheme)
+            : undefined;
+        },
+        followsPrimary: (role) => followsPrimary(scheme, role),
+      });
+      Object.assign(layers[scheme].base, brand.base);
+      Object.assign(layers[scheme].oklch, brand.oklch);
+      Object.assign(layers[scheme].mix, brand.mix);
+      adjustments.push(...brand.adjustments);
+      solved[scheme] = { primary: hexOf(brand.primary), foreground: hexOf(brand.foreground) };
     }
-    return true;
-  });
-  if (newFailures.length > 0) {
-    const details = newFailures.map((failure) =>
+    if (input.radius) Object.assign(layers[scheme].base, BRAND_RADIUS_KNOBS[input.radius]);
+    if (fontStack) {
+      Object.assign(layers[scheme].base, {
+        '--ns-font-sans': fontStack,
+        '--ns-font-heading': 'var(--ns-font-sans)',
+        '--ns-font-label': 'var(--ns-font-sans)',
+        '--ns-font-kpi': 'var(--ns-font-sans)',
+      });
+    }
+  }
+
+  const selectors = {
+    light: resolved.context.lightSelectors.join(',\n'),
+    dark: resolved.context.darkSelectors.join(',\n'),
+  };
+  let sections = brandSections(selectors, layers);
+  let contrast = checkWithBrand(baseCss, segmented, sections, input.preset);
+  let caused: readonly CssContrastFailure[] = [];
+  if (contrast.failures.length > 0) {
+    // A failure that the stylesheet had before is reported. It does not stop the change.
+    const before = new Set(
+      checkSegmentedTokensCssContrast(segmented, { preset: input.preset }).failures
+        .map(failureKey),
+    );
+    const isNew = (failure: CssContrastFailure): boolean => !before.has(failureKey(failure));
+    caused = contrast.failures.filter(isNew);
+    for (let pass = 0; caused.length > 0 && pass < MAX_REPAIR_PASSES; pass++) {
+      if (!repairForegrounds(caused, contrast, layers, expression, adjustments)) break;
+      sections = brandSections(selectors, layers);
+      contrast = checkWithBrand(baseCss, segmented, sections, input.preset);
+      caused = contrast.failures.filter(isNew);
+    }
+  }
+  if (caused.length > 0) {
+    const details = caused.map((failure) =>
       failure.reason
         ? `  - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
         : `  - [${failure.scheme}] --ns-${failure.foregroundRole} (${failure.foreground}) on --ns-${failure.backgroundRole} (${failure.background}): ${
           failure.ratio.toFixed(2)
         }:1 < ${failure.minimum}:1`
     );
-    const label = input.primary !== undefined
-      ? `Unsafe --primary color "${input.primary}"`
-      : 'Unsafe brand theme';
     throw new Error(
-      `${label}: failed WCAG AA contrast requirements:\n${
+      `Cannot apply the brand settings. These roles of the stylesheet cannot be verified or have no shade with enough contrast:\n${
         details.join('\n')
-      }\nChoose an opaque color that clears >= 4.5:1 text contrast and >= 3:1 focus ring contrast against both Light and Dark surfaces.`,
+      }\nChange these roles in assets/tokens.css, then run the command again.`,
     );
   }
 
-  const changedTokens = [...new Set([...Object.keys(lightBase), ...Object.keys(darkBase)])];
-  const nextCss = eol === '\r\n' ? nextCssLf.replaceAll('\n', '\r\n') : nextCssLf;
-
+  const block = [BRAND_THEME_START_MARKER, ...sections, BRAND_THEME_END_MARKER].join('\n\n');
+  const css = `${baseCss.trimEnd()}\n\n${block}\n`;
   return {
-    css: nextCss,
-    changedTokens,
+    css: eol === '\r\n' ? css.replaceAll('\n', '\r\n') : css,
+    changedTokens: [
+      ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),
+    ],
     contrast,
-    ...(lightPrimaryHex ? { lightPrimary: lightPrimaryHex } : {}),
-    ...(darkPrimaryHex ? { darkPrimary: darkPrimaryHex } : {}),
-    ...(lightPrimaryFgHex ? { lightPrimaryFg: lightPrimaryFgHex } : {}),
-    ...(darkPrimaryFgHex ? { darkPrimaryFg: darkPrimaryFgHex } : {}),
+    adjustments,
+    ...(solved.light
+      ? { lightPrimary: solved.light.primary, lightPrimaryFg: solved.light.foreground }
+      : {}),
+    ...(solved.dark
+      ? { darkPrimary: solved.dark.primary, darkPrimaryFg: solved.dark.foreground }
+      : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(fontStack ? { font: fontStack } : {}),
   };

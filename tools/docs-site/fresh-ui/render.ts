@@ -348,6 +348,9 @@ export function builderPage(
     }</small></span></label>`
   ).join('');
 
+  const colorField = (key: string, title: string, placeholder: string) =>
+    `<div class="ns-brand"><label for="ns-brand-${key}">${title}</label><div class="ns-brand__row"><input type="color" data-brand-swatch="${key}" aria-label="Choose: ${title}" value="#0b5fff"><input type="text" id="ns-brand-${key}" data-brand-color="${key}" maxlength="64" autocomplete="off" spellcheck="false" placeholder="${placeholder}"></div></div>`;
+
   const style = COMPONENT_STYLES[0];
   const panel =
     '<form class="ns-builder__panel" data-builder-controls aria-label="Theme settings">' +
@@ -363,9 +366,11 @@ export function builderPage(
       'brand',
       'Your color',
       'From the theme',
-      '<div class="ns-brand"><label for="ns-brand-color">Primary color</label><div class="ns-brand__row"><input type="color" data-brand-swatch aria-label="Choose a primary color" value="#0b5fff"><input type="text" id="ns-brand-color" data-brand-color maxlength="64" autocomplete="off" spellcheck="false" placeholder="#0b5fff"><button type="button" data-brand-reset hidden>Reset color</button></div></div>' +
-        '<p class="ns-pick__hint">Enter an opaque CSS color. The theme derives its hover, focus and text colors from it, in light and dark.</p>' +
-        '<div class="ns-brand__result" role="status"><p data-brand-message></p><ul data-brand-failures></ul></div>',
+      colorField('primary', 'Primary color', '#0b5fff') +
+        colorField('primaryDark', 'Color in dark mode', 'Same color') +
+        '<p class="ns-pick__hint">Any CSS color works. Buttons use it as it is. The hover, focus and text colors follow from it, in light and dark.</p>' +
+        '<button type="button" data-brand-reset hidden>Use the colors of the theme</button>' +
+        '<div class="ns-brand__result" role="status"><p data-brand-message></p><p data-brand-note hidden>Your color has too little contrast for these parts. They use the closest shade that passes.</p><ul data-brand-shades></ul></div>',
     ) +
     facetPickers +
     picker(
@@ -454,7 +459,7 @@ export function builderPage(
     '<div class="ns-out-command"><div class="ns-out-command__head"><h3><label for="ns-preset-code">Preset code</label></h3><span class="ns-out-actions"><button type="button" class="ns-copy" data-copy="code">Copy code</button><button type="button" class="ns-copy" data-copy="link">Copy share link</button></span></div>' +
     `<textarea id="ns-preset-code" data-preset-code readonly rows="2" spellcheck="false">${
       e(preset.code)
-    }</textarea><p>The code holds the theme and the icon set. The share link also holds your color.</p></div>` +
+    }</textarea><p>The code holds the theme and the icon set. The share link also holds your colors.</p></div>` +
     command(
       'task',
       'deno task',

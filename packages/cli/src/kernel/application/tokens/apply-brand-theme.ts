@@ -15,10 +15,11 @@ export interface ApplyBrandThemeDependencies {
   readonly paths?: UiRegistryPathPort;
 }
 
-/** Input for `netscript ui:theme` brand knob generation. */
+/** Brand settings for `netscript ui:theme`. */
 export interface ApplyBrandThemeInput {
   readonly root: string;
   readonly primary?: string;
+  readonly primaryDark?: string;
   readonly radius?: BrandRadiusPreset;
   readonly font?: string;
   readonly dryRun?: boolean;
@@ -43,17 +44,20 @@ export function parseBrandRadiusPreset(value: string): BrandRadiusPreset {
 }
 
 /**
- * Rewrite only the brand knobs (`--primary`, `--radius`, `--font`) in an application's
- * `assets/tokens.css`, preserving every other token and validating WCAG AA contrast before any
- * write. Never adds a theme item or mutates unrelated files.
+ * Apply brand settings (`--primary`, `--primary-dark`, `--radius`, `--font`) to an application's
+ * `assets/tokens.css`. Every other token stays. Roles that would miss their WCAG AA contrast take
+ * the closest passing shade before any write. Never adds a theme item or changes other files.
  */
 export async function applyBrandTheme(
   input: ApplyBrandThemeInput,
   dependencies: ApplyBrandThemeDependencies,
 ): Promise<ApplyBrandThemeResult> {
-  if (input.primary === undefined && input.radius === undefined && input.font === undefined) {
+  if (
+    input.primary === undefined && input.primaryDark === undefined &&
+    input.radius === undefined && input.font === undefined
+  ) {
     throw new Error(
-      'Specify at least one brand knob: --primary <color>, --radius sharp|default|soft, or --font <family>.',
+      'Specify at least one brand setting: --primary <color>, --primary-dark <color>, --radius sharp|default|soft, or --font <family>.',
     );
   }
   if (input.radius !== undefined) {
@@ -79,6 +83,7 @@ export async function applyBrandTheme(
     existingCss,
     ...(preset ? { preset } : {}),
     primary: input.primary,
+    primaryDark: input.primaryDark,
     radius: input.radius,
     font: input.font,
   };

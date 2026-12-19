@@ -8,26 +8,41 @@ const source = (id: string): Promise<string> =>
     new URL(`../../../packages/fresh-ui/registry/theme/presets/${id}.css`, import.meta.url),
   );
 
-Deno.test('a color gives the override block that ui:theme writes, on every theme', async () => {
+const colors = (primary: string, primaryDark = '') => ({ primary, primaryDark });
+
+Deno.test('the colors give the override block that ui:theme writes, on every theme', async () => {
   for (const { id } of TOKEN_PRESETS) {
     const existingCss = await source(id);
-    const primary = '#0b5fff';
-    const outcome = applyBrand(existingCss, id, primary);
-    const cli = generateBrandTheme({ existingCss, preset: id, primary });
+    const [primary, primaryDark] = ['#ffd400', '#7c3aed'];
+    const outcome = applyBrand(existingCss, id, colors(primary, primaryDark));
+    const cli = generateBrandTheme({ existingCss, preset: id, primary, primaryDark });
     assertEquals(`${existingCss.trimEnd()}\n\n${outcome.css}`, cli.css, id);
     assertEquals(
       outcome.message,
-      `${cli.changedTokens.length} tokens change. ${cli.contrast.passed} of ${cli.contrast.checks} contrast pairs pass in light and dark.`,
+      `All ${cli.contrast.checks} contrast pairs pass in light and dark.`,
     );
-    assertEquals(outcome.failures, []);
+    assertEquals(
+      outcome.shades.map(({ color }) => color),
+      cli.adjustments.map((row) => row.applied),
+    );
   }
 });
 
-Deno.test('a refused color changes nothing and names the failing pairs', async () => {
-  const outcome = applyBrand(await source('cupertino'), 'cupertino', '#ffff00');
-  assertEquals(outcome.css, '');
-  assertEquals(outcome.message, `Refused. ${outcome.failures.length} contrast pairs fail:`);
-  assert(outcome.failures[0].startsWith('[light] --ns-ring (#ffff00) on --ns-bg ('));
+Deno.test('the result names every part that uses a close shade, and stays silent without one', async () => {
+  const css = await source('cupertino');
+  const yellow = applyBrand(css, 'cupertino', colors('#ffff00'));
+  assertEquals(yellow.shades.map(({ label }) => label), [
+    'Focus ring, light mode',
+    'Links and text, light mode',
+  ]);
+  const own = applyBrand(css, 'cupertino', colors('#0848c4', '#5aa9ff'));
+  assertEquals([own.shades, own.dark], [[], '#5aa9ff']);
+  // Black would not show on a dark page, so the swatch for dark mode gets the light color.
+  assertEquals(applyBrand(css, 'cupertino', colors('#000000')).dark, '#eeeeee');
+  // The dark color works without a primary color.
+  assert(
+    applyBrand(css, 'cupertino', colors('', '#5aa9ff')).css.includes('--ns-primary: #5aa9ff;'),
+  );
 });
 
 Deno.test('text that is not an opaque color is refused before it reaches a command', async () => {
@@ -42,15 +57,16 @@ Deno.test('text that is not an opaque color is refused before it reaches a comma
       'a'.repeat(65),
     ]
   ) {
-    const outcome = applyBrand(css, 'studio-utility', input);
-    assertEquals(outcome, {
-      css: '',
-      message: 'Enter a CSS color, for example #0b5fff.',
-      failures: [],
-    }, input);
+    for (const given of [colors(input), colors('#0b5fff', input)]) {
+      assertEquals(applyBrand(css, 'studio-utility', given), {
+        css: '',
+        message: 'Enter a CSS color, for example #0b5fff.',
+        shades: [],
+      }, input);
+    }
   }
   for (const input of ['not-a-color', '#0b5fff80']) {
-    const outcome = applyBrand(css, 'studio-utility', input);
+    const outcome = applyBrand(css, 'studio-utility', colors(input));
     assertEquals(outcome.css, '', input);
     assert(outcome.message, input);
   }

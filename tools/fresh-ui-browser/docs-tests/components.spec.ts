@@ -238,7 +238,7 @@ test('your color matches ui:theme, stays in the share link and names a refused p
     });
   const original = await primary();
   const command = page.locator('[data-preset-command="ui:theme"]');
-  const field = page.locator('[data-brand-color]');
+  const field = page.getByLabel('Primary color', { exact: true });
   await expect(command).toBeHidden();
   await page.locator('[data-pick="brand"] > summary').click();
   await field.fill('#0b5fff');
@@ -251,20 +251,39 @@ test('your color matches ui:theme, stays in the share link and names a refused p
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   await expect(field).toHaveValue('#0b5fff');
   await expect.poll(primary).toEqual([11, 95, 255]);
-  // A refused color leaves the theme as it was and offers no command.
+  // Yellow stays on buttons. The parts that need more contrast are listed with their shade.
   await page.locator('[data-pick="brand"] > summary').click();
   await field.fill('#ffff00');
   await field.press('Enter');
-  await expect(page.locator('[data-brand-message]')).toContainText('Refused.');
-  await expect(page.locator('[data-brand-failures] li').first()).toContainText(
-    '--ns-ring (#ffff00) on --ns-bg',
+  await expect(page.locator('[data-brand-message]')).toContainText('contrast pairs pass');
+  await expect(page.locator('[data-brand-shades] li').first()).toContainText(
+    /^Focus ring, light mode#[0-9a-f]{6}$/,
   );
-  await expect(command).toBeHidden();
-  await expect(page).not.toHaveURL(/primary=/);
-  await expect.poll(primary).toEqual(original);
-  await page.getByRole('button', { name: 'Reset color' }).click();
+  await expect.poll(primary).toEqual([255, 255, 0]);
+  await expect(command).toContainText('ui:theme --primary "#ffff00"');
+  // An own color for dark mode joins the command and the link.
+  const darkField = page.getByLabel('Color in dark mode', { exact: true });
+  await darkField.fill('#7c3aed');
+  await darkField.press('Enter');
+  await expect(command).toContainText('--primary "#ffff00" --primary-dark "#7c3aed"');
+  await expect(page).toHaveURL(/[?&]primaryDark=%237c3aed/);
+  await page.locator('label').filter({ has: page.locator('input[name="scheme"][value="dark"]') })
+    .click();
+  await expect.poll(primary).toEqual([124, 58, 237]);
+  await page.locator('label').filter({ has: page.locator('input[name="scheme"][value="light"]') })
+    .click();
+  await page.getByRole('button', { name: 'Use the colors of the theme' }).click();
   await expect(page.locator('[data-brand-message]')).toHaveText('');
   await expect(field).toBeFocused();
+  await expect(command).toBeHidden();
+  await expect(page).not.toHaveURL(/primary/);
+  await expect.poll(primary).toEqual(original);
+  // Text that is not a color changes nothing and offers no command.
+  await field.fill('not-a-color');
+  await field.press('Enter');
+  await expect(page.locator('[data-brand-message]')).toContainText('Invalid color "not-a-color"');
+  await expect(command).toBeHidden();
+  await expect.poll(primary).toEqual(original);
   // A shared link cannot place shell syntax in a command.
   await page.goto('create/?primary=' + encodeURIComponent('"; echo injected #'));
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
@@ -283,7 +302,7 @@ test('a color check that does not load keeps the builder usable and shows no com
   const message = page.locator('[data-brand-message]');
   const command = page.locator('[data-preset-command="ui:theme"]');
   const root = page.frameLocator('[data-component-preview]').locator('html');
-  const field = page.locator('[data-brand-color]');
+  const field = page.getByLabel('Primary color', { exact: true });
   // One theme's stylesheet fails: the theme still changes everywhere, without the color.
   await page.route('**/cupertino.source.txt', (route) => route.fulfill({ status: 500 }));
   await page.goto('create/?primary=%20%230b5fff%20');

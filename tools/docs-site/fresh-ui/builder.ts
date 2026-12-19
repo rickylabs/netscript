@@ -44,18 +44,28 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const code = q<HTMLTextAreaElement>('[data-preset-code]');
   const status = q<HTMLElement>('[data-builder-status]');
   const full = q<HTMLAnchorElement>('[data-full-page]');
-  const color = q<HTMLInputElement>('[data-brand-color]');
-  const swatch = q<HTMLInputElement>('[data-brand-swatch]');
+  /** The color fields: `primary` for both schemes, `primaryDark` for an own dark color. */
+  const fields = (['primary', 'primaryDark'] as const).map((key) => ({
+    key,
+    text: q<HTMLInputElement>(`[data-brand-color="${key}"]`),
+    swatch: q<HTMLInputElement>(`[data-brand-swatch="${key}"]`),
+  }));
   const previewUrl = new URL(frame.src, location.href);
   const defaults = card(DEFAULT_PRESET).dataset;
   let theme = DEFAULT_PRESET;
   let icons = DEFAULT_ICON_LIBRARY;
   let screen = DEFAULT_SCREEN;
   let explicitScheme: string | undefined;
-  // `primary` is what the reader entered; `accepted` is empty until the theme function allows it.
-  let primary = '';
-  let accepted = '';
-  /** The stylesheet of the accepted color. The preview applies it as is. */
+  // `entered` is what the reader typed; `accepted` is empty until the theme function reads it.
+  const noColors = { primary: '', primaryDark: '' };
+  let entered = noColors;
+  let accepted = noColors;
+  const hasColor = (colors: typeof noColors): boolean => !!(colors.primary || colors.primaryDark);
+  const colorsIn = (query: URLSearchParams): typeof noColors => ({
+    primary: query.get('primary')?.trim() ?? '',
+    primaryDark: query.get('primaryDark')?.trim() ?? '',
+  });
+  /** The stylesheet of the accepted colors. The preview applies it as is. */
   let brandCss = '';
   let renders = 0;
   const scheme = (): string => explicitScheme ?? docsScheme();
@@ -70,7 +80,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     scheme: scheme(),
     icons,
     component: screen,
-    primary: accepted,
+    ...accepted,
   });
   /** The last complete state. A preview that gets ready during a color check receives this one. */
   let settled: ReturnType<typeof state> & { brandCss: string } | undefined;
@@ -92,33 +102,53 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     icons = choice.iconLibrary;
   };
 
-  /** Check the color on the selected theme. The checker loads with the first color. */
+  /** Apply the colors to the selected theme. The theme function loads with the first color. */
   const checkColor = async (id: number): Promise<void> => {
+    const colors = entered;
     let outcome: BrandOutcome | undefined;
     try {
-      if (primary) outcome = await (await import('./brand.ts')).brandTheme(theme, primary);
+      if (hasColor(colors)) {
+        outcome = await (await import('./brand.ts')).brandTheme(theme, colors);
+      }
     } catch {
-      // Without the checker the theme still applies, with its own color.
+      // Without the theme function the theme still applies, with its own color.
       const message = 'The color check did not load. Reload this page to try again.';
-      outcome = { css: '', message, failures: [] };
+      outcome = { css: '', message, shades: [] };
     }
     if (id !== renders) return;
     brandCss = outcome?.css ?? '';
-    accepted = brandCss ? primary : '';
-    color.value = primary;
-    if (/^#[\da-f]{6}$/i.test(primary)) swatch.value = primary;
-    const failures = (outcome?.failures ?? []).map((failure) => {
+    accepted = brandCss ? colors : noColors;
+    for (const { key, text, swatch } of fields) {
+      text.value = colors[key];
+      const shown = colors[key] || (key === 'primaryDark' && outcome?.dark) || '';
+      if (/^#[\da-f]{6}$/i.test(shown)) swatch.value = shown;
+    }
+    const shades = (outcome?.shades ?? []).map(({ label, color }) => {
       const item = document.createElement('li');
-      item.textContent = failure;
+      const chip = item.appendChild(document.createElement('span'));
+      chip.className = 'ns-brand__chip';
+      chip.style.background = color;
+      item.append(label, Object.assign(document.createElement('code'), { textContent: color }));
       return item;
     });
     q('[data-brand-message]').textContent = outcome?.message ?? '';
-    q('[data-brand-failures]').replaceChildren(...failures);
-    q<HTMLElement>('[data-brand-reset]').hidden = !primary;
-    q<HTMLElement>('[data-brand-command]').hidden = !accepted;
-    text('[data-current="brand"]', accepted || 'From the theme');
+    q('[data-brand-shades]').replaceChildren(...shades);
+    q<HTMLElement>('[data-brand-note]').hidden = !shades.length;
+    q<HTMLElement>('[data-brand-reset]').hidden = !hasColor(colors);
+    q<HTMLElement>('[data-brand-command]').hidden = !hasColor(accepted);
+    const { primary, primaryDark } = accepted;
+    text(
+      '[data-current="brand"]',
+      [primary, primaryDark && `${primaryDark} in dark mode`].filter(Boolean).join(', ') ||
+        'From the theme',
+    );
     const command = q('[data-preset-command="ui:theme"]');
-    command.textContent = command.textContent!.replace(/"[^"]*"/, () => `"${accepted}"`);
+    command.textContent = command.textContent!.replace(
+      /ui:theme.*$/,
+      () =>
+        'ui:theme' + (primary && ` --primary "${primary}"`) +
+        (primaryDark && ` --primary-dark "${primaryDark}"`),
+    );
   };
 
   const sync = async (): Promise<void> => {
@@ -190,8 +220,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     const share = new URL(location.href);
     share.searchParams.set('preset', value);
-    if (accepted) share.searchParams.set('primary', accepted);
-    else share.searchParams.delete('primary');
+    for (const { key } of fields) {
+      if (accepted[key]) share.searchParams.set(key, accepted[key]);
+      else share.searchParams.delete(key);
+    }
     history.replaceState(null, '', share);
   };
   const update = (): void => {
@@ -203,7 +235,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   if (query) {
     await choose(query).catch(fail);
   }
-  primary = shared.get('primary')?.trim() ?? '';
+  entered = colorsIn(shared);
 
   root.addEventListener('change', (event) => {
     const input = event.target as HTMLInputElement;
@@ -242,15 +274,18 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (!explicitScheme) update();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
 
-  const recolor = (value: string): void => {
-    primary = value.trim();
-    update();
-  };
-  swatch.addEventListener('input', () => recolor(swatch.value));
-  color.addEventListener('change', () => recolor(color.value));
+  for (const { key, text, swatch } of fields) {
+    const recolor = (value: string): void => {
+      entered = { ...entered, [key]: value.trim() };
+      update();
+    };
+    swatch.addEventListener('input', () => recolor(swatch.value));
+    text.addEventListener('change', () => recolor(text.value));
+  }
   q('[data-brand-reset]').addEventListener('click', () => {
-    recolor('');
-    color.focus();
+    entered = noColors;
+    update();
+    fields[0].text.focus();
   });
   // Enter in the color field applies the color; the panel has nothing to submit.
   q('[data-builder-controls]').addEventListener('submit', (event) => event.preventDefault());
@@ -262,10 +297,14 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       const input = String(new FormData(form).get('preset') ?? '').trim();
       await choose(input);
       if (/^https?:/.test(input)) {
-        primary = new URL(input).searchParams.get('primary')?.trim() ?? '';
+        entered = colorsIn(new URL(input).searchParams);
       }
       await sync();
-      say(primary && !accepted ? 'Preset applied without the color.' : 'Preset applied.');
+      say(
+        hasColor(entered) && !hasColor(accepted)
+          ? 'Preset applied without the color.'
+          : 'Preset applied.',
+      );
     } catch (error) {
       fail(error);
     }
