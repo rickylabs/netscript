@@ -273,6 +273,45 @@ test('your color matches ui:theme, stays in the share link and names a refused p
   expect(errors).toEqual([]);
 });
 
+test('a color check that does not load keeps the builder usable and shows no command', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const sources: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('.source.txt')) sources.push(request.url());
+  });
+  const message = page.locator('[data-brand-message]');
+  const command = page.locator('[data-preset-command="ui:theme"]');
+  const root = page.frameLocator('[data-component-preview]').locator('html');
+  const field = page.locator('[data-brand-color]');
+  // One theme's stylesheet fails: the theme still changes everywhere, without the color.
+  await page.route('**/cupertino.source.txt', (route) => route.fulfill({ status: 500 }));
+  await page.goto('create/?primary=%20%230b5fff%20');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(field).toHaveValue('#0b5fff');
+  await expect(command).toContainText('--primary "#0b5fff"');
+  // The preview applies the block that the builder checked; it does not load the theme again.
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  expect(sources).toHaveLength(1);
+  await pick(page, 'theme', 'cupertino');
+  await expect(message).toContainText('did not load');
+  await expect(root).toHaveAttribute('data-preset', 'cupertino');
+  await expect(checkedTheme(page)).toHaveValue('cupertino');
+  await expect(command).toBeHidden();
+  await expect(page).not.toHaveURL(/primary=/);
+  await pick(page, 'theme', 'studio-utility');
+  await expect(command).toContainText('--primary "#0b5fff"');
+  // The checker itself fails on the first load of a shared link: the controls still unlock.
+  await page.route('**/brand-*.js', (route) => route.abort());
+  await page.goto('create/?primary=%230b5fff');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(message).toContainText('did not load');
+  await expect(command).toBeHidden();
+  await pick(page, 'theme', 'bloom');
+  await expect(root).toHaveAttribute('data-preset', 'bloom');
+  expect(errors).toEqual([]);
+});
+
 test('builder facets, icons, screens and scheme drive the live preview', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -477,7 +516,9 @@ test(
                 /["']/g,
                 '',
               );
-            const used = new Set(['--ns-font-sans', '--ns-font-heading'].map(first));
+            const used = new Set(
+              ['--ns-font-sans', '--ns-font-heading', '--ns-font-mono'].map(first),
+            );
             const faces = [...fonts].filter((face) => used.has(face.family.replace(/["']/g, '')));
             return [...used].every((family) =>
               faces.some((face) =>

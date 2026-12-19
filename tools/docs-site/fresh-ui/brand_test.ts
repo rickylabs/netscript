@@ -34,8 +34,6 @@ Deno.test('text that is not an opaque color is refused before it reaches a comma
   const css = await source('studio-utility');
   for (
     const input of [
-      'not-a-color',
-      '#0b5fff80',
       '"; echo injected #',
       '$(echo injected)',
       '`echo`',
@@ -44,6 +42,14 @@ Deno.test('text that is not an opaque color is refused before it reaches a comma
       'a'.repeat(65),
     ]
   ) {
+    const outcome = applyBrand(css, 'studio-utility', input);
+    assertEquals(outcome, {
+      css: '',
+      message: 'Enter a CSS color, for example #0b5fff.',
+      failures: [],
+    }, input);
+  }
+  for (const input of ['not-a-color', '#0b5fff80']) {
     const outcome = applyBrand(css, 'studio-utility', input);
     assertEquals(outcome.css, '', input);
     assert(outcome.message, input);

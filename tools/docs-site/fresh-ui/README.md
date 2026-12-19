@@ -54,7 +54,9 @@ browser examples, with their host boundary documented.
 shows the block that the command writes. `brand.ts` holds it together with Color.js, about 95 KB of
 JavaScript, and loads with the first color. The function reads the stylesheet that an app starts
 with, so the build also publishes each preset as `presets/<id>.source.txt`, before the site compiles
-it. A refused color shows the failing contrast pairs and no command. The preset code cannot hold a
+it. The builder sends the accepted block to the preview, so the two cannot differ. A refused color
+shows the failing contrast pairs and no command. If the check does not load, the theme applies
+without the color. The preset code cannot hold a
 color; the share link holds it as `&primary=`.
 
 The commands run the CLI with `deno run`, at the version in the release tag of the docs channel.

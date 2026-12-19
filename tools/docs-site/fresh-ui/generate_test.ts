@@ -191,6 +191,8 @@ Deno.test('the first command creates the order starter at the release of the cha
 Deno.test('every theme has its fonts on the site, with the weights that its app imports', async () => {
   const themes = await themeFonts();
   assertEquals([...themes.keys()].sort(), TOKEN_PRESETS.map((preset) => preset.id).sort());
+  const license = await Deno.readTextFile(`${THEME_FONTS}/OFL.txt`);
+  const notices = new Set([...license.matchAll(/^(.+)\nCopyright /gm)].map(([, family]) => family));
   for (const [id, fonts] of themes) {
     // On failure, run tools/docs-site/fresh-ui/theme-fonts.ts and commit its output.
     const css = await Deno.readTextFile(`${THEME_FONTS}/${id}.css`);
@@ -205,6 +207,8 @@ Deno.test('every theme has its fonts on the site, with the weights that its app 
     for (const [, family, , file] of hosted) {
       assert(!/^(?:https?:)?\/\//.test(file), `${id} ${family} is a local file`);
       assert((await Deno.stat(`${THEME_FONTS}/${file}`)).isFile, `${id} ${file}`);
+      // Files next to the stylesheet carry their notice here; `../` files have their own.
+      if (!file.startsWith('../')) assert(notices.has(family), `${family} license notice`);
     }
   }
 });

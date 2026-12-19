@@ -1,3 +1,4 @@
+import type { BrandOutcome } from './brand.ts';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 
 const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
@@ -54,6 +55,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   // `primary` is what the reader entered; `accepted` is empty until the theme function allows it.
   let primary = '';
   let accepted = '';
+  /** The stylesheet of the accepted color. The preview applies it as is. */
+  let brandCss = '';
   let renders = 0;
   const scheme = (): string => explicitScheme ?? docsScheme();
   const say = (message: string): void => {
@@ -70,7 +73,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     primary: accepted,
   });
   const post = (): void =>
-    frame.contentWindow?.postMessage({ type: 'ns-builder-state', state: state() }, location.origin);
+    frame.contentWindow?.postMessage(
+      { type: 'ns-builder-state', state: { ...state(), brandCss } },
+      location.origin,
+    );
   const choose = async (input: string): Promise<void> => {
     const known = themes.find((entry) => entry.dataset.code === input);
     const choice = known
@@ -84,11 +90,17 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
 
   /** Check the color on the selected theme. The checker loads with the first color. */
   const checkColor = async (id: number): Promise<void> => {
-    const outcome = primary
-      ? await (await import('./brand.ts')).brandTheme(theme, primary)
-      : undefined;
+    let outcome: BrandOutcome | undefined;
+    try {
+      if (primary) outcome = await (await import('./brand.ts')).brandTheme(theme, primary);
+    } catch {
+      // Without the checker the theme still applies, with its own color.
+      const message = 'The color check did not load. Reload this page to try again.';
+      outcome = { css: '', message, failures: [] };
+    }
     if (id !== renders) return;
-    accepted = outcome?.css ? primary : '';
+    brandCss = outcome?.css ?? '';
+    accepted = brandCss ? primary : '';
     color.value = primary;
     if (/^#[\da-f]{6}$/i.test(primary)) swatch.value = primary;
     const failures = (outcome?.failures ?? []).map((failure) => {
@@ -186,7 +198,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   if (query) {
     await choose(query).catch(fail);
   }
-  primary = shared.get('primary') ?? '';
+  primary = shared.get('primary')?.trim() ?? '';
 
   root.addEventListener('change', (event) => {
     const input = event.target as HTMLInputElement;
@@ -244,9 +256,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     try {
       const input = String(new FormData(form).get('preset') ?? '').trim();
       await choose(input);
-      if (/^https?:/.test(input)) primary = new URL(input).searchParams.get('primary') ?? '';
+      if (/^https?:/.test(input)) {
+        primary = new URL(input).searchParams.get('primary')?.trim() ?? '';
+      }
       await sync();
-      say('Preset applied.');
+      say(primary && !accepted ? 'Preset applied without the color.' : 'Preset applied.');
     } catch (error) {
       fail(error);
     }

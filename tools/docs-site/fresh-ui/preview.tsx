@@ -13,6 +13,8 @@ interface PreviewState {
   component: string;
   /** The reader's own color, or an empty string for the color of the theme. */
   primary: string;
+  /** The stylesheet of that color, from the builder. A page opened on its own computes it. */
+  brandCss?: string;
 }
 
 /**
@@ -49,12 +51,11 @@ export async function start(
     }, location.origin);
   };
   const paint = async (): Promise<void> => {
-    const { theme, scheme, icons, component, primary } = state;
+    const { theme, scheme, icons, component, primary, brandCss } = state;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
-    const override = primary
-      ? (await (await import('./brand.ts')).brandTheme(preset.id, primary)).css
-      : '';
+    const override = brandCss ??
+      (primary ? (await (await import('./brand.ts')).brandTheme(preset.id, primary)).css : '');
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
