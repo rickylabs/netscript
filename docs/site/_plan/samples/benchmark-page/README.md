@@ -59,6 +59,5 @@ changes.
 ## Before it becomes a docs page
 
 This code was written to settle the design. The names in `figs.js` are short and there are no unit
-tests. The docs need typed modules and tests for each chart function.
-[The plan](../../16-docs-engine-plan.md) compares this renderer with TanStack Charts before that
-work starts.
+tests. The page in the docs draws these charts with `@netscript/charts`, as
+[the plan](../../16-docs-engine-plan.md) describes in step 7.

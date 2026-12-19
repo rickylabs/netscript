@@ -263,18 +263,12 @@ were taken the same way.
 
 ### 7. Benchmark page
 
-Compare two ways to draw the charts before writing the final code:
+The page starts with the renderer from [`samples/benchmark-page/`](./samples/benchmark-page/), which has
+26.7 KB of compressed script. When `@netscript/charts` is available
+([chart package](../../../rfcs/0000-charts-package.md)), the page draws the same charts with it and the renderer
+is deleted. `Ranking` draws throughput, latency and cold starts, `Scatter` draws latency against throughput.
 
-| | Own renderer | TanStack Charts |
-| --- | --- | --- |
-| Script for the page, compressed | 26.7 KB | To measure |
-| Work | Types and tests for 26 chart functions | Marks with depth, movement between states |
-
-Build three charts with TanStack Charts: the throughput bars, the latency bars and the cold starts. Choose it
-if those three look the same, work with the keyboard, and the page stays under its limit. Otherwise keep the
-renderer from [`samples/benchmark-page/`](./samples/benchmark-page/).
-
-Both columns count against the limit of 60 KB for this page. The numbers load from one data file, which
+The script of this page has a limit of 60 KB. The numbers load from one data file, which
 `extract.py` writes from the benchmark receipts. The two NetScript series are named `NetScript-stable`
 and `NetScript-next`, and `ns-stable` and `ns-next` in narrow places. No chart shows a version. The method
 section names the measured versions, from the receipts.
