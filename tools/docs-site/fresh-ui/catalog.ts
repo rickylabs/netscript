@@ -108,7 +108,7 @@ export const SCREENS_URL: string = `${PREVIEW_ROOT}screens/`;
 /** Groups, in display order, matching the preset table in the theme guide. */
 export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [
   { id: 'studio', label: 'Studio flavors' },
-  { id: 'language', label: 'Languages' },
+  { id: 'language', label: 'More styles' },
   { id: 'platform', label: 'Platform copies and the earlier default' },
 ];
 

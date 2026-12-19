@@ -139,6 +139,7 @@
 .ns-builder [data-diff-summary] { margin: 0; font-size: var(--ns-text-sm); }
 .ns-diff { display: grid; margin: 0; border-top: 1px solid var(--ns-border); }
 .ns-diff > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--ns-space-3); padding: var(--ns-space-2) 0; border-bottom: 1px solid var(--ns-border-subtle); font-size: var(--ns-text-xs); }
+.ns-diff > div[hidden] { display: none; }
 .ns-diff dt { color: var(--ns-muted-fg); font-family: var(--ns-font-mono); }
 .ns-diff dd { display: flex; flex-wrap: wrap; gap: var(--ns-space-1) var(--ns-space-2); min-width: 0; margin: 0; }
 .ns-diff__from, .ns-diff__arrow { display: none; color: var(--ns-muted-fg); }

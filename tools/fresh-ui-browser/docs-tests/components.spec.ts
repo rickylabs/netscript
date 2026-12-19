@@ -269,6 +269,12 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(page.locator('[data-diff-config]')).toContainText(
     '"settings": { "primary": "#0b5fff" }',
   );
+  // The own color replaces the accent of the theme, so the page does not name both.
+  await expect(page.locator('[data-current="accent"]')).toHaveText('Your color');
+  await expect(page.locator('[data-diff-row="accent"]')).toBeHidden();
+  await expect(page.locator('[data-diff-summary]')).toHaveText(
+    '1 of 7 settings differ from the default, Studio Utility.',
+  );
   await expect(page).toHaveURL(/[?&]preset=ns2_studio-utility\.primary-0b5fff$/);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
