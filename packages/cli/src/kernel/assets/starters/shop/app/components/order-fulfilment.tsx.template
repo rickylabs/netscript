@@ -65,13 +65,13 @@ export function OrderFulfilment(
           </>
         )}
         <div class='shop-actions'>
-          <form method='post' action={`/orders/${order.id}/fulfil`}>
+          <form method='post' action={`/admin/orders/${order.id}/fulfil`}>
             <Button type='submit' disabled={closed}>Fulfil order</Button>
           </form>
-          <form method='post' action={`/orders/${order.id}/webhook`}>
+          <form method='post' action={`/admin/orders/${order.id}/webhook`}>
             <Button type='submit' variant='outline' disabled={closed}>Send delivery webhook</Button>
           </form>
-          <Button type='link' variant='ghost' href={`/orders/${order.id}`}>Refresh</Button>
+          <Button type='link' variant='ghost' href={`/admin/orders/${order.id}`}>Refresh</Button>
         </div>
       </section>
       <section class='workspace-section' data-order-saga={instance?.status ?? 'idle'}>

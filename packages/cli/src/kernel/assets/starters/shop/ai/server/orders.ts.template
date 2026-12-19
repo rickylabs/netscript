@@ -1,4 +1,5 @@
 /** Read-only, app-owned MCP tools for orders. Service contracts remain the source of truth. */
+import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
 import { createServiceClient } from '@netscript/sdk/client';
 import { toolDefinition } from '@tanstack/ai';
 import { createMCPClient } from '@tanstack/ai-mcp';
@@ -7,12 +8,36 @@ import { createToolRegistry, defineAiTool } from '@netscript/ai/tools';
 import { z } from 'zod';
 import { orderStatuses, ShopContractV1 } from '../../contracts/versions/v1/shop.contract.ts';
 
-const { orders } = createServiceClient({
+const shop = createServiceClient({
   contract: ShopContractV1,
   serviceName: 'shop',
   routerName: 'shop',
+  contributions: [
+    createBearerSdkClientContribution<{ accessToken?: string }>({
+      context: { accessToken: 'optional' },
+      resolveCredential: ({ context }) => context.accessToken,
+      responseCache: { mode: 'direct-only' },
+    }),
+  ] as const,
 });
-export type OrdersReader = Pick<typeof orders, 'list' | 'get'>;
+
+/** What the tools need from the shop. A test can replace it. */
+export interface OrdersReader {
+  list(
+    input: Parameters<typeof shop.orders.list>[0],
+    signal: AbortSignal,
+  ): ReturnType<typeof shop.orders.list>;
+  get(
+    input: Parameters<typeof shop.orders.get>[0],
+    signal: AbortSignal,
+  ): ReturnType<typeof shop.orders.get>;
+}
+
+/** Read orders as the person who is signed in, so the assistant sees no more than that person. */
+export const ordersReader = (accessToken: string | undefined): OrdersReader => ({
+  list: (input, signal) => shop.orders.list(input, { context: { signal, accessToken } }),
+  get: (input, signal) => shop.orders.get(input, { context: { signal, accessToken } }),
+});
 
 const listInput = z.object({
   page: z.number().int().min(1).max(1000).default(1),
@@ -28,7 +53,7 @@ const toolParameters = z.object({
 }).catchall(z.unknown());
 
 /** The same validated tools serve MCP clients and the app's agent, with request-local cancellation. */
-export async function orderTools(signal: AbortSignal, reader: OrdersReader = orders) {
+export async function orderTools(signal: AbortSignal, reader: OrdersReader) {
   const list = toolDefinition({
     name: 'list_orders',
     description:
@@ -41,7 +66,7 @@ export async function orderTools(signal: AbortSignal, reader: OrdersReader = ord
         ...listInput.parse(input),
         sortOrder: 'desc',
         sortBy: 'createdAt',
-      }, { context: { signal } });
+      }, signal);
     } catch {
       throw new Error('Orders are unavailable. Please try again.');
     }
@@ -54,7 +79,7 @@ export async function orderTools(signal: AbortSignal, reader: OrdersReader = ord
   }).server(async (input) => {
     signal.throwIfAborted();
     try {
-      return await reader.get(detailInput.parse(input), { context: { signal } });
+      return await reader.get(detailInput.parse(input), signal);
     } catch {
       throw new Error('This order could not be read. Please try again.');
     }

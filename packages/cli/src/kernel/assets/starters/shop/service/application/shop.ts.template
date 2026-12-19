@@ -24,22 +24,15 @@ export interface ShopStore {
 
 export interface ShopDependencies {
   readonly store: ShopStore;
-  /**
-   * The seller that the back office works for.
-   *
-   * It is the only place that decides this. A marketplace returns the seller of the person who is
-   * signed in.
-   */
-  readonly currentSeller: () => Promise<number>;
   readonly activity?: RecordActivityPublisher;
 }
 
-export function createShop({ store, currentSeller, activity }: ShopDependencies) {
+export function createShop({ store, activity }: ShopDependencies) {
   return {
-    products: async () => store.products(await currentSeller()),
-    customers: async () => store.customers(await currentSeller()),
-    orders: async (query: OrderListInput) => store.orders(await currentSeller(), query),
-    order: async (id: number) => store.order(await currentSeller(), id),
+    products: (sellerId: number) => store.products(sellerId),
+    customers: (sellerId: number) => store.customers(sellerId),
+    orders: (sellerId: number, query: OrderListInput) => store.orders(sellerId, query),
+    order: (sellerId: number, id: number) => store.order(sellerId, id),
 
     /**
      * Move an order one step towards the customer. Returns null for an unknown order.
