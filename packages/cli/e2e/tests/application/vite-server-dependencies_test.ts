@@ -8,11 +8,20 @@ import {
 } from '../../src/application/gates/scaffold/verify-clean-clone-readme.ts';
 
 const host = '127.0.0.1';
+const RESAVE_INTERVAL_MS = 1_000;
 
-async function waitForRoute(url: string, expected: string, previous?: string) {
+interface Edit {
+  /** Text that the route returned before the edit. */
+  readonly previous: string;
+  readonly file: string;
+  readonly source: string;
+}
+
+async function waitForRoute(url: string, expected: string, edit?: Edit) {
   // The first request includes SSR compilation. Use the route's full startup
   // budget without restarting the deadline on a retry.
   const signal = AbortSignal.timeout(30_000);
+  let saved = Date.now();
   while (!signal.aborted) {
     const response = await fetch(url, { signal }).catch((error) => {
       if (
@@ -24,14 +33,27 @@ async function waitForRoute(url: string, expected: string, previous?: string) {
     if (response) {
       const text = await response.text();
       assertEquals(response.status, 200, text.slice(0, 600));
-      if (text !== previous) {
+      if (text !== edit?.previous) {
         assertEquals(text, expected);
         return;
       }
     }
+    // Vite's file watcher can drop a change that closely follows another change
+    // to the same file, and it reports nothing later. Save the same source again.
+    // Only the edited file is saved, so a route that imports it must still update
+    // through the module graph.
+    if (edit && Date.now() - saved >= RESAVE_INTERVAL_MS) {
+      await Deno.writeTextFile(edit.file, edit.source);
+      saved = Date.now();
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error('Timed out waiting for ' + url + ' to return ' + expected);
+}
+
+async function editFile(url: string, expected: string, edit: Edit) {
+  await Deno.writeTextFile(edit.file, edit.source);
+  await waitForRoute(url, expected, edit);
 }
 
 async function exercise(app: string, mode: 'dev' | 'built' | 'linked') {
@@ -62,15 +84,18 @@ async function exercise(app: string, mode: 'dev' | 'built' | 'linked') {
     // Vite reloads the route while keeping the same main.ts App alive.
     const route = join(app, 'routes/npm-probe.ts');
     const source = await Deno.readTextFile(route);
-    await Deno.writeTextFile(route, source.replace('one:', 'two:'));
-    await waitForRoute(url + '/npm-probe', 'two:function', 'one:function');
+    await editFile(url + '/npm-probe', 'two:function', {
+      previous: 'one:function',
+      file: route,
+      source: source.replace('one:', 'two:'),
+    });
     // This dependency reaches the graph only through a Vite workspace alias.
     // Its edit must update the page without another write to the route.
-    await Deno.writeTextFile(
-      join(app, '../../plugins/workers/streams/mod.ts'),
-      "export { dirname as basename } from 'jsr:@std/path@1';\n",
-    );
-    await waitForRoute(url + '/alias-probe', '/a/b', 'c');
+    await editFile(url + '/alias-probe', '/a/b', {
+      previous: 'c',
+      file: join(app, '../../plugins/workers/streams/mod.ts'),
+      source: "export { dirname as basename } from 'jsr:@std/path@1';\n",
+    });
     await waitForRoute(url + '/kv-probe', 'function');
   } else if (mode === 'linked') {
     // The generated app has node_modules. A linked plugin can import the
@@ -82,14 +107,17 @@ async function exercise(app: string, mode: 'dev' | 'built' | 'linked') {
       new URL('../../../../sdk/src/client/service-client.ts', import.meta.url),
     );
     const sdkPath = relative(streams, sdk).replaceAll('\\', '/');
-    await Deno.writeTextFile(
-      plugin,
-      `import { createServiceClient } from ${JSON.stringify(sdkPath)};
+    await editFile(url + '/alias-probe', 'function', {
+      previous: '/a/b',
+      file: plugin,
+      source: `import { createServiceClient } from ${JSON.stringify(sdkPath)};
        export const basename = () => typeof createServiceClient;\n`,
-    );
-    await waitForRoute(url + '/alias-probe', 'function', '/a/b');
-    await Deno.writeTextFile(plugin, original);
-    await waitForRoute(url + '/alias-probe', '/a/b', 'function');
+    });
+    await editFile(url + '/alias-probe', '/a/b', {
+      previous: 'function',
+      file: plugin,
+      source: original,
+    });
     await waitForRoute(url + '/kv-probe', 'function');
   }
 }
