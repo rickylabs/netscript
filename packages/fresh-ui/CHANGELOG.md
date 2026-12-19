@@ -15,7 +15,7 @@
 - A `registry:style` item can redraw components with CSS files of its own: `netscriptStyleSheets`,
   `getStyleSheets`. A theme names its style as `meta.preset.style`.
 - The Studio Utility rules in the component stylesheets weigh less, so a size or a setting of a
-  component wins over them. Figures in a joined `StatsGrid` keep their distance to the frame, and
+  component wins over them. Figures in a joined `StatsGrid` keep their distance to the frame,
   `ButtonGroup` with the size `sm` or `lg` changes the height of its buttons, and a `Card` with the
   variant `rule` has no tint behind its footer.
 - Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied
