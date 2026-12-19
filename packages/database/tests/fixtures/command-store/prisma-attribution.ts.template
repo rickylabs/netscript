@@ -1,0 +1,138 @@
+import { PrismaClient } from './.generated/client.ts';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@1';
+import { context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
+import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { attachPrismaTracing, disablePrismaTracing, enablePrismaTracing } from '@netscript/database/tracing';
+
+const REQUESTS = 50;
+const socket = Deno.env.get('COMMAND_POSTGRES_SOCKET');
+if (!socket) throw new Error('real PostgreSQL socket required');
+
+context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+const exporter = new InMemorySpanExporter();
+const provider = new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] });
+trace.setGlobalTracerProvider(provider);
+const tracer = provider.getTracer('http');
+
+/** Record the span that is active when each statement reaches the driver. Exports may omit SQL. */
+const statements: { id: string; traceId?: string; spanId?: string }[] = [];
+function createClient() {
+  const adapter = new PrismaPg({
+    host: socket,
+    database: 'postgres',
+    user: Deno.env.get('PGUSER'),
+    port: Number(Deno.env.get('PGPORT')),
+  });
+  const connect = adapter.connect.bind(adapter);
+  adapter.connect = async () => {
+    const connection = await connect();
+    const queryRaw = connection.queryRaw.bind(connection);
+    connection.queryRaw = (query) => {
+      const span = trace.getActiveSpan()?.spanContext();
+      for (const id of query.args) {
+        if (typeof id === 'string' && id.startsWith('request-')) {
+          statements.push({ id, traceId: span?.traceId, spanId: span?.spanId });
+        }
+      }
+      return queryRaw(query);
+    };
+    return connection;
+  };
+  return new PrismaClient({ adapter });
+}
+type Client = ReturnType<typeof createClient>;
+
+// Prisma queues model queries and batches on one shared tick, which is where traces mix.
+// A plain raw query skips that queue, so it must be correct with and without the attachment.
+const queries = {
+  model: (client: Client, id: string) => client.project.findUnique({ where: { id } }),
+  batch: (client: Client, id: string) =>
+    client.$transaction([client.$queryRaw`SELECT ${id}::text AS id`]),
+  raw: (client: Client, id: string) => client.$queryRaw`SELECT ${id}::text AS id`,
+};
+
+/** Send simultaneous HTTP requests. Return how many traces hold exactly their own SQL span. */
+async function correctTraces(client: Client, query: keyof typeof queries): Promise<number> {
+  exporter.reset();
+  statements.length = 0;
+  const ready = Promise.withResolvers<void>();
+  let waiting = 0;
+  const server = Deno.serve({ port: 0, hostname: '127.0.0.1', onListen() {} }, (request) => {
+    const id = new URL(request.url).pathname.slice(1);
+    return tracer.startActiveSpan('request', { root: true }, async (span) => {
+      try {
+        if (++waiting === REQUESTS) ready.resolve();
+        await ready.promise;
+        await queries[query](client, id);
+        return new Response(span.spanContext().traceId);
+      } finally {
+        span.end();
+      }
+    });
+  });
+  try {
+    const requests = await Promise.all(Array.from({ length: REQUESTS }, async (_, index) => {
+      const id = 'request-' + index;
+      const response = await fetch(`http://127.0.0.1:${server.addr.port}/${id}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      assertEquals(response.status, 200);
+      return { id, traceId: await response.text() };
+    }));
+    assertEquals(new Set(requests.map(({ traceId }) => traceId)).size, REQUESTS);
+    const spans = exporter.getFinishedSpans().filter(({ name }) => name === 'prisma:client:db_query');
+    return requests.filter(({ id, traceId }) => {
+      const own = spans.filter((span) => span.spanContext().traceId === traceId);
+      const sent = statements.filter((statement) => statement.id === id);
+      return own.length === 1 && sent.length === 1 && sent[0].traceId === traceId &&
+        sent[0].spanId === own[0].spanContext().spanId;
+    }).length;
+  } finally {
+    ready.resolve();
+    await server.shutdown();
+  }
+}
+
+for (const traceDetail of ['verbose', 'compact'] as const) {
+  Deno.test(`${REQUESTS} concurrent requests keep their own SQL span with ${traceDetail} tracing`, async () => {
+    enablePrismaTracing({ traceDetail });
+    const client = createClient();
+    try {
+      for (const query of ['model', 'batch', 'raw'] as const) {
+        const before = await correctTraces(client, query);
+        console.log(`${traceDetail} ${query}: ${before}/${REQUESTS} correct before attachment`);
+        if (query === 'raw') assertEquals(before, REQUESTS);
+        // Failing here means Prisma fixed the cause, so the attachment can be removed.
+        else assert(before < REQUESTS, `Prisma no longer mixes ${query} traces on its own`);
+        const attachment = attachPrismaTracing(client);
+        try {
+          assertEquals(await correctTraces(client, query), REQUESTS, `${query} queries`);
+        } finally {
+          await attachment.dispose();
+        }
+      }
+    } finally {
+      await client.$disconnect();
+      disablePrismaTracing();
+    }
+  });
+}
+
+Deno.test('a client whose internals moved is refused with the supported version', async () => {
+  enablePrismaTracing();
+  const client = createClient();
+  try {
+    const handler: { dataloader: object } = Reflect.get(client, '_requestHandler');
+    Reflect.deleteProperty(Reflect.get(handler.dataloader, 'options'), 'batchBy');
+    assertThrows(
+      () => attachPrismaTracing(client),
+      Error,
+      'Unsupported Prisma client or loader shape. Expected a stock Prisma 7.10.1 client',
+    );
+  } finally {
+    await client.$disconnect();
+    disablePrismaTracing();
+  }
+});
