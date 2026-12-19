@@ -311,7 +311,6 @@
   }
 }
 
-
 /* One wide table grid sizes intrinsic tracks once; narrow rows keep their
    existing stacked layout. Older engines retain the per-row fallback. */
 @supports (grid-template-columns: subgrid) {

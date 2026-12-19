@@ -1,10 +1,13 @@
-.ns-toggle-group, .ns-toggle-group [data-part='track'] {
+.ns-toggle-group,
+.ns-toggle-group [data-part='track'] {
   display: inline-flex;
   gap: var(--ns-studio-tabs-gap, var(--ns-control-gap));
   align-items: center;
 }
 .ns-toggle-group[data-orientation='vertical'],
-.ns-toggle-group[data-orientation='vertical'] [data-part='track'] { flex-direction: column; }
+.ns-toggle-group[data-orientation='vertical'] [data-part='track'] {
+  flex-direction: column;
+}
 .ns-toggle-group[data-variant='segmented'] [data-part='track'] {
   background: var(--ns-studio-tabs-track, var(--ns-muted));
   padding: var(--ns-studio-tabs-pad, var(--ns-space-1));

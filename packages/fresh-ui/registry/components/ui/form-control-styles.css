@@ -9,7 +9,8 @@
   border: var(--ns-border-width) solid var(--ns-component-input-border);
   border-radius: var(--ns-component-input-radius);
   padding-block: var(--ns-space-2);
-  padding-inline: var(--ns-input-pad-start, var(--ns-space-3)) var(--ns-input-pad-end, var(--ns-space-3));
+  padding-inline: var(--ns-input-pad-start, var(--ns-space-3)) var(--ns-input-pad-end,
+    var(--ns-space-3));
   transition: border-color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
     box-shadow var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
 }

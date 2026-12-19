@@ -846,7 +846,8 @@ summary.ns-dashboard__nav-group-label {
     height: auto;
     overflow: auto hidden;
     border-inline-end: 0;
-    border-block-end: var(--ns-topbar-rule-width, var(--ns-border-width)) solid var(--ns-topbar-rule);
+    border-block-end: var(--ns-topbar-rule-width, var(--ns-border-width)) solid
+      var(--ns-topbar-rule);
     background: var(--ns-topbar-bg);
   }
   .ns-dashboard[data-sidebar-presentation='top'] .ns-dashboard__sidebar-header {
