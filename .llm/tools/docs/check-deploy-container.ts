@@ -72,6 +72,11 @@ async function waitForHealth(
     } catch (error) {
       last = error;
     }
+    const state = await run('docker', ['inspect', '--format', '{{.State.Status}}', container]);
+    if (state === 'exited') {
+      last = 'the container exited at startup';
+      break;
+    }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   throw new Error(
@@ -168,25 +173,16 @@ async function checkDeployContainer(cliVersion: string): Promise<void> {
       `Image: ${Math.round(size / 1024 / 1024)} MiB, user ${user}, clean stop`,
     );
   } finally {
-    await new Deno.Command('docker', {
-      args: ['rm', '--force', name],
-      stdout: 'null',
-      stderr: 'null',
-    })
-      .output();
-    await new Deno.Command('docker', {
-      args: ['rmi', '--force', name],
-      stdout: 'null',
-      stderr: 'null',
-    })
-      .output();
+    // Report the first failure even if Docker is missing, and always remove the folder.
+    await run('docker', ['rm', '--force', name]).catch(() => {});
+    await run('docker', ['rmi', '--force', name]).catch(() => {});
     await Deno.remove(context, { recursive: true });
   }
 }
 
 if (import.meta.main) {
   const [flag, version] = Deno.args;
-  if (flag !== '--cli-version' || !version) {
+  if (flag !== '--cli-version' || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version ?? '')) {
     throw new Error('Pass --cli-version <published @netscript/cli version>');
   }
   await checkDeployContainer(version);

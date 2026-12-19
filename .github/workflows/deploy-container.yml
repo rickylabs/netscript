@@ -5,7 +5,8 @@ on:
   pull_request:
     paths:
       - 'docs/site/orchestration-runtime/how-to/deploy.md'
-      - '.llm/tools/docs/check-deploy-container.ts'
+      - '.llm/tools/docs/check-deploy-container*.ts'
+      - '.llm/tools/docs/snippet-extractor.ts'
       - '.github/workflows/deploy-container.yml'
   workflow_dispatch:
     inputs:
@@ -27,6 +28,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: '2.9.8'
+      - run: deno test --allow-read .llm/tools/docs/check-deploy-container_test.ts
       - name: Build, start and stop the documented image
         env:
           CLI_VERSION: ${{ inputs.cli_version || '0.0.12-canary.7' }}
