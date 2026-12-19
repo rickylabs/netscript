@@ -10,6 +10,7 @@ touches:
 commands:
   - netscript ui:apply
   - netscript ui:theme
+  - netscript ui:preset
   - netscript ui:list
 ---
 
@@ -66,16 +67,46 @@ netscript ui:theme --primary '#1f7a4d'
 
 <!-- role: result -->
 ```text
-Updated 19 brand tokens in assets/tokens.css.
+Updated 31 brand tokens in assets/tokens.css.
   primary: light #1f7a4d (fg #f0f0f3), dark #1f7a4d (fg #edeef0)
+  other shades, because these roles would have too little contrast with this color:
+  - [light] --ns-primary-text: #137346 instead of #1f7a4d (4.5:1)
+  - [dark] --ns-ring: #298254 instead of #1f7a4d (3:1)
+  - [dark] --ns-primary-text: #55aa7a instead of #1f7a4d (4.5:1)
   contrast: 104/104 WCAG AA pairs passed (advisory best-effort static check — a pass does not guarantee rendered contrast).
 ```
 
 <!-- role: body -->
-The hover, focus, border and tint colours are derived from it. If text or a control would be hard to read in light or dark, the command writes nothing and lists the pairs. It checks the colours of the theme, not the CSS you add.
+The hover, focus, border and tint colours are derived from it. Where your colour has too little contrast, as link text for example, the command takes the closest shade that passes WCAG AA and lists it. It checks the colours of the theme, not the CSS you add.
+
+<!-- role: body -->
+Dark mode uses the same colour, or a lighter one if yours is hard to see on a dark page. `--primary-dark` sets it yourself.
 
 <!-- role: body -->
 `--radius sharp`, `default` or `soft` changes the corners. `--font` sets the family, and you load the font file yourself.
+
+<!-- role: body -->
+The command records your settings in `components.json`. A later `ui:theme` or a change to another theme keeps them. `ui:theme --reset` removes them.
+
+<!-- role: section -->
+## Copy a theme to another app
+
+<!-- role: body -->
+A theme code holds the theme, your colours and the icon set. Print the code of an app:
+
+<!-- role: code -->
+<!-- file: Terminal | focus: line 1 | point at: ui:preset read -->
+```bash
+netscript ui:preset read
+```
+
+<!-- role: result -->
+```text
+ns2_cupertino.primary-1f7a4d
+```
+
+<!-- role: body -->
+Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. It replaces the settings of that app. Corners and font are not part of a code.
 
 <!-- role: section -->
 ## Check the result
@@ -87,14 +118,14 @@ Run `deno task dev` and open the web app. The primary buttons use your colour. S
 ### Errors
 
 <!-- role: recovery -->
-**Message:** `Error: Unsafe --primary color "#ffff00": failed WCAG AA contrast requirements:`
-**Cause:** The lines below it name each pair. Yellow on the page background has 1.06:1, and a focus ring needs 3:1.
-**Fix:** Choose a darker colour. The file did not change.
+**Message:** `Error: Invalid --primary color "#1f7a4d80": the color must be opaque (alpha = 1) so button labels and focus rings remain legible.`
+**Cause:** The last two digits make the colour translucent.
+**Fix:** Pass six digits: `#1f7a4d`.
 
 <!-- role: recovery -->
 **Message:** `Error: Cannot preserve existing ui:theme brand block (scoped to "cupertino") when rebuilding assets/tokens.css for "tonal".`
-**Cause:** You set a colour on one theme and now apply another.
-**Fix:** Run `ui:apply` again with `--force`, then run `ui:theme` again. `--force` replaces the whole file.
+**Cause:** `components.json` has no record of your colour, because an earlier version of the command set it.
+**Fix:** Run `ui:theme` once more with all your settings, then `ui:apply` again.
 
 <!-- role: recovery -->
 **Message:** `Error: Unknown token preset: material; theme must name a registered built-in token preset`
