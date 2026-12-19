@@ -64,6 +64,16 @@ function PaginationRoot(
   );
 }
 
+/**
+ * Takes the place of the caller's handler on an unavailable destination and stops the event.
+ * Without a caller handler, the link carries none: it has no `href`, so a click does nothing, and
+ * a page that renders on the server can show it.
+ */
+function cancelClick(event: Event): void {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 /** Keys and tiles share the same disabled/current native-link policy. */
 function PaginationDestination(
   {
@@ -132,10 +142,7 @@ function PaginationDestination(
         role='link'
         tabIndex={-1}
         aria-disabled='true'
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-        }}
+        onClick={onClick ?? onclick ? cancelClick : undefined}
       >
         {content}
       </a>
