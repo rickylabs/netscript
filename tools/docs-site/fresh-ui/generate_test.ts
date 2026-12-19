@@ -11,6 +11,7 @@ import { assertBuilderCoverage, assertCatalogFresh } from './check.ts';
 import { implementationProps, typeText } from './read-props.ts';
 import { builderCode, supportedPreset } from './preset.ts';
 import { BUILDER_FACETS, builderPage, facetValue, referencePages } from './render.ts';
+import { THEME_FONTS, themeFonts } from './theme-fonts.ts';
 import {
   decodeUiPreset,
   encodeUiPreset,
@@ -170,6 +171,46 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
     Error,
     'missing presets: terminal',
   );
+});
+
+Deno.test('the first command creates the order starter at the release of the channel', () => {
+  const html = builderPage(catalog, { release: '0.0.0' }).content;
+  const commands = [...html.matchAll(/data-preset-command="([^"]+)">([^<]+)</g)];
+  assertEquals(commands[0][1], 'starter');
+  assert(
+    commands[0][2].startsWith(
+      'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 init my-app --from showcase --preset ',
+    ),
+  );
+  // Nobody who opens this page is expected to have the CLI installed.
+  for (const [, name, command] of commands) {
+    assert(command.includes('jsr:@netscript/cli@0.0.0 '), name);
+  }
+});
+
+Deno.test('every theme has its fonts on the site, with the weights that its app imports', async () => {
+  const themes = await themeFonts();
+  assertEquals([...themes.keys()].sort(), TOKEN_PRESETS.map((preset) => preset.id).sort());
+  const license = await Deno.readTextFile(`${THEME_FONTS}/OFL.txt`);
+  const notices = new Set([...license.matchAll(/^(.+)\nCopyright /gm)].map(([, family]) => family));
+  for (const [id, fonts] of themes) {
+    // On failure, run tools/docs-site/fresh-ui/theme-fonts.ts and commit its output.
+    const css = await Deno.readTextFile(`${THEME_FONTS}/${id}.css`);
+    const hosted = [...css.matchAll(
+      /font-family: '([^']+)';[^}]*?font-weight: (\d+);[^}]*?url\(([^)]+)\)/g,
+    )];
+    assertEquals(
+      hosted.map(([, family, weight]) => `${family} ${weight}`).sort(),
+      fonts.flatMap(({ family, weights }) => weights.map((weight) => `${family} ${weight}`)).sort(),
+      id,
+    );
+    for (const [, family, , file] of hosted) {
+      assert(!/^(?:https?:)?\/\//.test(file), `${id} ${family} is a local file`);
+      assert((await Deno.stat(`${THEME_FONTS}/${file}`)).isFile, `${id} ${file}`);
+      // Files next to the stylesheet carry their notice here; `../` files have their own.
+      if (!file.startsWith('../')) assert(notices.has(family), `${family} license notice`);
+    }
+  }
 });
 
 Deno.test('builder icon sets mirror the Icon seam and render distinct static samples', () => {

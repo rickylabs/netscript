@@ -199,7 +199,7 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   await expect(frame.locator('html')).toHaveAttribute('data-flavor', 'cloud');
   expect(await computed()).toEqual(effective('studio-cloud'));
   const code = await page.locator('[data-preset-code]').inputValue();
-  for (const command of ['init', 'ui:apply', 'task']) {
+  for (const command of ['starter', 'init', 'ui:apply', 'task']) {
     await expect(page.locator(`[data-preset-command="${command}"]`)).toContainText(code);
   }
   await expect(page.locator('[data-diff-row="theme"]')).toHaveAttribute('data-changed', '');
@@ -217,6 +217,139 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   await page.goto('create/?preset=' + 'x'.repeat(5_000));
   await expect(page.locator('[data-builder-status]')).toContainText('exceeds 4096 characters');
   await expect(checkedTheme(page)).toHaveValue('studio-utility');
+});
+
+test('your color matches ui:theme, stays in the share link and names a refused pair', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('create/');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  const root = page.frameLocator('[data-component-preview]').locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  // Compare painted colors: the browser resolves the theme's oklch layer and hex the same way.
+  const primary = () =>
+    root.evaluate((html) => {
+      const probe = html.ownerDocument.createElement('i');
+      probe.style.color = 'color-mix(in srgb, var(--ns-primary) 100%, transparent)';
+      html.append(probe);
+      const [r, g, b] = getComputedStyle(probe).color.match(/[\d.]+/g)!.map(Number);
+      probe.remove();
+      return [r, g, b].map((channel) => Math.round(channel * 255));
+    });
+  const original = await primary();
+  const command = page.locator('[data-preset-command="ui:theme"]');
+  const field = page.locator('[data-brand-color]');
+  await expect(command).toBeHidden();
+  await page.locator('[data-pick="brand"] > summary').click();
+  await field.fill('#0b5fff');
+  await field.press('Enter');
+  await expect(page.locator('[data-brand-message]')).toContainText('contrast pairs pass');
+  await expect.poll(primary).toEqual([11, 95, 255]);
+  await expect(command).toContainText('ui:theme --primary "#0b5fff"');
+  await expect(page).toHaveURL(/[?&]primary=%230b5fff/);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(field).toHaveValue('#0b5fff');
+  await expect.poll(primary).toEqual([11, 95, 255]);
+  // A refused color leaves the theme as it was and offers no command.
+  await page.locator('[data-pick="brand"] > summary').click();
+  await field.fill('#ffff00');
+  await field.press('Enter');
+  await expect(page.locator('[data-brand-message]')).toContainText('Refused.');
+  await expect(page.locator('[data-brand-failures] li').first()).toContainText(
+    '--ns-ring (#ffff00) on --ns-bg',
+  );
+  await expect(command).toBeHidden();
+  await expect(page).not.toHaveURL(/primary=/);
+  await expect.poll(primary).toEqual(original);
+  await page.getByRole('button', { name: 'Reset color' }).click();
+  await expect(page.locator('[data-brand-message]')).toHaveText('');
+  await expect(field).toBeFocused();
+  // A shared link cannot place shell syntax in a command.
+  await page.goto('create/?primary=' + encodeURIComponent('"; echo injected #'));
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(command).toBeHidden();
+  await expect(page.locator('[data-builder]')).not.toContainText('injected');
+  expect(errors).toEqual([]);
+});
+
+test('a color check that does not load keeps the builder usable and shows no command', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const sources: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('.source.txt')) sources.push(request.url());
+  });
+  const message = page.locator('[data-brand-message]');
+  const command = page.locator('[data-preset-command="ui:theme"]');
+  const root = page.frameLocator('[data-component-preview]').locator('html');
+  const field = page.locator('[data-brand-color]');
+  // One theme's stylesheet fails: the theme still changes everywhere, without the color.
+  await page.route('**/cupertino.source.txt', (route) => route.fulfill({ status: 500 }));
+  await page.goto('create/?primary=%20%230b5fff%20');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(field).toHaveValue('#0b5fff');
+  await expect(command).toContainText('--primary "#0b5fff"');
+  // The preview applies the block that the builder checked; it does not load the theme again.
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  expect(sources).toHaveLength(1);
+  await pick(page, 'theme', 'cupertino');
+  await expect(message).toContainText('did not load');
+  await expect(root).toHaveAttribute('data-preset', 'cupertino');
+  await expect(checkedTheme(page)).toHaveValue('cupertino');
+  await expect(command).toBeHidden();
+  await expect(page).not.toHaveURL(/primary=/);
+  await pick(page, 'theme', 'studio-utility');
+  await expect(command).toContainText('--primary "#0b5fff"');
+  // The checker itself fails on the first load of a shared link: the controls still unlock.
+  await page.route('**/brand-*.js', (route) => route.abort());
+  await page.goto('create/?primary=%230b5fff');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(message).toContainText('did not load');
+  await expect(command).toBeHidden();
+  await pick(page, 'theme', 'bloom');
+  await expect(root).toHaveAttribute('data-preset', 'bloom');
+  expect(errors).toEqual([]);
+});
+
+test('a preview that gets ready during a color check receives a theme with its own color', async ({ page }) => {
+  const held = { preview: Promise.withResolvers<void>(), source: Promise.withResolvers<void>() };
+  await page.addInitScript(() => {
+    const states: { theme: string; brandCss: string }[] = [];
+    Object.assign(globalThis, { builderStates: states });
+    addEventListener('message', (event) => {
+      if (event.data?.type === 'ns-builder-state') states.push(event.data.state);
+    });
+  });
+  await page.route('**/fresh-ui/js/preview.js', async (route) => {
+    await held.preview.promise;
+    await route.continue();
+  });
+  await page.route('**/cupertino.source.txt', async (route) => {
+    await held.source.promise;
+    await route.continue();
+  });
+  await page.goto('create/?primary=%230b5fff', { waitUntil: 'commit' });
+  const root = page.frameLocator('[data-component-preview]').locator('html');
+  const command = page.locator('[data-preset-command="ui:theme"]');
+  await expect(command).toContainText('--primary "#0b5fff"');
+  // The theme changes and its stylesheet is still on the way when the preview script starts.
+  const requested = page.waitForRequest('**/cupertino.source.txt');
+  await pick(page, 'theme', 'cupertino');
+  await requested;
+  held.preview.resolve();
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(root).toHaveAttribute('data-preset', 'studio-utility');
+  held.source.resolve();
+  await expect(root).toHaveAttribute('data-preset', 'cupertino');
+  const states = await root.evaluate(() =>
+    (globalThis as unknown as { builderStates: { theme: string; brandCss: string }[] })
+      .builderStates.map(({ theme, brandCss }) => [theme, brandCss] as const)
+  );
+  const blocks = new Map(states);
+  expect([...blocks.keys()]).toEqual(['studio-utility', 'cupertino']);
+  expect(blocks.get('studio-utility')).not.toEqual(blocks.get('cupertino'));
+  for (const [theme, css] of states) expect(css).toEqual(blocks.get(theme));
 });
 
 test('builder facets, icons, screens and scheme drive the live preview', async ({ page }, info) => {
@@ -355,11 +488,20 @@ test('every registered preset renders in the builder in light and dark', async (
           ),
         radius: getComputedStyle(html).getPropertyValue('--ns-radius-control').trim(),
         background: getComputedStyle(html).backgroundColor,
+        figures: [...document.querySelectorAll('.ns-stats-grid__value')].map((node) => {
+          const { fontSize, lineHeight } = getComputedStyle(node);
+          return { size: parseFloat(fontSize), line: parseFloat(lineHeight) };
+        }),
         loading: document.querySelector('#preview > p')?.textContent ?? '',
       }));
       expect(state.sheet, preset.id + ' stylesheet').toBe(true);
       expect(state.radius, preset.id + ' radius').toBe(preset.radius);
       expect(state.loading, preset.id + ' loading notice').toBe('');
+      // A figure taller than its line covers the label above it.
+      expect(state.figures.length, preset.id + ' figures').toBe(4);
+      for (const { size, line } of state.figures) {
+        expect(size, preset.id + ' figure size').toBeLessThanOrEqual(line);
+      }
       backgrounds.push(state.background);
     }
     expect(backgrounds[0], preset.id + ' designed dark scheme').not.toBe(backgrounds[1]);
@@ -403,6 +545,29 @@ test(
       await expect(root).toHaveAttribute('data-preset', preset.id);
       await expect(root).toHaveAttribute('data-preview-ready', 'overview');
       expect([...external], preset.id).toEqual([]);
+      // The theme's own fonts are in use, from this site.
+      await expect.poll(
+        () =>
+          root.evaluate(async (html) => {
+            const { fonts } = html.ownerDocument;
+            await fonts.ready;
+            const first = (role: string) =>
+              getComputedStyle(html).getPropertyValue(role).split(',')[0].trim().replace(
+                /["']/g,
+                '',
+              );
+            const used = new Set(
+              ['--ns-font-sans', '--ns-font-heading', '--ns-font-mono'].map(first),
+            );
+            const faces = [...fonts].filter((face) => used.has(face.family.replace(/["']/g, '')));
+            return [...used].every((family) =>
+              faces.some((face) =>
+                face.family.replace(/["']/g, '') === family && face.status === 'loaded'
+              )
+            );
+          }),
+        preset.id + ' fonts',
+      ).toBe(true);
     }
     for (const screen of ['orders', 'order', 'command']) {
       await page.locator(`[data-builder] label:has(> input[name="screen"][value="${screen}"])`)
@@ -463,7 +628,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
     false,
   );
   expect(
-    requests.some((url) => /\/(?:preset|code-block|markdown|message)-[^/]+\.js$/.test(url)),
+    requests.some((url) => /\/(?:brand|preset|code-block|markdown|message)-[^/]+\.js$/.test(url)),
   )
     .toBe(false);
   const measured = async (kind: 'builderJavaScript' | 'builderPresets') => {

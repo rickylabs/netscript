@@ -17,6 +17,7 @@
 import cliPackageJson from '../../packages/cli/deno.json' with { type: 'json' };
 import {
   buildDefaultChannels,
+  channelCliVersion,
   type DocsChannelEntry,
   type DocsChannelId,
   normalizeMountPath,
@@ -48,6 +49,9 @@ export const docsChannel: DocsChannelId = parseDocsChannel(readOptionalEnv('DOCS
 /** Display label shown in the header version switcher. */
 export const docsChannelLabel: string = (readOptionalEnv('DOCS_CHANNEL_LABEL') ?? '').trim() ||
   `v${releaseVersion}`;
+
+/** CLI version that commands on this channel install. */
+export const cliVersion: string = channelCliVersion(docsChannelLabel, releaseVersion);
 
 const defaultSiteUrl = new URL(DOCS_SITE_LOCATION);
 

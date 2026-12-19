@@ -1,3 +1,4 @@
+import type { BrandOutcome } from './brand.ts';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 
 const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
@@ -43,12 +44,19 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const code = q<HTMLTextAreaElement>('[data-preset-code]');
   const status = q<HTMLElement>('[data-builder-status]');
   const full = q<HTMLAnchorElement>('[data-full-page]');
+  const color = q<HTMLInputElement>('[data-brand-color]');
+  const swatch = q<HTMLInputElement>('[data-brand-swatch]');
   const previewUrl = new URL(frame.src, location.href);
   const defaults = card(DEFAULT_PRESET).dataset;
   let theme = DEFAULT_PRESET;
   let icons = DEFAULT_ICON_LIBRARY;
   let screen = DEFAULT_SCREEN;
   let explicitScheme: string | undefined;
+  // `primary` is what the reader entered; `accepted` is empty until the theme function allows it.
+  let primary = '';
+  let accepted = '';
+  /** The stylesheet of the accepted color. The preview applies it as is. */
+  let brandCss = '';
   let renders = 0;
   const scheme = (): string => explicitScheme ?? docsScheme();
   const say = (message: string): void => {
@@ -57,9 +65,22 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const fail = (error: unknown): void =>
     say(error instanceof Error ? error.message : String(error));
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
-  const state = () => ({ theme, scheme: scheme(), icons, component: screen });
-  const post = (): void =>
-    frame.contentWindow?.postMessage({ type: 'ns-builder-state', state: state() }, location.origin);
+  const state = () => ({
+    theme,
+    scheme: scheme(),
+    icons,
+    component: screen,
+    primary: accepted,
+  });
+  /** The last complete state. A preview that gets ready during a color check receives this one. */
+  let settled: ReturnType<typeof state> & { brandCss: string } | undefined;
+  const post = (): void => {
+    if (!settled) return;
+    frame.contentWindow?.postMessage(
+      { type: 'ns-builder-state', state: settled },
+      location.origin,
+    );
+  };
   const choose = async (input: string): Promise<void> => {
     const known = themes.find((entry) => entry.dataset.code === input);
     const choice = known
@@ -71,8 +92,39 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     icons = choice.iconLibrary;
   };
 
+  /** Check the color on the selected theme. The checker loads with the first color. */
+  const checkColor = async (id: number): Promise<void> => {
+    let outcome: BrandOutcome | undefined;
+    try {
+      if (primary) outcome = await (await import('./brand.ts')).brandTheme(theme, primary);
+    } catch {
+      // Without the checker the theme still applies, with its own color.
+      const message = 'The color check did not load. Reload this page to try again.';
+      outcome = { css: '', message, failures: [] };
+    }
+    if (id !== renders) return;
+    brandCss = outcome?.css ?? '';
+    accepted = brandCss ? primary : '';
+    color.value = primary;
+    if (/^#[\da-f]{6}$/i.test(primary)) swatch.value = primary;
+    const failures = (outcome?.failures ?? []).map((failure) => {
+      const item = document.createElement('li');
+      item.textContent = failure;
+      return item;
+    });
+    q('[data-brand-message]').textContent = outcome?.message ?? '';
+    q('[data-brand-failures]').replaceChildren(...failures);
+    q<HTMLElement>('[data-brand-reset]').hidden = !primary;
+    q<HTMLElement>('[data-brand-command]').hidden = !accepted;
+    text('[data-current="brand"]', accepted || 'From the theme');
+    const command = q('[data-preset-command="ui:theme"]');
+    command.textContent = command.textContent!.replace(/"[^"]*"/, () => `"${accepted}"`);
+  };
+
   const sync = async (): Promise<void> => {
     const id = ++renders;
+    await checkColor(id);
+    if (id !== renders) return;
     const selected = card(theme);
     const data = selected.dataset;
     selected.checked = true;
@@ -92,13 +144,17 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       selected.parentElement!.querySelector('.ns-thumb')!.getAttribute('style') ?? '',
     );
     root.dataset.scheme = scheme();
+    settled = { ...state(), brandCss };
     post();
     const url = new URL(previewUrl);
-    for (const [key, value] of Object.entries(state())) url.searchParams.set(key, value);
+    for (const [key, value] of Object.entries(state())) {
+      if (value) url.searchParams.set(key, value);
+    }
     full.href = url.href;
     // Diff against the default preset.
     let changed = 0;
-    for (const row of root.querySelectorAll<HTMLElement>('[data-diff-row]')) {
+    const rows = root.querySelectorAll<HTMLElement>('[data-diff-row]');
+    for (const row of rows) {
       const key = row.dataset.diffRow!;
       const from = row.querySelector<HTMLElement>('[data-diff-from]')!.textContent;
       const to = key === 'theme'
@@ -113,7 +169,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     text(
       '[data-diff-summary]',
       changed
-        ? `${changed} of 7 settings differ from the default, ${defaults.label}.`
+        ? `${changed} of ${rows.length} settings differ from the default, ${defaults.label}.`
         : `Same values as the default, ${defaults.label}.`,
     );
     text('[data-diff-preset]', `"preset": "${theme}"`);
@@ -134,16 +190,20 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     const share = new URL(location.href);
     share.searchParams.set('preset', value);
+    if (accepted) share.searchParams.set('primary', accepted);
+    else share.searchParams.delete('primary');
     history.replaceState(null, '', share);
   };
   const update = (): void => {
     sync().catch(fail);
   };
 
-  const query = new URL(location.href).searchParams.get('preset');
+  const shared = new URL(location.href).searchParams;
+  const query = shared.get('preset');
   if (query) {
     await choose(query).catch(fail);
   }
+  primary = shared.get('primary')?.trim() ?? '';
 
   root.addEventListener('change', (event) => {
     const input = event.target as HTMLInputElement;
@@ -182,13 +242,30 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (!explicitScheme) update();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
 
+  const recolor = (value: string): void => {
+    primary = value.trim();
+    update();
+  };
+  swatch.addEventListener('input', () => recolor(swatch.value));
+  color.addEventListener('change', () => recolor(color.value));
+  q('[data-brand-reset]').addEventListener('click', () => {
+    recolor('');
+    color.focus();
+  });
+  // Enter in the color field applies the color; the panel has nothing to submit.
+  q('[data-builder-controls]').addEventListener('submit', (event) => event.preventDefault());
+
   const form = q<HTMLFormElement>('[data-preset-import]');
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
-      await choose(String(new FormData(form).get('preset') ?? '').trim());
+      const input = String(new FormData(form).get('preset') ?? '').trim();
+      await choose(input);
+      if (/^https?:/.test(input)) {
+        primary = new URL(input).searchParams.get('primary')?.trim() ?? '';
+      }
       await sync();
-      say('Preset applied.');
+      say(primary && !accepted ? 'Preset applied without the color.' : 'Preset applied.');
     } catch (error) {
       fail(error);
     }

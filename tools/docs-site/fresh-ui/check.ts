@@ -46,6 +46,10 @@ export async function checkGeneratedSite(): Promise<
     // Lume may minify CSS; the preview catalog records the canonical values and browser tests
     // additionally verify computed roles. Every selected stylesheet must at least be present.
     if (!published.trim() || !source.trim()) throw new Error('Missing preset CSS: ' + preset.id);
+    const colorSource = await Deno.readTextFile(
+      join(ROOT, 'docs/site/_site/assets/fresh-ui/presets', preset.id + '.source.txt'),
+    );
+    if (colorSource !== source) throw new Error('Color field source differs: ' + preset.id);
   }
   let maximumPageBytes = 0;
   for (const name of expected) {
