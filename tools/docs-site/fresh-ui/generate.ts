@@ -52,7 +52,14 @@ export async function inputHash(): Promise<string> {
     'packages/cli/src/kernel/domain/ui/ui-preset.ts',
     'packages/mcp/src/domain/docs/doc-retrieval-contract.ts',
   ];
-  for (const root of [REGISTRY, 'packages/fresh-ui/src/contracts', 'tools/docs-site/fresh-ui']) {
+  for (
+    const root of [
+      REGISTRY,
+      'packages/fresh-ui/src/contracts',
+      'packages/fresh-ui/src/tokens/theme',
+      'tools/docs-site/fresh-ui',
+    ]
+  ) {
     for await (const file of sourceFiles(join(ROOT, root))) {
       paths.push(relative(ROOT, file).replaceAll('\\', '/'));
     }

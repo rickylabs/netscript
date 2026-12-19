@@ -11,6 +11,10 @@ interface PreviewState {
   scheme: string;
   icons: string;
   component: string;
+  /** The reader's own color, or an empty string for the color of the theme. */
+  primary: string;
+  /** The stylesheet of that color, from the builder. A page opened on its own computes it. */
+  brandCss?: string;
 }
 
 /**
@@ -29,12 +33,15 @@ export async function start(
   const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
   const embedded = parent !== window;
+  const fonts = document.querySelector<HTMLLinkElement>('#preview-fonts')!;
+  const brand = document.head.appendChild(document.createElement('style'));
   let stylesheet = document.querySelector<HTMLLinkElement>('#preview-tokens')!;
   let state: PreviewState = {
     theme: query.get('theme') ?? DEFAULT_PRESET,
     scheme: query.get('scheme') ?? initialScheme(embedded),
     icons: query.get('icons') ?? 'lucide',
     component: initial,
+    primary: query.get('primary') ?? '',
   };
   const resize = (): void => {
     if (!embedded) return;
@@ -44,9 +51,11 @@ export async function start(
     }, location.origin);
   };
   const paint = async (): Promise<void> => {
-    const { theme, scheme, icons, component } = state;
+    const { theme, scheme, icons, component, primary, brandCss } = state;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const override = brandCss ??
+      (primary ? (await (await import('./brand.ts')).brandTheme(preset.id, primary)).css : '');
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
@@ -59,7 +68,10 @@ export async function start(
       });
       stylesheet.remove();
       stylesheet = next;
+      // Only the fonts that the theme's app imports; the browser requests the ones in use.
+      fonts.href = new URL(preset.id + '.css', fonts.href).href;
     }
+    brand.textContent = override;
     const view = loaders[component] && (await loaders[component]()).examples[component];
     if (!view) throw new Error('Unknown component preview: ' + component);
     Object.assign(root.dataset, {

@@ -64,6 +64,18 @@
 .ns-coming strong { font-weight: var(--ns-weight-strong); }
 .ns-builder .ns-coming p { margin: 0; color: var(--ns-muted-fg); line-height: var(--ns-leading-caption); }
 
+/* Your color */
+.ns-brand { display: grid; gap: var(--ns-space-2); font-size: var(--ns-text-sm); }
+.ns-brand__row { display: flex; gap: var(--ns-space-2); }
+.ns-brand__row input[type='color'] { width: 40px; height: 32px; flex: none; padding: 2px; border: 1px solid var(--ns-input-border); background: var(--ns-bg); cursor: pointer; }
+.ns-builder .ns-brand__row input[type='text'] { flex: 1; background: var(--ns-bg); }
+.ns-builder .ns-brand__row button { min-height: 32px; }
+.ns-brand__result { font-size: var(--ns-text-xs); line-height: var(--ns-leading-caption); }
+.ns-builder .ns-brand__result p { margin: 0; font-weight: var(--ns-weight-strong); }
+.ns-builder .ns-brand__result ul { display: grid; gap: var(--ns-space-1); margin: var(--ns-space-2) 0 0; padding: 0; list-style: none; font-family: var(--ns-font-mono); overflow-wrap: anywhere; }
+.ns-builder .ns-brand__result ul:empty { display: none; }
+.ns-builder .ns-brand__result li { margin: 0; }
+
 /* Thumbnails: light by default, dark under the builder's preview scheme. */
 .ns-thumb { --t-bg: var(--sw-l-bg); --t-sf: var(--sw-l-sf); --t-fg: var(--sw-l-fg); --t-mu: var(--sw-l-mu); --t-bd: var(--sw-l-bd); --t-pr: var(--sw-l-pr); --t-c1: var(--sw-l-c1); --t-c2: var(--sw-l-c2); --t-c3: var(--sw-l-c3); display: grid; grid-template-columns: 22% minmax(0, 1fr); aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--t-bd); background: var(--t-bg); }
 :root[data-scheme='dark'] .ns-builder:not([data-scheme='light']) :is(.ns-thumb, .ns-swatch, .ns-ramp),
@@ -113,7 +125,7 @@
 .ns-builder :is(.ns-out-command h3, .ns-out-card h3, .ns-out-card h4) { margin: 0; color: var(--ns-muted-fg); font: var(--ns-weight-label) var(--ns-text-label) / var(--ns-leading-label) var(--ns-font-mono); letter-spacing: var(--ns-tracking-label); text-transform: uppercase; }
 .ns-builder .ns-out-command p, .ns-builder .ns-out-note { margin: 0; color: var(--ns-muted-fg); font-size: var(--ns-text-xs); line-height: var(--ns-leading-caption); }
 .ns-out-actions { display: flex; flex-wrap: wrap; gap: var(--ns-space-1); }
-.ns-builder textarea, .ns-out-code, .ns-builder input:not([type='radio']) { width: 100%; min-width: 0; margin: 0; padding: var(--ns-space-2) var(--ns-space-3); border: 1px solid var(--ns-input-border); background: var(--ns-code-bg); color: var(--ns-fg); font: var(--ns-text-xs) / var(--ns-leading-label) var(--ns-font-mono); border-radius: var(--ns-radius-input); }
+.ns-builder textarea, .ns-out-code, .ns-builder input:not([type='radio'], [type='color']) { width: 100%; min-width: 0; margin: 0; padding: var(--ns-space-2) var(--ns-space-3); border: 1px solid var(--ns-input-border); background: var(--ns-code-bg); color: var(--ns-fg); font: var(--ns-text-xs) / var(--ns-leading-label) var(--ns-font-mono); border-radius: var(--ns-radius-input); }
 .ns-builder textarea { display: block; resize: none; overflow-wrap: anywhere; field-sizing: content; }
 .ns-out-code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ns-builder .ns-out-code code { padding: 0; border-radius: 0; background: none; font: inherit; }

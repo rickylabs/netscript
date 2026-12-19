@@ -24,7 +24,7 @@ body:has(.nw-app) { padding: 0; }
 .nw-page > .ns-page-header { padding-block: 0; }
 .nw-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .nw-stats .ns-stats-grid__body { container-type: inline-size; }
-.nw-stats .ns-stats-grid__value { font-size: min(var(--ns-text-3xl), max(1.5rem, 19cqi)); }
+.nw-stats .ns-stats-grid__value { font-size: min(var(--ns-text-kpi), max(1.5rem, 19cqi)); }
 .nw-delta { font: var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-mono); color: var(--ns-muted-fg); }
 .nw-delta[data-tone='success'] { color: var(--ns-success-text); }
 .nw-delta > span { color: var(--ns-muted-fg); }
