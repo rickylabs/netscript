@@ -920,6 +920,7 @@ packages/plugin/src/diagnostics/verify-plugin.ts	package:other	S4	mention only (
 packages/plugin/src/domain/constants.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/kernel/assets/embedded.generated.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/kernel/assets/template-registry.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/plugin/src/presentation/run-child-health-process.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/templates/skeleton/deno.json.template	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/templates/skeleton/docs/architecture.md.template	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/src/templates/skeleton/mod.ts.template	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
@@ -929,6 +930,7 @@ packages/plugin/src/templates/skeleton/src/aspire/mod.ts.template	package:other	
 packages/plugin/tests/config/plugin-composition_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/tests/diagnostics/verify-plugin_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/tests/domain/core-types_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/plugin/tests/health/child-process_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/prisma-adapter-mysql/CHANGELOG.md	archival:changelog	archival	exempt — dated release changelog entries are historical evidence
 packages/prisma-adapter-mysql/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/prisma-adapter-mysql/src/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
