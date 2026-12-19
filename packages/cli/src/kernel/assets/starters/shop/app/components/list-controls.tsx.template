@@ -36,18 +36,15 @@ export function ListPages(
   const pageAddress = (number: number) =>
     `${address}?${new URLSearchParams({ ...(search ? { search } : {}), page: `${number}` })}`;
   return (
-    <Pagination variant='pager' aria-label={label}>
+    <Pagination class='workspace-record-pagination' aria-label={label}>
       <Pagination.Meta>Page {page} of {pages}</Pagination.Meta>
       <Pagination.Actions>
-        <Pagination.Previous
+        <Pagination.Link
+          type='previous'
           href={pageAddress(Math.max(1, Math.min(page - 1, pages)))}
           disabled={page <= 1}
-        >
-          Previous
-        </Pagination.Previous>
-        <Pagination.Next href={pageAddress(page + 1)} disabled={page >= pages}>
-          Next
-        </Pagination.Next>
+        />
+        <Pagination.Link type='next' href={pageAddress(page + 1)} disabled={page >= pages} />
       </Pagination.Actions>
     </Pagination>
   );
