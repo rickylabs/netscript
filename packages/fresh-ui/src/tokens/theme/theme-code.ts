@@ -138,6 +138,10 @@ export function parseThemeCode(code: string): ThemeChoice {
  * theme has is left out. Throws a {@link ThemeCodeError} for a choice that a code cannot hold.
  */
 export function formatThemeCode({ theme, settings }: ThemeChoice): string {
+  const unknown = Object.entries(settings).find(([name, value]) =>
+    value !== undefined && !Object.hasOwn(RULES, name)
+  );
+  if (unknown) throw new ThemeCodeError(`A theme code cannot hold "${unknown[0]}".`);
   const parts = THEME_SETTINGS.flatMap(({ name, initial }) => {
     const value = settings[name];
     return value === undefined || value === initial

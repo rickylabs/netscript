@@ -157,7 +157,8 @@
 .ns-builder .ns-import input { flex: 1; background: var(--ns-bg); }
 .ns-builder .ns-builder__status { min-height: 1lh; margin: 0; font-size: var(--ns-text-sm); }
 .ns-builder input[aria-invalid='true'] { border-color: var(--ns-destructive-text); }
-.ns-import:has([aria-invalid='true']) + .ns-builder__status { color: var(--ns-destructive-text); font-weight: var(--ns-weight-strong); }
+.ns-builder .ns-import p { margin: 0; }
+.ns-import:has([aria-invalid='true']) p { color: var(--ns-destructive-text); font-weight: var(--ns-weight-strong); }
 
 .ns-prose > .ns-builder-foot { max-width: 880px; margin-bottom: var(--ns-space-2); color: var(--ns-muted-fg); font-size: var(--ns-text-sm); line-height: var(--ns-leading-body); }
 

@@ -61,6 +61,8 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
     ThemeCodeError,
     'is not a value of "primary"',
   );
+  const settings = { primary: '#0f7a5a', radius: 'soft' };
+  assertThrows(() => formatThemeCode({ theme: 'tonal', settings }), ThemeCodeError, '"radius"');
 });
 
 Deno.test('the icon sets of a theme code are the built-in sets', () => {

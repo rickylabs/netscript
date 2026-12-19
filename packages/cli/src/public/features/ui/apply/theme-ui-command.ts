@@ -133,6 +133,11 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       if (result.kept.length > 0) {
         print(`  kept from earlier runs: ${result.kept.join(', ')} (--reset drops them)`);
       }
+      if (result.replacedUnrecorded) {
+        print(
+          `  replaced: the earlier brand settings in ${result.target}. They had no record in components.json. To keep them, run the command again with all settings.`,
+        );
+      }
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
       print(

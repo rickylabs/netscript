@@ -200,24 +200,32 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await page.locator('input[name="preset"]').fill('ns1_broken');
   await page.getByRole('button', { name: 'Open code' }).click();
-  await expect(page.locator('[data-builder-status]')).toContainText('This is not a theme code');
+  const codeError = page.locator('[data-import-message]');
+  await expect(codeError).toContainText('This is not a theme code');
   const field = page.getByLabel('Open a theme code or shared link');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveAccessibleDescription(/^This is not a theme code/);
+  // Another message leaves the error, and a change of the text takes it away.
+  await page.getByRole('button', { name: 'Copy share link' }).click();
+  await expect(page.locator('[data-builder-status]')).toContainText(/^Cop/);
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill('ns');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(codeError).toHaveText('');
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await page.locator('input[name="preset"]').fill('ns3_studio-cloud');
   await page.getByRole('button', { name: 'Open code' }).click();
-  await expect(page.locator('[data-builder-status]')).toHaveText(
+  await expect(codeError).toHaveText(
     'This code needs a newer version of NetScript.',
   );
   await page.locator('input[name="preset"]').fill('ns2_studio-cloud.icons-round');
   await page.getByRole('button', { name: 'Open code' }).click();
-  await expect(page.locator('[data-builder-status]')).toHaveText(
+  await expect(codeError).toHaveText(
     '"round" is not a value of "icons". It takes one of lucide, sharp, geometric, minimal.',
   );
   await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await page.goto('create/?preset=' + 'x'.repeat(5_000));
-  await expect(page.locator('[data-builder-status]')).toContainText('at most 4096 characters');
+  await expect(codeError).toContainText('at most 4096 characters');
   await expect(checkedTheme(page)).toHaveValue('studio-utility');
 });
 
@@ -328,7 +336,9 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   // A shared link cannot place shell syntax in a command.
   await page.goto('create/?preset=' + encodeURIComponent('ns2_bloom"; echo injected #'));
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await expect(status).toContainText('A theme code starts with ns2_ and a theme');
+  await expect(page.locator('[data-import-message]')).toContainText(
+    'A theme code starts with ns2_ and a theme',
+  );
   await expect(page.locator('[data-builder]')).not.toContainText('injected');
   expect(errors).toEqual([]);
 });
@@ -358,6 +368,7 @@ test('a color check that does not load keeps the builder usable and the color in
   await expect(root).toHaveAttribute('data-preset', 'cupertino');
   await expect(checkedTheme(page)).toHaveValue('cupertino');
   await expect(code).toHaveValue('ns2_cupertino.primary-0b5fff');
+  await expect(page.locator('[data-diff-row="brand"]')).toContainText('#0b5fff');
   await expect(page).toHaveURL(/[?&]preset=ns2_cupertino\.primary-0b5fff$/);
   await pick(page, 'theme', 'studio-utility');
   await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');

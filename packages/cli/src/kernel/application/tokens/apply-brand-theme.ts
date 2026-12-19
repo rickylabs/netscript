@@ -37,6 +37,8 @@ export interface ApplyBrandThemeResult {
   readonly settings: UiThemeSettings;
   /** The settings of earlier runs that this run kept. */
   readonly kept: readonly string[];
+  /** The stylesheet had brand settings without a record, and this run replaced them. */
+  readonly replacedUnrecorded: boolean;
   readonly brand: BrandThemeResult;
 }
 
@@ -72,7 +74,9 @@ export async function readAppThemeState(
   try {
     const themeCss = stripBrandThemeBlock(css);
     // The name alone, for example in a comment, is not a block.
-    return themeCss === css ? {} : { themeCss, settings: config.settings };
+    if (themeCss === css) return {};
+    const recorded = Object.keys(config.settings ?? {}).length > 0;
+    return { themeCss, ...(recorded ? { settings: config.settings } : {}) };
   } catch {
     // The token build reports incomplete markers, and --force replaces them.
     return {};
@@ -150,9 +154,8 @@ export async function applyBrandTheme(
   const { fs } = dependencies;
   await assertTokenApp(input.root, fs);
   const config = await readUiConfig(input.root, fs);
-  const earlier = input.reset
-    ? {}
-    : (await readAppThemeState(input.root, config, fs)).settings ?? {};
+  const state = input.reset ? {} : await readAppThemeState(input.root, config, fs);
+  const earlier = state.settings ?? {};
   const given = Object.entries({
     primary: input.primary,
     'primary-dark': input.primaryDark,
@@ -173,5 +176,6 @@ export async function applyBrandTheme(
     await plan.commit(dependencies.paths);
   }
   const kept = Object.keys(earlier).filter((name) => !given.some(([key]) => key === name));
-  return { ...result, dryRun, kept };
+  const replacedUnrecorded = state.themeCss !== undefined && !state.settings;
+  return { ...result, dryRun, kept, replacedUnrecorded };
 }

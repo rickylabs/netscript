@@ -118,7 +118,7 @@ color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` 
 yourself. `--radius` and `--font` set the corners and the font.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
-drops them.
+drops them. If an earlier version without this record set the color, pass all your settings once more.
 
 ## Use a theme code
 
@@ -142,8 +142,8 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 
 | Setting | Value | Without it |
 | --- | --- | --- |
-| `primary` | Brand color, six hex digits | The color of the preset |
-| `primary-dark` | Brand color in dark mode, six hex digits | `primary`, made lighter where it is hard to see |
+| `primary` | Brand color, six hex digits without `#` | The color of the preset |
+| `primary-dark` | Brand color in dark mode, six hex digits without `#` | `primary`, made lighter where it is hard to see |
 | `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
 
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,
@@ -151,9 +151,10 @@ and the message lists what you can use.
 
 A code replaces the brand settings of the app. A preset id keeps them, and the command calculates
 their shades again for the new preset. It can do this for settings with a record in `components.json`.
-If `ui:apply` stops because an earlier version set the color, run `netscript ui:theme` with that color
-again first. A code does not hold the corner radius and the font of
-`ui:theme` yet; `ui:preset read` names them when the app has them.
+If `ui:apply` stops because there is no record, run `netscript ui:theme` with your settings first.
+
+A code does not hold the corner radius and the font of `ui:theme` yet. `ui:preset read` names them
+when the app has them.
 
 The icon set is recorded in `components.json`. To draw it, wrap your layout in
 [`IconProvider`](/reference/fresh-ui/#icon-primitive).

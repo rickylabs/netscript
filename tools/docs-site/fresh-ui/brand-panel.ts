@@ -58,7 +58,11 @@ function render(
     return item;
   }));
   q<HTMLElement>('[data-brand-note]').hidden = !shades.length;
-  const { primary, primaryDark } = css ? colors : { primary: '', primaryDark: '' };
+  showLabel(root, css ? colors : { primary: '', primaryDark: '' });
+}
+
+/** Name the colors in the panel and in the list of changes. */
+export function showLabel(root: HTMLElement, { primary, primaryDark }: BrandColors): void {
   const label = primaryDark ? `${primary || 'Theme'} / ${primaryDark}` : primary;
   for (const node of root.querySelectorAll('[data-current="brand"]')) {
     node.textContent = label || 'From the theme';

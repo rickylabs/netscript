@@ -149,21 +149,25 @@ Deno.test('a theme id keeps the settings of the app and a code replaces them', a
 
   const result = await apply('ns2_tonal.primary-1d4ed8');
   assert('warnings' in result);
-  assertEquals(result.warnings, ['The code replaced these settings of the app: font.']);
+  assertEquals(result.warnings, [
+    'These settings are not in the code, so the app has the values of the theme again: font.',
+  ]);
   assertEquals(await read(), { code: 'ns2_tonal.primary-1d4ed8', notes: [] });
 
   // A code without an icon set has the first one.
   const theme = await apply('ns2_tonal.icons-sharp', 'theme');
   assert('warnings' in theme);
   assertEquals(theme.warnings, [
-    'The code replaced these settings of the app: primary.',
+    'These settings are not in the code, so the app has the values of the theme again: primary.',
     '--only theme left out these settings of the code: icons.',
   ]);
   assertEquals(await read(), { code: 'ns2_tonal', notes: [] });
   await apply('ns2_tonal.icons-sharp');
   const icons = await apply('ns2_bloom');
   assert('warnings' in icons);
-  assertEquals(icons.warnings, ['The code replaced these settings of the app: icons.']);
+  assertEquals(icons.warnings, [
+    'These settings are not in the code, so the app has the values of the theme again: icons.',
+  ]);
 });
 
 Deno.test('a block of an earlier ui:theme without a record is reported and not lost', async () => {
@@ -183,6 +187,18 @@ Deno.test('a block of an earlier ui:theme without a record is reported and not l
   assertEquals(replaced.warnings, [
     'The code replaced the brand settings in assets/tokens.css. They had no record in components.json.',
   ]);
+
+  // ui:theme cannot keep what has no record, so it says that it replaced the block.
+  await deps.fs.writeFile('/app/assets/tokens.css', before);
+  const next = await applyBrandTheme({ root: '/app', font: 'Inter' }, deps);
+  assertEquals([next.replacedUnrecorded, next.kept], [true, []]);
+  assertEquals(await applyBrandTheme({ root: '/app', radius: 'soft' }, deps), {
+    ...await applyBrandTheme({ root: '/app', radius: 'soft', dryRun: true }, deps),
+    dryRun: false,
+    changed: true,
+    kept: ['font'],
+    replacedUnrecorded: false,
+  });
 });
 
 Deno.test('a record without a block in the stylesheet does not count and goes away', async () => {

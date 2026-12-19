@@ -5,7 +5,8 @@
 - `init --preset`, `ui:init --preset` and `ui:apply --preset` accept a theme code, which holds a theme,
   brand colors and an icon set. `ui:preset read` prints the code of an app. Earlier `ns1_` codes work.
 - `ui:theme` keeps the settings of earlier runs and records them in `components.json`. Before, each run
-  replaced them. `--reset` goes back to the values of the theme.
+  replaced them. `--reset` goes back to the values of the theme. Settings from before this record are
+  replaced, and the command says so.
 - `ui:apply --preset <theme>` keeps the recorded brand settings and calculates their shades again for
   the new theme. A theme code replaces them.
 

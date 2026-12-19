@@ -1,5 +1,4 @@
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import type { showColors } from './brand-panel.ts';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 
 const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
@@ -66,12 +65,15 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let colorSettings: ThemeSettings = {};
   let renders = 0;
   const scheme = (): string => explicitScheme ?? docsScheme();
-  const say = (message: string, badCode = false): void => {
+  const say = (message: string): void => {
     status.textContent = message;
-    codeField.setAttribute('aria-invalid', String(badCode));
   };
-  const fail = (error: unknown, badCode?: boolean): void =>
-    say(error instanceof Error ? error.message : String(error), badCode);
+  const fail = (error: unknown): void =>
+    say(error instanceof Error ? error.message : String(error));
+  const showCodeError = (message: string): void => {
+    codeField.setAttribute('aria-invalid', String(!!message));
+    q('[data-import-message]').textContent = message;
+  };
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
   const state = () => ({
     theme,
@@ -100,14 +102,14 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       entered = { primary: settings.primary ?? '', primaryDark: settings['primary-dark'] ?? '' };
     }
   };
-  /** A code that cannot be read stays in its field, next to the reason. */
+  /** A code that cannot be read stays in its field, with the reason below it. */
   const reject = (input: string, error: unknown): void => {
     codeField.value = input;
-    fail(error, true);
+    showCodeError((error as Error).message);
   };
 
   /** Apply the colors to the selected theme. Their module loads with the first color. */
-  let applyColors: typeof showColors | undefined;
+  let panel: typeof import('./brand-panel.ts') | undefined;
   const checkColor = async (id: number): Promise<void> => {
     const colors = entered;
     const given = hasColor(colors);
@@ -115,9 +117,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     let css = '';
     let settings: ThemeSettings = {};
     try {
-      if (given || applyColors) {
-        applyColors ??= (await import('./brand-panel.ts')).showColors;
-        ({ css, settings } = await applyColors(root, theme, colors, () => id === renders));
+      if (given || panel) {
+        panel ??= await import('./brand-panel.ts');
+        ({ css, settings } = await panel.showColors(root, theme, colors, () => id === renders));
       } else message.textContent = '';
     } catch {
       // The theme still applies. The code keeps the color, so a reload can check it.
@@ -128,6 +130,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       if (id === renders) {
         message.textContent =
           'Your color could not be checked, so the preview does not show it. Reload this page to try again.';
+        panel?.showLabel(root, colors);
       }
     }
     if (id !== renders) return;
@@ -136,7 +139,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     accepted = css ? colors : noColors;
     for (const key of colorKeys) {
       colorField(key).value = colors[key];
-      if (!applyColors) colorSwatch(key).value = card(theme).dataset[key]!;
+      if (!panel) colorSwatch(key).value = card(theme).dataset[key]!;
     }
     q<HTMLElement>('[data-brand-reset]').hidden = !given;
   };
@@ -212,7 +215,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     history.replaceState(null, '', share);
   };
   const update = (): void => {
-    sync().catch((error) => fail(error));
+    sync().catch(fail);
   };
 
   const query = new URL(location.href).searchParams.get('preset');
@@ -286,7 +289,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     } finally {
       lock(false);
     }
+    const id = renders + 1;
     await sync();
+    // A change that the reader made in the meantime has its own message.
+    if (id !== renders) return;
+    showCodeError('');
     say(
       hasColor(entered) && !hasColor(accepted)
         ? 'Theme code opened. The preview does not show your color.'
@@ -297,8 +304,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   q('[data-preset-import]').addEventListener('submit', (event) => {
     event.preventDefault();
     const input = codeField.value.trim();
-    opening = opening.then(() => open(input)).catch((error) => fail(error));
+    opening = opening.then(() => open(input)).catch(fail);
   });
+  codeField.addEventListener('input', () => showCodeError(''));
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
     button.addEventListener('click', async () => {
       const kind = button.dataset.copy!;

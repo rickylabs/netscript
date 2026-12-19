@@ -33,7 +33,11 @@ function themeCodeNotes(
     : [];
   return [
     ...(dropped.length > 0
-      ? [`The code replaced these settings of the app: ${dropped.join(', ')}.`]
+      ? [
+        `These settings are not in the code, so the app has the values of the theme again: ${
+          dropped.join(', ')
+        }.`,
+      ]
       : []),
     ...(skipped.length > 0
       ? [

@@ -428,7 +428,7 @@ export function builderPage(
     `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Northwind preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div></section>`;
 
   const command = (kind: string, title: string, value: string, note = '') =>
-    `<div class="ns-out-command"><div class="ns-out-command__head"><h3>${title}</h3><button type="button" class="ns-copy" data-copy="${kind}" aria-label="Copy ${title} command">Copy</button></div>${note}<div class="ns-out-code"><code data-preset-command="${kind}">${
+    `<div class="ns-out-command"><div class="ns-out-command__head"><h3>${title}</h3><button type="button" class="ns-copy" data-copy="${kind}" aria-label="Copy command: ${title}">Copy</button></div>${note}<div class="ns-out-code"><code data-preset-command="${kind}">${
       e(value)
     }</code></div></div>`;
   const taskSnippet = (code: string) =>
@@ -483,16 +483,16 @@ export function builderPage(
       }</span></dd></div>`
     ).join('') + '</dl>' +
     '<h4>Files <code>ui:apply</code> writes</h4><ul class="ns-files">' +
-    '<li><code>assets/tokens.css</code><span>with <code>theme-bridge.css</code>, <code>tokens.json</code>, <code>fonts.json</code>, <code>theme-preset.json</code>, <code>guest-tokens.css</code> and <code>mcp-ui-styles.json</code>, rebuilt</span></li>' +
+    '<li><code>assets/tokens.css</code><span>and the files made from it: <code>theme-bridge.css</code>, <code>tokens.json</code>, <code>fonts.json</code>, <code>theme-preset.json</code>, <code>guest-tokens.css</code> and <code>mcp-ui-styles.json</code></span></li>' +
     `<li><code>tokens.config.json</code><span><code data-diff-preset>"preset": "${DEFAULT_PRESET}"</code></span></li>` +
     `<li><code data-diff-skill>.agents/skills/fresh-ui-theme-${DEFAULT_PRESET}/</code><span>the theme’s <code>DESIGN.md</code> and <code>SKILL.md</code></span></li>` +
     `<li><code>components.json</code><span><code data-diff-config>"style": "${style.id}"</code></span></li>` +
     '</ul><p class="ns-out-note">Your components and <code>tokens/semantic.tokens.json</code> stay as they are.</p>' +
     '<p class="ns-out-note" data-icon-note hidden>Wrap your layout in <code data-icon-provider>&lt;IconProvider iconSet={ICON_SETS.lucide}&gt;</code> from <code>@netscript/fresh-ui/primitives</code> to render the chosen glyphs.</p>' +
     '</div></div>' +
-    '<form class="ns-import" data-preset-import><label for="ns-preset-import">Open a theme code or shared link</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-builder-status" placeholder="ns2_… or https://…?preset=ns2_…" /><button type="submit">Open code</button></div></form>' +
-    '<p id="ns-builder-status" role="status" class="ns-builder__status" data-builder-status></p>' +
-    '<noscript><p>Enable JavaScript to change the preview and generate a different preset. The default code above installs Studio Utility.</p></noscript>' +
+    '<form class="ns-import" data-preset-import><label for="ns-preset-import">Open a theme code or shared link</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_… or https://…?preset=ns2_…" /><button type="submit">Open code</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
+    '<p role="status" class="ns-builder__status" data-builder-status></p>' +
+    '<noscript><p>Enable JavaScript to change the preview and make another theme code. The code above is Studio Utility.</p></noscript>' +
     '</section>';
 
   return {
