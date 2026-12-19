@@ -8,7 +8,6 @@ import { componentExample } from './examples.ts';
 import {
   type ComponentCatalog,
   type ComponentPage,
-  DEFAULT_ICON_LIBRARY,
   DEFAULT_SCREEN,
   ICON_LIBRARIES,
   presetCatalog,
