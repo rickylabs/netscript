@@ -204,6 +204,16 @@ The remedy is simple: keep NetScript abstractions consumer-agnostic and use `acm
 (`acme`, `acme-connector`, `x-acme-ui`, `acme.example`) whenever illustrating or testing
 downstream consumer scenarios. See [`02-public-surface.md`](./02-public-surface.md#consumer-agnostic-examples-and-naming).
 
+### AP-27. Public text that advertises, invents or fills
+
+Text that a user reads and that praises the product, states something without a source, or could
+stand unchanged in another framework's documentation. It covers documentation pages, READMEs, JSDoc,
+CLI output, error messages, interface labels and release notes.
+
+The remedy is to state what a named component does, with its condition and its number, and to leave
+out a claim that the source does not support. The rules are in
+[`12-public-writing.md`](./12-public-writing.md). F-21 checks the part that a script can decide.
+
 ## Fitness functions — the executable gates
 
 Each anti-pattern above maps to a check. The doctrine declares the check; the next engineering doc
@@ -361,6 +371,23 @@ deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root <pkg> --ext
 deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root <pkg> --ext ts,tsx --exclude <generated-or-future-wave-regex>
 ```
 
+### F-21. Public copy check
+
+RFC 0018 reserves F-20 for the Deno global boundary check.
+
+`deno task docs:copy` reads the root README, the package and plugin READMEs, `docs/site` and
+`docs/presentation`. It reports advertising words, announcements, contrast used for effect,
+exclamation marks, emoji, dashes and middots used as punctuation, headings that ask a question or
+announce a count, and multipliers without measurements.
+
+`.llm/tools/docs/copy-baseline.json` holds the number of findings that an existing file may keep, per
+rule. A file with more findings than its number fails, and a file that is not listed allows none.
+`deno task docs:copy --write-baseline` lowers the numbers and never raises them. An exception is
+written in the file with a reason: `<!-- copy-ok: rule reason -->`.
+
+The check does not read JSDoc, CLI output, error messages or text inside Vento `{{ }}` expressions,
+and it cannot decide whether a claim is true. A reviewer covers both. Maps to AP-27 and [`12-public-writing.md`](./12-public-writing.md).
+
 ## How fitness functions ship
 
 The doctrine prescribes the _checks_; implementation lives in `.llm/tools/`:
@@ -378,6 +405,7 @@ The doctrine prescribes the _checks_; implementation lives in `.llm/tools/`:
 - `check-folder-cardinality.ts`
 - `check-abstract-coloc.ts`
 - `check-sub-barrels.ts`
+- `check-copy.ts` (in `.llm/tools/docs/`, runs as `deno task docs:copy`)
 
 Each script:
 

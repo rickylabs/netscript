@@ -1,13 +1,35 @@
-# NetScript Docs — Content Architecture Plan
+# Plan for the NetScript documentation
 
-This directory is the **plan-first** content + IA rebuild for the NetScript public docs site
-(`docs/site/`, Lume → GitHub Pages, live at <https://rickylabs.github.io/netscript/>).
+This folder holds the design, the text samples and the plan for the documentation site.
 
-It is a **plan, research synthesis, and samples** — NOT a mass rewrite. No tutorial/how-to/
-explanation/landing pages are rewritten here. The generated **Reference** docs (`docs/site/reference/`,
-produced from `deno doc`) are explicitly **KEPT** and out of scope for rewrite.
+## The site for 0.1.0
 
-## Read order
+Read these in order.
+
+| Document | Content |
+| --- | --- |
+| [RFC 0000](../../../rfcs/0000-presentation-docs-grading-and-landing-revamp.md) | Which pages exist, their limits and how they are graded |
+| [11. UX study](./11-ux-study.md) | Measurements of twelve documentation sites, ten task walks and the user test |
+| [12. Content study](./12-content-study.md) | What each page says, its code and its picture |
+| [13. Craft list](./13-craft-list.md) | Forty improvements and their state |
+| [14. Illustration engine](./14-illustration-engine.md) | How the interactive drawings work |
+| [15. Design system](./15-design-system.md) | Tokens, type, depth, motion and components |
+| [16. Building the site](./16-docs-engine-plan.md) | Steps, checks and risks |
+
+[`samples/`](./samples/) has the same design as files that open in a browser: components, 17 screens,
+the text of ten pages, three interactive drawings, the diagram renderer and the benchmark page.
+
+Wording follows [Public writing](../../architecture/doctrine/12-public-writing.md).
+
+## The site for 0.0.x
+
+Documents 01 to 10, [`briefs/`](./briefs/), [`research/`](./research/) and [`worklog/`](./worklog/)
+planned the current site. They stay for reference.
+
+This part is a plan with research and samples. The generated reference in `docs/site/reference/` is out
+of its scope.
+
+### Read order
 
 1. [`01-positioning-brief.md`](./01-positioning-brief.md) — what NetScript is, who for, core values,
    USPs, the "why." Public/marketing-facing narrative.
@@ -28,7 +50,7 @@ produced from `deno doc`) are explicitly **KEPT** and out of scope for rewrite.
 8. [`samples/`](./samples/) — illustrative drafts (a landing page and a callout component) showing the
    target bar. Samples, not final pages.
 
-## Verdict baseline (the problem we are solving)
+### Verdict baseline (the problem we are solving)
 
 The site's **chrome and theme are excellent** (fresh-ui `--ns-*` tokens, SidebarShell, dark/light,
 pagefind search) and the **22 generated reference units are stunning** — keep both. The failure is
@@ -45,7 +67,7 @@ So "placeholder garbage" = **thin coverage + no marketing-grade entry experience
 The plan treats the existing explanation prose as a quality floor to preserve and build around, and
 targets the landing + tutorial + how-to lanes for the biggest lift.
 
-## Research provenance
+### Research provenance
 
 - **NetScript identity**: read `AGENTS.md`, the 10 doctrine files under
   `docs/architecture/doctrine/`, and the READMEs + `mod.ts` quick-examples of the full package set

@@ -504,6 +504,13 @@ jobs:
           .llm/tools/gates/run-gate.ts --gate docs-tagline --id quality-docs-tagline
           --output .llm/tmp/gate-receipts/quality/docs-tagline.json
 
+      - name: Public copy check
+        if: env.RUN_DOCS == 'true'
+        run: >-
+          deno run --allow-read --allow-write --allow-run --allow-env
+          .llm/tools/gates/run-gate.ts --gate docs-copy --id quality-docs-copy
+          --output .llm/tmp/gate-receipts/quality/docs-copy.json
+
       - name: Docs accuracy check
         if: env.RUN == 'true'
         run: >-

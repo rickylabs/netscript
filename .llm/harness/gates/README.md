@@ -8,7 +8,7 @@ archetype matrix decides which gates apply.
 | Family   | File                       | Purpose                                         |
 | -------- | -------------------------- | ----------------------------------------------- |
 | Static   | `static-gates.md`          | Typecheck, lint, format, docs, publishability   |
-| Fitness  | `fitness-gates.md`         | Doctrine F-1 through F-19                       |
+| Fitness  | `fitness-gates.md`         | Doctrine F-1 through F-19, and F-21             |
 | Runtime  | `runtime-gates.md`         | Aspire, browser, services, traces, lifecycle    |
 | Consumer | `consumer-gates.md`        | Downstream imports, generated clients, examples |
 | Release  | `release-gates.md`         | `scaffold.runtime`, `e2e-cli-prod`, release-gate class, pre-merge gate, gate integrity rules, and cut-time checklist |
