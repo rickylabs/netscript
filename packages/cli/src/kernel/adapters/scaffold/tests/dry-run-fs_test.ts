@@ -151,6 +151,47 @@ describe('DryRunFileSystemAdapter', () => {
   });
 
   // ---------------------------------------------------------------------------
+  // readDir() — lists recorded entries together with the inner directory
+  // ---------------------------------------------------------------------------
+
+  const list = async (path: string): Promise<Record<string, string>> =>
+    Object.fromEntries(
+      (await dryRun.readDir(path)).map((entry) => [entry.name, entry.isDirectory ? 'dir' : 'file']),
+    );
+
+  it('readDir() lists a directory that exists only in the recording', async () => {
+    await dryRun.createDir('/out');
+    await dryRun.createDir('/out/empty');
+    await dryRun.writeFile('/out/deno.json', '{}');
+    await dryRun.writeFile('/out/services/orders/main.ts', '');
+    assertEquals(await list('/out'), { 'deno.json': 'file', empty: 'dir', services: 'dir' });
+    assertEquals(await list('/out/services'), { orders: 'dir' });
+    assertEquals(await list('/out/empty'), {});
+  });
+
+  it('readDir() adds recorded entries to the entries of the inner directory', async () => {
+    await inner.writeFile('/project/kept.ts', '');
+    await inner.writeFile('/project/removed.ts', '');
+    await dryRun.writeFile('/project/added.ts', '');
+    await dryRun.writeFile('/project-two/other.ts', '');
+    await dryRun.remove('/project/removed.ts');
+    assertEquals(await list('/project'), { 'added.ts': 'file', 'kept.ts': 'file' });
+  });
+
+  it('readDir() forgets a removed directory and lists what is recorded after it', async () => {
+    await inner.writeFile('/project/plugins/old.ts', '');
+    await dryRun.writeFile('/project/plugins/older.ts', '');
+    await dryRun.remove('/project/plugins');
+    await assertRejects(() => dryRun.readDir('/project/plugins'), Error);
+    await dryRun.writeFile('/project/plugins/new.ts', '');
+    assertEquals(await list('/project/plugins'), { 'new.ts': 'file' });
+  });
+
+  it('readDir() rejects a directory that neither side has', async () => {
+    await assertRejects(() => dryRun.readDir('/nonexistent'), Error);
+  });
+
+  // ---------------------------------------------------------------------------
   // getOperations() — returns a snapshot copy, not a live reference
   // ---------------------------------------------------------------------------
 

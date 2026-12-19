@@ -8,10 +8,10 @@
  * Collected operations are exposed via {@link DryRunFileSystemAdapter.operations}
  * and {@link DryRunFileSystemAdapter.getOperations} for rendering dry-run
  * output to the user. Reads first consult recorded writes so later scaffold
- * phases can patch files created earlier in the same dry-run.
+ * phases can list and patch files created earlier in the same dry-run.
  */
 
-import { resolve } from '@std/path';
+import { isAbsolute, relative, resolve, SEPARATOR_PATTERN } from '@std/path';
 
 import type { DirEntry, DryRunOperation, FileInfo, WalkEntry } from '../../domain/core-types.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
@@ -21,7 +21,8 @@ import type { FileSystemPort } from '../../ports/file-system-port.ts';
  *
  * All read operations (`readFile`, `exists`, `stat`, `readDir`, `walk`)
  * delegate to the inner adapter so that template resolution and existence
- * checks work correctly during a dry-run scaffold.
+ * checks work correctly during a dry-run scaffold. All of them except `walk`
+ * also show what the dry run recorded.
  *
  * All write operations (`writeFile`, `createDir`, `remove`, `copy`) are
  * captured as {@link DryRunOperation} entries and can be inspected after the
@@ -145,16 +146,46 @@ export class DryRunFileSystemAdapter implements FileSystemPort {
   /**
    * List directory entries.
    *
-   * Delegates to the inner adapter. Dry-run recorded entries are not
-   * synthesised because `readDir` is primarily used for template walking
-   * which reads from the source (not output) tree.
+   * Replays the recorded operations over the entries of the inner adapter, so a
+   * directory that only this dry run created can be listed like a real one.
    *
    * @param path - Absolute path to the directory.
    * @returns Array of directory entries.
-   * @throws If the path is not a directory in the inner adapter.
+   * @throws If neither the inner adapter nor the recording has the directory.
    */
   async readDir(path: string): Promise<DirEntry[]> {
-    return await this.#inner.readDir(path);
+    const recorded = new Map<string, DirEntry | undefined>();
+    let created = false;
+    let removed = false;
+    for (const op of this.operations) {
+      if (op.type === 'remove' && containedPath(op.path, path) !== undefined) {
+        recorded.clear();
+        created = false;
+        removed = true;
+        continue;
+      }
+      const segments = containedPath(path, op.path);
+      if (!segments) continue;
+      const [name, ...rest] = segments;
+      if (op.type === 'remove') {
+        if (rest.length === 0) recorded.set(name, undefined);
+        continue;
+      }
+      created = true;
+      if (name === undefined) continue;
+      const isDirectory = rest.length > 0 || op.type === 'mkdir';
+      recorded.set(name, { name, isFile: !isDirectory, isDirectory });
+    }
+    if (removed && !created) throw new Deno.errors.NotFound(`readdir '${path}'`);
+    const onDisk = !removed && (!created || await this.#inner.exists(path))
+      ? await this.#inner.readDir(path)
+      : [];
+    const entries = new Map(onDisk.map((entry) => [entry.name, entry]));
+    for (const [name, entry] of recorded) {
+      if (entry) entries.set(name, entry);
+      else entries.delete(name);
+    }
+    return [...entries.values()];
   }
 
   /**
@@ -244,4 +275,12 @@ export class DryRunFileSystemAdapter implements FileSystemPort {
     }
     return false;
   }
+}
+
+/** Path segments from `parent` to `path`, or `undefined` when `path` lies outside `parent`. */
+function containedPath(parent: string, path: string): string[] | undefined {
+  const local = relative(parent, path);
+  if (isAbsolute(local)) return undefined;
+  const segments = local.split(SEPARATOR_PATTERN).filter(Boolean);
+  return segments[0] === '..' ? undefined : segments;
 }

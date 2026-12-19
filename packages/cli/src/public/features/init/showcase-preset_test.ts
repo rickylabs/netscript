@@ -84,3 +84,35 @@ Deno.test('documented showcase init emits the complete recipe without extra wiri
     await Deno.remove(parent, { recursive: true }).catch(() => {});
   }
 });
+
+Deno.test('a dry run plans the example service and the showcase and writes nothing', async () => {
+  const repository = fromFileUrl(new URL('../../../../../../', import.meta.url));
+  const parent = join(repository, '.llm/tmp', `dry-run-${crypto.randomUUID()}`);
+  await Promise.all([['--service', '--db', 'sqlite'], ['--from', 'showcase']].map(async (flags) => {
+    const result = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '-A',
+        'packages/cli/bin/netscript.ts',
+        'init',
+        'planned',
+        ...flags,
+        '--path',
+        parent,
+        '--yes',
+        '--dry-run',
+        '--json',
+      ],
+      cwd: repository,
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    const output = new TextDecoder().decode(result.stdout);
+    assertEquals(result.code, 0, output + new TextDecoder().decode(result.stderr));
+    const plan = JSON.parse(output);
+    assertEquals(plan.project.dryRun, true);
+    assert(plan.totals.filesCreated > 0);
+  }));
+  await assertRejects(() => Deno.stat(parent), Deno.errors.NotFound);
+});
