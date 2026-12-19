@@ -24,8 +24,9 @@ Use the relay process's stock generated Prisma 7 PostgreSQL client after applyin
 migration. This example imports that client as `db` from the application's `@database` module.
 Pass the original client before applying extensions. The example delivers to the
 [sagas plugin](/durable-workflows/sagas/). Its HTTP publisher finds the sagas API through Aspire or
-`SAGAS_API_URL`. The checked sink validates the message type and acceptance timestamp before
-returning normalized acceptance to the relay.
+`SAGAS_API_URL`. The publisher has no deadline of its own, so the example sets one that ends well
+before the lease. The checked sink verifies that the API accepted this message type. The acceptance
+time is when the publisher received that answer.
 
 ```ts
 import { createCommandOutboxRelay } from '@netscript/service/commands/relay';
@@ -37,9 +38,13 @@ import { createSagaCommandOutboxSink } from '@netscript/plugin-sagas-core/integr
 
 const DESTINATION = 'sagas';
 const RETRY_DELAY_MS = 1000;
+const PUBLISH_TIMEOUT_MS = 10000;
 const transactions = prismaTransactions(prisma);
 const store = createPostgresCommandOutboxRelayStore(transactions, { transactionTimeoutMs: 5000 });
-const sink = createSagaCommandOutboxSink({ id: DESTINATION, publisher: createSagaPublisher() });
+const publisher = createSagaPublisher({
+  fetcher: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS) }),
+});
+const sink = createSagaCommandOutboxSink({ id: DESTINATION, publisher });
 const relay = createCommandOutboxRelay({
   store,
   sinks: new Map([[DESTINATION, sink]]),
