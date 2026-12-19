@@ -506,9 +506,10 @@ a label and a value, and today it draws horizontal bars:
   the value of each row. The bars leave with the rules of `.ns-chart`.
 - `adaptRenderUiPayloadToA2ui` gets the option `chartCatalogId`. `@netscript/charts/a2ui` exports
   the value as `CHARTS_CATALOG_ID`. With it, the block becomes `Ranking` of that catalog, with
-  `name: 'label'`, `value: 'value'`, the same rows and the same title, or `Chart` when the payload
-  has none. Without it, the block becomes the `List` of the basic catalog, with one `Text` for the
-  title and one for each row, such as `Basel: 42`.
+  `name: 'label'` and `value: 'value'`. `data` has the rows of the payload, or `[]` when they are
+  missing or not an array. `title` is the one of the payload, or `Chart` when it has none. Without
+  the option, the block becomes the `List` of the basic catalog, with one `Text` for the title and
+  one for each row, such as `Basel: 42`.
 
 `OverTime` is never chosen here, because the payload has no dates and no variant.
 
