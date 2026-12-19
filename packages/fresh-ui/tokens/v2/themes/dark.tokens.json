@@ -15537,6 +15537,45 @@
           ]
         }
       }
+    },
+    "label-case": {
+      "$type": "number",
+      "$value": "{context.dark.label-case}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-label-case",
+          "category": [
+            "semantic",
+            "label-case"
+          ]
+        }
+      }
+    },
+    "badge-case": {
+      "$type": "number",
+      "$value": "{context.dark.badge-case}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-badge-case",
+          "category": [
+            "semantic",
+            "badge-case"
+          ]
+        }
+      }
+    },
+    "font-number": {
+      "$type": "fontFamily",
+      "$value": "{context.dark.font-number}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-font-number",
+          "category": [
+            "semantic",
+            "font-number"
+          ]
+        }
+      }
     }
   }
 }

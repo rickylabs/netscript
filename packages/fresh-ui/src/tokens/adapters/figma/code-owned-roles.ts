@@ -84,6 +84,35 @@ export const CODE_OWNED_MOTION_ROLES: readonly CodeOwnedMotionRole[] = [
   },
 ];
 
+/**
+ * Presets whose design sets small labels (eyebrows, column heads, group labels) in uppercase. The
+ * other presets use sentence case, and their wide label tracking then follows `tracking-label`.
+ * Cupertino and Liquid set capitals on a few captions only, next to labels in sentence case. One
+ * role cannot say that; it belongs to the component styles of these themes.
+ */
+export const UPPERCASE_LABEL_PRESETS: ReadonlySet<string> = new Set([
+  'ns-one',
+  'studio-utility',
+  'brutal',
+  'pixel',
+]);
+
+/** Presets whose design sets badge words in uppercase. Terminal writes status codes: `[SHIP]`. */
+export const UPPERCASE_BADGE_PRESETS: ReadonlySet<string> = new Set([
+  'ns-one',
+  'brutal',
+  'pixel',
+  'signal',
+  'studio-signal',
+  'terminal',
+]);
+
+/**
+ * Presets that set counts, record ids and durations in their monospace font, next to figures in
+ * `font-data` of another family. Every other preset uses `font-data` for both.
+ */
+export const MONOSPACE_NUMBER_PRESETS: ReadonlySet<string> = new Set(['studio-utility']);
+
 /** One categorical slot: shared ramp hue, its light step and its dark step. */
 export type ChartRampSlot = readonly [hue: string, light: number, dark: number];
 

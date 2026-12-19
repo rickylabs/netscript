@@ -15,7 +15,7 @@
   & [data-part=scroll] { overflow-x: auto; }
   & table { width: 100%; border-collapse: collapse; }
   & :is(th,td) { padding: var(--ns-space-1-5) var(--ns-table-cell-padding-x); border-bottom: var(--ns-border-width) solid var(--ns-table-row-rule); }
-  & th { text-align: start; border-color: var(--ns-table-head-rule); background: var(--ns-surface); color: var(--ns-muted-fg); font: var(--ns-weight-label) var(--ns-text-xs)/var(--ns-leading-snug) var(--ns-font-label); text-transform: uppercase; letter-spacing: var(--ns-tracking-label); }
+  & th { text-align: start; border-color: var(--ns-table-head-rule); background: var(--ns-surface); color: var(--ns-muted-fg); font: var(--ns-weight-label) var(--ns-text-xs)/var(--ns-leading-snug) var(--ns-font-label); text-transform: var(--ns-label-case, uppercase); letter-spacing: var(--ns-tracking-label); }
   & td { vertical-align: top; }
   & [data-part=row][data-invalid=true] { background: var(--ns-destructive-subtle); }
   & :is([data-part=empty] td,[data-part=summary],[data-part=secret-placeholder]) { color: var(--ns-muted-fg); font-size: var(--ns-text-xs); }

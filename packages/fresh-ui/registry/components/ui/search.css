@@ -81,7 +81,6 @@
   }
 
   & [data-scope='search'][data-part='kbd'] {
-    font-family: var(--ns-font-mono);
     border-radius: var(--ns-radius-badge);
     font-size: var(--ns-text-caption);
   }

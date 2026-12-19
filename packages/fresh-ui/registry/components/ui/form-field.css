@@ -28,7 +28,7 @@
 }
 
 .ns-field__error-icon {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
   color: var(--ns-destructive-text);
 }

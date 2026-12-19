@@ -78,6 +78,31 @@ dark, `data-density` for the preset density, and Studio `data-flavor`.
 `data-density` reports the preset's effective geometry; it is not a separate
 density toggle that overrides that preset.
 
+## Text case and number font roles
+
+Two code-owned roles decide whether short labels are written in capitals:
+
+| Role | Value | Use |
+| --- | --- | --- |
+| `label-case` | `uppercase` in NS One, Studio Utility, Brutal and Pixel, otherwise `none` | Eyebrows, column heads, group labels |
+| `badge-case` | `uppercase` in NS One, Brutal, Pixel, Signal, Studio Signal and Terminal, otherwise `none` | Badges and status words |
+
+Component CSS reads them through `text-transform: var(--ns-label-case, uppercase)`
+and never writes `uppercase` itself. In a preset with `label-case: none`,
+`tracking-wide` and `label-tracking` follow `tracking-label`, because wide
+tracking belongs to capitals.
+
+Labels take their font from `font-eyebrow`. Counts, record ids and durations take
+it from the code-owned role `font-number`: the monospace font in Studio Utility,
+`font-data` in every other preset. `font-mono` is for code, keys, hashes,
+addresses and paths.
+
+A theme that sets capitals on a few captions only, such as Cupertino and Liquid,
+keeps `none` here. Its component style draws those captions.
+
+DTCG 2025.10 has no text case type. The token is a number, 1 for capitals and 0
+for the written case, and `$extensions.netscript.css` holds the CSS keyword.
+
 ## Motion roles
 
 Motion is code-owned: Figma has no motion collection. The four speed pairs
@@ -412,7 +437,7 @@ The CLI writes five core files by default and 29 with `--previews`. Clean remove
 bytes so unrelated preset CSS cannot return to the default stylesheet.
 
 The native publish-file-set test enforces a 5,000,000-byte total budget for the
-uncompressed package sources. Default NS One token CSS has a 6,700-byte gzip
+uncompressed package sources. Default NS One token CSS has a 6,800-byte gzip
 budget: legacy CSS is an exact byte prefix, core/component aliases retain their
 transitive dependencies, and unused language packs/ramps stay in design data.
 Production routes import only preset/font metadata; the full manifest and preview

@@ -104,10 +104,11 @@
   border: 1px solid var(--ns-border);
   background: var(--ns-bg);
   color: var(--ns-muted-fg);
-  font: 11px var(--ns-font-mono);
+  font: 11px var(--ns-font-eyebrow, var(--ns-font-mono));
   cursor: pointer;
 }
 .ns-cmdk__close-label { display: none; }
+.ns-cmdk__close-key { font-family: var(--ns-font-mono); }
 .ns-cmdk__item { border-inline-start: 2px solid transparent; }
 .ns-cmdk__item[data-highlighted='true'] { border-inline-start-color: var(--ns-fg); }
 @media (max-width: 640px) {
@@ -132,12 +133,12 @@
 .ns-cmdk__group-label {
   padding: var(--ns-space-2) var(--ns-space-4) var(--ns-space-1);
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-caption);
   font-weight: var(--ns-weight-caption);
   line-height: var(--ns-leading-caption);
   letter-spacing: var(--ns-label-tracking);
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
 }
 .ns-cmdk__item {
   position: relative;
@@ -206,10 +207,10 @@
   padding-inline: var(--ns-space-1);
   background: var(--ns-surface);
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-caption);
   line-height: var(--ns-leading-caption);
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
 }
 .ns-cmdk__item-return {
   visibility: hidden;
@@ -272,7 +273,6 @@
   }
 
   & [data-scope='command-palette'][data-part='group-label'] {
-    font-family: var(--ns-font-eyebrow);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-eyebrow);
     line-height: var(--ns-leading-label);
@@ -303,7 +303,6 @@
 
   & [data-scope='command-palette'][data-part='item-hash'],
   & [data-scope='command-palette'][data-part='item-kind'] {
-    font-family: var(--ns-font-mono);
     font-size: var(--ns-text-caption);
     font-weight: var(--ns-weight-caption);
     line-height: var(--ns-leading-caption);

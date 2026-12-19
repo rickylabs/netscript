@@ -51,7 +51,7 @@
   font-weight: 600;
   letter-spacing: 0;
   text-align: left;
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
 }
 
 .ns-responsive-table__cell {
@@ -135,7 +135,7 @@
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0;
-    text-transform: uppercase;
+    text-transform: var(--ns-label-case, uppercase);
   }
 
   .ns-responsive-table__cell[data-align='center'],

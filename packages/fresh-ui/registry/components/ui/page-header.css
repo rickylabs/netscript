@@ -90,7 +90,7 @@
   font-size: var(--ns-text-label, var(--ns-label-size));
   line-height: var(--ns-leading-label, var(--ns-leading-caption));
   letter-spacing: var(--ns-tracking-label, var(--ns-label-tracking));
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
   color: var(--ns-muted-fg);
 }
 .ns-page-header__description {
@@ -116,8 +116,6 @@
 }
 :root[data-theme='terminal'] .ns-page-header .ns-page-header__title {
   font-size: 1.25rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 @media (min-width: 40rem) {
   .ns-page-header__heading {

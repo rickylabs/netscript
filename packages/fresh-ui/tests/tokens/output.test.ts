@@ -350,7 +350,8 @@ Deno.test('shipped contrast has zero active failures and checks the actual accen
 
 // Raised from 6,000 for the #2628 enter/exit/settle motion roles and the #2784 chart roles
 // (slots 6-8, neutrals, sequential, heatmap, diverging): 6,658 gzip bytes when raised.
-const DEFAULT_TOKEN_CSS_GZIP_BUDGET = 6_700;
+// Raised from 6,700 for the #3070 roles label-case, badge-case and font-number: 6,710 gzip bytes.
+const DEFAULT_TOKEN_CSS_GZIP_BUDGET = 6_800;
 
 Deno.test('default CSS keeps the legacy byte prefix and fits its gzip budget', async () => {
   const build = await built();

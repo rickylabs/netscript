@@ -17,6 +17,13 @@
   pointer-events: auto;
 }
 
+/* Other themes raise the toast with their own shadow. */
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-toast {
+  box-shadow:
+    var(--ns-shadow-lg),
+    0 0 0 1px color-mix(in srgb, var(--ns-fg) 3%, transparent) inset;
+}
+
 :where(.ns-toast)[data-type='success'] {
   border-color: color-mix(in srgb, var(--ns-success) 24%, transparent);
 }
@@ -69,7 +76,7 @@
   border-radius: var(--ns-radius-sm);
   border: 1px solid color-mix(in srgb, var(--ns-secondary) 16%, transparent);
   background: color-mix(in srgb, var(--ns-secondary) 6%, transparent);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 0.84rem;
   line-height: 1;
   color: var(--ns-secondary);
@@ -112,11 +119,11 @@
 }
 
 .ns-toast__eyebrow {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 0.62rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
+  text-transform: var(--ns-label-case, uppercase);
+  letter-spacing: calc(var(--ns-tracking-wide) * 1.5);
   color: color-mix(in srgb, var(--ns-secondary) 88%, var(--ns-fg) 12%);
 }
 
@@ -152,7 +159,7 @@
 
 .ns-toast__dismiss {
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 1rem;
   line-height: 1;
   opacity: 0.82;

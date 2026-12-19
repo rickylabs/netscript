@@ -316,6 +316,16 @@
       }
     },
     {
+      "name": "badge-case",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-badge-case)",
+      "values": {
+        "Light": 0,
+        "Dark": 0
+      }
+    },
+    {
       "name": "badge-height",
       "type": "FLOAT",
       "scopes": [],
@@ -4516,6 +4526,16 @@
       }
     },
     {
+      "name": "font-number",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-font-number)",
+      "values": {
+        "Light": "Fragment Mono",
+        "Dark": "Fragment Mono"
+      }
+    },
+    {
       "name": "font-sans",
       "type": "STRING",
       "scopes": [],
@@ -5363,6 +5383,16 @@
       "values": {
         "Light": 0,
         "Dark": 0
+      }
+    },
+    {
+      "name": "label-case",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-label-case)",
+      "values": {
+        "Light": 1,
+        "Dark": 1
       }
     },
     {
