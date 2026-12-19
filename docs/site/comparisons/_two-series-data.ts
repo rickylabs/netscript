@@ -87,7 +87,8 @@ export interface DumbbellRow {
 }
 
 export const BENCHMARK_PROVENANCE = {
-  repoUrl: 'https://github.com/rickylabs/laravel-framework-benchmarking-2026',
+  repoUrl:
+    'https://github.com/rickylabs/laravel-framework-benchmarking-2026/tree/main/results/2026-12-netscript-010-spike',
 } as const;
 
 export const HERO_KPIS: readonly HeroKpi[] = [
