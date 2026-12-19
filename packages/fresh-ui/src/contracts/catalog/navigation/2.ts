@@ -12,20 +12,23 @@ export const navigation_2: readonly ComponentContract[] = [
       'sidebarVariant': {
         'kind': 'enum',
         'values': [
+          'auto',
           'sidebar',
           'floating',
           'inset',
         ],
-        'default': 'sidebar',
+        'default': 'auto',
       },
       'sidebar': {
         'kind': 'enum',
         'values': [
+          'auto',
           'expanded',
           'collapsed',
+          'top',
           'none',
         ],
-        'default': 'expanded',
+        'default': 'auto',
       },
       'navigation': {
         'kind': 'collection',
@@ -163,6 +166,7 @@ export const navigation_2: readonly ComponentContract[] = [
     'attributes': {
       'data-variant': {
         'values': [
+          'auto',
           'sidebar',
           'floating',
           'inset',
@@ -285,6 +289,9 @@ export const navigation_2: readonly ComponentContract[] = [
       'topbarBrand': {
         'kind': 'slot',
       },
+      'search': {
+        'kind': 'slot',
+      },
       'layout': {
         'kind': 'enum',
         'values': [
@@ -316,6 +323,10 @@ export const navigation_2: readonly ComponentContract[] = [
         'name': 'wordmark',
         'when': 'when the corresponding content or subcomponent is supplied',
         'representation': 'context',
+      },
+      {
+        'name': 'search',
+        'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
         'name': 'topbar-end',
@@ -351,6 +362,10 @@ export const navigation_2: readonly ComponentContract[] = [
       {
         'name': 'topbarBrand',
         'part': 'brand',
+      },
+      {
+        'name': 'search',
+        'part': 'search',
       },
     ],
     'apg': 'native buttons and links',

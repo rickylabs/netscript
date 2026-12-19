@@ -6,6 +6,7 @@
  */
 import type { HTMLAttributes, TargetedKeyboardEvent, VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import {
   CALENDAR_GRID_CELLS,
@@ -197,7 +198,7 @@ export function Calendar({
                   disabled={disabled || shiftCalendarDay(view, -1) < min || view === CALENDAR_MIN}
                   onClick={() => setView(capMonth(shiftCalendarMonth(view, -1)))}
                 >
-                  ‹
+                  <Icon name='chevron-left' />
                 </button>
               )}
               <div data-scope='calendar' data-part='caption' aria-live='polite'>
@@ -269,7 +270,7 @@ export function Calendar({
                     month === '9999-12-01'}
                   onClick={() => setView(capMonth(shiftCalendarMonth(view, 1)))}
                 >
-                  ›
+                  <Icon name='chevron-right' />
                 </button>
               )}
             </div>

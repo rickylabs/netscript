@@ -6,6 +6,7 @@
  */
 import type { ComponentChildren, DetailsHTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 export interface CollapsibleProps
@@ -67,7 +68,7 @@ export function Collapsible({
       >
         <span data-scope='collapsible' data-part='label'>{label}</span>
         <span aria-hidden='true' data-scope='collapsible' data-part='indicator'>
-          {expanded ? '⌃' : '⌄'}
+          <Icon name={expanded ? 'chevron-up' : 'chevron-down'} />
         </span>
       </summary>
       <div data-scope='collapsible' data-part='content'>{children}</div>

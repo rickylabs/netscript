@@ -57,6 +57,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/data-persistence/index.md',
       'pages/data-persistence/kv-queues-cron/index.md',
       'pages/design-system/components/a2ui-surface/index.md',
+      'pages/design-system/components/action-bar/index.md',
       'pages/design-system/components/alert-dialog/index.md',
       'pages/design-system/components/alert/index.md',
       'pages/design-system/components/anchor-nav/index.md',
@@ -370,7 +371,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3847260,
-    documentCount: 349,
-    sha256: '31bfb1907b4260517c682c4e56d49a49f6af574ee8beaf9d0c333f9fe3e673c6',
+    sourceBytes: 3852560,
+    documentCount: 350,
+    sha256: '56f2472f83cc5380682dee7c58c4d12c759930988d61294d321655337f2059bc',
   };

@@ -14,7 +14,6 @@
 .ns-questionnaire [data-part='indicator'] { display: grid; place-items: center; flex: none; inline-size: 14px; block-size: 14px; box-sizing: border-box; border: 1px solid var(--ns-border-strong); border-radius: 50%; color: var(--ns-fg); }
 .ns-questionnaire [data-multiple='true'] > [data-part='indicator'] { border-radius: 0; }
 .ns-questionnaire [data-state='selected'][data-multiple='false'] > [data-part='indicator']::after { content: ''; inline-size: 6px; block-size: 6px; border-radius: 50%; background: currentColor; }
-.ns-questionnaire [data-state='selected'][data-multiple='true'] > [data-part='indicator']::after { content: '✓'; font-size: 12px; line-height: 1; }
 .ns-questionnaire textarea[data-part='input'] { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; margin-block-start: var(--ns-space-2); padding: var(--ns-space-2); border: 1px solid var(--ns-border); border-radius: var(--ns-radius-input); background: var(--ns-card); color: var(--ns-fg); font: inherit; font-size: var(--ns-text-small); resize: vertical; }
 .ns-questionnaire textarea[data-part='input']:focus-visible { outline: 2px solid var(--ns-ring); outline-offset: 2px; }
 .ns-questionnaire textarea[data-part='input']:disabled { opacity: 0.38; }
