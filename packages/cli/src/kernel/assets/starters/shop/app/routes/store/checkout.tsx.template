@@ -116,7 +116,7 @@ function CheckoutPage({ header, view, locale }: CheckoutProps) {
 const PRIVATE = { 'cache-control': 'private, no-store' };
 
 export const checkoutPage = definePage().withRoute(appRoutes.checkout)
-  .withMeta(() => ({ title: 'Checkout — {{projectName}}' }))
+  .withMeta(() => ({ title: 'Checkout | {{projectName}}' }))
   .withLayer('checkout', CheckoutPage, {
     loader: (ctx) => ({
       header: storeHeader(ctx.req),

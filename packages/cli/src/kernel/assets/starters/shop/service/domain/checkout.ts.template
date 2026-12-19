@@ -8,7 +8,7 @@ const AFTER = { reserve: 1, pay: 2, place: 3 } as const;
 /** A checkout that is not complete after this time is undone, so it does not keep the stock. */
 export const CHECKOUT_LIFETIME = 30 * 60_000;
 
-export const EXPIRED = 'The checkout took too long and was stopped. You pay nothing. Please order again.';
+export const EXPIRED = 'The checkout took too long and was stopped. You pay nothing. Place the order again.';
 
 /** The checkout is not at the place where this step starts. */
 export class CheckoutStepError extends Error {

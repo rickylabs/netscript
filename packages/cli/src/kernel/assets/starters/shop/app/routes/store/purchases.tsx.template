@@ -76,7 +76,7 @@ function PurchasesPage({ header, account, purchases, locale }: PurchasesProps) {
 }
 
 export const purchasesPage = definePage().withRoute(appRoutes.purchases)
-  .withMeta(() => ({ title: 'Your orders — {{projectName}}' }))
+  .withMeta(() => ({ title: 'Your orders | {{projectName}}' }))
   .withLayer('purchases', PurchasesPage, {
     loader: async (ctx) => ({
       header: storeHeader(ctx.req),

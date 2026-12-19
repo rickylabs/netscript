@@ -172,7 +172,7 @@ export async function submitCheckout(
   } else {
     const wrong = new Set(input.error.issues.map(({ path }) => path[0]));
     errors = Object.fromEntries(Object.entries(FIELDS).filter(([field]) => wrong.has(field)));
-    if (!Object.keys(errors).length) problem = 'Please send the form again.';
+    if (!Object.keys(errors).length) problem = 'Send the form again.';
   }
 
   const cart = await loadCart(request);

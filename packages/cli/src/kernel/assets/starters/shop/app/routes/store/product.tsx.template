@@ -141,7 +141,7 @@ export const productPage = definePage().withRoute(appRoutes.product)
   .withMeta(({ layerData }) => {
     const result = layerData.product?.result;
     const name = result?.state === 'ready' ? result.data.product.name : 'Product';
-    return { title: `${name} — {{projectName}}` };
+    return { title: `${name} | {{projectName}}` };
   })
   .withLayout((slots) => slots.product())
   .withHandler('GET', async (ctx) => {

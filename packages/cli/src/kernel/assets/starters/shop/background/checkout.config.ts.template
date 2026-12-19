@@ -2,5 +2,7 @@ import { defineSagaConfig } from '@netscript/plugin-sagas-core/config';
 
 /** Register the checkout through the ordinary saga registry. */
 export const checkoutSagaConfig = defineSagaConfig('checkout', 'sagas/checkout/checkout-saga.ts')
-  .name('Checkout').description('Stock → payment → orders, or back.').tags('orders').build();
+  .name('Checkout')
+  .description('Reserves the stock, takes the payment and creates the orders. A failed step undoes all.')
+  .tags('orders').build();
 export default checkoutSagaConfig;

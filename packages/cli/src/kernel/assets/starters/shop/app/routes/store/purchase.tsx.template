@@ -21,7 +21,7 @@ function Headline({ purchase }: { purchase: Purchase }) {
   if (state === 'processing') {
     return (
       <>
-        <h1>We check your payment</h1>
+        <h1>The shop checks your payment</h1>
         <p>This page shows the result in a few seconds. You can also come back later.</p>
       </>
     );
@@ -133,7 +133,7 @@ function PurchasePage({ header, result, locale }: PurchaseProps) {
 }
 
 export const purchasePage = definePage().withRoute(appRoutes.purchase)
-  .withMeta(() => ({ title: 'Order — {{projectName}}' }))
+  .withMeta(() => ({ title: 'Order | {{projectName}}' }))
   .withLayer('purchase', PurchasePage, {
     loader: (ctx) => {
       const { result, cartCount } = ctx.data as { result: PurchaseProps['result']; cartCount: number };

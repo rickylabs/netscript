@@ -105,7 +105,7 @@ function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
 }
 
 export const cataloguePage = definePage().withRoute(appRoutes.catalogue)
-  .withMeta(() => ({ title: 'Products — {{projectName}}' }))
+  .withMeta(() => ({ title: 'Products | {{projectName}}' }))
   .withLayer('catalogue', CataloguePage, {
     loader: async (ctx) => {
       const query = catalogueQuery(ctx.req);

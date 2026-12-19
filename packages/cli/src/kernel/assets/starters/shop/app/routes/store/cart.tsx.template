@@ -24,7 +24,7 @@ function Quantity({ line }: { line: Line }) {
           type='submit'
           name='quantity'
           value={line.quantity - 1}
-          aria-label={`One less: ${name}`}
+          aria-label={`Remove one: ${name}`}
         >
           −
         </button>
@@ -34,7 +34,7 @@ function Quantity({ line }: { line: Line }) {
           name='quantity'
           value={line.quantity + 1}
           disabled={line.quantity >= line.available}
-          aria-label={`One more: ${name}`}
+          aria-label={`Add one: ${name}`}
         >
           +
         </button>
@@ -120,7 +120,7 @@ function CartPage({ header, cart, full, locale }: CartProps) {
 }
 
 export const cartPage = definePage().withRoute(appRoutes.cart)
-  .withMeta(() => ({ title: 'Cart — {{projectName}}' }))
+  .withMeta(() => ({ title: 'Cart | {{projectName}}' }))
   .withLayer('cart', CartPage, {
     loader: async (ctx) => ({
       header: storeHeader(ctx.req),

@@ -24,7 +24,7 @@ export function createOrderMail(mail: Pick<Mail, 'from' | 'transport'>, shopName
       to: [{ email, name }],
       subject: `Your order ${references} at ${shopName}`,
       // The email has no link with the token: emails are forwarded and scanned by other programs.
-      text: `Hello ${name},\n\nWe have your order ${references} for ${money(amount, currency)}.\n\n` +
+      text: `Hello ${name},\n\nThe shop has your order ${references} for ${money(amount, currency)}.\n\n` +
         `To see it, open ${shopName} and sign in with this email address.`,
       idempotencyKey: `order-${token}`,
     });
