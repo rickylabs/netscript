@@ -20,7 +20,7 @@ const listInput = z.object({
   search: z.string().trim().max(200).optional(),
   status: z.enum(orderStatuses).optional(),
 }).strict();
-const detailInput = z.object({ id: z.number().int().positive() }).strict();
+const detailInput = z.object({ id: z.int32().positive() }).strict();
 // The framework's tool port expects object property schemas, a narrower contract than arbitrary JSON Schema.
 const toolParameters = z.object({
   type: z.literal('object'),

@@ -2,6 +2,7 @@
 import {
   type Order,
   type OrderListInput,
+  OrderListInputSchema,
   orderStatuses,
 } from '../../../contracts/versions/v1/shop.contract.ts';
 import type { ScaffoldRecord, ScaffoldRecords } from './scaffold-contract.ts';
@@ -40,12 +41,11 @@ export function toRecord(order: Order): ScaffoldRecord {
 /** Read the list controls from the address. Unknown values fall back to the newest orders. */
 function listControls(request: Request) {
   const params = new URL(request.url).searchParams;
-  const page = Number(params.get('page') ?? 1);
   const search = (params.get('search') ?? '').trim().slice(0, 200);
   const status = orderStatuses.find((value) => value === params.get('status'));
   const columns = Object.keys(SORT_FIELDS) as (keyof typeof SORT_FIELDS)[];
   return {
-    page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    page: OrderListInputSchema.shape.page.catch(1).parse(Number(params.get('page') ?? 1)),
     query: {
       ...(search ? { search } : {}),
       ...(status ? { status } : {}),

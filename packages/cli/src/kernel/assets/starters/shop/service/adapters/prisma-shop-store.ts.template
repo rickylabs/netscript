@@ -7,11 +7,8 @@ import {
 } from '../../../../contracts/versions/v1/shop.contract.ts';
 import type { ShopStore } from '../application/shop.ts';
 
-const withCustomer = {
-  group: {
-    include: { customer: { select: { id: true, name: true, email: true, company: true } } },
-  },
-} as const;
+const customerFields = { id: true, name: true, email: true, company: true } as const;
+const withCustomer = { group: { include: { customer: { select: customerFields } } } } as const;
 
 interface OrderRow {
   id: number;
@@ -66,7 +63,11 @@ export function createPrismaShopStore(database: PrismaClient): ShopStore {
     async customers(sellerId) {
       const rows = await database.customer.findMany({
         where: { groups: { some: { orders: { some: { sellerId } } } } },
-        include: { groups: { select: { orders: { where: { sellerId }, select: { id: true } } } } },
+        select: {
+          ...customerFields,
+          country: true,
+          groups: { select: { orders: { where: { sellerId }, select: { id: true } } } },
+        },
         orderBy: { name: 'asc' },
       });
       return rows.map(({ groups, ...customer }) => ({
@@ -112,11 +113,17 @@ export function createPrismaShopStore(database: PrismaClient): ShopStore {
       return row && toOrder(row);
     },
     async changeStatus(id, from, to) {
-      const { count } = await database.order.updateMany({
-        where: { id, status: from },
-        data: { status: to },
+      // The read belongs to the same transaction, so it returns the change of this call.
+      return await database.$transaction(async (transaction) => {
+        const { count } = await transaction.order.updateMany({
+          where: { id, status: from },
+          data: { status: to },
+        });
+        if (count === 0) return null;
+        return toOrder(
+          await transaction.order.findUniqueOrThrow({ where: { id }, include: withCustomer }),
+        );
       });
-      return count === 1 ? await this.orderById(id) : null;
     },
   };
 }

@@ -89,9 +89,12 @@ export async function scaffoldShop(
   await patch(
     'README.md',
     (source) =>
-      source.replace(
-        /^(# .+\n)/,
-        '$1\nRun `deno task setup`, then `deno task aspire:start`.\nRead [the starter guide](starter/README.md).\n',
+      replaceOnce(
+        source,
+        'A NetScript application scaffolded with',
+        'Run `deno task setup`, then `deno task aspire:start`. ' +
+          'Read [the starter guide](starter/README.md).\n\n' +
+          'A NetScript application scaffolded with',
       ),
   );
   if (!options.dryRun) {

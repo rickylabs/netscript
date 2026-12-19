@@ -41,8 +41,13 @@ export function createShop({ store, currentSeller, activity }: ShopDependencies)
     orders: async (query: OrderListInput) => store.orders(await currentSeller(), query),
     order: async (id: number) => store.order(await currentSeller(), id),
 
-    /** Move an order one step towards the customer. Returns null for an unknown order. */
+    /**
+     * Move an order one step towards the customer. Returns null for an unknown order.
+     *
+     * The background job calls it for the orders of every seller, so it does not ask for a seller.
+     */
     async advance(id: number, step: OrderStep, actor?: RecordActor): Promise<Order | null> {
+      // A status only moves forward, so a second call can be faster a few times at most.
       for (;;) {
         const order = await store.orderById(id);
         if (!order) return null;

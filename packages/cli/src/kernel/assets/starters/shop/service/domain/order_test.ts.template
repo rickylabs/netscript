@@ -1,17 +1,29 @@
 import { assertEquals, assertThrows } from 'jsr:@std/assert@^1';
+import type { OrderStep } from '@{{projectName}}/contracts';
 import { nextStatus, OrderStepError } from './order.ts';
+
+const steps: readonly OrderStep[] = ['start', 'confirm_payment', 'ship'];
 
 Deno.test('an order goes from pending to shipped, and a repeated step changes nothing', () => {
   assertEquals(nextStatus('pending', 'start'), 'awaiting_payment');
   assertEquals(nextStatus('awaiting_payment', 'confirm_payment'), 'paid');
   assertEquals(nextStatus('paid', 'ship'), 'shipped');
-  for (const step of ['start', 'confirm_payment', 'ship'] as const) {
-    assertEquals(nextStatus('shipped', step), 'shipped');
-  }
+  assertEquals(nextStatus('awaiting_payment', 'start'), 'awaiting_payment');
+  assertEquals(nextStatus('paid', 'start'), 'paid');
+  assertEquals(nextStatus('paid', 'confirm_payment'), 'paid');
+  for (const step of steps) assertEquals(nextStatus('shipped', step), 'shipped');
 });
 
-Deno.test('an unpaid, cancelled or refunded order cannot be shipped', () => {
-  for (const status of ['pending', 'awaiting_payment', 'cancelled', 'refunded'] as const) {
-    assertThrows(() => nextStatus(status, 'ship'), OrderStepError);
+Deno.test('an order cannot skip a step', () => {
+  assertThrows(() => nextStatus('pending', 'confirm_payment'), OrderStepError);
+  assertThrows(() => nextStatus('pending', 'ship'), OrderStepError);
+  assertThrows(() => nextStatus('awaiting_payment', 'ship'), OrderStepError);
+});
+
+Deno.test('a cancelled or refunded order takes no further step', () => {
+  for (const status of ['cancelled', 'refunded'] as const) {
+    for (const step of steps) {
+      assertThrows(() => nextStatus(status, step), OrderStepError);
+    }
   }
 });

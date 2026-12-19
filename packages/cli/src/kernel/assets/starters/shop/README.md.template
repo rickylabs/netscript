@@ -11,7 +11,7 @@ change to the existing data.
 
 ## Start the application
 
-Install Deno 2.9.8, the pinned Aspire CLI and .NET SDK. Docker is needed for
+Install Deno, the Aspire CLI and the .NET SDK. Docker is needed for
 PostgreSQL; SQLite can use the supported local Garnet fallback. Private chat
 currently requires a POSIX host and the same OS user for setup and runtime.
 Run these commands in the project folder:

@@ -33,7 +33,7 @@ Deno.test('the tests that the shop starter ships pass', async () => {
     }).output();
     const output = new TextDecoder().decode(stdout) + new TextDecoder().decode(stderr);
     assertEquals(code, 0, output);
-    assertEquals(/(\d+) passed \| 0 failed/.exec(output)?.[1], '5', output);
+    assertEquals(/(\d+) passed \| 0 failed/.exec(output)?.[1], '7', output);
   } finally {
     await Deno.remove(root, { recursive: true });
   }

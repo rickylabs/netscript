@@ -112,6 +112,11 @@ export function orderVocabulary(source: string): string {
     ['Record summary', 'Order summary'],
     ['Record activity unavailable', 'Order activity unavailable'],
     ['No activity has reached the connected record topic yet.', 'No order has changed yet.'],
+    [
+      'Record changes will appear after your first record is created.',
+      'Changes will appear here after your first order.',
+    ],
+    ['>Owned by {', '>Customer: {'],
     ['records.csv', 'orders.csv'],
     ["— Records'", "— Orders'"],
     ['Matching records', 'Matching orders'],

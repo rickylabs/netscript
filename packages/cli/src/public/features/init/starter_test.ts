@@ -118,6 +118,27 @@ Deno.test('init creates the complete shop under its current and its earlier name
     for (const path of ['routes/examples', 'routes/partials', 'routes/records', 'WEB-LAYER.md']) {
       await assertRejects(() => Deno.stat(join(shop.target, 'apps/portal', path)));
     }
+    assertStringIncludes(await read('README.md'), 'Run `deno task setup`');
+    // PostgreSQL has to be asked to ignore the case of a search. SQLite does it by itself.
+    const store = 'services/shop/src/adapters/prisma-shop-store.ts';
+    assert(!(await read(store)).includes('mode:'));
+    await netscript(
+      'netscript-dev.ts',
+      'pg-shop',
+      '--from',
+      'shop',
+      '--db',
+      'postgres',
+      '--path',
+      parent,
+      '--ci',
+      '--yes',
+      '--no-git',
+    );
+    assertStringIncludes(
+      await Deno.readTextFile(join(parent, 'pg-shop', store)),
+      "contains: search, mode: 'insensitive' as const",
+    );
     const setup = await read('starter/setup.ts');
     for (const plugin of ['workers', 'sagas', 'triggers', 'streams']) {
       assertStringIncludes(setup, `'${plugin}'`);

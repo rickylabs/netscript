@@ -8,6 +8,7 @@ model Seller {
   orders   Order[]
 }
 
+/// The slug is a part of the address of the product, so it is unique in the whole shop.
 model Product {
   id          Int              @id @default(autoincrement())
   sellerId    Int
@@ -22,6 +23,7 @@ model Product {
 }
 
 /// The unit that a customer buys. Price and stock belong to it, not to the product.
+/// The SKU is unique in the whole shop, also when there are several sellers.
 model ProductVariant {
   id        Int         @id @default(autoincrement())
   productId Int
@@ -48,7 +50,7 @@ model Customer {
   groups  OrderGroup[]
 }
 
-/// One checkout with one payment. It has one order for each seller in the cart.
+/// One checkout with one payment in one currency. It has one order for each seller in the cart.
 model OrderGroup {
   id              Int      @id @default(autoincrement())
   customerId      Int

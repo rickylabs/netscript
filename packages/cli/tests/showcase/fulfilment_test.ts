@@ -120,6 +120,50 @@ Deno.test('a repeated job for a shipped order changes nothing', async () => {
   assertEquals(result.success, true);
 });
 
+Deno.test('a repeated job continues with an order that is already paid', async () => {
+  const module = await worker();
+  const dependencies = ports();
+  const { advance } = dependencies.fulfilment;
+  dependencies.fulfilment.advance = async (input, options) => {
+    const order = await advance(input, options);
+    // The last run stopped after the payment, so these steps keep the state.
+    return input.step === 'ship' ? order : { ...order, status: 'paid' };
+  };
+  const result = await module.createFulfilOrderJob(dependencies)({
+    id: 'continued',
+    payload: { orderId: 40 },
+    signal: new AbortController().signal,
+  });
+  assertEquals(result.success, true);
+  assertEquals(dependencies.steps, ['start', 'confirm_payment', 'ship']);
+});
+
+Deno.test('fulfilment does not confirm the payment when the saga refuses or fails', async () => {
+  const module = await worker();
+  for (
+    const [sagas, message] of [
+      [{ publish: () => Promise.resolve({ published: false }) }, 'did not accept'],
+      [{ getInstance: () => Promise.resolve({ status: 'failed' }) }, 'saga failed'],
+    ] as const
+  ) {
+    const dependencies = ports();
+    Object.assign(dependencies.sagas, sagas);
+    await assertRejects(
+      () =>
+        Promise.resolve(
+          module.createFulfilOrderJob(dependencies)({
+            id: 'refused',
+            payload: { orderId: 40 },
+            signal: new AbortController().signal,
+          }),
+        ),
+      Error,
+      message,
+    );
+    assertEquals(dependencies.steps, ['start']);
+  }
+});
+
 Deno.test('fulfilment stops when the first call to the shop is cancelled', async () => {
   const module = await worker();
   const dependencies = ports();
