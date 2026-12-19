@@ -21,6 +21,7 @@ Deno.test('the colors give the override block that ui:theme writes, on every the
       outcome.message,
       `All ${cli.contrast.checks} contrast pairs pass in light and dark.`,
     );
+    assertEquals(outcome.settings, { primary: '#ffd400', 'primary-dark': '#7c3aed' });
     assertEquals(
       outcome.shades.map(({ color }) => color),
       cli.adjustments.map((row) => row.applied),
@@ -37,17 +38,20 @@ Deno.test('the result names every part that uses a close shade, and stays silent
   ]);
   const own = applyBrand(css, 'cupertino', colors('#0848c4', '#5aa9ff'));
   assertEquals([own.shades, own.light, own.dark], [[], '#0848c4', '#5aa9ff']);
-  // The swatches take hex, also for a color that is written in another way.
-  assertEquals(applyBrand(css, 'cupertino', colors('rebeccapurple')).light, '#663399');
-  // Black would not show on a dark page, so the swatch for dark mode gets the light color.
-  assertEquals(applyBrand(css, 'cupertino', colors('#000000')).dark, '#eeeeee');
+  // The swatches and the theme code take hex, also for a color that is written in another way.
+  const named = applyBrand(css, 'cupertino', colors('rebeccapurple'));
+  assertEquals([named.light, named.settings], ['#663399', { primary: '#663399' }]);
+  // Black would not show on a dark page, so the swatch for dark mode gets the light color. The
+  // theme code holds only the chosen color.
+  const black = applyBrand(css, 'cupertino', colors('#000000'));
+  assertEquals([black.dark, black.settings], ['#eeeeee', { primary: '#000000' }]);
   // The dark color works without a primary color.
-  assert(
-    applyBrand(css, 'cupertino', colors('', '#5aa9ff')).css.includes('--ns-primary: #5aa9ff;'),
-  );
+  const dark = applyBrand(css, 'cupertino', colors('', '#5aa9ff'));
+  assert(dark.css.includes('--ns-primary: #5aa9ff;'));
+  assertEquals(dark.settings, { 'primary-dark': '#5aa9ff' });
 });
 
-Deno.test('text that is not an opaque color is refused before it reaches a command', async () => {
+Deno.test('text that is not an opaque color changes nothing and names its field', async () => {
   const css = await source('studio-utility');
   for (
     const input of [
@@ -57,6 +61,8 @@ Deno.test('text that is not an opaque color is refused before it reaches a comma
       "#0b5fff' ",
       '#0b5fff\necho',
       'a'.repeat(129),
+      'not-a-color',
+      '#0b5fff80',
     ]
   ) {
     for (
@@ -65,17 +71,9 @@ Deno.test('text that is not an opaque color is refused before it reaches a comma
         [colors('#0b5fff', input), 'primaryDark'],
       ] as const
     ) {
-      assertEquals(applyBrand(css, 'studio-utility', given), {
-        css: '',
-        message: 'Enter a CSS color, for example #0b5fff.',
-        shades: [],
-        invalid,
-      }, input);
+      const { message, ...outcome } = applyBrand(css, 'studio-utility', given);
+      assertEquals(outcome, { css: '', shades: [], settings: {}, invalid }, input);
+      assert(message.includes(`color "${input}"`) && !message.includes('--primary'), message);
     }
-  }
-  for (const input of ['not-a-color', '#0b5fff80']) {
-    const outcome = applyBrand(css, 'studio-utility', colors(input));
-    assertEquals(outcome.css, '', input);
-    assert(outcome.message, input);
   }
 });

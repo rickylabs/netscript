@@ -218,16 +218,11 @@ function repairForegrounds(
  *
  * The contrast check is the one behind `tokens check`. The function throws when the stylesheet
  * cannot be verified, or when a role of the application fails and has no passing shade.
+ *
+ * Every call starts from the theme, so it replaces the settings of an earlier call. Without any
+ * setting, the result is the stylesheet of the theme.
  */
 export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
-  if (
-    input.primary === undefined && input.primaryDark === undefined &&
-    input.radius === undefined && input.font === undefined
-  ) {
-    throw new Error(
-      'Specify at least one brand option: --primary <color>, --primary-dark <color>, --radius <sharp|default|soft>, or --font <family>.',
-    );
-  }
   if (input.radius !== undefined && !BRAND_RADIUS_PRESETS.includes(input.radius)) {
     throw new Error(
       `Invalid --radius "${input.radius}": expected one of ${BRAND_RADIUS_PRESETS.join(', ')}.`,
@@ -336,13 +331,14 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     );
   }
 
+  const changedTokens = [
+    ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),
+  ];
   const block = [BRAND_THEME_START_MARKER, ...sections, BRAND_THEME_END_MARKER].join('\n\n');
-  const css = `${baseCss.trimEnd()}\n\n${block}\n`;
+  const css = changedTokens.length > 0 ? `${baseCss.trimEnd()}\n\n${block}\n` : baseCss;
   return {
     css: eol === '\r\n' ? css.replaceAll('\n', '\r\n') : css,
-    changedTokens: [
-      ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),
-    ],
+    changedTokens,
     contrast,
     adjustments,
     ...(solved.light

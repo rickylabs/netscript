@@ -66,7 +66,10 @@ export function createInitCommand(
       `Create the app from a starter (${STARTERS.map(({ id }) => id).join(' | ')})`,
     )
     .option('--list-starters', 'Print the available starters and exit', { default: false })
-    .option('--preset <code:string>', 'UI preset code, theme/preset JSON URL, or token preset id')
+    .option(
+      '--preset <code:string>',
+      'Theme code (ns2_…), theme/preset JSON URL, or token preset id',
+    )
     .action((options: InitCommandInput, nameArg?: string): Promise<void> | void =>
       options.listStarters === true
         ? printStarters(options.json === true)

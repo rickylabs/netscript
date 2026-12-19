@@ -19,6 +19,7 @@ interface UiThemeCommandOptions {
   readonly primaryDark?: string;
   readonly radius?: string;
   readonly font?: string;
+  readonly reset?: boolean;
   readonly dryRun?: boolean;
   readonly projectRoot?: string;
   readonly app?: string;
@@ -31,7 +32,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   return new Command()
     .name('ui:theme')
     .description(
-      'Set the brand color, corner radius and font in assets/tokens.css, with a WCAG AA contrast check',
+      'Set the brand color, corner radius and font of an app, with a WCAG AA contrast check',
     )
     .option(
       '--primary <color:string>',
@@ -43,6 +44,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     )
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option('--font <family:string>', 'Brand sans-serif font family or CSS stack')
+    .option('--reset', 'Drop the settings of earlier runs and start from the theme', {
+      default: false,
+    })
     .option('--dry-run', 'Validate contrast and preview changes without writing files', {
       default: false,
     })
@@ -64,6 +68,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           primaryDark: options.primaryDark,
           radius,
           font: options.font,
+          reset: options.reset,
           dryRun: options.dryRun,
         },
         {
@@ -79,6 +84,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               target: result.target,
               dryRun: result.dryRun,
               changed: result.changed,
+              settings: result.settings,
               changedTokens: result.brand.changedTokens,
               lightPrimary: result.brand.lightPrimary,
               lightPrimaryFg: result.brand.lightPrimaryFg,
@@ -102,7 +108,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       }
       const mode = result.dryRun ? '[dry-run] Would update' : 'Updated';
       const summary = result.changed
-        ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
+        ? Object.keys(result.settings).length > 0
+          ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
+          : `${mode} ${result.target} to the values of the theme.`
         : `No brand token changes needed in ${result.target}.`;
       print(summary);
       const primaries = [
@@ -121,6 +129,14 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         for (const { scheme, role, requested, applied, minimum } of result.brand.adjustments) {
           print(`  - [${scheme}] --ns-${role}: ${applied} instead of ${requested} (${minimum}:1)`);
         }
+      }
+      if (result.kept.length > 0) {
+        print(`  kept from earlier runs: ${result.kept.join(', ')} (--reset drops them)`);
+      }
+      if (result.replacedUnrecorded) {
+        print(
+          `  replaced: the earlier brand settings in ${result.target}. They had no record in components.json. To keep them, run the command again with all settings.`,
+        );
       }
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
