@@ -323,7 +323,7 @@ test('a color check that does not load keeps the builder usable and shows no com
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
   expect(sources).toHaveLength(1);
   await pick(page, 'theme', 'cupertino');
-  await expect(message).toContainText('did not load');
+  await expect(message).toContainText('could not be checked');
   await expect(root).toHaveAttribute('data-preset', 'cupertino');
   await expect(checkedTheme(page)).toHaveValue('cupertino');
   await expect(command).toBeHidden();
@@ -334,7 +334,7 @@ test('a color check that does not load keeps the builder usable and shows no com
   await page.route('**/brand-*.js', (route) => route.abort());
   await page.goto('create/?primary=%230b5fff');
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await expect(message).toContainText('did not load');
+  await expect(message).toContainText('could not be checked');
   await expect(command).toBeHidden();
   await pick(page, 'theme', 'bloom');
   await expect(root).toHaveAttribute('data-preset', 'bloom');
