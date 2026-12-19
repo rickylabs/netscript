@@ -7,6 +7,7 @@
  * @module
  */
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { BRAND_THEME_START_MARKER } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 
 /** The reader's colors. An empty string stands for the color of the theme. */
@@ -30,15 +31,14 @@ export interface BrandOutcome {
   readonly message: string;
   /** The parts with a corrected shade, for the list below the message. */
   readonly shades: readonly BrandShade[];
+  /** The colors as the theme code holds them. */
+  readonly settings: ThemeSettings;
   /** The colors that buttons use in each mode, in hex. */
   readonly light?: string;
   readonly dark?: string;
   /** The field with text that is not a color. */
   readonly invalid?: keyof BrandColors;
 }
-
-/** Characters of a CSS color. A shared link therefore cannot add shell syntax to the command. */
-const CSS_COLOR = /^[#\w.,%()/+ -]{1,128}$/;
 
 /** Names of the corrected roles for a reader who does not know the tokens. */
 const ROLE_LABELS: Readonly<Record<string, string>> = {
@@ -50,13 +50,6 @@ const ROLE_LABELS: Readonly<Record<string, string>> = {
 
 /** Apply the colors to a theme stylesheet exactly as `netscript ui:theme` does. */
 export function applyBrand(existingCss: string, preset: string, colors: BrandColors): BrandOutcome {
-  const unsafe = (['primary', 'primaryDark'] as const).find((key) =>
-    colors[key] && !CSS_COLOR.test(colors[key])
-  );
-  if (unsafe) {
-    const message = 'Enter a CSS color, for example #0b5fff.';
-    return { css: '', message, shades: [], invalid: unsafe };
-  }
   try {
     const { css, contrast, adjustments, lightPrimary, darkPrimary } = generateBrandTheme({
       existingCss,
@@ -73,6 +66,10 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
       })),
       light: lightPrimary,
       dark: darkPrimary,
+      settings: {
+        ...(colors.primary ? { primary: lightPrimary } : {}),
+        ...(colors.primaryDark ? { 'primary-dark': darkPrimary } : {}),
+      },
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -80,6 +77,7 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
       css: '',
       message: message.replace('--primary-dark', 'dark').replace('--primary ', ''),
       shades: [],
+      settings: {},
       ...(/^Invalid --primary/.test(message)
         ? { invalid: message.startsWith('Invalid --primary-dark') ? 'primaryDark' : 'primary' }
         : {}),

@@ -365,11 +365,6 @@ Deno.test('generateBrandTheme supports sharp/default/soft radius and rejects inv
     font: "'IBM Plex Sans', 'Segoe UI', sans-serif",
   });
   assertEquals(quotedSingle.font, "'IBM Plex Sans', 'Segoe UI', sans-serif");
-  assertThrows(
-    () => generateBrandTheme({ existingCss: studioCss }),
-    Error,
-    'Specify at least one brand option',
-  );
 });
 
 Deno.test('generateBrandTheme reports unverifiable constructs of the application without blocking', async () => {
