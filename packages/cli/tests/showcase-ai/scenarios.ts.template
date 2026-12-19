@@ -12,9 +12,8 @@ import { handleAssistant, readAssistant } from './ai/assistant/runtime.ts';
 import { createElement } from 'preact';
 import { renderToString as render } from 'preact-render-to-string';
 import { AssistantPage } from './apps/portal/routes/ai.tsx';
-import { implement } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
-import { OrdersContractV1 } from './contracts/versions/v1/orders.contract.ts';
+import { ShopV1 } from './contracts/versions/v1/shop.contract.ts';
 import { secretWorkspace } from './secret-fixture.ts';
 
 Deno.test('chronological thread access retains more than 50 random-order IDs with a stable tie break', async () => {
@@ -59,27 +58,24 @@ Deno.test('chronological thread access retains more than 50 random-order IDs wit
 
 const order = {
   id: 12,
-  reference: 'NW-00012',
-  name: 'Seeded order',
-  ownerName: 'Alfreds',
-  ownerEmail: 'orders@example.test',
+  reference: 'SO-10012',
   status: 'awaiting_payment' as const,
   amount: 12345,
   currency: 'USD',
-  createdAt: '2026-01-01',
-  updatedAt: '2026-01-01',
+  customer: { id: 1, name: 'Alfreds', email: 'orders@example.com', company: null },
+  shipping: { name: 'Alfreds', address: '1 Market Street, Bern', country: 'Switzerland' },
+  lines: [],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
 };
 const calls: Array<{ method: string; input: unknown; signal?: AbortSignal }> = [];
 const reader: OrdersReader = {
   list(input, options) {
     calls.push({ method: 'list', input, signal: options?.context?.signal });
-    return Promise.resolve({
-      data: [order],
-      pagination: { page: 1, limit: 10, total: 1, totalPages: 1, hasNext: false, hasPrev: false },
-    });
+    return Promise.resolve({ data: [order], total: 1 });
   },
-  getById(input, options) {
-    calls.push({ method: 'getById', input, signal: options?.context?.signal });
+  get(input, options) {
+    calls.push({ method: 'get', input, signal: options?.context?.signal });
     return Promise.resolve(order);
   },
 };
@@ -128,7 +124,7 @@ async function sandbox(configured = true) {
       type: 'tool-call',
       toolCall: { id: 'call-1', name: 'get_order', arguments: '{"id":12}' },
     }, { type: 'finish', finishReason: 'tool-calls' }],
-    [{ type: 'text', delta: 'Order NW-00012 is awaiting payment.' }, {
+    [{ type: 'text', delta: 'Order SO-10012 is awaiting payment.' }, {
       type: 'finish',
       finishReason: 'stop',
     }],
@@ -305,7 +301,7 @@ Deno.test('MCP exposes only typed live order reads, validates bounds and propaga
     status: 'awaiting_payment',
     search: 'Alfreds',
   });
-  assertStringIncludes(JSON.stringify(result.output), 'NW-00012');
+  assertStringIncludes(JSON.stringify(result.output), 'SO-10012');
   assertEquals(calls[0].input, {
     page: 1,
     limit: 10,
@@ -347,7 +343,7 @@ Deno.test('actual MCP HTTP tools/list and tools/call use the same implementation
       rpc('tools/call', { name: 'get_order', arguments: { id: 12 } }),
     );
     assertEquals(get.status, 200);
-    assertStringIncludes(await get.text(), 'NW-00012');
+    assertStringIncludes(await get.text(), 'SO-10012');
     const bad = await s.runtime().mcp(
       rpc('tools/call', { name: 'get_order', arguments: { id: -1 } }),
     );
@@ -374,13 +370,13 @@ Deno.test('configured stub: real durable writer, replay, tool cards, reload and 
       target: { sessionId: thread.id, baseUrl: s.url },
       streamPath: CHAT_STREAM_PATH,
     });
-    assertStringIncludes(JSON.stringify(snapshot.messages), 'Order NW-00012 is awaiting payment.');
+    assertStringIncludes(JSON.stringify(snapshot.messages), 'Order SO-10012 is awaiting payment.');
     const tool = snapshot.renderParts.find((part) => part.kind === 'tool');
     assert(tool, JSON.stringify(snapshot));
     assertEquals(tool.toolName, 'get_order');
     assertEquals(tool.toolState, 'complete');
-    assertStringIncludes(JSON.stringify(tool.output), 'NW-00012');
-    assertEquals(calls[0].method, 'getById');
+    assertStringIncludes(JSON.stringify(tool.output), 'SO-10012');
+    assertEquals(calls[0].method, 'get');
     const chunks = [...s.streams.values()].flat();
     const live = new StreamProcessor();
     // Replay through the public connection seam's native-message extension is tested by the framework.
@@ -402,7 +398,7 @@ Deno.test('configured stub: real durable writer, replay, tool cards, reload and 
     assert(
       history.some((message) =>
         message.role === 'tool' && typeof message.content === 'string' &&
-        message.content.includes('NW-00012')
+        message.content.includes('SO-10012')
       ),
       JSON.stringify(history),
     );
@@ -416,7 +412,7 @@ Deno.test('configured stub: real durable writer, replay, tool cards, reload and 
     );
     const proxy = await s.runtime().session(request('GET'), thread.id);
     assertEquals(proxy.status, 200);
-    assertStringIncludes(await proxy.text(), 'NW-00012');
+    assertStringIncludes(await proxy.text(), 'SO-10012');
   } finally {
     await s.close();
   }
@@ -516,13 +512,14 @@ Deno.test('rendered page explains setup/sign-in/error and never seeds fictional 
   assert(!ready.includes('assistant__message'));
 });
 
-Deno.test('typed orders client discovers orders and calls the actual v1.orders RPC path', async () => {
-  const bound = implement(OrdersContractV1);
+Deno.test('the order tools find the shop service and call its v1 order procedures', async () => {
   const handler = new RPCHandler({
     v1: {
-      orders: {
-        list: bound.list.handler(({ input }) => reader.list(input)),
-        getById: bound.getById.handler(({ input }) => reader.getById(input)),
+      shop: {
+        orders: {
+          list: ShopV1.orders.list.handler(({ input }) => reader.list(input)),
+          get: ShopV1.orders.get.handler(({ input }) => reader.get(input)),
+        },
       },
     },
   });
@@ -532,15 +529,15 @@ Deno.test('typed orders client discovers orders and calls the actual v1.orders R
     const handled = await handler.handle(req, { prefix: '/api/rpc' });
     return handled.response ?? new Response(null, { status: 404 });
   });
-  const key = 'services__orders__http__0';
+  const key = 'services__shop__http__0';
   const old = Deno.env.get(key);
   Deno.env.set(key, `http://127.0.0.1:${server.addr.port}`);
   try {
     const tools = await orderTools(new AbortController().signal);
     const one = await tools.registry.dispatch('get_order', { id: 12 });
-    assertStringIncludes(JSON.stringify(one.output), 'NW-00012');
+    assertStringIncludes(JSON.stringify(one.output), 'SO-10012');
     await tools.registry.dispatch('list_orders', { limit: 10 });
-    assertEquals(paths, ['/api/rpc/v1/orders/getById', '/api/rpc/v1/orders/list']);
+    assertEquals(paths, ['/api/rpc/v1/shop/orders/get', '/api/rpc/v1/shop/orders/list']);
   } finally {
     await server.shutdown();
     if (old === undefined) Deno.env.delete(key);

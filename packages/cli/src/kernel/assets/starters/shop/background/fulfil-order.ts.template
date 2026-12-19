@@ -2,66 +2,81 @@
 import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
 import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
 import { createServiceClient } from '@netscript/sdk/client';
-import { OrdersContractV1 } from '../../contracts/versions/v1/orders.contract.ts';
+import { type Order, type OrderStep, ShopContractV1 } from '../../contracts/versions/v1/shop.contract.ts';
 import { z } from 'zod';
 
 const payload = z.object({ orderId: z.number().int().positive() });
 
 type RpcOptions = { context: { signal: AbortSignal } };
-/** The real RPC collaborators are replaceable for cancellation tests. */
+
+/** The services that the job calls. A test can replace them. */
 export interface FulfilmentPorts {
-  orders: {
-    getById(input: { id: number }, options: RpcOptions): Promise<{ id: number; reference: string; status: string }>;
-    update(input: { id: number; data: { status: 'paid' | 'shipped' | 'awaiting_payment' } }, options: RpcOptions): Promise<unknown>;
+  fulfilment: {
+    advance(input: { id: number; step: OrderStep }, options: RpcOptions): Promise<Order>;
   };
   sagas: {
-    publish(input: { type: string; payload: { orderId: number }; correlationId: string; idempotencyKey: string }, options: RpcOptions): Promise<{ published: boolean }>;
-    getInstance(input: { sagaName: string; correlationId: string }, options: RpcOptions): Promise<{ status: string }>;
+    publish(
+      input: { type: string; payload: { orderId: number }; correlationId: string; idempotencyKey: string },
+      options: RpcOptions,
+    ): Promise<{ published: boolean }>;
+    getInstance(
+      input: { sagaName: string; correlationId: string },
+      options: RpcOptions,
+    ): Promise<{ status: string }>;
   };
 }
 
-
-/** Durable fulfilment validates the persisted order before starting its payment/shipping saga. */
+/** Takes an order from payment to shipping. A repeated run continues where the last one stopped. */
 export function createFulfilOrderJob(ports: FulfilmentPorts = {
-  orders: createServiceClient({ contract: OrdersContractV1, serviceName: 'orders', routerName: 'orders' }),
+  fulfilment:
+    createServiceClient({ contract: ShopContractV1, serviceName: 'shop', routerName: 'shop' }).fulfilment,
   sagas: createServiceClient({ contract: sagasContract, serviceName: 'sagas-api', routerName: 'sagas' }),
 }) {
- return defineJobHandler(payload, async (context) => {
-  const { orders, sagas } = ports;
-  const rpcOptions = { context: { signal: context.signal } };
-  const order = await orders.getById({ id: context.payload.orderId }, rpcOptions);
-  if (order.status === 'cancelled' || order.status === 'refunded') throw new Error('Cancelled or refunded orders cannot be fulfilled.');
-  if (order.status === 'shipped') {
-    await context.reportProgress?.(100, `${order.reference} is already shipped`);
-    return createSuccessResult({ orderId: order.id, reference: order.reference });
-  }
-  await context.reportProgress?.(25, `Picking items for ${order.reference}`);
-  context.signal.throwIfAborted();
-  await orders.update({ id: order.id, data: { status: order.status === 'paid' ? 'paid' : 'awaiting_payment' } }, rpcOptions);
-  await context.reportProgress?.(65, `Items packed for ${order.reference}`);
-  context.signal.throwIfAborted();
-  const result = await sagas.publish({ type: 'order.placed', payload: { orderId: order.id }, correlationId: `order-${order.id}`, idempotencyKey: `order-fulfilment-${order.id}` }, rpcOptions);
-  if (!result.published) throw new Error('The order saga was not accepted.');
-  // The pure saga owns durable transition state; the worker applies the resulting order writes.
-  const signal = AbortSignal.any([context.signal, AbortSignal.timeout(30000)]);
-  for (;;) {
-    signal.throwIfAborted();
-    const instance = await sagas.getInstance({ sagaName: 'order-fulfilment', correlationId: `order-${order.id}` }, { context: { signal } }).catch((error: unknown) => {
-      if (error && typeof error === 'object' && 'status' in error && error.status === 404) return undefined;
-      throw error;
-    });
-    if (instance?.status === 'completed') break;
-    if (instance?.status === 'failed') throw new Error('The order journey failed.');
-    await new Promise<void>((resolve) => setTimeout(resolve, 250));
-  }
-  context.signal.throwIfAborted();
-  await orders.update({ id: order.id, data: { status: 'paid' } }, rpcOptions);
-  await context.reportProgress?.(85, `Payment confirmed for ${order.reference}`);
-  context.signal.throwIfAborted();
-  await orders.update({ id: order.id, data: { status: 'shipped' } }, rpcOptions);
-  await context.reportProgress?.(100, `Shipped to customer for ${order.reference}`);
-  return createSuccessResult({ orderId: order.id, reference: order.reference, correlationId: `order-${order.id}` });
- });
+  return defineJobHandler(payload, async (job) => {
+    const id = job.payload.orderId;
+    const options = { context: { signal: job.signal } };
+    const advance = (step: OrderStep) => {
+      job.signal.throwIfAborted();
+      return ports.fulfilment.advance({ id, step }, options);
+    };
+    const correlationId = `order-${id}`;
+
+    const { reference, status } = await advance('start');
+    if (status === 'shipped') {
+      await job.reportProgress?.(100, `${reference} is already shipped`);
+      return createSuccessResult({ orderId: id, reference });
+    }
+    await job.reportProgress?.(25, `Picking the items of ${reference}`);
+    await job.reportProgress?.(65, `The items of ${reference} are packed`);
+    job.signal.throwIfAborted();
+    const { published } = await ports.sagas.publish({
+      type: 'order.placed',
+      payload: { orderId: id },
+      correlationId,
+      idempotencyKey: `order-fulfilment-${id}`,
+    }, options);
+    if (!published) throw new Error('The order saga did not accept the order.');
+
+    // The saga saves each step of the journey. The job waits for it, then updates the order.
+    const signal = AbortSignal.any([job.signal, AbortSignal.timeout(30_000)]);
+    for (;;) {
+      signal.throwIfAborted();
+      const instance = await ports.sagas
+        .getInstance({ sagaName: 'order-fulfilment', correlationId }, { context: { signal } })
+        .catch((error: unknown) => {
+          if (typeof error === 'object' && error && 'status' in error && error.status === 404) return;
+          throw error;
+        });
+      if (instance?.status === 'completed') break;
+      if (instance?.status === 'failed') throw new Error('The order saga failed.');
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    await advance('confirm_payment');
+    await job.reportProgress?.(85, `The payment of ${reference} is confirmed`);
+    await advance('ship');
+    await job.reportProgress?.(100, `${reference} is shipped`);
+    return createSuccessResult({ orderId: id, reference, correlationId });
+  });
 }
 
 export const fulfilOrderJob = createFulfilOrderJob();

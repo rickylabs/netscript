@@ -1,0 +1,9 @@
+/** Versions of the shop API. Add `v2` next to `v1`, so existing callers keep working. */
+import type { Shop } from './application/shop.ts';
+import { createShopV1 } from './routers/v1.ts';
+
+export function createRouter(shop: Shop) {
+  return { v1: { shop: createShopV1(shop) } };
+}
+
+export type Router = ReturnType<typeof createRouter>;

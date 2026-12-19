@@ -1,0 +1,126 @@
+/** Connections from the app to the shop service and the background plugins. Server only. */
+import { createServiceClient } from '@netscript/sdk/client';
+import { getServiceUrl } from '@netscript/sdk/discovery';
+import { createInProcessTransport } from '@netscript/sdk/in-process';
+import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
+import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
+import { ShopContractV1 } from '../../../contracts/versions/v1/shop.contract.ts';
+import { localServices } from './scaffold-service-context.ts';
+
+/** Stop a call when the visitor leaves the page, or after five seconds. */
+const callContext = (request: Request) => ({
+  signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
+});
+
+/** A typed client for the shop service, with the context for calls in this request. */
+export function shopClient(request: Request) {
+  return {
+    client: createServiceClient({
+      contract: ShopContractV1,
+      serviceName: 'shop',
+      routerName: 'shop',
+      transport: localServices.has('shop') ? createInProcessTransport() : undefined,
+    }),
+    context: callContext(request),
+  };
+}
+const workers = () =>
+  createServiceClient({ contract: workersContract, serviceName: 'workers-api', routerName: 'workers' });
+const sagas = () =>
+  createServiceClient({ contract: sagasContract, serviceName: 'sagas-api', routerName: 'sagas' });
+
+const isNotFound = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'status' in error && error.status === 404;
+
+/** Read data for a page. A failed call is a state of the page, not an error page. */
+async function read<T>(what: string, call: () => Promise<T>) {
+  try {
+    return { state: 'ready' as const, data: await call() };
+  } catch (error) {
+    if (isNotFound(error)) return { state: 'missing' as const };
+    console.error(`${what} could not be read`, error);
+    return { state: 'unavailable' as const };
+  }
+}
+
+export function loadProducts(request: Request) {
+  const { client, context } = shopClient(request);
+  return read('Products', () => client.products.list(undefined, { context }));
+}
+
+export function loadCustomers(request: Request) {
+  const { client, context } = shopClient(request);
+  return read('Customers', () => client.customers.list(undefined, { context }));
+}
+
+/** The number of an order from an address. The database has no larger numbers. */
+function orderId(value: string): number | undefined {
+  const id = /^[1-9]\d*$/.test(value) ? Number(value) : 0;
+  return id > 0 && id <= 0x7fffffff ? id : undefined;
+}
+
+export function loadOrder(request: Request, value: string) {
+  const id = orderId(value);
+  if (id === undefined) return Promise.resolve({ state: 'missing' as const });
+  const { client, context } = shopClient(request);
+  return read('Order', () => client.orders.get({ id }, { context }));
+}
+
+/** Read how far the background job and the saga of an order are. */
+export function loadFulfilment(request: Request, value: string) {
+  const id = orderId(value);
+  if (id === undefined) return Promise.resolve({ state: 'missing' as const });
+  const options = { context: callContext(request) };
+  return read('Fulfilment', async () => {
+    const [{ executions }, instance] = await Promise.all([
+      workers().batchQueryExecutions({ jobId: 'fulfil-order', limit: 1000 }, options),
+      sagas().getInstance({ sagaName: 'order-fulfilment', correlationId: `order-${id}` }, options)
+        .catch((error: unknown) => {
+          if (isNotFound(error)) return undefined;
+          throw error;
+        }),
+    ]);
+    const execution = executions.filter((entry) => entry.payload?.orderId === id)
+      .sort((a, b) => b.triggeredAt.localeCompare(a.triggeredAt))[0];
+    return { execution, instance };
+  });
+}
+
+/** Start the fulfilment of an order from a form on the order page. */
+export async function fulfilOrder(
+  request: Request,
+  value: string,
+  through: 'job' | 'webhook',
+): Promise<Response> {
+  const origin = request.headers.get('origin');
+  if (origin !== new URL(request.url).origin) {
+    return new Response('The request must come from this app.', { status: 403 });
+  }
+  const id = orderId(value);
+  if (id === undefined) return new Response('Unknown order.', { status: 404 });
+  const context = callContext(request);
+  if (through === 'webhook') {
+    const url = new URL('/api/v1/webhooks/order-fulfilment', getServiceUrl('triggers-api'));
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ orderId: id }),
+      signal: context.signal,
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`The delivery webhook failed (${response.status}).`);
+  } else {
+    await workers().triggerJob({
+      id: 'fulfil-order',
+      payload: { orderId: id },
+      correlationId: `order-${id}`,
+    }, { context });
+  }
+  return new Response(null, { status: 303, headers: { location: `/orders/${id}` } });
+}
+
+/** What a page receives when its data is there. */
+export type Loaded<T extends (...args: never[]) => Promise<unknown>> = Extract<
+  Awaited<ReturnType<T>>,
+  { state: 'ready' }
+>['data'];

@@ -1,0 +1,132 @@
+/** Shop storage on the project database. */
+import type { PrismaClient } from '@database';
+import {
+  type Order,
+  type OrderListInput,
+  OrderStatusSchema,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { ShopStore } from '../application/shop.ts';
+
+const customerFields = { id: true, name: true, email: true, company: true } as const;
+const withCustomer = { group: { include: { customer: { select: customerFields } } } } as const;
+
+interface OrderRow {
+  id: number;
+  reference: string;
+  status: string;
+  amount: number;
+  currency: string;
+  createdAt: Date;
+  updatedAt: Date;
+  group: { customer: Order['customer'] };
+}
+
+function toOrder(row: OrderRow): Order {
+  return {
+    id: row.id,
+    reference: row.reference,
+    status: OrderStatusSchema.parse(row.status),
+    amount: row.amount,
+    currency: row.currency,
+    customer: row.group.customer,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function orderFilter(sellerId: number, { search, status }: OrderListInput) {
+  const text = search ? { contains: search{{searchMode}} } : undefined;
+  return {
+    sellerId,
+    ...(status ? { status } : {}),
+    ...(text
+      ? {
+        OR: [
+          { reference: text },
+          { group: { customer: { OR: [{ name: text }, { email: text }, { company: text }] } } },
+        ],
+      }
+      : {}),
+  };
+}
+
+export function createPrismaShopStore(database: PrismaClient): ShopStore {
+  return {
+    async products(sellerId) {
+      const rows = await database.product.findMany({
+        where: { sellerId },
+        include: { seller: true, variants: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } },
+        orderBy: { name: 'asc' },
+      });
+      return rows.map(({ seller, ...product }) => ({ ...product, currency: seller.currency }));
+    },
+    async customers(sellerId) {
+      const rows = await database.customer.findMany({
+        where: { groups: { some: { orders: { some: { sellerId } } } } },
+        select: {
+          ...customerFields,
+          country: true,
+          groups: {
+            where: { orders: { some: { sellerId } } },
+            select: { orders: { where: { sellerId }, select: { id: true } } },
+          },
+        },
+        orderBy: { name: 'asc' },
+      });
+      return rows.map(({ groups, ...customer }) => ({
+        ...customer,
+        orderCount: groups.reduce((count, group) => count + group.orders.length, 0),
+      }));
+    },
+    async orders(sellerId, query) {
+      const where = orderFilter(sellerId, query);
+      const { sortBy, sortOrder } = query;
+      const [rows, total] = await Promise.all([
+        database.order.findMany({
+          where,
+          include: withCustomer,
+          orderBy: [
+            sortBy === 'customer'
+              ? { group: { customer: { name: sortOrder } } }
+              : { [sortBy]: sortOrder },
+            { id: sortOrder },
+          ],
+          skip: (query.page - 1) * query.limit,
+          take: query.limit,
+        }),
+        database.order.count({ where }),
+      ]);
+      return { data: rows.map(toOrder), total };
+    },
+    async order(sellerId, id) {
+      const row = await database.order.findFirst({
+        where: { id, sellerId },
+        include: { ...withCustomer, lines: { orderBy: { id: 'asc' } } },
+      });
+      if (!row) return null;
+      const { shippingName, shippingAddress, shippingCountry } = row.group;
+      return {
+        ...toOrder(row),
+        shipping: { name: shippingName, address: shippingAddress, country: shippingCountry },
+        lines: row.lines.map((line) => ({ ...line, total: line.quantity * line.unitPrice })),
+      };
+    },
+    async orderById(id) {
+      const row = await database.order.findUnique({ where: { id }, include: withCustomer });
+      return row && toOrder(row);
+    },
+    async changeStatus(id, from, to) {
+      // The read belongs to the same transaction, so it returns the change of this call.
+      return await database.$transaction(async (transaction) => {
+        const { count } = await transaction.order.updateMany({
+          where: { id, status: from },
+          data: { status: to },
+        });
+        if (count === 0) return null;
+        return toOrder(
+          await transaction.order.findUniqueOrThrow({ where: { id }, include: withCustomer }),
+        );
+      });
+    },
+  };
+}

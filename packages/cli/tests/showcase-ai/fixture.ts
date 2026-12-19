@@ -151,12 +151,10 @@ export async function createFixture(): Promise<
     'ai/models.ts',
     "export const DEFAULT_CHAT_MODEL: string = 'anthropic:claude-sonnet-5-5';\n",
   );
+  // The assistant talks to the contract that the starter ships.
   await write(
-    'contracts/versions/v1/orders.contract.ts',
-    `import { createCrudContract } from '@netscript/contracts/crud';
-import { z } from 'zod';
-const entity = z.object({ id: z.number(), reference: z.string(), name: z.string(), ownerName: z.string(), ownerEmail: z.string(), status: z.enum(['pending', 'awaiting_payment', 'paid', 'shipped', 'refunded', 'cancelled']), amount: z.number(), currency: z.string(), createdAt: z.string(), updatedAt: z.string() });
-export const OrdersContractV1 = createCrudContract({ resource: 'orders', entitySchema: entity, createSchema: entity.omit({id:true}), updateSchema: entity.partial(), filterSchema: z.object({ search: z.string().optional(), status: entity.shape.status.optional() }) });\n`,
+    'contracts/versions/v1/shop.contract.ts',
+    await Deno.readTextFile(join(assets, '../service/contract.ts.template')),
   );
   await write(
     'apps/portal/utils.ts',
