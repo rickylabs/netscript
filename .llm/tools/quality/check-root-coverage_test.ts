@@ -143,7 +143,7 @@ Deno.test('live repository census and configured task coverage stay explicit', a
   const report = await checkRootCoverage();
 
   assertEquals(report.census, {
-    workspaceMembers: 49,
+    workspaceMembers: 50,
     membersInsideBoundary: 49,
     publishableMembersInsideBoundary: 47,
   });
@@ -151,12 +151,18 @@ Deno.test('live repository census and configured task coverage stay explicit', a
     { path: 'packages/bench', reason: 'publish:false' },
     { path: 'packages/cli/e2e', reason: 'publish:false' },
   ]);
-  assertEquals(report.boundary.excludedWorkspaceMembers.count, 0);
-  assertEquals(report.qualityTasks[0].configuredRoots, ['docs/site', 'packages', 'plugins']);
+  assertEquals(report.boundary.excludedWorkspaceMembers.paths, ['apps/docs']);
+  assertEquals(report.qualityTasks[0].configuredRoots, [
+    'apps',
+    'docs/site',
+    'packages',
+    'plugins',
+  ]);
   assertEquals(report.qualityTasks[0].uncoveredPublishedMembers, []);
   assertEquals(report.qualityTasks[1].configuredRoots, [
     '.llm/tools/fitness',
     '.llm/tools/quality',
+    'apps',
     'docs/site',
     'packages',
     'plugins',
