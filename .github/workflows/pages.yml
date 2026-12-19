@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [main, next]
     paths:
+      - apps/docs/**
+      - docs/content/**
       - docs/site/**
       - docs/design-system/**
       - tools/docs-site/**
@@ -30,6 +32,8 @@ on:
   push:
     branches: [main, next]
     paths:
+      - apps/docs/**
+      - docs/content/**
       - docs/site/**
       - docs/design-system/**
       - tools/docs-site/**
@@ -53,8 +57,8 @@ on:
       - .github/scripts/ci-classify-changes.ts
       - .github/scripts/ci-classify-changes.test.ts
       - .github/workflows/pages.yml
-  release:
-    types: [published]
+  # The publish workflows dispatch this workflow on main after their packages are on JSR. A
+  # `release` trigger would start before that and build the pages with the previous version.
   workflow_dispatch:
 
 permissions:
@@ -192,10 +196,16 @@ jobs:
         if: env.RUN == 'true'
         working-directory: docs/site
         run: deno task check:caveats
+      - name: Build the docs preview
+        # A deployment leaves a broken preview out with a warning, so it has to fail here.
+        if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
+        working-directory: apps/docs
+        timeout-minutes: 10
+        run: deno task verify
       - name: Assemble multi-channel Pages artifact
         if: env.RUN == 'true' && github.event_name != 'pull_request'
         run: >-
-          deno run --allow-read --allow-write --allow-env --allow-run
+          deno run --allow-read --allow-write --allow-env --allow-run --allow-net=jsr.io
           tools/docs-site/assemble-channels.ts --fetch --output .llm/tmp/pages-combined
       - name: Configure Pages
         if: env.RUN == 'true' && github.event_name != 'pull_request'
@@ -221,6 +231,25 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+
+  live-versions:
+    name: Compare the live pages with JSR
+    needs: deploy
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - name: Compare the versions
+        run: >-
+          deno run --allow-net=jsr.io,rickylabs.github.io
+          tools/docs-site/check-live-versions.ts --attempts 10
 
   utility-browser:
     name: Utility docs browser and style policy
@@ -250,8 +279,9 @@ jobs:
           deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root tools/docs-site --ext ts
           deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root tools/docs-site --ext ts --config docs/site/deno.json
           deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root tools/docs-site --ext ts
-          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-run=deno tools/docs-site/fresh-ui/generate_test.ts tools/docs-site/generate-tokens_test.ts tools/docs-site/inline-diagram_test.ts tools/docs-site/navigation_test.ts tools/docs-site/channels_test.ts tools/docs-site/assemble-channels_test.ts tools/docs-site/code-languages_test.ts tools/docs-site/api-kinds_test.ts tools/docs-site/callout-types_test.ts tools/docs-site/syntax-contrast_test.ts
+          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-run=deno tools/docs-site/fresh-ui/generate_test.ts tools/docs-site/generate-tokens_test.ts tools/docs-site/inline-diagram_test.ts tools/docs-site/navigation_test.ts tools/docs-site/channels_test.ts tools/docs-site/check-live-versions_test.ts tools/docs-site/code-languages_test.ts tools/docs-site/api-kinds_test.ts tools/docs-site/callout-types_test.ts tools/docs-site/syntax-contrast_test.ts
           deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno .llm/tools/docs/check-internal-links_test.ts .llm/tools/docs/pages-workflow_test.ts
+          deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-read --allow-write --allow-env --allow-run=deno,git,tar,timeout tools/docs-site/assemble-channels_test.ts tools/docs-site/resolve-versions_test.ts
       - name: Verify native Pagefind output under shuffled ingestion
         run: deno task --cwd docs/site test:pagefind
       - name: Reproduce every docs output byte before browser verification

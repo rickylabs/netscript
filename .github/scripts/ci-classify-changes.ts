@@ -217,6 +217,11 @@ export function classifyPath(
   const path = normalise(rawPath);
   // The site renders canonical design sources outside its own source directory.
   const docsSiteSource = path.startsWith('docs/site/') || path.startsWith('docs/design-system/');
+  if (path.startsWith('apps/docs/') || path.startsWith('docs/content/')) {
+    // The documentation app and its pages. No package and no scaffold reads them, and the Pages
+    // build checks, tests and builds the app.
+    return { ...NONE, docs: hasExtension(path, DOCS_EXTENSIONS), pages: true };
+  }
   if (path === 'deno.json' || path === 'deno.jsonc') {
     return rootDenoConfig === 'tasks-only' ? { ...NONE, deno: true } : {
       ...NONE,
