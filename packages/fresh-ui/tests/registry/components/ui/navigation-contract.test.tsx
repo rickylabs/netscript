@@ -63,6 +63,7 @@ Deno.test('pagination preserves enabled clicks and cancels disabled keys with or
       Pagination.Link({ disabled: true, onClick }),
       Pagination.Link({ disabled: true, tabindex: 1, onClick }),
       Pagination.Link({ state: 'disabled', href: '/secret', tabIndex: 0, onClick }),
+      Pagination.Link({ disabled: true, ...{ onclick: onClick } }),
     ]
   ) {
     const markup = render(link);

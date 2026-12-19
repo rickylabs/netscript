@@ -65,9 +65,9 @@ function PaginationRoot(
 }
 
 /**
- * Keeps a click on an unavailable destination away from the caller's handlers. Without a caller
- * handler it is not attached: a link without `href` does nothing, and a page that renders on the
- * server cannot carry a handler.
+ * Takes the place of the caller's handler on an unavailable destination and stops the event.
+ * Without a caller handler, the link carries none: it has no `href`, so a click does nothing, and
+ * a page that renders on the server can show it.
  */
 function cancelClick(event: Event): void {
   event.preventDefault();
