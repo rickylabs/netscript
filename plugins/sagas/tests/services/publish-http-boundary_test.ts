@@ -184,6 +184,7 @@ Deno.test('a command outbox row reaches the saga queue through the shipped publi
   assertStringIncludes(delivered, '"type":"counter.changed"');
   assertStringIncludes(delivered, '"payload":{"value":"1"}');
   assertStringIncludes(delivered, '"idempotencyKey":"outbox-1"');
+  assertStringIncludes(delivered, '"correlationKey":"request-1"');
 });
 
 function timeoutMarker(ms: number): Promise<'request-timed-out'> {
