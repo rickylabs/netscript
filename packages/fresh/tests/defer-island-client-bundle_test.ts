@@ -31,3 +31,17 @@ Deno.test('vite build emits the registered defer island in the client bundle', a
     await Deno.remove(outputDir, { recursive: true });
   }
 });
+
+Deno.test('vite build copies the files of static/ to the public output', async () => {
+  const outputDir = await Deno.makeTempDir({ prefix: 'netscript-static-files-' });
+
+  try {
+    await buildFixture(FIXTURE_ROOT, outputDir);
+    assertEquals(
+      await readClientAsset(outputDir, 'pictures/square.svg'),
+      await Deno.readTextFile(new URL('./static/pictures/square.svg', `file://${FIXTURE_ROOT}`)),
+    );
+  } finally {
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
