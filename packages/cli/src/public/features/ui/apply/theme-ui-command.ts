@@ -16,6 +16,7 @@ export interface UiThemeCommandDependencies {
 
 interface UiThemeCommandOptions {
   readonly primary?: string;
+  readonly primaryDark?: string;
   readonly radius?: string;
   readonly font?: string;
   readonly dryRun?: boolean;
@@ -24,15 +25,22 @@ interface UiThemeCommandOptions {
   readonly json?: boolean;
 }
 
-/** Create the public `ui:theme` brand knob generator command. */
+/** Create the public `ui:theme` command, which writes the brand settings of an app. */
 export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const print = dependencies.print ?? outputText;
   return new Command()
     .name('ui:theme')
     .description(
-      'Rewrite brand knobs (primary color, radius, font) in assets/tokens.css with WCAG AA contrast checks',
+      'Set the brand color, corner radius and font in assets/tokens.css, with a WCAG AA contrast check',
     )
-    .option('--primary <color:string>', 'Brand primary CSS color (e.g. #2563eb or oklch(...))')
+    .option(
+      '--primary <color:string>',
+      'Brand color: hex, a color name, rgb(), hsl() or oklch(), opaque (e.g. #2563eb)',
+    )
+    .option(
+      '--primary-dark <color:string>',
+      'Brand color in dark mode (default: --primary, made lighter if it is hard to see there)',
+    )
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option('--font <family:string>', 'Brand sans-serif font family or CSS stack')
     .option('--dry-run', 'Validate contrast and preview changes without writing files', {
@@ -53,6 +61,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         {
           root,
           primary: options.primary,
+          primaryDark: options.primaryDark,
           radius,
           font: options.font,
           dryRun: options.dryRun,
@@ -77,6 +86,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               darkPrimaryFg: result.brand.darkPrimaryFg,
               radius: result.brand.radius,
               font: result.brand.font,
+              adjustments: result.brand.adjustments,
               contrast: {
                 advisory: true,
                 checks: result.brand.contrast.checks,
@@ -95,10 +105,22 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
         : `No brand token changes needed in ${result.target}.`;
       print(summary);
-      if (result.brand.lightPrimary && result.brand.darkPrimary) {
+      const primaries = [
+        ...(result.brand.lightPrimary
+          ? [`light ${result.brand.lightPrimary} (fg ${result.brand.lightPrimaryFg})`]
+          : []),
+        ...(result.brand.darkPrimary
+          ? [`dark ${result.brand.darkPrimary} (fg ${result.brand.darkPrimaryFg})`]
+          : []),
+      ];
+      if (primaries.length > 0) print(`  primary: ${primaries.join(', ')}`);
+      if (result.brand.adjustments.length > 0) {
         print(
-          `  primary: light ${result.brand.lightPrimary} (fg ${result.brand.lightPrimaryFg}), dark ${result.brand.darkPrimary} (fg ${result.brand.darkPrimaryFg})`,
+          '  other shades, because these roles would have too little contrast with this color:',
         );
+        for (const { scheme, role, requested, applied, minimum } of result.brand.adjustments) {
+          print(`  - [${scheme}] --ns-${role}: ${applied} instead of ${requested} (${minimum}:1)`);
+        }
       }
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
@@ -107,7 +129,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       );
       if (result.brand.contrast.failures.length > 0) {
         print(
-          `  warning: ${result.brand.contrast.failures.length} pre-existing app-region conflict(s) remain in ${result.target}; \`netscript tokens check\` will fail until they are moved to \`netscript ui:theme --primary <color>\` (or a semantic override in \`tokens/semantic.tokens.json\` + \`netscript tokens build\`) or removed from ${result.target}:`,
+          `  warning: ${result.target} already had ${result.brand.contrast.failures.length} conflict(s) before this change. \`netscript tokens check\` fails until these are fixed:`,
         );
         for (const failure of result.brand.contrast.failures) {
           print(
@@ -118,6 +140,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               }:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`,
           );
         }
+        print(
+          '  Set the brand color with `netscript ui:theme`. Set other colors in `tokens/semantic.tokens.json` followed by `netscript tokens build`.',
+        );
       }
     });
 }

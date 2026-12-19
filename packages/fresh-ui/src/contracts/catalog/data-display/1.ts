@@ -154,11 +154,11 @@ export const data_display_1: readonly ComponentContract[] = [
           'subtle',
           'strong',
           'outline',
-          'dot',
         ],
       },
       'iconStart': {
-        'kind': 'boolean',
+        'kind': 'slot',
+        'description': 'Decorative icon before the label, hidden from screen readers.',
       },
       'remove': {
         'kind': 'boolean',
@@ -170,7 +170,8 @@ export const data_display_1: readonly ComponentContract[] = [
       },
       {
         'name': 'dot',
-        'when': 'decorative status marker, visible in Studio Utility',
+        'when':
+          'always present; each theme decides whether to draw it, and an icon takes its place',
       },
       {
         'name': 'icon',
@@ -201,20 +202,18 @@ export const data_display_1: readonly ComponentContract[] = [
           'subtle',
           'strong',
           'outline',
-          'dot',
-        ],
-        'plannedValues': [
-          'strong',
-          'outline',
-          'dot',
         ],
       },
     },
     'booleans': [
-      'iconStart',
       'remove',
     ],
-    'slots': [],
+    'slots': [
+      {
+        'name': 'iconStart',
+        'part': 'icon',
+      },
+    ],
     'apg': 'noninteractive presentation',
     'keyboard': [],
     'tokenRoles': [

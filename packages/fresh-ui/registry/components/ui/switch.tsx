@@ -14,11 +14,22 @@ export interface SwitchProps
   class?: string;
   description?: ComponentChildren;
   error?: boolean;
+  /** Translated words for a theme that writes the state on the track. Screen readers use the role. */
+  textOn?: string;
+  textOff?: string;
 }
 
 export function Switch(
-  { children, class: className, description, disabled = false, error = false, ...props }:
-    SwitchProps,
+  {
+    children,
+    class: className,
+    description,
+    disabled = false,
+    error = false,
+    textOn = 'On',
+    textOff = 'Off',
+    ...props
+  }: SwitchProps,
 ): VNode {
   return (
     <label
@@ -41,7 +52,14 @@ export function Switch(
           data-part='control'
           data-scope='switch'
         />
-        <span aria-hidden='true' class='ns-switch__track' data-part='track' data-scope='switch'>
+        <span
+          aria-hidden='true'
+          class='ns-switch__track'
+          data-part='track'
+          data-scope='switch'
+          data-on={textOn}
+          data-off={textOff}
+        >
           <span class='ns-switch__thumb' data-part='thumb' data-scope='switch' />
         </span>
       </span>
