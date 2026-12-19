@@ -214,7 +214,7 @@ Deno.test('interactive init asks only for the choices that a starter leaves open
       calls.push(`input:${message}`);
       return Promise.resolve(options?.defaultValue ?? '');
     },
-    confirm: () => Promise.reject(new Error('the starter fixes its service and cache')),
+    confirm: () => Promise.reject(new Error('a starter skips the service and cache questions')),
     select(message, options, config) {
       calls.push(`select:${message}:${options.join('|')}`);
       return Promise.resolve(config?.defaultValue ?? options[0]);

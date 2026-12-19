@@ -22,8 +22,8 @@ The setup task installs the streams, workers, sagas, triggers, AI and
 authentication plugins with the CLI, copies the files in `starter/resources/` to
 their places, generates the registries, and creates and seeds the database. You do
 not link packages or edit source files by hand. The starter uses SQLite by default;
-`netscript init --db postgres` selects PostgreSQL, which Aspire then provides.
-Existing related orders are preserved on reseed.
+`netscript init <name> --from shop --db postgres` selects PostgreSQL, which Aspire
+then provides. Existing related orders are preserved on reseed.
 
 `deno task netscript <command>` runs the NetScript CLI that belongs to this project.
 

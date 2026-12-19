@@ -17,7 +17,7 @@ export interface ResolvedInitCommandInput {
 /**
  * Resolve missing init inputs by prompting only in interactive terminal mode.
  *
- * A starter fixes its service and cache, so only its remaining choices are asked.
+ * A starter brings its own service and needs no cache, so it skips those questions.
  */
 export async function resolveInteractiveInitInput(
   prompt: PromptPort,

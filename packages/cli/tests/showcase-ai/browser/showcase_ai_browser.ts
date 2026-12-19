@@ -25,8 +25,10 @@ Deno.test('mounted assistant chat: empty catch-up, first turns, reopen and nativ
       await fixture.write(
         'apps/portal/islands/AssistantChat.tsx',
         new TextDecoder().decode(source.stdout)
-          // The baseline predates the current folder name of the chat contract.
-          .replaceAll('ai/showcase/', 'ai/assistant/').replaceAll('{{projectName}}', 'my-shop')
+          // The baseline predates the current names that the page under test looks for.
+          .replaceAll('ai/showcase/', 'ai/assistant/').replaceAll('northwind-ai', 'assistant')
+          .replaceAll('Ask about Northwind orders', 'Ask about your orders')
+          .replaceAll('{{projectName}}', 'my-shop')
           .replaceAll('{{appName}}', 'portal'),
       );
     }
