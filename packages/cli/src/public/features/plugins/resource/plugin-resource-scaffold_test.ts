@@ -99,15 +99,11 @@ async function startBuiltWebServer(
   extraEnv: Readonly<Record<string, string>> = {},
 ): Promise<RunningServer> {
   const port = getFreePort();
+  // Run the command of the generated start task, so this process owns the listener.
+  const { tasks } = JSON.parse(await Deno.readTextFile(join(appDir, 'deno.json')));
   const child = new Deno.Command(Deno.execPath(), {
     cwd: appDir,
-    args: [
-      'run',
-      '-A',
-      '--unstable-no-legacy-abort',
-      '--config=deno.json',
-      '.output/server/index.mjs',
-    ],
+    args: tasks.start.split(' ').slice(1),
     env: buildEnvWithoutStreams({ ...extraEnv, HOST: '127.0.0.1', PORT: String(port) }),
     clearEnv: true,
     stdout: 'piped',

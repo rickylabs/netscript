@@ -148,6 +148,19 @@
   background: var(--ns-red-6);
 }
 
+/* Link: text with an underline, as tall as the other buttons so it lines up with them. */
+.ns-btn[data-variant='link'] {
+  background: transparent;
+  color: var(--ns-fg);
+  text-decoration: underline;
+  text-decoration-color: var(--ns-link-underline);
+  text-underline-offset: 0.25em;
+}
+
+.ns-btn[data-variant='link']:hover {
+  text-decoration-color: currentColor;
+}
+
 /* Sizes */
 /* Preset defaults precede size variants and contribute no qualifier specificity. */
 :where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-btn {
@@ -166,6 +179,15 @@
 :where(.ns-btn)[data-size='sm'] {
   font-size: var(--ns-text-xs);
   padding: var(--ns-space-1-5) var(--ns-space-3);
+  border-radius: var(--ns-radius-sm);
+}
+
+.ns-btn[data-size='xs'] {
+  --ns-btn-icon: var(--ns-size-icon-sm, 14px);
+  min-height: var(--ns-control-height-xs);
+  font-size: var(--ns-text-xs);
+  padding: 0 var(--ns-space-2);
+  gap: var(--ns-space-1);
   border-radius: var(--ns-radius-sm);
 }
 
@@ -214,10 +236,14 @@
     border-width: var(--ns-border-width);
   }
 
-  & :is([data-scope='button'], [data-scope='icon-button'])[data-part='root'][data-size='sm'] {
+  & :is([data-scope='button'], [data-scope='icon-button'])[data-part='root']:is([data-size='xs'], [data-size='sm']) {
     min-height: var(--ns-control-height-sm);
     padding-inline: var(--ns-control-padding-x-sm);
     font-size: var(--ns-text-small);
+  }
+
+  & [data-scope='button'][data-part='root'][data-size='xs'] {
+    min-height: var(--ns-control-height-xs);
   }
 
   & :is([data-scope='button'], [data-scope='icon-button'])[data-part='root'][data-size='lg'] {

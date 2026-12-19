@@ -64,7 +64,9 @@ Deno.test('contracts are self-consistent and losslessly serializable', () => {
     assert(names.includes('root'), `${component.name}: root is explicit, including context roots`);
     for (const name of names) assert(/^[a-z][a-z0-9-]*$/.test(name), name);
     for (const slot of component.slots) assert(names.includes(slot.part), slot.part);
-    for (const boolean of component.booleans) assert(component.props[boolean], boolean);
+    for (const boolean of component.booleans) {
+      assertEquals(component.props[boolean]?.kind, 'boolean', `${component.name}.${boolean}`);
+    }
     for (const [attribute, axis] of Object.entries(component.attributes)) {
       assert(attribute.startsWith('data-'));
       assert(axis.values.length > 0);

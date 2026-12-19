@@ -160,12 +160,39 @@ const defineConfig=(options)=>options;
     );
     assertStringIncludes(entries.load('\0virtual:netscript-services'), 'serviceBuilder');
     await Deno.writeTextFile(join(root, 'appsettings.json'), '{}');
-    await assertRejects(build, Error, 'Expected a unique enabled service: orders');
+    await assertRejects(
+      build,
+      Error,
+      'service "orders": it is not in appsettings.json. Available services: none.',
+    );
     await Deno.writeTextFile(
       join(root, 'appsettings.json'),
-      JSON.stringify({ NetScript: { Services: { orders: { Enabled: false } } } }),
+      JSON.stringify({
+        NetScript: {
+          Services: {
+            orders: { Enabled: false },
+            billing: {},
+            members: { Runtime: 'Deno' },
+            reports: { Runtime: 'python' },
+            Invoices: {},
+            stock: null,
+          },
+        },
+      }),
     );
-    await assertRejects(build, Error, 'Expected a unique enabled service: orders');
+    await assertRejects(
+      build,
+      Error,
+      'service "orders": it is disabled in appsettings.json. Available services: billing, members.',
+    );
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'reports');
+    await assertRejects(build, Error, 'service "reports": it does not run on Deno.');
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'Invoices');
+    await assertRejects(build, Error, 'service "Invoices": the name must start with a lowercase');
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'stock');
+    await assertRejects(build, Error, 'service "stock": it is not in appsettings.json.');
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'members, members');
+    await assertRejects(build, Error, 'service "members": it is in the list twice.');
     const dev = await vite.default({ command: 'serve', mode: 'development' });
     assertEquals(dev.plugins[1].load('\0virtual:netscript-services'), 'export default [];');
   } finally {

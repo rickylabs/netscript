@@ -231,6 +231,22 @@ export const feedback_1: readonly ComponentContract[] = [
         'kind': 'slot',
         'description': 'Supported Utility public prop; native attributes pass through separately.',
       },
+      'icon': {
+        'kind': 'slot',
+      },
+      'title': {
+        'kind': 'slot',
+      },
+      'actions': {
+        'kind': 'slot',
+      },
+      'onClose': {
+        'kind': 'callback',
+        'description': 'Shows the close button. The owner removes the notice.',
+      },
+      'closeLabel': {
+        'kind': 'text',
+      },
     },
     'parts': [
       {
@@ -268,15 +284,34 @@ export const feedback_1: readonly ComponentContract[] = [
           'warning',
           'destructive',
         ],
-        'plannedValues': [
-          'neutral',
-        ],
       },
     },
     'booleans': [],
-    'slots': [],
+    'slots': [
+      {
+        'name': 'icon',
+        'part': 'icon',
+      },
+      {
+        'name': 'title',
+        'part': 'title',
+      },
+      {
+        'name': 'children',
+        'part': 'description',
+      },
+      {
+        'name': 'actions',
+        'part': 'actions',
+      },
+    ],
     'apg': 'status',
-    'keyboard': [],
+    'keyboard': [
+      {
+        'key': 'Enter / Space',
+        'action': 'Activate the close button',
+      },
+    ],
     'tokenRoles': [
       'radius/input',
       'space/stack/gap',

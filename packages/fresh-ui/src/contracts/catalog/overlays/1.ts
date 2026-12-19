@@ -229,6 +229,11 @@ export const overlays_1: readonly ComponentContract[] = [
         'kind': 'slot',
         'required': true,
       },
+      'summary': {
+        'kind': 'slot',
+        'description': 'Facts the decision depends on, between the header and the body.',
+        'required': false,
+      },
       'children': {
         'kind': 'slot',
         'required': false,
@@ -270,6 +275,10 @@ export const overlays_1: readonly ComponentContract[] = [
       },
       {
         'name': 'description',
+      },
+      {
+        'name': 'summary',
+        'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
         'name': 'body',
@@ -343,6 +352,10 @@ export const overlays_1: readonly ComponentContract[] = [
       {
         'name': 'description',
         'part': 'description',
+      },
+      {
+        'name': 'summary',
+        'part': 'summary',
       },
       {
         'name': 'children',

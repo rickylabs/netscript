@@ -316,7 +316,6 @@ export const ai_1: readonly ComponentContract[] = [
     },
     'booleans': [
       'attachments',
-      'tools',
       'hint',
       'modelSelector',
     ],

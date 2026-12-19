@@ -20,3 +20,12 @@
   height: var(--ns-space-1-5);
   background: var(--ns-studio-signal-marker, var(--ns-fg));
 }
+
+.ns-toggle-group__count {
+  display: inline-block;
+  margin-inline-start: var(--ns-space-1-5);
+  font-family: var(--ns-font-number, var(--ns-font-mono));
+  font-size: var(--ns-text-xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
