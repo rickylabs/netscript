@@ -398,6 +398,12 @@ export function createNetScriptVitePlugin(
       };
       const config: UserConfig = {};
       if (integrated && _config.publicDir === undefined) config.publicDir = 'static';
+      if (integrated && _config.publicDir !== 'public') {
+        // Nitro turns this copy off, because it copies `public` itself. It knows no other folder.
+        const copyPublicDir = _config.environments?.client?.build?.copyPublicDir ??
+          _config.build?.copyPublicDir ?? true;
+        config.environments = { client: { build: { copyPublicDir } } };
+      }
 
       config.resolve = {
         ...(aliasEntries.length > 0 ? { alias: aliasEntries } : {}),

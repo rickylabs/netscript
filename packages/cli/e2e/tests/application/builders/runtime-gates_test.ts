@@ -611,7 +611,7 @@ Deno.test('runtime gates prove MCP Aspire endpoint discovery against the live Ap
   ]);
 });
 
-Deno.test('project boundary gate requires the project-derived app name', () => {
+Deno.test('project boundary gate starts the root task of the generated project', () => {
   const gate = createProjectBoundaryGates().find((entry) =>
     entry.id === GATE.BEHAVIOR_PROJECT_BOUNDARY_DEV
   );
@@ -633,7 +633,6 @@ Deno.test('project boundary gate requires the project-derived app name', () => {
     '--allow-all',
     '/repo/packages/cli/e2e/src/application/gates/scaffold/probe-project-boundary-dev.ts',
     '/workspace/app',
-    'inventory-console-web',
   ]);
 });
 
