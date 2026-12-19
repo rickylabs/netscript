@@ -1,7 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
-import { applyBrand } from './brand.ts';
+import { applyBrand, colorPairs } from './brand.ts';
 
 const source = (id: string): Promise<string> =>
   Deno.readTextFile(
@@ -17,27 +17,55 @@ Deno.test('the colors give the override block that ui:theme writes, on every the
     const outcome = applyBrand(existingCss, id, colors(primary, primaryDark));
     const cli = generateBrandTheme({ existingCss, preset: id, primary, primaryDark });
     assertEquals(`${existingCss.trimEnd()}\n\n${outcome.css}`, cli.css, id);
-    assertEquals(
-      outcome.message,
-      `All ${cli.contrast.checks} contrast pairs pass in light and dark.`,
-    );
+    assertEquals([outcome.message, outcome.pairs], ['', cli.contrast.results]);
     assertEquals(outcome.settings, { primary: '#ffd400', 'primary-dark': '#7c3aed' });
+    const adjusted = [...outcome.parts.light, ...outcome.parts.dark].filter((part) =>
+      part.adjusted
+    );
     assertEquals(
-      outcome.shades.map(({ color }) => color),
-      cli.adjustments.map((row) => row.applied),
+      adjusted.map(({ color }) => color).sort(),
+      cli.adjustments.map((row) => row.applied).sort(),
     );
   }
 });
 
-Deno.test('the result names every part that uses a close shade, and stays silent without one', async () => {
+Deno.test('every theme passes the check that the page shows as "All colors readable"', async () => {
+  for (const { id } of TOKEN_PRESETS) {
+    const { pairs, css, parts } = applyBrand(await source(id), id, colors(''));
+    assert(pairs.length >= 90, id);
+    assertEquals(pairs.filter((pair) => !pair.passed), [], id);
+    assertEquals([css, parts], ['', { light: [], dark: [] }]);
+  }
+});
+
+Deno.test('the list of pairs has each combination of colors once, the weakest first', async () => {
+  const { pairs } = applyBrand(await source('studio-cloud'), 'studio-cloud', colors('#0f7a5a'));
+  for (const scheme of ['light', 'dark'] as const) {
+    const listed = colorPairs(pairs, scheme);
+    assertEquals(
+      listed.flatMap(({ pair, others }) => [pair, ...others]).sort(),
+      pairs.filter((pair) => pair.scheme === scheme).map(({ pair }) => pair).sort(),
+    );
+    const colorsOf = listed.map((row) => `${row.foreground} ${row.background} ${row.minimum}`);
+    assertEquals(new Set(colorsOf).size, listed.length);
+    const room = listed.map(({ ratio, minimum }) => ratio / minimum);
+    assertEquals(room, room.toSorted((a, b) => a - b));
+  }
+});
+
+Deno.test('the result names the color of every part and marks a close shade', async () => {
   const css = await source('cupertino');
   const yellow = applyBrand(css, 'cupertino', colors('#ffff00'));
-  assertEquals(yellow.shades.map(({ label }) => label), [
-    'Focus ring, light mode',
-    'Links and text, light mode',
-  ]);
+  assertEquals(
+    yellow.parts.light.map(({ label, adjusted }) => [label, adjusted]),
+    [['Buttons', false], ['Text on buttons', false], ['Links', true], ['Focus ring', true]],
+  );
+  for (const { label, ratio } of [...yellow.parts.light, ...yellow.parts.dark]) {
+    if (label !== 'Buttons') assert(ratio! >= (label === 'Focus ring' ? 3 : 4.5), label);
+  }
   const own = applyBrand(css, 'cupertino', colors('#0848c4', '#5aa9ff'));
-  assertEquals([own.shades, own.light, own.dark], [[], '#0848c4', '#5aa9ff']);
+  assertEquals([own.light, own.dark], ['#0848c4', '#5aa9ff']);
+  assert([...own.parts.light, ...own.parts.dark].every((part) => !part.adjusted));
   // The swatches and the theme code take hex, also for a color that is written in another way.
   const named = applyBrand(css, 'cupertino', colors('rebeccapurple'));
   assertEquals([named.light, named.settings], ['#663399', { primary: '#663399' }]);
@@ -49,6 +77,7 @@ Deno.test('the result names every part that uses a close shade, and stays silent
   const dark = applyBrand(css, 'cupertino', colors('', '#5aa9ff'));
   assert(dark.css.includes('--ns-primary: #5aa9ff;'));
   assertEquals(dark.settings, { 'primary-dark': '#5aa9ff' });
+  assertEquals([dark.parts.light, dark.parts.dark[0].color], [[], '#5aa9ff']);
 });
 
 Deno.test('text that is not an opaque color changes nothing and names its field', async () => {
@@ -72,7 +101,8 @@ Deno.test('text that is not an opaque color changes nothing and names its field'
       ] as const
     ) {
       const { message, ...outcome } = applyBrand(css, 'studio-utility', given);
-      assertEquals(outcome, { css: '', shades: [], settings: {}, invalid }, input);
+      const { message: _none, ...theme } = applyBrand(css, 'studio-utility', colors(''));
+      assertEquals(outcome, { ...theme, invalid }, input);
       assert(message.includes(`color "${input}"`) && !message.includes('--primary'), message);
     }
   }

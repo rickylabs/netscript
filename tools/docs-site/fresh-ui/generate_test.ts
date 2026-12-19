@@ -9,9 +9,12 @@ import {
 } from './generate.ts';
 import { assertBuilderCoverage, assertCatalogFresh } from './check.ts';
 import { implementationProps, typeText } from './read-props.ts';
-import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  formatThemeCode,
+  THEME_SETTINGS,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { readChoice, writeChoice } from './preset.ts';
-import { BUILDER_FACETS, builderPage, facetValue } from './builder-page.ts';
+import { BUILDER_FACETS, builderPage, facetValue, SETTING_GROUPS } from './builder-page.ts';
 import { referencePages } from './render.ts';
 import { THEME_FONTS, themeFonts } from './theme-fonts.ts';
 import {
@@ -43,7 +46,7 @@ const catalog: ComponentCatalog = {
   components: [page],
   presets: [{
     id: 'studio-utility',
-    code: '',
+    code: 'ns2_studio-utility',
     language: 'studio',
     flavor: 'utility',
     accent: 'Ink',
@@ -199,19 +202,37 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   );
 });
 
-Deno.test('the first command creates the order starter at the release of the channel', () => {
+Deno.test('the commands create, change and describe an app at the release of the channel', () => {
   const html = builderPage(catalog, { release: '0.0.0' }).content;
-  const commands = [...html.matchAll(/data-preset-command="([^"]+)">([^<]+)</g)];
-  assertEquals(commands[0][1], 'starter');
-  assert(
-    commands[0][2].startsWith(
-      'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 init my-app --from showcase --preset ',
-    ),
+  const commands = new Map(
+    [...html.matchAll(/data-preset-command="([^"]+)">([^<]+)</g)].map(([, kind, text]) => [
+      kind,
+      text.replaceAll('&quot;', '"'),
+    ]),
   );
-  // Nobody who opens this page is expected to have the CLI installed.
-  for (const [, name, command] of commands) {
-    assert(command.includes('jsr:@netscript/cli@0.0.0 '), name);
+  const cli = 'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 ';
+  const create = `${cli}init my-app --from shop --yes --preset ns2_studio-utility`;
+  const apply = `${cli}ui:apply --preset ns2_studio-utility`;
+  assertEquals([...commands.keys()], ['new', 'existing', 'task', 'agent']);
+  assertEquals(commands.get('new'), create);
+  assertEquals(commands.get('existing'), apply);
+  assertEquals(JSON.parse(commands.get('task')!), { tasks: { theme: apply } });
+  // Nobody who opens this page is expected to have the CLI installed, and no agent either.
+  assert(commands.get('agent')!.includes(`\n${create}\n`));
+});
+
+Deno.test('every setting of a theme code has a row that can go back and stay', () => {
+  const html = builderPage(catalog).content;
+  for (const { name, values } of THEME_SETTINGS) {
+    for (const part of ['setting', 'pick', 'current', 'back', 'lock']) {
+      assertEquals(html.split(`data-${part}="${name}"`).length, 2, `${name} ${part}`);
+    }
+    for (const value of values ?? []) assert(html.includes(`name="${name}" value="${value}"`));
   }
+  assertEquals(
+    Object.values(SETTING_GROUPS).flat().sort(),
+    THEME_SETTINGS.map(({ name }) => name).sort(),
+  );
 });
 
 Deno.test('every theme has its fonts on the site, with the weights that its app imports', async () => {

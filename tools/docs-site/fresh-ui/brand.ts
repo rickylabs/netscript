@@ -1,14 +1,23 @@
 /**
  * A reader's own color in the theme builder, from the function behind `netscript ui:theme`.
  *
- * The builder and the preview import this module when the color field is first used. It carries
+ * The builder and the preview import this module with the first own color or with the list of color
+ * pairs. It carries
  * Color.js and the contrast checker, so it must stay out of the initial requests.
  *
  * @module
  */
+import { parseBrandColor } from '../../../packages/fresh-ui/src/tokens/theme/brand-inputs.ts';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
+import { leastContrast } from '../../../packages/fresh-ui/src/tokens/theme/contrast-shades.ts';
+import { checkTokensCssContrast } from '../../../packages/fresh-ui/src/tokens/theme/css-contrast.ts';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import { BRAND_THEME_START_MARKER } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
+import {
+  BRAND_THEME_START_MARKER,
+  type BrandThemeResult,
+  type CssContrastMeasurement,
+  type CssTokenScheme,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 
 /** The reader's colors. An empty string stands for the color of the theme. */
 export interface BrandColors {
@@ -17,20 +26,27 @@ export interface BrandColors {
   readonly primaryDark: string;
 }
 
-/** One part that uses a close shade, because the color itself has too little contrast there. */
-export interface BrandShade {
+/** One part of the interface in the reader's color. */
+export interface BrandPart {
   readonly label: string;
+  /** The color that the part uses, in hex. */
   readonly color: string;
+  /** Contrast with the background of the part. */
+  readonly ratio?: number;
+  /** The reader's color has too little contrast here, so the part uses the closest shade. */
+  readonly adjusted: boolean;
 }
 
 /** The outcome of the colors on one theme. Text that is not a color leaves the theme unchanged. */
 export interface BrandOutcome {
   /** The override block that `ui:theme` appends to `assets/tokens.css`, or an empty string. */
   readonly css: string;
-  /** What the builder reports next to the field. */
+  /** Why the colors cannot be used, or an empty string. */
   readonly message: string;
-  /** The parts with a corrected shade, for the list below the message. */
-  readonly shades: readonly BrandShade[];
+  /** The parts with the reader's color. A mode that keeps the colors of the theme has none. */
+  readonly parts: Readonly<Record<CssTokenScheme, readonly BrandPart[]>>;
+  /** Every pair of colors that was checked, in light and dark. */
+  readonly pairs: readonly CssContrastMeasurement[];
   /** The colors as the theme code holds them. */
   readonly settings: ThemeSettings;
   /** The colors that buttons use in each mode, in hex. */
@@ -40,30 +56,70 @@ export interface BrandOutcome {
   readonly invalid?: keyof BrandColors;
 }
 
-/** Names of the corrected roles for a reader who does not know the tokens. */
-const ROLE_LABELS: Readonly<Record<string, string>> = {
-  primary: 'Buttons',
-  ring: 'Focus ring',
-  'primary-text': 'Links and text',
-  'terminal-key-border': 'Key borders',
-};
+/** Names of the remaining roles that can get another shade. */
+const ROLE_LABELS: Readonly<Record<string, string>> = { 'terminal-key-border': 'Key borders' };
 
-/** Apply the colors to a theme stylesheet exactly as `netscript ui:theme` does. */
+function brandParts(
+  scheme: CssTokenScheme,
+  primary: string | undefined,
+  { adjustments, contrast }: BrandThemeResult,
+): BrandPart[] {
+  if (!primary) return [];
+  const shades = new Map(
+    adjustments.filter((row) => row.scheme === scheme).map(({ role, applied }) => [role, applied]),
+  );
+  const measured = (pair: string): CssContrastMeasurement =>
+    contrast.results.find((row) => row.scheme === scheme && row.pair === pair)!;
+  const label = measured('primary-fg/primary');
+  const ring = measured('ring/bg');
+  const link = shades.get('primary-text') ?? primary;
+  const page = measured('fg/bg').background;
+  const adjusted = (role: string): boolean => shades.has(role);
+  const known = ['primary', 'primary-text', 'ring'];
+  return [
+    { label: 'Buttons', color: primary, adjusted: adjusted('primary') },
+    { label: 'Text on buttons', color: label.foreground, ratio: label.ratio, adjusted: false },
+    {
+      label: 'Links',
+      color: link,
+      ratio: leastContrast(parseBrandColor(link), [parseBrandColor(page)]),
+      adjusted: adjusted('primary-text'),
+    },
+    { label: 'Focus ring', color: ring.foreground, ratio: ring.ratio, adjusted: adjusted('ring') },
+    ...[...shades].filter(([role]) => !known.includes(role))
+      .map(([role, color]) => ({ label: ROLE_LABELS[role] ?? role, color, adjusted: true })),
+  ];
+}
+
+/**
+ * Apply the colors to a theme stylesheet exactly as `netscript ui:theme` does. Without a color,
+ * the outcome has only the pairs of the theme.
+ */
 export function applyBrand(existingCss: string, preset: string, colors: BrandColors): BrandOutcome {
+  const unchanged = (): BrandOutcome => ({
+    css: '',
+    message: '',
+    parts: { light: [], dark: [] },
+    pairs: checkTokensCssContrast(existingCss, { preset }).results,
+    settings: {},
+  });
+  if (!colors.primary && !colors.primaryDark) return unchanged();
   try {
-    const { css, contrast, adjustments, lightPrimary, darkPrimary } = generateBrandTheme({
+    const result = generateBrandTheme({
       existingCss,
       preset,
       ...(colors.primary ? { primary: colors.primary } : {}),
       ...(colors.primaryDark ? { primaryDark: colors.primaryDark } : {}),
     });
+    const { css, contrast, lightPrimary, darkPrimary } = result;
     return {
       css: css.slice(css.indexOf(BRAND_THEME_START_MARKER)),
-      message: `All ${contrast.checks} contrast pairs pass in light and dark.`,
-      shades: adjustments.map(({ scheme, role, applied }) => ({
-        label: `${ROLE_LABELS[role] ?? role}, ${scheme} mode`,
-        color: applied,
-      })),
+      message: '',
+      parts: {
+        light: brandParts('light', lightPrimary, result),
+        dark: brandParts('dark', darkPrimary, result),
+      },
+      pairs: contrast.results,
       light: lightPrimary,
       dark: darkPrimary,
       settings: {
@@ -74,15 +130,33 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
-      css: '',
+      ...unchanged(),
       message: message.replace('--primary-dark', 'dark').replace('--primary ', ''),
-      shades: [],
-      settings: {},
       ...(/^Invalid --primary/.test(message)
         ? { invalid: message.startsWith('Invalid --primary-dark') ? 'primaryDark' : 'primary' }
         : {}),
     };
   }
+}
+
+/** Pairs of one mode with the same two colors and the same minimum. */
+export interface ColorPair extends CssContrastMeasurement {
+  /** The other pairs that look the same. */
+  readonly others: readonly string[];
+}
+
+/** The pairs of one mode, each combination of colors once, the one closest to its minimum first. */
+export function colorPairs(
+  pairs: readonly CssContrastMeasurement[],
+  scheme: CssTokenScheme,
+): ColorPair[] {
+  const groups = Map.groupBy(
+    pairs.filter((pair) => pair.scheme === scheme),
+    (pair) => [pair.foreground, pair.background, pair.minimum].join(),
+  );
+  return [...groups.values()]
+    .map(([first, ...others]) => ({ ...first, others: others.map(({ pair }) => pair) }))
+    .sort((a, b) => a.ratio / a.minimum - b.ratio / b.minimum);
 }
 
 const sources = new Map<string, Promise<string>>();
