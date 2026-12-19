@@ -312,6 +312,46 @@ test('a color check that does not load keeps the builder usable and shows no com
   expect(errors).toEqual([]);
 });
 
+test('a preview that gets ready during a color check receives a theme with its own color', async ({ page }) => {
+  const held = { preview: Promise.withResolvers<void>(), source: Promise.withResolvers<void>() };
+  await page.addInitScript(() => {
+    const states: { theme: string; brandCss: string }[] = [];
+    Object.assign(globalThis, { builderStates: states });
+    addEventListener('message', (event) => {
+      if (event.data?.type === 'ns-builder-state') states.push(event.data.state);
+    });
+  });
+  await page.route('**/fresh-ui/js/preview.js', async (route) => {
+    await held.preview.promise;
+    await route.continue();
+  });
+  await page.route('**/cupertino.source.txt', async (route) => {
+    await held.source.promise;
+    await route.continue();
+  });
+  await page.goto('create/?primary=%230b5fff', { waitUntil: 'commit' });
+  const root = page.frameLocator('[data-component-preview]').locator('html');
+  const command = page.locator('[data-preset-command="ui:theme"]');
+  await expect(command).toContainText('--primary "#0b5fff"');
+  // The theme changes and its stylesheet is still on the way when the preview script starts.
+  const requested = page.waitForRequest('**/cupertino.source.txt');
+  await pick(page, 'theme', 'cupertino');
+  await requested;
+  held.preview.resolve();
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(root).toHaveAttribute('data-preset', 'studio-utility');
+  held.source.resolve();
+  await expect(root).toHaveAttribute('data-preset', 'cupertino');
+  const states = await root.evaluate(() =>
+    (globalThis as unknown as { builderStates: { theme: string; brandCss: string }[] })
+      .builderStates.map(({ theme, brandCss }) => [theme, brandCss] as const)
+  );
+  const blocks = new Map(states);
+  expect([...blocks.keys()]).toEqual(['studio-utility', 'cupertino']);
+  expect(blocks.get('studio-utility')).not.toEqual(blocks.get('cupertino'));
+  for (const [theme, css] of states) expect(css).toEqual(blocks.get(theme));
+});
+
 test('builder facets, icons, screens and scheme drive the live preview', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

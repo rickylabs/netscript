@@ -72,11 +72,15 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     component: screen,
     primary: accepted,
   });
-  const post = (): void =>
+  /** The last complete state. A preview that gets ready during a color check receives this one. */
+  let settled: ReturnType<typeof state> & { brandCss: string } | undefined;
+  const post = (): void => {
+    if (!settled) return;
     frame.contentWindow?.postMessage(
-      { type: 'ns-builder-state', state: { ...state(), brandCss } },
+      { type: 'ns-builder-state', state: settled },
       location.origin,
     );
+  };
   const choose = async (input: string): Promise<void> => {
     const known = themes.find((entry) => entry.dataset.code === input);
     const choice = known
@@ -140,6 +144,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       selected.parentElement!.querySelector('.ns-thumb')!.getAttribute('style') ?? '',
     );
     root.dataset.scheme = scheme();
+    settled = { ...state(), brandCss };
     post();
     const url = new URL(previewUrl);
     for (const [key, value] of Object.entries(state())) {
