@@ -61,6 +61,36 @@ Deno.test('ui:theme rewrites only brand knobs, validates contrast, and preserves
   assertEquals(await fs.readFile('/app/assets/tokens.css'), updated);
 });
 
+Deno.test('ui:theme accepts any brand color, takes a separate dark color and lists corrected shades', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  await fs.writeFile('/app/assets/tokens.css', await loadPresetCss('studio-cloud'));
+  const tokenEngine = new FreshUiTokenEngine();
+  const run = async (...args: string[]): Promise<string> => {
+    const lines: string[] = [];
+    await createUiThemeCommand({
+      installDependencies: { fs, tokenEngine },
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (line) => lines.push(line),
+    }).parse(args);
+    return lines.join('\n');
+  };
+
+  const payload = JSON.parse(await run('--primary', '#ffd400', '--json'));
+  assertEquals(payload.lightPrimary, '#ffd400');
+  assertEquals(payload.darkPrimary, '#ffd400');
+  assertEquals(payload.contrast.failures, []);
+  const ring = payload.adjustments.find((row: { role: string }) => row.role === 'ring');
+  assertEquals([ring.scheme, ring.requested, ring.minimum], ['light', '#ffd400', 3]);
+
+  const text = await run('--primary', '#ffd400', '--primary-dark', '#7c3aed');
+  assertStringIncludes(text, 'primary: light #ffd400 (fg ');
+  assertStringIncludes(text, 'dark #7c3aed (fg ');
+  assertStringIncludes(text, `- [light] --ns-ring: ${ring.applied} instead of #ffd400 (3:1)`);
+  assertEquals((await checkAppTokens({ root: '/app' }, { fs, tokenEngine })).pass, true);
+});
+
 Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *PrimaryFg in --json, and rejects unsafe fonts', async () => {
   const fs = new MemoryFileSystemAdapter();
   const terminalCss = await loadPresetCss('terminal');
@@ -75,16 +105,32 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   assertEquals(check.pass, true);
   assertEquals(check.report.failures, []);
 
-  // F5 refusal: a newly failing dependent pair refuses with zero writes
+  // A role of the application that refers to the brand color takes the closest passing shade.
   const coupled =
     `${terminalCss}\n[data-theme='terminal'][data-scheme='dark'] {\n  --ns-terminal-key-bg: #3b4252;\n  --ns-terminal-key-fg: var(--ns-primary);\n}\n`;
   await fs.writeFile('/app/assets/tokens.css', coupled);
+  const corrected = await applyBrandTheme({ root: '/app', primary: '#2563eb' }, {
+    fs,
+    tokenEngine,
+  });
+  assertEquals(
+    corrected.brand.adjustments.some(({ role }) => role === 'terminal-key-fg'),
+    true,
+  );
+  assertEquals((await checkAppTokens({ root: '/app' }, { fs, tokenEngine })).pass, true);
+
+  // Two grounds without a common passing color refuse with zero writes.
+  const unsolvable = coupled.replace(
+    '--ns-terminal-key-bg: #3b4252;',
+    '--ns-terminal-key: #000000;\n  --ns-terminal-key-bg: #ffffff;\n  --ns-terminal-key-hover: #777777;',
+  );
+  await fs.writeFile('/app/assets/tokens.css', unsolvable);
   await assertRejects(
     () => applyBrandTheme({ root: '/app', primary: '#2563eb' }, { fs, tokenEngine }),
     Error,
     'terminal-key-fg',
   );
-  assertEquals(await fs.readFile('/app/assets/tokens.css'), coupled);
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), unsolvable);
 
   // F12 + F8 + --dry-run on CLI command
   const studioCss = await loadPresetCss('studio-utility');
@@ -149,9 +195,12 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   assertStringIncludes(warnOutput, 'warning:');
   assertStringIncludes(
     warnOutput,
-    '`netscript tokens check` will fail until they are moved to `netscript ui:theme --primary <color>`',
+    '`netscript tokens check` fails until these are fixed:',
   );
-  assertStringIncludes(warnOutput, '`tokens/semantic.tokens.json` + `netscript tokens build`');
+  assertStringIncludes(
+    warnOutput,
+    '`tokens/semantic.tokens.json` followed by `netscript tokens build`',
+  );
   assertStringIncludes(warnOutput, checkBefore.report.failures[0].reason!);
 
   // P2-B decoy in app CSS behaves identically to a clean studio-utility app.

@@ -87,7 +87,7 @@ export interface CheckTokensCssContrastOptions {
   readonly preset?: string;
 }
 
-/** Input accepted by `generateBrandTheme` to rewrite brand knobs in `assets/tokens.css`. */
+/** Input accepted by `generateBrandTheme` to rewrite the brand settings in `assets/tokens.css`. */
 export interface BrandThemeInput {
   /** Existing contents of the application's `assets/tokens.css`. */
   readonly existingCss: string;
@@ -98,10 +98,26 @@ export interface BrandThemeInput {
   readonly preset?: string;
   /** Brand primary color (any opaque CSS color accepted by Color.js, e.g. `#2563eb` or `oklch(...)`). */
   readonly primary?: string;
+  /** Optional brand color for the dark scheme. Without it, dark mode keeps `primary` if it shows. */
+  readonly primaryDark?: string;
   /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
   readonly radius?: BrandRadiusPreset;
   /** Optional sans-serif brand font family or CSS font stack. */
   readonly font?: string;
+}
+
+/** One role that took a shade other than the requested color to reach its contrast minimum. */
+export interface BrandColorAdjustment {
+  /** Color scheme (`light` or `dark`) of the corrected role. */
+  readonly scheme: CssTokenScheme;
+  /** Custom property name without `--ns-`, for example `ring` or `primary-text`. */
+  readonly role: string;
+  /** The color before the correction, in sRGB hex. */
+  readonly requested: string;
+  /** The closest shade that passes, in sRGB hex. */
+  readonly applied: string;
+  /** Contrast minimum that the requested color misses (`4.5` for text, `3` for other marks). */
+  readonly minimum: number;
 }
 
 /** Validated output produced by `generateBrandTheme` before writing `assets/tokens.css`. */
@@ -112,13 +128,15 @@ export interface BrandThemeResult {
   readonly changedTokens: readonly string[];
   /** Full Light and Dark WCAG AA contrast report over the resulting stylesheet. */
   readonly contrast: CssTokenContrastReport;
+  /** Roles that took the closest passing shade instead of the requested color. */
+  readonly adjustments: readonly BrandColorAdjustment[];
   /** Resolved Light-mode primary color in sRGB hex, when `--primary` was provided. */
   readonly lightPrimary?: string;
-  /** Resolved Dark-mode primary color in sRGB hex, when `--primary` was provided. */
+  /** Resolved Dark-mode primary color in sRGB hex, when `--primary` or `--primary-dark` was provided. */
   readonly darkPrimary?: string;
   /** Resolved Light-mode primary foreground in sRGB hex, when `--primary` was provided. */
   readonly lightPrimaryFg?: string;
-  /** Resolved Dark-mode primary foreground in sRGB hex, when `--primary` was provided. */
+  /** Resolved Dark-mode primary foreground in sRGB hex, when `--primary` or `--primary-dark` was provided. */
   readonly darkPrimaryFg?: string;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;

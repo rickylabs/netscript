@@ -13,7 +13,9 @@ interface PreviewState {
   component: string;
   /** The reader's own color, or an empty string for the color of the theme. */
   primary: string;
-  /** The stylesheet of that color, from the builder. A page opened on its own computes it. */
+  /** The reader's color for dark mode, or an empty string. */
+  primaryDark: string;
+  /** The stylesheet of these colors, from the builder. A page opened on its own computes it. */
   brandCss?: string;
 }
 
@@ -42,6 +44,7 @@ export async function start(
     icons: query.get('icons') ?? 'lucide',
     component: initial,
     primary: query.get('primary') ?? '',
+    primaryDark: query.get('primaryDark') ?? '',
   };
   const resize = (): void => {
     if (!embedded) return;
@@ -51,11 +54,13 @@ export async function start(
     }, location.origin);
   };
   const paint = async (): Promise<void> => {
-    const { theme, scheme, icons, component, primary, brandCss } = state;
+    const { theme, scheme, icons, component, primary, primaryDark, brandCss } = state;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
     const override = brandCss ??
-      (primary ? (await (await import('./brand.ts')).brandTheme(preset.id, primary)).css : '');
+      (primary || primaryDark
+        ? (await (await import('./brand.ts')).brandTheme(preset.id, { primary, primaryDark })).css
+        : '');
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
