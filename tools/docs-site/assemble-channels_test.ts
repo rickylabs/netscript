@@ -1,5 +1,6 @@
-import { assertEquals, assertThrows } from '@std/assert';
-import { assertSafeOutputDir, selectChannelPlan } from './assemble-channels.ts';
+import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from '@std/assert';
+import { dirname, join } from '@std/path';
+import { assembleChannels, assertSafeOutputDir, selectChannelPlan } from './assemble-channels.ts';
 import { resolveChannelFromTags } from './channels.ts';
 
 Deno.test('selectChannelPlan labels stable honestly as main when stable tag predates switcher', () => {
@@ -83,4 +84,109 @@ Deno.test('assertSafeOutputDir permits nested repo or temp directories and rejec
   assertThrows(() => assertSafeOutputDir('/', '/workspace/repo'), Error);
   assertThrows(() => assertSafeOutputDir('/workspace/repo', '/workspace/repo'), Error);
   assertThrows(() => assertSafeOutputDir('/home/agent', '/workspace/repo'), Error);
+});
+
+const VERSIONS = { stable: '1.2.3', canary: '1.2.4-canary.2', next: '2.0.0-alpha.1' };
+
+/** A build that writes one page with its environment and the content of the version file. */
+const channelBuild = (outputDir: string, link: string) =>
+  `const env = Deno.env.toObject();
+  const versions = env.DOCS_VERSIONS_FILE ? Deno.readTextFileSync(env.DOCS_VERSIONS_FILE) : '';
+  Deno.mkdirSync('${outputDir}', { recursive: true });
+  Deno.writeTextFileSync('${outputDir}/index.html', [
+    env.DOCS_CHANNEL, env.DOCS_CHANNEL_LABEL, env.DOCS_SITE_BASE_URL, env.DOCS_PREVIEW ?? '-',
+    JSON.parse(versions).next, '<a href="${link}">link</a>',
+  ].join(' '));`;
+
+/** A repository with the branches `main` and `next`, where `next` can have a documentation app. */
+async function withRepository(
+  app: Record<string, string>,
+  run: (repoRoot: string, outputDir: string) => Promise<void>,
+): Promise<void> {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-assembly-test-' });
+  const git = async (...args: string[]) => {
+    const { success, stderr } = await new Deno.Command('git', {
+      args: ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
+      cwd: root,
+    }).output();
+    if (!success) throw new Error(new TextDecoder().decode(stderr));
+  };
+  const commit = async (files: Record<string, string>, ref: string) => {
+    for (const [path, content] of Object.entries(files)) {
+      await Deno.mkdir(dirname(join(root, path)), { recursive: true });
+      await Deno.writeTextFile(join(root, path), content);
+    }
+    await git('add', '--all');
+    await git('commit', '--quiet', '--no-gpg-sign', '--message', ref);
+    await git('update-ref', `refs/remotes/origin/${ref}`, 'HEAD');
+  };
+  const task = (script: string) =>
+    JSON.stringify({ tasks: { build: `deno run --no-config --no-lock -A ${script}` } });
+  try {
+    await git('init', '--quiet');
+    await commit({
+      'docs/site/_includes/layouts/base.vto': '<details data-version-switcher></details>',
+      'docs/site/deno.json': task('build.ts'),
+      'docs/site/build.ts': channelBuild('_site', '#'),
+      'tools/docs-site/channels.ts': '',
+    }, 'main');
+    await commit({ 'README.md': 'next', ...app }, 'next');
+    await run(root, join(root, 'output'));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+}
+
+const documentationApp = (build: string) => ({
+  'apps/docs/deno.json': JSON.stringify({
+    tasks: { build: 'deno run --no-config --no-lock -A build.ts' },
+  }),
+  'apps/docs/build.ts': build,
+});
+
+Deno.test('assembleChannels puts the documentation app of next behind the three channels', async () => {
+  await withRepository(
+    documentationApp(channelBuild('dist', '/netscript/next/preview/')),
+    async (repoRoot, outputDir) => {
+      const { preview, plan } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
+      const page = (path: string) => Deno.readTextFile(join(outputDir, path, 'index.html'));
+      assertEquals(preview, 'built');
+      assertEquals(plan.manifest.channels.map((channel) => channel.version), [
+        'main',
+        'v1.2.4-canary.2',
+        'v2.0.0-alpha.1',
+      ]);
+      const site = 'https://rickylabs.github.io/netscript/';
+      assertStringIncludes(await page('.'), `stable main ${site} - 2.0.0-alpha.1`);
+      assertStringIncludes(await page('canary'), `canary v1.2.4-canary.2 ${site}canary/ -`);
+      assertStringIncludes(await page('next'), `next v2.0.0-alpha.1 ${site}next/ -`);
+      assertStringIncludes(await page('next/preview'), `${site}next/preview/ 1 2.0.0-alpha.1`);
+    },
+  );
+});
+
+for (
+  const [problem, app] of [
+    ['does not build', documentationApp('throw new Error("broken page");')],
+    ['has a dead link', documentationApp(channelBuild('dist', '/netscript/next/preview/gone/'))],
+  ] as const
+) {
+  Deno.test(`assembleChannels deploys three channels when the preview ${problem}`, async () => {
+    await withRepository(app, async (repoRoot, outputDir) => {
+      const { preview, plan } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
+      assertEquals(preview, 'failed');
+      assertEquals(plan.builds.map((build) => build.channel), ['stable', 'canary', 'next']);
+      for (const path of ['index.html', 'canary/index.html', 'next/index.html', 'versions.json']) {
+        assertEquals((await Deno.stat(join(outputDir, path))).isFile, true);
+      }
+      await assertRejects(() => Deno.stat(join(outputDir, 'next/preview')), Deno.errors.NotFound);
+    });
+  });
+}
+
+Deno.test('assembleChannels works while next has no documentation app', async () => {
+  await withRepository({}, async (repoRoot, outputDir) => {
+    const { preview } = await assembleChannels({ repoRoot, outputDir, versions: VERSIONS });
+    assertEquals(preview, 'absent');
+  });
 });
