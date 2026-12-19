@@ -1,7 +1,7 @@
 import { PrismaClient } from './.generated/client.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@1';
-import { context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
+import { context, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { attachPrismaTracing, disablePrismaTracing, enablePrismaTracing } from '@netscript/database/tracing';
@@ -81,8 +81,10 @@ async function correctTraces(client: Client, query: keyof typeof queries): Promi
       assertEquals(response.status, 200);
       return { id, traceId: await response.text() };
     }));
-    assertEquals(new Set(requests.map(({ traceId }) => traceId)).size, REQUESTS);
+    const traces = new Set(requests.map(({ traceId }) => traceId));
+    assertEquals(traces.size, REQUESTS);
     const spans = exporter.getFinishedSpans().filter(({ name }) => name === 'prisma:client:db_query');
+    assert(spans.every((span) => traces.has(span.spanContext().traceId)), 'SQL span outside every request');
     return requests.filter(({ id, traceId }) => {
       const own = spans.filter((span) => span.spanContext().traceId === traceId);
       const sent = statements.filter((statement) => statement.id === id);
