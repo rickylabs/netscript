@@ -53,7 +53,11 @@ export function loadCustomers(request: Request) {
   return read('Customers', () => client.customers.list(undefined, { context }));
 }
 
-const orderId = (value: string) => /^[1-9]\d{0,8}$/.test(value) ? Number(value) : undefined;
+/** The number of an order from an address. The database has no larger numbers. */
+function orderId(value: string): number | undefined {
+  const id = /^[1-9]\d*$/.test(value) ? Number(value) : 0;
+  return id > 0 && id <= 0x7fffffff ? id : undefined;
+}
 
 export function loadOrder(request: Request, value: string) {
   const id = orderId(value);

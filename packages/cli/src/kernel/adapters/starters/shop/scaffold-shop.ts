@@ -118,6 +118,7 @@ function rootConfiguration(source: string, options: ValidatedInitOptions): strin
   config.imports['@durable-streams/client'] = 'npm:@durable-streams/client@0.2.7';
   config.imports['@durable-streams/tanstack-ai-transport'] =
     'npm:@durable-streams/tanstack-ai-transport@0.0.10';
+  config.imports['@std/assert'] = 'jsr:@std/assert@^1';
   config.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
   // `--from showcase` keeps the setup task name that its published instructions use.
   if (options.from !== SHOP_STARTER.id) config.tasks['showcase:setup'] = 'deno task setup';

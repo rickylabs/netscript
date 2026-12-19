@@ -7,7 +7,11 @@
 export function replaceOnce(source: string, before: string, after: string): string {
   const index = source.indexOf(before);
   if (index < 0) throw new Error(`The shop starter expects this text in the scaffold: ${before}`);
-  return source.slice(0, index) + after + source.slice(index + before.length);
+  const end = index + before.length;
+  if (source.indexOf(before, end) >= 0) {
+    throw new Error(`The shop starter expects this text only once in the scaffold: ${before}`);
+  }
+  return source.slice(0, index) + after + source.slice(end);
 }
 
 /** Replace the text from `start` up to, and without, `end`. */

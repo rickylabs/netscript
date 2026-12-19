@@ -146,6 +146,17 @@ Deno.test('init creates the complete shop under its current and its earlier name
     assertStringIncludes(setup, "run('db', 'seed')");
     assertStringIncludes(await read('contracts/versions/v1/mod.ts'), 'shop: ShopV1');
 
+    // The service brings its own tests. They run here as they do for the owner of the shop, except
+    // for the type check, which needs the database client that the setup generates.
+    const tests = await new Deno.Command(Deno.execPath(), {
+      args: ['test', '-A', '--no-check', '--no-lock', 'src/'],
+      cwd: join(shop.target, 'services/shop'),
+      env: { NO_COLOR: '1' },
+    }).output();
+    const report = new TextDecoder().decode(tests.stdout) + new TextDecoder().decode(tests.stderr);
+    assertEquals(tests.code, 0, report);
+    assertStringIncludes(report, '7 passed | 0 failed');
+
     // The app carries its own name, and no name of the sample that it came from.
     assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '</span>my-shop');
     const sampleName = /northwind/i;
