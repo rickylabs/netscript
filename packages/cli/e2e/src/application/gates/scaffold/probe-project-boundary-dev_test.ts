@@ -29,7 +29,9 @@ Deno.test('plain-text Vite Local banner signals startup through the output scan'
 });
 
 Deno.test('a root task that prints an address and exits without a server fails the probe', async () => {
+  // The app itself would serve, so this also fails when the probe skips the root task.
   const { success, output } = await runProbe(
+    SERVE,
     "console.log('[demo] listening on http://localhost:5199');\n",
   );
   assertFalse(success);
@@ -121,22 +123,26 @@ async function loadProbeModule(): Promise<ProbeModule> {
   return await import('./probe-project-boundary-dev.ts') as unknown as ProbeModule;
 }
 
-async function assertProbeAcceptsBanner(banner: string): Promise<void> {
-  const { success, output } = await runProbe(
-    `await Deno.stdout.write(new TextEncoder().encode(${JSON.stringify(banner)}));
-const server = Deno.serve(
+const SERVE = `const server = Deno.serve(
   { hostname: '127.0.0.1', port: 5199, onListen() {} },
   () => new Response('ok'),
 );
 setTimeout(() => server.shutdown(), 750);
 await server.finished;
-`,
+`;
+
+async function assertProbeAcceptsBanner(banner: string): Promise<void> {
+  const { success, output } = await runProbe(
+    `await Deno.stdout.write(new TextEncoder().encode(${JSON.stringify(banner)}));\n${SERVE}`,
   );
   assert(success, `probe rejected ${JSON.stringify(banner)}; ${output}`);
 }
 
-/** Runs the probe in a project whose root `dev` task starts `source`, as a generated project does. */
-async function runProbe(source: string): Promise<{ success: boolean; output: string }> {
+/** Runs the probe in a project whose root `dev` task starts the app, or `root` when it is given. */
+async function runProbe(
+  app: string,
+  root?: string,
+): Promise<{ success: boolean; output: string }> {
   const projectRoot = await Deno.makeTempDir({ prefix: 'dev-probe-' });
   const appRoot = `${projectRoot}/apps/demo`;
   try {
@@ -145,14 +151,15 @@ async function runProbe(source: string): Promise<{ success: boolean; output: str
       `${projectRoot}/deno.json`,
       JSON.stringify({
         workspace: ['./apps/demo'],
-        tasks: { dev: 'deno task --cwd apps/demo dev' },
+        tasks: { dev: root ? 'deno run ./root.ts' : 'deno task --cwd apps/demo dev' },
       }),
     );
     await Deno.writeTextFile(
       `${appRoot}/deno.json`,
       JSON.stringify({ tasks: { dev: 'deno run --allow-net ./dev.ts' } }),
     );
-    await Deno.writeTextFile(`${appRoot}/dev.ts`, source);
+    await Deno.writeTextFile(`${appRoot}/dev.ts`, app);
+    if (root) await Deno.writeTextFile(`${projectRoot}/root.ts`, root);
     const result = await new Deno.Command(Deno.execPath(), {
       args: [
         'run',

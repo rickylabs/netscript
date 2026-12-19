@@ -34,9 +34,9 @@ const TASK_STEPS: Readonly<Record<string, string>> = {
   'deno run -A npm:vite preview': 'serve',
   'deno serve -A _fresh/server.js': 'start',
 };
-/** The root task of earlier scaffolds. It loads the app and exits, so nothing serves it. */
+/** The three root tasks of earlier scaffolds. Each loads the app and exits, so nothing serves it. */
 const IDLE_ROOT_DEV =
-  /^(?:deno task deps:closure && )?(?:deno task deps:verify && )?deno run --allow-all (\S+)\/main\.ts$/;
+  /^(?:(?:deno task deps:closure && )?deno task deps:verify && )?deno run --allow-all (apps\/[a-z][a-z0-9-]*)\/main\.ts$/;
 const UPDATE_STEP = /^deno run -A -r jsr:@fresh\/update(?:@\S+)? \.$/;
 const LEGACY_TASK = /(?<![\w$])_fresh(?![\w$])|npm:vite(?![\w-])|@fresh\//;
 

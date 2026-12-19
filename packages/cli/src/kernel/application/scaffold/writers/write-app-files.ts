@@ -42,7 +42,6 @@ export async function writeNormalizedAppFiles(
   const appTemplateVars = {
     name: options.name,
     appName: options.appName,
-    appPort: String(appPort),
     serviceName: plan.service?.name ?? SCAFFOLD_DEFAULTS.SERVICE_NAME,
     modelName: options.modelName,
     serviceStorage: options.dbEngine,
