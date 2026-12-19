@@ -1,0 +1,67 @@
+import type { DbEngineChoice } from '../db-engine.ts';
+import { ScaffoldValidationError } from '../errors.ts';
+import type { InitOptions } from './scaffold-options.ts';
+
+/** Identifiers of the starters that the CLI can write. */
+export type StarterId = 'shop';
+
+/** A complete application that `netscript init --from` creates. */
+export interface Starter {
+  /** Stable name accepted by `--from`. */
+  readonly id: StarterId;
+  /** Earlier names that `--from` still accepts. */
+  readonly aliases: readonly string[];
+  /** Name shown to people. */
+  readonly name: string;
+  /** One sentence that says what the application contains. */
+  readonly description: string;
+  /** Supported database engines. The first one is the default. */
+  readonly databases: readonly [DbEngineChoice, ...DbEngineChoice[]];
+  /** The service and Prisma model that the starter extends. */
+  readonly service: { readonly name: string; readonly model: string };
+}
+
+/** Order management for a shop. */
+export const SHOP_STARTER: Starter = {
+  id: 'shop',
+  aliases: ['showcase'],
+  name: 'Shop',
+  description:
+    'Order management with customers, products, background fulfilment and an order assistant.',
+  databases: ['sqlite', 'postgres'],
+  service: { name: 'orders', model: 'Order' },
+};
+
+/** Apply the fixed choices of a starter before the ordinary scaffold validation. */
+export function applyStarter(starter: Starter, options: InitOptions): InitOptions {
+  const { databases, service } = starter;
+  if (options.noAspire) {
+    throw new ScaffoldValidationError(
+      `The starter "${starter.id}" needs Aspire. Remove --no-aspire.`,
+    );
+  }
+  if (options.dbEngine && !databases.includes(options.dbEngine)) {
+    throw new ScaffoldValidationError(
+      `The starter "${starter.id}" supports ${
+        databases.map((engine) => `--db ${engine}`).join(' or ')
+      }.`,
+    );
+  }
+  if (
+    (options.serviceName && options.serviceName !== service.name) ||
+    (options.modelName && options.modelName !== service.model)
+  ) {
+    throw new ScaffoldValidationError(
+      `The starter "${starter.id}" uses the service "${service.name}" with the model ` +
+        `"${service.model}". Remove --service-name and --model-name.`,
+    );
+  }
+  return {
+    ...options,
+    cache: options.cache ?? false,
+    dbEngine: options.dbEngine ?? databases[0],
+    includeExampleService: true,
+    serviceName: service.name,
+    modelName: service.model,
+  };
+}

@@ -49,7 +49,7 @@ export interface InitOptions {
   /** Emit a single machine-readable init result object. */
   readonly json?: boolean;
 
-  /** Named scaffold preset to apply before generation. */
+  /** Name of the starter to create the application from. */
   readonly from?: string;
 
   /** Skip `git init` after scaffolding. */

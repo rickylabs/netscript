@@ -1,0 +1,7 @@
+import { define } from '../../../../utils.ts';
+import { handleAssistant } from '../../../../lib/assistant.ts';
+
+export const handler = define.handlers({
+  GET: (ctx) => handleAssistant(ctx.req, 'session', ctx.params.sessionId),
+  POST: (ctx) => handleAssistant(ctx.req, 'session', ctx.params.sessionId),
+});

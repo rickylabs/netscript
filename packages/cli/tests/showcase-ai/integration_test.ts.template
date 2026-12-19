@@ -1,12 +1,12 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { join } from 'node:path';
 import {
-  initializeShowcaseStreamSecret,
-  provisionShowcaseStreams,
-  SHOWCASE_STREAMS_METADATA,
-} from './showcase/stream-secret.ts';
+  initializeStreamSecret,
+  provisionAssistantStreams,
+  STREAMS_METADATA,
+} from './ai/assistant/stream-secret.ts';
 import { secretWorkspace } from './secret-fixture.ts';
-import { handleShowcaseChat, readShowcaseChat } from './ai/showcase/runtime.ts';
+import { handleAssistant, readAssistant } from './ai/assistant/runtime.ts';
 import { implement } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { authContract } from '@netscript/plugin-auth-core/contracts/v1';
@@ -21,7 +21,7 @@ Deno.test('setup is idempotent, credentials stay private and workspace metadata 
       first !== await Deno.readTextFile(two.secretPath),
       'Different workspaces must use different credentials',
     );
-    await provisionShowcaseStreams(one.root);
+    await provisionAssistantStreams(one.root);
     assert(
       first === await Deno.readTextFile(one.secretPath),
       'Repeated setup must retain the credential',
@@ -29,11 +29,11 @@ Deno.test('setup is idempotent, credentials stay private and workspace metadata 
     const info = await Deno.lstat(one.secretPath);
     assertEquals(info.mode! & 0o777, 0o600);
     assertEquals((await Deno.stat(join(Deno.env.get('HOME')!, '.secrets'))).mode! & 0o777, 0o700);
-    const metadata = await Deno.readTextFile(join(one.root, SHOWCASE_STREAMS_METADATA));
+    const metadata = await Deno.readTextFile(join(one.root, STREAMS_METADATA));
     assert(!metadata.includes(first), 'Metadata must contain no credential');
     assertEquals(Object.keys(JSON.parse(metadata)).sort(), ['secretFile', 'version']);
     assert((await Deno.stat(join(one.root, '.data', 'streams'))).isDirectory);
-    await initializeShowcaseStreamSecret(one.root);
+    await initializeStreamSecret(one.root);
     assert(
       Deno.env.get('STREAMS_SECRET') === first,
       'The app must initialize the matching framework credential',
@@ -49,29 +49,29 @@ Deno.test('setup is idempotent, credentials stay private and workspace metadata 
 Deno.test('runtime refuses missing, permissive, symlinked or cross-workspace secret references', async () => {
   const workspace = await secretWorkspace();
   const other = await secretWorkspace();
-  const metadataPath = join(workspace.root, SHOWCASE_STREAMS_METADATA);
+  const metadataPath = join(workspace.root, STREAMS_METADATA);
   const original = await Deno.readTextFile(metadataPath);
   try {
     await Deno.remove(metadataPath);
-    await assertRejects(() => initializeShowcaseStreamSecret(workspace.root));
+    await assertRejects(() => initializeStreamSecret(workspace.root));
     await Deno.writeTextFile(
       metadataPath,
-      await Deno.readTextFile(join(other.root, SHOWCASE_STREAMS_METADATA)),
+      await Deno.readTextFile(join(other.root, STREAMS_METADATA)),
     );
-    await assertRejects(() => initializeShowcaseStreamSecret(workspace.root));
+    await assertRejects(() => initializeStreamSecret(workspace.root));
     await Deno.writeTextFile(metadataPath, original);
     await Deno.remove(metadataPath);
     await Deno.symlink(other.secretPath, metadataPath);
-    await assertRejects(() => initializeShowcaseStreamSecret(workspace.root));
-    await assertRejects(() => provisionShowcaseStreams(workspace.root));
+    await assertRejects(() => initializeStreamSecret(workspace.root));
+    await assertRejects(() => provisionAssistantStreams(workspace.root));
     await Deno.remove(metadataPath);
     await Deno.writeTextFile(metadataPath, original);
     await Deno.chmod(workspace.secretPath, 0o644);
-    await assertRejects(() => initializeShowcaseStreamSecret(workspace.root));
+    await assertRejects(() => initializeStreamSecret(workspace.root));
     await Deno.chmod(workspace.secretPath, 0o600);
     await Deno.remove(workspace.secretPath);
     await Deno.symlink(other.secretPath, workspace.secretPath);
-    await assertRejects(() => initializeShowcaseStreamSecret(workspace.root));
+    await assertRejects(() => initializeStreamSecret(workspace.root));
   } finally {
     await workspace.close();
     await other.close();
@@ -85,7 +85,7 @@ Deno.test('no model key returns provider state before secret setup, BFF or any s
   await Deno.remove(root);
   try {
     for (const key of keys) Deno.env.delete(key);
-    assertEquals(await readShowcaseChat(root, new Request('https://app.test/ai')), {
+    assertEquals(await readAssistant(root, new Request('https://app.test/ai')), {
       state: 'connect-provider',
     });
     await assertRejects(() => Deno.stat(root));
@@ -145,7 +145,7 @@ Deno.test('actual generated BFF verifies browser cookie for chat/MCP POST and re
     Deno.env.set('ANTHROPIC_API_KEY', 'stub-never-sent');
     Deno.env.set('DURABLE_STREAMS_URL', `http://127.0.0.1:${streams.addr.port}`);
     const make = (credential: string) =>
-      new Request('https://app.test/api/showcase/chat', {
+      new Request('https://app.test/api/assistant/chat', {
         method: 'POST',
         headers: {
           origin: 'https://app.test',
@@ -155,14 +155,14 @@ Deno.test('actual generated BFF verifies browser cookie for chat/MCP POST and re
         },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
       });
-    assertEquals((await handleShowcaseChat(workspace.root, make('forged'), 'mcp')).status, 401);
-    assertEquals((await handleShowcaseChat(workspace.root, make('forged'), 'threads')).status, 401);
+    assertEquals((await handleAssistant(workspace.root, make('forged'), 'mcp')).status, 401);
+    assertEquals((await handleAssistant(workspace.root, make('forged'), 'threads')).status, 401);
     const request = make('fixture-session');
     request.headers.set('accept', 'application/json, text/event-stream');
     request.headers.set('mcp-protocol-version', '2025-11-25');
-    const response = await handleShowcaseChat(workspace.root, request, 'mcp');
+    const response = await handleAssistant(workspace.root, request, 'mcp');
     assertEquals(response.status, 200);
-    assertStringIncludes(await response.text(), 'northwind_list_orders');
+    assertStringIncludes(await response.text(), 'list_orders');
     assert(verifiedCalls >= 3, 'Production BFF must verify each browser request through auth RPC');
   } finally {
     await auth.shutdown();

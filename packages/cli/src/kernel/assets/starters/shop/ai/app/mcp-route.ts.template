@@ -1,0 +1,4 @@
+import { define } from '../../../utils.ts';
+import { handleAssistant } from '../../../lib/assistant.ts';
+
+export const handler = define.handlers({ POST: (ctx) => handleAssistant(ctx.req, 'mcp') });
