@@ -84,3 +84,41 @@ Deno.test('documented showcase init emits the complete recipe without extra wiri
     await Deno.remove(parent, { recursive: true }).catch(() => {});
   }
 });
+
+Deno.test('a dry run plans the example service and the showcase and writes nothing', async () => {
+  const repository = fromFileUrl(new URL('../../../../../../', import.meta.url));
+  const parent = join(repository, '.llm/tmp', `dry-run-${crypto.randomUUID()}`);
+  const plans = [['--service', '--db', 'sqlite'], ['--from', 'showcase']].map(async (flags, i) => {
+    const result = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '-A',
+        'packages/cli/bin/netscript.ts',
+        'init',
+        `planned-${i}`,
+        ...flags,
+        '--path',
+        parent,
+        '--yes',
+        '--dry-run',
+        '--json',
+      ],
+      cwd: repository,
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    const output = new TextDecoder().decode(result.stdout);
+    assertEquals(result.code, 0, output + new TextDecoder().decode(result.stderr));
+    const plan = JSON.parse(output);
+    assertEquals(plan.project.dryRun, true);
+    assertEquals(plan.project.database, 'sqlite');
+    return plan;
+  });
+  const [service, showcase] = await Promise.all(plans);
+  // The showcase is the service project with the files of the starter.
+  assert(showcase.totals.filesCreated > service.totals.filesCreated);
+  assert(service.totals.filesCreated > 200, `${service.totals.filesCreated} files planned`);
+  assert(showcase.nextSteps.includes('deno task showcase:setup'));
+  await assertRejects(() => Deno.stat(parent), Deno.errors.NotFound);
+});
