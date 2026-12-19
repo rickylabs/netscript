@@ -45,17 +45,17 @@ workflow, generated type checks, Aspire runtime boot, HTTP behavior checks, OTEL
 cleanup. The narrower `scaffold.plugins` suite stops after plugin scaffold and host-diagnostic
 checks.
 
-### Northwind showcase
+### Shop starter
 
-`scaffold.showcase` follows the opt-in public recipe in one pass: init, setup, generated workspace
-check, Fresh production build, Aspire startup, seeded catalogue, fulfilment and webhook actions,
-saved shipping state, saga timestamps and rendered stream activity. It also checks the no-key
-Assistant page and anonymous denial on the private transcript prefix. The existing SQLite CI job
-runs it after `scaffold.runtime.sqlite`, with its report in the same uploaded artifact.
+`scaffold.showcase` follows the documented steps of the `shop` starter in one pass: init, setup,
+generated workspace check, Fresh production build, Aspire startup, seeded catalogue, fulfilment and
+webhook actions, saved shipping state, saga timestamps and rendered stream activity. It also checks
+the no-key Assistant page and anonymous denial on the private transcript prefix. The existing SQLite
+CI job runs it after `scaffold.runtime.sqlite`, with its report in the same uploaded artifact.
 
 ```sh
-deno task e2e:cli run scaffold.showcase --name northwind --smoke-root .llm/tmp/showcase-gate --cleanup --format pretty
-deno run -A packages/cli/e2e/src/adapters/showcase/packed-build.ts . .llm/tmp/showcase-gate/northwind .llm/tmp/showcase-packed
+deno task e2e:cli run scaffold.showcase --name my-shop --smoke-root .llm/tmp/showcase-gate --cleanup --format pretty
+deno run -A packages/cli/e2e/src/adapters/showcase/packed-build.ts . .llm/tmp/showcase-gate/my-shop .llm/tmp/showcase-packed
 ```
 
 The second command uses native Deno package tarballs, copies only the app-owned consumer files,

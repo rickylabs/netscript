@@ -4,6 +4,7 @@ import type { PromptPort } from '../../../kernel/ports/prompt-port.ts';
 import { SCAFFOLD_DEFAULTS } from '../../../kernel/constants/scaffold/scaffold-defaults.ts';
 import type { InitCommandInput } from './init-input.ts';
 import { deriveDefaultAppName } from '../../../kernel/domain/scaffold/app-name.ts';
+import type { Starter } from '../../../kernel/domain/scaffold/starters.ts';
 
 /** Input resolved by the interactive `init` prompt pass. */
 export interface ResolvedInitCommandInput {
@@ -13,13 +14,18 @@ export interface ResolvedInitCommandInput {
   readonly name: string;
 }
 
-/** Resolve missing init inputs by prompting only in interactive terminal mode. */
+/**
+ * Resolve missing init inputs by prompting only in interactive terminal mode.
+ *
+ * A starter fixes its service and cache, so only its remaining choices are asked.
+ */
 export async function resolveInteractiveInitInput(
   prompt: PromptPort,
   options: InitCommandInput,
   nameArg: string | undefined,
   defaultProjectName: () => string,
   isTerminal: boolean,
+  starter?: Starter,
 ): Promise<ResolvedInitCommandInput> {
   if (options.ci === true || options.yes === true || !isTerminal) {
     return {
@@ -31,11 +37,11 @@ export async function resolveInteractiveInitInput(
   const name = nameArg ??
     await prompt.input('Project name', { defaultValue: defaultProjectName() });
   const dbEngine = options.db === undefined
-    ? await prompt.select('Database engine', DB_ENGINE_CHOICES, {
-      defaultValue: SCAFFOLD_DEFAULTS.DB_ENGINE,
+    ? await prompt.select('Database engine', starter?.databases ?? DB_ENGINE_CHOICES, {
+      defaultValue: starter?.databases[0] ?? SCAFFOLD_DEFAULTS.DB_ENGINE,
     })
     : options.db;
-  const includeService = options.service === undefined
+  const includeService = options.service === undefined && starter === undefined
     ? await prompt.confirm('Scaffold an example oRPC service?', { defaultValue: false })
     : options.service;
   const serviceName = includeService && options.serviceName === undefined
@@ -44,7 +50,7 @@ export async function resolveInteractiveInitInput(
   const appName = options.appName === undefined
     ? await prompt.input('Frontend application name', { defaultValue: deriveDefaultAppName(name) })
     : options.appName;
-  const cache = options.cache === undefined
+  const cache = options.cache === undefined && starter === undefined
     ? await prompt.confirm('Scaffold a shared cache?', {
       defaultValue: SCAFFOLD_DEFAULTS.CACHE_ENABLED,
     })

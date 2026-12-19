@@ -3,14 +3,14 @@ import { getCookies } from '@std/http/cookie';
 import { implement } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { createFakeChatModelProvider } from '@netscript/ai/testing';
-import { createShowcaseChat } from './ai/showcase/chat.ts';
-import { createThreadStore } from './ai/showcase/thread-store.ts';
-import { startShowcaseStreams } from './showcase/streams-host.ts';
+import { createAssistant } from './ai/assistant/chat.ts';
+import { createThreadStore } from './ai/assistant/thread-store.ts';
+import { startAssistantStreams } from './ai/assistant/streams-host.ts';
 import { OrdersContractV1 } from './contracts/versions/v1/orders.contract.ts';
 import { secretWorkspace } from './secret-fixture.ts';
 
 const workspace = await secretWorkspace();
-const streams = await startShowcaseStreams(workspace.root, {
+const streams = await startAssistantStreams(workspace.root, {
   hostname: '127.0.0.1',
   port: 0,
   handleSignals: false,
@@ -43,7 +43,7 @@ const orders = new RPCHandler({
     },
   },
 });
-const runtime = createShowcaseChat({
+const runtime = createAssistant({
   store: createThreadStore(kv),
   configured: () => true,
   authenticate: async (request) =>
@@ -59,7 +59,7 @@ const runtime = createShowcaseChat({
           type: 'tool-call',
           toolCall: {
             id: crypto.randomUUID(),
-            name: 'northwind_get_order',
+            name: 'get_order',
             arguments: '{"id":12}',
           },
         }, { type: 'finish', finishReason: 'tool-calls' }],
@@ -86,8 +86,8 @@ const app = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async 
     });
   }
   if (url.pathname === '/__test/stats') return Response.json({ turns });
-  if (url.pathname === '/api/showcase/chat') return await runtime.threads(request);
-  if (url.pathname.startsWith('/api/showcase/chat/')) {
+  if (url.pathname === '/api/assistant/chat') return await runtime.threads(request);
+  if (url.pathname.startsWith('/api/assistant/chat/')) {
     return await runtime.session(request, url.pathname.split('/').at(-1)!);
   }
   if (url.pathname === '/browser.js') {
@@ -98,7 +98,7 @@ const app = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, async 
     return new Response('Sign in required', { status: 401 });
   }
   return new Response(
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mounted Northwind chat regression</title><style>${css}</style></head><body><div id="app"></div><script type="module" src="/browser.js"></script></body></html>`,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mounted assistant chat regression</title><style>${css}</style></head><body><div id="app"></div><script type="module" src="/browser.js"></script></body></html>`,
     { headers: { 'content-type': 'text/html', 'cache-control': 'no-store' } },
   );
 });

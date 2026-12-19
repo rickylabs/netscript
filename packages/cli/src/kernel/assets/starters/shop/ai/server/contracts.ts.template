@@ -1,0 +1,16 @@
+/** Browser-safe chat contract. No provider or server imports. */
+export const CHAT_API = '/api/assistant/chat';
+export const MCP_API = '/api/assistant/mcp';
+export const CHAT_STREAM_PATH = '/assistant/{{projectName}}/{{appName}}/chat';
+export const MAX_PROMPT_LENGTH = 4000;
+export const TURN_TIMEOUT_MS = 90_000;
+
+export interface ChatThread {
+  readonly id: string;
+  readonly title: string;
+  readonly createdAt: string;
+}
+
+export type ChatPageData =
+  | { readonly state: 'connect-provider' | 'sign-in' | 'unavailable' }
+  | { readonly state: 'ready'; readonly threads: readonly ChatThread[] };

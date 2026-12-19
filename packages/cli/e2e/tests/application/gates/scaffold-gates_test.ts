@@ -71,6 +71,7 @@ const parserContext: InitPipelineContext = {
   resolveModeFields: unexpectedInitExecution,
   packagesAsWorkspaceMembers: unexpectedInitExecution,
   scaffoldWorkspacePackages: unexpectedInitExecution,
+  scaffoldStarter: unexpectedInitExecution,
 };
 
 Deno.test('contributor scaffold init timeout terminates the child before it finishes', async () => {

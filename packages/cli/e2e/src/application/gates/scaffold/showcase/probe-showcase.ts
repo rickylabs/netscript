@@ -63,7 +63,7 @@ export async function probeShowcase(
   projectName: string,
 ): Promise<void> {
   const urls = await resolveResourceUrlsFromAppHost(appHost, appName);
-  assert(urls.length, 'Aspire did not publish the showcase app endpoint');
+  assert(urls.length, 'Aspire did not publish the app endpoint');
   const base = urls[0]!;
   const records = await eventually(
     async () => {
@@ -75,7 +75,7 @@ export async function probeShowcase(
       return recordsSchema.parse(await response.json());
     },
     (value) => value.total === 40,
-    'Seeded Northwind orders did not render',
+    'Seeded orders did not render',
   );
   assert(
     (await html(base, '/orders')).includes('SO-10482'),
@@ -107,7 +107,7 @@ export async function probeShowcase(
   assert(streamUrls.length, 'Aspire did not publish the ordinary streams resource');
   const privateRead = await fetch(
     new URL(
-      `/v1/stream/netscript/showcase/${projectName}/${appName}/ai/chat/anonymous-probe`,
+      `/v1/stream/netscript/assistant/${projectName}/${appName}/chat/anonymous-probe`,
       streamUrls[0],
     ),
     {
@@ -155,12 +155,12 @@ export async function probeShowcase(
     const completed = await eventually(
       () => html(base, `/orders/${order.id}`),
       (source) =>
-        /data-northwind-worker=["']completed["']/.test(source) &&
-        /data-northwind-saga=["']completed["']/.test(source),
+        /data-order-worker=["']completed["']/.test(source) &&
+        /data-order-saga=["']completed["']/.test(source),
       `${action}: real worker execution and saga completion did not render`,
     );
     const journey = completed.match(
-      /<section\b[^>]*data-northwind-saga=["']completed["'][^>]*>[\s\S]*?<\/section>/,
+      /<section\b[^>]*data-order-saga=["']completed["'][^>]*>[\s\S]*?<\/section>/,
     )?.[0] ?? '';
     assert(
       (journey.match(/<time\b/g) ?? []).length === 3,

@@ -3,7 +3,7 @@ import { assertEquals } from '@std/assert';
 import { join } from '@std/path';
 import { createFixture, repository } from '../fixture.ts';
 
-Deno.test('mounted Northwind chat: empty catch-up, first turns, reopen and native replay', async () => {
+Deno.test('mounted assistant chat: empty catch-up, first turns, reopen and native replay', async () => {
   const fixture = await createFixture();
   let server: Deno.ChildProcess | undefined;
   try {
@@ -23,8 +23,10 @@ Deno.test('mounted Northwind chat: empty catch-up, first turns, reopen and nativ
       }).output();
       assertEquals(source.code, 0, 'Browser baseline source is unavailable');
       await fixture.write(
-        'apps/portal/islands/NorthwindChat.tsx',
-        new TextDecoder().decode(source.stdout).replaceAll('{{projectName}}', 'northwind')
+        'apps/portal/islands/AssistantChat.tsx',
+        new TextDecoder().decode(source.stdout)
+          // The baseline predates the current folder name of the chat contract.
+          .replaceAll('ai/showcase/', 'ai/assistant/').replaceAll('{{projectName}}', 'my-shop')
           .replaceAll('{{appName}}', 'portal'),
       );
     }
@@ -57,7 +59,7 @@ Deno.test('mounted Northwind chat: empty catch-up, first turns, reopen and nativ
     await fixture.write(
       'browser.css',
       css.replace(/@import\s+[^;]+;/g, '') +
-        '\nbody{font-family:sans-serif;margin:2rem} .northwind-ai__workspace{display:grid;grid-template-columns:16rem 1fr;gap:2rem}.northwind-ai__threads nav{display:flex;flex-direction:column}.northwind-ai__message{padding:1rem}',
+        '\nbody{font-family:sans-serif;margin:2rem} .assistant__workspace{display:grid;grid-template-columns:16rem 1fr;gap:2rem}.assistant__threads nav{display:flex;flex-direction:column}.assistant__message{padding:1rem}',
     );
     const bundle = await new Deno.Command(Deno.execPath(), {
       args: [

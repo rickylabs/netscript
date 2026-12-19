@@ -27,5 +27,6 @@ export interface InitCommandInput {
   readonly dryRun?: boolean;
   readonly json?: boolean;
   readonly from?: string;
+  readonly listStarters?: boolean;
   readonly preset?: string;
 }

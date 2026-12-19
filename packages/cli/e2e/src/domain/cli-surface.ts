@@ -35,7 +35,7 @@ export const EXPENSIVE_RUNTIME_SUITE_IDS = [
 
 /** Stable titles for built-in suites. */
 export const SCAFFOLD_TITLE = {
-  SHOWCASE: 'Documented Northwind showcase walkthrough',
+  SHOWCASE: 'Documented shop starter walkthrough',
   SERVICE: 'Service scaffold capability smoke',
   CONTRACTS: 'Contracts scaffold capability smoke',
   INFRASTRUCTURE: 'Infrastructure scaffold capability smoke',

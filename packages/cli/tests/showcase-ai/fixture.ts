@@ -4,18 +4,16 @@ import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adap
 import { generatePackageJson } from '../../src/kernel/templates/workspace/package-json.ts';
 
 export const repository = fromFileUrl(new URL('../../../../', import.meta.url));
-export const assets = join(repository, 'packages/cli/src/kernel/assets/showcase/ai');
+export const assets = join(repository, 'packages/cli/src/kernel/assets/starters/shop/ai');
 
 export const destinations: Readonly<Record<string, string>> = {
-  'app/loader.ts.template': 'apps/portal/lib/showcase-ai.ts',
+  'app/loader.ts.template': 'apps/portal/lib/assistant.ts',
   'app/page.tsx.template': 'apps/portal/routes/ai.tsx',
-  'app/NorthwindChat.tsx.template': 'apps/portal/islands/NorthwindChat.tsx',
-  'app/showcase-ai.css.template': 'apps/portal/assets/showcase-ai.css',
-  'app/threads-route.ts.template': 'apps/portal/routes/api/showcase/chat.ts',
-  'app/session-route.ts.template': 'apps/portal/routes/api/showcase/chat/[sessionId].ts',
-  'app/mcp-route.ts.template': 'apps/portal/routes/api/showcase/mcp.ts',
-  'integration/stream-secret.ts.template': 'showcase/stream-secret.ts',
-  'integration/streams-host.ts.template': 'showcase/streams-host.ts',
+  'app/AssistantChat.tsx.template': 'apps/portal/islands/AssistantChat.tsx',
+  'app/assistant.css.template': 'apps/portal/assets/assistant.css',
+  'app/threads-route.ts.template': 'apps/portal/routes/api/assistant/chat.ts',
+  'app/session-route.ts.template': 'apps/portal/routes/api/assistant/chat/[sessionId].ts',
+  'app/mcp-route.ts.template': 'apps/portal/routes/api/assistant/mcp.ts',
 };
 
 /** Materialize real framework consumers without changing root imports or the root lock. */
@@ -30,10 +28,10 @@ export async function createFixture(): Promise<
   for (const folder of ['server', 'app', 'integration']) {
     for await (const file of Deno.readDir(join(assets, folder))) {
       const input = `${folder}/${file.name}`;
-      const target = destinations[input] ?? `ai/showcase/${file.name.replace(/\.template$/, '')}`;
+      const target = destinations[input] ?? `ai/assistant/${file.name.replace(/\.template$/, '')}`;
       const source = renderTemplate(await Deno.readTextFile(join(assets, input)), {
         appName: 'portal',
-        projectName: 'northwind',
+        projectName: 'my-shop',
       });
       await write(target, source);
     }

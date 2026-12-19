@@ -5,6 +5,7 @@ import type { ScaffolderPort, TemplatePort } from '../../ports/template-port.ts'
 import type { ScaffoldResult } from '../../domain/core-types.ts';
 import type { ProcessPort } from '../../ports/process-port.ts';
 import type { JsrResolverPort } from '../../ports/jsr-resolver-port.ts';
+import type { Starter } from '../../domain/scaffold/starters.ts';
 
 /** Dependencies used by init application services. */
 export interface InitPipelineContext {
@@ -28,6 +29,11 @@ export interface InitPipelineContext {
   readonly packagesAsWorkspaceMembers: (options: ValidatedInitOptions) => boolean;
   /** Optional package workspace scaffold phase supplied by the outer command layer. */
   readonly scaffoldWorkspacePackages: (
+    options: ValidatedInitOptions,
+  ) => Promise<ScaffoldResult>;
+  /** Starter scaffold phase supplied by the outer command layer. */
+  readonly scaffoldStarter: (
+    starter: Starter,
     options: ValidatedInitOptions,
   ) => Promise<ScaffoldResult>;
 }
