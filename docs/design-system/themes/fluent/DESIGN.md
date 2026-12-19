@@ -373,8 +373,8 @@ the core roles to those roles is pending in #2414:
 
 - **Desktop.** 1648×1309 (not about 1440×1080: the fixture must fit unscrolled). Window 1520×1181 at
   (64, 56).
-- **Window chrome.** TitleBar 48: back and pane toggle (40×32), a 16px app icon, the store
-  name in Caption, a centred 480×32 AutoSuggestBox, caption buttons 46×48 with 10px glyphs.
+- **Window chrome.** TitleBar 48: back and pane toggle (40×32), a 16px app icon, the store name in
+  Caption, a centred 480×32 AutoSuggestBox, caption buttons 46×48 with 10px glyphs.
 - **NavigationView.** Pane 280. Items 272×36 at a 4px margin, 4px apart. Separators 8. A
   NavigationViewItemHeader of 40 ("Channels", Body Strong secondary). Profile item 40 and Settings
   36 at the bottom.

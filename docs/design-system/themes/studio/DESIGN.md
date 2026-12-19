@@ -713,5 +713,5 @@ the 24px minimum; use Comfortable or larger for touch). A full contrast matrix i
   _Overview_ → Anchor.
 - **Fonts and icons:** the families listed under _Typography_ (OFL, Google Fonts); Lucide icons
   (ISC).
-- **Invented fixture content:** the sample store, the six customers, SO-10477…10482, amounts, emails, the
-  tracking number and AUTUMN24.
+- **Invented fixture content:** the sample store, the six customers, SO-10477…10482, amounts,
+  emails, the tracking number and AUTUMN24.
