@@ -41,7 +41,7 @@ Deno.test('a starter fixes its service and database and rejects other choices', 
   const options = applyStarter(SHOP_STARTER, defaults);
   assertEquals(
     [options.serviceName, options.modelName, options.dbEngine, options.includeExampleService],
-    ['orders', 'Order', 'sqlite', true],
+    ['shop', 'Order', 'sqlite', true],
   );
   assertEquals(
     applyStarter(SHOP_STARTER, { ...defaults, dbEngine: 'postgres' }).dbEngine,
@@ -52,7 +52,7 @@ Deno.test('a starter fixes its service and database and rejects other choices', 
       [{ noAspire: true }, 'Remove --no-aspire'],
       [{ dbEngine: 'none' }, '--db sqlite or --db postgres'],
       [{ dbEngine: 'mysql' }, '--db sqlite or --db postgres'],
-      [{ serviceName: 'customers' }, 'uses the service "orders"'],
+      [{ serviceName: 'orders' }, 'uses the service "shop"'],
       [{ modelName: 'Invoice' }, 'with the model "Order"'],
     ] as const
   ) {
@@ -109,16 +109,21 @@ Deno.test('init creates the complete shop under its current and its earlier name
     assertEquals(earlier.tasks, { ...shop.tasks, 'showcase:setup': 'deno task setup' });
 
     const schema = await read('database/sqlite/schema/schema.prisma');
-    for (const model of ['Order', 'Customer', 'Product', 'OrderLine']) {
-      assertStringIncludes(schema, `model ${model} {`);
+    const models = ['Seller', 'Product', 'ProductVariant', 'Customer', 'OrderGroup', 'Order'];
+    for (const model of [...models, 'OrderLine']) {
+      assertEquals(schema.split(`model ${model} {`).length, 2, `One model ${model} is expected`);
     }
-    assertStringIncludes(await read('apps/portal/routes/orders/[id].tsx'), 'OrderWorkflow');
+    assertStringIncludes(await read('apps/portal/routes/orders/[id].tsx'), 'OrderFulfilment');
+    // The shop has its own pages, so the app does not ship the example pages of the scaffold.
+    for (const path of ['routes/examples', 'routes/partials', 'routes/records', 'WEB-LAYER.md']) {
+      await assertRejects(() => Deno.stat(join(shop.target, 'apps/portal', path)));
+    }
     const setup = await read('starter/setup.ts');
     for (const plugin of ['workers', 'sagas', 'triggers', 'streams']) {
       assertStringIncludes(setup, `'${plugin}'`);
     }
     assertStringIncludes(setup, "run('db', 'seed')");
-    assertStringIncludes(await read('contracts/commerce.contract.ts'), 'commerceContract');
+    assertStringIncludes(await read('contracts/versions/v1/mod.ts'), 'shop: ShopV1');
 
     // The app carries its own name, and no name of the sample that it came from.
     assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '</span>my-shop');

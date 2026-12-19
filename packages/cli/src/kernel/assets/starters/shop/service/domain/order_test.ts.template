@@ -1,0 +1,17 @@
+import { assertEquals, assertThrows } from 'jsr:@std/assert@^1';
+import { nextStatus, OrderStepError } from './order.ts';
+
+Deno.test('an order goes from pending to shipped, and a repeated step changes nothing', () => {
+  assertEquals(nextStatus('pending', 'start'), 'awaiting_payment');
+  assertEquals(nextStatus('awaiting_payment', 'confirm_payment'), 'paid');
+  assertEquals(nextStatus('paid', 'ship'), 'shipped');
+  for (const step of ['start', 'confirm_payment', 'ship'] as const) {
+    assertEquals(nextStatus('shipped', step), 'shipped');
+  }
+});
+
+Deno.test('an unpaid, cancelled or refunded order cannot be shipped', () => {
+  for (const status of ['pending', 'awaiting_payment', 'cancelled', 'refunded'] as const) {
+    assertThrows(() => nextStatus(status, 'ship'), OrderStepError);
+  }
+});

@@ -1,10 +1,13 @@
 # Shop starter
 
-This application was created from the NetScript `shop` starter. It manages orders:
-customers, products, fulfilment in the background and an order assistant. It uses the
-same pages, typed services and plugins as an application created without a starter.
-The sample data has 40 orders, five customers, eight products and 80 line items.
-Money is stored in integer minor units; totals come from the saved line items.
+This application was created from the NetScript `shop` starter. It is the back office
+of a shop: products with variants and stock, customers, orders, fulfilment in the
+background and an order assistant. The sample data has one seller, eight products,
+five customers and 40 orders. Money is an integer in minor units, such as cents.
+
+The shop starts with one seller. Products and orders already belong to a seller, and
+one checkout can hold an order for each seller. You can add sellers later without a
+change to the existing data.
 
 ## Start the application
 
@@ -23,21 +26,20 @@ authentication plugins with the CLI, copies the files in `starter/resources/` to
 their places, generates the registries, and creates and seeds the database. You do
 not link packages or edit source files by hand. The starter uses SQLite by default;
 `netscript init <name> --from shop --db postgres` selects PostgreSQL, which Aspire
-then provides. Existing related orders are preserved on reseed.
+then provides. Running the seed again keeps the existing data.
 
 `deno task netscript <command>` runs the NetScript CLI that belongs to this project.
 
 Open the web app URL shown by Aspire. Overview shows saved orders, revenue,
 status charts and activity. Orders supports search, status filters, sorting and
-CSV export. Customers and Products read the same live database through oRPC.
+CSV export. Products shows the price and the stock of every variant.
 
 ## Follow an order
 
 1. Open Orders, then an order that is pending, awaiting payment or paid.
-2. Select **Fulfil order**. Refresh the order to see durable worker progress.
-3. The order saga records **Order**, **Payment** and **Shipping** steps. Its
-   payment is a demonstration transition, with no external charge.
-4. Return to Overview. The stream activity includes the committed status changes.
+2. Select **Fulfil order**. A background job starts. Refresh the page to see its progress.
+3. The order saga saves each step of the journey. The payment is a test and charges nothing.
+4. Return to Overview. The activity list shows the changes of the order.
 5. The order detail also provides **Send delivery webhook**, which uses the
    registered webhook trigger to enqueue the same fulfilment job.
 
@@ -73,7 +75,7 @@ does not provide this generated interactive sign-in path.
 
 After signing in, create a conversation, ask which orders await payment, refresh
 and reopen it. The agent uses the read-only `list_orders` and
-`get_order` MCP tools against the actual orders service. The same tools
+`get_order` MCP tools, which call the shop service. The same tools
 are available at the authenticated, same-origin POST endpoint
 `/api/assistant/mcp`. Transcript reads, sends and MCP calls verify the existing
 browser session; the browser never chooses a subject or receives the stream
@@ -83,18 +85,21 @@ one app host; use a shared ownership store for a multi-host deployment.
 
 ## Extend the application
 
-Start here. `contracts/commerce.contract.ts` owns customer/product/line schemas;
-`services/orders/src/commerce.ts` implements live reads. The standard orders
-contract and repository remain under `contracts/versions/v1/` and
-`services/orders/src/`. `database/{{dbEngine}}/scripts/seed-commerce.ts` owns the
-catalogue; the ordinary sample seed owns the dated order backbone.
+| To change | Open |
+| --- | --- |
+| What callers can ask the shop, and the shape of the answers | `contracts/versions/v1/shop.contract.ts` |
+| What the shop does | `services/shop/src/application/shop.ts` |
+| The states of an order | `services/shop/src/domain/order.ts` |
+| How the shop reads and saves data | `services/shop/src/adapters/prisma-shop-store.ts` |
+| Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
+| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts` |
+| The pages | `apps/{{appName}}/routes/` |
+| The background job, the saga and the webhook | `workers/jobs/fulfil-order.ts`, `sagas/order-fulfilment/` and `triggers/order-webhook.ts` |
+| The assistant and its tools | `ai/assistant/` |
 
-`workers/jobs/fulfil-order.ts`, `sagas/order-fulfilment/order-saga.ts` and
-`triggers/order-webhook.ts` are the background extension points. The shared
-Utility views remain under `apps/{{appName}}/routes/(_components)/`; the additive
-order workflow view is `order-workflow.tsx`. `ai/assistant/` owns the assistant contract,
-tools and server composition; its `streams-host.ts` is the app-owned private stream
-boundary. All plugin runtime code belongs to the installed packages.
+Change the contract first, then the service, then the page. After a change to the
+tables, run `deno task netscript db migrate` and `deno task netscript db generate`.
+`deno task --cwd services/shop test` runs the tests of the shop service.
 
 The application does not use the `starter/` folder after setup. It keeps this guide, the
 setup script and the original copies of the background resources.

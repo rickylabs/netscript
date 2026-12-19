@@ -1,0 +1,185 @@
+/** Sample data of the shop: one seller, eight products, five customers and forty orders. */
+import { db } from '../mod.ts';
+
+const SELLER = { slug: '{{projectName}}', name: '{{projectName}}', currency: 'USD' };
+
+const CUSTOMERS = [
+  { email: 'maya.rossi@example.com', name: 'Maya Rossi', company: 'Alpenhaus', address: 'Bahnhofstrasse 21, 8001 Zürich', country: 'Switzerland' },
+  { email: 'jonas.weber@example.com', name: 'Jonas Weber', company: 'Weber & Co.', address: 'Friedrichstraße 48, 10117 Berlin', country: 'Germany' },
+  { email: 'aiko.tanaka@example.com', name: 'Aiko Tanaka', company: 'Kumo', address: '2-4-1 Nihonbashi, Chuo-ku, Tokyo', country: 'Japan' },
+  { email: 'lucas.martin@example.com', name: 'Lucas Martin', company: null, address: '18 Rue du Faubourg Saint-Antoine, 75011 Paris', country: 'France' },
+  { email: 'priya.shah@example.com', name: 'Priya Shah', company: null, address: '24 Clerkenwell Road, London EC1M 5PQ', country: 'United Kingdom' },
+];
+
+/** Each variant is a SKU, a name, a price in cents and the units in stock. */
+const PRODUCTS: readonly {
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  variants: readonly (readonly [sku: string, name: string, price: number, stock: number])[];
+}[] = [
+  {
+    slug: 'form-oak-chair',
+    name: 'Form oak chair',
+    category: 'Furniture',
+    description: 'A dining chair of solid oak with a curved back. It comes assembled.',
+    variants: [['CHAIR-OAK', 'Natural oak', 24900, 48], ['CHAIR-SMOKED', 'Smoked oak', 26900, 12]],
+  },
+  {
+    slug: 'arc-desk-lamp',
+    name: 'Arc desk lamp',
+    category: 'Lighting',
+    description: 'A dimmable desk lamp of steel. The arm turns in every direction.',
+    variants: [['LAMP-BLACK', 'Black', 8950, 76], ['LAMP-WHITE', 'White', 8950, 34]],
+  },
+  {
+    slug: 'merino-wool-throw',
+    name: 'Merino wool throw',
+    category: 'Textiles',
+    description: 'A soft throw of merino wool, 130 by 180 centimetres.',
+    variants: [
+      ['THROW-SAND', 'Sand', 12900, 32],
+      ['THROW-GRAPHITE', 'Graphite', 12900, 9],
+      ['THROW-MOSS', 'Moss', 12900, 0],
+    ],
+  },
+  {
+    slug: 'stoneware-mugs',
+    name: 'Stoneware mugs',
+    category: 'Tableware',
+    description: 'Mugs with a matt glaze. Each one holds 300 millilitres.',
+    variants: [['MUG-2', 'Set of 2', 4500, 124], ['MUG-4', 'Set of 4', 8200, 61]],
+  },
+  {
+    slug: 'studio-wall-shelf',
+    name: 'Studio wall shelf',
+    category: 'Furniture',
+    description: 'A thin shelf of oiled ash with hidden brackets.',
+    variants: [['SHELF-60', '60 cm', 17900, 21], ['SHELF-90', '90 cm', 21900, 14]],
+  },
+  {
+    slug: 'ridge-ceramic-vase',
+    name: 'Ridge ceramic vase',
+    category: 'Objects',
+    description: 'A ribbed vase, thrown by hand. The inside is glazed.',
+    variants: [['VASE-S', 'Small', 4900, 59], ['VASE-L', 'Large', 6500, 27]],
+  },
+  {
+    slug: 'woven-runner',
+    name: 'Woven runner',
+    category: 'Textiles',
+    description: 'A flat runner of wool and jute for a hall or a kitchen.',
+    variants: [['RUNNER-200', '70 × 200 cm', 15900, 18], ['RUNNER-300', '80 × 300 cm', 21900, 4]],
+  },
+  {
+    slug: 'halo-pendant-light',
+    name: 'Halo pendant light',
+    category: 'Lighting',
+    description: 'A ring of warm light on a cable that you can shorten.',
+    variants: [['PENDANT-30', '30 cm', 22900, 26], ['PENDANT-45', '45 cm', 28900, 11]],
+  },
+];
+
+const STATUSES = ['paid', 'awaiting_payment', 'shipped', 'pending', 'refunded', 'cancelled'];
+// Busy and quiet days, with more orders in the last month.
+const DAYS_AGO = [
+  ...[0, 0, 1, 2, 2, 2, 4, 5, 6, 6, 9, 10, 12, 12, 13, 16, 17, 17, 19, 20],
+  ...[21, 21, 22, 25, 27, 29, 31, 33, 33, 36, 38, 40, 42, 45, 45, 48, 50, 54, 57, 59],
+];
+const FIRST_REFERENCE = 10482;
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** Add what is missing. Orders, customers and products that exist stay as they are. */
+export async function seedShop(now = new Date()): Promise<void> {
+  const client = await db.getClient();
+  const seller = await client.seller.upsert({
+    where: { slug: SELLER.slug },
+    create: SELLER,
+    update: {},
+  });
+  const customers = [];
+  for (const customer of CUSTOMERS) {
+    customers.push(
+      await client.customer.upsert({
+        where: { email: customer.email },
+        create: customer,
+        update: {},
+      }),
+    );
+  }
+  const variants: { id: number; sku: string; name: string; price: number; productName: string }[] =
+    [];
+  for (const { variants: options, ...product } of PRODUCTS) {
+    const saved = await client.product.upsert({
+      where: { slug: product.slug },
+      create: {
+        ...product,
+        sellerId: seller.id,
+        variants: {
+          create: options.map(([sku, name, price, stock], position) => ({ sku, name, price, stock, position })),
+        },
+      },
+      update: {},
+      include: { variants: { orderBy: { position: 'asc' } } },
+    });
+    const first = saved.variants[0];
+    if (first) variants.push({ ...first, productName: saved.name });
+  }
+
+  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  // The oldest order comes first, so the numbers of the rows follow the dates.
+  for (const index of DAYS_AGO.keys().toArray().reverse()) {
+    const reference = `SO-${FIRST_REFERENCE - index}`;
+    if (await client.order.findUnique({ where: { reference }, select: { id: true } })) continue;
+    const time = midnight - DAYS_AGO[index]! * DAY + (1237 - (index % 6) * 93) * MINUTE;
+    const createdAt = new Date(Math.min(time, now.getTime() - index * MINUTE));
+    const customer = customers[index % customers.length]!;
+    const status = STATUSES[index % STATUSES.length]!;
+    const lines = [0, 3].map((offset) => {
+      const variant = variants[(index + offset) % variants.length]!;
+      return {
+        variantId: variant.id,
+        sku: variant.sku,
+        productName: variant.productName,
+        variantName: variant.name,
+        quantity: offset === 0 ? 1 + index % 4 : 1,
+        unitPrice: variant.price,
+      };
+    });
+    const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+    await client.orderGroup.create({
+      data: {
+        customerId: customer.id,
+        currency: seller.currency,
+        amount: total,
+        shippingName: customer.name,
+        shippingAddress: customer.address,
+        shippingCountry: customer.country,
+        createdAt,
+        orders: {
+          create: {
+            sellerId: seller.id,
+            reference,
+            status,
+            amount: status === 'refunded' ? -total : status === 'cancelled' ? 0 : total,
+            currency: seller.currency,
+            createdAt,
+            updatedAt: createdAt,
+            lines: { create: lines },
+          },
+        },
+      },
+    });
+  }
+  console.log('The sample data is ready: 1 seller, 8 products, 5 customers and 40 orders.');
+}
+
+if (import.meta.main) {
+  try {
+    await seedShop();
+  } finally {
+    await db.disconnect();
+  }
+}

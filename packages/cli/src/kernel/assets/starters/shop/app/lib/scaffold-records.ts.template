@@ -1,0 +1,84 @@
+/** Orders of the shop, in the shape that the overview and the order table use. Server only. */
+import {
+  type Order,
+  type OrderListInput,
+  orderStatuses,
+} from '../../../contracts/versions/v1/shop.contract.ts';
+import type { ScaffoldRecord, ScaffoldRecords } from './scaffold-contract.ts';
+import { scaffoldReadFailure } from './scaffold-service-context.ts';
+import { shopClient } from './shop.ts';
+
+const PAGE_SIZE = 25;
+/** Columns of the order table, and the field that the service sorts by. */
+const SORT_FIELDS = {
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  reference: 'reference',
+  ownerName: 'customer',
+  status: 'status',
+  amount: 'amount',
+} as const satisfies Record<string, OrderListInput['sortBy']>;
+
+/** Turn an order into a row of the order table. */
+export function toRecord(order: Order): ScaffoldRecord {
+  return {
+    id: String(order.id),
+    reference: order.reference,
+    name: order.customer.company ?? order.customer.name,
+    description: '',
+    ownerName: order.customer.name,
+    ownerEmail: order.customer.email,
+    status: order.status,
+    amount: order.amount,
+    currency: order.currency,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    fields: [],
+  };
+}
+
+/** Read the list controls from the address. Unknown values fall back to the newest orders. */
+function listControls(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const page = Number(params.get('page') ?? 1);
+  const search = (params.get('search') ?? '').trim().slice(0, 200);
+  const status = orderStatuses.find((value) => value === params.get('status'));
+  const columns = Object.keys(SORT_FIELDS) as (keyof typeof SORT_FIELDS)[];
+  return {
+    page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    query: {
+      ...(search ? { search } : {}),
+      ...(status ? { status } : {}),
+      sortBy: columns.find((column) => column === params.get('sortBy')) ?? 'createdAt',
+      sortOrder: params.get('sortOrder') === 'asc' ? 'asc' as const : 'desc' as const,
+    },
+  };
+}
+
+/** Read one page of orders. */
+export async function loadScaffoldRecords(request: Request): Promise<ScaffoldRecords> {
+  const { page, query } = listControls(request);
+  try {
+    const { client, context } = shopClient(request);
+    const { data, total } = await client.orders.list(
+      { ...query, sortBy: SORT_FIELDS[query.sortBy], page, limit: PAGE_SIZE },
+      { context },
+    );
+    return {
+      state: data.length ? 'ready' : 'empty',
+      rows: data.map(toRecord),
+      total,
+      page,
+      pageSize: PAGE_SIZE,
+      hasNext: page * PAGE_SIZE < total,
+      query,
+      message: total
+        ? 'Orders of the shop.'
+        : query.search || query.status
+        ? 'No orders match your filters.'
+        : 'No orders yet.',
+    };
+  } catch (error) {
+    return scaffoldReadFailure(error);
+  }
+}

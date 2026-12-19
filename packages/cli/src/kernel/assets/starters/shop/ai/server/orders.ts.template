@@ -5,22 +5,20 @@ import { createMCPClient } from '@tanstack/ai-mcp';
 import { createMCPServer } from '@tanstack/ai-mcp/server';
 import { createToolRegistry, defineAiTool } from '@netscript/ai/tools';
 import { z } from 'zod';
-import { OrdersContractV1 } from '../../contracts/versions/v1/orders.contract.ts';
+import { orderStatuses, ShopContractV1 } from '../../contracts/versions/v1/shop.contract.ts';
 
-const orders = createServiceClient<typeof OrdersContractV1>({
-  // SDK apiVersion defaults to v1. This selects the generated v1.orders router at /api/rpc/v1/orders.
-  contract: OrdersContractV1,
-  serviceName: 'orders',
-  routerName: 'orders',
+const { orders } = createServiceClient({
+  contract: ShopContractV1,
+  serviceName: 'shop',
+  routerName: 'shop',
 });
-export type OrdersReader = Pick<typeof orders, 'list' | 'getById'>;
+export type OrdersReader = Pick<typeof orders, 'list' | 'get'>;
 
 const listInput = z.object({
   page: z.number().int().min(1).max(1000).default(1),
   limit: z.number().int().min(1).max(20).default(10),
   search: z.string().trim().max(200).optional(),
-  status: z.enum(['pending', 'awaiting_payment', 'paid', 'shipped', 'refunded', 'cancelled'])
-    .optional(),
+  status: z.enum(orderStatuses).optional(),
 }).strict();
 const detailInput = z.object({ id: z.number().int().positive() }).strict();
 // The framework's tool port expects object property schemas, a narrower contract than arbitrary JSON Schema.
@@ -34,7 +32,7 @@ export async function orderTools(signal: AbortSignal, reader: OrdersReader = ord
   const list = toolDefinition({
     name: 'list_orders',
     description:
-      'Read one page of live orders. Filter by reference, customer or status. Amounts are integer minor units; pagination states the full count.',
+      'Read one page of live orders. Filter by reference, customer or status. Amounts are integer minor units; total states the full count.',
     inputSchema: listInput,
   }).server(async (input) => {
     signal.throwIfAborted();
@@ -51,12 +49,12 @@ export async function orderTools(signal: AbortSignal, reader: OrdersReader = ord
   const detail = toolDefinition({
     name: 'get_order',
     description:
-      'Read one live order by its numeric ID. Never creates, modifies or deletes orders.',
+      'Read one live order with its items by its numeric ID. Never creates, modifies or deletes orders.',
     inputSchema: detailInput,
   }).server(async (input) => {
     signal.throwIfAborted();
     try {
-      return await reader.getById(detailInput.parse(input), { context: { signal } });
+      return await reader.get(detailInput.parse(input), { context: { signal } });
     } catch {
       throw new Error('This order could not be read. Please try again.');
     }

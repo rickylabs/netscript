@@ -6,7 +6,23 @@ import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
 import type { StarterWriterPorts } from '../scaffold-starter.ts';
-import { orderVocabulary, shopFiles } from './shop-files.ts';
+import { replaceOnce, replaceSection, replaceToEnd } from './edit-source.ts';
+import { orderVocabulary, replacedFiles, shopFiles } from './shop-files.ts';
+
+/** Views of the ordinary scaffold that the shop keeps, with its own words. */
+const SHARED_VIEWS = [
+  'lib/scaffold-contract.ts',
+  'lib/scaffold-capabilities.ts',
+  'lib/scaffold-plugin-capabilities.ts',
+  'routes/sign-in.tsx',
+  'islands/RecordTable.tsx',
+  'islands/WorkspaceCommands.tsx',
+];
+
+const SERVICE_BUTTON =
+  "{ true && <Button type='link' href={appRoutes.serviceExample.href()}>Open service ↗</Button>}";
+const PRODUCTS_BUTTON =
+  "<Button type='link' href={appRoutes.products.href()}>View products</Button>";
 
 /** Turn the ordinary scaffold into the shop starter. */
 export async function scaffoldShop(
@@ -26,140 +42,50 @@ export async function scaffoldShop(
   const read = (path: string) => context.fs.readFile(join(root, path));
   const patch = async (path: string, transform: (source: string) => string) =>
     write(path, transform(await read(path)));
+
+  const ordersPage = await read(`${app}/routes/records/index.tsx`);
+  for (const path of replacedFiles(options.appName)) await context.fs.remove(join(root, path));
+
   const variables = {
     appName: options.appName,
     projectName: options.name,
     dbEngine: options.dbEngine,
+    servicePort: String(options.servicePort),
+    // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
+    searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
   };
   for (const [path, template] of shopFiles(options.appName, options.dbEngine)) {
     await write(path, renderTemplateAssetSync(template, variables));
   }
+  for (const [route, through] of [['fulfil', 'job'], ['webhook', 'webhook']] as const) {
+    await write(
+      `${app}/routes/orders/[id]/${route}.ts`,
+      renderTemplateAssetSync(TEMPLATE_KEYS.shopFulfilRoute, { through }),
+    );
+  }
   await patch(
     `database/${options.dbEngine}/schema/schema.prisma`,
     (source) =>
-      source.replace(
-        'model Order {',
-        'model Order {\n  customerId Int?\n  customer Customer? @relation(fields: [customerId], references: [id])\n  lines OrderLine[]',
-      ) + readTemplateAssetSync(TEMPLATE_KEYS.shopSchema),
+      replaceToEnd(source, 'model Order {', readTemplateAssetSync(TEMPLATE_KEYS.shopSchema)),
   );
-  const seedPath = `database/${options.dbEngine}/scripts/seed.ts`;
-  // Keep the canonical date/status sample and its durable worker handoff intact.
-  await patch(
-    seedPath,
-    (source) =>
-      source.replaceAll('`REC-${FIRST_REFERENCE - index}`', '`SO-${FIRST_REFERENCE - index}`')
-        .replace(
-          'if (import.meta.main) {',
-          "import { seedCommerce } from './seed-commerce.ts';\n\nif (import.meta.main) {",
-        )
-        .concat('\nif (import.meta.main) await seedCommerce();\n'),
+  await patch('deno.json', (source) => rootConfiguration(source, options));
+
+  await write(
+    `${app}/routes/orders/index.tsx`,
+    orderVocabulary(replaceOnce(ordersPage, SERVICE_BUTTON, PRODUCTS_BUTTON)),
   );
   await patch(
-    'services/orders/src/router.ts',
-    (source) =>
-      "import { commerce } from './commerce.ts';\n" +
-      source.replace('    v1: {', '    v1: {\n      commerce,'),
+    `${app}/routes/(_components)/dashboard-view.tsx`,
+    (source) => orderVocabulary(replaceOnce(source, SERVICE_BUTTON, PRODUCTS_BUTTON)),
   );
-  await patch(
-    'contracts/versions/v1/orders.contract.ts',
-    (source) =>
-      source.replace(
-        '.omit({ reference: true })',
-        '.omit({ reference: true, customer: true, lines: true })',
-      ),
-  );
-  const rootConfig = JSON.parse(await read('deno.json'));
-  // Match the existing @netscript/fresh and @netscript/ai dependency pins.
-  rootConfig.imports['@tanstack/ai'] = 'npm:@tanstack/ai@0.68.0';
-  rootConfig.imports['@durable-streams/client'] = 'npm:@durable-streams/client@0.2.7';
-  rootConfig.imports['@durable-streams/tanstack-ai-transport'] =
-    'npm:@durable-streams/tanstack-ai-transport@0.0.10';
-  rootConfig.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
-  // `--from showcase` keeps the setup task name that its published instructions use.
-  if (options.from !== SHOP_STARTER.id) rootConfig.tasks['showcase:setup'] = 'deno task setup';
-  rootConfig.tasks.netscript = options.importMode === 'local'
-    ? 'deno run -A packages/cli/bin/netscript-dev.ts'
-    : `deno run -A ${netscriptJsrSpecifier('cli')}`;
-  await write('deno.json', JSON.stringify(rootConfig, null, 2) + '\n');
+  for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
   await patch(
     `${app}/client.ts`,
-    (source) => source + "\nimport './assets/commerce.css';\nimport './assets/assistant.css';\n",
+    (source) => source + "\nimport './assets/shop.css';\nimport './assets/assistant.css';\n",
   );
-  const uiPaths = [
-    'navigation.ts',
-    'lib/scaffold-contract.ts',
-    'lib/scaffold-capabilities.ts',
-    'lib/scaffold-plugin-capabilities.ts',
-    'routes/_layout.tsx',
-    'routes/(_components)/dashboard-view.tsx',
-    'routes/sign-in.tsx',
-    'islands/RecordTable.tsx',
-    'islands/WorkspaceCommands.tsx',
-  ];
-  for (const path of uiPaths) {
-    await patch(`${app}/${path}`, orderVocabulary);
-  }
-  await patch(
-    `${app}/routes/examples/orders/[id].tsx`,
-    (source) =>
-      "import { Badge, Button, PageHeader } from '@app/components/ui/mod.ts';\n" + source
-        .replace("<main class='ns-shell ns-section ns-stack'", "<main class='workspace-page'")
-        .replace(
-          '<h1>Order {id}</h1>',
-          `<PageHeader class='workspace-heading'><PageHeader.Layout><PageHeader.Main><PageHeader.Intro><h1>Typed route reference</h1><p>A dynamic URL parameter, separate from your commerce orders.</p></PageHeader.Intro></PageHeader.Main><PageHeader.Actions><Button type='link' variant='outline' href='/orders'>View live orders</Button></PageHeader.Actions></PageHeader.Layout></PageHeader><section class='workspace-section'><header class='workspace-section-heading'><h2>Route binding</h2><Badge variant='muted'>Reference</Badge></header><p class='workspace-muted'>Current route parameter</p><p><code>{id}</code></p><p>This page demonstrates a typed route. Customer details, line items and fulfilment are available in Orders.</p></section>`,
-        )
-        .replace('>Current order</a>', '>Open this route ↗</a>'),
-  );
-  await patch(
-    `${app}/routes/examples/(_components)/crud-view.tsx`,
-    (source) =>
-      source.replace(
-        "class='ns-shell ns-section ns-stack ns-stack--lg'",
-        "class='commerce-directory ns-shell ns-section ns-stack ns-stack--lg'",
-      ),
-  );
-  await patch(
-    `${app}/routes/examples/telemetry/(_components)/telemetry-view.tsx`,
-    (source) =>
-      source.replace('import { Button, Card }', 'import { Alert, Button, Card }')
-        .replace(
-          /<div class='rounded-lg border border-red-500\/30[^']*'>\s*Dashboard API error: \{data.error\}\s*<\/div>/,
-          "<Alert variant='destructive' title='Traces unavailable' description={<>Dashboard API error: {data.error}</>} />",
-        ),
-  );
-  for (const file of ['index.tsx', '[id].tsx']) {
-    let source = orderVocabulary(await read(`${app}/routes/records/${file}`));
-    if (file === '[id].tsx') source = extendOrderDetail(source);
-    await write(`${app}/routes/orders/${file}`, source);
-    await context.fs.remove(join(root, app, 'routes/records', file));
-  }
-  await patch(`${app}/router.ts`, (source) => source.replaceAll('routes.records', 'routes.orders'));
-  await patch(
-    `${app}/navigation.ts`,
-    (source) =>
-      source.replace(
-        '  { href: appRoutes.settings.href()',
-        "  { href: '/customers', label: 'Customers', match: 'exact' },\n  { href: '/products', label: 'Products', match: 'exact' },\n  { href: '/ai', label: 'Assistant', match: 'exact' },\n  { href: appRoutes.settings.href()",
-      ),
-  );
-  for (const [kind, title] of [['customers', 'Customers'], ['products', 'Products']] as const) {
-    await write(
-      `${app}/routes/${kind}.tsx`,
-      renderTemplateAssetSync(TEMPLATE_KEYS.shopCatalogueRoute, {
-        catalogueKind: kind,
-        catalogueTitle: title,
-        projectName: options.name,
-      }),
-    );
-  }
-  for (const action of ['fulfil', 'webhook']) {
-    await write(
-      `${app}/routes/orders/[id]/${action}.ts`,
-      renderTemplateAssetSync(TEMPLATE_KEYS.shopAction, {
-        webhook: String(action === 'webhook'),
-      }),
-    );
-  }
+  await patch(`${app}/navigation.ts`, navigation);
+  await patch(`${app}/routes/_layout.tsx`, layout);
+  await patch(`${app}/AGENTS.md`, agentGuide);
   await patch(
     'README.md',
     (source) =>
@@ -182,20 +108,91 @@ export async function scaffoldShop(
   };
 }
 
-function extendOrderDetail(source: string): string {
-  return "import { OrderWorkflow } from '../(_components)/order-workflow.tsx';\nimport { loadOrderWorkflow, type OrderWorkflowData } from '@app/lib/commerce.ts';\n" +
-    source
-      .replace('({ detail, locale }:', '({ detail, locale, workflow }:')
-      .replace(
-        'readonly locale?: string })',
-        'readonly locale?: string; readonly workflow?: OrderWorkflowData })',
-      )
-      .replace(
-        '</section></DetailLayout.Main>',
-        '</section><OrderWorkflow data={workflow} orderId={record.id} status={record.status} /></DetailLayout.Main>',
-      )
-      .replace(
-        'detail: await loadScaffoldRecord(ctx.req, ctx.path.id),',
-        'detail: await loadScaffoldRecord(ctx.req, ctx.path.id), workflow: await loadOrderWorkflow(ctx.req, ctx.path.id),',
-      );
+function rootConfiguration(source: string, options: ValidatedInitOptions): string {
+  const config = JSON.parse(source);
+  // Match the existing @netscript/fresh and @netscript/ai dependency pins.
+  config.imports['@tanstack/ai'] = 'npm:@tanstack/ai@0.68.0';
+  config.imports['@durable-streams/client'] = 'npm:@durable-streams/client@0.2.7';
+  config.imports['@durable-streams/tanstack-ai-transport'] =
+    'npm:@durable-streams/tanstack-ai-transport@0.0.10';
+  config.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
+  // `--from showcase` keeps the setup task name that its published instructions use.
+  if (options.from !== SHOP_STARTER.id) config.tasks['showcase:setup'] = 'deno task setup';
+  config.tasks.netscript = options.importMode === 'local'
+    ? 'deno run -A packages/cli/bin/netscript-dev.ts'
+    : `deno run -A ${netscriptJsrSpecifier('cli')}`;
+  return JSON.stringify(config, null, 2) + '\n';
+}
+
+function navigation(source: string): string {
+  const linked = replaceOnce(
+    orderVocabulary(source),
+    '  { href: appRoutes.settings.href()',
+    "  { href: appRoutes.customers.href(), label: 'Customers', match: 'exact' },\n" +
+      "  { href: appRoutes.products.href(), label: 'Products', match: 'exact' },\n" +
+      "  { href: appRoutes.assistant.href(), label: 'Assistant', match: 'exact' },\n" +
+      '  { href: appRoutes.settings.href()',
+  );
+  return replaceOnce(
+    replaceOnce(
+      linked,
+      "  { href: appRoutes.examples.href(), label: 'Examples', match: 'prefix' },\n",
+      '',
+    ),
+    '`/examples/crud`',
+    '`/orders/40`',
+  );
+}
+
+function layout(source: string): string {
+  const icons = replaceSection(
+    source,
+    '  Records:',
+    '  Settings:',
+    "  Orders: 'M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 18h4',\n" +
+      "  Customers: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 4-6 8-6s8 2 8 6',\n" +
+      "  Products: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',\n" +
+      "  Assistant: 'M4 4h16v12H9l-5 4z M8 9h8 M8 12h5',\n",
+  );
+  return orderVocabulary(
+    replaceOnce(
+      replaceSection(icons, '  Examples:', '  Health:', ''),
+      'navIcons.Records',
+      'navIcons.Orders',
+    ),
+  );
+}
+
+/** Name the files of the shop instead of the example pages that it does not have. */
+function agentGuide(source: string): string {
+  const examples = [
+    [
+      'contracts/versions/v1/shop.contract.ts',
+      'the contract of the shop service, in the project folder',
+    ],
+    ['lib/shop.ts', 'typed calls from a page to the shop service and the plugins'],
+    ['routes/products.tsx', 'a page with typed data, an unavailable state and an empty state'],
+    ['routes/orders/[id].tsx', 'a page for one order, with a typed path parameter'],
+    ['routes/orders/[id]/fulfil.ts', 'a form action that starts a background job'],
+    ['routes/(_components)/dashboard-view.tsx', 'server-rendered dashboard composition'],
+    ['components/ui/mod.ts', 'the app-owned Button, Input, Card, Badge and other UI exports'],
+    ['/design/composition', 'the live L0-L4 ownership and layout guide'],
+  ];
+  const listed = replaceSection(
+    source,
+    'inspect these local canonical examples:',
+    '## Default architecture',
+    `inspect these files:\n\n${
+      examples.map(([path, purpose]) => `- \`${path}\` - ${purpose}`).join('\n')
+    }\n\n`,
+  );
+  return replaceSection(
+    listed,
+    '## Copy versus delete',
+    'Before finishing,',
+    '## Extend the shop\n\n' +
+      'Change the contract first, then the use case in `services/shop/src/application/shop.ts`, its ' +
+      'storage in `services/shop/src/adapters/`, and the page last. Every read of the back office ' +
+      'names the seller, so keep the seller in new queries. Money is an integer in minor units.\n\n',
+  );
 }

@@ -1,0 +1,139 @@
+/** Shop contract, version 1. It is the boundary between the shop service and its callers. */
+import { implement } from '@orpc/server';
+import { baseContract } from '@netscript/contracts';
+import { z } from 'zod';
+
+const id = z.number().int().positive();
+/** A signed integer in the smallest unit of the currency, such as cents. */
+const amount = z.number().int();
+const currency = z.string().regex(/^[A-Z]{3}$/);
+
+/** Every state that an order can have. */
+export const orderStatuses = [
+  'pending',
+  'awaiting_payment',
+  'paid',
+  'shipped',
+  'refunded',
+  'cancelled',
+] as const;
+export const OrderStatusSchema = z.enum(orderStatuses);
+
+/** The steps of a fulfilment job. */
+export const orderSteps = ['start', 'confirm_payment', 'ship'] as const;
+export const OrderStepSchema = z.enum(orderSteps);
+
+export const ProductVariantSchema = z.object({
+  id,
+  sku: z.string(),
+  name: z.string(),
+  price: amount.nonnegative(),
+  stock: z.number().int().nonnegative(),
+});
+
+export const ProductSchema = z.object({
+  id,
+  slug: z.string(),
+  name: z.string(),
+  description: z.string(),
+  category: z.string(),
+  currency,
+  variants: z.array(ProductVariantSchema),
+});
+
+export const CustomerSchema = z.object({
+  id,
+  name: z.string(),
+  email: z.email(),
+  company: z.string().nullable(),
+  address: z.string(),
+  country: z.string(),
+});
+
+export const OrderSchema = z.object({
+  id,
+  reference: z.string(),
+  status: OrderStatusSchema,
+  amount,
+  currency,
+  customer: CustomerSchema.omit({ address: true, country: true }),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const OrderDetailSchema = OrderSchema.extend({
+  shipping: z.object({ name: z.string(), address: z.string(), country: z.string() }),
+  lines: z.array(z.object({
+    id,
+    sku: z.string(),
+    productName: z.string(),
+    variantName: z.string(),
+    quantity: z.number().int().positive(),
+    unitPrice: amount,
+    total: amount,
+  })),
+});
+
+/** Columns that the order list can be sorted by. */
+export const orderSortFields = [
+  'createdAt',
+  'updatedAt',
+  'reference',
+  'customer',
+  'status',
+  'amount',
+] as const;
+
+export const OrderListInputSchema = z.object({
+  page: z.number().int().min(1).default(1),
+  limit: z.number().int().min(1).max(100).default(25),
+  search: z.string().trim().max(200).optional(),
+  status: OrderStatusSchema.optional(),
+  sortBy: z.enum(orderSortFields).default('createdAt'),
+  sortOrder: z.enum(['asc', 'desc']).default('desc'),
+});
+
+export type OrderStatus = z.infer<typeof OrderStatusSchema>;
+export type OrderStep = z.infer<typeof OrderStepSchema>;
+export type Product = z.infer<typeof ProductSchema>;
+export type Customer = z.infer<typeof CustomerSchema>;
+export type Order = z.infer<typeof OrderSchema>;
+export type OrderDetail = z.infer<typeof OrderDetailSchema>;
+export type OrderListInput = z.infer<typeof OrderListInputSchema>;
+
+const open = { access: { authentication: 'none' } } as const;
+
+export const ShopContractV1 = {
+  health: {
+    check: baseContract.route({ method: 'GET', path: '/shop/health' }).meta(open).output(z.object({
+      status: z.enum(['healthy', 'unhealthy', 'degraded']),
+      service: z.string(),
+      version: z.string(),
+      timestamp: z.iso.datetime(),
+      uptime: z.number().int().nonnegative().optional(),
+    })),
+  },
+  products: {
+    list: baseContract.route({ method: 'GET', path: '/shop/products' }).meta(open)
+      .output(z.array(ProductSchema)),
+  },
+  customers: {
+    list: baseContract.route({ method: 'GET', path: '/shop/customers' }).meta(open)
+      .output(z.array(CustomerSchema.extend({ orderCount: z.number().int() }))),
+  },
+  orders: {
+    list: baseContract.route({ method: 'GET', path: '/shop/orders' }).meta(open)
+      .input(OrderListInputSchema)
+      .output(z.object({ data: z.array(OrderSchema), total: z.number().int() })),
+    get: baseContract.route({ method: 'GET', path: '/shop/orders/{id}' }).meta(open)
+      .input(z.object({ id })).output(OrderDetailSchema),
+  },
+  fulfilment: {
+    advance: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/fulfilment' })
+      .meta(open)
+      .input(z.object({ id, step: OrderStepSchema }))
+      .output(OrderSchema),
+  },
+};
+
+export const ShopV1 = implement(ShopContractV1);

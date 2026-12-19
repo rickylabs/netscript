@@ -1,0 +1,88 @@
+import { assertEquals } from '@std/assert';
+import type { OrderDetail, OrderListInput, OrderStatus } from '@{{projectName}}/contracts';
+import type { RecordActivityPublisher } from '../domain/record-activity.ts';
+import { createShop, type ShopStore } from './shop.ts';
+
+type StoredOrder = OrderDetail & { sellerId: number };
+
+const order = (id: number, sellerId: number, status: OrderStatus): StoredOrder => ({
+  id,
+  sellerId,
+  reference: `SO-${id}`,
+  status,
+  amount: 12900,
+  currency: 'USD',
+  customer: { id: 1, name: 'Sofia Rossi', email: 'sofia.rossi@example.com', company: null },
+  shipping: { name: 'Sofia Rossi', address: 'Via Roma 1, Torino', country: 'Italy' },
+  lines: [],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+});
+
+/** A store in memory. Order 1 belongs to seller 1, and order 2 belongs to seller 2. */
+function memoryStore(status: OrderStatus = 'pending') {
+  const orders = [order(1, 1, status), order(2, 2, status)];
+  const store: ShopStore = {
+    products: () => Promise.resolve([]),
+    customers: () => Promise.resolve([]),
+    orders(sellerId) {
+      const data = orders.filter((row) => row.sellerId === sellerId);
+      return Promise.resolve({ data, total: data.length });
+    },
+    order: (sellerId, id) =>
+      Promise.resolve(orders.find((row) => row.id === id && row.sellerId === sellerId) ?? null),
+    orderById: (id) => Promise.resolve(orders.find((row) => row.id === id) ?? null),
+    changeStatus(id, from, to) {
+      const index = orders.findIndex((row) => row.id === id && row.status === from);
+      if (index < 0) return Promise.resolve(null);
+      orders[index] = { ...orders[index]!, status: to };
+      return Promise.resolve(orders[index]!);
+    },
+  };
+  return { store, orders };
+}
+
+const firstPage: OrderListInput = { page: 1, limit: 25, sortBy: 'createdAt', sortOrder: 'desc' };
+
+Deno.test('a seller reads its own orders only', async () => {
+  const { store } = memoryStore();
+  const shop = createShop({ store, currentSeller: () => Promise.resolve(2) });
+  assertEquals((await shop.orders(firstPage)).data.map(({ id }) => id), [2]);
+  assertEquals((await shop.order(2))?.reference, 'SO-2');
+  assertEquals(await shop.order(1), null);
+});
+
+Deno.test('a step that another call made faster is not made twice', async () => {
+  const { store, orders } = memoryStore();
+  const { changeStatus } = store;
+  store.changeStatus = async (id, from, to) => {
+    // Another job saves the same step just before this one.
+    store.changeStatus = changeStatus;
+    await changeStatus(id, from, to);
+    return await changeStatus(id, from, to);
+  };
+  const updates: string[] = [];
+  const activity: RecordActivityPublisher = {
+    record(verb, { reference }) {
+      updates.push(`${reference} ${verb}`);
+      return Promise.resolve();
+    },
+  };
+  const shop = createShop({ store, currentSeller: () => Promise.resolve(1), activity });
+  assertEquals((await shop.advance(1, 'start'))?.status, 'awaiting_payment');
+  assertEquals(orders[0]!.status, 'awaiting_payment');
+  assertEquals(updates, []);
+  assertEquals((await shop.advance(1, 'confirm_payment'))?.status, 'paid');
+  assertEquals(updates, ['SO-1 updated']);
+});
+
+Deno.test('an order stays changed when the activity feed is down', async () => {
+  const { store, orders } = memoryStore('paid');
+  const activity: RecordActivityPublisher = {
+    record: () => Promise.reject(new Error('The feed is down')),
+  };
+  const shop = createShop({ store, currentSeller: () => Promise.resolve(1), activity });
+  assertEquals((await shop.advance(1, 'ship'))?.status, 'shipped');
+  assertEquals(orders[0]!.status, 'shipped');
+  assertEquals(await shop.advance(99, 'ship'), null);
+});
