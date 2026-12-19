@@ -36,6 +36,8 @@ interface Day {
   invitations: number;
 }
 
+const goal = { value: 40, label: 'Goal 40' };
+
 export function Invitations({ days }: { days: Day[] }) {
   return (
     <OverTime
@@ -44,7 +46,7 @@ export function Invitations({ days }: { days: Day[] }) {
       x='day'
       y='invitations'
       label='Sent'
-      goal={{ value: 40, label: 'Goal 40' }}
+      goal={goal}
     />
   );
 }
