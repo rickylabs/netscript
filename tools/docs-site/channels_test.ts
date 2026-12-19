@@ -2,6 +2,7 @@ import { assertEquals, assertThrows } from '@std/assert';
 import {
   buildDefaultChannels,
   buildVersionsManifest,
+  channelCliVersion,
   normalizeMountPath,
   parseDocsChannel,
   readOptionalEnv,
@@ -135,6 +136,15 @@ Deno.test('resolveChannelFromTags ignores preview-* tags at or below latest stab
   assertEquals(resolved.stableVersion, 'v0.1.0');
   assertEquals(resolved.nextTag, undefined);
   assertEquals(resolved.nextVersion, 'next');
+});
+
+Deno.test('channelCliVersion reads the release tag and keeps the package version for branches', () => {
+  assertEquals(channelCliVersion('v1.2.3', '9.9.9'), '1.2.3');
+  assertEquals(channelCliVersion('v1.2.4-canary.5', '9.9.9'), '1.2.4-canary.5');
+  assertEquals(channelCliVersion('preview-2.0.0-alpha.3', '9.9.9'), '2.0.0-alpha.3');
+  for (const label of ['main', 'next', '', 'preview-latest']) {
+    assertEquals(channelCliVersion(label, '9.9.9'), '9.9.9');
+  }
 });
 
 Deno.test('buildVersionsManifest omits next channel when next version is omitted', () => {

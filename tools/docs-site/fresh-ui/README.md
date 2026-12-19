@@ -38,16 +38,26 @@ with the chosen value (same design language first, then the most matching facets
 reproduce arbitrary combinations, so the builder never invents one. The icon picker is live: the
 preview renders through `IconProvider`, and a non-default set adds `iconLibrary` to the code, which
 `ui:apply` records in `components.json`. Scheme and screen are preview-only choices; share links
-intentionally carry only `?preset=` (omitting `screen` and `scheme`) so a shared URL remains a
-portable preset.
+intentionally omit `screen` and `scheme` so a shared URL remains a portable preset.
 
 The builder dynamically imports the CLI's `ns1_` codec only for an imported code, a shared link
 that is not a plain theme code, or a non-default icon set. `COMPONENT_STYLES` is the style
 extension seam; Utility is the sole shipped anatomy, and the component style and menu pickers show a
-designed "coming with the style" state until real registry styles exist. Previews use the docs
-site's self-hosted fonts and each preset's fallback stacks for other families; they never inject
-runtime font-provider links. Native desktop and MCP host actions are represented by explicit
+designed "coming with the style" state until real registry styles exist. The
+preview loads the fonts of the chosen theme from `docs/site/assets/fonts/themes/`, with the weights
+that a generated app imports, and sends no request to a font provider. `theme-fonts.ts` downloads
+the files and writes one stylesheet per theme; run it after `registry/theme/fonts.json` changes. A
+test compares the two. Native desktop and MCP host actions are represented by explicit
 browser examples, with their host boundary documented.
+
+"Your color" runs `generateBrandTheme`, the function behind `netscript ui:theme`, so the preview
+shows the block that the command writes. `brand.ts` holds it together with Color.js, about 95 KB of
+JavaScript, and loads with the first color. The function reads the stylesheet that an app starts
+with, so the build also publishes each preset as `presets/<id>.source.txt`, before the site compiles
+it. A refused color shows the failing contrast pairs and no command. The preset code cannot hold a
+color; the share link holds it as `&primary=`.
+
+The commands run the CLI with `deno run`, at the version in the release tag of the docs channel.
 
 The preview iframe receives `ns-builder-state` messages and re-renders in place; it reports
 `ns-preview-ready`, `ns-preview-screen` (in-preview navigation) and `ns-doc-preview-size` (component

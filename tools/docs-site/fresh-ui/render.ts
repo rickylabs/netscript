@@ -264,7 +264,7 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
     checked ? ' checked' : ''
   }>`;
   if (key === 'type') {
-    // Family names, not glyph samples: this site hosts only the default preset's fonts.
+    // Family names, not glyph samples: the preview loads only the fonts of the chosen theme.
     const fonts = preset.fonts;
     const detail = !fonts ? '' : fonts.heading === fonts.body ? 'One family' : `with ${fonts.body}`;
     return `<label class="ns-option ns-option--type">${input}<span class="ns-option__text"><strong>${
@@ -298,7 +298,9 @@ export function builderPage(
   const presets = catalog.presets;
   const preset = presets.find((preset) => preset.id === DEFAULT_PRESET)!;
   const icons = ICON_LIBRARIES.find((set) => set.id === DEFAULT_ICON_LIBRARY)!;
-  const cli = `jsr:@netscript/cli${options.release ? '@' + options.release : ''}`;
+  const cli = `deno run -A --minimum-dependency-age=0 jsr:@netscript/cli${
+    options.release ? '@' + options.release : ''
+  }`;
   const previewSrc =
     `${PREVIEW_ROOT}preview/?component=${DEFAULT_SCREEN}&amp;theme=${DEFAULT_PRESET}`;
 
@@ -332,11 +334,7 @@ export function builderPage(
       title,
       key === 'radius' ? radiusLabel(current) : current,
       group(title, `<div class="ns-options ns-options--${key}">${options}</div>`, true) +
-        `<p class="ns-pick__hint">Picks the closest shipped preset with this value.${
-          key === 'type'
-            ? ' This site hosts Host Grotesk and Fragment Mono; the preview shows other families in a fallback font, and your app loads the real ones.'
-            : ''
-        }</p>`,
+        '<p class="ns-pick__hint">Picks the closest shipped preset with this value.</p>',
     );
   }).join('');
 
@@ -361,6 +359,14 @@ export function builderPage(
         '<span data-current-thumb class="ns-thumb',
       ),
     }) +
+    picker(
+      'brand',
+      'Your color',
+      'From the theme',
+      '<div class="ns-brand"><label for="ns-brand-color">Primary color</label><div class="ns-brand__row"><input type="color" data-brand-swatch aria-label="Choose a primary color" value="#0b5fff"><input type="text" id="ns-brand-color" data-brand-color maxlength="64" autocomplete="off" spellcheck="false" placeholder="#0b5fff"><button type="button" data-brand-reset hidden>Reset color</button></div></div>' +
+        '<p class="ns-pick__hint">Enter an opaque CSS color. The theme derives its hover, focus and text colors from it, in light and dark.</p>' +
+        '<div class="ns-brand__result" role="status"><p data-brand-message></p><ul data-brand-failures></ul></div>',
+    ) +
     facetPickers +
     picker(
       'icons',
@@ -415,10 +421,11 @@ export function builderPage(
       e(value)
     }</code></div></div>`;
   const taskSnippet = (code: string) =>
-    `{\n  "tasks": {\n    "theme": "deno run -A ${cli} ui:apply --preset ${code}"\n  }\n}`;
+    `{\n  "tasks": {\n    "theme": "${cli} ui:apply --preset ${code}"\n  }\n}`;
 
   const diffRows = [
     { key: 'theme', title: 'Theme', value: label(preset) },
+    { key: 'brand', title: 'Your color', value: 'From the theme' },
     ...BUILDER_FACETS.map(({ key, label: title }) => ({
       key,
       title,
@@ -428,20 +435,33 @@ export function builderPage(
   ];
 
   const output = '<section class="ns-builder__output" aria-labelledby="use-this-preset">' +
-    '<div class="ns-out-head"><h2 id="use-this-preset">Use this preset</h2><p>The code installs exactly what the preview shows.</p></div>' +
+    '<div class="ns-out-head"><h2 id="use-this-preset">Use this preset</h2><p>The commands need Deno. They do not need an installed CLI.</p></div>' +
     '<div class="ns-out-grid"><div class="ns-out-card">' +
+    command(
+      'starter',
+      'Create the order starter',
+      `${cli} init my-app --from showcase --preset ${preset.code} --yes`,
+    ) +
+    `<div data-brand-command hidden>${
+      command('ui:theme', 'Apply your color', `cd my-app\n${cli} ui:theme --primary "#0b5fff"`)
+    }</div>` +
+    command(
+      'init',
+      'Create an app without the starter',
+      `${cli} init my-app --preset ${preset.code} --yes`,
+    ) +
+    command('ui:apply', 'Change an existing app', `${cli} ui:apply --preset ${preset.code}`) +
     '<div class="ns-out-command"><div class="ns-out-command__head"><h3><label for="ns-preset-code">Preset code</label></h3><span class="ns-out-actions"><button type="button" class="ns-copy" data-copy="code">Copy code</button><button type="button" class="ns-copy" data-copy="link">Copy share link</button></span></div>' +
     `<textarea id="ns-preset-code" data-preset-code readonly rows="2" spellcheck="false">${
       e(preset.code)
-    }</textarea></div>` +
-    command('init', 'New app', `netscript init my-app --preset ${preset.code}`) +
-    command('ui:apply', 'Existing app', `netscript ui:apply --preset ${preset.code}`) +
+    }</textarea><p>The code holds the theme and the icon set. The share link also holds your color.</p></div>` +
     command(
       'task',
       'deno task',
       taskSnippet(preset.code),
-      '<p>Add the task to <code>deno.json</code>, then run <code>deno task theme</code>. It needs no global install.</p>',
+      '<p>Add the task to <code>deno.json</code>, then run <code>deno task theme</code>.</p>',
     ) +
+    '<p class="ns-out-note"><code>--minimum-dependency-age=0</code> lets Deno install a version that was published in the last 24 hours.</p>' +
     '</div><div class="ns-out-card ns-out-card--diff">' +
     `<h3>What changes</h3><p data-diff-summary>Same values as the default, ${
       e(label(preset))
@@ -474,7 +494,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: assets +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and tune it. Northwind updates as you go, built from real Fresh UI components. Every choice maps to a shipped preset, so the code installs exactly what you see.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and set your own color. The preview shows order screens built from Fresh UI components. The first command creates the order starter in the theme you picked.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__main">${stage}${output}</div></div>` +
       `<p class="ns-builder-foot">The builder offers all ${presets.length} shipped presets: ${
         presets.map((p) => code(p.id)).join(', ')

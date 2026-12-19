@@ -1,7 +1,7 @@
 import type { ComponentCatalog } from '../../../tools/docs-site/fresh-ui/catalog.ts';
 import { PREVIEW_ROOT } from '../../../tools/docs-site/fresh-ui/catalog.ts';
 import { builderPage, referencePages } from '../../../tools/docs-site/fresh-ui/render.ts';
-import { releaseVersion } from '../_data.ts';
+import { cliVersion } from '../_data.ts';
 import { transform } from 'lume/deps/lightningcss.ts';
 import { defaults } from 'lume/plugins/lightningcss.ts';
 
@@ -18,7 +18,7 @@ export default async function* () {
   const catalog: ComponentCatalog = JSON.parse(
     await Deno.readTextFile(new URL('catalog.json', output)),
   );
-  yield builderPage(catalog, { release: releaseVersion });
+  yield builderPage(catalog, { release: cliVersion });
   yield* referencePages(catalog);
   const manifest: CssAsset[] = [];
   const hash = async (bytes: Uint8Array): Promise<string> =>
@@ -62,11 +62,10 @@ export default async function* () {
   }
   for (const preset of catalog.presets) {
     const source = 'packages/fresh-ui/registry/theme/presets/' + preset.id + '.css';
-    yield await css(
-      'presets/' + preset.id + '.css',
-      await Deno.readTextFile(new URL('../../../' + source, import.meta.url)),
-      [source],
-    );
+    const content = await Deno.readTextFile(new URL('../../../' + source, import.meta.url));
+    yield await css('presets/' + preset.id + '.css', content, [source]);
+    // The color field needs the stylesheet an app starts with, before the site compiles it.
+    yield { url: PREVIEW_ROOT + 'presets/' + preset.id + '.source.txt', content };
   }
   yield { url: PREVIEW_ROOT + 'css-manifest.json', content: JSON.stringify(manifest) };
   yield {
@@ -81,6 +80,6 @@ export default async function* () {
     internal: true,
     nav_hide: true,
     content:
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh UI live preview</title><link rel="stylesheet" href="/styles/fonts.css"><link id="preview-tokens" rel="stylesheet" href="${PREVIEW_ROOT}presets/studio-utility.css"><link rel="stylesheet" href="${PREVIEW_ROOT}components.css"><link rel="stylesheet" href="${PREVIEW_ROOT}preview.css"></head><body><main id="preview"><p>Loading Fresh UI preview…</p></main><script type="module" src="${PREVIEW_ROOT}js/preview.js"></script></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh UI live preview</title><link id="preview-fonts" rel="stylesheet" href="/assets/fonts/themes/studio-utility.css"><link id="preview-tokens" rel="stylesheet" href="${PREVIEW_ROOT}presets/studio-utility.css"><link rel="stylesheet" href="${PREVIEW_ROOT}components.css"><link rel="stylesheet" href="${PREVIEW_ROOT}preview.css"></head><body><main id="preview"><p>Loading Fresh UI preview…</p></main><script type="module" src="${PREVIEW_ROOT}js/preview.js"></script></body></html>`,
   };
 }
