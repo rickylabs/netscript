@@ -61,15 +61,11 @@ async function exercise(app: string, mode: 'dev' | 'built' | 'linked') {
   const port = String(listener.addr.port);
   listener.close();
   const url = 'http://' + host + ':' + port;
+  const { tasks } = JSON.parse(await Deno.readTextFile(join(app, 'deno.json')));
   // Run the generated entrypoints directly so the process we stop owns the listener.
   const args = mode !== 'built'
     ? ['vite', '--configLoader', 'native', '--host', host, '--port', port, '--strictPort']
-    : [
-      '--unstable-no-legacy-abort',
-      '--cached-only',
-      '--config=deno.json',
-      '.output/server/index.mjs',
-    ];
+    : ['--cached-only', ...tasks.start.replace('deno run -A ', '').split(' ')];
   await using _child = new Deno.Command(Deno.execPath(), {
     args: ['run', '-A', '--frozen', ...args],
     cwd: app,

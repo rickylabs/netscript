@@ -153,7 +153,10 @@ export function generateAppDenoJson(options: AppDenoJsonOptions): string {
       serve: 'deno run --frozen -A vite preview --configLoader native',
       // The deployable output owns a standalone config. Keep workspace imports for
       // app plugins that load user modules dynamically from source at runtime.
-      start: 'deno run -A --unstable-no-legacy-abort --config=deno.json .output/server/index.mjs',
+      // The build copies packages it cannot bundle to .output/server/node_modules.
+      // Manual mode lets the output import them. A unified service needs this.
+      start:
+        'deno run -A --unstable-no-legacy-abort --config=deno.json --node-modules-dir=manual .output/server/index.mjs',
     },
     lint: {
       rules: {

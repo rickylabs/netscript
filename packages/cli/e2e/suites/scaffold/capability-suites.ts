@@ -195,6 +195,8 @@ export const RUNTIME_GATES = [
   GATE.BEHAVIOR_OTEL_TRACES,
   GATE.BEHAVIOR_STREAMS_PRODUCER_RECONNECT,
   GATE.BEHAVIOR_OTEL_TASK_TRACES,
+  // Both database tiers. It reinstalls and rebuilds the app, so it runs after the other probes.
+  GATE.BEHAVIOR_UNIFIED_SERVICE,
   GATE.RUNTIME_RESOURCE_COMMAND,
   GATE.CLEANUP_ASPIRE_STOP,
 ] as const;
