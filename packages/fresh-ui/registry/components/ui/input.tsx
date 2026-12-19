@@ -20,7 +20,7 @@ type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   readonly [key: `data-${string}`]: string | number | boolean | undefined;
 };
 
-const present = (icon: Renderable): boolean => icon != null && icon !== false;
+const present = (icon: Renderable): boolean => icon != null && icon !== false && icon !== '';
 
 /**
  * Renders a token-aware text input. Only an input with an icon gets a wrapper.

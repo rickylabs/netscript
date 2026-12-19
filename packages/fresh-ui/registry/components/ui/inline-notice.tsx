@@ -62,14 +62,16 @@ export function InlineNotice(
       data-part='root'
       data-scope='inline-notice'
     >
-      <span
-        aria-hidden='true'
-        class='ns-inline-notice__icon'
-        data-part='icon'
-        data-scope='inline-notice'
-      >
-        {icon ?? <Icon name={DEFAULT_ICONS[variant]} />}
-      </span>
+      {icon !== false && (
+        <span
+          aria-hidden='true'
+          class='ns-inline-notice__icon'
+          data-part='icon'
+          data-scope='inline-notice'
+        >
+          {icon ?? <Icon name={DEFAULT_ICONS[variant]} />}
+        </span>
+      )}
       <div class='ns-inline-notice__body' data-part='body' data-scope='inline-notice'>
         {title
           ? (

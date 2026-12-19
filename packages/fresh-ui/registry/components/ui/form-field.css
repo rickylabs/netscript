@@ -29,11 +29,14 @@
 }
 
 .ns-field__counter {
-  margin: var(--ns-space-1) 0 0 auto;
+  margin-block-start: var(--ns-space-1);
+  margin-inline-start: auto;
   padding-inline-start: var(--ns-space-3);
   font-family: var(--ns-font-number, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
   font-variant-numeric: tabular-nums;
+  /* Keeps `12 / 80` in this order on a right-to-left page. */
+  unicode-bidi: plaintext;
   color: var(--ns-muted-fg);
 }
 
@@ -86,12 +89,14 @@
   font-size: var(--ns-text-xs);
   color: var(--ns-muted-fg);
   margin: var(--ns-space-1) 0 0;
+  overflow-wrap: anywhere;
 }
 
 .ns-error-text {
   font-size: var(--ns-text-xs);
   color: var(--ns-destructive-text);
   margin: var(--ns-space-1) 0 0;
+  overflow-wrap: anywhere;
 }
 
 .ns-field__error-row {

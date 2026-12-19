@@ -190,7 +190,8 @@ export const forms_3: readonly ComponentContract[] = [
         'description': 'Supported Utility public prop; native attributes pass through separately.',
       },
       'description': {
-        'kind': 'boolean',
+        'kind': 'slot',
+        'description': 'FieldGroup: a text below the legend that describes the group.',
       },
       'required': {
         'kind': 'boolean',
@@ -285,10 +286,13 @@ export const forms_3: readonly ComponentContract[] = [
       },
     },
     'booleans': [
-      'description',
       'required',
     ],
     'slots': [
+      {
+        'name': 'description',
+        'part': 'description',
+      },
       {
         'name': 'control',
         'part': 'control',

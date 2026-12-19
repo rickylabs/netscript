@@ -16,9 +16,9 @@
 }
 
 .ns-inline-notice[data-variant='info'] {
-  --ns-tone-text: var(--ns-info-text);
-  --ns-tone-subtle: var(--ns-info-subtle);
-  --ns-tone-border: var(--ns-info-border);
+  --ns-tone-text: var(--ns-info-text, var(--ns-secondary-text));
+  --ns-tone-subtle: var(--ns-info-subtle, var(--ns-secondary-subtle));
+  --ns-tone-border: var(--ns-info-border, var(--ns-secondary-border));
 }
 
 .ns-inline-notice[data-variant='success'] {

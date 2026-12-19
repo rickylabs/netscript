@@ -15,7 +15,11 @@
   text characters.
 - Read the icon colors of `InlineNotice` from the text roles of its tone. The icon for information
   was almost invisible in themes with a pale secondary color.
-- Give every `Badge` the border width of the theme. Only the `info` badge had it.
+- Give every `Badge` and `InlineNotice` the border width of the theme. Only the `info` badge had it.
+- Wrap the control of `FormField` in `.ns-field__control`. An application style that selects the
+  control as a direct child of `.ns-field` needs `.ns-field__control >` instead.
+- Give the messages of `FormField` the ids `<name>-description`, `<name>-error` and
+  `<name>-counter`, for `aria-describedby` of the control.
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,
   `minimal`, `geometric`, `sharp`).

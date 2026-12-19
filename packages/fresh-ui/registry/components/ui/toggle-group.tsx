@@ -77,7 +77,7 @@ export function ToggleGroup({
       }}
     >
       {item.label}
-      {item.count != null && (
+      {item.count != null && item.count !== false && (
         <span class='ns-toggle-group__count' data-scope='toggle-group' data-part='count'>
           {item.count}
         </span>

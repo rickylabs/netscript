@@ -238,10 +238,7 @@ export const forms_1: readonly ComponentContract[] = [
           'Transient hover, focus and pressed behavior also uses native CSS pseudo-classes.',
       },
     },
-    'booleans': [
-      'iconStart',
-      'iconEnd',
-    ],
+    'booleans': [],
     'slots': [
       {
         'name': 'iconStart',

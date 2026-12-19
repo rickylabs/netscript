@@ -87,7 +87,7 @@
 }
 
 /* NS One writes a tinted badge in the tone itself. */
-:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark']) .ns-badge[data-emphasis='subtle']:is([data-variant='primary'], [data-variant='secondary'], [data-variant='success'], [data-variant='warning']) {
+:where(:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark'])) .ns-badge[data-emphasis='subtle']:is([data-variant='primary'], [data-variant='secondary'], [data-variant='success'], [data-variant='warning']) {
   color: var(--ns-tone);
 }
 

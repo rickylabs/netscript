@@ -36,8 +36,8 @@ export const PAYLOAD_BUDGETS = {
   // measured 383,417 -> 393,328 raw and 51,481 -> 53,507 gzip.
   // + #3070 component slots: badge emphasis and icon, link and extra-small button, icons in inputs,
   //   horizontal field, field group and counter, notice actions and close, toggle group count, item
-  //   time and dialog summary: measured 388,006 -> 391,860 raw and 53,528 -> 54,637 gzip.
-  componentCss: { raw: 394_000, gzip: 54_700 },
+  //   time and dialog summary: measured 388,006 -> 392,150 raw and 53,528 -> 54,714 gzip.
+  componentCss: { raw: 394_000, gzip: 54_800 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.

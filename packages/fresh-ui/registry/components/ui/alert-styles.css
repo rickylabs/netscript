@@ -3,7 +3,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--ns-space-3);
-  border: 1px solid var(--ns-tone-border, var(--ns-secondary-border));
+  border: var(--ns-border-width, 1px) solid var(--ns-tone-border, var(--ns-secondary-border));
   color: var(--ns-fg);
 }
 

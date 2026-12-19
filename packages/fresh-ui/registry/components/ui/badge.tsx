@@ -57,7 +57,7 @@ export function Badge(
       data-scope='badge'
       data-emphasis={emphasis}
     >
-      {iconStart != null && iconStart !== false && (
+      {iconStart != null && iconStart !== false && iconStart !== '' && (
         <span class='ns-badge__icon' data-part='icon' data-scope='badge' aria-hidden='true'>
           {iconStart}
         </span>

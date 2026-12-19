@@ -206,7 +206,6 @@ export const data_display_1: readonly ComponentContract[] = [
       },
     },
     'booleans': [
-      'iconStart',
       'remove',
     ],
     'slots': [
