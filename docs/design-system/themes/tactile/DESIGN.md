@@ -597,7 +597,7 @@ material as _measured_ 5.7895:1 light and 5.4319:1 dark.
      because those measure 2.78:1 on the concave floor and 2.82:1 on the convex knob.
 - **Not copied:** Themesberg's `#e6e7ee` palette and components; Polaris tokens (the licence
   restricts look-alikes outside Shopify apps).
-- **Invented fixture content:** the "Northwind" store, orders SO-10477…SO-10482, customers, amounts,
+- **Invented fixture content:** the sample store, orders SO-10477…SO-10482, customers, amounts,
   KPI values, sales-channel counts (1,904 / 612 / 418 / 248), line items ("Linen apron — Clay / M",
   "Stoneware mug set — Ochre (4)"), the 2.5% refund limit, activity entries and the AUTUMN24 code
   are demo data. Counts must match the shared fixture (Refunded 87 of 3,182).

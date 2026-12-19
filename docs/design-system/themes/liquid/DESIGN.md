@@ -513,6 +513,6 @@ Contrast ratios are measured on exported pixels.
   [Get to know the new design system](https://developer.apple.com/videos/play/wwdc2025/356/),
   [Expo: Maps-style sheets](https://expo.dev/blog/how-to-create-apple-maps-style-liquid-glass-sheets).
 - **Not copied:** SF Pro, SF Symbols, Apple wallpapers, kit components.
-- **Fixture content is invented:** Northwind, every name, order, amount, channel split (1,904 / 612
+- **Fixture content is invented:** the sample store, every name, order, amount, channel split (1,904 / 612
   / 418 / 248), tab counts (3,182 / 214 / 2,881 / 87), the revenue series and the 48m Jonas Weber
   activity entry.

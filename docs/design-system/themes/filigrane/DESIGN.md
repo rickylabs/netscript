@@ -444,6 +444,6 @@ Values marked measured are sampled on rendered pixels; the dark focus ring and s
 - **References:** FT Origami o3 (`@financial-times/o3-foundation`, MIT) and Guardian Source
   (`@guardian/source`, Apache-2.0). What is taken and what is not copied is listed under _Overview_
   → Anchor.
-- **Demo content:** the "Northwind" store, orders SO-10477…SO-10482, customers and emails, amounts,
+- **Demo content:** the sample store, orders SO-10477…SO-10482, customers and emails, amounts,
   KPI values, the intro sentence, activity entries and the AUTUMN24 code are invented demo data from
   the shared Orders fixture.

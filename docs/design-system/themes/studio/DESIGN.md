@@ -645,7 +645,7 @@ Lucide stroke icons (ISC), 16px (`icon/plus`, `icon/bell`); 24px only in the Ton
 stroke comes from the flavor `icon/stroke` variable (`--ns-studio-icon-stroke`): 1.5px in Utility,
 2px in the other flavors. Avatars are initials on `muted`, shaped by `studio/avatar/radius` (0
 Utility, Signal; 2 Ledger; 6 Workshop; 10 Playful; 999 Cloud, Atelier). Brand mark: a 24px square in
-`studio/signal/brand` (which aliases the flavor `brand`) with a letter (Northwind is invented
+`studio/signal/brand` (which aliases the flavor `brand`) with a letter (the sample store is invented
 fixture branding). No illustration or photo.
 
 ## Motion & States
@@ -713,5 +713,5 @@ the 24px minimum; use Comfortable or larger for touch). A full contrast matrix i
   _Overview_ → Anchor.
 - **Fonts and icons:** the families listed under _Typography_ (OFL, Google Fonts); Lucide icons
   (ISC).
-- **Invented fixture content:** Northwind, the six customers, SO-10477…10482, amounts, emails, the
+- **Invented fixture content:** the sample store, the six customers, SO-10477…10482, amounts, emails, the
   tracking number and AUTUMN24.
