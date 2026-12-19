@@ -1,0 +1,288 @@
+# @netscript/charts
+
+[![JSR](https://jsr.io/badges/@netscript/charts)](https://jsr.io/@netscript/charts)
+[![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
+
+**Charts for NetScript apps. The server sends a finished chart as HTML, CSS computes every position,
+and the theme of the app chooses the form.**
+
+A chart in a page needs no script. In an island, it also reads values under the pointer, hides
+series, zooms and follows live data.
+
+## Install
+
+```bash
+deno add jsr:@netscript/charts
+```
+
+The package brings its stylesheets. `createNetScriptVitePlugin()` from `@netscript/fresh/vite` turns
+them into CSS, and every generated app already calls it in `vite.config.ts`. Another build tool
+leaves the charts without styles.
+
+## Quick example
+
+`OverTime` takes the rows, the column with the dates and the column with the values. The compiler
+rejects a column that the rows do not have, or that holds no numbers.
+
+```tsx
+import { OverTime } from '@netscript/charts/over-time';
+
+interface Day {
+  day: Date;
+  invitations: number;
+  yearBefore: number | null;
+}
+
+export function Invitations({ days }: { days: Day[] }) {
+  return (
+    <OverTime
+      title='Invitations'
+      data={days}
+      x='day'
+      y='invitations'
+      label='Sent'
+      before={{ y: 'yearBefore', label: 'Year before' }}
+      goal={{ value: 40, label: 'Goal 40' }}
+    />
+  );
+}
+```
+
+`Spread` shows how values are distributed. `bin` counts them in steps:
+
+```tsx
+import { bin, Spread } from '@netscript/charts/spread';
+
+export function Answers({ hours }: { hours: number[] }) {
+  return <Spread title='Time until an answer' data={bin(hours, 4, 48)} label='Invitations' />;
+}
+```
+
+## Settings for all charts
+
+`ChartProvider` stands once in the app shell. It gives every chart the settings of the theme, the
+language and the time zone.
+
+```tsx
+import { ChartProvider, type ChartSettings } from '@netscript/charts';
+import type { ComponentChildren } from 'preact';
+
+const charts: ChartSettings = {
+  marks: 'ticks',
+  readout: 'dark',
+  forms: { time: 'bars', spread: 'curve' },
+};
+
+export function Shell({ children }: { children: ComponentChildren }) {
+  return (
+    <ChartProvider settings={charts} locale='de-CH' timeZone='Europe/Zurich'>
+      {children}
+    </ChartProvider>
+  );
+}
+```
+
+| Setting     | Values, the first one is the default               | Changes                                   |
+| ----------- | -------------------------------------------------- | ----------------------------------------- |
+| `marks`     | `solid` `soft` `ticks` `squares` `hatch` `outline` | The fill of bars and areas                |
+| `axis`      | `left` `right` `inside` `none`                     | The place of the labels of the value axis |
+| `grid`      | `lines` `dashed` `dots` `none`                     | The lines behind the marks                |
+| `readout`   | `card` `dark` `flag` `note` `cross`                | The box with the value under the pointer  |
+| `curve`     | `smooth` `straight` `step`                         | How a line connects its points            |
+| `highlight` | `none` `peak`                                      | `peak` keeps only the highest bar strong  |
+| `forms`     | One form for each question, such as `time`         | The form of the charts without `form`     |
+
+A chart uses the first value that it finds: its own property, the nearest `ChartScope`, the
+provider, the default of the package. A name that the package does not know counts as missing.
+
+### Islands and deferred parts
+
+The script of an island cannot read the Preact context of the page. `ChartProvider` therefore writes
+`curve`, `highlight`, `forms`, the language, the time zone and the texts into the page as JSON, and
+charts in islands read them there.
+
+A deferred part from `definePartial()` is rendered without the app shell. Its charts get the
+settings on the server from a `ChartScope` with the same values. Without it, the server draws the
+default form, the island changes it after it loads, and the browser console names the cause in
+development.
+
+```tsx
+import { ChartScope, type ChartSettings } from '@netscript/charts';
+import type { ComponentChildren } from 'preact';
+
+export function DeferredCharts(props: { charts: ChartSettings; children: ComponentChildren }) {
+  return <ChartScope settings={props.charts}>{props.children}</ChartScope>;
+}
+```
+
+## Forms
+
+| Component  | Forms                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------- |
+| `OverTime` | `area` `pair` `line` `bars` `slim` `diff` `stack` `brush` `weeks` `pills` `limit` `level` |
+| `Spread`   | `bars` `dots` `curve` `bands` `mirror`                                                    |
+
+Some forms of `OverTime` need a property. Without it, the chart draws another form:
+
+| Form    | Needs    | Form without it |
+| ------- | -------- | --------------- |
+| `diff`  | `before` | `area`          |
+| `limit` | `goal`   | `area`          |
+| `level` | `goal`   | `bars`          |
+| `stack` | `parts`  | `bars`          |
+| `weeks` | `groups` | `bars`          |
+
+## Charts from marks
+
+`createChart` returns the parts of a chart for one type of row: `Root`, `Area`, `Line`, `Bar`,
+`Stack`, `Group`, `Rule`, `Note`, `Total` and `Readout`. `OverTime` and `Spread` are made of the
+same parts.
+
+```tsx
+import { createChart, createMark } from '@netscript/charts';
+import { Brush } from '@netscript/charts/marks';
+
+interface Day {
+  day: Date;
+  invitations: number;
+  yearBefore: number;
+}
+
+const Sent = createChart<Day>();
+
+// A mark of the app. `chart.place()` returns its style, so it follows every change of the axes.
+const Release = createMark<{ at: Date; name: string }>(
+  'release',
+  ({ chart, at, name }) => <span style={chart.place(at)}>{name}</span>,
+);
+
+export default function InvitationsIsland({ days }: { days: Day[] }) {
+  return (
+    <Sent.Root data={days} x='day' title='Invitations' timeZone='Europe/Zurich'>
+      <Sent.Total y='invitations' versus='yearBefore' label='on the year before' />
+      <Sent.Area y='invitations' label='This year' />
+      <Sent.Line y='yearBefore' label='Year before' tone='quiet' dash />
+      <Sent.Rule y={40} label='Goal 40' />
+      <Release at={new Date('2026-05-12')} name='New form' />
+      <Brush y='invitations' />
+    </Sent.Root>
+  );
+}
+```
+
+| Mark from `./marks` | Draws                                                                    |
+| ------------------- | ------------------------------------------------------------------------ |
+| `Between`           | The area between two lines, with another fill where the second is higher |
+| `Groups`            | A bracket with a name under the rows of a week, a month or a team        |
+| `Strip`             | A row of small bars under the chart, for a second measure                |
+| `Brush`             | An overview of all rows with two handles for the visible part            |
+
+`live={60_000}` on `Root` or `OverTime` keeps the last minute in view. The window stops while a
+reader looks at a value or has pressed Pause. Charts that get the same `link` from `useChartLink()`
+mark the same position.
+
+## Reading a value
+
+| Input    | Read                  | Pin                         | Compare                   | Release                 |
+| -------- | --------------------- | --------------------------- | ------------------------- | ----------------------- |
+| Pointer  | Point at a position   | Click                       | Point at another position | Click outside the chart |
+| Touch    | Tap a position        | Tap the same position again | Tap another position      | Tap outside the chart   |
+| Keyboard | Arrow keys, Home, End | Enter or Space              | Arrow keys                | Escape                  |
+
+A click on the pinned position releases the pin too. The readout, the table below the chart and the
+text for screen readers contain the same values.
+
+## Data
+
+- The horizontal column holds `Date`, `number` or `string`. A `string` is a name, and names keep the
+  order of the rows. Rows with dates or numbers are sorted.
+- The other columns hold a `number`, a decimal number as text such as `'1049.90'`, or `null`. Text
+  keeps its digits in the readout and the table. Sums and changes are computed as `number`.
+- `null` is a gap: the line stops, and the readout shows a dash. `NaN`, `Infinity` and other text
+  are gaps too, with a warning in development.
+- `timeZone` decides where a day, a week and a month start. The default is `UTC`.
+- A name that `Intl` does not know as a time zone throws its `RangeError`.
+- When two rows have the same position, the last one applies, with a warning in development.
+
+`status` is `ready`, `loading`, `empty`, `unavailable` or `partial`. The chart has the same height
+in all of them. A chart without a value is `empty`.
+
+### Limits
+
+| Limit                                             | Value                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it  |
+| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts   |
+| Steps that `bin` returns                          | 1,000, and one last step for all higher values              |
+| Script in the browser, compressed, without Preact | 14 KB for `createChart`, 15.5 KB for `OverTime` or `Spread` |
+
+## Styles
+
+The charts read the roles of the theme. Set one of these variables on any element around a chart to
+change only the charts inside of it:
+
+| Variable                                                   | Default                                                    |
+| ---------------------------------------------------------- | ---------------------------------------------------------- |
+| `--ns-chart-1` to `--ns-chart-8`                           | The text color, when the theme does not set them           |
+| `--ns-chart-surface`, `--ns-chart-ink`, `--ns-chart-label` | `--ns-card`, `--ns-card-fg`, `--ns-muted-fg`               |
+| `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track`   | 12, 40 and 9 percent of the text color                     |
+| `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure` | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm` |
+| `--ns-chart-height`                                        | `15rem`                                                    |
+| `--ns-chart-gap`                                           | `--ns-space-3`                                             |
+| `--ns-chart-bar-radius`                                    | `--ns-radius-sm`                                           |
+| `--ns-chart-bar`                                           | `0.72`, the part of its room that a bar fills              |
+| `--ns-chart-line`, `--ns-chart-dash`                       | `2px`, `3 4`                                               |
+
+The rules are in the cascade layer `ns-chart`, so a rule of the app without a layer wins:
+
+```css
+.ns-plot [data-part='title'] {
+  text-transform: uppercase;
+}
+```
+
+The attributes `data-chart-marks`, `data-chart-axis`, `data-chart-grid` and `data-chart-readout`
+change these four settings for the charts inside of any element.
+
+## Content security policy
+
+The position of a mark is in its `style` attribute, so the policy of the page needs
+`style-src-attr 'unsafe-inline'`. The stylesheets are files of the app, and the package runs no
+inline script. The JSON of `ChartProvider` is data that no browser runs.
+
+## Public surface
+
+| Entry         | Exports                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| `.`           | `createChart`, `createMark`, `useChartLink`, `ChartProvider`, `ChartScope` and their types      |
+| `./marks`     | `Between`, `Groups`, `Strip`, `Brush`                                                           |
+| `./over-time` | `OverTime` and its types                                                                        |
+| `./spread`    | `Spread`, `bin` and their types                                                                 |
+| `./questions` | `CHART_QUESTIONS`, `CHART_SETTINGS` and the state machine of a reader. This entry has no Preact |
+
+`CHART_QUESTIONS` also lists the questions whose component does not exist yet. `forms` accepts a
+form for each of them.
+
+## Required permissions
+
+None. The package reads no file, no environment variable and no address.
+
+## Docs
+
+- **Reference**:
+  [rickylabs.github.io/netscript/reference/charts/](https://rickylabs.github.io/netscript/reference/charts/)
+- **Design of the package**:
+  [RFC 0027](https://github.com/rickylabs/netscript/blob/main/rfcs/0027-charts-package.md)
+- **API docs on JSR**: [jsr.io/@netscript/charts/doc](https://jsr.io/@netscript/charts/doc)
+
+## Compatibility
+
+The package depends on Preact. In a browser without CSS anchor positioning, the readout stays inside
+of the plot. Text from right to left needs `dir='rtl'` on an element around the chart, and
+`dir='auto'` has no effect on a chart.
+
+## License
+
+Apache-2.0, see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
+JSR with cryptographically verified provenance.

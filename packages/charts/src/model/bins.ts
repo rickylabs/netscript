@@ -28,7 +28,7 @@ const MOST_STEPS = 1000;
  * import { bin } from '@netscript/charts/spread';
  *
  * const days = bin([1, 2, 2, 3, 12, 40], 5, 20);
- * // 0 to 5: 4, 5 to 10: 0, 10 to 15: 1, 15 to 20: 0, over 20: 1
+ * // 0 to 5: 4, 5 to 10: 0, 10 to 15: 1, 15 to 20: 0, 20 or more: 1
  * ```
  *
  * @param values The values. A value that is not a finite number of zero or more is left out.

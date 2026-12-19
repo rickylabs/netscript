@@ -109,7 +109,7 @@ function explanation(
   const last = data.at(-1);
   if (last?.to !== Infinity) return undefined;
   return form === 'curve' || form === 'mirror'
-    ? fill(messages.moreOver, { count: full(last.count), value: full(last.from) })
+    ? fill(messages.notDrawn, { count: full(last.count), value: full(last.from) })
     : fill(messages.lastBar, { value: full(last.from) });
 }
 
@@ -169,15 +169,15 @@ export function Spread(props: SpreadProps): ChartContent {
       x={round ? 'middle' : 'from'}
       view={round && closed.length ? [closed[0].from, closed[closed.length - 1].to] : undefined}
       xFormat={numbers}
-      xLabel={messages.from}
+      xLabel={messages.range}
       name={({ from, to }) =>
         to === Infinity
-          ? fill(messages.over, { value: full(from) })
+          ? fill(messages.lastStep, { value: full(from) })
           : range(messages.step, from, to)}
       form={form}
       curve='smooth'
       figure={figure ?? (counted ? full(median) : undefined)}
-      note={note ?? (counted ? messages.inTheMiddle : undefined)}
+      note={note ?? (counted ? messages.medianNote : undefined)}
       footer={footer ?? (counted ? explanation(form, props, messages, full) : undefined)}
     >
       {round

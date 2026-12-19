@@ -28,7 +28,7 @@ Deno.test('Spread draws every form with its middle', async (t) => {
       const page = html(<Spread {...ANSWERS} form={form} />);
       assertStringIncludes(page, `data-form="${form}"`);
       assertStringIncludes(page, 'Median');
-      assertStringIncludes(page, 'in the middle');
+      assertStringIncludes(page, '<span>median</span>');
       assert(!/NaN|undefined|Infinity|\[object/.test(page), form);
     });
   }
@@ -79,11 +79,11 @@ Deno.test('a chart without data says so in place of its axes', async (t) => {
     assertStringIncludes(html(<OverTime {...SENT} data={[]} />), 'data-status="empty"');
     const page = html(<Spread {...ANSWERS} data={[]} />);
     assertStringIncludes(page, 'data-status="empty"');
-    assert(!page.includes('in the middle'));
+    assert(!page.includes('median'));
   });
   await t.step('partial data keeps its chart and its table', () => {
     const page = html(<OverTime {...SENT} status='partial' />);
-    assertStringIncludes(page, 'Some data is still missing');
+    assertStringIncludes(page, 'Some data is missing');
     assertStringIncludes(page, '<table');
   });
 });
@@ -106,8 +106,8 @@ Deno.test('the table shows 500 rows and says how many there are', () => {
 Deno.test('a spread says what the last bar or a dot counts', () => {
   const page = (form: typeof CHART_QUESTIONS.spread[number]) =>
     html(<Spread {...ANSWERS} form={form} />);
-  assertStringIncludes(page('bars'), 'The last bar counts everything over 48');
-  assertStringIncludes(page('curve'), 'more over 48');
-  assertStringIncludes(page('dots'), 'One dot: ');
+  assertStringIncludes(page('bars'), 'The last bar counts all values of 48 or more');
+  assertStringIncludes(page('curve'), 'Values of 48 or more that are not drawn: ');
+  assertStringIncludes(page('dots'), ': one dot stands for ');
   assertStringIncludes(html(<Spread {...ANSWERS} data={bin([0.1, 0.3, 0.6], 0.25)} />), '0.25');
 });
