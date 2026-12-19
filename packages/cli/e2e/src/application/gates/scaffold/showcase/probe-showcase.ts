@@ -32,10 +32,109 @@ export function renderedOrderActivity(source: string, reference: string): boolea
       item.includes(reference) && /\bupdated\b/.test(item)
     );
 }
-async function html(base: string, path: string): Promise<string> {
-  const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(15000) });
-  assert(response.status === 200, `${path}: expected HTTP 200, received ${response.status}`);
-  return visibleHtml(await response.text());
+
+/** A browser without JavaScript: it follows no redirect by itself and keeps its cookies. */
+function createVisitor(base: string) {
+  const cookies = new Map<string, string>();
+  const send = async (path: string, init: RequestInit = {}) => {
+    const response = await fetch(new URL(path, base), {
+      ...init,
+      headers: {
+        ...init.headers,
+        // A cookie of another program on this host must not break the app.
+        cookie: ['=other', ...[...cookies].map(([name, value]) => `${name}=${value}`)].join('; '),
+      },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15000),
+    });
+    for (const cookie of response.headers.getSetCookie()) {
+      const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie)!;
+      if (!value) {
+        cookies.delete(name!);
+        continue;
+      }
+      assert(/;\s*HttpOnly/i.test(cookie), `A script in the page can read the cookie ${name}`);
+      cookies.set(name!, value);
+    }
+    return response;
+  };
+  return {
+    cookies,
+    send,
+    async html(path: string): Promise<string> {
+      const response = await send(path);
+      assert(response.status === 200, `${path}: expected HTTP 200, received ${response.status}`);
+      return visibleHtml(await response.text());
+    },
+    async json(path: string): Promise<unknown> {
+      const response = await send(path, { headers: { accept: 'application/json' } });
+      assert(response.status === 200, `${path}: expected HTTP 200, received ${response.status}`);
+      return await response.json();
+    },
+    /** Send a form of the app. Returns the address that the app opens next. */
+    async submit(path: string, fields: Record<string, string> = {}): Promise<string | null> {
+      const response = await send(path, {
+        method: 'POST',
+        headers: { origin: new URL(base).origin },
+        body: new URLSearchParams(fields),
+      });
+      await response.body?.cancel();
+      return response.status === 303 ? response.headers.get('location') : null;
+    },
+  };
+}
+type Visitor = ReturnType<typeof createVisitor>;
+
+async function redirectOf(visitor: Visitor, path: string): Promise<string | null> {
+  const response = await visitor.send(path);
+  await response.body?.cancel();
+  return response.status === 303 ? response.headers.get('location') : null;
+}
+
+/** Sign in as a person does: ask for a code, read it in the local inbox and enter it. */
+async function signIn(base: string, email: string, next: string): Promise<Visitor> {
+  const visitor = createVisitor(base);
+  const page = `/sign-in?${new URLSearchParams({ next })}`;
+  assert(await visitor.submit(page, { email }) === page, 'The shop did not send a sign-in code');
+  assert((await visitor.html(page)).includes(email), 'Sign-in did not ask for the code');
+  const code = /Your code is (\d{6})/.exec(await visitor.html('/inbox'))?.[1];
+  assert(code, 'The local inbox has no sign-in code');
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert(await visitor.submit(page, { code: wrong }) === null, 'Sign-in accepted a wrong code');
+  assert(await visitor.submit(page, { code }) === next, 'Sign-in refused its own code');
+  return visitor;
+}
+
+/** The back office opens only for people who work for the seller. */
+async function probeAccess(base: string): Promise<Visitor> {
+  const stranger = createVisitor(base);
+  const guarded = await redirectOf(stranger, '/admin/orders?status=paid');
+  assert(
+    guarded === '/sign-in?next=%2Fadmin%2Forders%3Fstatus%3Dpaid',
+    `A visitor without a session reached the back office (${guarded})`,
+  );
+  assert(
+    (await stranger.submit('/admin/orders/1/fulfil'))?.startsWith('/sign-in'),
+    'A visitor without a session started a fulfilment',
+  );
+  const customer = await signIn(base, 'maya@example.com', '/admin/orders');
+  assert(
+    (await redirectOf(customer, '/admin/orders'))?.startsWith('/sign-in'),
+    'A customer reached the back office',
+  );
+  assert(
+    (await customer.html('/sign-in')).includes('No access to the back office'),
+    'A customer does not learn why the back office stays closed',
+  );
+  const former = await signIn(base, 'owner@example.com', '/admin/orders');
+  const session = new Map(former.cookies);
+  assert(await former.submit('/sign-out') === '/sign-in', 'Sign-out failed');
+  for (const [name, value] of session) former.cookies.set(name, value);
+  assert(
+    (await redirectOf(former, '/admin/orders'))?.startsWith('/sign-in'),
+    'A session still works after sign-out',
+  );
+  return await signIn(base, 'owner@example.com', '/admin');
 }
 async function eventually<T>(
   read: () => Promise<T>,
@@ -65,31 +164,33 @@ export async function probeShowcase(
   const urls = await resolveResourceUrlsFromAppHost(appHost, appName);
   assert(urls.length, 'Aspire did not publish the app endpoint');
   const base = urls[0]!;
+  await eventually(
+    () => createVisitor(base).html('/sign-in'),
+    (source) => source.includes('Send code'),
+    'The sign-in page did not render',
+  );
+  const staff = await probeAccess(base);
   const records = await eventually(
-    async () => {
-      const response = await fetch(new URL('/orders', base), {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(15000),
-      });
-      assert(response.status === 200, 'Orders did not serve their documented read');
-      return recordsSchema.parse(await response.json());
-    },
+    async () => recordsSchema.parse(await staff.json('/admin/orders')),
     (value) => value.total === 40,
     'Seeded orders did not render',
   );
   assert(
-    (await html(base, '/orders')).includes('SO-10482'),
+    (await staff.html('/admin/orders')).includes('SO-10482'),
     'Orders table did not render its seeded reference',
   );
   for (
-    const [path, content] of [['/customers', 'Alpenhaus'], ['/products', 'Form oak chair']] as const
+    const [path, content] of [['/admin/customers', 'Alpenhaus'], [
+      '/admin/products',
+      'Form oak chair',
+    ]] as const
   ) {
     assert(
-      (await html(base, path)).includes(content),
+      (await staff.html(path)).includes(content),
       `${path}: saved catalogue content did not render`,
     );
   }
-  const assistant = await html(base, '/ai');
+  const assistant = await staff.html('/admin/ai');
   const credentialPresent = [
     'ANTHROPIC_API_KEY',
     'ANTHROPIC_AUTH_TOKEN',
@@ -121,39 +222,24 @@ export async function probeShowcase(
   );
   const candidates: z.infer<typeof orderRowsSchema> = [];
   for (const status of ['pending', 'awaiting_payment', 'paid']) {
-    const response = await fetch(new URL(`/orders?status=${status}`, base), {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(15000),
-    });
-    assert(response.status === 200, 'The documented order status filter failed');
-    candidates.push(...z.object({ rows: orderRowsSchema }).parse(await response.json()).rows);
+    const page = await staff.json(`/admin/orders?status=${status}`);
+    candidates.push(...z.object({ rows: orderRowsSchema }).parse(page).rows);
     if (candidates.length >= 2) break;
   }
   assert(candidates.length >= 2, 'The seeded sample needs two orders eligible for fulfilment');
   for (const [index, action] of ['fulfil', 'webhook'].entries()) {
     const order = candidates[index]!;
-    const detail = await html(base, `/orders/${order.id}`);
+    const detail = await staff.html(`/admin/orders/${order.id}`);
     assert(
       detail.includes('Order items') && detail.includes('Order journey'),
       'Order detail did not render its commerce extensions',
     );
-    const response = await fetch(new URL(`/orders/${order.id}/${action}`, base), {
-      method: 'POST',
-      headers: {
-        origin: new URL(base).origin,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
-      body: '',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(15000),
-    });
-    await response.body?.cancel();
     assert(
-      response.status === 303,
-      `${action}: expected the same-origin form redirect, received ${response.status}`,
+      await staff.submit(`/admin/orders/${order.id}/${action}`) === `/admin/orders/${order.id}`,
+      `${action}: expected the same-origin form redirect`,
     );
     const completed = await eventually(
-      () => html(base, `/orders/${order.id}`),
+      () => staff.html(`/admin/orders/${order.id}`),
       (source) =>
         /data-order-worker=["']completed["']/.test(source) &&
         /data-order-saga=["']completed["']/.test(source),
@@ -175,21 +261,16 @@ export async function probeShowcase(
     }
     await eventually(
       async () => {
-        const response = await fetch(
-          new URL(`/orders?search=${encodeURIComponent(order.reference)}`, base),
-          {
-            headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(15000),
-          },
+        const page = await staff.json(
+          `/admin/orders?search=${encodeURIComponent(order.reference)}`,
         );
-        assert(response.status === 200, 'Could not reread the persisted order');
-        return z.object({ rows: orderRowsSchema }).parse(await response.json()).rows;
+        return z.object({ rows: orderRowsSchema }).parse(page).rows;
       },
       (rows) => rows.some((row) => row.id === order.id && row.status === 'shipped'),
       `${action}: the saved order never became shipped`,
     );
     const overview = await eventually(
-      () => html(base, '/'),
+      () => staff.html('/admin'),
       (source) => renderedOrderActivity(source, order.reference),
       `${action}: stream-linked order activity did not render`,
     );
@@ -199,6 +280,7 @@ export async function probeShowcase(
     JSON.stringify({
       gate: 'showcase.walkthrough',
       ok: true,
+      access: 'staff-only',
       seededOrders: records.total,
       catalogue: 'rendered',
       worker: 'completed',

@@ -2,14 +2,23 @@
 import { createServiceClient } from '@netscript/sdk/client';
 import { getServiceUrl } from '@netscript/sdk/discovery';
 import { createInProcessTransport } from '@netscript/sdk/in-process';
+import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
 import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
 import { ShopContractV1 } from '../../../contracts/versions/v1/shop.contract.ts';
 import { localServices } from './scaffold-service-context.ts';
+import { isSameOrigin, sessionToken } from './session.ts';
 
 /** Stop a call when the visitor leaves the page, or after five seconds. */
-const callContext = (request: Request) => ({
+export const callContext = (request: Request) => ({
   signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
+});
+
+/** Send the session of the visitor with every call that needs one. Answers stay out of caches. */
+const session = createBearerSdkClientContribution<{ accessToken?: string }>({
+  context: { accessToken: 'optional' },
+  resolveCredential: ({ context }) => context.accessToken,
+  responseCache: { mode: 'direct-only' },
 });
 
 /** A typed client for the shop service, with the context for calls in this request. */
@@ -20,8 +29,9 @@ export function shopClient(request: Request) {
       serviceName: 'shop',
       routerName: 'shop',
       transport: localServices.has('shop') ? createInProcessTransport() : undefined,
+      contributions: [session] as const,
     }),
-    context: callContext(request),
+    context: { ...callContext(request), accessToken: sessionToken(request) },
   };
 }
 const workers = () =>
@@ -92,8 +102,7 @@ export async function fulfilOrder(
   value: string,
   through: 'job' | 'webhook',
 ): Promise<Response> {
-  const origin = request.headers.get('origin');
-  if (origin !== new URL(request.url).origin) {
+  if (!isSameOrigin(request)) {
     return new Response('The request must come from this app.', { status: 403 });
   }
   const id = orderId(value);
@@ -116,7 +125,7 @@ export async function fulfilOrder(
       correlationId: `order-${id}`,
     }, { context });
   }
-  return new Response(null, { status: 303, headers: { location: `/orders/${id}` } });
+  return new Response(null, { status: 303, headers: { location: `/admin/orders/${id}` } });
 }
 
 /** What a page receives when its data is there. */

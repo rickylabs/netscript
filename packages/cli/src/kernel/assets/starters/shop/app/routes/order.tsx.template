@@ -3,8 +3,8 @@ import { scaffoldAmount, scaffoldDate, scaffoldInitials, scaffoldLocale, scaffol
 import { loadFulfilment, loadOrder } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import type { OrderDetail } from '../../../../contracts/versions/v1/shop.contract.ts';
-import { type FulfilmentData, OrderFulfilment } from '../(_components)/order-fulfilment.tsx';
+import type { OrderDetail } from '../../../../../contracts/versions/v1/shop.contract.ts';
+import { type FulfilmentData, OrderFulfilment } from '../../(_components)/order-fulfilment.tsx';
 
 interface OrderProps {
   readonly order: Awaited<ReturnType<typeof loadOrder>>;

@@ -6,6 +6,18 @@ model Seller {
   currency String
   products Product[]
   orders   Order[]
+  members  SellerMember[]
+}
+
+/// A person who works for a seller. Members can open the back office of their seller.
+model SellerMember {
+  sellerId Int
+  userId   String
+  seller   Seller   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  user     AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sellerId, userId])
+  @@index([userId])
 }
 
 /// The slug is a part of the address of the product, so it is unique in the whole shop.
@@ -100,4 +112,65 @@ model OrderLine {
   variant     ProductVariant @relation(fields: [variantId], references: [id])
 
   @@unique([orderId, variantId])
+}
+
+/// A person who can sign in. The sign-in library owns this model and the three models below.
+model AuthUser {
+  id            String         @id
+  name          String
+  email         String         @unique
+  emailVerified Boolean        @default(false)
+  image         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  sessions      AuthSession[]
+  accounts      AuthAccount[]
+  memberships   SellerMember[]
+}
+
+model AuthSession {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A sign-in through another provider. Sign-in by email does not use it.
+model AuthAccount {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+/// A code that waits for its owner. It keeps a keyed hash of the code, never the code itself.
+model AuthVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
 }

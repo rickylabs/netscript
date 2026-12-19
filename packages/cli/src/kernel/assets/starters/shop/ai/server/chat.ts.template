@@ -17,7 +17,7 @@ import {
   TURN_TIMEOUT_MS,
 } from './contracts.ts';
 import type { ThreadStore } from './thread-store.ts';
-import { orderTools } from './orders.ts';
+import type { orderTools } from './orders.ts';
 import { chatEvents } from './wire.ts';
 
 export interface AssistantDependencies {
@@ -25,7 +25,7 @@ export interface AssistantDependencies {
   readonly authenticate: (request: Request) => Promise<string | undefined>;
   readonly configured: () => boolean;
   readonly provider: () => Promise<{ provider: ChatModelProviderPort; model: string }>;
-  readonly tools?: typeof orderTools;
+  readonly tools: (signal: AbortSignal) => ReturnType<typeof orderTools>;
   readonly target?: (sessionId: string) => NetScriptChatSessionTarget;
 }
 
@@ -73,7 +73,6 @@ async function* empty(): AsyncIterable<never> {}
 /** Request boundaries always authenticate before touching conversation data or tools. */
 export function createAssistant(deps: AssistantDependencies) {
   const target = deps.target ?? ((sessionId: string) => ({ sessionId }));
-  const tools = deps.tools ?? orderTools;
   const stream = { streamPath: CHAT_STREAM_PATH };
   return {
     async page(request: Request): Promise<ChatPageData> {
@@ -137,7 +136,7 @@ export function createAssistant(deps: AssistantDependencies) {
         const [{ provider, model }, snapshot, mcp] = await Promise.all([
           deps.provider(),
           resolveChatSnapshot({ ...stream, target: target(id) }),
-          tools(signal),
+          deps.tools(signal),
         ]);
         signal.throwIfAborted();
         // Native snapshots were written by our server, never accepted from a browser body.
@@ -199,7 +198,7 @@ export function createAssistant(deps: AssistantDependencies) {
       if (!sameOrigin(request)) return reply('Forbidden', 403);
       if (!await deps.authenticate(request)) return reply('Sign in to use the order tools', 401);
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
-      const { server } = await tools(signal);
+      const { server } = await deps.tools(signal);
       const response = await server.handle(request);
       for (const [key, value] of Object.entries(responseHeaders)) response.headers.set(key, value);
       return response;

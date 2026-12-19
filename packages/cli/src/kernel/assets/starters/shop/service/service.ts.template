@@ -1,0 +1,62 @@
+/** The shop service: its API, who may call it, and the local inbox. */
+import {
+  createServicePreset,
+  type DefineServiceOptions,
+  type ServiceBuilder,
+  type ServiceHandler,
+} from '@netscript/service';
+import {
+  type AuthenticatorPort,
+  createCompositeAuthenticator,
+  createContractAuthorizer,
+} from '@netscript/service/auth';
+import { isLocalHost, type Mail } from './adapters/mail.ts';
+import type { SignIn } from './application/accounts.ts';
+import type { Shop } from './application/shop.ts';
+import { createRouter, type Router } from './router.ts';
+
+export interface ShopServiceDependencies {
+  readonly shop: Shop;
+  readonly signIn: SignIn;
+  readonly mail: Pick<Mail, 'mode' | 'inbox'>;
+  /** Ways to prove an identity: a background job of this installation, or a signed-in person. */
+  readonly authenticators: readonly AuthenticatorPort[];
+  readonly port: number;
+  readonly database?: DefineServiceOptions['db'];
+}
+
+export function createShopService(
+  { shop, signIn, mail, authenticators, port, database }: ShopServiceDependencies,
+): ServiceBuilder<Router> {
+  const router = createRouter({ shop, signIn });
+  const service = createServicePreset(router, {
+    auth: {
+      authn: {
+        authenticator: createCompositeAuthenticator(authenticators),
+        allowAnonymous: ['/health', '/api/docs', '/api/openapi.json'],
+      },
+      // The contract says who may call a procedure. A call without a rule needs an identity.
+      authz: { authorizer: createContractAuthorizer(router) },
+    },
+    name: 'shop',
+    version: '1.0.0',
+    port,
+    db: database,
+    openapi: { title: 'Shop API', description: 'Accounts, products, customers and orders' },
+    debug: true,
+    bodyLimit: { maxBytes: 1024 * 1024 },
+  });
+  return mail.mode === 'inbox' ? service.route('get', '/inbox', localInbox(mail)) : service;
+}
+
+/** Local email contains sign-in codes, so only a program on this computer can read it. */
+function localInbox(mail: Pick<Mail, 'inbox'>): ServiceHandler {
+  return (context) => {
+    const caller = context.env?.remoteAddr;
+    const local = caller && 'hostname' in caller && isLocalHost(caller.hostname) &&
+      isLocalHost(new URL(context.req.url).hostname);
+    if (!local) return context.notFound();
+    context.header('cache-control', 'no-store');
+    return context.json(mail.inbox);
+  };
+}

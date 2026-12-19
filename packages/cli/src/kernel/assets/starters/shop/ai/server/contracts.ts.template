@@ -11,6 +11,12 @@ export interface ChatThread {
   readonly createdAt: string;
 }
 
+/** The signed-in person on the server. It never reaches the browser. */
+export interface AssistantVisitor {
+  readonly subject: string;
+  readonly accessToken: string;
+}
+
 export type ChatPageData =
   | { readonly state: 'connect-provider' | 'sign-in' | 'unavailable' }
   | { readonly state: 'ready'; readonly threads: readonly ChatThread[] };

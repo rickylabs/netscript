@@ -3,6 +3,7 @@ import { getCookies } from '@std/http/cookie';
 import { RPCHandler } from '@orpc/server/fetch';
 import { createFakeChatModelProvider } from '@netscript/ai/testing';
 import { createAssistant } from './ai/assistant/chat.ts';
+import { ordersReader, orderTools } from './ai/assistant/orders.ts';
 import { createThreadStore } from './ai/assistant/thread-store.ts';
 import { startAssistantStreams } from './ai/assistant/streams-host.ts';
 import { ShopV1 } from './contracts/versions/v1/shop.contract.ts';
@@ -67,6 +68,7 @@ const runtime = createAssistant({
       ]),
     };
   },
+  tools: (signal) => orderTools(signal, ordersReader('browser-session')),
 });
 const css = await Deno.readTextFile('./browser.css');
 const bundle = await Deno.readFile('./browser.js');

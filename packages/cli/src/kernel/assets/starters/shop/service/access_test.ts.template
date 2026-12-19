@@ -1,0 +1,141 @@
+import { assertEquals } from '@std/assert';
+import type { Account } from '@{{projectName}}/contracts';
+import type { AuthenticatorPort } from '@netscript/service/auth';
+import { accountPrincipal, type SignIn, SignInError } from './application/accounts.ts';
+import type { Shop } from './application/shop.ts';
+import { createShopService } from './service.ts';
+
+const person = (id: string, seller: Account['seller'] = null): Account => ({
+  id,
+  name: id,
+  email: `${id}@example.com`,
+  seller,
+});
+const people: Record<string, Account> = {
+  ines: person('ines', { id: 1, name: 'First seller' }),
+  noah: person('noah', { id: 2, name: 'Second seller' }),
+  maya: person('maya'),
+};
+
+/** Each name is a token, so a test can call the service as any person. */
+const sessions: AuthenticatorPort = {
+  authenticate(request) {
+    const name = request.header('authorization')?.replace('Bearer ', '') ?? '';
+    const account = people[name];
+    return account
+      ? { ok: true, principal: accountPrincipal(account, `session-${name}`) }
+      : { ok: false, reason: 'session_missing' };
+  },
+};
+
+function testService() {
+  const sellers: number[] = [];
+  const ended: string[] = [];
+  const shop: Shop = {
+    products: (seller) => {
+      sellers.push(seller);
+      return Promise.resolve([]);
+    },
+    customers: (seller) => {
+      sellers.push(seller);
+      return Promise.resolve([]);
+    },
+    orders: (seller) => {
+      sellers.push(seller);
+      return Promise.resolve({ data: [], total: 0 });
+    },
+    order: (seller) => {
+      sellers.push(seller);
+      return Promise.resolve(null);
+    },
+    advance: () => Promise.reject(new Error('Only a job can do this.')),
+  };
+  const signIn: SignIn = {
+    requestCode: () => Promise.reject(new SignInError('too-many-tries', 'Wait.', { retryAfter: 90, limit: 5 })),
+    signIn: () => Promise.reject(new SignInError('wrong-code', 'The code is wrong.')),
+    signOut: (session) => Promise.resolve(void ended.push(session)),
+  };
+  const message = { id: '1', to: 'ines@example.com', subject: 'Code', text: '', sentAt: '' };
+  const app = createShopService({
+    shop,
+    signIn,
+    mail: { mode: 'inbox', inbox: [message] },
+    authenticators: [sessions],
+    port: 0,
+  }).build();
+  const call = async (path: string, name?: string, body?: unknown, method = 'GET') => {
+    const response = await app.request(`http://localhost/api${path}`, {
+      method: body ? 'POST' : method,
+      headers: {
+        ...(name ? { authorization: `Bearer ${name}` } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  return { app, call, sellers, ended };
+}
+
+const BACK_OFFICE = ['/shop/products', '/shop/customers', '/shop/orders', '/shop/orders/1'];
+
+Deno.test('only staff can read the back office', async () => {
+  const { call, sellers } = testService();
+  for (const path of BACK_OFFICE) {
+    assertEquals((await call(path)).status, 401, path);
+    assertEquals((await call(path, 'nobody')).status, 401, path);
+    assertEquals((await call(path, 'maya')).status, 403, path);
+  }
+  assertEquals(sellers, []);
+});
+
+Deno.test('staff reads the data of its own seller', async () => {
+  const { call, sellers } = testService();
+  for (const path of BACK_OFFICE) await call(path, 'ines');
+  assertEquals(sellers, [1, 1, 1, 1]);
+  for (const path of BACK_OFFICE) await call(path, 'noah');
+  assertEquals(sellers.slice(4), [2, 2, 2, 2]);
+});
+
+Deno.test('a person cannot move an order, not even staff', async () => {
+  const { call } = testService();
+  const step = { step: 'ship' };
+  assertEquals((await call('/shop/orders/1/fulfilment', undefined, step)).status, 401);
+  assertEquals((await call('/shop/orders/1/fulfilment', 'maya', step)).status, 403);
+  assertEquals((await call('/shop/orders/1/fulfilment', 'ines', step)).status, 403);
+});
+
+Deno.test('a person reads their own account and ends their own session', async () => {
+  const { call, ended } = testService();
+  assertEquals((await call('/shop/account')).status, 401);
+  assertEquals((await call('/shop/account', 'maya')).body, people.maya);
+  assertEquals((await call('/shop/account', 'ines')).body, people.ines);
+  assertEquals((await call('/shop/account/session', 'maya', undefined, 'DELETE')).status, 200);
+  assertEquals(ended, ['session-maya']);
+});
+
+Deno.test('a failed sign-in says what went wrong', async () => {
+  const { call } = testService();
+  const email = 'maya@example.com';
+  const wrong = await call('/shop/account/session', undefined, { email, code: '000000' });
+  assertEquals(wrong.body.data.fieldErrors, { code: ['The code is wrong.'] });
+  const tries = await call('/shop/account/code', undefined, { email });
+  assertEquals([tries.status, tries.body.data.retryAfter], [429, 90]);
+});
+
+Deno.test('the local inbox answers programs on this computer only', async () => {
+  const { app } = testService();
+  const read = async (hostname?: string, url = 'http://localhost/inbox') => {
+    const env = hostname
+      ? { remoteAddr: { transport: 'tcp' as const, hostname, port: 5000 } }
+      : undefined;
+    const response = await app.request(url, undefined, env);
+    await response.body?.cancel();
+    return response.status;
+  };
+  assertEquals(await read('127.0.0.1'), 200);
+  assertEquals(await read('192.168.1.20'), 404);
+  assertEquals(await read(), 404);
+  // A web page can point its own name at this computer.
+  assertEquals(await read('127.0.0.1', 'http://shop.example.com/inbox'), 404);
+});
