@@ -169,10 +169,12 @@ export const forms_1: readonly ComponentContract[] = [
         'description': 'Supported Utility public prop; native attributes pass through separately.',
       },
       'iconStart': {
-        'kind': 'boolean',
+        'kind': 'slot',
+        'description': 'Decorative icon before the text, hidden from screen readers.',
       },
       'iconEnd': {
-        'kind': 'boolean',
+        'kind': 'slot',
+        'description': 'Decorative icon after the text, hidden from screen readers.',
       },
       'value': {
         'kind': 'text',
@@ -184,6 +186,10 @@ export const forms_1: readonly ComponentContract[] = [
     'parts': [
       {
         'name': 'root',
+      },
+      {
+        'name': 'frame',
+        'when': 'an icon is supplied; the input stays the root',
       },
       {
         'name': 'icon-start',
@@ -232,11 +238,17 @@ export const forms_1: readonly ComponentContract[] = [
           'Transient hover, focus and pressed behavior also uses native CSS pseudo-classes.',
       },
     },
-    'booleans': [
-      'iconStart',
-      'iconEnd',
+    'booleans': [],
+    'slots': [
+      {
+        'name': 'iconStart',
+        'part': 'icon-start',
+      },
+      {
+        'name': 'iconEnd',
+        'part': 'icon-end',
+      },
     ],
-    'slots': [],
     'apg': 'native input',
     'keyboard': [
       {
@@ -261,7 +273,7 @@ export const forms_1: readonly ComponentContract[] = [
     ],
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',
-      'Text and value anatomy is native control content; custom adornments remain planned.',
+      'Text and value anatomy is native control content. Icons are decorative; InputGroup takes controls.',
     ],
   },
   {

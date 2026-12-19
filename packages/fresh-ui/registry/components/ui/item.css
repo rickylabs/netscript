@@ -9,7 +9,8 @@
 .ns-item [data-part='description'] { margin-block-start: var(--ns-space-1); font-size: var(--ns-text-small); color: var(--ns-muted-fg); }
 .ns-item > :is([data-part='header'],[data-part='footer']) { flex-basis: 100%; }
 .ns-item > [data-part='actions'] { display: flex; align-items: center; gap: var(--ns-control-gap); }
-.ns-item > [data-part='chevron'] { color: var(--ns-muted-fg); }
+.ns-item > [data-part='time'] { flex: none; font-family: var(--ns-font-number, var(--ns-font-mono)); font-size: var(--ns-text-caption); font-variant-numeric: tabular-nums; color: var(--ns-muted-fg); }
+.ns-item > [data-part='chevron'] { display: inline-flex; font-size: var(--ns-size-icon-md, 16px); color: var(--ns-muted-fg); }
 .ns-item a:focus-visible, .ns-item button:focus-visible { outline: 2px solid var(--ns-ring); outline-offset: 2px; }
 [dir='rtl'] .ns-item > [data-part='chevron'] { transform: scaleX(-1); }
 .ns-item:hover { background: var(--ns-muted); }

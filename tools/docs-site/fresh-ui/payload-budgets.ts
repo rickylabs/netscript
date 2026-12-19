@@ -34,7 +34,10 @@ export const PAYLOAD_BUDGETS = {
   //   raised to the next 1,000 raw and 100 gzip bytes.
   // + #2890 notification-styles (inbox, preferences, snooze, toast and browser devices)
   // measured 383,417 -> 393,328 raw and 51,481 -> 53,507 gzip.
-  componentCss: { raw: 394_000, gzip: 53_600 },
+  // + #3070 component slots: badge emphasis and icon, link and extra-small button, icons in inputs,
+  //   horizontal field, field group and counter, notice actions and close, toggle group count, item
+  //   time and dialog summary: measured 388,006 -> 392,150 raw and 53,528 -> 54,714 gzip.
+  componentCss: { raw: 394_000, gzip: 54_800 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
