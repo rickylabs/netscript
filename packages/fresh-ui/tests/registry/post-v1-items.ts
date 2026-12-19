@@ -81,6 +81,8 @@ export const LEGACY_RUNTIME_DEPENDENCY_REPAIRS = [
   'pagination',
   'mcp-ui-widget',
   'tool-call-card',
+  'form-field',
+  'inline-notice',
 ] as const;
 
 /** Explicit new copied dependencies for audited existing components. */

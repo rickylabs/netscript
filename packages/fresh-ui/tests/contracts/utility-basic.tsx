@@ -7,7 +7,7 @@ import { Textarea } from '../../registry/components/ui/textarea.tsx';
 import { Select } from '../../registry/components/ui/select.tsx';
 import { Checkbox } from '../../registry/components/ui/checkbox.tsx';
 import { Switch } from '../../registry/components/ui/switch.tsx';
-import { FormField } from '../../registry/components/ui/form-field.tsx';
+import { FieldGroup, FormField } from '../../registry/components/ui/form-field.tsx';
 import { Search } from '../../registry/components/ui/search.tsx';
 import { Dropzone } from '../../registry/components/ui/dropzone.tsx';
 import { Avatar } from '../../registry/components/ui/avatar.tsx';
@@ -68,6 +68,14 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     render: () => <Button type='link' href='/example' icon='→' iconPosition='right'>Visit</Button>,
     parts: ['icon-end'],
   },
+  ...(['xs', 'sm', 'md', 'lg'] as const).map((size) => ({
+    component: 'button',
+    props: ['variant', 'size'],
+    scenario: `link/${size}`,
+    render: () => <Button variant='link' size={size}>See all</Button>,
+    parts: ['label'],
+    attributes: ['data-variant', 'data-size'],
+  })),
   {
     component: 'icon-button',
     props: [],
@@ -100,6 +108,16 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     attributes: ['data-size', 'data-state', 'data-content'],
   },
   {
+    component: 'input',
+    props: ['iconStart', 'iconEnd'],
+    scenario: 'icons',
+    render: () => (
+      <Input iconStart={<Icon name='search' />} iconEnd={<Icon name='calendar' />} value='Ada' />
+    ),
+    parts: ['frame', 'icon-start', 'icon-end'],
+    attributes: ['data-size', 'data-state', 'data-content'],
+  },
+  {
     component: 'textarea',
     props: [],
     scenario: 'disabled',
@@ -125,7 +143,9 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     component: 'switch',
     props: [],
     scenario: 'checked',
-    render: () => <Switch checked description='Description'>Choice</Switch>,
+    render: () => (
+      <Switch checked description='Description' textOn='Ein' textOff='Aus'>Choice</Switch>
+    ),
     parts: ['control', 'track', 'thumb', 'body', 'label', 'description'],
     attributes: ['data-state', 'data-checked'],
   },
@@ -141,6 +161,26 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     parts: ['label', 'error'],
     attributes: ['data-orientation', 'data-variant', 'data-state'],
   },
+  ...(['vertical', 'horizontal'] as const).map((orientation) => ({
+    component: 'field',
+    props: ['orientation', 'helpText', 'counter', 'legend'],
+    scenario: `group/${orientation}`,
+    render: () => (
+      <FieldGroup legend='Shipping' description='Where the order goes.'>
+        <FormField
+          label='Note'
+          name='note'
+          helpText='Optional'
+          counter='0 / 500'
+          orientation={orientation}
+        >
+          <Textarea name='note' />
+        </FormField>
+      </FieldGroup>
+    ),
+    parts: ['group', 'legend', 'label', 'control', 'description', 'counter'],
+    attributes: ['data-orientation', 'data-variant', 'data-state'],
+  })),
   {
     component: 'search',
     props: [],
@@ -188,6 +228,18 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     parts: ['label', 'dot'],
     attributes: ['data-variant', 'data-emphasis'],
   },
+  ...(['subtle', 'strong', 'outline'] as const).map((emphasis) => ({
+    component: 'badge',
+    props: ['emphasis', 'iconStart'],
+    scenario: `icon/${emphasis}`,
+    render: () => (
+      <Badge variant='warning' emphasis={emphasis} iconStart={<Icon name='alert-triangle' />}>
+        Awaiting payment
+      </Badge>
+    ),
+    parts: ['icon', 'dot', 'label'],
+    attributes: ['data-variant', 'data-emphasis'],
+  })),
   {
     component: 'badge',
     props: [],
@@ -260,6 +312,25 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     scenario: 'notice',
     render: () => <InlineNotice title='Notice'>Description</InlineNotice>,
     parts: ['icon', 'body', 'title', 'description'],
+    attributes: ['data-variant'],
+  },
+  {
+    component: 'inline-notice',
+    props: ['variant', 'title', 'children', 'icon', 'actions', 'onClose', 'closeLabel'],
+    scenario: 'actions',
+    render: () => (
+      <InlineNotice
+        variant='neutral'
+        title='Notice'
+        icon={<Icon name='bell' />}
+        actions={<Button size='sm'>Review</Button>}
+        closeLabel='Hide'
+        onClose={() => {}}
+      >
+        Description
+      </InlineNotice>
+    ),
+    parts: ['icon', 'body', 'title', 'description', 'actions', 'close'],
     attributes: ['data-variant'],
   },
   {

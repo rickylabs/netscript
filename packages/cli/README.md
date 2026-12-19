@@ -114,12 +114,13 @@ Each starter has the same two tasks: `deno task setup` prepares the application,
 The setup task installs the standard plugins and UI components, generates their wiring, and seeds
 40 orders with customers, products and line items. Follow an order through worker fulfilment,
 the order/payment/shipping saga and delivery webhook, then read its committed activity stream.
+The back office is at `/admin`. Sign in as `owner@example.com` with a code by email. During
+development, the code arrives in an inbox on your own computer.
 The generated `starter/README.md` describes the application and its extension points.
 
 The Assistant uses durable private conversations and read-only order MCP tools. Without a model
-credential it renders provider setup. Real model and OAuth/OIDC credentials are external
-prerequisites for signed-in chat; CI uses a stub provider. Private chat currently requires a POSIX
-host for credential-file permissions. SQLite uses the local Garnet fallback when Docker is absent;
+credential it renders provider setup. Private chat currently requires a POSIX host for
+credential-file permissions. SQLite uses the local Garnet fallback when Docker is absent;
 PostgreSQL requires Docker. Deno 2.9.8 and the pinned Aspire/.NET toolchain are required.
 
 ## Managed Garnet durability

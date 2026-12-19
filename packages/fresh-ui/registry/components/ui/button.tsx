@@ -32,11 +32,11 @@ type FreshAnchorNavigationAttributes = LinkAttributes & {
 /**
  * Visual variants for the shared button primitive.
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
 /**
  * Size variants for the shared button primitive.
  */
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'icon';
 /**
  * Native button `type` values supported by the shared primitive.
  */
@@ -151,6 +151,9 @@ export function Button(props: ButtonProps): VNode {
       onclick: nativeClick,
       ...linkProps
     }: typeof props & { onclick?: typeof props.onClick } = props;
+    // An unavailable link has no `href`, so only a caller handler needs the guard. Without one the
+    // link carries no handler, and a page that renders on the server can show it.
+    const linkClick = onLinkClick ?? nativeClick;
     const freshLinkProps: FreshAnchorNavigationAttributes = {
       ...linkProps,
       'f-client-nav': clientNav,
@@ -168,7 +171,7 @@ export function Button(props: ButtonProps): VNode {
         data-scope={props['data-scope'] ?? 'button'}
         aria-disabled={disabled || loading ? 'true' : linkProps['aria-disabled']}
         aria-busy={loading ? 'true' : undefined}
-        onClick={disabled || loading ? preventActivation : onLinkClick ?? nativeClick}
+        onClick={linkClick && (disabled || loading) ? preventActivation : linkClick}
       >
         {content}
       </a>

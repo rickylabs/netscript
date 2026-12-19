@@ -12,6 +12,7 @@ export const displayBasicFixtures: readonly ContractRenderFixture[] = [
         'title',
         'description',
         'media',
+        'time',
         'actions',
         'header',
         'footer',
@@ -20,13 +21,24 @@ export const displayBasicFixtures: readonly ContractRenderFixture[] = [
         'size',
         'children',
       ],
-      parts: ['media', 'content', 'title', 'description', 'actions', 'header', 'footer', 'chevron'],
+      parts: [
+        'media',
+        'content',
+        'title',
+        'description',
+        'time',
+        'actions',
+        'header',
+        'footer',
+        'chevron',
+      ],
       attributes: ['data-variant', 'data-size'],
       render: () => (
         <Item
           title={<a href='#item'>Order42</a>}
           description='Ready for review'
           media={<span aria-hidden='true'>▣</span>}
+          time={<time dateTime='2026-01-05'>2h</time>}
           actions={<button type='button'>Review order</button>}
           header='Recent order'
           footer='Updated today'

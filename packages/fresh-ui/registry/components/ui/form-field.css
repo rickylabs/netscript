@@ -1,19 +1,102 @@
+/* Label, control, message and counter are direct children, so a theme can place each of them. */
 .ns-field {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  row-gap: var(--ns-space-1);
+}
+
+.ns-field > * {
+  grid-column: 1 / -1;
+}
+
+.ns-field > :is([data-part='description'], [data-part='error-row']) {
+  grid-column: 1;
+}
+
+.ns-field > [data-part='counter'] {
+  grid-column: -2;
+}
+
+.ns-field > :is([data-part='description'], [data-part='error-row'], [data-part='counter']) {
+  align-self: baseline;
+}
+
+.ns-field__control {
+  display: grid;
   gap: var(--ns-space-1);
+  min-width: 0;
+}
+
+.ns-field__counter {
+  margin-block-start: var(--ns-space-1);
+  margin-inline-start: auto;
+  padding-inline-start: var(--ns-space-3);
+  font-family: var(--ns-font-number, var(--ns-font-mono));
+  font-size: var(--ns-text-xs);
+  font-variant-numeric: tabular-nums;
+  /* Keeps `12 / 80` in this order on a right-to-left page. Words in a counter set its direction. */
+  unicode-bidi: plaintext;
+  color: var(--ns-muted-fg);
+}
+
+@media (min-width: 36.0625rem) {
+  .ns-field[data-orientation='horizontal'] {
+    grid-template-columns: calc(100% / 3) minmax(0, 1fr) auto;
+  }
+
+  /* The label is as tall as a one-line control, so both texts share one line. */
+  .ns-field[data-orientation='horizontal'] > [data-part='label'] {
+    grid-column: 1;
+    align-items: center;
+    align-self: start;
+    min-height: var(--ns-component-input-height, var(--ns-control-height));
+    margin: 0;
+    padding-inline-end: var(--ns-space-4);
+  }
+
+  .ns-field[data-orientation='horizontal'] > [data-part='control'] {
+    grid-column: 2 / -1;
+    align-content: center;
+    min-height: var(--ns-component-input-height, var(--ns-control-height));
+  }
+
+  .ns-field[data-orientation='horizontal'] > :is([data-part='description'], [data-part='error-row']) {
+    grid-column: 2;
+  }
+}
+
+.ns-field-group {
+  display: grid;
+  gap: var(--ns-stack-gap);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ns-field-group__legend {
+  padding: 0;
+  margin-block-end: var(--ns-space-2);
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-heading, var(--ns-text-lg));
+  font-weight: var(--ns-weight-heading, 600);
+  line-height: var(--ns-leading-heading, 1.4);
+  color: var(--ns-fg);
 }
 
 .ns-help-text {
   font-size: var(--ns-text-xs);
   color: var(--ns-muted-fg);
-  margin-top: var(--ns-space-1);
+  margin: var(--ns-space-1) 0 0;
+  overflow-wrap: anywhere;
 }
 
 .ns-error-text {
   font-size: var(--ns-text-xs);
   color: var(--ns-destructive-text);
-  margin-top: var(--ns-space-1);
+  margin: var(--ns-space-1) 0 0;
+  overflow-wrap: anywhere;
 }
 
 .ns-field__error-row {
@@ -28,9 +111,13 @@
 }
 
 .ns-field__error-icon {
-  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
-  font-size: var(--ns-text-xs);
+  font-size: var(--ns-size-icon-sm, 14px);
+  line-height: 1;
   color: var(--ns-destructive-text);
+}
+
+.ns-field__error-icon > svg {
+  vertical-align: -0.15em;
 }
 
 :root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
