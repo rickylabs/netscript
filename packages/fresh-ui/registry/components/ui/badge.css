@@ -107,7 +107,7 @@
     gap: var(--ns-space-1-5);
     height: var(--ns-badge-height);
     padding: 0 var(--ns-badge-padding-x);
-    font-family: var(--ns-font-label);
+    font-family: var(--ns-font-eyebrow);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
@@ -118,6 +118,10 @@
 
   & .ns-badge[data-variant='muted'] {
     --ns-tone-subtle: var(--ns-muted);
+  }
+
+  & .ns-badge[data-emphasis='outline'] {
+    border-color: currentColor;
   }
 
   & .ns-badge__dot:not(.ns-badge__icon + *) {

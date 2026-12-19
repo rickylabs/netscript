@@ -12,11 +12,14 @@
 }
 .ns-stats-grid[data-columns='4'] {
   --ns-stats-columns: 4;
+  /* Four figures that do not fit in one row stand two and two, not three and one. */
+  --ns-stats-pair: clamp(0px, (52rem + 3 * var(--ns-kpi-gap, var(--ns-space-4)) - 100%) * 999,
+    (100% - var(--ns-kpi-gap, var(--ns-space-4))) / 2);
 }
 .ns-stats-grid[data-columns] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem,
     calc((100% - (var(--ns-stats-columns) - 1) * var(--ns-kpi-gap, var(--ns-space-4))) /
-    var(--ns-stats-columns))
+    var(--ns-stats-columns)), var(--ns-stats-pair, 0px)
     )), 1fr));
 }
 .ns-card.ns-stats-grid__card {
@@ -104,7 +107,8 @@
   font-size: min(var(--ns-text-kpi, var(--ns-text-3xl)), 20cqi);
   font-weight: var(--ns-weight-kpi, 500);
   line-height: min(var(--ns-leading-kpi, var(--ns-space-9)), 26cqi);
-  letter-spacing: var(--ns-tracking-kpi, var(--ns-tracking-tight));
+  /* Themes set the spacing for the full size. A smaller figure keeps its gaps. */
+  letter-spacing: max(var(--ns-tracking-kpi, var(--ns-tracking-tight)), -0.03em);
   font-variant-numeric: tabular-nums;
   color: inherit;
 }
@@ -112,6 +116,7 @@
   margin: 0;
   font-size: var(--ns-text-small, var(--ns-text-sm));
   line-height: var(--ns-leading-small, var(--ns-leading-relaxed));
+  font-variant-numeric: tabular-nums;
   color: var(--ns-muted-fg);
   overflow-wrap: anywhere;
 }
@@ -123,6 +128,7 @@
   font-variant-numeric: tabular-nums;
 }
 .ns-stats-grid__delta > svg {
+  display: inline-block;
   margin-inline-end: 0.25em;
   vertical-align: -0.125em;
 }
@@ -159,7 +165,7 @@
 }
 .ns-stats-grid[data-joined='true'][data-columns] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem,
-    calc(100% / var(--ns-stats-columns))
+    calc(100% / var(--ns-stats-columns)), var(--ns-stats-pair, 0px)
     )), 1fr));
 }
 .ns-stats-grid[data-joined='true'] > .ns-stats-grid__card {
@@ -219,8 +225,8 @@
   }
 
   & [data-scope='stats-grid'][data-part='body'] {
-    padding: var(--ns-space-3) 0;
-    gap: var(--ns-space-1);
+    padding: var(--ns-card-padding) 0;
+    gap: var(--ns-space-2);
   }
 
   & [data-scope='stats-grid'][data-part='label'] {

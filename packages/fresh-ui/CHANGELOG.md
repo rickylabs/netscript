@@ -38,7 +38,15 @@
 - The box of `Checkbox` and the track of `Switch` stand at the middle of the first line of the label.
 - `Progress` with the variant `secondary` is darker than its track in every theme.
 - The separators of `Item.Group` stay straight when the items have round corners.
-- The figure of `StatsGrid.Card` becomes smaller in a narrow card. It broke inside the number.
+- The figure of `StatsGrid.Card` becomes smaller in a narrow card. It broke inside the number. Four
+  cards that do not fit in one row stand two and two, and the arrow of a change stands beside it in
+  an application with Tailwind.
+- The corner of `Checkbox` follows the theme. In Studio Cloud the box was a circle, like a radio
+  button.
+- `CommandPalette`: `icon` of an item accepts a drawn icon.
+- The sidebar of Studio Utility keeps the place of the mark in every item, so the name of the current
+  page stands in line with the others. The icon sidebar draws a frame around the current page.
+- `Badge` in Studio Utility has the font of the labels, and its `outline` has the color of the text.
 - `Card.Action` next to a title without a description adds no height.
 - A link in the actions of `Alert` and `InlineNotice` starts in line with the text.
 - Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied

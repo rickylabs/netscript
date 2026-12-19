@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { CommandPalette } from '../../registry/components/ui/command-palette.tsx';
 
 Deno.test('CommandPalette preserves item fields and escapes plain-text result content', () => {
@@ -42,6 +43,18 @@ Deno.test('CommandPalette preserves item fields and escapes plain-text result co
   assert(!html.includes('data-part="empty"'));
   assert(!html.includes('<dialog'));
   assertEquals(selections, 0);
+});
+
+Deno.test('CommandPalette draws the icon of an action', () => {
+  const html = render(
+    <CommandPalette
+      groups={[{
+        id: 'go',
+        items: [{ id: 'orders', label: 'Orders', icon: <Icon name='folder' /> }],
+      }]}
+    />,
+  );
+  assertStringIncludes(html.split('data-part="item-icon"')[1], '<svg');
 });
 
 Deno.test('CommandPalette derives empty/loading and retains a real listbox for aria-controls', () => {

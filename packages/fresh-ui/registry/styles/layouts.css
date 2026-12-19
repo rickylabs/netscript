@@ -1154,6 +1154,29 @@ summary.ns-dashboard__nav-group-label {
     opacity: 1;
   }
 
+  & .ns-dashboard__sidebar-body {
+    padding-inline: calc(var(--ns-space-2) + var(--ns-nav-pad));
+  }
+
+  & .ns-dashboard__sidebar-footer {
+    padding-inline: var(--ns-space-4);
+  }
+
+  & .ns-dashboard__nav-group-label {
+    padding: var(--ns-space-1-5) var(--ns-control-padding-x-sm);
+  }
+
+  & .ns-dashboard__nav-divider {
+    margin: 0 0 var(--ns-space-2);
+  }
+
+  /* The wide sidebar is compact. The drawer of a phone keeps the taller rows. */
+  @media (min-width: 1025px) {
+    & [data-scope='sidebar'][data-part='nav-item'] {
+      padding-block: 0;
+    }
+  }
+
   & [data-scope='sidebar'][data-part='nav-item'] {
     font-family: var(--ns-font-sans);
     font-size: var(--ns-text-body);
@@ -1161,9 +1184,16 @@ summary.ns-dashboard__nav-group-label {
     line-height: var(--ns-leading-body);
     letter-spacing: var(--ns-tracking-body);
     min-height: var(--ns-control-height-sm);
-    padding-inline: var(--ns-control-padding-x-sm);
+    /* Every item keeps the place of the mark, so the current page does not move. */
+    --ns-nav-start: calc(var(--ns-control-padding-x-sm) + var(--ns-space-3));
+    padding-inline: var(--ns-nav-start) var(--ns-control-padding-x-sm);
     gap: var(--ns-control-gap);
     border-radius: var(--ns-nav-radius);
+  }
+
+  & [data-scope='sidebar'][data-part='nav-item'][data-level='2'] {
+    --ns-nav-start: calc(var(--ns-control-padding-x-sm) + var(--ns-space-3) +
+      var(--ns-size-icon-md) + var(--ns-control-gap));
   }
 
   & [data-scope='sidebar'][data-part='nav-item']:is([aria-current='page'],[data-state='selected']) {
@@ -1316,7 +1346,14 @@ summary.ns-dashboard__nav-group-label {
     }
   }
   /* Locked Utility selection markers use the existing spacing scale. */
-  & [data-scope='sidebar'][data-part='nav-item']:is([aria-current='page'],[data-state='selected'])::before,
+  & [data-scope='sidebar'][data-part='nav-item']:is([aria-current='page'],[data-state='selected'])::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(var(--ns-nav-start) - var(--ns-space-3));
+    width: var(--ns-space-1-5);
+    height: var(--ns-space-1-5);
+    background: var(--ns-marker);
+  }
   & [data-scope='tabs'][data-part='trigger'][data-state='active']::before {
     content: '';
     display: inline-block;
@@ -1365,12 +1402,15 @@ summary.ns-dashboard__nav-group-label {
     & .ns-dashboard__sidebar[data-collapsible='icon'] summary[data-scope='sidebar'][data-part='nav-group-label'] {
       font-size: 0;
     }
+    & .ns-dashboard__sidebar[data-collapsible='icon'] [data-scope='sidebar'][data-part='nav-item'] {
+      padding-inline: var(--ns-control-padding-x-sm);
+    }
+    /* A frame marks the current page, because the icon leaves no place for the square. */
+    & .ns-dashboard__sidebar[data-collapsible='icon'] [data-scope='sidebar'][data-part='nav-item']:is([aria-current='page'], [data-state='selected']) {
+      border: var(--ns-border-width) solid var(--ns-marker);
+    }
     & .ns-dashboard__sidebar[data-collapsible='icon'] [data-scope='sidebar'][data-part='nav-item']:is([aria-current='page'], [data-state='selected'])::before {
-      position: absolute;
-      inset-inline-start: var(--ns-space-1);
-      inset-block-start: 50%;
-      margin: 0;
-      transform: translateY(-50%);
+      content: none;
     }
   }
 }
