@@ -65,6 +65,26 @@ const GENERIC_FONT_KEYWORDS = new Set([
 // deno-lint-ignore no-control-regex
 const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
 
+/**
+ * Rewrite a color function in its modern form, `name(a b c / alpha)`. Color.js ignores arguments
+ * it does not expect, so a translucent `hsl(h, s, l, a)` would otherwise count as opaque.
+ */
+function modernColorFunction(color: string): string {
+  const [, name, args] = /^([a-z]+)\((.*)\)$/i.exec(color) ?? [];
+  if (!name) return color;
+  const space = name.toLowerCase().replace(/^(rgb|hsl)a$/, '$1');
+  const commas = args.includes(',');
+  const values = args.split(commas ? ',' : '/').map((value) => value.trim());
+  const channels = commas ? values.slice(0, 3) : values[0].split(/\s+/);
+  const alpha = values.slice(commas ? 3 : 1);
+  if (
+    /[()]/.test(args) || (commas && !/^(?:rgb|hsl)$/.test(space)) ||
+    channels.length !== (space === 'color' ? 4 : 3) || alpha.length > 1 ||
+    [...channels, ...alpha].some((part) => !part || /\s/.test(part))
+  ) throw new TypeError(`Unexpected arguments in ${color}`);
+  return `${space}(${[...channels, ...alpha.map((value) => `/ ${value}`)].join(' ')})`;
+}
+
 /** Parse and validate an opaque concrete `--primary` or `--primary-dark` CSS color into sRGB. */
 export function parseBrandColor(
   raw: string,
@@ -82,8 +102,7 @@ export function parseBrandColor(
   let parsed: Color;
   let srgb: Color;
   try {
-    // Color.js reads a fourth value only in the older name of the same function.
-    parsed = new Color(trimmed.replace(/^rgb(?=\((?:[^,]*,){3})/i, 'rgba'));
+    parsed = new Color(modernColorFunction(trimmed));
     srgb = toSrgb(parsed);
   } catch {
     throw new Error(

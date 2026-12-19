@@ -144,17 +144,39 @@ Deno.test('generateBrandTheme reads every way to write an opaque color and names
       'rgb(102, 51, 153, 1)',
       'rgba(102, 51, 153, 1)',
       'rgb(102 51 153 / 100%)',
+      'rgba(102, 51, 153)',
       'hsl(270, 50%, 40%, 1)',
+      'hsla(270deg 50% 40%)',
       'rebeccapurple',
       '#639',
       ' #663399FF ',
     ]
   ) assertEquals(light(written), '#663399', written);
 
-  assertThrows(() => light('rgb(1, 2, 3, 0.5)'), Error, 'the color must be opaque');
-  assertThrows(() => light('#66339980'), Error, 'the color must be opaque');
-  for (const refused of ['not-a-color', 'color-mix(in srgb, red, blue)', 'rgb(1, 2, 3, 4, 5)']) {
-    assertThrows(() => light(refused), Error, `Invalid --primary color "${refused}"`);
+  for (
+    const translucent of [
+      '#66339980',
+      'rgb(1, 2, 3, 0.5)',
+      'hsl(120, 100%, 50%, 0.5)',
+      'HSL(120, 100%, 50%, 0)',
+      'hsl(120, 100%, 50%, text)',
+      'oklch(0.5 0.1 120 / 99%)',
+    ]
+  ) assertThrows(() => light(translucent), Error, 'the color must be opaque', translucent);
+
+  for (
+    const refused of [
+      'not-a-color',
+      'color-mix(in srgb, red, blue)',
+      'rgb(1, 2, 3, 4, 5)',
+      'hsl(120, 100%, 50%, 1, 2)',
+      'oklch(0.5 0.1 120 text)',
+      'oklch(0.5 0.1 120 / calc(0))',
+      'lab(50, 20, 30, 0)',
+    ]
+  ) {
+    const error = assertThrows(() => light(refused), Error);
+    assertStringIncludes(error.message, `Invalid --primary color "${refused}": could not parse`);
   }
 });
 

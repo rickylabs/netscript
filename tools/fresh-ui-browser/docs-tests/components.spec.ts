@@ -289,6 +289,7 @@ test('your colors match ui:theme, stay in the share link and list corrected shad
   await field.press('Enter');
   await expect(page.locator('[data-brand-message]')).toContainText('Invalid color "not-a-color"');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveAccessibleDescription(/^Invalid color "not-a-color"/);
   await expect(darkField).toHaveAttribute('aria-invalid', 'false');
   await expect(swatch).toHaveValue(themeColor);
   await expect(command).toBeHidden();

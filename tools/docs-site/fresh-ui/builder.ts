@@ -123,7 +123,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     accepted = css ? colors : noColors;
     for (const key of colorKeys) {
       colorField(key).value = colors[key];
-      if (!given) colorSwatch(key).value = card(theme).dataset[key]!;
+      if (!applyColors) colorSwatch(key).value = card(theme).dataset[key]!;
     }
     q<HTMLElement>('[data-brand-reset]').hidden = !given;
   };

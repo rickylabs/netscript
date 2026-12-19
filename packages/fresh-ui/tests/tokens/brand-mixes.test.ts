@@ -114,6 +114,10 @@ Deno.test('random mixes of theme, brand color, corners and font pass every regis
     for (const scheme of SCHEMES) {
       const before = colorsOf(existingCss, preset.id, scheme, hexOnly);
       const after = colorsOf(result.css, preset.id, scheme, hexOnly);
+      const hovered = ratioOf(after, 'primary-fg', ['primary-hover']);
+      if (!hovered || hovered.ratio < 4.5) {
+        failures.push(`${hovered?.ratio.toFixed(2)} ${scheme} hovered button ${name}`);
+      }
       for (const surface of BADGE_SURFACES) {
         const badge = ratioOf(after, 'primary-text', [surface, 'primary-subtle']);
         if (badge && badge.ratio < 4.5) {

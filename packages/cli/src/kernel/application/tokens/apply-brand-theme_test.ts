@@ -195,7 +195,7 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   assertStringIncludes(warnOutput, 'warning:');
   assertStringIncludes(
     warnOutput,
-    '`netscript tokens check` fails while they are there. Remove these lines. To keep the colors, set them with `netscript ui:theme --primary <color>`',
+    '`netscript tokens check` fails until these lines are removed:',
   );
   assertStringIncludes(
     warnOutput,

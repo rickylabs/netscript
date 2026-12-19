@@ -35,11 +35,16 @@ function render(
 ): void {
   const q = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
   const { css, message, shades, light, dark, invalid } = outcome;
-  const own = q<HTMLInputElement>(`input[name="theme"][value="${theme}"]`).dataset;
+  const own = q<HTMLInputElement>(`input[name="theme"][value="${CSS.escape(theme)}"]`).dataset;
   for (const [key, color] of [['primary', light], ['primaryDark', dark]] as const) {
     // A swatch shows the color that buttons really have, also when it is the color of the theme.
     q<HTMLInputElement>(`[data-brand-swatch="${key}"]`).value = color ?? own[key]!;
-    q(`[data-brand-color="${key}"]`).setAttribute('aria-invalid', String(invalid === key));
+    const field = q(`[data-brand-color="${key}"]`);
+    field.setAttribute('aria-invalid', String(invalid === key));
+    field.setAttribute(
+      'aria-describedby',
+      (invalid === key ? 'ns-brand-message ' : '') + 'ns-brand-hint',
+    );
   }
   q('[data-brand-message]').textContent = message;
   q('[data-brand-shades]').replaceChildren(...shades.map(({ label, color }) => {

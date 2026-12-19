@@ -132,11 +132,11 @@ export interface BrandThemeResult {
   readonly adjustments: readonly BrandColorAdjustment[];
   /** Resolved Light-mode primary color in sRGB hex, when `--primary` was provided. */
   readonly lightPrimary?: string;
-  /** Resolved Dark-mode primary color in sRGB hex, when `--primary` was provided. */
+  /** Resolved Dark-mode primary color in sRGB hex, when `--primary` or `--primary-dark` was provided. */
   readonly darkPrimary?: string;
   /** Resolved Light-mode primary foreground in sRGB hex, when `--primary` was provided. */
   readonly lightPrimaryFg?: string;
-  /** Resolved Dark-mode primary foreground in sRGB hex, when `--primary` was provided. */
+  /** Resolved Dark-mode primary foreground in sRGB hex, when `--primary` or `--primary-dark` was provided. */
   readonly darkPrimaryFg?: string;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;

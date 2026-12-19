@@ -3,8 +3,10 @@
 ## Unreleased
 
 - `generateBrandTheme` and `ui:theme` accept every opaque color that is written as a value: hex, a
-  color name, `rgb()`, `hsl()`, `oklch()`. Buttons keep the exact color in light mode. Where a role needs more contrast, such as link text or the focus ring, the closest passing shade is
-  used, and the result lists it in `adjustments`. Colors that were refused before now work.
+  color name, `rgb()`, `hsl()`, `oklch()`. Buttons keep the exact color in light mode. Where a role
+  needs more contrast, such as link text or the focus ring, the closest passing shade is used, and
+  the result lists it in `adjustments`. Colors that were refused before now work.
+- A translucent color is refused in every notation. `hsl(h, s, l, a)` was read as opaque before.
 - Add `primaryDark` to `BrandThemeInput` and `--primary-dark` to `ui:theme` for a separate brand color
   in dark mode. Without it, dark mode uses the same color and lightens it only when it would be hard
   to see on the dark page.

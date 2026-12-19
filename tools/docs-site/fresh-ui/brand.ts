@@ -94,7 +94,7 @@ export async function brandTheme(preset: string, colors: BrandColors): Promise<B
   let source = sources.get(preset);
   if (!source) {
     source = fetch(new URL(`../presets/${preset}.source.txt`, import.meta.url)).then((response) => {
-      if (!response.ok) throw new Error(`Cannot load the ${preset} theme. Try again.`);
+      if (!response.ok) throw new Error(`No stylesheet for ${preset}`);
       return response.text();
     });
     sources.set(preset, source);

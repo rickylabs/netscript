@@ -175,7 +175,7 @@
   .ns-builder__window { height: min(720px, 78dvh); }
   .ns-theme-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   /* Phones zoom into a focused field with smaller text. */
-  .ns-builder .ns-brand__row input[type='text'] { font-size: var(--ns-text-base); }
+  .ns-builder :is(.ns-brand__row input[type='text'], .ns-import input) { font-size: var(--ns-text-base); }
 }
 @media (max-width: 600px) {
   .ns-component-index { columns: 1; }

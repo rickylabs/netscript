@@ -129,7 +129,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       );
       if (result.brand.contrast.failures.length > 0) {
         print(
-          `  warning: ${result.target} already had ${result.brand.contrast.failures.length} conflict(s) before this change, and \`netscript tokens check\` fails while they are there. Remove these lines. To keep the colors, set them with \`netscript ui:theme --primary <color>\`, or in \`tokens/semantic.tokens.json\` followed by \`netscript tokens build\`:`,
+          `  warning: ${result.target} already had ${result.brand.contrast.failures.length} conflict(s) before this change. \`netscript tokens check\` fails until these lines are removed:`,
         );
         for (const failure of result.brand.contrast.failures) {
           print(
@@ -140,6 +140,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               }:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`,
           );
         }
+        print(
+          '  Set these colors with `netscript ui:theme`, or in `tokens/semantic.tokens.json` followed by `netscript tokens build`.',
+        );
       }
     });
 }
