@@ -1,6 +1,7 @@
-import { assertEquals, assertNotEquals } from '@std/assert';
+import { assertEquals, assertNotEquals, assertStringIncludes } from '@std/assert';
 import { createPluginService } from '@netscript/plugin/service';
 import { defineSaga, schedule } from '@netscript/plugin-sagas-core';
+import { createSagaCommandOutboxSink } from '@netscript/plugin-sagas-core/integration/commands';
 import { createSagaRuntime } from '@netscript/plugin-sagas-core/runtime';
 import { MemorySagaStore } from '@netscript/plugin-sagas-core/testing';
 import { MemoryQueueAdapter } from '@netscript/queue/testing';
@@ -15,6 +16,7 @@ import {
   type SagaInstanceProjection,
   type SagaInstanceProjectionPort,
 } from '../../src/runtime/saga-instance-projection.ts';
+import { createSagaPublisher } from '../../src/runtime/saga-publisher.ts';
 import { startSagaRunner } from '../../src/runtime/saga-runner.ts';
 import type {
   SagaServiceContext,
@@ -138,6 +140,50 @@ Deno.test('HTTP saga publish reaches the runner, persists, projects, and schedul
   } finally {
     await supervisor.stop('HTTP delivery test complete');
   }
+});
+
+Deno.test('a command outbox row reaches the saga queue through the shipped publisher', async () => {
+  const queue = new MemoryQueueAdapter<SagaDeliveryMessage>({ pollInterval: 1 });
+  const app = createPluginService(router, {
+    auth: { public: true, reason: 'Fixture for existing public service behavior' },
+    name: 'sagas-command-outbox-test',
+    context: () => ({
+      db: emptyDatabase,
+      sagaRuntime: createSagaDeliveryPublisher({ queue }),
+      publishTimeoutMs: 100,
+    }),
+  }).build();
+  const sink = createSagaCommandOutboxSink({
+    id: 'sagas',
+    publisher: createSagaPublisher({
+      baseUrl: 'http://sagas.test',
+      fetcher: (input, init) => Promise.resolve(app.request(new Request(input, init))),
+    }),
+  });
+
+  const acceptance = await sink.publish({
+    id: 'outbox-1',
+    destination: 'sagas',
+    topic: 'counter.changed',
+    payload: { value: '1' },
+    dedupeKey: 'counter-1',
+    correlationId: 'request-1',
+  });
+
+  assertEquals(acceptance?.identity, 'outbox-1');
+  const received: SagaDeliveryMessage[] = [];
+  const stop = new AbortController();
+  const listening = queue.listen((message) => {
+    received.push(message);
+    return Promise.resolve();
+  }, { signal: stop.signal });
+  await waitFor(() => received.length === 1, 500);
+  stop.abort();
+  await listening;
+  const delivered = JSON.stringify(received[0]);
+  assertStringIncludes(delivered, '"type":"counter.changed"');
+  assertStringIncludes(delivered, '"payload":{"value":"1"}');
+  assertStringIncludes(delivered, '"idempotencyKey":"outbox-1"');
 });
 
 function timeoutMarker(ms: number): Promise<'request-timed-out'> {

@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: Relay committed command intents
-description: Compose the shipped outbox relay with PostgreSQL and checked worker acceptance.
+description: Compose the shipped outbox relay with PostgreSQL and checked acceptance.
 templateEngine: [vento, md]
 order: 32
 ---
@@ -22,31 +22,24 @@ Start with the [command guide](/services-sdk/commands/). Use the
 
 Use the relay process's stock generated Prisma 7 PostgreSQL client after applying the outbox
 migration. This example imports that client as `db` from the application's `@database` module.
-Pass the original client before applying extensions. Supply your existing worker client and
-schema-backed job ID. The checked worker sink validates the target, run identity and acceptance
-timestamp before returning normalized acceptance to the relay.
+Pass the original client before applying extensions. The example delivers to the
+[sagas plugin](/durable-workflows/sagas/). Its HTTP publisher finds the sagas API through Aspire or
+`SAGAS_API_URL`. The checked sink validates the message type and acceptance timestamp before
+returning normalized acceptance to the relay.
 
 ```ts
 import { createCommandOutboxRelay } from '@netscript/service/commands/relay';
 import { db as prisma } from '@database';
 import { prismaTransactions } from '@netscript/database/commands/prisma';
 import { createPostgresCommandOutboxRelayStore } from '@netscript/database/commands/postgres';
-import { createWorkerCommandOutboxSink, type WorkerCommandClientPort } from '@netscript/plugin-workers-core/integration/commands';
-import type { JobId } from '@netscript/plugin-workers-core';
+import { createSagaPublisher } from '@netscript/plugin-sagas/runtime';
+import { createSagaCommandOutboxSink } from '@netscript/plugin-sagas-core/integration/commands';
 
-declare const workers: WorkerCommandClientPort;
-declare const deliveryJobId: JobId;
-
-const DESTINATION = 'workers';
-const TOPIC = 'counter.changed';
+const DESTINATION = 'sagas';
 const RETRY_DELAY_MS = 1000;
 const transactions = prismaTransactions(prisma);
 const store = createPostgresCommandOutboxRelayStore(transactions, { transactionTimeoutMs: 5000 });
-const sink = createWorkerCommandOutboxSink({
-  id: DESTINATION,
-  workers,
-  targets: new Map([[TOPIC, { kind: 'job', id: deliveryJobId }]]),
-});
+const sink = createSagaCommandOutboxSink({ id: DESTINATION, publisher: createSagaPublisher() });
 const relay = createCommandOutboxRelay({
   store,
   sinks: new Map([[DESTINATION, sink]]),
@@ -77,10 +70,15 @@ raw exception messages. Register the callbacks with the backend that already own
 `defineService` does not automatically schedule a relay. Use one composed relay rather than adding
 a second outbox polling loop in a worker or browser.
 
-`destination` selects a sink by its `id`; `topic` selects the registered branded job/task target
-inside a checked workers sink. Map `counter.changed` to a job whose schema accepts `{ value: string }`
-from the command example. A consumer-provided `WorkerCommandClientPort` must implement the existing
-explicit worker acceptance protocol; a bare queue acknowledgement or HTTP status is insufficient.
+`destination` selects a sink by its `id`. The sagas sink sends `topic` as the message type, so the
+`counter.changed` row from the command example needs a saga that handles `counter.changed` with the
+payload `{ value: string }`.
+
+To start a job or task directly, use `createWorkerCommandOutboxSink` from
+`@netscript/plugin-workers-core/integration/commands`. There `topic` selects the registered branded
+job or task target. NetScript does not ship a client for that sink. A consumer-provided
+`WorkerCommandClientPort` must implement the existing explicit worker acceptance protocol. A bare
+queue acknowledgement or HTTP status is insufficient.
 See [Checked command sink](/reference/plugin-workers-core/#checked-command-sink).
 
 ## Follow the three boundaries
@@ -88,14 +86,16 @@ See [Checked command sink](/reference/plugin-workers-core/#checked-command-sink)
 | Boundary | What is durable | What remains unproven |
 | --- | --- | --- |
 | Command returns `applied` or `replayed` | Business mutation, receipt (when keyed), audit and outbox intent | Sink acceptance and external effect |
+| Sagas sink accepts | The message is in the sagas queue | Saga transition and its effects |
 | Checked worker sink accepts | Worker identity and acceptance time, according to its documented durable boundary | Job success and remote receiver effect |
-| Relay settlement succeeds | Published marker and normalized acceptance in the same live-token write | Receiver effect; job may still fail |
+| Relay settlement succeeds | Published marker and normalized acceptance in the same live-token write | Receiver effect; saga or job may still fail |
 
-Publication precedes settlement. A crash after worker acceptance but before outbox settlement can
+Publication precedes settlement. A crash after sink acceptance but before outbox settlement can
 publish again after lease expiry. Keep the same outbox `id`, `dedupeKey` and correlation on redelivery.
-The worker acceptance key is `dedupeKey`; it need not equal the outbox row ID. A generic sink may
-return `void` for its documented boundary, but that carries no checked acceptance metadata. Do not
-use that to bypass the workers acceptance protocol.
+The sagas sink sends the outbox `id` as the saga idempotency key. The worker acceptance key is
+`dedupeKey`; it need not equal the outbox row ID. A generic sink may return `void` for its
+documented boundary, but that carries no checked acceptance metadata. Do not use that to bypass
+the workers acceptance protocol.
 
 `drainOnce` returns the number of rows successfully settled published, not the number claimed or
 the number of completed jobs. Overlapping calls queue and share the relay's concurrency bound.
