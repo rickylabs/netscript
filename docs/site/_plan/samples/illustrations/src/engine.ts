@@ -21,7 +21,7 @@ export function svg(tag: string, parent?: Element, cls?: string): El {
   parent?.append(e);
   return e;
 }
-export const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+export const still = (): boolean => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 // ---------------------------------------------------------------- motion
 
@@ -91,12 +91,12 @@ export interface Look {
 }
 
 export class Solid {
-  g = svg('g');
+  g: El = svg('g');
   x: Spring;
   y: Spring;
-  z = new Spring(0, 26, 1, 30);
+  z: Spring = new Spring(0, 26, 1, 30);
   d: Spring;
-  o = new Spring(0, 30, 1, 60);
+  o: Spring = new Spring(0, 30, 1, 60);
   look: Look;
   gone = false;
   /** In the air: it is drawn above everything that rests. */
@@ -189,7 +189,7 @@ export class Solid {
 
 /** Keeps one solid per id. Anything that is not asked for again leaves the stage. */
 export class Cast {
-  all = new Map<string, Solid>();
+  all: Map<string, Solid> = new Map();
   private t = 0;
   private at = new Map<Element, Element>();
   /** The layer for whatever is in the air. */
@@ -347,13 +347,27 @@ export interface Frame {
   down(k: string): boolean;
 }
 
+/** A mounted illustration that code can drive by hand: for tests, pictures and measurements. */
+export type Mounted<S> = HTMLElement & {
+  sim: {
+    act(a: Act): void;
+    go(step: number): void;
+    reset(): void;
+    run(ms: number, dt?: number): void;
+    wake(): void;
+    /** How long each of the last frames took, in milliseconds. */
+    work: number[];
+    state(): S;
+  };
+};
+
 /** Join a model to a view, inside a figure that is already on the page. */
 export function mount<S extends { t: number; log: readonly Fact[] }>(
   root: HTMLElement,
   model: Model<S>,
   make: (f: Frame) => View<S>,
   seed = 42,
-) {
+): Mounted<S> {
   const $ = <T extends Element = HTMLElement>(q: string) => root.querySelector<T>(q)!;
   const $$ = (q: string) => [...root.querySelectorAll<HTMLElement>(q)];
   const stage = $<SVGElement>('.live'), chart = $<SVGElement>('.mine'), box = stage.parentElement!;

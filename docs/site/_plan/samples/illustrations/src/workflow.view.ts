@@ -10,7 +10,8 @@ const BOX = shape(30, 30), TAPE = 'M11 1v8h8v-8', HAND = shape(56, 32);
 const FLAG: Pt[] = [[0, 0], [40, 0], [29, 11], [40, 22], [0, 22]];
 const CARD = { wide: shape(92, 60, 0, 10), tall: shape(76, 60, 0, 10) };
 
-export const hm = (m: number) => 12 + (m / 60 | 0) + ':' + ('' + (m % 60 | 0)).padStart(2, '0');
+export const hm = (m: number): string =>
+  12 + (m / 60 | 0) + ':' + ('' + (m % 60 | 0)).padStart(2, '0');
 /** A refunded coin stays this long next to its word. */
 const REFUND = 2_200;
 

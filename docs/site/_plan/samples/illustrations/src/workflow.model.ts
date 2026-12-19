@@ -82,7 +82,7 @@ const flying = (s: Flow, k: Msg['k']) =>
   [...s.inbox, ...(s.busy ? [s.busy.msg] : [])].filter((m) => m.k === k).map((m) => m.n);
 
 /** Boxes that nobody has asked for yet. */
-export const free = (s: Flow) => s.stock - flying(s, 'placed').length;
+export const free = (s: Flow): number => s.stock - flying(s, 'placed').length;
 
 /** The order the next payment is for: the oldest one that waits, or else the last cancelled one. */
 export function owes(s: Flow): Order | undefined {

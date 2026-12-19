@@ -92,7 +92,7 @@ export const start = (seed: number): Jobs => ({
   log: [],
 });
 
-export const wait = (retry: number) => RULES.delayMs * 2 ** (retry - 1);
+export const wait = (retry: number): number => RULES.delayMs * 2 ** (retry - 1);
 
 const note = (s: Jobs, k: string, x: Partial<Fact> = {}): Jobs => ({
   ...s,

@@ -1,7 +1,7 @@
 /** The drawing language as plain geometry: flat faces with 45 degree cuts and two solid sides. */
 export type Pt = readonly [number, number];
 
-export const r1 = (n: number) => Math.round(n * 10) / 10;
+export const r1 = (n: number): number => Math.round(n * 10) / 10;
 
 /** A rectangle with 45 degree cuts: top right, bottom right, bottom left, top left. */
 export function shape(w: number, h: number, a = 0, b = 0, c = 0, d = 0): Pt[] {
@@ -21,11 +21,11 @@ export function shape(w: number, h: number, a = 0, b = 0, c = 0, d = 0): Pt[] {
   });
 }
 
-export const line = (p: readonly Pt[], open = false) =>
+export const line = (p: readonly Pt[], open = false): string =>
   'M' + p.map(([x, y]) => r1(x) + ' ' + r1(y)).join('L') + (open ? '' : 'Z');
 
 /** The length of an open line, and its first `n` px. */
-export const long = (p: readonly Pt[]) =>
+export const long = (p: readonly Pt[]): number =>
   p.reduce((n, [x, y], i) => n + (i ? Math.hypot(x - p[i - 1][0], y - p[i - 1][1]) : 0), 0);
 export function part(p: readonly Pt[], n: number): Pt[] {
   const out = [p[0]];

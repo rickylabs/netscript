@@ -5,9 +5,9 @@
 export class Node_ {
   childNodes: Node_[] = [];
   parentElement: Node_ | null = null;
-  attrs = new Map<string, string>();
+  attrs: Map<string, string> = new Map();
   dataset: Record<string, string> = {};
-  names = new Set<string>();
+  names: Set<string> = new Set();
   innerHTML = '';
   clientWidth = 744;
   private own = '';
@@ -25,9 +25,9 @@ export class Node_ {
     this.childNodes = [];
     this.own = s;
   }
-  classList = {
-    add: (c: string) => void this.names.add(c),
-    toggle: (c: string, on: boolean) => void (on ? this.names.add(c) : this.names.delete(c)),
+  classList: { add(c: string): void; toggle(c: string, on: boolean): void } = {
+    add: (c) => void this.names.add(c),
+    toggle: (c, on) => void (on ? this.names.add(c) : this.names.delete(c)),
   };
   setAttribute(k: string, v: string): void {
     this.attrs.set(k, v);
@@ -78,7 +78,7 @@ export class Node_ {
 
 /** A figure with the parts that `mount` looks for. `controls` are the names of its buttons. */
 export class Figure extends Node_ {
-  parts = new Map<string, Node_>();
+  parts: Map<string, Node_> = new Map();
   buttons: Node_[];
   constructor(id: string, controls: string[]) {
     super('section');

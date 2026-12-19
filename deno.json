@@ -10,6 +10,11 @@
   "exclude": [
     ".llm/tmp/"
   ],
+  "test": {
+    "exclude": [
+      "docs/site/_plan/samples/diagrams/"
+    ]
+  },
   "unstable": [
     "kv",
     "temporal",

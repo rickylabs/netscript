@@ -64,7 +64,8 @@ export const start = (): Live => ({
   log: [],
 });
 
-export const wait = (tries: number) => Math.min(RULES.maxWaitMs, RULES.firstWaitMs * 2 ** tries);
+export const wait = (tries: number): number =>
+  Math.min(RULES.maxWaitMs, RULES.firstWaitMs * 2 ** tries);
 const note = (s: Live, k: string, x: Partial<Fact> = {}): Live => ({
   ...s,
   log: [...s.log, { t: s.t, k, pos: s.page.pos, end: s.stream.length, ...x } as Fact],

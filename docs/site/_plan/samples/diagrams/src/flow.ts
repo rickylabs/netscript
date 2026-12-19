@@ -78,7 +78,10 @@ function drawNode(node: FlowNode, b: Placed): Mark[] {
 }
 
 /** Place a flowchart or a state diagram and return what to draw. */
-export async function drawFlow(flow: Flow, direction = flow.direction): Promise<Drawing> {
+export async function drawFlow(
+  flow: Flow,
+  direction: Flow['direction'] = flow.direction,
+): Promise<Drawing> {
   const inside = (parent?: string): ElkNode[] => [
     ...flow.groups.filter((g) => g.parent === parent).map((g) => ({
       id: g.id,

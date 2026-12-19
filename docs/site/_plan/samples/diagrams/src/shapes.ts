@@ -83,7 +83,10 @@ export function choice(x: number, y: number, w: number, h: number): Mark[] {
 type Point = { x: number; y: number };
 
 /** A right-angled route with its corners cut at 45 degrees, and an arrowhead at the end. */
-export function route(points: Point[], o: { dotted?: boolean; arrow?: boolean; c?: string } = {}) {
+export function route(
+  points: Point[],
+  o: { dotted?: boolean; arrow?: boolean; c?: string } = {},
+): Mark[] {
   const color = o.c ?? 'muted';
   const path = points.map((p) => ({ ...p }));
   // A step of one or two pixels looks like a mistake, so it is straightened.
