@@ -7,6 +7,7 @@ import { membersClient } from './members-client.ts';
 export function assistant(
   request: Request,
   modelProvider: ChatModelProviderPort,
+  model: string,
   messages: Message[],
 ) {
   const inviteMember = defineAiTool('invite_member')
@@ -19,5 +20,5 @@ export function assistant(
     });
   const tools = createToolRegistry([inviteMember]);
   const agent = createAgentLoop({ modelProvider, tools, defaultMaxSteps: 4 });
-  return agent.run({ model: 'anthropic:claude-sonnet-5-5', messages, tools: tools.list() });
+  return agent.run({ model, messages, tools: tools.list() });
 }
