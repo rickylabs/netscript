@@ -6,7 +6,7 @@ import { cli, commandGate } from '../../src/application/gates/scaffold/gate-fact
 import { createCleanupGates } from '../../src/application/gates/scaffold/runtime-gates.ts';
 import { generatedAppName } from '../../src/application/gates/scaffold/runtime/generated-app-name.ts';
 
-/** Follow the public showcase recipe without any extra plugin or environment wiring. */
+/** Follow the documented steps of the shop starter without any extra wiring. */
 export function createShowcaseSuite(overrides: Partial<RunOptions> = {}): SuiteDefinition {
   return {
     id: SCAFFOLD.SHOWCASE,
@@ -22,7 +22,7 @@ export function createShowcaseSuite(overrides: Partial<RunOptions> = {}): SuiteD
     gates: [
       commandGate(
         GATE.SHOWCASE_INIT,
-        'Opt in to the Northwind scaffold',
+        'Create the app from the shop starter',
         GATE_PHASE.SCAFFOLD,
         (context) =>
           cli(
@@ -30,7 +30,7 @@ export function createShowcaseSuite(overrides: Partial<RunOptions> = {}): SuiteD
             'init',
             context.project.projectName,
             '--from',
-            'showcase',
+            'shop',
             '--path',
             context.project.smokeRoot,
             '--db',
@@ -44,7 +44,7 @@ export function createShowcaseSuite(overrides: Partial<RunOptions> = {}): SuiteD
         GATE.SHOWCASE_SETUP,
         'Run the documented complete setup task',
         GATE_PHASE.SCAFFOLD,
-        () => ['deno', 'task', 'showcase:setup'],
+        () => ['deno', 'task', 'setup'],
         (context) => context.project.projectRoot,
       ),
       commandGate(
@@ -56,7 +56,7 @@ export function createShowcaseSuite(overrides: Partial<RunOptions> = {}): SuiteD
       ),
       commandGate(
         GATE.SHOWCASE_BUILD,
-        'Build the generated Fresh showcase',
+        'Build the generated Fresh app',
         GATE_PHASE.SCAFFOLD,
         (context) => ['deno', 'task', '--cwd', `apps/${generatedAppName(context)}`, 'build'],
         (context) => context.project.projectRoot,

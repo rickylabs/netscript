@@ -24,7 +24,7 @@ interface WorkerModule {
 async function worker(): Promise<WorkerModule> {
   let source = await Deno.readTextFile(
     new URL(
-      '../../src/kernel/assets/showcase/background/fulfil-order.ts.template',
+      '../../src/kernel/assets/starters/shop/background/fulfil-order.ts.template',
       import.meta.url,
     ),
   );

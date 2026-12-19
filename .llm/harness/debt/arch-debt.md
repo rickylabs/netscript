@@ -188,9 +188,9 @@
 ## packages/cli — showcase adapter and scaffold-gate cardinality (`cli-showcase-cardinality-2571`)
 
 - **ID:** `cli-showcase-cardinality-2571`.
-- **Reason:** The opt-in showcase adds one cohesive `showcase/` child to each of two
-  already-over-cap directories. Against merged main `59e6202`,
-  `packages/cli/src/kernel/adapters` grows from **18 to 19** immediate children and
+- **Reason:** The opt-in `shop` starter (first named showcase) adds one cohesive child to each of
+  two already-over-cap directories: `adapters/starters/` and the gate directory `showcase/`.
+  Against merged main `59e6202`, `packages/cli/src/kernel/adapters` grows from **18 to 19** immediate children and
   `packages/cli/e2e/src/application/gates/scaffold` from **93 to 94**, against the
   R-FOLD-CARD / F-16 cap of 12. Counts include both files and subdirectories.
 - **Why deferred / cost:** Grouping the established adapter families and scaffold-gate catalog
@@ -201,7 +201,7 @@
 - **Owner:** CLI maintainers and CLI E2E scaffold-runtime maintainers.
 - **Target:** Before adding another kernel adapter family or scaffold gate/probe family after
   #2571, organize the affected parent into bounded role-named groups. This exception covers only
-  the two measured `showcase/` additions, not further cardinality growth.
+  these two measured additions, not further cardinality growth.
 - **Linked plan:** `.llm/runs/orch-divybot-6576596639--2571/plan.md`; issue #2571; PR #2595;
   `packages/cli/README.md` § "Archetype 6 v2 deviations".
 - **Created:** 2026-11-02.

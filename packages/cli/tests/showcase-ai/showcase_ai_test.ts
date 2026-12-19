@@ -2,7 +2,7 @@ import { assertEquals } from '@std/assert';
 import { join } from '@std/path';
 import { createFixture, repository } from './fixture.ts';
 
-Deno.test('rendered showcase AI templates: real framework transport, MCP and stub provider', async () => {
+Deno.test('rendered assistant templates: real framework transport, MCP and stub provider', async () => {
   const fixture = await createFixture();
   try {
     const scenarios = await Deno.readTextFile(new URL('./scenarios.ts.template', import.meta.url));
@@ -22,8 +22,6 @@ Deno.test('rendered showcase AI templates: real framework transport, MCP and stu
         fixture.root,
         '--root',
         'ai',
-        '--root',
-        'showcase',
         '--root',
         'apps/portal/routes',
         '--root',
@@ -63,13 +61,11 @@ Deno.test('rendered showcase AI templates: real framework transport, MCP and stu
           '--root',
           'ai',
           '--root',
-          'showcase',
-          '--root',
           'apps/portal/routes',
           '--root',
           'apps/portal/islands',
           '--file',
-          'apps/portal/lib/showcase-ai.ts',
+          'apps/portal/lib/assistant.ts',
           '--ext',
           'ts,tsx',
         ],

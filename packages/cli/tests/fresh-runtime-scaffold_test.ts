@@ -179,8 +179,8 @@ Deno.test('the generated assistant replaces the shell title via the active Head 
   const fixture = await createFixture();
   try {
     const page = await Deno.readTextFile(join(fixture.root, 'apps/portal/routes/ai.tsx'));
-    const embedded = renderTemplateAssetSync(TEMPLATE_KEYS.showcaseChatPage, {
-      projectName: 'northwind',
+    const embedded = renderTemplateAssetSync(TEMPLATE_KEYS.shopAssistantPage, {
+      projectName: 'my-shop',
       appName: 'portal',
     });
     assertEquals(page, embedded);
@@ -190,7 +190,7 @@ Deno.test('the generated assistant replaces the shell title via the active Head 
       `
 import { App } from '@netscript/fresh-runtime';
 import { h } from 'preact';
-import { NorthwindAssistant } from './apps/portal/routes/ai.tsx';
+import { AssistantPage } from './apps/portal/routes/ai.tsx';
 function shell({ Component }) {
   return h('html', null, h('head', null, h('title', null, 'Shell')), h('body', null, h(Component, null)));
 }
@@ -199,10 +199,10 @@ async function render(app) {
   const html = await response.text();
   if (response.status !== 200 || !html.includes('Connect your AI provider')) throw new Error(html);
   const titles = [...html.matchAll(/<title>(.*?)<\\/title>/g)].map(match => match[1]);
-  if (titles.length !== 1 || titles[0] !== 'northwind — Northwind assistant') throw new Error(html);
+  if (titles.length !== 1 || titles[0] !== 'my-shop — Order assistant') throw new Error(html);
 }
 const data = { state: 'connect-provider' };
-await render(new App({ app: shell }).route('/ai', { page: () => h(NorthwindAssistant, { data }) }));
+await render(new App({ app: shell }).route('/ai', { page: () => h(AssistantPage, { data }) }));
 
 `,
     );

@@ -118,7 +118,7 @@ in the last column, because a filesystem-only `--dry-run` can't model those effe
 }) }}
 
 Every `init` flag — including `--app-name`, `--no-git`, `--force`, `--json`, and
-`--from <preset>` and `--preset <code-or-url>` — is spelled out in the [command reference](/reference/cli/commands/).
+`--from <starter>` and `--preset <code-or-url>` — is spelled out in the [command reference](/reference/cli/commands/).
 
 ## Aspire orchestration CLI
 
