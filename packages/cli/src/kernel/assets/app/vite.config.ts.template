@@ -32,12 +32,19 @@ async function configuredServices() {
 async function serviceEntries(names: string[]) {
   if (!names.length) return 'export default [];';
   const services = await configuredServices();
-  const imports = names.map((name, index) => {
+  const available = Object.keys(services).filter((name) => {
     const service = services[name];
-    if (!/^[a-z][a-z0-9-]*$/.test(name) || !Object.hasOwn(services, name) ||
-      !service || service.Enabled === false || (service.Runtime ?? 'deno').toLowerCase() !== 'deno' || names.indexOf(name) !== index) {
-      throw new Error('Expected a unique enabled service: ' + name);
+    return /^[a-z][a-z0-9-]*$/.test(name) && service && service.Enabled !== false &&
+      (service.Runtime ?? 'deno').toLowerCase() === 'deno';
+  });
+  const imports = names.map((name, index) => {
+    if (!available.includes(name) || names.indexOf(name) !== index) {
+      throw new Error(
+        `NETSCRIPT_UNIFIED_SERVICES has ${available.includes(name) ? 'a duplicate' : 'an unknown'} service "${name}". ` +
+          `Available services: ${available.join(', ') || 'none'}.`,
+      );
     }
+    const service = services[name];
     const file = resolve(workspaceRoot, service.Workdir ?? 'services/' + name, service.Entrypoint ?? 'src/main.ts');
     return `import {serviceBuilder as builder${index}, routerName as router${index}} from ${JSON.stringify(file)};`;
   });

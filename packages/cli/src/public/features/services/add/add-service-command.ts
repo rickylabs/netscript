@@ -58,5 +58,10 @@ export function createServiceAddCommand(
       print(`Regenerated ${result.helperFiles.length} Aspire helper files.`);
       renderDoctorReport(result.browserAuthReport, print);
       if (result.clientPath) print(`Created typed client helpers at ${result.clientPath}.`);
+      print('Next steps:');
+      print(`  Run the service on its own server: deno task --cwd services/${serviceName} dev`);
+      print(
+        `  Or put it into the web app: set NETSCRIPT_UNIFIED_SERVICES=${serviceName} when you run the build task of the app.`,
+      );
     });
 }

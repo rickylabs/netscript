@@ -147,6 +147,36 @@ EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/app"]
 ```
 
+### Build a service into the web app
+
+A service runs on its own server by default. `NETSCRIPT_UNIFIED_SERVICES` puts services into the
+web app instead, so you deploy one process. Set it when you build the app:
+
+```bash
+NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/dashboard build
+```
+
+- The value is a list of service names from `appsettings.json`, separated by commas. Only enabled
+  services with the `deno` runtime can be in it. Any other name fails the build, and the error lists
+  the available services.
+- An empty or missing value keeps each service on its own server.
+- The variable has no effect on `deno task dev` or on an app that is already built.
+
+Start the built app with the environment variables of the service:
+
+```bash
+SQLITE_URI=file:///srv/data/acme.db DB_PROVIDER=sqlite deno task --cwd apps/dashboard start
+```
+
+For PostgreSQL, use `POSTGRES_URI` and `DB_PROVIDER=postgres`. Give SQLite an absolute path, because
+a relative path starts in the folder where the app runs. Without `DB_PROVIDER`, the service checks
+for a MySQL server when it starts.
+
+To deploy the app, copy `apps/dashboard/.output` and run `deno task start` in the copied folder. It
+contains the packages the app needs. Build on the same operating system and processor type as the
+server, because some packages contain native code. An app with the AI chat route also loads the
+`ai/` folder of the project when it runs, so start that app in the project.
+
 ### Run the workspace from source
 
 Validate, cache dependencies and optionally pre-generate the database client and plugin registries
@@ -195,6 +225,8 @@ normalizes engine-specific connection strings to a URL in `database/postgres/pri
 {{ comp.apiTable({ caption: "Production environment a NetScript deployment expects", rows: [
   { name: "POSTGRES_URI", type: "string (url)", desc: "Primary Postgres connection. <code>DATABASE_URL</code> is the accepted fallback. Read by Prisma config." },
   { name: "REDIS_URI / cache url", type: "string", desc: "Redis-compatible cache endpoint for the <code>redis</code> KV/cache resource (the default backend). With <code>--cache-backend garnet</code> the key is <code>GARNET_URI</code> for the <code>garnet</code> resource (managed Redis or Garnet in prod)." },
+  { name: "NETSCRIPT_UNIFIED_SERVICES", type: "string (list)", desc: "Read when you build the web app. Services to put into the app, separated by commas. See <a href=\"#build-a-service-into-the-web-app\">Build a service into the web app</a>." },
+  { name: "DB_PROVIDER", type: "postgres | mysql | mssql | sqlite", desc: "Database engine the service checks when it starts. Aspire sets it. Without it, the service checks for MySQL." },
   { name: "PORT", type: "number", desc: "Per-process listen port. Each service reads it and falls back to its default (assigned dynamically per project at scaffold time)." },
   { name: "OTEL_EXPORTER_OTLP_ENDPOINT", type: "string (url)", desc: "OTLP collector. The AppHost injects the allocated local collector endpoint (http/protobuf)." },
   { name: "NETSCRIPT_SAGA_STORE", type: "kv | prisma", desc: "Durable saga store backend (mandatory when sagas run). Also settable via appsettings <code>sagas.store.backend</code>." },

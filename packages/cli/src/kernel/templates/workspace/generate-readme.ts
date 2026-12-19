@@ -37,7 +37,7 @@ const ENGINE_ENV_VARS: Record<Exclude<DbEngineChoice, 'none'>, string> = {
   postgres: 'POSTGRES_URI',
   mysql: 'MYSQL_URI',
   mssql: 'MSSQL_URI',
-  sqlite: 'DATABASE_URL',
+  sqlite: 'SQLITE_URI',
 };
 
 /**
@@ -142,6 +142,12 @@ export function generateReadme(options: ReadmeOptions): string {
     lines.push(
       `| \`deno task --cwd services/${options.serviceName} dev\` | Start the ${options.serviceName} oRPC service |`,
     );
+    lines.push(
+      `| \`NETSCRIPT_UNIFIED_SERVICES=${options.serviceName} deno task --cwd apps/${options.appName} build\` | Build the web app with the ${options.serviceName} service inside |`,
+    );
+    lines.push(
+      `| \`deno task --cwd apps/${options.appName} start\` | Start the built web app |`,
+    );
   }
   if (!options.noAspire) {
     lines.push('| `cd aspire && aspire restore` | Restore Aspire SDK modules (run once) |');
@@ -244,6 +250,13 @@ export function generateReadme(options: ReadmeOptions): string {
     lines.push(
       'Extend the contract with additional procedures, then implement matching ' +
         `handlers under \`services/${options.serviceName}/src/routers/\`.`,
+    );
+    lines.push('');
+    lines.push(
+      'The service runs on its own server. To run it inside the web app, set ' +
+        '`NETSCRIPT_UNIFIED_SERVICES` when you build the app. Separate several names with commas. ' +
+        'An unknown name fails the build. Start the built app with the environment variables of ' +
+        'the service, such as its database connection.',
     );
     lines.push('');
   }
