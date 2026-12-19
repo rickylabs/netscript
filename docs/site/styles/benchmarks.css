@@ -12,7 +12,8 @@
   --bench-track: var(--ns-container);
   --bench-grid: var(--ns-border-subtle);
   --bench-panel: var(--ns-surface);
-  --bench-row-hi: var(--ns-warning-subtle);
+  --bench-row-hi: color-mix(in oklab, var(--bench-next) 9%, var(--bench-panel));
+  container-type: inline-size;
   margin-top: 8px;
 }
 
@@ -214,13 +215,6 @@
   margin: 22px 0;
 }
 
-.ns-bench-grid-asymmetric {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 20px;
-  margin: 22px 0;
-}
-
 .ns-bench-card {
   border: 1px solid var(--ns-border);
   background: var(--bench-panel);
@@ -285,7 +279,7 @@
 }
 
 .ns-bench-pill-btn[aria-pressed="true"] {
-  border-color: var(--ns-warning-border);
+  border-color: var(--bench-next);
   background: var(--bench-row-hi);
   color: var(--bench-next);
 }
@@ -427,6 +421,7 @@
 
 .ns-bench-fill {
   display: block;
+  width: calc(var(--bar) * 100%);
   height: 100%;
 }
 
@@ -722,6 +717,205 @@
   outline-offset: -2px;
 }
 
+/* Article styles set uppercase row labels, top alignment and wide heading gaps. Charts need neither. */
+.ns-prose .ns-bench-page h2 {
+  margin: 0 0 12px;
+  text-wrap: balance;
+}
+
+.ns-prose .ns-bench-page h3 {
+  margin: 0;
+  font: 600 15px/20px var(--ns-font-heading);
+  letter-spacing: 0;
+}
+
+.ns-prose .ns-bench-page .ns-bench-card__sub {
+  margin: 3px 0 0;
+}
+
+.ns-prose .ns-bench-page .ns-bench-card__foot {
+  margin: 0;
+}
+
+.ns-prose .ns-bench-page :is(th, td) {
+  padding: 8px 10px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--ns-border-subtle);
+}
+
+.ns-prose .ns-bench-page :is(th, td):first-child {
+  padding-left: 20px;
+}
+
+.ns-prose .ns-bench-page :is(th, td):last-child {
+  padding-right: 20px;
+}
+
+.ns-prose .ns-bench-page :is(.num, .center) {
+  text-align: right;
+}
+
+.ns-prose .ns-bench-page .center {
+  text-align: center;
+}
+
+.ns-prose .ns-bench-page tbody th {
+  font: 400 14px/20px var(--ns-font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ns-fg);
+}
+
+.ns-prose .ns-bench-page :is(.ns-bench-rank-row--next, .ns-bench-rank-row--stable, .ns-bench-row--next) th {
+  font-weight: 600;
+}
+
+.ns-prose .ns-bench-page tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+
+/* Ranking chart */
+.ns-bench-ranking {
+  margin: 22px 0 20px;
+}
+
+.ns-bench-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--ns-border);
+}
+
+.ns-bench-controls__cohorts {
+  flex-basis: 100%;
+}
+
+.ns-bench-controls__cohorts[hidden] {
+  display: none;
+}
+
+.ns-bench-pills {
+  flex-wrap: wrap;
+}
+
+.ns-bench-ranking .ns-bench-rank-bar-cell {
+  width: 46%;
+}
+
+.ns-bench-ranking .ns-bench-track {
+  height: 14px;
+  background: none;
+}
+
+.ns-bench-rank-table th {
+  white-space: nowrap;
+}
+
+/* Feature table: ten columns have to fit the article width. */
+.ns-prose .ns-bench-page .ns-bench-impl-table :is(th, td).center {
+  padding-inline: 4px;
+}
+
+.ns-prose .ns-bench-page .ns-bench-impl-table thead th {
+  font: 400 12px/15px var(--ns-font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: bottom;
+}
+
+.ns-prose .ns-bench-page .ns-bench-impl-table tbody th {
+  white-space: nowrap;
+}
+
+/* Browser facts strip */
+.ns-bench-facts {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border: 1px solid var(--ns-border);
+  background: var(--ns-border);
+}
+
+.ns-bench-fact {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--bench-panel);
+}
+
+.ns-bench-fact dt {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--ns-muted-fg);
+}
+
+.ns-bench-fact dd {
+  margin: 0;
+  font: 500 19px/24px var(--ns-font-kpi);
+  letter-spacing: -0.3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ns-fg);
+}
+
+/* Speed against memory */
+.ns-bench-runtimes {
+  margin: 22px 0 20px;
+}
+
+.ns-bench-memory__plot {
+  padding: 16px 20px 20px;
+}
+
+.ns-bench-memory__plot .ns-bench-legend {
+  margin-bottom: 14px;
+}
+
+.ns-bench-svg--compact {
+  display: none;
+}
+
+.ns-bench-mark {
+  stroke: var(--bench-panel);
+  stroke-width: 2;
+}
+
+.ns-bench-mark--next {
+  fill: var(--bench-next);
+}
+
+.ns-bench-mark--stable {
+  fill: var(--bench-stable);
+}
+
+.ns-bench-mark--peer {
+  fill: var(--bench-peer);
+}
+
+.ns-bench-dot-label {
+  font: 400 12px/16px var(--ns-font-sans);
+  fill: var(--ns-muted-fg);
+}
+
+.ns-bench-dot-label--next,
+.ns-bench-dot-label--stable {
+  font-weight: 600;
+  fill: var(--ns-fg);
+}
+
+.ns-bench-method th {
+  width: 160px;
+  vertical-align: top;
+}
+
 /* Receipts footer */
 .ns-bench-receipts {
   display: flex;
@@ -769,7 +963,12 @@
   color: var(--ns-muted-fg);
 }
 
-@media (max-width: 960px) {
+/* The article column is narrower than the window, so its own width decides when panels stack. */
+@container (max-width: 780px) {
+  .ns-bench-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .ns-bench-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -784,31 +983,138 @@
   }
 
   .ns-bench-grid-2,
-  .ns-bench-grid-asymmetric,
   .ns-bench-scaling {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ns-prose .ns-bench-page .ns-bench-impl-table :is(th, td).center {
+    padding-inline: 2px;
+  }
+
+  .ns-prose .ns-bench-page .ns-bench-impl-table thead th {
+    font-size: 11px;
+  }
+
+  .ns-prose .ns-bench-page .ns-bench-impl-table :is(th, td):last-child {
+    padding-right: 10px;
+  }
+
+  .ns-prose .ns-bench-page .ns-bench-impl-table tbody th {
+    font-size: 13px;
   }
 }
 
 @media (max-width: 600px) {
-  .ns-bench-kpis {
-    grid-template-columns: minmax(0, 1fr);
+  .ns-bench-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ns-bench-method th {
+    width: 112px;
   }
 
   .ns-bench-kpi {
-    border-right: 0;
-    border-bottom: 1px solid var(--ns-border);
+    gap: 4px;
+    padding: 14px;
   }
 
-  .ns-bench-kpi:last-child {
-    border-bottom: 0;
+  .ns-bench-kpi__value {
+    font-size: 25px;
+    line-height: 30px;
   }
 
+  .ns-bench-kpi__unit {
+    font-size: 12px;
+  }
+
+  .ns-bench-legend--hero .ns-bench-legend__item {
+    display: block;
+    padding-left: 18px;
+    text-indent: -18px;
+  }
+
+  .ns-bench-legend--hero .ns-bench-legend__item > span {
+    margin-right: 8px;
+  }
+
+  .ns-bench-scaling {
+    padding: 18px 16px;
+  }
+
+  .ns-bench-memory__plot {
+    padding: 14px;
+  }
+
+  .ns-bench-svg--wide,
+  .ns-bench-wide-col,
   .ns-bench-rank-bar-head,
   .ns-bench-rank-bar-cell,
   .ns-bench-db-track-head,
   .ns-bench-db-track-cell {
     display: none;
+  }
+
+  .ns-bench-svg--compact {
+    display: block;
+  }
+
+  .ns-prose .ns-bench-page :is(th, td) {
+    padding-inline: 7px;
+  }
+
+  .ns-bench-rank-table th {
+    white-space: normal;
+  }
+
+  /* The last column that phones show keeps the panel's edge padding. */
+  .ns-prose .ns-bench-page .num:not(.ns-bench-wide-col):has(+ .ns-bench-wide-col) {
+    padding-right: 20px;
+  }
+
+  /* Phones have no room for a bar column, so the bar runs under the row instead. */
+  .ns-bench-rank-row {
+    position: relative;
+  }
+
+  .ns-prose .ns-bench-page .ns-bench-rank-row > :is(th, td) {
+    padding-bottom: 20px;
+  }
+
+  .ns-bench-rank-row > th::after {
+    position: absolute;
+    bottom: 9px;
+    left: 20px;
+    width: calc((100% - 40px) * var(--bar));
+    height: 5px;
+    background: var(--bench-peer);
+    opacity: 0.45;
+    content: "";
+  }
+
+  .ns-bench-rank-row--next > th::after {
+    background: var(--bench-next);
+    opacity: 1;
+  }
+
+  .ns-bench-rank-row--stable > th::after {
+    background: var(--bench-stable);
+    opacity: 1;
+  }
+
+  /* The feature table scrolls sideways, so the framework names stay in view. */
+  .ns-bench-impl-table tr {
+    background: var(--bench-panel);
+  }
+
+  .ns-bench-impl-table .ns-bench-row--next {
+    background: var(--bench-row-hi);
+  }
+
+  .ns-bench-impl-table th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: inherit;
   }
 
   .ns-bench-receipts {
