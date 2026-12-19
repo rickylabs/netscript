@@ -11,7 +11,8 @@ import { assertBuilderCoverage, assertCatalogFresh } from './check.ts';
 import { implementationProps, typeText } from './read-props.ts';
 import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { readChoice, writeChoice } from './preset.ts';
-import { BUILDER_FACETS, builderPage, facetValue, referencePages } from './render.ts';
+import { BUILDER_FACETS, builderPage, facetValue } from './builder-page.ts';
+import { referencePages } from './render.ts';
 import { THEME_FONTS, themeFonts } from './theme-fonts.ts';
 import {
   decodeUiPreset,
