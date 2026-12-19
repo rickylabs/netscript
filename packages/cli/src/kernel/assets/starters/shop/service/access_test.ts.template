@@ -26,6 +26,7 @@ const people: Record<string, Account> = {
 const sessions: AuthenticatorPort = {
   authenticate(request) {
     const name = request.header('authorization')?.replace('Bearer ', '') ?? '';
+    if (name === 'outage') throw new Error('The session could not be read.');
     const account = people[name];
     return account
       ? { ok: true, principal: accountPrincipal(account, `session-${name}`) }
@@ -132,6 +133,15 @@ Deno.test('a person reads their own account and ends their own session', async (
   assertEquals((await call('/shop/account', 'ines')).body, people.ines);
   assertEquals((await call('/shop/account/session', 'maya', undefined, 'DELETE')).status, 200);
   assertEquals(ended, ['session-maya']);
+});
+
+Deno.test('a database that does not answer signs nobody out', async () => {
+  const { call, sellers } = testService();
+  // The web app forgets a session after 401 only, so this answer keeps it.
+  for (const path of ['/shop/account', ...BACK_OFFICE]) {
+    assertEquals((await call(path, 'outage')).status, 503, path);
+  }
+  assertEquals(sellers, []);
 });
 
 Deno.test('a failed sign-in says what went wrong', async () => {
