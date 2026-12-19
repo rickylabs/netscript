@@ -520,8 +520,9 @@ export function createNetScriptVitePlugin(
 
   if (integrated) {
     return [
-      stylesheetPlugin(),
       plugin,
+      // Before Fresh, whose resolver would look for a stylesheet on disk.
+      stylesheetPlugin(),
       ...(options.unifiedRuntime ? [unifiedRuntimePlugin(appRoot)] : []),
       ...(options.unifiedRuntime?.serverCache === false ? [pruneDefaultServerCachePlugin()] : []),
       fresh({
