@@ -198,6 +198,11 @@ or cleanup exceeds its deadline. Fatal bootstrap causes are logged to stderr and
 red health for one second before shutdown begins. `exitOnShutdown: false` leaves termination to an
 embedding host: clean shutdown returns and failures reject with `PluginError`.
 
+Under `deno run --watch`, the Deno watcher outlives `Deno.exit` and waits for a file change. Generated
+Aspire hosts set `NETSCRIPT_WATCH_MODE=true` for watched children, so a stop signal ends the whole
+process with `SIGKILL` once cleanup is finished. Set it yourself when you run a child with `--watch`
+under another process manager.
+
 The optional `PluginServiceContext.dispose` callback belongs to the host. The context factory
 memoizes it but never closes lazy KV or database accessors implicitly. A service signal runs that
 callback in the reserved cleanup phase. Manual service stop and external cancellation leave

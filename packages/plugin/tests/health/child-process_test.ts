@@ -1,16 +1,17 @@
 import { assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 
-function spawn(mode: string) {
+function spawn(mode: string, watch = false) {
   return new Deno.Command(Deno.execPath(), {
     args: [
       'run',
       '--no-check',
       '--allow-all',
       '--unstable-kv',
+      ...(watch ? ['--watch'] : []),
       new URL('./fixtures/child-process.ts', import.meta.url).pathname,
       mode,
     ],
-    env: { PORT: '0', NO_COLOR: '1' },
+    env: { PORT: '0', NO_COLOR: '1', ...(watch ? { NETSCRIPT_WATCH_MODE: 'true' } : {}) },
     stdout: 'null',
     stderr: 'piped',
   }).spawn();
@@ -120,4 +121,22 @@ Deno.test('a ready child drains on SIGTERM and exits successfully', async () => 
     reader.releaseLock();
     await cleanup(child);
   }
+});
+
+// The Deno watcher survives Deno.exit, which left Aspire restarts waiting for a forced kill.
+Deno.test({
+  name: 'a watched child ends its Deno watcher after draining on SIGTERM',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    const child = spawn('ready', true);
+    const reader = child.stderr.getReader();
+    try {
+      await readUntil(reader, /fixture-ready/);
+      child.kill('SIGTERM');
+      assertEquals((await bounded(child.status)).signal, 'SIGKILL');
+    } finally {
+      reader.releaseLock();
+      await cleanup(child);
+    }
+  },
 });
