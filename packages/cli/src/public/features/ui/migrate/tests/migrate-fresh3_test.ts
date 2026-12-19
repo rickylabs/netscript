@@ -143,7 +143,18 @@ Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and i
     await Deno.mkdir(join(app, 'routes'), { recursive: true });
     await Deno.writeTextFile(
       join(root, 'deno.json'),
-      JSON.stringify({ workspace: ['./apps/web'], exclude: ['**/_fresh/*'] }, null, 2) + '\n',
+      JSON.stringify(
+        {
+          workspace: ['./apps/web'],
+          exclude: ['**/_fresh/*'],
+          tasks: {
+            dev:
+              'deno task deps:closure && deno task deps:verify && deno run --allow-all apps/web/main.ts',
+          },
+        },
+        null,
+        2,
+      ) + '\n',
     );
     await Deno.writeTextFile(
       join(app, 'deno.json'),
@@ -190,6 +201,8 @@ Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and i
     const appliedFresh = await runCli(['fresh3', '--project-root', root, '--app', 'web']);
     assert(appliedFresh.some((line) => line.startsWith('migrated\troutes/index.tsx')));
     assert(appliedFresh.some((line) => line.startsWith('migrated\t../../deno.json')));
+    const rootConfig = JSON.parse(await Deno.readTextFile(join(root, 'deno.json')));
+    assertEquals(rootConfig.tasks.dev, 'deno task --cwd apps/web dev');
 
     // Second apply is a strict no-op for both subcommands.
     const repeatPreact = await runCli(['preact11', '--project-root', root, '--app', 'web']);

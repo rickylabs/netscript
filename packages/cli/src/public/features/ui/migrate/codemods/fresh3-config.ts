@@ -34,6 +34,9 @@ const TASK_STEPS: Readonly<Record<string, string>> = {
   'deno run -A npm:vite preview': 'serve',
   'deno serve -A _fresh/server.js': 'start',
 };
+/** The root task of earlier scaffolds. It loads the app and exits, so nothing serves it. */
+const IDLE_ROOT_DEV =
+  /^(?:deno task deps:closure && )?(?:deno task deps:verify && )?deno run --allow-all (\S+)\/main\.ts$/;
 const UPDATE_STEP = /^deno run -A -r jsr:@fresh\/update(?:@\S+)? \.$/;
 const LEGACY_TASK = /(?<![\w$])_fresh(?![\w$])|npm:vite(?![\w-])|@fresh\//;
 
@@ -53,9 +56,15 @@ export function migrateAppConfig(
   return diagnostics;
 }
 
-/** Keep workspace checks out of build output and let the new runtime package install at release. */
+/**
+ * Keep workspace checks out of build output, let the new runtime package install at release, and
+ * start the web app from the root `dev` task.
+ */
 export function migrateWorkspaceConfig(config: JsonConfig): void {
   replaceOutputExcludes(config);
+  const dev = config.section('tasks').dev;
+  const app = typeof dev === 'string' ? IDLE_ROOT_DEV.exec(dev)?.[1] : undefined;
+  if (app) config.set(['tasks', 'dev'], `deno task --cwd ${app} dev`);
   const age = config.section('minimumDependencyAge').exclude;
   const runtime = 'jsr:@netscript/fresh-runtime'; // jsr-versionless-ok: Deno minimumDependencyAge.exclude lists package names without versions.
   const fresh = 'jsr:@netscript/fresh'; // jsr-versionless-ok: Deno minimumDependencyAge.exclude lists package names without versions.
