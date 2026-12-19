@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 156,
+  'total': 157,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -883,6 +883,12 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
       'CSS-responsive document introduction with native actions and caller-owned aside.',
   },
   {
+    'name': 'action-bar',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Floating or inline group of actions for a page or a selection.',
+  },
+  {
     'name': 'secret-field',
     'kind': 'component',
     'layer': 2,
@@ -1202,6 +1208,7 @@ export const registryCollections: readonly RegistryCatalogCollection[] = [
       'page-header',
       'filter-form',
       'stats-grid',
+      'action-bar',
       'detail-layout',
       'data-table',
       'responsive-table',

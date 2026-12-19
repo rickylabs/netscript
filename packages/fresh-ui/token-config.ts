@@ -31,3 +31,15 @@ export {
 } from './src/tokens/guest/mcp-ui-style-keys.ts';
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
 export { BRAND_RADIUS_PRESETS, type BrandRadiusPreset } from './src/tokens/theme/theme-contract.ts';
+export {
+  formatThemeCode,
+  parseThemeCode,
+  THEME_CODE_MAX_LENGTH,
+  THEME_CODE_PREFIX,
+  THEME_SETTINGS,
+  type ThemeChoice,
+  ThemeCodeError,
+  type ThemeSettingName,
+  type ThemeSettingRule,
+  type ThemeSettings,
+} from './src/tokens/theme/theme-code.ts';

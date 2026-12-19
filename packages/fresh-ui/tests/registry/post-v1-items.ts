@@ -43,6 +43,7 @@ export const POST_V1_COMPONENTS: readonly string[] = [
   'anchor-nav',
   'ruled-grid',
   'hero',
+  'action-bar',
 ];
 
 /** Non-component support and agent-UI items added after the frozen v1 baseline. */
@@ -83,6 +84,14 @@ export const LEGACY_RUNTIME_DEPENDENCY_REPAIRS = [
   'tool-call-card',
   'form-field',
   'inline-notice',
+  'checkbox',
+  'desktop-window-chrome',
+  'dropzone',
+  'model-selector',
+  'search',
+  'stats-grid',
+  'sidebar-toggle',
+  'toast',
 ] as const;
 
 /** Explicit new copied dependencies for audited existing components. */

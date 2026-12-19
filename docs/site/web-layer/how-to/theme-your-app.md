@@ -87,12 +87,9 @@ before any file changes.
 | Form | Example |
 | --- | --- |
 | A preset id | `studio-cloud` |
-| A preset code that can also carry a style, font, and icon library | `ns1_eyJ2ZXJzaW9uIjoxLCJ0aGVtZSI6InN0dWRpby1jbG91ZCJ9` |
-| A share link: an HTTPS URL with a `?preset=` code, decoded locally | `https://example.com/?preset=ns1_...` |
+| A [theme code](#use-a-theme-code): a preset with your colors and icon set | `ns2_studio-cloud.primary-0f7a5a.icons-sharp` |
+| A share link: an HTTPS URL with a `?preset=` code, decoded locally | `https://example.com/?preset=ns2_studio-cloud` |
 | An HTTPS URL to preset JSON or to a `registry:theme` item | `https://example.com/themes/acme.json` |
-
-`netscript ui:preset url --theme studio-cloud` prints a share link, and `ui:preset decode <code>`
-reads a code.
 
 A new app takes the same flag:
 
@@ -106,6 +103,64 @@ and open `/design/tokens?preset=<id>`.
 > [!NOTE]
 > Switch presets with `ui:apply`, not `ui:add theme-<id>`. The second command copies the theme's
 > files but leaves `tokens.config.json` on the old preset, so the next `tokens build` restores it.
+
+## Set your brand color
+
+`ui:theme` sets one color, and buttons, tints, borders, and the focus ring follow from it:
+
+```sh
+netscript ui:theme --primary "#0f7a5a"
+```
+
+Buttons keep the color in light mode. Where it has too little contrast, for example as link text,
+the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
+color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
+yourself. `--radius` and `--font` set the corners and the font.
+
+The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
+drops them. If an earlier version without this record set the color, pass all your settings once more.
+
+## Use a theme code
+
+A theme code is one word for a whole look: a preset and the settings that differ from it. The
+[theme builder](/create/) makes a code while you choose. `ui:preset read` prints the code of an app:
+
+```sh
+netscript ui:preset read
+```
+
+```text
+ns2_studio-cloud.primary-0f7a5a.icons-sharp
+```
+
+A new app and an existing app take the same code:
+
+```sh
+netscript init my-app --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
+netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
+```
+
+| Setting | Value | Without it |
+| --- | --- | --- |
+| `primary` | Brand color, six hex digits without `#` | The color of the preset |
+| `primary-dark` | Brand color in dark mode, six hex digits without `#` | `primary`, made lighter where it is hard to see |
+| `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
+
+The settings can have any order. An unknown preset, setting, or value fails before any file changes,
+and the message lists what you can use.
+
+A code replaces the brand settings of the app. A preset id keeps them, and the command calculates
+their shades again for the new preset. It can do this for settings with a record in `components.json`.
+If `ui:apply` stops because there is no record, run `netscript ui:theme` with your settings first.
+
+A code does not hold the corner radius and the font of `ui:theme` yet. `ui:preset read` names them
+when the app has them.
+
+The icon set is recorded in `components.json`. To draw it, wrap your layout in
+[`IconProvider`](/reference/fresh-ui/#icon-primitive).
+
+`netscript ui:preset url <code>` prints a link that opens a code in the theme builder, and
+`ui:preset decode <code>` prints its choices as JSON. Codes that start with `ns1_` still work.
 
 ## Fine-tune a preset
 

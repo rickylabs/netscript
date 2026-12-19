@@ -376,7 +376,7 @@ export function builderPage(
         colorField('primaryDark', 'Color in dark mode', 'Automatic') +
         '<p class="ns-pick__hint" id="ns-brand-hint">Enter a hex code, a color name or a value like oklch(55% 0.19 260). Buttons keep this color. Dark mode makes it lighter only if it is hard to see there, unless you set one for it.</p>' +
         '<button type="button" data-brand-reset hidden>Use the colors of the theme</button>' +
-        '<div class="ns-brand__result" role="status"><p id="ns-brand-message" data-brand-message></p><p data-brand-note hidden>With your color, these parts would have too little contrast. They use these shades instead.</p><ul data-brand-shades></ul></div>',
+        '<div class="ns-brand__result" role="status"><p id="ns-brand-message" data-brand-message data-failed="Your color could not be checked, so the preview does not show it. Reload this page to try again."></p><p data-brand-note hidden>With your color, these parts would have too little contrast. They use these shades instead.</p><ul data-brand-shades></ul></div>',
     ) +
     facetPickers +
     picker(
@@ -428,7 +428,7 @@ export function builderPage(
     `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Northwind preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div></section>`;
 
   const command = (kind: string, title: string, value: string, note = '') =>
-    `<div class="ns-out-command"><div class="ns-out-command__head"><h3>${title}</h3><button type="button" class="ns-copy" data-copy="${kind}" aria-label="Copy ${title} command">Copy</button></div>${note}<div class="ns-out-code"><code data-preset-command="${kind}">${
+    `<div class="ns-out-command"><div class="ns-out-command__head"><h3>${title}</h3><button type="button" class="ns-copy" data-copy="${kind}" aria-label="Copy command: ${title}">Copy</button></div>${note}<div class="ns-out-code"><code data-preset-command="${kind}">${
       e(value)
     }</code></div></div>`;
   const taskSnippet = (code: string) =>
@@ -445,27 +445,24 @@ export function builderPage(
     { key: 'icons', title: 'Icons', value: icons.label },
   ];
 
-  const output = '<section class="ns-builder__output" aria-labelledby="use-this-preset">' +
-    '<div class="ns-out-head"><h2 id="use-this-preset">Use this preset</h2><p>The commands need Deno. They do not need an installed CLI.</p></div>' +
+  const output = '<section class="ns-builder__output" aria-labelledby="use-this-theme">' +
+    '<div class="ns-out-head"><h2 id="use-this-theme">Use this theme</h2><p>The commands need Deno. They do not need an installed CLI.</p></div>' +
     '<div class="ns-out-grid"><div class="ns-out-card">' +
     command(
       'starter',
       'Create the order starter',
       `${cli} init my-app --from showcase --preset ${preset.code} --yes`,
     ) +
-    `<div data-brand-command hidden>${
-      command('ui:theme', 'Apply your color', `cd my-app\n${cli} ui:theme --primary "#0b5fff"`)
-    }</div>` +
     command(
       'init',
       'Create an app without the starter',
       `${cli} init my-app --preset ${preset.code} --yes`,
     ) +
     command('ui:apply', 'Change an existing app', `${cli} ui:apply --preset ${preset.code}`) +
-    '<div class="ns-out-command"><div class="ns-out-command__head"><h3><label for="ns-preset-code">Preset code</label></h3><span class="ns-out-actions"><button type="button" class="ns-copy" data-copy="code">Copy code</button><button type="button" class="ns-copy" data-copy="link">Copy share link</button></span></div>' +
+    '<div class="ns-out-command"><div class="ns-out-command__head"><h3><label for="ns-preset-code">Theme code</label></h3><span class="ns-out-actions"><button type="button" class="ns-copy" data-copy="code">Copy code</button><button type="button" class="ns-copy" data-copy="link">Copy share link</button></span></div>' +
     `<textarea id="ns-preset-code" data-preset-code readonly rows="2" spellcheck="false">${
       e(preset.code)
-    }</textarea><p>The code holds the theme and the icon set. The share link also holds your colors.</p></div>` +
+    }</textarea><p>The code holds the theme, your colors and the icon set. Run <code>netscript ui:preset read</code> in an app to get its code.</p></div>` +
     command(
       'task',
       'deno task',
@@ -486,16 +483,16 @@ export function builderPage(
       }</span></dd></div>`
     ).join('') + '</dl>' +
     '<h4>Files <code>ui:apply</code> writes</h4><ul class="ns-files">' +
-    '<li><code>assets/tokens.css</code><span>with <code>theme-bridge.css</code>, <code>tokens.json</code>, <code>fonts.json</code> and <code>theme-preset.json</code>, rebuilt</span></li>' +
+    '<li><code>assets/tokens.css</code><span>and the files made from it: <code>theme-bridge.css</code>, <code>tokens.json</code>, <code>fonts.json</code>, <code>theme-preset.json</code>, <code>guest-tokens.css</code> and <code>mcp-ui-styles.json</code></span></li>' +
     `<li><code>tokens.config.json</code><span><code data-diff-preset>"preset": "${DEFAULT_PRESET}"</code></span></li>` +
     `<li><code data-diff-skill>.agents/skills/fresh-ui-theme-${DEFAULT_PRESET}/</code><span>the theme’s <code>DESIGN.md</code> and <code>SKILL.md</code></span></li>` +
-    `<li><code>components.json</code><span data-diff-config><code>"style": "${style.id}"</code></span></li>` +
+    `<li><code>components.json</code><span><code data-diff-config>"style": "${style.id}"</code></span></li>` +
     '</ul><p class="ns-out-note">Your components and <code>tokens/semantic.tokens.json</code> stay as they are.</p>' +
     '<p class="ns-out-note" data-icon-note hidden>Wrap your layout in <code data-icon-provider>&lt;IconProvider iconSet={ICON_SETS.lucide}&gt;</code> from <code>@netscript/fresh-ui/primitives</code> to render the chosen glyphs.</p>' +
     '</div></div>' +
-    '<form class="ns-import" data-preset-import><label for="ns-preset-import">Open a preset code or shared link</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required placeholder="ns1_… or https://…?preset=ns1_…" /><button type="submit">Apply preset code</button></div></form>' +
-    '<p role="status" class="ns-builder__status" data-builder-status></p>' +
-    '<noscript><p>Enable JavaScript to change the preview and generate a different preset. The default code above installs Studio Utility.</p></noscript>' +
+    '<form class="ns-import" data-preset-import><label for="ns-preset-import">Open a theme code or shared link</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_… or https://…?preset=ns2_…" /><button type="submit">Open code</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
+    '<p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="Copy is unavailable here. Select the text and copy it." data-no-color=" The preview does not show your color."></p>' +
+    '<noscript><p>Enable JavaScript to change the preview and make another theme code. The code above is Studio Utility.</p></noscript>' +
     '</section>';
 
   return {
@@ -507,9 +504,9 @@ export function builderPage(
     content: assets +
       '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and set your own color. The preview shows order screens built from Fresh UI components. The first command creates the order starter in the theme you picked.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__main">${stage}${output}</div></div>` +
-      `<p class="ns-builder-foot">The builder offers all ${presets.length} shipped presets: ${
+      `<p class="ns-builder-foot">The builder offers all ${presets.length} shipped themes: ${
         presets.map((p) => code(p.id)).join(', ')
-      }. Apply one with <code>netscript ui:apply --preset &lt;id&gt;</code>; <a href="/web-layer/how-to/theme-your-app/">Theme your app</a> covers the details.</p>` +
+      }. Apply one with <code>netscript ui:apply --preset &lt;theme&gt;</code>; <a href="/web-layer/how-to/theme-your-app/">Theme your app</a> covers the details.</p>` +
       '<p class="ns-builder-foot"><a href="/design-system/components/">Explore component references</a> · <a href="/design-system/token-contract/">Read the token contract</a></p>',
   };
 }

@@ -94,7 +94,7 @@
 }
 
 .ns-pill[aria-pressed='true'] {
-  color: var(--ns-primary);
+  color: var(--ns-primary-text);
   border-color: var(--ns-primary-border);
   background: var(--ns-primary-subtle);
 }

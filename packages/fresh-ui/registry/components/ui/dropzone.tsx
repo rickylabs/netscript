@@ -13,6 +13,7 @@ import type {
   TargetedEvent,
   VNode,
 } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
 
@@ -234,7 +235,7 @@ export function Dropzone(
       onPaste={handlePaste}
     >
       <span class='ns-dropzone__icon' data-part='icon' data-scope='dropzone' aria-hidden='true'>
-        {icon ?? '↑'}
+        {icon ?? <Icon name='upload' />}
       </span>
       <span class='ns-dropzone__label' data-part='label' data-scope='dropzone'>{label}</span>
       {hint

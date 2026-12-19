@@ -53,6 +53,7 @@
 }
 .ns-desktop-window-chrome[data-state='blurred'],
 .ns-desktop-window-chrome[data-state='unfocused'] { color: var(--ns-muted-fg); }
+.ns-desktop-window-chrome__action > span { display: inline-flex; }
 .ns-desktop-window-chrome[data-state='blurred'] .ns-desktop-window-chrome__action,
 .ns-desktop-window-chrome[data-state='unfocused'] .ns-desktop-window-chrome__action {
   color: var(--ns-muted-fg);

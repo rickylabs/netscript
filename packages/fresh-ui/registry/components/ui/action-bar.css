@@ -1,0 +1,24 @@
+.ns-action-bar { display: flex; align-items: center; gap: var(--ns-space-2); min-inline-size: 0; }
+.ns-action-bar__bar { display: flex; align-items: center; gap: var(--ns-control-gap); min-inline-size: 0; }
+.ns-action-bar [data-part='actions'] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-1); }
+.ns-action-bar [data-part='count'] { padding-inline-end: var(--ns-space-2); font-size: var(--ns-text-strong); font-weight: var(--ns-weight-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ns-action-bar [data-part='separator'] { align-self: stretch; border-inline-start: var(--ns-border-width) solid var(--ns-border); }
+.ns-action-bar :is([data-part='main'], [data-part='close']) { display: inline-flex; flex: none; }
+.ns-action-bar [data-part='close'] { margin-inline-start: auto; }
+
+.ns-action-bar[data-variant='inline'] > .ns-action-bar__bar { flex: 1; padding: var(--ns-space-2) var(--ns-space-3); border: var(--ns-border-width) solid transparent; background: var(--ns-selected); color: var(--ns-fg); border-radius: var(--ns-radius-control); }
+
+/* On a phone a wide main action gets its own row, and so does the count above three or more actions. */
+@media (max-width: 640px) {
+  .ns-action-bar { flex-wrap: wrap; justify-content: flex-end; }
+  .ns-action-bar .ns-action-bar__bar { flex: 1 1 12rem; }
+  .ns-action-bar__bar:has(> [data-part='actions'] > :nth-child(3)) { flex-wrap: wrap; }
+  .ns-action-bar__bar:has(> [data-part='actions'] > :nth-child(3)) > [data-part='count'] { flex: 1 0 100%; }
+  .ns-action-bar__bar:has(> [data-part='actions'] > :nth-child(3)) > [data-part='actions'] { flex: 1 1 0; }
+  .ns-action-bar__bar:has(> [data-part='actions'] > :nth-child(3)) > [data-part='separator'] { display: none; }
+}
+
+/* Sticky keeps the bar in the flow of the page, so it comes to rest after the last content. */
+.ns-action-bar[data-variant='floating'] { position: sticky; inset-block-end: max(var(--ns-space-4), env(safe-area-inset-bottom)); z-index: var(--ns-z-sticky); inline-size: fit-content; max-inline-size: 100%; margin-inline: auto; }
+.ns-action-bar[data-variant='floating'] > .ns-action-bar__bar { padding: var(--ns-space-2); border: var(--ns-border-width) solid var(--ns-border); border-radius: var(--ns-radius-card); background: var(--ns-card); color: var(--ns-fg); box-shadow: var(--ns-shadow-lg); }
+.ns-action-bar[data-variant='floating'] [data-part='count'] { padding-inline-start: var(--ns-space-2); }

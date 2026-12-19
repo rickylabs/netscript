@@ -8,6 +8,7 @@
  */
 
 import type { DetailsHTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /**
@@ -107,7 +108,7 @@ export function ModelSelector(
                     data-scope='model-selector'
                     aria-hidden='true'
                   >
-                    ✓
+                    <Icon name='check' />
                   </span>
                 )
                 : null}

@@ -6,6 +6,7 @@
  */
 
 import type { ComponentChildren, VNode } from 'preact';
+import { Icon, type IconName } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /** Window operations that can be represented by desktop chrome controls. */
@@ -39,7 +40,7 @@ export interface DesktopWindowChromeProps {
 
 interface ActionPresentation {
   readonly label: string;
-  readonly symbol: string;
+  readonly icon: IconName;
 }
 
 const DEFAULT_ACTIONS: readonly DesktopWindowChromeAction[] = ['reload', 'hide', 'close'];
@@ -52,11 +53,11 @@ const PLATFORM_ACTIONS: Readonly<
 };
 
 const ACTION_PRESENTATION: Readonly<Record<DesktopWindowChromeAction, ActionPresentation>> = {
-  show: { label: 'Show window', symbol: '□' },
-  hide: { label: 'Hide window', symbol: '−' },
-  focus: { label: 'Focus window', symbol: '◉' },
-  reload: { label: 'Reload window', symbol: '↻' },
-  close: { label: 'Close window', symbol: '×' },
+  show: { label: 'Show window', icon: 'square' },
+  hide: { label: 'Hide window', icon: 'minus' },
+  focus: { label: 'Focus window', icon: 'circle-dot' },
+  reload: { label: 'Reload window', icon: 'rotate-cw' },
+  close: { label: 'Close window', icon: 'x' },
 };
 
 /** Render a draggable-looking title bar whose controls emit only documented window operations. */
@@ -124,7 +125,9 @@ export function DesktopWindowChrome({
               disabled={unavailable}
               onClick={() => onAction?.(action)}
             >
-              <span aria-hidden='true'>{presentation.symbol}</span>
+              <span aria-hidden='true'>
+                <Icon name={presentation.icon} />
+              </span>
             </button>
           );
         })}

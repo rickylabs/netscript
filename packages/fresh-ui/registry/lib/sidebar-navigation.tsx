@@ -1,4 +1,5 @@
 import type { HTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import type { Renderable } from './public-types.ts';
 
 /** App-owned navigation metadata; callback predicates require a shared island boundary. */
@@ -46,7 +47,7 @@ export interface SidebarNavigationProps {
   footer?: Renderable;
   navLabel: string;
   collapsed: boolean;
-  variant: 'sidebar' | 'floating' | 'inset';
+  variant: 'auto' | 'sidebar' | 'floating' | 'inset';
   /** Prefix for the generated section label IDs. */
   idPrefix: string;
 }
@@ -120,7 +121,7 @@ function NavItems(
                   data-part='chevron'
                   aria-hidden='true'
                 >
-                  ›
+                  <Icon name='chevron-right' />
                 </span>
               )}
             </a>

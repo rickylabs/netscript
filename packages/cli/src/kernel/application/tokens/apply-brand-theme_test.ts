@@ -286,7 +286,9 @@ Deno.test('tokens build and ui:apply --preset preserve ui:theme brand blocks and
   assertEquals((forced.warnings ?? []).length, 1);
   assertStringIncludes(forced.warnings![0], '--force');
 
-  // 4. ui:apply --preset refuses cross-preset brand loss without --force, preserves on same preset.
+  // 4. ui:apply --preset refuses cross-preset loss of a brand block without recorded settings, and
+  //    preserves it on the same preset. Recorded settings move to the new preset instead.
+  await fs.writeFile('/app/components.json', '{}');
   await fs.writeFile('/app/assets/tokens.css', brandedCss);
   await fs.writeFile(
     '/app/tokens.config.json',

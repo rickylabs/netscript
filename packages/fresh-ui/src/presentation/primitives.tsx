@@ -11,7 +11,7 @@ import type { ComponentChildren, CSSProperties, HTMLAttributes, SVGAttributes } 
 import { useContext } from 'preact/hooks';
 
 /*!
- * arrow-left, arrow-right, bell, circle, circle-check, circle-alert, corner-down-left, file-text, folder, globe, grip-vertical, key-round, loader-circle, lock, lock-open, maximize-2, minimize-2, shield-alert, shield-x and wrench paths: Lucide / Feather.
+ * arrow-down-right, arrow-left, arrow-right, arrow-up-right, bell, circle, circle-check, circle-dot, circle-alert, corner-down-left, file-text, folder, globe, grip-vertical, key-round, loader-circle, lock, lock-open, maximize-2, minimize-2, rotate-cw, shield-alert, shield-x, square, upload and wrench paths: Lucide / Feather.
  * https://github.com/lucide-icons/lucide/tree/main/icons
  *
  * ISC License
@@ -51,8 +51,10 @@ import { useContext } from 'preact/hooks';
  */
 export const ICON_PATHS = {
   'alert-triangle': ['M12 3 22 21H2Z', 'M12 9v4', 'M12 17h.01'],
+  'arrow-down-right': ['m7 7 10 10', 'M17 7v10H7'],
   'arrow-left': ['m12 19-7-7 7-7', 'M19 12H5'],
   'arrow-right': ['M5 12h14', 'm12 5 7 7-7 7'],
+  'arrow-up-right': ['M7 7h10v10', 'M7 17 17 7'],
   bell: [
     'M10.268 21a2 2 0 0 0 3.464 0',
     'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326',
@@ -66,6 +68,10 @@ export const ICON_PATHS = {
   circle: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z'],
   'circle-alert': ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M12 8v4', 'M12 16h.01'],
   'circle-check': ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'm16 9-5.5 5.5L8 12'],
+  'circle-dot': [
+    'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z',
+    'M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z',
+  ],
   'corner-down-left': ['M20 4v7a4 4 0 0 1-4 4H4', 'm9 10-5 5 5 5'],
   copy: [
     'M8 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z',
@@ -120,6 +126,7 @@ export const ICON_PATHS = {
   'minimize-2': ['M4 14h6v6', 'M10 14l-7 7', 'M20 10h-6V4', 'M14 10l7-7'],
   minus: ['M5 12h14'],
   plus: ['M12 5v14', 'M5 12h14'],
+  'rotate-cw': ['M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8', 'M21 3v5h-5'],
   search: ['M21 21l-4.35-4.35', 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z'],
   settings: [
     'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
@@ -135,7 +142,9 @@ export const ICON_PATHS = {
     'm14.5 9.5-5 5',
     'm9.5 9.5 5 5',
   ],
+  square: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'],
   trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14H6L5 6', 'M10 11v6', 'M14 11v6'],
+  upload: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm17 8-5-5-5 5', 'M12 3v12'],
   wrench: [
     'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z',
   ],
@@ -341,7 +350,9 @@ export const ICON_SETS: {
       'lock-open': ['M6 11h12v10H6Z', 'M8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2'],
       menu: ['M4 8h16', 'M4 16h16'],
       settings: ['M4 8h16', 'M4 16h16', 'M9 6v4', 'M15 14v4'],
+      square: ['M5 5h14v14H5Z'],
       trash: ['M4 6h16', 'm7 6 1 14h8l1-14', 'M10 6V4h4v2'],
+      upload: ['M12 15V3', 'm7 8 5-5 5 5', 'M5 21h14'],
     },
   }),
   geometric: freezeIconSet<BuiltInIconName>({
@@ -382,6 +393,8 @@ export const ICON_SETS: {
         'm14.5 9.5-5 5',
         'm9.5 9.5 5 5',
       ],
+      square: ['M4 4h16v16H4Z'],
+      upload: ['M3 15v6h18v-6', 'm7 8 5-5 5 5', 'M12 3v12'],
     },
   }),
   sharp: freezeIconSet<BuiltInIconName>({

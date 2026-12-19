@@ -21,11 +21,15 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       'sidebar': {
         'kind': 'enum',
         'values': [
+          'auto',
           'expanded',
           'collapsed',
+          'top',
           'none',
         ],
-        'default': 'expanded',
+        'default': 'auto',
+        'description':
+          'auto leaves the desktop frame to the theme; without a theme style it draws expanded. top puts the navigation in one row with the top bar.',
       },
       'nav': {
         'kind': 'boolean',
@@ -38,11 +42,12 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       'sidebarVariant': {
         'kind': 'enum',
         'values': [
+          'auto',
           'sidebar',
           'floating',
           'inset',
         ],
-        'default': 'sidebar',
+        'default': 'auto',
       },
       'pathname': {
         'kind': 'text',
@@ -70,6 +75,10 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       },
       'topbarBrand': {
         'kind': 'slot',
+      },
+      'search': {
+        'kind': 'slot',
+        'description': 'One search for the whole app. The theme decides where it stands.',
       },
       'children': {
         'kind': 'slot',
@@ -173,11 +182,13 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       },
       'data-sidebar-presentation': {
         'values': [
+          'auto',
           'expanded',
           'collapsed',
+          'top',
           'none',
         ],
-        'default': 'expanded',
+        'default': 'auto',
       },
     },
     'booleans': [
@@ -211,6 +222,10 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       },
       {
         'name': 'topbarBrand',
+        'part': 'topbar',
+      },
+      {
+        'name': 'search',
         'part': 'topbar',
       },
       {
@@ -523,7 +538,19 @@ export const layout_blocks_1: readonly ComponentContract[] = [
         values: ['up', 'down', 'none'],
         default: 'none',
         description:
-          'StatsGrid.Card decorative direction arrow; the caller conveys its meaning in detail text.',
+          'StatsGrid.Card decorative direction arrow; the caller conveys its meaning in change or in detail text.',
+      },
+      change: { kind: 'slot', description: 'Signed change, such as +8.2%, before the detail.' },
+      deltaTone: {
+        kind: 'enum',
+        values: ['neutral', 'success', 'warning', 'destructive'],
+        description:
+          'Says whether the change is good. Up is success and down is destructive when unset.',
+      },
+      tone: {
+        kind: 'enum',
+        values: ['primary', 'info', 'success', 'warning', 'destructive'],
+        description: 'Color of the icon and the sparkline; never the only carrier of meaning.',
       },
       label: { kind: 'slot', description: 'StatsGrid.Card metric label; required on each card.' },
       value: { kind: 'slot', description: 'StatsGrid.Card metric value; required on each card.' },
@@ -567,7 +594,7 @@ export const layout_blocks_1: readonly ComponentContract[] = [
         name,
         when: 'the corresponding StatsGrid.Card slot is supplied',
       })),
-      { name: 'delta', when: 'detail is supplied and delta is up or down' },
+      { name: 'delta', when: 'change is supplied, or detail with a delta of up or down' },
     ],
     attributes: {
       'data-columns': {
@@ -577,6 +604,11 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       'data-joined': { values: ['false', 'true'], default: 'false' },
       'data-variant': { values: ['default', 'hero'], default: 'default', parts: ['card'] },
       'data-delta': { values: ['up', 'down', 'none'], default: 'none', parts: ['card'] },
+      'data-tone': {
+        values: ['primary', 'info', 'success', 'warning', 'destructive', 'neutral'],
+        parts: ['card', 'delta'],
+        description: 'tone on the card; deltaTone on the delta.',
+      },
     },
     booleans: ['joined'],
     slots: [
@@ -584,6 +616,7 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       ...['label', 'value', 'detail', 'badge', 'icon', 'sparkline', 'ticks', 'blockbars'].map((
         name,
       ) => ({ name, part: name })),
+      { name: 'change', part: 'delta' },
     ],
     apg: 'noninteractive presentation with native child controls',
     keyboard: [{
@@ -619,7 +652,6 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       'Figma visibility booleans map to optional Renderable slots; empty slots render no part. Decorations are inert, aria-hidden and hidden without layout space when disabled by the theme.',
       'The card retains ns-card styling compatibility but owns its native element; Card-owned state and size axes do not leak into this scope.',
       'The category ledger wins: joined strips have an outer top/right/bottom rule, per-card left dividers and zero card radius.',
-      'Series, tone and deltaTone promotions belong to the owner-approved phase after the Utility canary.',
     ],
   },
 ];

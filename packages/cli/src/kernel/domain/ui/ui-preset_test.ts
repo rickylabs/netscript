@@ -1,7 +1,9 @@
-import { assertEquals, assertThrows } from '@std/assert';
+import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
+import { ThemeCodeError } from '@netscript/fresh-ui/token-config';
 import {
   decodeUiPreset,
   encodeUiPreset,
+  UI_PRESET_BASE_URL,
   UI_PRESET_MAX_INPUT_LENGTH,
   UI_PRESET_PREFIX,
   UiPresetMalformedError,
@@ -20,6 +22,23 @@ Deno.test('preset codes, shared URLs and plain ids preserve supported choices', 
   assertEquals(decodeUiPreset(encodeUiPreset(preset)), preset);
   assertEquals(decodeUiPreset(uiPresetUrl(preset)), preset);
   assertEquals(decodeUiPreset('studio-utility'), { version: 1, theme: 'studio-utility' });
+});
+
+Deno.test('theme codes decode with their settings, alone and in a link', () => {
+  const code = 'ns2_studio-cloud.primary-0f7a5a.icons-sharp';
+  const preset = {
+    version: 2 as const,
+    theme: 'studio-cloud',
+    settings: { primary: '#0f7a5a', icons: 'sharp' },
+  };
+  assertEquals(decodeUiPreset(code), preset);
+  assertEquals(encodeUiPreset(preset), code);
+  assertEquals(uiPresetUrl(preset), `${UI_PRESET_BASE_URL}?preset=${code}`);
+  assertEquals(decodeUiPreset(uiPresetUrl(preset)), preset);
+  // The message names the part that is wrong, also when the code comes from a link.
+  for (const input of ['ns2_studio-sky', 'https://themes.test/create/?preset=ns2_studio-sky']) {
+    assertThrows(() => decodeUiPreset(input), ThemeCodeError, 'no theme "studio-sky"');
+  }
 });
 
 Deno.test('preset input limit rejects valid oversized payloads and all other oversized forms', () => {
@@ -65,12 +84,12 @@ Deno.test('malformed URL, base64, UTF-8, JSON and schema inputs have one named p
   ) {
     const error = assertThrows(() => decodeUiPreset(input), UiPresetMalformedError);
     assertEquals(error.name, 'UiPresetMalformedError');
-    assertEquals(error.message, 'Invalid UI preset code');
+    assertStringIncludes(error.message, 'This is not a theme code');
   }
 });
 
 Deno.test('unknown envelope and payload versions retain their named error through URL decoding', () => {
-  for (const code of ['ns2_e30', rawCode({ version: 2, theme: 'studio-utility' })]) {
+  for (const code of ['ns3_e30', rawCode({ version: 2, theme: 'studio-utility' })]) {
     for (const input of [code, 'https://themes.test/create/?preset=' + code]) {
       const error = assertThrows(() => decodeUiPreset(input), UnsupportedUiPresetVersionError);
       assertEquals(error.name, 'UnsupportedUiPresetVersionError');

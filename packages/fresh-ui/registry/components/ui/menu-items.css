@@ -36,9 +36,16 @@
   color: var(--ns-destructive-text);
 }
 .ns-menu-items__mark {
+  display: inline-grid;
+  place-items: center;
   inline-size: var(--ns-space-4);
   flex: none;
-  text-align: center;
+}
+.ns-menu-items__dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .ns-menu-items__item kbd {
   margin-inline-start: auto;
@@ -64,6 +71,7 @@
   display: contents;
 }
 .ns-menu-items__next {
+  display: inline-flex;
   margin-inline-start: auto;
 }
 [dir='rtl'] .ns-menu-items__next {

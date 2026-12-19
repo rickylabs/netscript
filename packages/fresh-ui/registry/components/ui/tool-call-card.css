@@ -50,6 +50,7 @@
 }
 
 .ns-tool-call__chevron {
+  display: inline-flex;
   flex-shrink: 0;
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-xs);

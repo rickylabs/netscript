@@ -39,6 +39,21 @@
   transform: translateX(1rem);
 }
 
+.ns-switch:checked + .ns-switch__track:dir(rtl) .ns-switch__thumb {
+  transform: translateX(-1rem);
+}
+
+/* In the other themes the scale turns with the scheme, so the thumb reads its own roles. */
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) {
+  &[data-scheme='dark'] .ns-switch__thumb {
+    background: var(--ns-muted-fg);
+  }
+
+  & .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
+    background: var(--ns-switch-thumb);
+  }
+}
+
 :where(.ns-choice)[data-invalid='true'] .ns-switch__track {
   border-color: var(--ns-destructive);
 }

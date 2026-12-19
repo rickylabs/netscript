@@ -9,7 +9,7 @@
 .ns-ruled-grid__head { display: flex; flex-wrap: wrap; align-items: start; gap: 12px; min-inline-size: 0; }
 .ns-ruled-grid__head > [data-part='title'] { min-inline-size: 0; padding-inline-end: 12px; font-size: 16px; line-height: 24px; font-weight: var(--ns-weight-label); }
 .ns-ruled-grid__head > [data-part='icon'] { display: inline-flex; flex: none; align-items: center; justify-content: center; min-inline-size: 28px; min-block-size: 22px; box-sizing: border-box; padding-inline: 5px; border: 1px solid var(--ns-border); color: var(--ns-muted-fg); font: 400 11px/16px var(--ns-font-eyebrow, var(--ns-font-mono)); }
-.ns-ruled-grid__head > [data-part='arrow'] { flex: none; margin-inline-start: auto; color: var(--ns-border); font-size: 18px; line-height: 20px; }
+.ns-ruled-grid__head > [data-part='arrow'] { flex: none; margin-inline-start: auto; display: inline-grid; place-items: center; block-size: 24px; color: var(--ns-border); font-size: 16px; }
 .ns-ruled-grid__card:hover > .ns-ruled-grid__head > [data-part='arrow'] { color: var(--ns-fg); }
 .ns-ruled-grid__card > [data-part='description'] { margin-block-start: 10px; color: var(--ns-muted-fg); font-size: 14px; line-height: 22px; }
 .ns-ruled-grid__card > [data-part='action'] { margin-block-start: 20px; font-size: 13px; }
