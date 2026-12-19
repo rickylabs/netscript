@@ -84,21 +84,19 @@ function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
           </StoreNotice>
         )}
       {pages > 1 && (
-        <Pagination variant='pager' aria-label='Product pages'>
+        <Pagination aria-label='Product pages'>
           <Pagination.Meta>Page {query.page} of {pages}</Pagination.Meta>
           <Pagination.Actions>
-            <Pagination.Previous
-              href={listAddress(query, { page: query.page - 1 })}
+            <Pagination.Link
+              type='previous'
+              href={listAddress(query, { page: Math.max(1, Math.min(query.page - 1, pages)) })}
               disabled={query.page <= 1}
-            >
-              Previous
-            </Pagination.Previous>
-            <Pagination.Next
+            />
+            <Pagination.Link
+              type='next'
               href={listAddress(query, { page: query.page + 1 })}
               disabled={query.page >= pages}
-            >
-              Next
-            </Pagination.Next>
+            />
           </Pagination.Actions>
         </Pagination>
       )}
