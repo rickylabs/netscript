@@ -219,7 +219,7 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   await expect(checkedTheme(page)).toHaveValue('studio-utility');
 });
 
-test('your color matches ui:theme, stays in the share link and names a refused pair', async ({ page }) => {
+test('your colors match ui:theme, stay in the share link and list corrected shades', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('create/');
@@ -237,6 +237,7 @@ test('your color matches ui:theme, stays in the share link and names a refused p
       return [r, g, b].map((channel) => Math.round(channel * 255));
     });
   const original = await primary();
+  const started = await page.locator('input[name="scheme"]:checked').getAttribute('value');
   const command = page.locator('[data-preset-command="ui:theme"]');
   const field = page.getByLabel('Primary color', { exact: true });
   await expect(command).toBeHidden();
@@ -270,8 +271,9 @@ test('your color matches ui:theme, stays in the share link and names a refused p
   await page.locator('label').filter({ has: page.locator('input[name="scheme"][value="dark"]') })
     .click();
   await expect.poll(primary).toEqual([124, 58, 237]);
-  await page.locator('label').filter({ has: page.locator('input[name="scheme"][value="light"]') })
-    .click();
+  await page.locator('label').filter({
+    has: page.locator(`input[name="scheme"][value="${started}"]`),
+  }).click();
   await page.getByRole('button', { name: 'Use the colors of the theme' }).click();
   await expect(page.locator('[data-brand-message]')).toHaveText('');
   await expect(field).toBeFocused();

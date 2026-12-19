@@ -52,8 +52,8 @@ browser examples, with their host boundary documented.
 
 "Your color" runs `generateBrandTheme`, the function behind `netscript ui:theme`, so the preview
 shows the block that the command writes. `brand.ts` holds it together with Color.js, about 95 KB of
-JavaScript, and loads with the first color. The function reads the stylesheet that an app starts
-with, so the build also publishes each preset as `presets/<id>.source.txt`, before the site compiles
+JavaScript, and loads with the first color, together with `brand-panel.ts`, which shows the result
+in the panel. The function reads the stylesheet that an app starts with, so the build also publishes each preset as `presets/<id>.source.txt`, before the site compiles
 it. The builder sends the accepted block to the preview, so the two cannot differ. Every color
 works. Where it has too little contrast, the function takes the closest shade that passes, and the
 panel lists these shades. If the function does not load, the theme applies without the color. The

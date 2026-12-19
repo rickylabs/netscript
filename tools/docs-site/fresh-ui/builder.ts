@@ -1,4 +1,4 @@
-import type { BrandOutcome } from './brand.ts';
+import type { showColors } from './brand-panel.ts';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 
 const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
@@ -45,11 +45,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const status = q<HTMLElement>('[data-builder-status]');
   const full = q<HTMLAnchorElement>('[data-full-page]');
   /** The color fields: `primary` for both schemes, `primaryDark` for an own dark color. */
-  const fields = (['primary', 'primaryDark'] as const).map((key) => ({
-    key,
-    text: q<HTMLInputElement>(`[data-brand-color="${key}"]`),
-    swatch: q<HTMLInputElement>(`[data-brand-swatch="${key}"]`),
-  }));
+  const colorKeys = ['primary', 'primaryDark'] as const;
+  const colorField = (key: string) => q<HTMLInputElement>(`[data-brand-color="${key}"]`);
   const previewUrl = new URL(frame.src, location.href);
   const defaults = card(DEFAULT_PRESET).dataset;
   let theme = DEFAULT_PRESET;
@@ -102,53 +99,29 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     icons = choice.iconLibrary;
   };
 
-  /** Apply the colors to the selected theme. The theme function loads with the first color. */
+  /** Apply the colors to the selected theme. Their module loads with the first color. */
+  let applyColors: typeof showColors | undefined;
   const checkColor = async (id: number): Promise<void> => {
     const colors = entered;
-    let outcome: BrandOutcome | undefined;
+    const given = hasColor(colors);
+    const message = q('[data-brand-message]');
+    let css = '';
     try {
-      if (hasColor(colors)) {
-        outcome = await (await import('./brand.ts')).brandTheme(theme, colors);
-      }
+      if (given || applyColors) {
+        applyColors ??= (await import('./brand-panel.ts')).showColors;
+        css = await applyColors(root, theme, colors, () => id === renders);
+      } else message.textContent = '';
     } catch {
       // Without the theme function the theme still applies, with its own color.
-      const message = 'The color check did not load. Reload this page to try again.';
-      outcome = { css: '', message, shades: [] };
+      if (id === renders) {
+        message.textContent = 'The color check did not load. Reload this page to try again.';
+      }
     }
     if (id !== renders) return;
-    brandCss = outcome?.css ?? '';
-    accepted = brandCss ? colors : noColors;
-    for (const { key, text, swatch } of fields) {
-      text.value = colors[key];
-      const shown = colors[key] || (key === 'primaryDark' && outcome?.dark) || '';
-      if (/^#[\da-f]{6}$/i.test(shown)) swatch.value = shown;
-    }
-    const shades = (outcome?.shades ?? []).map(({ label, color }) => {
-      const item = document.createElement('li');
-      const chip = item.appendChild(document.createElement('span'));
-      chip.className = 'ns-brand__chip';
-      chip.style.background = color;
-      item.append(label, Object.assign(document.createElement('code'), { textContent: color }));
-      return item;
-    });
-    q('[data-brand-message]').textContent = outcome?.message ?? '';
-    q('[data-brand-shades]').replaceChildren(...shades);
-    q<HTMLElement>('[data-brand-note]').hidden = !shades.length;
-    q<HTMLElement>('[data-brand-reset]').hidden = !hasColor(colors);
-    q<HTMLElement>('[data-brand-command]').hidden = !hasColor(accepted);
-    const { primary, primaryDark } = accepted;
-    text(
-      '[data-current="brand"]',
-      [primary, primaryDark && `${primaryDark} in dark mode`].filter(Boolean).join(', ') ||
-        'From the theme',
-    );
-    const command = q('[data-preset-command="ui:theme"]');
-    command.textContent = command.textContent!.replace(
-      /ui:theme.*$/,
-      () =>
-        'ui:theme' + (primary && ` --primary "${primary}"`) +
-        (primaryDark && ` --primary-dark "${primaryDark}"`),
-    );
+    brandCss = css;
+    accepted = css ? colors : noColors;
+    for (const key of colorKeys) colorField(key).value = colors[key];
+    q<HTMLElement>('[data-brand-reset]').hidden = !given;
   };
 
   const sync = async (): Promise<void> => {
@@ -220,7 +193,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     const share = new URL(location.href);
     share.searchParams.set('preset', value);
-    for (const { key } of fields) {
+    for (const key of colorKeys) {
       if (accepted[key]) share.searchParams.set(key, accepted[key]);
       else share.searchParams.delete(key);
     }
@@ -274,18 +247,19 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (!explicitScheme) update();
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
 
-  for (const { key, text, swatch } of fields) {
-    const recolor = (value: string): void => {
-      entered = { ...entered, [key]: value.trim() };
+  for (const key of colorKeys) {
+    const swatch = q<HTMLInputElement>(`[data-brand-swatch="${key}"]`);
+    const recolor = (event: Event): void => {
+      entered = { ...entered, [key]: (event.target as HTMLInputElement).value.trim() };
       update();
     };
-    swatch.addEventListener('input', () => recolor(swatch.value));
-    text.addEventListener('change', () => recolor(text.value));
+    swatch.addEventListener('input', recolor);
+    colorField(key).addEventListener('change', recolor);
   }
   q('[data-brand-reset]').addEventListener('click', () => {
     entered = noColors;
     update();
-    fields[0].text.focus();
+    colorField('primary').focus();
   });
   // Enter in the color field applies the color; the panel has nothing to submit.
   q('[data-builder-controls]').addEventListener('submit', (event) => event.preventDefault());
