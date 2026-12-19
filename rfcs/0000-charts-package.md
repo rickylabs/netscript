@@ -208,11 +208,17 @@ of the axes without code of its own.
 
 ### Package
 
-`packages/charts` is an Archetype 4 package (Public DSL / Builder), like `packages/fresh-ui`. It
-differs from the archetype in one point: `createChart` returns typed components, and Preact builds
-the definition from them. Its only runtime dependency is `preact`. `./a2ui` also imports the types
-and the catalog functions of `@netscript/fresh-ui`. The code of `@netscript/fresh-ui` does not
-import the package.
+`packages/charts` is an Archetype 4 package (Public DSL / Builder), like `packages/fresh-ui`. Three
+points differ from the archetype, because its definitions are JSX:
+
+- `createChart` returns typed components, and Preact builds the definition from them. There is no
+  `defineChart()` and no frozen object.
+- The folders follow the parts of a chart. There is no `application/builders/`.
+- Each component has its own subpath.
+
+Its only runtime dependency is `preact`. `./a2ui` also imports the types and the catalog functions
+of `@netscript/fresh-ui`. Neither the code nor the registry of `@netscript/fresh-ui` imports the
+package.
 
 ```text
 packages/charts/
@@ -227,13 +233,13 @@ packages/charts/
   tests/
 ```
 
-| Export                                                                       | Content                                                                      | Imports Preact |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | -------------- |
-| `.`                                                                          | `createChart`, `createMark`, `useChartLink`, `ChartProvider` and their types | Yes            |
-| `./marks`                                                                    | `Between`, `Groups`, `Strip`, `Brush`                                        | Yes            |
-| `./over-time`, `./trend`, `./share` and one subpath for each other component | The component and its property types                                         | Yes            |
-| `./questions`                                                                | `CHART_QUESTIONS`, `CHART_SETTINGS`, `FormOf`, the state machine             | No             |
-| `./a2ui`                                                                     | Catalog entries and renderers for the components                             | Yes            |
+| Export                                                                       | Content                                                                                    | Imports Preact |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------- |
+| `.`                                                                          | `createChart`, `createMark`, `useChartLink`, `ChartProvider`, `ChartScope` and their types | Yes            |
+| `./marks`                                                                    | `Between`, `Groups`, `Strip`, `Brush`                                                      | Yes            |
+| `./over-time`, `./trend`, `./share` and one subpath for each other component | The component and its property types                                                       | Yes            |
+| `./questions`                                                                | `CHART_QUESTIONS`, `CHART_SETTINGS`, `FormOf`, the state machine                           | No             |
+| `./a2ui`                                                                     | Catalog entries and renderers for the components                                           | Yes            |
 
 The root export does not contain the sixteen components. An import of one of them never loads
 another one, also in tools that do not remove unused code. `./questions` is data without Preact. The
@@ -274,9 +280,18 @@ module of its own styles. `createNetScriptVitePlugin` replaces such a module of 
 package with an import of real CSS, in the client and in the server build. Vite then bundles, splits
 and caches it like the CSS of the app, and no CSS text stays in the script.
 
-Vite can load the stylesheets in another order in development than in a build. Each one therefore
-starts with the same `@layer ns-chart.base, ns-chart.axis, ns-chart.question;` and puts its rules
-into one of these layers.
+The plugin follows these rules:
+
+1. It recognises the module by its resolved id without the prefix `\0` and without a query. The id
+   is a path in the workspace or under `.fresh/jsr/`, where Fresh keeps modules from JSR.
+2. The stylesheet has an id of its own without `\0`, because the development server answers a link
+   to such an id with HTML. The plugin resolves and loads the id before the resolver of Fresh sees
+   it.
+3. A change of a `.sheet.ts` file in a workspace invalidates the stylesheet, so the page updates
+   without a reload.
+4. Each stylesheet starts with the same `@layer ns-chart.base, ns-chart.axis, ns-chart.question;`
+   and puts its rules into one of these layers. Vite loads the files in another order in development
+   than in a build.
 
 The positions of marks are computed in CSS, so styles and components must have the same version.
 This is the reason to ship them together. Copied stylesheets, as `@netscript/fresh-ui` has them,
@@ -406,13 +421,14 @@ the default is outside of `@scope`.
 
 `forms`, `curve` and `highlight` change the HTML, so a chart needs them while it renders. Preact
 context does not cross from a page into the script of an island. `ChartProvider` therefore writes
-these three settings, `locale`, `timeZone` and `messages` as JSON in front of its children. A chart
-in an island reads the context of the island first, then this JSON. This gives two rules:
+these three settings, `locale`, `timeZone` and `messages` as JSON with a fixed id in front of its
+children. A chart in an island reads the context of the island first, then this JSON.
 
-- A page has one `ChartProvider`, in the app shell. It stays in the document during partial
-  navigation.
-- A chart that needs another form gets it by `form`, or by a second `ChartProvider` inside the same
-  island.
+- `ChartProvider` stands once in the app shell. The shell stays in the document when a partial
+  changes, also for a deferred island.
+- `ChartScope` sets the same settings for a part of an island and writes no JSON. A page can use it
+  around charts that are not in an island.
+- For a single chart, `form` is enough.
 
 In development, a chart compares its form with the HTML of the server after hydration and names the
 cause in the console when they differ.
@@ -472,13 +488,15 @@ is not a date is a gap.
 
 ### Changes in other packages
 
-| Package                              | Change                                                                                                                                                                                                                             |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@netscript/fresh`                   | `createNetScriptVitePlugin` turns `.sheet.ts` modules of `@netscript/` packages into CSS                                                                                                                                           |
-| `@netscript/fresh-ui`                | The registry item `message` draws its chart block with `Ranking` and lists `@netscript/charts` among its package dependencies. `chart`, `chart-block` and `donut` leave the registry. The budget `chartsCss` leaves `componentCss` |
-| `@netscript/cli`                     | `init` adds the package and the provider. `ui:theme` and `ui:apply` write the chart settings to `lib/theme/settings.ts`. New: `ui:migrate charts`                                                                                  |
-| Theme builder                        | Its list of settings reads `@netscript/charts/questions`                                                                                                                                                                           |
-| `docs/design-system/ARCHITECTURE.md` | `@netscript/charts` is an imported package with the layers L0 to L2 of charts, and not a pack of copied components. Dashboard blocks that contain charts stay in L4                                                                |
+| Package                              | Change                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@netscript/fresh`                   | `createNetScriptVitePlugin` turns `.sheet.ts` modules of `@netscript/` packages into CSS                                                                                                                                                                                                                                     |
+| `@netscript/fresh-ui`, components    | `chart`, `chart-block` and `donut` leave the registry, the bundles `foundation`, `ai` and `data-display`, and the dependencies of `message`, `chat-render`, `render-ui` and `a2ui-surface`. `message` gets a property for the component that draws its chart block, and shows the values as a list without it                |
+| `@netscript/fresh-ui`, catalog       | The contracts and the A2UI renderers `Chart`, `ChartBlock` and `Donut` leave with their rules in `a2ui-surface.css`. An app that shows charts from an agent adds the catalog of `@netscript/charts`. The block `chart` of `render-ui` then uses `Ranking` or `OverTime`, and shows the values as a list without that catalog |
+| `tools/docs-site/fresh-ui`           | `chartsCss` and `CHART_CSS_ITEMS` are deleted with their test. `componentCss` goes down by the bytes of the three stylesheets                                                                                                                                                                                                |
+| `@netscript/cli`                     | `init` adds the package and the provider, and connects `message` with `Ranking` and `OverTime`. `ui:theme` and `ui:apply` write the chart settings to `lib/theme/settings.ts`. New: `ui:migrate charts`                                                                                                                      |
+| Theme builder                        | Its list of settings reads `@netscript/charts/questions`                                                                                                                                                                                                                                                                     |
+| `docs/design-system/ARCHITECTURE.md` | `@netscript/charts` is an imported package with the layers L0 to L2 of charts, and not a pack of copied components. Dashboard blocks that contain charts stay in L4                                                                                                                                                          |
 
 ### Size and speed
 
@@ -495,28 +513,30 @@ compressed with gzip, without Preact:
 
 A page that uses no island sends no script for its charts.
 
-A new app with `OverTime` and `Share` in a page and `OverTime` in an island was built with the
-plugin described above. Its CSS had the styles of these two components, and the island kept the form
-of the theme after hydration.
+A prototype of the plugin was tested in a new app with a copy of the package in its workspace:
+`OverTime` and `Share` in a page, and `OverTime` in an island. The styles of these two components
+were there in development and in the build, and the island kept the form of the theme after
+hydration. A package from JSR and an island of a package were not part of this test. The first step
+of the implementation covers them.
 
 Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows and 99 ms for
 100,000 rows. The HTML had 54 KB, 50 KB and 50 KB.
 
 ### Checks
 
-| Check                                                                                                                                                           | Covers                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series                                                                             | Unit tests without a browser                                       |
-| A wrong column or a text column for numbers                                                                                                                     | Compile tests                                                      |
-| No cut or overlapping text from 290 to 1,240 px, with five sets of settings                                                                                     | Chromium, Firefox, WebKit                                          |
-| Every form in light, dark, right to left, forced colours and each state                                                                                         | Chromium, with pictures                                            |
-| Pointer, touch, keyboard, legend, zoom, linked charts, reduced motion                                                                                           | Chromium, Firefox, WebKit                                          |
-| A new app with a chart in a page and in an island: styles, equal HTML before and after hydration, partial navigation, strict policy for scripts and stylesheets | Scaffold suite and Chromium                                        |
-| Each row of the table of unusual data                                                                                                                           | Unit tests                                                         |
-| The page without a script and without anchor positioning                                                                                                        | Chromium                                                           |
-| Axe with no finding                                                                                                                                             | Chromium                                                           |
-| Script time for each frame of two live charts                                                                                                                   | Chromium, against a limit that the first run on the CI runner sets |
-| Sizes in the table above                                                                                                                                        | Build                                                              |
+| Check                                                                                                                                                                                                                                               | Covers                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series                                                                                                                                                                 | Unit tests without a browser                                       |
+| A wrong column or a text column for numbers                                                                                                                                                                                                         | Compile tests                                                      |
+| No cut or overlapping text from 290 to 1,240 px, with five sets of settings                                                                                                                                                                         | Chromium, Firefox, WebKit                                          |
+| Every form in light, dark, right to left, forced colours and each state                                                                                                                                                                             | Chromium, with pictures                                            |
+| Pointer, touch, keyboard, legend, zoom, linked charts, reduced motion                                                                                                                                                                               | Chromium, Firefox, WebKit                                          |
+| A new app with the package from JSR and a chart in a page, in an island and in an island of a package: styles in development and in the build, equal HTML before and after hydration, partial navigation, strict policy for scripts and stylesheets | Scaffold suite and Chromium                                        |
+| Each row of the table of unusual data                                                                                                                                                                                                               | Unit tests                                                         |
+| The page without a script and without anchor positioning                                                                                                                                                                                            | Chromium                                                           |
+| Axe with no finding                                                                                                                                                                                                                                 | Chromium                                                           |
+| Script time for each frame of two live charts                                                                                                                                                                                                       | Chromium, against a limit that the first run on the CI runner sets |
+| Sizes in the table above                                                                                                                                                                                                                            | Build                                                              |
 
 ## Drawbacks
 
@@ -559,14 +579,14 @@ charts.
 
 The package is new. These items change in `@netscript/fresh-ui`:
 
-| Today                                        | After                                                          |
-| -------------------------------------------- | -------------------------------------------------------------- |
-| `chart` with `type='area'` or `'line'`       | `OverTime`, with a column for each series                      |
-| `chart-block` with `variant='bar'`           | `Ranking`                                                      |
-| `chart-block` with `variant='column'`        | `OverTime` with `form='bars'`. `x` can be a date or a name     |
-| `donut`                                      | `Share`                                                        |
-| The chart block of `message`                 | The same block, drawn with `Ranking`                           |
-| Blocks `donut` and `line` of the chat parser | The same format. The guide maps them to `Share` and `OverTime` |
+| Today                                        | After                                                                                                                       |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `chart` with `type='area'` or `'line'`       | `OverTime`, with a column for each series                                                                                   |
+| `chart-block` with `variant='bar'`           | `Ranking`                                                                                                                   |
+| `chart-block` with `variant='column'`        | `OverTime` with `form='bars'`. `x` can be a date or a name                                                                  |
+| `donut`                                      | `Share`                                                                                                                     |
+| The chart block of `message`                 | The same block. The app passes the component that draws it: `Ranking` for `bar`, `OverTime` with `form='bars'` for `column` |
+| Blocks `donut` and `line` of the chat parser | The same format. The guide maps them to `Share` and `OverTime`                                                              |
 
 An app keeps the files that it has copied, and they continue to work beside the package. The three
 items leave the registry in the release that adds the package. `ui:add chart` then names the
