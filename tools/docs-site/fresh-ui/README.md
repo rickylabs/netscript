@@ -64,9 +64,10 @@ code holds the color in hex, however it was entered.
 
 The commands run the CLI with `deno run`, at the version in the release tag of the docs channel.
 
-The preview iframe receives `ns-builder-state` messages and re-renders in place; it reports
-`ns-preview-ready`, `ns-preview-screen` (in-preview navigation) and `ns-doc-preview-size` (component
-reference pages grow to their content). `check:fresh-ui` and `generate_test.ts` fail when a
+The preview iframe receives `ns-builder-state` messages. A theme, a color, and light or dark change
+only stylesheets; a screen or an icon set renders again. It reports `ns-preview-ready`,
+`ns-preview-failed` (the builder tells the reader), `ns-preview-screen` (in-preview navigation) and
+`ns-doc-preview-size` (component reference pages grow to their content). `check:fresh-ui` and `generate_test.ts` fail when a
 registered theme, flavor or icon set is missing from the builder; the browser census renders every
 preset in light and dark.
 
@@ -76,10 +77,11 @@ are static; publishing the built directory requires no application server.
 ## Payload policy
 
 `payload-budgets.ts` keeps the component CSS ceiling and the builder ceilings together. The site
-build's `check:fresh-ui` measures the static import closure of the builder, preview bootstrap and
-default overview screen, including shared chunks. JavaScript is limited to 120,000 raw / 38,600 gzip bytes;
-compact preset metadata to 16,000 raw / 4,000 gzip bytes. Gzip is measured per response. The browser
-budget test also counts the docs shell scripts and every actual script request from the iframe.
+build's `check:fresh-ui` measures two static import closures, including shared chunks: the builder
+with the preview bootstrap, and what the first use of the preview adds (Preact, the icon sets and the
+default screen). Each has its own ceiling. The check also compares the preview page with the screen
+that the build rendered, and limits the size of this HTML and of the compact preset metadata. Gzip
+is measured per response. The browser budget test also counts the docs shell scripts and every actual script request from the iframe.
 The docs search palette script loads on the first search, so it is never an initial request.
 The full documentation catalog, preset codec and unrelated component examples must remain absent
 from initial requests. Budget negative controls fail raw and gzip independently.

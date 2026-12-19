@@ -1,6 +1,5 @@
-import { type ComponentType, h, render } from 'preact';
-import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';
-import { DEFAULT_PRESET, type PresetCatalog } from './catalog.ts';
+import type { ComponentType } from 'preact';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, type PresetCatalog } from './catalog.ts';
 
 /** A lazily imported preview module: a component example or a Northwind screen. */
 export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
@@ -24,16 +23,27 @@ interface PreviewState {
  *
  * The builder updates an open preview with `ns-builder-state` messages, so preset, scheme, icon
  * set and screen changes re-render in place instead of reloading the document.
+ *
+ * The first screen of the builder is HTML from the site build. Themes, colors and light or dark are
+ * stylesheets, so they need no render. Preact and the components load when the reader uses the
+ * preview, or with a choice that changes the markup.
  */
 export async function start(
   loaders: Readonly<Record<string, PreviewLoader>>,
   initial: string,
 ): Promise<void> {
-  const catalog: PresetCatalog = await (await fetch(new URL('../presets.json', import.meta.url)))
-    .json();
+  const presets: Promise<PresetCatalog> = fetch(new URL('../presets.json', import.meta.url))
+    .then((response) => response.json());
   const query = new URL(location.href).searchParams;
   const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
+  /** The screen that the page holds as finished HTML, until Preact takes over. */
+  let finished = mount.dataset.finished;
+  /** The reader uses the finished screen, so it needs its components. */
+  let used = false;
+  /** The control of the latest click on the finished screen. */
+  let clicked: HTMLElement | undefined;
+  const beforeLive = new AbortController();
   const embedded = parent !== window;
   const fonts = document.querySelector<HTMLLinkElement>('#preview-fonts')!;
   const brand = document.head.appendChild(document.createElement('style'));
@@ -41,7 +51,7 @@ export async function start(
   let state: PreviewState = {
     theme: query.get('theme') ?? DEFAULT_PRESET,
     scheme: query.get('scheme') ?? initialScheme(embedded),
-    icons: query.get('icons') ?? 'lucide',
+    icons: query.get('icons') ?? DEFAULT_ICON_LIBRARY,
     component: initial,
     primary: query.get('primary') ?? '',
     primaryDark: query.get('primaryDark') ?? '',
@@ -53,10 +63,29 @@ export async function start(
       height: Math.ceil(document.body.getBoundingClientRect().height),
     }, location.origin);
   };
+  /** The builder tells the reader. Its status line is the only one on the page. */
+  const fail = (error: unknown): void => {
+    reportError(error);
+    if (embedded) parent.postMessage({ type: 'ns-preview-failed' }, location.origin);
+  };
+  const load = async (component: string, icons: string): Promise<() => void> => {
+    const [live, module] = await Promise.all([import('./live.tsx'), loaders[component]?.()]);
+    const view = module?.examples[component];
+    if (!view) throw new Error('Unknown component preview: ' + component);
+    return () => live.show(mount, view, icons, component === finished);
+  };
   const paint = async (): Promise<void> => {
     const { theme, scheme, icons, component, primary, primaryDark, brandCss } = state;
+    const catalog = await presets;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    // The markup stays as the site build made it as long as nothing in it has to change.
+    const changed = component !== finished || icons !== DEFAULT_ICON_LIBRARY;
+    // A screen or an icon set that does not load leaves the one on the page. The theme still applies.
+    let failure: unknown;
+    const show = changed || used
+      ? await load(component, icons).catch((error) => void (failure = error))
+      : undefined;
     const override = brandCss ??
       (primary || primaryDark
         ? (await (await import('./brand.ts')).brandTheme(preset.id, { primary, primaryDark })).css
@@ -67,7 +96,10 @@ export async function start(
       const next = stylesheet.cloneNode() as HTMLLinkElement;
       await new Promise<void>((resolve, reject) => {
         next.onload = () => resolve();
-        next.onerror = () => reject(new Error('Cannot load preset stylesheet: ' + preset.id));
+        next.onerror = () => {
+          next.remove();
+          reject(new Error('Cannot load preset stylesheet: ' + preset.id));
+        };
         next.href = href;
         stylesheet.after(next);
       });
@@ -77,31 +109,48 @@ export async function start(
       fonts.href = new URL(preset.id + '.css', fonts.href).href;
     }
     brand.textContent = override;
-    const view = loaders[component] && (await loaders[component]()).examples[component];
-    if (!view) throw new Error('Unknown component preview: ' + component);
     Object.assign(root.dataset, {
       preset: preset.id,
       theme: preset.language,
       flavor: preset.flavor ?? '',
       density: preset.density.toLowerCase(),
       scheme: scheme === 'dark' ? 'dark' : 'light',
-      icons,
     });
-    const iconSet = ICON_SETS[icons as keyof typeof ICON_SETS] ?? ICON_SETS.lucide;
-    // The static loading notice is not part of the Preact tree; drop it before the first render.
-    if (!root.dataset.previewReady) mount.replaceChildren();
-    render(h(IconProvider, { iconSet, children: h(view, {}) }), mount);
-    root.dataset.previewReady = component;
+    if (show) {
+      // The loading notice, or another finished screen, is not part of this view.
+      if (!root.dataset.previewLive && component !== finished) mount.replaceChildren();
+      show();
+      finished = undefined;
+      beforeLive.abort();
+      root.dataset.previewLive = 'true';
+      root.dataset.icons = icons;
+      const control = clicked;
+      clicked = undefined;
+      // Preact runs the effects of the first render after the next frame.
+      if (control?.isConnected) requestAnimationFrame(() => setTimeout(() => control.click()));
+    }
     resize();
+    if (failure) throw failure;
+    root.dataset.previewReady = component;
   };
   // Updates apply in order; a burst of changes paints only the latest state.
   let queue = Promise.resolve();
   let latest = 0;
+  let informed = false;
   const update = (next: Partial<PreviewState>): Promise<void> => {
     state = { ...state, ...next };
     const id = ++latest;
     // A failed paint is reported once and must not block later updates.
-    queue = queue.catch(() => undefined).then(() => id === latest ? paint() : undefined);
+    queue = queue.catch(() => undefined).then(async () => {
+      if (id !== latest) return;
+      // The theme of a shared link comes with the first message of the builder.
+      const complete = informed || root.dataset.previewWait !== 'builder';
+      try {
+        await paint();
+      } finally {
+        if (complete) delete root.dataset.previewWait;
+      }
+    });
     return queue;
   };
   addEventListener('message', (event) => {
@@ -109,28 +158,64 @@ export async function start(
       event.origin !== location.origin || event.source !== parent ||
       event.data?.type !== 'ns-builder-state'
     ) return;
-    update(event.data.state).catch(reportError);
+    informed = true;
+    update(event.data.state).catch(fail);
   });
+  if (finished) {
+    // Themes do not wait for the components: these load beside the updates.
+    let loading = false;
+    const use = async (): Promise<void> => {
+      if (loading) return;
+      loading = true;
+      try {
+        await load(state.component, state.icons);
+        if (!finished) return;
+        used = true;
+        await update({});
+      } catch (error) {
+        // The finished screen still takes themes. The next use tries the components again.
+        loading = false;
+        clicked = undefined;
+        fail(error);
+      }
+    };
+    const { signal } = beforeLive;
+    for (const type of ['pointerover', 'touchstart', 'focusin', 'keydown']) {
+      mount.addEventListener(type, use, { passive: true, signal });
+    }
+    // A click on a control waits until the control works. Links to a screen work without it.
+    mount.addEventListener('click', (event) => {
+      const control = (event.target as Element).closest<HTMLElement>(
+        'button, summary, label, input, a:not([href^="?component="])',
+      );
+      if (!control) return;
+      event.preventDefault();
+      event.stopPropagation();
+      clicked = control;
+      use();
+    }, { capture: true, signal });
+  }
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
-  const show = (screen: string): void => {
+  const open = (screen: string): void => {
     if (!loaders[screen]) return;
     if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
     const url = new URL(location.href);
     url.searchParams.set('component', screen);
     history.replaceState(null, '', url);
-    update({ component: screen }).catch(reportError);
+    update({ component: screen }).catch(fail);
   };
   mount.addEventListener('click', (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
     if (!link) return;
     event.preventDefault();
-    show(new URLSearchParams(link.getAttribute('href')!.slice(1)).get('component')!);
+    open(new URLSearchParams(link.getAttribute('href')!.slice(1)).get('component')!);
   });
-  addEventListener('ns-preview-navigate', (event) => show((event as CustomEvent<string>).detail));
+  addEventListener('ns-preview-navigate', (event) => open((event as CustomEvent<string>).detail));
   // Example forms demonstrate controls; submitting must not navigate the static preview.
   mount.addEventListener('submit', (event) => event.preventDefault());
   new ResizeObserver(resize).observe(document.body);
-  await update({});
+  // A theme that does not load leaves the default theme. The builder can still send another one.
+  await update({}).catch(fail);
   if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
 }
 

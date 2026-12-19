@@ -248,6 +248,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   });
   addEventListener('message', (event) => {
     if (fromPreview(event, frame, 'ns-preview-ready')) post();
+    if (fromPreview(event, frame, 'ns-preview-failed')) {
+      say('A part of the preview did not load. Check your connection and try again.');
+    }
     if (fromPreview(event, frame, 'ns-preview-screen') && radio('screen', event.data.screen)) {
       screen = event.data.screen;
       update();

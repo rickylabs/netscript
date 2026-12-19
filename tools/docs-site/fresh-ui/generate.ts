@@ -9,6 +9,7 @@ import {
   type ComponentCatalog,
   type ComponentPage,
   DEFAULT_SCREEN,
+  FINISHED_SCREEN,
   ICON_LIBRARIES,
   presetCatalog,
   type PresetChoice,
@@ -436,6 +437,18 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
   await Deno.writeTextFile(join(OUTPUT, 'preview.tsx'), entry);
   await run([
     'run',
+    '--config',
+    config,
+    '--import-map',
+    config,
+    '--allow-env',
+    '--allow-read',
+    `--allow-write=${OUTPUT}`,
+    fromFileUrl(new URL('./finished-screen.tsx', import.meta.url)),
+    join(OUTPUT, FINISHED_SCREEN),
+  ]);
+  await run([
+    'run',
     '--allow-read',
     '--allow-write',
     '--allow-run',
@@ -444,6 +457,8 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
     join(OUTPUT, 'preview.tsx'),
     '--file',
     fromFileUrl(new URL('./preview.tsx', import.meta.url)),
+    '--file',
+    fromFileUrl(new URL('./finished-screen.tsx', import.meta.url)),
     '--deno-arg',
     `--config=${config}`,
     '--deno-arg',
