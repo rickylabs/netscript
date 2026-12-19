@@ -12,15 +12,18 @@ test('benchmark bars use one linear scale per chart', async ({ page, viewport })
   const phone = viewport!.width <= 600;
   for (const table of await tables.all()) {
     const visible = await table.isVisible();
-    const readings = await table.locator('.ns-bench-rank-row').evaluateAll((rows, phone) =>
-      rows.map((row) => {
-        const value = Number(row.querySelector('.num')!.textContent!.replaceAll(',', ''));
-        const share = Number((row as HTMLElement).style.getPropertyValue('--bar'));
-        const bar = phone
-          ? parseFloat(getComputedStyle(row.querySelector('th')!, '::after').width)
-          : row.querySelector('.ns-bench-fill')!.getBoundingClientRect().width;
-        return { value, share, bar };
-      }), phone);
+    const readings = await table.locator('.ns-bench-rank-row').evaluateAll(
+      (rows, phone) =>
+        rows.map((row) => {
+          const value = Number(row.querySelector('.num')!.textContent!.replaceAll(',', ''));
+          const share = Number((row as HTMLElement).style.getPropertyValue('--bar'));
+          const bar = phone
+            ? parseFloat(getComputedStyle(row.querySelector('th')!, '::after').width)
+            : row.querySelector('.ns-bench-fill')!.getBoundingClientRect().width;
+          return { value, share, bar };
+        }),
+      phone,
+    );
     const ref = readings.reduce((a, b) => a.value > b.value ? a : b);
     expect(ref.share).toBe(1);
     for (const { value, share, bar } of readings) {
