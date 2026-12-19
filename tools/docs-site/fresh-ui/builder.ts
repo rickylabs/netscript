@@ -294,9 +294,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (id !== renders) return;
     showCodeError('');
     say(
-      hasColor(entered) && !hasColor(accepted)
-        ? 'Theme code opened. The preview does not show your color.'
-        : 'Theme code opened.',
+      'Theme code opened.' +
+        (hasColor(entered) && !hasColor(accepted) ? status.dataset.noColor! : ''),
     );
   };
   let opening = Promise.resolve();
@@ -320,7 +319,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           code.focus();
           code.select();
         }
-        say('Copy is unavailable here. Select the text and copy it.');
+        say(status.dataset.noCopy!);
       }
     });
   }

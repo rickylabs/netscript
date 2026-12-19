@@ -491,7 +491,7 @@ export function builderPage(
     '<p class="ns-out-note" data-icon-note hidden>Wrap your layout in <code data-icon-provider>&lt;IconProvider iconSet={ICON_SETS.lucide}&gt;</code> from <code>@netscript/fresh-ui/primitives</code> to render the chosen glyphs.</p>' +
     '</div></div>' +
     '<form class="ns-import" data-preset-import><label for="ns-preset-import">Open a theme code or shared link</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_… or https://…?preset=ns2_…" /><button type="submit">Open code</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
-    '<p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again."></p>' +
+    '<p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="Copy is unavailable here. Select the text and copy it." data-no-color=" The preview does not show your color."></p>' +
     '<noscript><p>Enable JavaScript to change the preview and make another theme code. The code above is Studio Utility.</p></noscript>' +
     '</section>';
 
