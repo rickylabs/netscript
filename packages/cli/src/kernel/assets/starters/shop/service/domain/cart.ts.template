@@ -14,6 +14,7 @@ export interface SellableVariant {
   readonly price: number;
   readonly currency: string;
   readonly stock: number;
+  readonly forSale: boolean;
 }
 
 /** How many units of a variant one cart can have. */
@@ -30,7 +31,8 @@ export function priceCart(
   const lines = cart.flatMap(({ variantId, quantity }) => {
     const variant = variants.find(({ id }) => id === variantId);
     if (!variant) return [];
-    const { slug, productName, variantName, image, price, stock } = variant;
+    const { slug, productName, variantName, image, price, stock, forSale } = variant;
+    const name = `${productName} (${variantName})`;
     return [{
       variantId,
       slug,
@@ -40,8 +42,12 @@ export function priceCart(
       quantity,
       unitPrice: price,
       total: price * quantity,
-      available: orderable(stock),
-      problem: quantity > stock ? soldOut(`${productName} (${variantName})`, stock) : null,
+      available: forSale ? orderable(stock) : 0,
+      problem: !forSale
+        ? `${name} is not for sale any more.`
+        : quantity > stock
+        ? soldOut(name, stock)
+        : null,
     }];
   });
   const currencies = new Set(

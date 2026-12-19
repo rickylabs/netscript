@@ -1,0 +1,107 @@
+/** Products in the back office: the list, and the pages that add or change one. Server only. */
+import type { ListInput, Product } from '../../../contracts/versions/v1/shop.contract.ts';
+import {
+  type FormTexts,
+  NEW_ROW,
+  productTexts,
+  readNewProduct,
+  readProductChange,
+} from './product-form.ts';
+import { explain, idOf, problem, read, redirect, refuseForeign, shopClient } from './shop.ts';
+
+export function loadProducts(request: Request, query: ListInput) {
+  const { client, context } = shopClient(request);
+  return read('Products', () => client.products.list(query, { context }));
+}
+
+/** What the product page shows. */
+export interface ProductForm {
+  /** The product as the shop has it. A new product has none yet. */
+  readonly product?: Product;
+  readonly currency: string;
+  readonly texts: FormTexts;
+  /** What is wrong, by the name of the field. */
+  readonly errors: FormTexts;
+  readonly problem?: string;
+}
+
+/** The form, or the reason why there is none. */
+export type ProductFormState =
+  | { readonly state: 'ready'; readonly data: ProductForm }
+  | { readonly state: 'missing' | 'unavailable' };
+
+export const newProduct = (currency: string): ProductFormState => ({
+  state: 'ready',
+  data: { currency, texts: { [`${NEW_ROW}.forSale`]: 'yes' }, errors: {} },
+});
+
+async function loadProduct(request: Request, value: string) {
+  const id = idOf(value);
+  if (id === undefined) return { state: 'missing' as const };
+  const { client, context } = shopClient(request);
+  return await read('Product', () => client.products.get({ id }, { context }));
+}
+
+export async function openProduct(request: Request, value: string): Promise<ProductFormState> {
+  const product = await loadProduct(request, value);
+  if (product.state !== 'ready') return product;
+  const { data } = product;
+  const texts = productTexts(data);
+  return { state: 'ready', data: { product: data, currency: data.currency, texts, errors: {} } };
+}
+
+/** The categories that the form proposes. Without an answer, it proposes none. */
+export async function loadCategories(request: Request): Promise<readonly string[]> {
+  const { client, context } = shopClient(request);
+  const catalogue = await read(
+    'Categories',
+    () => client.catalogue.list({ available: false, sort: 'name', page: 1, limit: 1 }, { context }),
+  );
+  return catalogue.state === 'ready' ? catalogue.data.categories : [];
+}
+
+/** Send the form to the shop. The result is the saved product, or a message for each wrong field. */
+async function send(
+  request: Request,
+  texts: FormTexts,
+  currency: string,
+  id?: number,
+): Promise<Product | { readonly errors: FormTexts }> {
+  const { client, context } = shopClient(request);
+  if (id === undefined) {
+    const form = readNewProduct(texts, currency);
+    return form.product ? await client.products.create(form.product, { context }) : form;
+  }
+  const form = readProductChange(id, texts, currency);
+  return form.product ? await client.products.update(form.product, { context }) : form;
+}
+
+/** Add a product, or change the one with this number. A form that is not right comes back. */
+export async function saveProduct(
+  request: Request,
+  currency: string,
+  value?: string,
+): Promise<Response | ProductFormState> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const id = value === undefined ? undefined : idOf(value);
+  if (value !== undefined && id === undefined) return { state: 'missing' };
+  const fields = [...await request.formData()];
+  const texts = Object.fromEntries(fields.map(([field, text]) => [field, String(text)]));
+  let errors: FormTexts = {};
+  let message = 'Check the marked fields, then save again.';
+  try {
+    const saved = await send(request, texts, currency, id);
+    if (!('errors' in saved)) return redirect(`/admin/products/${saved.id}?saved=yes`);
+    errors = saved.errors;
+  } catch (error) {
+    if (problem(error, 'status') === 404) return { state: 'missing' };
+    message = explain(error);
+  }
+  const product = value === undefined ? undefined : await loadProduct(request, value);
+  if (product && product.state !== 'ready') return product;
+  return {
+    state: 'ready',
+    data: { product: product?.data, currency, texts, errors, problem: message },
+  };
+}

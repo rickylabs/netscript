@@ -29,12 +29,18 @@ async function variantPage(visitor: Visitor, slug: string, variant: string): Pro
   return link;
 }
 
-/** Put one unit in the cart and open the checkout. The result sends the order. */
-async function fillCart(base: string, slug: string, variant: string) {
+/** Put one unit in the cart of a new visitor. */
+export async function addToCart(base: string, slug: string, variant: string): Promise<Visitor> {
   const visitor = createVisitor(base);
   const page = await visitor.html(await variantPage(visitor, slug, variant));
   const line = { mode: 'add', variant: field(page, 'variant'), quantity: '1' };
   assert(await visitor.submit('/cart', line) === '/cart', 'The cart did not accept a product');
+  return visitor;
+}
+
+/** Fill a cart and open the checkout. The result sends the order. */
+async function fillCart(base: string, slug: string, variant: string) {
+  const visitor = await addToCart(base, slug, variant);
   return async (method: 'test-approved' | 'test-declined'): Promise<Purchase> => {
     const checkout = await visitor.html('/checkout');
     const address = await visitor.submit('/checkout', {
@@ -72,6 +78,14 @@ const referenceOf = (html: string): string => {
   return reference;
 };
 
+/** Buy one unit, and wait until the shop has the order. */
+export async function buy(base: string, slug: string, variant: string): Promise<Purchase> {
+  const purchase = await (await fillCart(base, slug, variant))('test-approved');
+  const { state } = await outcome(purchase);
+  assert(state === 'placed', 'An approved payment did not place the order');
+  return purchase;
+}
+
 /** The seed names the pictures, and the app has to serve them. */
 async function probePictures(visitor: Visitor): Promise<void> {
   const pictures = [...(await visitor.html('/products')).matchAll(/<img\b[^>]*src="([^"]+)"/g)];
@@ -88,11 +102,9 @@ async function probePictures(visitor: Visitor): Promise<void> {
 export async function buyWithoutAccount(
   base: string,
 ): Promise<Purchase & { readonly reference: string }> {
-  const send = await fillCart(base, 'form-oak-chair', 'Natural oak');
-  const purchase = await send('test-approved');
-  const { state, html } = await outcome(purchase);
+  const purchase = await buy(base, 'form-oak-chair', 'Natural oak');
   await probePictures(purchase.visitor);
-  assert(state === 'placed', 'An approved payment did not place the order');
+  const html = await purchase.visitor.html(purchase.address);
   assert(html.includes('Being prepared'), 'The order page does not show the state of the order');
   assert(
     (await purchase.visitor.html('/cart')).includes('Your cart is empty'),

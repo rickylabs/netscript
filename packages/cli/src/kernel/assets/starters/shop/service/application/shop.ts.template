@@ -1,12 +1,12 @@
-/** Use cases of the shop, and the ports that they need. */
+/** Use cases for customers and orders, and the ports that they need. */
 import type {
   Customer,
+  ListInput,
   Order,
   OrderDetail,
   OrderListInput,
   OrderStatus,
   OrderStep,
-  Product,
 } from '@{{projectName}}/contracts';
 import type { RecordActivityPublisher, RecordActor } from '../domain/record-activity.ts';
 import { canRefund, nextStatus, OrderStepError } from '../domain/order.ts';
@@ -14,8 +14,10 @@ import type { PaymentProvider } from './payments.ts';
 
 /** Storage for the shop. Every read for the back office names the seller. */
 export interface ShopStore {
-  products(sellerId: number): Promise<Product[]>;
-  customers(sellerId: number): Promise<(Customer & { orderCount: number })[]>;
+  customers(
+    sellerId: number,
+    query: ListInput,
+  ): Promise<{ data: (Customer & { orderCount: number })[]; total: number }>;
   orders(sellerId: number, query: OrderListInput): Promise<{ data: Order[]; total: number }>;
   order(sellerId: number, id: number): Promise<OrderDetail | null>;
   orderById(id: number): Promise<Order | null>;
@@ -41,8 +43,7 @@ export function createShop({ store, payments, activity }: ShopDependencies) {
     });
 
   return {
-    products: (sellerId: number) => store.products(sellerId),
-    customers: (sellerId: number) => store.customers(sellerId),
+    customers: (sellerId: number, query: ListInput) => store.customers(sellerId, query),
     orders: (sellerId: number, query: OrderListInput) => store.orders(sellerId, query),
     order: (sellerId: number, id: number) => store.order(sellerId, id),
 

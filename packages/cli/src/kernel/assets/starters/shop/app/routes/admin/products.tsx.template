@@ -1,12 +1,29 @@
 import { Badge, Button, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { loadProducts } from '@app/lib/products.ts';
 import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
-import { loadProducts } from '@app/lib/shop.ts';
+import { listQuery } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import type { Product } from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { ListInput, Product } from '../../../../../contracts/versions/v1/shop.contract.ts';
+import { ListPages, ListSearch } from '../../(_components)/list-controls.tsx';
+import { ProductPicture } from '../../(_components)/store-products.tsx';
 
 /** Below this number of units, the list marks a variant. */
 const LOW_STOCK = 15;
+
+function ProductName({ product }: { product: Product }) {
+  return (
+    <span class='shop-product-name'>
+      <ProductPicture image={product.image} />
+      <span>
+        <a href={appRoutes.editProduct.href({ path: { id: `${product.id}` } })}>{product.name}</a>
+        <span class='workspace-record-description'>
+          {product.variants.map(({ name }) => name).join(' · ')}
+        </span>
+      </span>
+    </span>
+  );
+}
 
 /** One price, or the lowest and the highest price of the variants. */
 function Price({ product, locale }: { product: Product; locale?: string }) {
@@ -17,10 +34,13 @@ function Price({ product, locale }: { product: Product; locale?: string }) {
   return <>{low === high ? format(low) : `${format(low)} – ${format(high)}`}</>;
 }
 
+/** The units of the product, and the variants that need attention. */
 function Stock({ product }: { product: Product }) {
-  const units = product.variants.reduce((sum, { stock }) => sum + stock, 0);
-  const soldOut = product.variants.filter(({ stock }) => stock === 0);
-  const low = product.variants.filter(({ stock }) => stock > 0 && stock < LOW_STOCK);
+  const variants = product.variants.filter(({ forSale }) => forSale);
+  if (!variants.length) return <Badge variant='secondary'>Not for sale</Badge>;
+  const units = variants.reduce((sum, { stock }) => sum + stock, 0);
+  const soldOut = variants.filter(({ stock }) => stock === 0);
+  const low = variants.filter(({ stock }) => stock > 0 && stock < LOW_STOCK);
   return (
     <span class='shop-stock'>
       <span>{units} {units === 1 ? 'unit' : 'units'}</span>
@@ -34,9 +54,13 @@ function Stock({ product }: { product: Product }) {
   );
 }
 
-type ProductsData = Awaited<ReturnType<typeof loadProducts>>;
+interface ProductsProps {
+  readonly query: ListInput;
+  readonly products: Awaited<ReturnType<typeof loadProducts>>;
+  readonly locale?: string;
+}
 
-function ProductsView({ products, locale }: { products: ProductsData; locale?: string }) {
+function ProductsView({ query, products, locale }: ProductsProps) {
   return (
     <div class='workspace-page'>
       <PageHeader class='workspace-heading'>
@@ -48,9 +72,7 @@ function ProductsView({ products, locale }: { products: ProductsData; locale?: s
             </PageHeader.Intro>
           </PageHeader.Main>
           <PageHeader.Actions>
-            <Button type='link' variant='outline' href={appRoutes.records.href()}>
-              View orders
-            </Button>
+            <Button type='link' href={appRoutes.newProduct.href()}>Add a product</Button>
           </PageHeader.Actions>
         </PageHeader.Layout>
       </PageHeader>
@@ -64,26 +86,24 @@ function ProductsView({ products, locale }: { products: ProductsData; locale?: s
           <section class='workspace-section'>
             <header class='workspace-section-heading'>
               <h2>
-                All products <span class='workspace-count'>{products.data.length}</span>
+                All products <span class='workspace-count'>{products.data.total}</span>
               </h2>
             </header>
+            <ListSearch
+              address={appRoutes.products.href()}
+              label='Search by name, category or SKU'
+              search={query.search}
+            />
             <ResponsiveTable
-              rows={products.data}
+              rows={products.data.data}
               getRowKey={(product) => product.id}
-              emptyState='There are no products yet.'
+              emptyState={query.search ? 'No product matches.' : 'There are no products here.'}
               columns={[
                 {
                   key: 'product',
                   label: 'Product',
                   priority: 'primary',
-                  cell: (product) => (
-                    <>
-                      <strong>{product.name}</strong>
-                      <span class='workspace-record-description'>
-                        {product.variants.map(({ name }) => name).join(' · ')}
-                      </span>
-                    </>
-                  ),
+                  cell: (product) => <ProductName product={product} />,
                 },
                 { key: 'category', label: 'Category', cell: (product) => product.category },
                 { key: 'stock', label: 'Stock', cell: (product) => <Stock product={product} /> },
@@ -95,6 +115,12 @@ function ProductsView({ products, locale }: { products: ProductsData; locale?: s
                 },
               ]}
             />
+            <ListPages
+              address={appRoutes.products.href()}
+              label='Product pages'
+              query={query}
+              total={products.data.total}
+            />
           </section>
         )}
     </div>
@@ -104,10 +130,14 @@ function ProductsView({ products, locale }: { products: ProductsData; locale?: s
 export const productsPage = definePage().withRoute(appRoutes.products)
   .withMeta(() => ({ title: '{{projectName}} — Products' }))
   .withLayer('products', ProductsView, {
-    loader: async (ctx) => ({
-      products: await loadProducts(ctx.req),
-      locale: scaffoldLocale(ctx.req),
-    }),
+    loader: async (ctx) => {
+      const query = listQuery(ctx.req);
+      return {
+        query,
+        products: await loadProducts(ctx.req, query),
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
   })
   .withLayout((slots) => slots.products()).build();
 export const { default: page } = productsPage;

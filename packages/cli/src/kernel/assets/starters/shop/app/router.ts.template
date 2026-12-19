@@ -26,6 +26,8 @@ export const appRoutes = {
   record: routes.admin.orders.$id.$route,
   customers: routes.admin.customers.$route,
   products: routes.admin.products.$route,
+  newProduct: routes.admin.products.new.$route,
+  editProduct: routes.admin.products.$id.$route,
   assistant: routes.admin.ai.$route,
   settings: routes.admin.settings.$route,
   systemHealth: routes.admin.health.$route,

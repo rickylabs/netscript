@@ -1,0 +1,144 @@
+/** What the product form contains, and how its texts become a product. */
+import type { z } from 'zod';
+import {
+  type NewProduct,
+  NewProductSchema,
+  type Product,
+  type ProductChange,
+  ProductChangeSchema,
+} from '../../../contracts/versions/v1/shop.contract.ts';
+
+/** The texts of the form by the name of their field. A field of a variant starts with its row. */
+export type FormTexts = Readonly<Record<string, string>>;
+
+/** The row of a variant that does not exist yet. The other rows have the number of their variant. */
+export const NEW_ROW = 'new';
+
+const MESSAGES: FormTexts = {
+  name: 'Enter a name.',
+  description: 'Write at most 2000 characters.',
+  category: 'Enter a category.',
+  image: 'Start with / for a file of this app, or with https://.',
+  sku: 'Enter an SKU.',
+  price: 'Enter a price, for example 149 or 149.50.',
+  stock: 'Enter a number of units.',
+};
+
+const decimals = (currency: string): number =>
+  new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
+    .maximumFractionDigits ?? 2;
+
+/** A price as a person writes it: 14950 cents are "149.50". */
+export function priceText(price: number, currency: string): string {
+  const digits = decimals(currency);
+  return (price / 10 ** digits).toFixed(digits);
+}
+
+/** Read a price without rounding. A text with more decimals than the currency has is no price. */
+function readPrice(text: string, currency: string): number {
+  const digits = decimals(currency);
+  const [, whole, part = ''] = /^(\d{1,9})(?:[.,](\d+))?$/.exec(text) ?? [];
+  return whole && part.length <= digits ? Number(whole + part.padEnd(digits, '0')) : NaN;
+}
+
+const readUnits = (text: string): number => /^\d{1,7}$/.test(text) ? Number(text) : NaN;
+
+/** The form of a product as the shop has it. */
+export function productTexts({ variants, currency, ...product }: Product): FormTexts {
+  return Object.fromEntries([
+    ['name', product.name],
+    ['description', product.description],
+    ['category', product.category],
+    ['image', product.image ?? ''],
+    ['version', `${product.version}`],
+    ...variants.flatMap(({ id, name, sku, price, stock, forSale }) => [
+      [`${id}.name`, name],
+      [`${id}.sku`, sku],
+      [`${id}.price`, priceText(price, currency)],
+      [`${id}.stock`, `${stock}`],
+      // The form sends the stock that the person saw, so the shop can tell what they changed.
+      [`${id}.seen`, `${stock}`],
+      [`${id}.forSale`, forSale ? 'yes' : ''],
+    ]),
+    [`${NEW_ROW}.forSale`, 'yes'],
+  ]);
+}
+
+/** The rows of the variants that exist. */
+export const variantRows = (texts: FormTexts): string[] =>
+  Object.keys(texts).flatMap((field) => /^(\d+)\.name$/.exec(field)?.[1] ?? []);
+
+/** Whether somebody wrote in the row of the new variant. */
+export const hasNewVariant = (texts: FormTexts): boolean =>
+  ['name', 'sku', 'price', 'stock'].some((field) => texts[`${NEW_ROW}.${field}`]?.trim());
+
+/** A product for the shop, or a message for each wrong field. */
+export type ProductFormResult<T> =
+  | { readonly product: T; readonly errors?: undefined }
+  | { readonly product?: undefined; readonly errors: FormTexts };
+
+/** Check the form against the contract, and name the field of each problem. */
+function check<T>(
+  schema: z.ZodType<T>,
+  input: unknown,
+  rows: Readonly<Record<string, readonly string[]>>,
+): ProductFormResult<T> {
+  const result = schema.safeParse(input);
+  if (result.success) return { product: result.data };
+  return {
+    errors: Object.fromEntries(result.error.issues.map(({ path }) => {
+      const [list, index, part] = path.map(String);
+      if (!part) return [list, MESSAGES[list!]];
+      const field = part === 'stockChange' ? 'stock' : part;
+      return [`${rows[list!]?.[Number(index)]}.${field}`, MESSAGES[field]];
+    })),
+  };
+}
+
+function reader(texts: FormTexts, currency: string) {
+  const text = (field: string) => (texts[field] ?? '').trim();
+  return {
+    product: {
+      name: text('name'),
+      description: text('description'),
+      category: text('category'),
+      image: text('image') || null,
+    },
+    variant: (row: string) => ({
+      name: text(`${row}.name`),
+      sku: text(`${row}.sku`),
+      price: readPrice(text(`${row}.price`), currency),
+      forSale: text(`${row}.forSale`) === 'yes',
+    }),
+    units: (field: string) => readUnits(text(field)),
+  };
+}
+
+export function readNewProduct(texts: FormTexts, currency: string): ProductFormResult<NewProduct> {
+  const { product, variant, units } = reader(texts, currency);
+  const variants = [{ ...variant(NEW_ROW), stock: units(`${NEW_ROW}.stock`) }];
+  return check(NewProductSchema, { ...product, variants }, { variants: [NEW_ROW] });
+}
+
+export function readProductChange(
+  id: number,
+  texts: FormTexts,
+  currency: string,
+): ProductFormResult<ProductChange> {
+  const { product, variant, units } = reader(texts, currency);
+  const rows = variantRows(texts);
+  const change = {
+    id,
+    version: units('version'),
+    ...product,
+    variants: rows.map((row) => ({
+      id: Number(row),
+      ...variant(row),
+      stockChange: units(`${row}.stock`) - units(`${row}.seen`),
+    })),
+    newVariants: hasNewVariant(texts)
+      ? [{ ...variant(NEW_ROW), stock: units(`${NEW_ROW}.stock`) }]
+      : [],
+  };
+  return check(ProductChangeSchema, change, { variants: rows, newVariants: [NEW_ROW] });
+}

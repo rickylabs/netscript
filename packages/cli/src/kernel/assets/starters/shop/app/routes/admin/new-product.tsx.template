@@ -1,0 +1,22 @@
+import { loadCategories, newProduct, type ProductFormState, saveProduct } from '@app/lib/products.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ProductFormPage } from '../../(_components)/product-form.tsx';
+
+export const newProductPage = definePage().withRoute(appRoutes.newProduct)
+  .withMeta(() => ({ title: '{{projectName}} — New product' }))
+  .withLayer('product', ProductFormPage, {
+    loader: async (ctx) => ({
+      form: (ctx.data as { form: ProductFormState }).form,
+      categories: await loadCategories(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.product())
+  .withHandler('GET', (ctx) => ({ data: { form: newProduct(ctx.state.account!.seller!.currency) } }))
+  .withHandler('POST', async (ctx) => {
+    const form = await saveProduct(ctx.req, ctx.state.account!.seller!.currency);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = newProductPage;
+export { page as default };

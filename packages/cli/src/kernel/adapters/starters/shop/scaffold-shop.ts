@@ -179,7 +179,7 @@ function navigation(source: string): string {
     orderVocabulary(source),
     '  { href: appRoutes.settings.href()',
     "  { href: appRoutes.customers.href(), label: 'Customers', match: 'exact' },\n" +
-      "  { href: appRoutes.products.href(), label: 'Products', match: 'exact' },\n" +
+      "  { href: appRoutes.products.href(), label: 'Products', match: 'prefix' },\n" +
       "  { href: appRoutes.assistant.href(), label: 'Assistant', match: 'exact' },\n" +
       '  { href: appRoutes.settings.href()',
   );
@@ -425,9 +425,10 @@ function agentGuide(source: string): string {
     ['routes/products/[slug].tsx', 'a public page that works without JavaScript'],
     ['routes/checkout.tsx', 'a form that keeps its values and shows an error at each field'],
     [
-      'routes/admin/products.tsx',
-      'a page with typed data, an unavailable state and an empty state',
+      'routes/admin/products/index.tsx',
+      'a list with a search and pages, an unavailable state and an empty state',
     ],
+    ['routes/admin/products/[id].tsx', 'a form that changes saved data, for staff only'],
     ['routes/admin/orders/[id].tsx', 'a page for one order, with a typed path parameter'],
     ['routes/admin/orders/[id]/fulfil.ts', 'a form action that starts a background job'],
     ['routes/(_components)/dashboard-view.tsx', 'server-rendered dashboard composition'],

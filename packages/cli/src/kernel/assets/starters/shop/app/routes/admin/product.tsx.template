@@ -1,0 +1,33 @@
+import { loadCategories, openProduct, type ProductFormState, saveProduct } from '@app/lib/products.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ProductFormPage } from '../../(_components)/product-form.tsx';
+
+const answer = (form: ProductFormState) => ({
+  data: { form },
+  status: form.state === 'missing' ? 404 : 200,
+});
+
+export const productPage = definePage().withRoute(appRoutes.editProduct)
+  .withLayer('product', ProductFormPage, {
+    loader: async (ctx) => ({
+      form: (ctx.data as { form: ProductFormState }).form,
+      categories: await loadCategories(ctx.req),
+      saved: ctx.url.searchParams.has('saved'),
+    }),
+  })
+  .withMeta(({ layerData }) => {
+    const form = layerData.product?.form;
+    const name = form?.state === 'ready' ? form.data.product?.name : undefined;
+    return { title: `{{projectName}} — ${name ?? 'Product'}` };
+  })
+  .withLayout((slots) => slots.product())
+  .withHandler('GET', async (ctx) => answer(await openProduct(ctx.req, ctx.params.id ?? '')))
+  .withHandler('POST', async (ctx) => {
+    const { currency } = ctx.state.account!.seller!;
+    const form = await saveProduct(ctx.req, currency, ctx.params.id ?? '');
+    return form instanceof Response ? form : answer(form);
+  })
+  .build();
+export const { handler, default: page } = productPage;
+export { page as default };

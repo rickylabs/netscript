@@ -1,0 +1,54 @@
+/** The search above a list of the back office, and the pages below it. */
+import { Button, FilterForm, Input, Pagination } from '@app/components/ui/mod.ts';
+import type { ListInput } from '../../../../contracts/versions/v1/shop.contract.ts';
+
+export function ListSearch(
+  { address, label, search }: { address: string; label: string; search?: string },
+) {
+  return (
+    <div role='search'>
+      <FilterForm action={address} f-client-nav={false} class='workspace-filters'>
+        <FilterForm.Body>
+          <span class='workspace-filter-search'>
+            <Input type='search' name='search' aria-label={label} placeholder={label} value={search} />
+          </span>
+          <FilterForm.Actions>
+            <Button type='submit' variant='outline'>Search</Button>
+            {search && <Button type='link' variant='ghost' href={address}>Reset</Button>}
+          </FilterForm.Actions>
+        </FilterForm.Body>
+      </FilterForm>
+    </div>
+  );
+}
+
+/** The links to the page before and after this one. A list on one page has none. */
+export function ListPages(
+  { address, label, query: { page, limit, search }, total }: {
+    address: string;
+    label: string;
+    query: ListInput;
+    total: number;
+  },
+) {
+  const pages = Math.ceil(total / limit);
+  if (pages <= 1 && page === 1) return null;
+  const pageAddress = (number: number) =>
+    `${address}?${new URLSearchParams({ ...(search ? { search } : {}), page: `${number}` })}`;
+  return (
+    <Pagination variant='pager' aria-label={label}>
+      <Pagination.Meta>Page {page} of {pages}</Pagination.Meta>
+      <Pagination.Actions>
+        <Pagination.Previous
+          href={pageAddress(Math.max(1, Math.min(page - 1, pages)))}
+          disabled={page <= 1}
+        >
+          Previous
+        </Pagination.Previous>
+        <Pagination.Next href={pageAddress(page + 1)} disabled={page >= pages}>
+          Next
+        </Pagination.Next>
+      </Pagination.Actions>
+    </Pagination>
+  );
+}

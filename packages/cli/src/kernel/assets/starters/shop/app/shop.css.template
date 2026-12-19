@@ -126,3 +126,71 @@
 .shop-refund form {
   margin: 0;
 }
+.shop-product-name {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.shop-product-name .store-picture {
+  flex: none;
+  width: 2.25rem;
+  border-radius: var(--ns-radius-control, 0);
+}
+.shop-product-name a {
+  font-weight: 500;
+}
+.shop-product {
+  display: grid;
+  gap: 1.5rem;
+}
+.shop-product .workspace-section-heading p {
+  margin: .25rem 0 0;
+  max-width: 34rem;
+}
+.shop-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+}
+.shop-field-wide {
+  grid-column: 1 / -1;
+}
+.shop-cell {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+/* A message below one field does not move the other fields of the row. */
+.shop-variants [data-part='cell'] {
+  vertical-align: baseline;
+}
+.shop-cell-price,
+.shop-cell-stock {
+  width: 7rem;
+}
+.shop-cell-price input,
+.shop-cell-stock input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.shop-more {
+  margin-top: 1rem;
+}
+.shop-more summary {
+  cursor: pointer;
+  font-size: .875rem;
+}
+.shop-more[open] summary {
+  margin-bottom: 1.25rem;
+}
+.shop-preview .store-picture {
+  max-width: 16rem;
+}
+@media (max-width: 640px) {
+  .shop-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shop-cell {
+    width: 100%;
+  }
+}

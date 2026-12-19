@@ -1,0 +1,150 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import type { ListInput, NewProduct, Product, ProductChange } from '@{{projectName}}/contracts';
+import { createProducts, ProductError, type ProductStore } from './products.ts';
+
+const firstPage: ListInput = { page: 1, limit: 25 };
+const lamp: NewProduct = {
+  name: 'Arc lamp',
+  description: 'A lamp for a desk.',
+  category: 'Lighting',
+  image: null,
+  variants: [{ name: 'Black', sku: 'ARC-BLACK', price: 14900, stock: 5, forSale: true }],
+};
+
+/** A store in memory, with products of several sellers. */
+function memoryStore() {
+  const products: (Product & { readonly sellerId: number })[] = [];
+  let variantId = 0;
+  const withId = (variant: NewProduct['variants'][number]) => ({ ...variant, id: ++variantId });
+  const store: ProductStore = {
+    list(sellerId) {
+      const data = products.filter((product) => product.sellerId === sellerId);
+      return Promise.resolve({ data, total: data.length });
+    },
+    find: (sellerId, id) =>
+      Promise.resolve(
+        products.find((product) => product.id === id && product.sellerId === sellerId) ?? null,
+      ),
+    withSkus: (skus) =>
+      Promise.resolve(
+        products.flatMap(({ variants }) => variants).filter(({ sku }) => skus.includes(sku)),
+      ),
+    slugs: (start) =>
+      Promise.resolve(products.map(({ slug }) => slug).filter((slug) => slug.startsWith(start))),
+    create(sellerId, slug, { variants, ...product }) {
+      const id = products.length + 1;
+      const created = { ...product, id, slug, sellerId, currency: 'USD', version: 1 };
+      products.push({ ...created, variants: variants.map(withId) });
+      return Promise.resolve(products.at(-1)!);
+    },
+    update(_sellerId, { id, version, variants, newVariants, ...product }) {
+      const index = products.findIndex((row) => row.id === id && row.version === version);
+      if (index < 0) return Promise.resolve(null);
+      const kept = products[index]!.variants.map((variant) => {
+        const { stockChange = 0, ...change } = variants.find((row) => row.id === variant.id) ?? {};
+        return { ...variant, ...change, stock: variant.stock + stockChange };
+      });
+      const all = [...kept, ...newVariants.map(withId)];
+      products[index] = {
+        ...products[index]!,
+        ...product,
+        version: version + 1,
+        variants: all,
+      };
+      return Promise.resolve(products[index]!);
+    },
+  };
+  return { store, products: createProducts(store) };
+}
+
+/** The form of a product without a change. */
+const unchanged = (
+  { id, version, name, description, category, image, variants }: Product,
+): ProductChange => ({
+  id,
+  version,
+  name,
+  description,
+  category,
+  image,
+  variants: variants.map(({ stock: _, ...variant }) => ({ ...variant, stockChange: 0 })),
+  newVariants: [],
+});
+
+Deno.test('a product keeps its address when its name changes', async () => {
+  const { products } = memoryStore();
+  const { id, slug } = await products.create(1, lamp);
+  assertEquals(slug, 'arc-lamp');
+  const product = (await products.find(1, id))!;
+  const renamed = await products.update(1, { ...unchanged(product), name: 'Desk lamp' });
+  assertEquals([renamed?.name, renamed?.slug], ['Desk lamp', 'arc-lamp']);
+  const variants = [{ ...lamp.variants[0]!, sku: 'ARC-2' }];
+  assertEquals((await products.create(1, { ...lamp, variants })).slug, 'arc-lamp-2');
+});
+
+Deno.test('staff changes the products of its own seller only', async () => {
+  const { products } = memoryStore();
+  const product = await products.create(1, lamp);
+  const change = { ...unchanged(product), name: 'Taken over' };
+  assertEquals(await products.update(2, change), null);
+  assertEquals((await products.find(1, product.id))?.name, 'Arc lamp');
+  assertEquals([await products.find(2, product.id), (await products.list(2, firstPage)).total], [
+    null,
+    0,
+  ]);
+  const other = await products.create(2, {
+    ...lamp,
+    variants: [{ ...lamp.variants[0]!, sku: 'OTHER' }],
+  });
+  // A variant of another product cannot come in through the form.
+  await assertRejects(
+    () => products.update(2, { ...unchanged(other), variants: unchanged(product).variants }),
+    ProductError,
+    'does not belong to this product',
+  );
+});
+
+Deno.test('an SKU names one variant in the whole shop', async () => {
+  const { products } = memoryStore();
+  const product = await products.create(1, lamp);
+  await assertRejects(() => products.create(2, lamp), ProductError, 'has the SKU "ARC-BLACK"');
+  const change = unchanged(product);
+  assertEquals((await products.update(1, change))?.variants.length, 1);
+  await assertRejects(
+    () => products.update(1, { ...change, version: 2, newVariants: lamp.variants }),
+    ProductError,
+    'Two variants have the SKU "ARC-BLACK"',
+  );
+});
+
+Deno.test('a change of an old version does not overwrite a newer one', async () => {
+  const { store, products } = memoryStore();
+  const opened = unchanged(await products.create(1, lamp));
+  assertEquals((await products.update(1, { ...opened, name: 'Desk lamp' }))?.version, 2);
+  const old = { ...opened, category: 'Objects' };
+  await assertRejects(() => products.update(1, old), ProductError, 'changed this product');
+  // Another person saves between the check and the change.
+  const { update } = store;
+  store.update = async (sellerId, change) => {
+    store.update = update;
+    await update(sellerId, { ...change, name: 'Faster' });
+    return await update(sellerId, change);
+  };
+  await assertRejects(() => products.update(1, { ...old, version: 2 }), ProductError);
+  const { name, category } = (await products.find(1, opened.id))!;
+  assertEquals([name, category], ['Faster', 'Objects']);
+});
+
+Deno.test('a product that another call saved first gets the next address', async () => {
+  const { store, products } = memoryStore();
+  const { create } = store;
+  store.create = async (sellerId, slug, product) => {
+    store.create = create;
+    await create(sellerId, slug, {
+      ...product,
+      variants: [{ ...lamp.variants[0]!, sku: 'FASTER' }],
+    });
+    return null;
+  };
+  assertEquals((await products.create(1, lamp)).slug, 'arc-lamp-2');
+});

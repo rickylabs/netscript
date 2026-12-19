@@ -1,8 +1,8 @@
 # Shop starter
 
 This application was created from the NetScript `shop` starter. It has a storefront with a
-catalogue, a cart and a checkout, and a back office with orders, customers, products,
-refunds and an order assistant. Payment and fulfilment run in the background. People
+catalogue, a cart and a checkout, and a back office with orders, refunds, customers, products,
+stock and an order assistant. Payment and fulfilment run in the background. People
 sign in with a code by email. The sample data has one seller, eight products, five
 customers and 40 orders. Money is an integer in minor units, such as cents.
 
@@ -60,7 +60,7 @@ looks for checkouts that stopped every five minutes, and the job completes or un
 
 Overview shows saved orders, revenue, status charts and activity. The list of background
 jobs on this page covers the whole shop, not one seller. Orders supports search, status
-filters, sorting and CSV export. Products shows the price and the stock of every variant.
+filters, sorting and CSV export. Products and customers have a search too.
 
 Everybody with an email address can sign in, but only people who work for the seller can
 open the back office. To add a person, add the address to `STAFF` in
@@ -70,6 +70,25 @@ The shop service checks every call: pages cannot skip the check, and the rules a
 the contract next to each procedure. Staff only reads the products, customers and orders
 of its own seller. A code works once, for 10 minutes. A session ends after seven days or
 when the person signs out.
+
+## Change products and stock
+
+1. Open Products and select a product. Change its texts, or the price and the stock of a variant.
+2. Select **Add a variant** for another size or colour. Each SKU exists once in the shop.
+3. Clear **For sale** to hide a variant from customers. A product without a variant for sale is not
+   in the shop. Variants are not deleted, because old orders name them.
+4. Select **Add a product** on the list for a new one. Its address comes from its first name and
+   stays the same after a new name, so links to it keep working.
+
+A picture is a file in `apps/{{appName}}/static/` or an address that starts with `https://`. The
+form has no upload.
+
+Customers can buy while you edit. The shop adds or takes away the difference between the stock that
+you saw and the stock that you entered, so units that were sold in the meantime stay sold. When
+another person changed the product after you opened it, the shop asks you to open it again.
+
+An order keeps the names and prices of the day it was placed. When a price changes while a customer
+is at the checkout, the customer sees the new total before the order is sent.
 
 ## Follow an order
 
@@ -111,7 +130,9 @@ one app host; use a shared ownership store for a multi-host deployment.
 | To change | Open |
 | --- | --- |
 | What callers can ask the shop, and the shape of the answers | `contracts/versions/v1/shop.contract.ts` |
-| What the shop does | `services/shop/src/application/shop.ts` |
+| What the shop does with orders and customers | `services/shop/src/application/shop.ts` |
+| How products are added and changed | `services/shop/src/application/products.ts` |
+| The product form and its messages | `product-form.ts` in `apps/{{appName}}/lib/` and `product-form.tsx` in `apps/{{appName}}/routes/(_components)/` |
 | The states of an order | `services/shop/src/domain/order.ts` |
 | Prices and limits of a cart | `services/shop/src/domain/cart.ts` |
 | The steps of a checkout | `services/shop/src/application/checkout.ts`, `sagas/checkout/` and `workers/jobs/checkout.ts` |
@@ -121,7 +142,7 @@ one app host; use a shared ownership store for a multi-host deployment.
 | Email, and the text of the order confirmation | `services/shop/src/adapters/mail.ts` and `services/shop/src/adapters/order-mail.ts` |
 | How the shop reads and saves data | the files `prisma-*.ts` in `services/shop/src/adapters/` |
 | Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
-| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts`, `storefront.ts`, `cart.ts` and `account.ts` in the same folder |
+| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts`, and `products.ts`, `storefront.ts`, `cart.ts` and `account.ts` in the same folder |
 | The pages of the storefront | `index.tsx`, `products/`, `cart.tsx`, `checkout.tsx` and `orders/` in `apps/{{appName}}/routes/` |
 | The look of the storefront | `apps/{{appName}}/assets/store.css` |
 | The pictures of the sample products | `apps/{{appName}}/static/pictures/` |

@@ -28,6 +28,7 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
         price: variant.price,
         currency: product.seller.currency,
         stock: variant.stock,
+        forSale: variant.forSale,
       }));
     },
 
