@@ -60,7 +60,7 @@ Where the color has too little contrast, the function takes the closest shade th
 panel lists these shades. If the function does not load, the theme applies without the color. The
 preset code cannot hold a color; the share link holds it as `&primary=` and `&primaryDark=`.
 
-The commands run the CLI with `deno run`, at the version in the release tag of the docs channel.
+The commands run the CLI with `deno run`, at the newest published version of the docs channel.
 
 The preview iframe receives `ns-builder-state` messages and re-renders in place; it reports
 `ns-preview-ready`, `ns-preview-screen` (in-preview navigation) and `ns-doc-preview-size` (component

@@ -220,18 +220,6 @@ export function resolveChannelFromTags(
   };
 }
 
-/**
- * Version of the CLI that a channel's commands install, taken from the channel's release tag.
- *
- * Branch labels such as `main` name no release, so they keep the version of the CLI package.
- */
-export function channelCliVersion(label: string, packageVersion: string): string {
-  const tag = label.trim();
-  return [STABLE_TAG_RE, CANARY_TAG_RE, NEXT_TAG_RE, PREVIEW_NEXT_TAG_RE].some((re) => re.test(tag))
-    ? tag.replace(/^(?:v|preview-)/, '')
-    : packageVersion;
-}
-
 /** Build the serialized `/versions.json` manifest consumed by the docs shell. */
 export function buildVersionsManifest(
   siteOrigin: string,
