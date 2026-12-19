@@ -24,6 +24,25 @@ export const OrderStatusSchema = z.enum(orderStatuses);
 export const orderSteps = ['start', 'confirm_payment', 'ship'] as const;
 export const OrderStepSchema = z.enum(orderSteps);
 
+/** Every state of a checkout. `placed` and `cancelled` are final. */
+export const checkoutStatuses = [
+  'open',
+  'reserved',
+  'paid',
+  'placed',
+  'cancelling',
+  'cancelled',
+] as const;
+export const CheckoutStatusSchema = z.enum(checkoutStatuses);
+
+/** The steps of a checkout: take the stock, take the payment, create the orders, or undo it all. */
+export const checkoutSteps = ['reserve', 'pay', 'place', 'cancel'] as const;
+export const CheckoutStepSchema = z.enum(checkoutSteps);
+
+/** The most units of one variant in a cart, and the most variants. */
+export const MAX_QUANTITY = 10;
+export const MAX_CART_LINES = 20;
+
 export const ProductVariantSchema = z.object({
   id,
   sku: z.string(),
@@ -38,8 +57,66 @@ export const ProductSchema = z.object({
   name: z.string(),
   description: z.string(),
   category: z.string(),
+  image: z.string().nullable(),
   currency,
   variants: z.array(ProductVariantSchema),
+});
+
+/** A product for everybody. It says how many units you can order, not how many there are. */
+export const CatalogueProductSchema = ProductSchema.extend({
+  seller: z.string(),
+  variants: z.array(
+    ProductVariantSchema.omit({ stock: true, sku: true }).extend({
+      image: z.string().nullable(),
+      available: count.max(MAX_QUANTITY),
+    }),
+  ),
+});
+
+export const catalogueSorts = ['newest', 'name', 'price-asc', 'price-desc'] as const;
+
+export const CatalogueInputSchema = z.object({
+  category: z.string().max(100).optional(),
+  search: z.string().trim().max(200).optional(),
+  /** Only products that you can order now. */
+  available: z.boolean().default(false),
+  sort: z.enum(catalogueSorts).default('newest'),
+  page: z.number().int().min(1).max(100_000).default(1),
+  limit: z.number().int().min(1).max(48).default(24),
+});
+
+export const CartLineSchema = z.object({
+  variantId: id,
+  quantity: z.number().int().min(1).max(MAX_QUANTITY),
+});
+export const CartSchema = z.array(CartLineSchema).max(MAX_CART_LINES)
+  .refine((lines) => new Set(lines.map(({ variantId }) => variantId)).size === lines.length, {
+    message: 'A cart has one line for each variant.',
+  });
+
+/** A line of a cart or an order, as a customer sees it. */
+export const PurchaseLineSchema = z.object({
+  variantId: id,
+  slug: z.string(),
+  productName: z.string(),
+  variantName: z.string(),
+  image: z.string().nullable(),
+  quantity: z.number().int().positive(),
+  unitPrice: amount.nonnegative(),
+  total: amount.nonnegative(),
+});
+
+/** A cart with its present prices. Nothing is reserved yet. */
+export const PricedCartSchema = z.object({
+  lines: z.array(PurchaseLineSchema.extend({
+    available: count.max(MAX_QUANTITY),
+    /** Why this line cannot be ordered. */
+    problem: z.string().nullable(),
+  })),
+  amount: amount.nonnegative(),
+  currency: currency.nullable(),
+  /** Why the cart cannot be ordered. */
+  problem: z.string().nullable(),
 });
 
 export const CustomerSchema = z.object({
@@ -61,6 +138,7 @@ export const AccountSchema = z.object({
 export const OrderSchema = z.object({
   id,
   reference: z.string(),
+  sellerId: id,
   status: OrderStatusSchema,
   amount,
   currency,
@@ -79,6 +157,49 @@ export const OrderDetailSchema = OrderSchema.extend({
     quantity: z.number().int().positive(),
     unitPrice: amount.nonnegative(),
     total: amount.nonnegative(),
+  })),
+});
+
+export const EmailSchema = z.email().max(254).toLowerCase();
+export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+export const ShippingSchema = z.object({
+  name: text(120),
+  address: text(300),
+  country: text(80),
+});
+
+export const CheckoutInputSchema = z.object({
+  /** A random UUID. Send it again to repeat the request. It also opens the order page. */
+  token: z.uuidv4(),
+  lines: CartSchema.min(1),
+  /** The total that the customer saw. A different total now is an error. */
+  amount: amount.nonnegative(),
+  email: EmailSchema,
+  shipping: ShippingSchema,
+  /** What the payment form returned. */
+  method: text(200),
+});
+
+/** What a customer bought in one checkout. It has one order for each seller. */
+export const PurchaseSchema = z.object({
+  token: z.string(),
+  state: z.enum(['processing', 'placed', 'cancelled']),
+  /** Why a cancelled checkout did not become an order. */
+  problem: z.string().nullable(),
+  email: z.string(),
+  shipping: ShippingSchema,
+  amount: amount.nonnegative(),
+  currency,
+  createdAt: z.iso.datetime(),
+  lines: z.array(PurchaseLineSchema),
+  orders: z.array(z.object({
+    reference: z.string(),
+    status: OrderStatusSchema,
+    seller: z.string(),
+    updatedAt: z.iso.datetime(),
+    lines: z.array(PurchaseLineSchema),
   })),
 });
 
@@ -109,9 +230,15 @@ export type Order = z.infer<typeof OrderSchema>;
 export type Account = z.infer<typeof AccountSchema>;
 export type OrderDetail = z.infer<typeof OrderDetailSchema>;
 export type OrderListInput = z.infer<typeof OrderListInputSchema>;
-
-export const EmailSchema = z.email().max(254).toLowerCase();
-export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
+export type CatalogueProduct = z.infer<typeof CatalogueProductSchema>;
+export type CatalogueInput = z.infer<typeof CatalogueInputSchema>;
+export type CartLine = z.infer<typeof CartLineSchema>;
+export type PricedCart = z.infer<typeof PricedCartSchema>;
+export type CheckoutInput = z.infer<typeof CheckoutInputSchema>;
+export type CheckoutStatus = z.infer<typeof CheckoutStatusSchema>;
+export type CheckoutStep = z.infer<typeof CheckoutStepSchema>;
+export type Purchase = z.infer<typeof PurchaseSchema>;
+export type PurchaseLine = z.infer<typeof PurchaseLineSchema>;
 
 /** Everybody can call it. */
 const open = { access: { authentication: 'none' } } as const;
@@ -146,6 +273,47 @@ export const ShopContractV1 = {
     get: baseContract.route({ method: 'GET', path: '/shop/account' }).meta(signedIn)
       .output(AccountSchema),
   },
+  catalogue: {
+    list: baseContract.route({ method: 'GET', path: '/shop/catalogue' }).meta(open)
+      .input(CatalogueInputSchema)
+      .output(z.object({
+        data: z.array(CatalogueProductSchema),
+        total: count,
+        /** Every category of the shop, also when a filter is set. */
+        categories: z.array(z.string()),
+      })),
+    get: baseContract.route({ method: 'GET', path: '/shop/catalogue/{slug}' }).meta(open)
+      .input(z.object({ slug: z.string().max(200) })).output(CatalogueProductSchema),
+  },
+  checkout: {
+    /** The present prices of a cart. A variant that does not exist any more is left out. */
+    price: baseContract.route({ method: 'POST', path: '/shop/cart/price' }).meta(open)
+      .input(z.object({ lines: CartSchema })).output(PricedCartSchema),
+    start: baseContract.route({ method: 'POST', path: '/shop/checkouts' }).meta(open)
+      .input(CheckoutInputSchema).output(z.object({ id })),
+    /** Do one step. A step that cannot succeed answers with the problem, in words for customers. */
+    advance: baseContract.route({ method: 'POST', path: '/shop/checkouts/{id}/steps' })
+      .meta(internal)
+      .input(z.object({ id, step: CheckoutStepSchema, problem: z.string().max(500).optional() }))
+      .output(z.object({ status: CheckoutStatusSchema, problem: z.string().nullable() })),
+    /**
+     * Take checkouts that stopped on their way, for example because the computer restarted.
+     * The next call returns other ones first.
+     */
+    unfinished: baseContract.route({ method: 'POST', path: '/shop/checkouts/unfinished' })
+      .meta(internal).output(z.object({ ids: z.array(id) })),
+  },
+  purchases: {
+    /**
+     * Everybody who has the token can read the purchase, so a customer needs no account.
+     * The token is a secret. It is not a part of the address, because addresses end up in logs.
+     */
+    get: baseContract.route({ method: 'POST', path: '/shop/purchases/open' }).meta(open)
+      .input(z.object({ token: z.string().max(100) })).output(PurchaseSchema),
+    /** The purchases of the signed-in person, found by their email address. */
+    list: baseContract.route({ method: 'GET', path: '/shop/purchases' }).meta(signedIn)
+      .output(z.array(PurchaseSchema)),
+  },
   products: {
     list: baseContract.route({ method: 'GET', path: '/shop/products' }).meta(staff)
       .output(z.array(ProductSchema)),
@@ -160,6 +328,9 @@ export const ShopContractV1 = {
       .output(z.object({ data: z.array(OrderSchema), total: count })),
     get: baseContract.route({ method: 'GET', path: '/shop/orders/{id}' }).meta(staff)
       .input(z.object({ id })).output(OrderDetailSchema),
+    /** Return the payment of a paid or shipped order. Items that were not sent go back to stock. */
+    refund: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/refund' }).meta(staff)
+      .input(z.object({ id })).output(OrderSchema),
   },
   fulfilment: {
     advance: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/fulfilment' })

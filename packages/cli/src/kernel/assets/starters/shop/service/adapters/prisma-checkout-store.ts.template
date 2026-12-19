@@ -1,0 +1,228 @@
+/** Checkout storage on the project database. */
+import type { PrismaClient } from '@database';
+import { CheckoutStatusSchema } from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { Checkout, CheckoutStore } from '../application/checkout.ts';
+import { soldOut } from '../domain/cart.ts';
+import { toOrder, withCustomer } from './prisma-shop-store.ts';
+
+/** Leaves a transaction, so the units that it has taken go back. */
+class SoldOut extends Error {}
+
+const toCheckout = <Row extends Omit<Checkout, 'status'> & { status: string }>(
+  row: Row,
+): Checkout => ({ ...row, status: CheckoutStatusSchema.parse(row.status) });
+
+export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore {
+  return {
+    async variants(ids) {
+      const rows = await database.productVariant.findMany({
+        where: { id: { in: [...ids] } },
+        include: { product: { include: { seller: true } } },
+      });
+      return rows.map(({ product, ...variant }) => ({
+        id: variant.id,
+        slug: product.slug,
+        productName: product.name,
+        variantName: variant.name,
+        image: variant.image ?? product.image,
+        price: variant.price,
+        currency: product.seller.currency,
+        stock: variant.stock,
+      }));
+    },
+
+    async create({ token, shipping, lines, email, currency, amount, method }) {
+      const known = () => database.checkout.findUnique({ where: { token } });
+      const save = () =>
+        database.checkout.create({
+          data: {
+            token,
+            email,
+            ...shipping,
+            currency,
+            amount,
+            method,
+            lines: {
+              create: lines.map(({ variantId, quantity, unitPrice }) => ({
+                variantId,
+                quantity,
+                unitPrice,
+              })),
+            },
+          },
+        });
+      return toCheckout(
+        await known() ?? await save().catch(async (error) => {
+          // Somebody pressed the button twice, and the other request was faster.
+          const row = await known();
+          if (!row) throw error;
+          return row;
+        }),
+      );
+    },
+
+    async find(by) {
+      const row = await database.checkout.findUnique({ where: by });
+      return row && toCheckout(row);
+    },
+
+    async reserve(id) {
+      try {
+        return await database.$transaction(async (transaction) => {
+          const { count } = await transaction.checkout.updateMany({
+            where: { id, status: 'open' },
+            data: { status: 'reserved' },
+          });
+          if (count === 0) return false;
+          const lines = await transaction.checkoutLine.findMany({
+            where: { checkoutId: id },
+            include: { variant: { include: { product: true } } },
+            // Every checkout takes the units in the same order, so two of them cannot block each other.
+            orderBy: { variantId: 'asc' },
+          });
+          for (const { variantId, quantity, variant } of lines) {
+            // The condition and the change are one statement, so nobody can take the same unit.
+            const taken = await transaction.productVariant.updateMany({
+              where: { id: variantId, stock: { gte: quantity } },
+              data: { stock: { decrement: quantity } },
+            });
+            if (taken.count === 0) {
+              // The line was read before another customer took the units.
+              const { stock } = await transaction.productVariant.findUniqueOrThrow({
+                where: { id: variantId },
+              });
+              throw new SoldOut(soldOut(`${variant.product.name} (${variant.name})`, stock));
+            }
+          }
+          return true;
+        });
+      } catch (error) {
+        if (error instanceof SoldOut) return { soldOut: error.message };
+        throw error;
+      }
+    },
+
+    async pay(id, payment) {
+      const { count } = await database.checkout.updateMany({
+        where: { id, status: 'reserved' },
+        data: { status: 'paid', payment },
+      });
+      return count > 0;
+    },
+
+    async place(id) {
+      return await database.$transaction(async (transaction) => {
+        const { count } = await transaction.checkout.updateMany({
+          where: { id, status: 'paid' },
+          data: { status: 'placed' },
+        });
+        if (count === 0) return null;
+        const checkout = await transaction.checkout.findUniqueOrThrow({
+          where: { id },
+          include: { lines: { include: { variant: { include: { product: true } } } } },
+        });
+        const { token, email, name, address, country, currency, amount, payment } = checkout;
+        // Anybody can type an email address, so a purchase does not change a customer that exists.
+        const customer = await transaction.customer.upsert({
+          where: { email },
+          create: { email, name, address, country },
+          update: {},
+        });
+        const group = await transaction.orderGroup.create({
+          data: {
+            token,
+            payment,
+            customerId: customer.id,
+            currency,
+            amount,
+            shippingName: name,
+            shippingAddress: address,
+            shippingCountry: country,
+          },
+        });
+        const orders = [];
+        const bySeller = Map.groupBy(checkout.lines, ({ variant }) => variant.product.sellerId);
+        for (const [sellerId, lines] of bySeller) {
+          const { id: orderId } = await transaction.order.create({
+            data: {
+              groupId: group.id,
+              sellerId,
+              // The reference contains the number of the row, so it follows in the next statement.
+              reference: crypto.randomUUID(),
+              status: 'paid',
+              amount: lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0),
+              currency,
+              lines: {
+                create: lines.map(({ variantId, variant, quantity, unitPrice }) => ({
+                  variantId,
+                  sku: variant.sku,
+                  productName: variant.product.name,
+                  variantName: variant.name,
+                  quantity,
+                  unitPrice,
+                })),
+              },
+            },
+          });
+          orders.push(toOrder(
+            await transaction.order.update({
+              where: { id: orderId },
+              data: { reference: `SO-${10442 + orderId}` },
+              include: withCustomer,
+            }),
+          ));
+        }
+        return orders;
+      });
+    },
+
+    async release(id, from, problem) {
+      return await database.$transaction(async (transaction) => {
+        const { count } = await transaction.checkout.updateMany({
+          where: { id, status: from },
+          data: { status: 'cancelling', problem },
+        });
+        if (count === 0) return false;
+        if (from === 'open') return true;
+        const lines = await transaction.checkoutLine.findMany({
+          where: { checkoutId: id },
+          orderBy: { variantId: 'asc' },
+        });
+        for (const { variantId, quantity } of lines) {
+          await transaction.productVariant.update({
+            where: { id: variantId },
+            data: { stock: { increment: quantity } },
+          });
+        }
+        return true;
+      });
+    },
+
+    async close(id) {
+      const { count } = await database.checkout.updateMany({
+        where: { id, status: 'cancelling' },
+        data: { status: 'cancelled' },
+      });
+      return count > 0;
+    },
+
+    async unfinished(since) {
+      const rows = await database.checkout.findMany({
+        where: {
+          status: { in: ['open', 'reserved', 'paid', 'cancelling'] },
+          updatedAt: { lt: since },
+        },
+        select: { id: true },
+        orderBy: { updatedAt: 'asc' },
+        take: 100,
+      });
+      const ids = rows.map(({ id }) => id);
+      // They go to the end of the line. A checkout that fails every time must not stop the others.
+      await database.checkout.updateMany({
+        where: { id: { in: ids }, updatedAt: { lt: since } },
+        data: { updatedAt: new Date() },
+      });
+      return ids;
+    },
+  };
+}

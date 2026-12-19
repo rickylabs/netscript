@@ -1,0 +1,60 @@
+import { scaffoldAmount } from '@app/lib/scaffold-contract.ts';
+import { appRoutes } from '@app/router.ts';
+import type { CatalogueProduct } from '../../../../contracts/versions/v1/shop.contract.ts';
+
+/** Next to the name of the product, a picture needs no text of its own. */
+export function ProductPicture(
+  { image, name = '', eager }: { image: string | null; name?: string; eager?: boolean },
+) {
+  return (
+    <span class='store-picture'>
+      {image && (
+        <img src={image} alt={name} width={800} height={1000} loading={eager ? 'eager' : 'lazy'} />
+      )}
+    </span>
+  );
+}
+
+/** The price of a product is the price of its cheapest variant. */
+export function priceLabel({ variants, currency }: CatalogueProduct, locale?: string): string {
+  const prices = variants.map(({ price }) => price);
+  const lowest = scaffoldAmount(Math.min(...prices), currency, locale);
+  return new Set(prices).size > 1 ? `From ${lowest}` : lowest;
+}
+
+export const isSoldOut = ({ variants }: CatalogueProduct): boolean =>
+  variants.every(({ available }) => available === 0);
+
+export function ProductCard(
+  { product, locale, eager }: { product: CatalogueProduct; locale?: string; eager?: boolean },
+) {
+  return (
+    <a class='store-card' href={appRoutes.product.href({ path: { slug: product.slug } })}>
+      <ProductPicture image={product.image} eager={eager} />
+      <strong>{product.name}</strong>
+      <span class='store-price'>{priceLabel(product, locale)}</span>
+      <span class='store-muted'>
+        {isSoldOut(product) ? 'Sold out' : product.variants.map(({ name }) => name).join(', ')}
+      </span>
+    </a>
+  );
+}
+
+export function ProductGrid(
+  { products, locale, eager = 0 }: {
+    products: readonly CatalogueProduct[];
+    locale?: string;
+    /** The number of pictures that the visitor sees without scrolling. */
+    eager?: number;
+  },
+) {
+  return (
+    <ul class='store-grid'>
+      {products.map((product, index) => (
+        <li key={product.slug}>
+          <ProductCard product={product} locale={locale} eager={index < eager} />
+        </li>
+      ))}
+    </ul>
+  );
+}

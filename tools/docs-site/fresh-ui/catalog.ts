@@ -99,6 +99,10 @@ export const SCREENS = [
   { id: 'command', label: '⌘K' },
 ] as const;
 export const DEFAULT_SCREEN = 'overview';
+/** HTML of the default screen, which the site build renders for the builder. */
+export const FINISHED_SCREEN = 'finished-screen.html';
+/** Preview page of the builder. It contains the finished default screen. */
+export const SCREENS_URL: string = `${PREVIEW_ROOT}screens/`;
 
 /** Groups, in display order, matching the preset table in the theme guide. */
 export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [

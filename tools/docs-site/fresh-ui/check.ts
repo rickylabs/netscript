@@ -2,6 +2,7 @@ import {
   COMPONENT_ROOT,
   type ComponentCatalog,
   DEFAULT_SCREEN,
+  FINISHED_SCREEN,
   ICON_LIBRARIES,
 } from './catalog.ts';
 import { DOC_CONTENT_BUDGET } from '../../../packages/mcp/src/domain/docs/doc-retrieval-contract.ts';
@@ -111,24 +112,31 @@ export function assertBuilderCoverage(catalog: ComponentCatalog, html: string): 
   if (absent.length) throw new Error(`Theme builder is missing icon sets: ${absent.join(', ')}`);
 }
 
-/** Follow static imports from the builder, preview bootstrap and default screen chunk. */
+/**
+ * Follow static imports from the builder and the preview bootstrap, then from the modules that the
+ * first use of the preview adds: Preact and the default screen.
+ */
 export async function checkBuilderPayload(): Promise<{
   javascript: { raw: number; gzip: number };
+  previewJavascript: { raw: number; gzip: number };
   presets: { raw: number; gzip: number };
+  screen: { raw: number; gzip: number };
 }> {
   const root = join(ROOT, 'docs/site/_site/assets/fresh-ui');
   const files: string[] = JSON.parse(await Deno.readTextFile(join(OUTPUT, 'bundle-files.json')));
-  const screen = files.find((name) => new RegExp(`^${DEFAULT_SCREEN}-[^/]+\\.js$`).test(name));
-  if (!screen) throw new Error('Missing split default preview screen');
+  const chunk = (module: string): string => {
+    const name = files.find((file) => new RegExp(`^${module}-[A-Z0-9]+\\.js$`).test(file));
+    if (!name) throw new Error('Missing split preview module: ' + module);
+    return name;
+  };
   const seen = new Set<string>();
-  const assets: Uint8Array<ArrayBuffer>[] = [];
+  let assets: Uint8Array<ArrayBuffer>[] = [];
   const visit = async (name: string): Promise<void> => {
     if (seen.has(name)) return;
     seen.add(name);
     const bytes = await Deno.readFile(join(root, 'js', name));
     assets.push(bytes);
-    // Bundle output uses relative ESM imports. Dynamic imports are measured when activated,
-    // except the default screen explicitly included above for the first preview.
+    // Bundle output uses relative ESM imports. Dynamic imports are not part of the first load.
     for (
       const match of new TextDecoder().decode(bytes).matchAll(
         /(?:from\s*|import\s*)["'](\.[^"']+)["']/g,
@@ -137,12 +145,29 @@ export async function checkBuilderPayload(): Promise<{
       await visit(join(dirname(name), match[1]));
     }
   };
-  for (const entry of ['builder.js', 'preview.js', screen]) await visit(entry);
+  for (const entry of ['builder.js', 'preview.js']) await visit(entry);
   const javascript = await payloadBytes(assets);
+  assets = [];
+  for (const entry of [chunk('live'), chunk(DEFAULT_SCREEN)]) await visit(entry);
+  const previewJavascript = await payloadBytes(assets);
   const presets = await payloadBytes([await Deno.readFile(join(root, 'presets.json'))]);
   assertPayloadBudget('Builder JavaScript', javascript, PAYLOAD_BUDGETS.builderJavaScript);
+  assertPayloadBudget(
+    'Preview JavaScript',
+    previewJavascript,
+    PAYLOAD_BUDGETS.previewJavaScript,
+  );
   assertPayloadBudget('Builder presets', presets, PAYLOAD_BUDGETS.builderPresets);
-  return { javascript, presets };
+  const finished = await Deno.readTextFile(join(OUTPUT, FINISHED_SCREEN));
+  const page = await Deno.readTextFile(join(root, 'screens/index.html'));
+  // The site build writes `viewBox` in lower case and `inert` as `inert=""`.
+  const same = (html: string) => html.toLowerCase().replaceAll('=""', '');
+  if (!finished.includes('<h1') || !same(page).includes(same(finished))) {
+    throw new Error('The preview page does not contain the finished first screen');
+  }
+  const screen = await payloadBytes([new TextEncoder().encode(finished)]);
+  assertPayloadBudget('Finished screen', screen, PAYLOAD_BUDGETS.finishedScreen);
+  return { javascript, previewJavascript, presets, screen };
 }
 
 if (import.meta.main) {

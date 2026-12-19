@@ -8,11 +8,12 @@ import {
 import type { ShopStore } from '../application/shop.ts';
 
 const customerFields = { id: true, name: true, email: true, company: true } as const;
-const withCustomer = { group: { include: { customer: { select: customerFields } } } } as const;
+export const withCustomer = { group: { include: { customer: { select: customerFields } } } } as const;
 
 interface OrderRow {
   id: number;
   reference: string;
+  sellerId: number;
   status: string;
   amount: number;
   currency: string;
@@ -21,10 +22,11 @@ interface OrderRow {
   group: { customer: Order['customer'] };
 }
 
-function toOrder(row: OrderRow): Order {
+export function toOrder(row: OrderRow): Order {
   return {
     id: row.id,
     reference: row.reference,
+    sellerId: row.sellerId,
     status: OrderStatusSchema.parse(row.status),
     amount: row.amount,
     currency: row.currency,
@@ -126,6 +128,34 @@ export function createPrismaShopStore(database: PrismaClient): ShopStore {
         return toOrder(
           await transaction.order.findUniqueOrThrow({ where: { id }, include: withCustomer }),
         );
+      });
+    },
+    async payment(id) {
+      const { group } = await database.order.findUniqueOrThrow({
+        where: { id },
+        select: { group: { select: { token: true, payment: true } } },
+      });
+      return group.payment ? group.token : null;
+    },
+    async refund(id, from) {
+      return await database.$transaction(async (transaction) => {
+        const { count } = await transaction.order.updateMany({
+          where: { id, status: from },
+          // The overview adds the amounts, so a refund counts against the revenue.
+          data: { status: 'refunded', amount: { multiply: -1 } },
+        });
+        if (count === 0) return null;
+        const { lines, ...order } = await transaction.order.findUniqueOrThrow({
+          where: { id },
+          include: { ...withCustomer, lines: { orderBy: { variantId: 'asc' } } },
+        });
+        for (const { variantId, quantity } of from === 'paid' ? lines : []) {
+          await transaction.productVariant.update({
+            where: { id: variantId },
+            data: { stock: { increment: quantity } },
+          });
+        }
+        return toOrder(order);
       });
     },
   };

@@ -1,8 +1,0 @@
-import { appRoutes } from '@app/router.ts';
-import { define } from '@app/utils.ts';
-
-/** The shop has no public page yet, so the address opens the back office. */
-export const handler = define.handlers({
-  GET: () =>
-    new Response(null, { status: 303, headers: { location: appRoutes.dashboard.href() } }),
-});

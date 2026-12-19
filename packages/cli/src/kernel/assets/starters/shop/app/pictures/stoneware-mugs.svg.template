@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img">
+<title>Two stoneware mugs</title>
+<path fill="#e9e7e2" d="M0 0h800v1000H0z"/>
+<path fill="#dbd8d1" d="M0 760h800v240H0z"/>
+<ellipse cx="400" cy="830" rx="290" ry="20" fill="#c3beb5"/><path fill="none" stroke="#727e84" stroke-width="22.4" stroke-linecap="round" stroke-linejoin="round" d="M624.1 638.0 C709.2 626.8 709.2 750.0 619.6 743.3"/><path fill="#8e9aa0" d="M427.0 582.0 L633.0 582.0 L624.1 785.8 C619.6 812.7 440.4 812.7 435.9 785.8 Z"/><path fill="#727e84" d="M583.8 582.0 L633.0 582.0 L624.1 785.8 C619.6 806.0 597.2 806.0 574.8 806.0 Z"/><ellipse cx="530" cy="582.0" rx="103.0" ry="22.4" fill="#b3bcc0"/><ellipse cx="530" cy="584.2" rx="89.6" ry="15.7" fill="#4a3a30"/><path fill="none" stroke="#bdb1a1" stroke-width="26.0" stroke-linecap="round" stroke-linejoin="round" d="M170.8 631.0 C72.0 618.0 72.0 761.0 176.0 753.2"/><path fill="#d7cec1" d="M399.6 566.0 L160.4 566.0 L170.8 802.6 C176.0 833.8 384.0 833.8 389.2 802.6 Z"/><path fill="#bdb1a1" d="M217.6 566.0 L160.4 566.0 L170.8 802.6 C176.0 826.0 202.0 826.0 228.0 826.0 Z"/><ellipse cx="280" cy="566.0" rx="119.6" ry="26.0" fill="#ebe4d9"/><ellipse cx="280" cy="568.6" rx="104.0" ry="18.2" fill="#4a3a30"/>
+</svg>

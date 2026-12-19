@@ -1,0 +1,96 @@
+// netscript-workers-resource: {"kind":"job","id":"checkout","enabled":true,"entrypoint":"workers/jobs/checkout.ts","topic":"default","maxRetries":3,"timeout":120000,"tags":["orders","checkout"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import {
+  type CheckoutStatus,
+  type CheckoutStep,
+  CheckoutStepSchema,
+} from '../../contracts/versions/v1/shop.contract.ts';
+import { type CallOptions, type SagaPort, sagaRun, sagas, shop } from '../services.ts';
+
+/** One checkout, or every checkout that stopped on its way. */
+const payload = z.object({ checkoutId: z.number().int().positive().optional() });
+
+/** The state that the saga keeps. A finished checkout has no next step. */
+const stateSchema = z.object({
+  next: CheckoutStepSchema.optional(),
+  problem: z.string().optional(),
+  placed: z.string().optional(),
+  cancelled: z.string().optional(),
+});
+
+/** Where the checkout is after a step, and why it cannot go on. */
+interface Outcome {
+  status: CheckoutStatus;
+  problem: string | null;
+}
+
+/** The status decides, not the step: another run of this job can be further than this one. */
+const messageOf = ({ status, problem }: Outcome): string =>
+  problem && status !== 'cancelled' ? 'checkout.failed' : `checkout.${status}`;
+
+/** The services that the job calls. A test can replace them. */
+export interface CheckoutPorts {
+  checkout: {
+    advance(
+      input: { id: number; step: CheckoutStep; problem?: string },
+      options: CallOptions,
+    ): Promise<Outcome>;
+    unfinished(input: undefined, options: CallOptions): Promise<{ ids: number[] }>;
+  };
+  sagas: SagaPort;
+}
+
+/** Does the steps that the checkout saga asks for. A repeated run continues where it stopped. */
+export function createCheckoutJob(ports: CheckoutPorts = { checkout: shop.checkout, sagas }) {
+  return defineJobHandler(payload, async (job) => {
+    const options = { context: { signal: job.signal } };
+
+    const complete = async (checkoutId: number): Promise<'placed' | 'cancelled'> => {
+      const saga = sagaRun(ports.sagas, 'checkout', `checkout-${checkoutId}`, job.signal);
+      /** Read what is next, as soon as the saga knows how the last step ended. */
+      const read = (last?: CheckoutStep) =>
+        saga.until((run) => {
+          const state = stateSchema.parse(run.state);
+          const ready = state.next ? state.next !== last : state.placed || state.cancelled;
+          return ready ? state : undefined;
+        });
+
+      await saga.tell('checkout.started', { checkoutId });
+      let state = await read();
+      while (state.next) {
+        const { next: step, problem: reason } = state;
+        const outcome = await ports.checkout.advance(
+          { id: checkoutId, step, problem: reason },
+          options,
+        );
+        const { problem } = outcome;
+        await saga.tell(messageOf(outcome), { checkoutId, ...(problem && { problem }) });
+        state = await read(step);
+      }
+      return state.placed ? 'placed' : 'cancelled';
+    };
+
+    const { checkoutId } = job.payload;
+    if (checkoutId !== undefined) {
+      const result = await complete(checkoutId);
+      await job.reportProgress?.(100, `A checkout was ${result}`);
+      return createSuccessResult({ completed: [checkoutId] });
+    }
+    const { ids } = await ports.checkout.unfinished(undefined, options);
+    // One checkout with a problem does not stop the others.
+    const results = await Promise.allSettled(ids.map(complete));
+    const failed = results.filter((result) => result.status === 'rejected');
+    if (failed.length) {
+      throw new AggregateError(
+        failed.map(({ reason }) => reason),
+        `${failed.length} of ${ids.length} checkouts could not be completed.`,
+      );
+    }
+    await job.reportProgress?.(100, `${ids.length} checkouts were waiting`);
+    return createSuccessResult({ completed: ids });
+  });
+}
+
+export const checkoutJob = createCheckoutJob();
+export default checkoutJob;
