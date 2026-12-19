@@ -42,14 +42,22 @@ async function savePages(keys: readonly string[]): Promise<void> {
     stdin: 'null',
   }).spawn();
   const stopped = server.status.then(({ code }) => {
-    throw new Error(`The built server stopped with code ${code}.`);
+    throw new Error(
+      `The built server stopped with code ${code}. Correct the error that it printed above, ` +
+        'and run "deno task build" again.',
+    );
   });
   try {
     await Promise.race([waitForServer(origin), stopped]);
     for (const key of keys) {
       const response = await fetch(origin + pageAddress(site.baseUrl, key));
       const body = await response.text();
-      if (!response.ok) throw new Error(`${response.url} answered with status ${response.status}.`);
+      if (!response.ok) {
+        throw new Error(
+          `${response.url} answered with status ${response.status}. Correct the error that the ` +
+            'server printed above, and run "deno task build" again.',
+        );
+      }
       const file = join(DIST_DIR, key, 'index.html');
       await Deno.mkdir(dirname(file), { recursive: true });
       await Deno.writeTextFile(file, body);
@@ -78,7 +86,10 @@ async function waitForServer(origin: string): Promise<void> {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
-  throw new Error(`The built server did not answer within ${START_LIMIT_MS / 1000} s.`);
+  throw new Error(
+    `The built server did not answer at ${origin} within ${START_LIMIT_MS / 1000} s. Read its ` +
+      'output above, and run "deno task build" again.',
+  );
 }
 
 /** Copy the public files of the server without the manifest of Vite. */

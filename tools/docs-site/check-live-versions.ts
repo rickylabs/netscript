@@ -75,7 +75,9 @@ async function requestLiveSite(): Promise<LiveSite> {
   const get = async (path: string): Promise<string> => {
     const response = await fetch(SITE_URL + path, { headers: { 'cache-control': 'no-cache' } });
     const body = await response.text();
-    if (!response.ok) throw new Error(`${response.url} answered with status ${response.status}`);
+    if (!response.ok) {
+      throw new Error(`${response.url} answered with status ${response.status}, expected 200`);
+    }
     return body;
   };
   const [manifest, stable, canary, next] = await Promise.all([
@@ -106,7 +108,9 @@ if (import.meta.main) {
   const index = Deno.args.indexOf('--attempts');
   const attempts = index === -1 ? 1 : Number(Deno.args[index + 1]);
   if (!Number.isInteger(attempts) || attempts < 1) {
-    throw new Error('--attempts needs a whole number above 0.');
+    throw new Error(
+      `--attempts has the value "${Deno.args[index + 1] ?? ''}". Use a whole number above 0.`,
+    );
   }
   let problems = await checkOnce();
   for (let attempt = 1; problems.length > 0 && attempt < attempts; attempt++) {
@@ -115,7 +119,10 @@ if (import.meta.main) {
     problems = await checkOnce();
   }
   if (problems.length > 0) {
-    console.error(`The documentation does not match JSR:\n  ${problems.join('\n  ')}`);
+    console.error(
+      `The documentation does not match JSR. Wait for a running deployment, or start the workflow ` +
+        `"Deploy docs site to Pages" on main.\n  ${problems.join('\n  ')}`,
+    );
     Deno.exit(1);
   }
   console.log('The documentation shows the published versions.');

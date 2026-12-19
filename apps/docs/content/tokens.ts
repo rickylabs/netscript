@@ -24,7 +24,15 @@ export function replaceTokens(
     text.replace(TOKEN, (match, name: string) => {
       if (Object.hasOwn(tokens, name)) return tokens[name as keyof VersionTokens];
       const known = Object.keys(tokens).map((token) => `{{${token}}}`).join(', ');
-      problems.add(file, index + 1, `Unknown token ${match}. Known tokens: ${known}.`);
+      // A name that starts with "version" is a token with or without spaces.
+      const sample = name.trim().startsWith('version')
+        ? ''
+        : ` In a code sample, write {{ ${name} }} with spaces.`;
+      problems.add(
+        file,
+        index + 1,
+        `The token ${match} is unknown. Use one of ${known}.${sample}`,
+      );
       return match;
     })
   ).join('\n');
@@ -36,7 +44,9 @@ export function readToolVersions(
 ): Pick<VersionTokens, 'version.deno' | 'version.aspire'> {
   const value = (name: string): string => {
     const found = new RegExp(`^${name}=v?(\\S+)$`, 'm').exec(toolchain)?.[1];
-    if (!found) throw new Error(`.github/toolchain.env has no ${name}.`);
+    if (!found) {
+      throw new Error(`.github/toolchain.env has no ${name}. Add a line "${name}=<version>".`);
+    }
     return found;
   };
   return {

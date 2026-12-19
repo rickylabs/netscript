@@ -17,6 +17,11 @@ export class Problems {
   stopIfAny(): void {
     if (this.#found.length === 0) return;
     const lines = this.#found.map(({ file, line, message }) => `${file}:${line} ${message}`);
-    throw new Error(`The documentation does not build:\n${lines.join('\n')}`);
+    const count = lines.length === 1 ? '1 error' : `${lines.length} errors`;
+    throw new Error(
+      `The documentation has ${count}. Correct each line below and build again.\n${
+        lines.join('\n')
+      }`,
+    );
   }
 }

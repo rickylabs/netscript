@@ -55,11 +55,18 @@ export async function requestDocsVersions(
   try {
     response = await request(CLI_META_URL);
   } catch (cause) {
-    throw new Error(`${CLI_META_URL} did not answer: ${(cause as Error).message}`, { cause });
+    throw new Error(
+      `${CLI_META_URL} did not answer: ${(cause as Error).message}. Check the connection to ` +
+        'jsr.io and run the command again.',
+      { cause },
+    );
   }
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`${CLI_META_URL} answered with status ${response.status}.`);
+    throw new Error(
+      `${CLI_META_URL} answered with status ${response.status}. Run the command again when jsr.io ` +
+        'answers with 200.',
+    );
   }
   return selectDocsVersions(await response.json());
 }
@@ -69,7 +76,10 @@ export function readDocsVersions(path: string): DocsVersions {
   const { stable, canary, next } = JSON.parse(Deno.readTextFileSync(path));
   for (const version of [stable, canary, next]) {
     if (typeof version !== 'string' || !version) {
-      throw new TypeError(`${path} needs the versions "stable", "canary" and "next".`);
+      throw new TypeError(
+        `${path} needs the versions "stable", "canary" and "next". Write it again with ` +
+          'tools/docs-site/resolve-versions.ts --output <file>.',
+      );
     }
   }
   return { stable, canary, next };
@@ -83,7 +93,10 @@ export function channelTags(versions: readonly string[]): ResolvedChannelTags {
 function readMeta(meta: unknown): PackageMeta {
   const { latest, versions } = (meta ?? {}) as Partial<PackageMeta>;
   if (typeof latest !== 'string' || !/^\d+\.\d+\.\d+$/.test(latest) || !versions) {
-    throw new TypeError(`${CLI_META_URL} has no stable "latest" version.`);
+    throw new TypeError(
+      `${CLI_META_URL} has no stable "latest" version, it has ${JSON.stringify(latest)}. Publish ` +
+        'a stable version, or withdraw the prerelease that JSR lists as latest.',
+    );
   }
   return { latest, versions };
 }
@@ -91,7 +104,7 @@ function readMeta(meta: unknown): PackageMeta {
 if (import.meta.main) {
   const output = Deno.args[Deno.args.indexOf('--output') + 1];
   if (!Deno.args.includes('--output') || !output) {
-    throw new Error('Missing required --output <file> argument.');
+    throw new Error('The output file is missing. Add "--output <file>".');
   }
   const versions = await requestDocsVersions();
   await Deno.writeTextFile(output, `${JSON.stringify(versions, null, 2)}\n`);

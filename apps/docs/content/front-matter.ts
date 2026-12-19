@@ -35,24 +35,36 @@ export interface FrontMatter {
   readonly touches?: readonly { path: string; ownership: 'yours' | 'generated' | 'guidance' }[];
 }
 
-const text = z.string().trim().min(1);
+// The text of each rule ends a message that already names the field and its value.
+const text = z.string('Write text.').trim().min(1, 'Write text.');
+const texts = z.array(text, 'Write a list of texts.').default([]);
 
 const COMMON = {
   title: text,
-  status: z.enum(['shipped', 'preview', 'planned']),
+  status: z.enum(['shipped', 'preview', 'planned'], 'Use "shipped", "preview" or "planned".'),
   task: text,
   when: text,
-  since: z.string().regex(/^\d+\.\d+\.\d+$/, 'expected a version such as 1.2.3').optional(),
-  commands: z.array(text).default([]),
+  since: z.string('Use a version such as "1.2.3".')
+    .regex(/^\d+\.\d+\.\d+$/, 'Use a version such as "1.2.3".').optional(),
+  commands: texts,
   symbols: z.array(
-    z.string().regex(/^@netscript\/[\w/-]+#\w+$/, 'expected @netscript/<package>#<name>'),
+    z.string('Use "@netscript/<package>#<name>".')
+      .regex(/^@netscript\/[\w/-]+#\w+$/, 'Use "@netscript/<package>#<name>".'),
+    'Write a list of symbols.',
   ).default([]),
 };
 
 const TOUCHES = {
   touches: z.array(
-    z.strictObject({ path: text, ownership: z.enum(['yours', 'generated', 'guidance']) }),
-  ).min(1),
+    z.strictObject({
+      path: text,
+      ownership: z.enum(
+        ['yours', 'generated', 'guidance'],
+        'Use "yours", "generated" or "guidance".',
+      ),
+    }, 'Write "path" and "ownership".'),
+    'Write a list of files.',
+  ).min(1, 'Name at least one file.'),
 };
 
 const FrontMatterSchema: z.ZodType<FrontMatter> = z.discriminatedUnion('type', [
@@ -62,7 +74,7 @@ const FrontMatterSchema: z.ZodType<FrontMatter> = z.discriminatedUnion('type', [
     type: z.enum(['home', 'start', 'overview', 'concept', 'decision', 'utility']),
     ...COMMON,
   }),
-]);
+], 'Use "home", "start", "tutorial", "overview", "guide", "concept", "decision" or "utility".');
 
 const FENCE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 
@@ -74,7 +86,12 @@ export function readFrontMatter(
 ): FrontMatter | undefined {
   const fence = FENCE.exec(source);
   if (!fence) {
-    problems.add(file, 1, 'The page has no front matter between two lines of "---".');
+    problems.add(
+      file,
+      1,
+      'The page has no front matter. Begin the file with a line "---", the fields "type", ' +
+        '"title", "status", "task" and "when", and another line "---".',
+    );
     return undefined;
   }
   const lines = new LineCounter();
@@ -82,19 +99,46 @@ export function readFrontMatter(
   // The text of the YAML starts on the second line of the file.
   const lineAt = (offset: number): number => lines.linePos(offset).line + 1;
   for (const error of document.errors) {
-    problems.add(file, lineAt(error.pos[0]), error.message.split('\n')[0]);
+    // The parser counts lines from the start of the YAML, so its own position would be wrong here.
+    const reason = error.message.replace(/ at line \d+, column \d+:[\s\S]*$/, '');
+    problems.add(
+      file,
+      lineAt(error.pos[0]),
+      `The front matter is not valid YAML: ${reason}. Correct this line.`,
+    );
   }
   if (document.errors.length > 0) return undefined;
 
-  const result = FrontMatterSchema.safeParse(document.toJS());
+  const data = document.toJS();
+  const result = FrontMatterSchema.safeParse(data);
   if (result.success) return result.data;
   for (const issue of result.error.issues) {
-    const path = issue.code === 'unrecognized_keys' ? [...issue.path, issue.keys[0]] : issue.path;
+    const unknown = issue.code === 'unrecognized_keys';
+    const path = unknown ? [...issue.path, issue.keys[0]] : issue.path;
     const offset = findOffset(document.contents, path);
     const name = path.join('.');
-    problems.add(file, offset === undefined ? 1 : lineAt(offset), `${name}: ${issue.message}`);
+    const value = readValue(data, path);
+    let message = `The front matter field "${name}" has the value ${JSON.stringify(value)}. ` +
+      issue.message;
+    if (path.length === 0) {
+      message =
+        'The front matter has no fields. Write each field as "name: value" on its own line.';
+    } else if (unknown) {
+      message = `The front matter of the type "${data.type}" has no field "${name}". ` +
+        'Remove it, or correct its name.';
+    } else if (value === undefined) {
+      message = `The front matter needs the field "${name}". ${issue.message}`;
+    }
+    problems.add(file, offset === undefined ? 1 : lineAt(offset), message);
   }
   return undefined;
+}
+
+function readValue(data: unknown, path: readonly PropertyKey[]): unknown {
+  return path.reduce<unknown>(
+    (value, step) => (value as Record<PropertyKey, unknown>)?.[step],
+    data,
+  );
 }
 
 /** Offset of the deepest key or list entry of `path` that exists. */

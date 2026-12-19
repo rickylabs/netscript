@@ -334,7 +334,8 @@ async function buildPreview(
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     console.log(
-      `::warning title=Docs preview::${mountPath} is not in this deployment, because its build failed.`,
+      `::warning title=Docs preview::${mountPath} is not in this deployment, because its build ` +
+        'failed. Correct the error that this step printed, and start the deployment again.',
     );
     await Deno.remove(destinationDir, { recursive: true }).catch(() => {});
     return 'failed';

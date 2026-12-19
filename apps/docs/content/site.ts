@@ -21,8 +21,6 @@ export interface Site {
   readonly currentSiteUrl: string;
   readonly preview: boolean;
   readonly version: string;
-  /** Numbers of the page groups with at least one page. */
-  readonly groups: readonly number[];
   readonly pages: readonly Page[];
 }
 
@@ -33,6 +31,8 @@ export interface PassContext {
   /** Address on the current site for the key of each page that is not written yet. */
   readonly planned: Readonly<Record<string, string>>;
   readonly plannedFile: string;
+  /** Line of a planned page in its file. */
+  readonly plannedLine: (key: string) => number;
   readonly problems: Problems;
 }
 
@@ -55,14 +55,17 @@ const COVERAGE_FILE = `${CONTENT_DIR}/_data/coverage.json`;
 /** Read `docs/content/` and run every pass. An error names the file and the line. */
 export async function readSite(options: SiteOptions): Promise<Site> {
   const { repoRoot, baseUrl, preview, tokens } = options;
-  const json = async (path: string) => JSON.parse(await Deno.readTextFile(join(repoRoot, path)));
+  const read = (path: string) => Deno.readTextFile(join(repoRoot, path));
+  const planned = await read(PLANNED_FILE);
   const context: PassContext = {
     baseUrl,
     // The preview lies one level below the site that it will replace.
     currentSiteUrl: new URL('../', baseUrl).href,
-    coverage: await json(COVERAGE_FILE),
-    planned: await json(PLANNED_FILE),
+    coverage: JSON.parse(await read(COVERAGE_FILE)),
+    planned: JSON.parse(planned),
     plannedFile: PLANNED_FILE,
+    plannedLine: (key) =>
+      planned.split('\n').findIndex((text) => text.includes(`"${key}":`)) + 1 || 1,
     problems: new Problems(),
   };
   let pages = await readPages(repoRoot, tokens, context.problems);
@@ -71,14 +74,11 @@ export async function readSite(options: SiteOptions): Promise<Site> {
     pages = await pass(pages, context);
     context.problems.stopIfAny();
   }
-  const addresses = new Set(pages.map((page) => page.key ? `/${page.key}/` : '/'));
-  const groups = context.coverage.filter((row) => row.target && addresses.has(row.target));
   return {
     baseUrl,
     currentSiteUrl: context.currentSiteUrl,
     preview,
     version: tokens.version,
-    groups: [...new Set(groups.map((row) => row.group))].sort((a, b) => a - b),
     pages,
   };
 }

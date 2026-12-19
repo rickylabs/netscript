@@ -1,6 +1,6 @@
 import { fromFileUrl, join } from '@std/path';
 import cliPackage from '../../../packages/cli/deno.json' with { type: 'json' };
-import { parseDocsChannel } from '../../../tools/docs-site/channels.ts';
+import { parseDocsChannel, resolveDocsSiteBaseUrl } from '../../../tools/docs-site/channels.ts';
 import { readDocsVersions } from '../../../tools/docs-site/resolve-versions.ts';
 import type { SiteOptions } from '../content/site.ts';
 import { readToolVersions } from '../content/tokens.ts';
@@ -10,9 +10,7 @@ const PREVIEW_URL = 'https://rickylabs.github.io/netscript/next/preview/';
 
 /** Address of the built site. `DOCS_SITE_BASE_URL` replaces the address of the preview. */
 export function siteAddress(): URL {
-  const address = new URL(Deno.env.get('DOCS_SITE_BASE_URL') || PREVIEW_URL);
-  if (!address.pathname.endsWith('/')) address.pathname += '/';
-  return address;
+  return resolveDocsSiteBaseUrl(PREVIEW_URL, Deno.env.get('DOCS_SITE_BASE_URL'));
 }
 
 /**

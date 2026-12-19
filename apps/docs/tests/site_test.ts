@@ -71,10 +71,14 @@ Deno.test('an unknown token stops the build with its file and line', async () =>
       `${FRONT_MATTER}\nFirst {{version.node}}.\n\n\`\`\`ts\nconst v = '{{ version }}';\n\`\`\`\n`,
     'b.md': `${FRONT_MATTER}{{versoin}}\n`,
   });
-  assertStringIncludes(message, 'docs/content/a.md:11 Unknown token {{version.node}}.');
-  assertStringIncludes(message, 'docs/content/a.md:14 Unknown token {{ version }}.');
-  assertStringIncludes(message, 'docs/content/b.md:10 Unknown token {{versoin}}.');
-  assertStringIncludes(message, '{{version}}, {{version.stable}}, {{version.deno}}');
+  const known = 'Use one of {{version}}, {{version.stable}}, {{version.deno}}, {{version.aspire}}.';
+  assertEquals(message.split('\n'), [
+    'The documentation has 3 errors. Correct each line below and build again.',
+    `docs/content/a.md:11 The token {{version.node}} is unknown. ${known}`,
+    `docs/content/a.md:14 The token {{ version }} is unknown. ${known}`,
+    `docs/content/b.md:10 The token {{versoin}} is unknown. ${known} ` +
+    'In a code sample, write {{ versoin }} with spaces.',
+  ]);
 });
 
 Deno.test('braces of a code sample are not tokens', async () => {
@@ -92,18 +96,29 @@ Deno.test('front matter that breaks the schema names the file and the line of th
     'bad-yaml.md': FRONT_MATTER.replace('title: Run', 'title: "Run'),
     'nothing.md': '# Run a job\n',
     'concept.md': FRONT_MATTER.replace('type: guide', 'type: concept'),
+    'list.md': '---\n- type: guide\n---\n',
   });
-  const lines = message.split('\n');
-  const line = (file: string) => lines.filter((text) => text.startsWith(`docs/content/${file}:`));
-  assertStringIncludes(line('unknown-value.md')[0], ':8 touches.0.ownership: ');
-  assertEquals(line('unknown-field.md').map((text) => text.split(' ')[1]), ['when:', 'wen:']);
-  assertStringIncludes(line('unknown-field.md')[1], ':6 ');
-  assertStringIncludes(line('no-type.md')[0], ':2 type: ');
-  assertStringIncludes(line('no-touches.md')[0], ':1 touches: ');
-  assertStringIncludes(line('bad-symbol.md')[0], ':3 symbols.0: expected @netscript/<package>#');
-  assertStringIncludes(line('bad-yaml.md')[0], 'docs/content/bad-yaml.md:');
-  assertStringIncludes(line('nothing.md')[0], ':1 The page has no front matter');
-  assertStringIncludes(line('concept.md')[0], ':7 touches: ');
+  const found = message.split('\n').slice(1).map((line) => line.replace('docs/content/', ''));
+  const field = 'The front matter field';
+  assertEquals(found, [
+    'bad-symbol.md:3 ' +
+    `${field} "symbols.0" has the value "defineJob". Use "@netscript/<package>#<name>".`,
+    'bad-yaml.md:8 ' +
+    'The front matter is not valid YAML: Missing closing "quote. Correct this line.',
+    'concept.md:7 The front matter of the type "concept" has no field "touches". ' +
+    'Remove it, or correct its name.',
+    'list.md:1 The front matter has no fields. Write each field as "name: value" on its own line.',
+    'no-touches.md:1 The front matter needs the field "touches". Write a list of files.',
+    `no-type.md:2 ${field} "type" has the value "recipe". Use "home", "start", "tutorial", ` +
+    '"overview", "guide", "concept", "decision" or "utility".',
+    'nothing.md:1 The page has no front matter. Begin the file with a line "---", the fields ' +
+    '"type", "title", "status", "task" and "when", and another line "---".',
+    'unknown-field.md:1 The front matter needs the field "when". Write text.',
+    'unknown-field.md:6 The front matter of the type "guide" has no field "wen". ' +
+    'Remove it, or correct its name.',
+    `unknown-value.md:8 ${field} "touches.0.ownership" has the value "mine". ` +
+    'Use "yours", "generated" or "guidance".',
+  ]);
 });
 
 Deno.test('a link gets the address of the page that its key or its file names', async () => {
@@ -128,16 +143,24 @@ Deno.test('an unknown page key stops the build with its file and line', async ()
   const message = await problems({
     'a.md': `${FRONT_MATTER}Text.\n\n- [Gone](/guides/gone/)\n- [File](./gone.md)\n`,
   });
-  assertStringIncludes(message, 'docs/content/a.md:12 No page has the address "/guides/gone/".');
-  assertStringIncludes(message, 'docs/content/a.md:13 No page has the address "./gone.md".');
+  const advice = 'Correct it, or add the page to docs/content/_data/planned-pages.json.';
+  assertEquals(message.split('\n'), [
+    'The documentation has 2 errors. Correct each line below and build again.',
+    `docs/content/a.md:12 The link "/guides/gone/" leads to no page. ${advice}`,
+    `docs/content/a.md:13 The link "./gone.md" leads to no page. ${advice}`,
+  ]);
 });
 
 Deno.test('a written page cannot stay in the list of planned pages', async () => {
   const message = await problems({
     'create.md': FRONT_MATTER,
-    '_data/planned-pages.json': '{ "create": "/create/" }',
+    '_data/planned-pages.json': '{\n  "start": "/start/",\n  "create": "/create/"\n}\n',
   });
-  assertStringIncludes(message, '_data/planned-pages.json:1 "create" has a Markdown file now.');
+  assertEquals(message.split('\n'), [
+    'The documentation has 1 error. Correct each line below and build again.',
+    'docs/content/_data/planned-pages.json:3 The planned page "create" has a Markdown file now. ' +
+    'Remove its entry here.',
+  ]);
 });
 
 Deno.test('a page lists the current pages and sections that it replaces', async () => {
@@ -152,7 +175,6 @@ Deno.test('a page lists the current pages and sections that it replaces', async 
     ]),
   });
   assertEquals(site.pages[0].replaces, ['/web-layer/how-to/theme/#pick', '/web-layer/']);
-  assertEquals(site.groups, [0, 3]);
 });
 
 Deno.test('a comment gives its block a role, and folders with an underscore are not pages', async () => {
@@ -178,8 +200,14 @@ Deno.test('Markdown that the site does not render stops the build', async () => 
   const message = await problems({
     'a.md': `${FRONT_MATTER}<details>\n\n![Drawing](drawing.png)\n`,
   });
-  assertStringIncludes(message, 'docs/content/a.md:10 HTML is not rendered.');
-  assertStringIncludes(message, 'docs/content/a.md:12 The site does not render "image".');
+  assertStringIncludes(
+    message,
+    'a.md:10 The site does not render the HTML <details>. Use Markdown.',
+  );
+  assertStringIncludes(
+    message,
+    'a.md:12 The site does not render the Markdown element "image". Remove it, or add it to ',
+  );
 });
 
 Deno.test('headings with the same text get different anchors', async () => {

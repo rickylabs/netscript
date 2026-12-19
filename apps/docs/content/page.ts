@@ -87,7 +87,12 @@ function readBlocks(root: Root, file: string, problems: Problems): Block[] {
     if (node.type === 'html') {
       const comment = /^<!--\s*([\s\S]*?)\s*-->$/.exec(node.value)?.[1];
       if (comment === undefined) {
-        problems.add(file, lineOf(node), 'HTML is not rendered. Use Markdown.');
+        const html = node.value.split('\n')[0];
+        problems.add(
+          file,
+          lineOf(node),
+          `The site does not render the HTML ${html}. Use Markdown.`,
+        );
         continue;
       }
       const notes = readNotes(comment);
@@ -97,7 +102,12 @@ function readBlocks(root: Root, file: string, problems: Problems): Block[] {
     }
     visit([node], (inner) => {
       if (!SUPPORTED_NODES.has(inner.type)) {
-        problems.add(file, lineOf(inner), `The site does not render "${inner.type}".`);
+        problems.add(
+          file,
+          lineOf(inner),
+          `The site does not render the Markdown element "${inner.type}". Remove it, or add it to ` +
+            'SUPPORTED_NODES in apps/docs/content/page.ts and to apps/docs/components/markdown.tsx.',
+        );
       }
     });
     if (blocks.length === 0) blocks.push({ role: 'body', notes: {}, nodes: [] });

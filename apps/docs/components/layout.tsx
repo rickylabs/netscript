@@ -16,7 +16,12 @@ export function Layout({ site, children }: { site: Site; children: ComponentChil
   return (
     <>
       <a href='#main-content' class='docs-skip'>Skip to the content</a>
-      {site.preview && <PreviewBanner site={site} />}
+      {site.preview && (
+        <p class='docs-banner'>
+          This preview of the new documentation is incomplete.{' '}
+          <a href={site.currentSiteUrl}>Open the complete documentation</a>
+        </p>
+      )}
       <header class='docs-header'>
         <a href={pageAddress(site.baseUrl, '')} class='docs-brand'>NetScript docs</a>
         <ThemeToggle />
@@ -71,17 +76,5 @@ function PageBlock({ block }: { block: Block }): VNode {
       {block.notes.file && <p class='docs-file'>{block.notes.file}</p>}
       <Markdown nodes={block.nodes} />
     </div>
-  );
-}
-
-function PreviewBanner({ site }: { site: Site }): VNode {
-  const groups = site.groups.length === 1
-    ? `Page group ${site.groups[0]} is`
-    : `Page groups ${site.groups.join(', ')} are`;
-  return (
-    <p class='docs-banner'>
-      Preview of the new documentation. {groups} published so far.{' '}
-      <a href={site.currentSiteUrl}>Read the complete documentation</a>
-    </p>
   );
 }

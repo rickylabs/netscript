@@ -13,6 +13,10 @@ export function findPage(url: URL): Page | undefined {
 
 function siteFile(): string {
   const path = Deno.env.get('DOCS_SITE_FILE');
-  if (!path) throw new Error('DOCS_SITE_FILE is not set. Start the app with "deno task dev".');
+  if (!path) {
+    throw new Error(
+      'DOCS_SITE_FILE is not set. Start the app with "deno task dev", which writes the file.',
+    );
+  }
   return path;
 }

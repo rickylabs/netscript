@@ -14,8 +14,8 @@ export function resolveLinks(pages: readonly Page[], context: PassContext): read
     if (keys.has(key)) {
       context.problems.add(
         context.plannedFile,
-        1,
-        `"${key}" has a Markdown file now. Remove it from the planned pages.`,
+        context.plannedLine(key),
+        `The planned page "${key}" has a Markdown file now. Remove its entry here.`,
       );
     }
   }
@@ -27,7 +27,12 @@ export function resolveLinks(pages: readonly Page[], context: PassContext): read
         const key = pageKey(target, page.key);
         const planned = context.planned[key];
         if (!keys.has(key) && planned === undefined) {
-          context.problems.add(page.file, lineOf(node), `No page has the address "${node.url}".`);
+          context.problems.add(
+            page.file,
+            lineOf(node),
+            `The link "${node.url}" leads to no page. Correct it, or add the page to ` +
+              `${context.plannedFile}.`,
+          );
           return;
         }
         const address = keys.has(key)
