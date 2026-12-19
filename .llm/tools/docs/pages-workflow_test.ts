@@ -11,6 +11,7 @@ interface WorkflowStep {
   name: string;
   run?: string;
   workingDirectory?: string;
+  condition?: string;
   timeoutMinutes?: number;
 }
 
@@ -103,6 +104,7 @@ function parsePagesWorkflow(source: string): PagesWorkflowContract {
       workingDirectory: fields.map((line) => scalar(line, 'working-directory')).find((value) =>
         value !== undefined
       ),
+      condition: fields.map((line) => scalar(line, 'if')).find((value) => value !== undefined),
     };
   });
 
@@ -206,6 +208,7 @@ Deno.test('a deployment and a daily run compare the live pages with JSR', async 
   const pages = await Deno.readTextFile('.github/workflows/pages.yml');
   const job = /^ {2}live-versions:\n((?: {4}.*\n)+)/m.exec(pages)?.[1] ?? '';
   assert(job.includes('    needs: deploy\n'));
+  assert(!/^ {4}if:/m.test(job), 'an if can compare pages that were not deployed');
   assert(job.includes('tools/docs-site/check-live-versions.ts'));
   const daily = await Deno.readTextFile('.github/workflows/docs-live-versions.yml');
   assert(/^ {4}- cron: '\d+ \d+ \* \* \*'$/m.test(daily));
@@ -216,6 +219,9 @@ Deno.test('a pull request builds the docs preview, which a deployment may leave 
   const workflow = parsePagesWorkflow(await Deno.readTextFile('.github/workflows/pages.yml'));
   const step = workflow.buildSteps.find((step) => step.workingDirectory === 'apps/docs');
   assertEquals(step?.run, 'deno task verify');
+  // In a deployment this step would stop all channels, and before `apps/docs` exists it would fail.
+  assert(step?.condition?.includes("github.event_name == 'pull_request'"));
+  assert(step?.condition?.includes("hashFiles('apps/docs/deno.json') != ''"));
 });
 
 Deno.test('Pages deploy releases the serial queue within its own finite deadline', async () => {

@@ -322,8 +322,9 @@ async function buildPreview(
   const baseUrl = `${SITE_ORIGIN}${mountPath}`;
   console.log(`[pages-channels] Building the preview -> ${baseUrl}`);
   try {
-    // `timeout` ends the whole process group, so no server of a failed build keeps running.
-    await runCommand('timeout', [PREVIEW_TIME_LIMIT, 'deno', 'task', 'build'], {
+    // `timeout` ends the whole process group, so no server of a failed build keeps running. A process
+    // that ignores the first signal is killed 10 seconds later.
+    await runCommand('timeout', ['-k', '10s', PREVIEW_TIME_LIMIT, 'deno', 'task', 'build'], {
       cwd: appDir,
       env: { ...env, DOCS_SITE_BASE_URL: baseUrl, DOCS_PREVIEW: '1' },
     });

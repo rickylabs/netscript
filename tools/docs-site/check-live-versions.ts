@@ -65,7 +65,9 @@ export function findVersionDifferences(versions: DocsVersions, live: LiveSite): 
 /** Versions in the metadata and in the install commands of a page. */
 function shownVersions(html: string): string[] {
   const meta = /<meta name="netscript-version" content="([^"]*)"/.exec(html)?.[1];
-  const commands = html.replace(/<[^>]+>/g, '').matchAll(/jsr:@netscript\/cli@([\w.-]+)/g);
+  const commands = html.replace(/<[^>]+>/g, '').matchAll(
+    /jsr:@netscript\/cli@([\w-]+(?:\.[\w-]+)*)/g,
+  );
   return [
     ...new Set([...(meta === undefined ? [] : [meta]), ...[...commands].map((m) => m[1])]),
   ];

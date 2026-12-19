@@ -4,7 +4,8 @@ import { findVersionDifferences, type LiveSite } from './check-live-versions.ts'
 const VERSIONS = { stable: '1.2.3', canary: '1.2.4-canary.2', next: '2.0.0-alpha.1' };
 const home = (version: string) =>
   `<meta name="netscript-version" content="${version}" />
-   <code>deno run <span>jsr:@netscript/cli@</span>${version} init</code>`;
+   <code>deno run <span>jsr:@netscript/cli@</span>${version} init</code>
+   <p>This page installs jsr:@netscript/cli@${version}.</p>`;
 const LIVE: LiveSite = {
   labels: { stable: 'v1.2.3', canary: 'v1.2.4-canary.2', next: 'v2.0.0-alpha.1' },
   homes: {
