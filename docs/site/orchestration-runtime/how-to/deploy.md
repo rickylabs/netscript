@@ -157,10 +157,15 @@ NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/dashboard build
 ```
 
 - The value is a list of service names from `appsettings.json`, separated by commas. Only enabled
-  services with the `deno` runtime can be in it. Any other name fails the build, and the error lists
-  the available services.
+  services with the `deno` runtime can be in it. Any other name, or the same name twice, fails the
+  build, and the error lists the available services.
 - An empty or missing value keeps each service on its own server.
 - The variable has no effect on `deno task dev` or on an app that is already built.
+
+The service then answers at the public address of the web app: `/api/rpc/v1/users` for the typed
+client and `/api/users` for its other routes. The access rules, the allowed origins and the size limits of the
+service stay as you defined them, and `/health` reports its state. The `users` service of a new
+project is public, so set its access rules before you deploy it this way.
 
 Start the built app with the environment variables of the service:
 
@@ -172,10 +177,14 @@ For PostgreSQL, use `POSTGRES_URI` and `DB_PROVIDER=postgres`. Give SQLite an ab
 a relative path starts in the folder where the app runs. Without `DB_PROVIDER`, the service checks
 for a MySQL server when it starts.
 
-To deploy the app, copy `apps/dashboard/.output` and run `deno task start` in the copied folder. It
-contains the packages the app needs. Build on the same operating system and processor type as the
+To deploy the app, copy `apps/dashboard/.output` and run `deno task start` in the copied folder. If
+you built for another runtime with `NITRO_PRESET`, run `npm start` for `node-server` or
+`bun run start` for `bun`. The folder contains the packages the app needs. Build on the same operating system and processor type as the
 server, because some packages contain native code. An app with the AI chat route also loads the
 `ai/` folder of the project when it runs, so start that app in the project.
+
+If your project has an older `start` task without `--node-modules-dir=manual`, add the flag in
+`apps/dashboard/deno.json`. Without it, the built app does not find the packages of the service.
 
 ### Run the workspace from source
 

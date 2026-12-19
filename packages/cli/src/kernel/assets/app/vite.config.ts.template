@@ -39,8 +39,15 @@ async function serviceEntries(names: string[]) {
   });
   const imports = names.map((name, index) => {
     if (!available.includes(name) || names.indexOf(name) !== index) {
+      const reason = available.includes(name)
+        ? 'it is in the list twice'
+        : !Object.hasOwn(services, name)
+        ? 'it is not in appsettings.json'
+        : services[name].Enabled === false
+        ? 'it is disabled in appsettings.json'
+        : 'it does not run on Deno';
       throw new Error(
-        `NETSCRIPT_UNIFIED_SERVICES has ${available.includes(name) ? 'a duplicate' : 'an unknown'} service "${name}". ` +
+        `NETSCRIPT_UNIFIED_SERVICES cannot use the service "${name}": ${reason}. ` +
           `Available services: ${available.join(', ') || 'none'}.`,
       );
     }

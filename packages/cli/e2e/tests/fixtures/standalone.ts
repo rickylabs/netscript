@@ -71,7 +71,7 @@ async function build(dir: string, deploy: string, mode: Target, split = false) {
       `
       import configure from './vite.config.ts';
       for (const [names, preset, reason] of [
-        ['orders,orders', 'deno-server', 'a duplicate service "orders"'],
+        ['orders,orders', 'deno-server', 'it is in the list twice'],
         ['missing', 'deno-server', 'Available services: orders.'],
         ['orders', 'invalid', 'Unsupported Nitro preset'],
       ]) {

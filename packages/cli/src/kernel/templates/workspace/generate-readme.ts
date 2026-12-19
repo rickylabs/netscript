@@ -255,8 +255,10 @@ export function generateReadme(options: ReadmeOptions): string {
     lines.push(
       'The service runs on its own server. To run it inside the web app, set ' +
         '`NETSCRIPT_UNIFIED_SERVICES` when you build the app. Separate several names with commas. ' +
-        'An unknown name fails the build. Start the built app with the environment variables of ' +
-        'the service, such as its database connection.',
+        'An unknown name fails the build. The service then answers at the public address of the ' +
+        'web app, with its own access rules. Start the built app with the environment variables ' +
+        'of the service, such as its database connection. The deployment guide lists them: ' +
+        'https://rickylabs.github.io/netscript/orchestration-runtime/how-to/deploy/',
     );
     lines.push('');
   }

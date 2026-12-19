@@ -5,6 +5,8 @@ import { requireResourceProcesses, scanResourceProcesses } from './service-env/p
 
 /** How long a built app may take to answer. A start without a provider waits 4 seconds for MySQL. */
 const READY_TIMEOUT_MS = 60_000;
+/** How long a built app may take to stop before it is killed. */
+const STOP_TIMEOUT_MS = 15_000;
 const HOST = '127.0.0.1';
 
 /**
@@ -73,14 +75,28 @@ async function readThroughApp(
     const url = `http://${HOST}:${port}/api/rpc/v1/${service}/list`;
     const response = await waitForAnswer(url, () => exited);
     const text = await response.text();
-    if (response.status !== 200 || !(JSON.parse(text).json?.data?.length > 0)) {
-      throw new Error(`${cwd}: the app did not read ${service}: ${response.status} ${text}`);
+    if (response.status !== 200 || !hasRows(text)) {
+      throw new Error(
+        `${cwd}: the app did not read ${service}: ${response.status} ${text.slice(0, 2_000)}`,
+      );
     }
     console.info(`${cwd}: ${service} rows read through the built app`);
   } finally {
     // `deno task` passes the signal to the server.
     if (!exited) child.kill('SIGTERM');
+    const timer = setTimeout(() => {
+      if (!exited) child.kill('SIGKILL');
+    }, STOP_TIMEOUT_MS);
     await status;
+    clearTimeout(timer);
+  }
+}
+
+function hasRows(text: string): boolean {
+  try {
+    return JSON.parse(text).json?.data?.length > 0;
+  } catch {
+    return false;
   }
 }
 

@@ -1,4 +1,10 @@
-import { context, ROOT_CONTEXT, type Span as OtelSpan, trace } from '@opentelemetry/api';
+import {
+  type Context as OtelContext,
+  context,
+  ROOT_CONTEXT,
+  type Span as OtelSpan,
+  trace,
+} from '@opentelemetry/api';
 import type { Context, Span } from '../application/mod.ts';
 
 function assertOtelSpan(span: Span): asserts span is Span & OtelSpan {
@@ -93,5 +99,12 @@ export function getRootContext(): Context {
  * context (no active span and no non-span context values such as baggage).
  */
 export function isActiveContextRoot(): boolean {
-  return context.active() === ROOT_CONTEXT && trace.getActiveSpan() === undefined;
+  const active = context.active();
+  return (active === ROOT_CONTEXT || active === emptyContext()) &&
+    trace.getActiveSpan() === undefined;
+}
+
+/** The context manager built into Deno (`OTEL_DENO=true`) has its own empty context. */
+function emptyContext(): OtelContext {
+  return context.with(undefined as unknown as OtelContext, () => context.active());
 }

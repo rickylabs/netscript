@@ -160,7 +160,11 @@ const defineConfig=(options)=>options;
     );
     assertStringIncludes(entries.load('\0virtual:netscript-services'), 'serviceBuilder');
     await Deno.writeTextFile(join(root, 'appsettings.json'), '{}');
-    await assertRejects(build, Error, 'unknown service "orders". Available services: none.');
+    await assertRejects(
+      build,
+      Error,
+      'service "orders": it is not in appsettings.json. Available services: none.',
+    );
     await Deno.writeTextFile(
       join(root, 'appsettings.json'),
       JSON.stringify({
@@ -177,10 +181,12 @@ const defineConfig=(options)=>options;
     await assertRejects(
       build,
       Error,
-      'unknown service "orders". Available services: billing, members.',
+      'service "orders": it is disabled in appsettings.json. Available services: billing, members.',
     );
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'reports');
+    await assertRejects(build, Error, 'service "reports": it does not run on Deno.');
     Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'members, members');
-    await assertRejects(build, Error, 'duplicate service "members"');
+    await assertRejects(build, Error, 'service "members": it is in the list twice.');
     const dev = await vite.default({ command: 'serve', mode: 'development' });
     assertEquals(dev.plugins[1].load('\0virtual:netscript-services'), 'export default [];');
   } finally {

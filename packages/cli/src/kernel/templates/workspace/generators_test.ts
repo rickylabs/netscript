@@ -519,6 +519,16 @@ Deno.test('generateReadme — no aspire postgres asks for self-provisioning', ()
   );
 });
 
+Deno.test('generateReadme — no aspire sqlite names its connection variable', () => {
+  const md = generateReadme({
+    name: 'no-aspire-app',
+    appName: 'dashboard',
+    noAspire: true,
+    dbEngine: 'sqlite',
+  });
+  assertStringIncludes(md, '`SQLITE_URI` or `DATABASE_URL`');
+});
+
 Deno.test('generateReadme — sqlite gets non-persistent note', () => {
   const md = generateReadme({
     name: 'sqlite-app',
