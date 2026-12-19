@@ -214,7 +214,10 @@ Deno.test('only staff can add and change products', async () => {
   assertEquals(sellers, []);
   assertEquals((await add('noah')).body.slug, 'lamp');
   const refused = await update('ines');
-  assertEquals(refused.body.data.formErrors, ['Another variant has this SKU.']);
+  assertEquals([refused.status, refused.body.data.formErrors], [
+    422,
+    ['Another variant has this SKU.'],
+  ]);
   assertEquals(sellers.splice(0), [2, 1]);
   // Nothing that is not a price, a number of units or an address of a picture gets through.
   const [variant] = lamp.variants;

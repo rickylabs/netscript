@@ -21,6 +21,9 @@ export class ProductError extends Error {
   override readonly name = 'ProductError';
 }
 
+/** How often a product is saved again when another call was faster. */
+const TRIES = 5;
+
 export function createProducts(store: ProductStore) {
   /** An SKU names one variant in the whole shop. A variant can keep its own. */
   const checkSkus = async (variants: readonly { readonly id?: number; readonly sku: string }[]) => {
@@ -41,7 +44,7 @@ export function createProducts(store: ProductStore) {
     /** The address of the product comes from its first name and then stays, so links keep working. */
     async create(sellerId: number, product: NewProduct): Promise<Product> {
       const slug = slugOf(product.name);
-      for (;;) {
+      for (let tries = 0; tries < TRIES; tries++) {
         await checkSkus(product.variants);
         const created = await store.create(
           sellerId,
@@ -51,11 +54,12 @@ export function createProducts(store: ProductStore) {
         // Without an answer, another call was faster. Look again what is free.
         if (created) return created;
       }
+      throw new Error('The database refused the new product several times.');
     },
 
     /** Returns null for an unknown product, also when it belongs to another seller. */
     async update(sellerId: number, change: ProductChange): Promise<Product | null> {
-      for (;;) {
+      for (let tries = 0; tries < TRIES; tries++) {
         const product = await store.find(sellerId, change.id);
         if (!product) return null;
         if (product.version !== change.version) {
@@ -72,6 +76,7 @@ export function createProducts(store: ProductStore) {
         const updated = await store.update(sellerId, change);
         if (updated) return updated;
       }
+      throw new Error('The database refused the change of the product several times.');
     },
   };
 }

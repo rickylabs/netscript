@@ -4,7 +4,7 @@ import { listQuery, loadCustomers } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { ListInput } from '../../../../contracts/versions/v1/shop.contract.ts';
-import { ListPages, ListSearch } from '../(_components)/list-controls.tsx';
+import { AdminListPages, ListSearch } from '../(_components)/list-controls.tsx';
 
 interface CustomersProps {
   readonly query: ListInput;
@@ -82,7 +82,7 @@ function CustomersView({ query, customers }: CustomersProps) {
                 },
               ]}
             />
-            <ListPages
+            <AdminListPages
               address={appRoutes.customers.href()}
               label='Customer pages'
               query={query}

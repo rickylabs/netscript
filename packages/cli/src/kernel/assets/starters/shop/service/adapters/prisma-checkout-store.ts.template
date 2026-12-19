@@ -2,7 +2,7 @@
 import type { PrismaClient } from '@database';
 import { CheckoutStatusSchema } from '../../../../contracts/versions/v1/shop.contract.ts';
 import type { Checkout, CheckoutStore } from '../application/checkout.ts';
-import { soldOut } from '../domain/cart.ts';
+import { notForSale, soldOut } from '../domain/cart.ts';
 import { toOrder, withCustomer } from './prisma-shop-store.ts';
 
 /** Leaves a transaction, so the units that it has taken go back. */
@@ -84,15 +84,16 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
           for (const { variantId, quantity, variant } of lines) {
             // The condition and the change are one statement, so nobody can take the same unit.
             const taken = await transaction.productVariant.updateMany({
-              where: { id: variantId, stock: { gte: quantity } },
+              where: { id: variantId, forSale: true, stock: { gte: quantity } },
               data: { stock: { decrement: quantity } },
             });
             if (taken.count === 0) {
-              // The line was read before another customer took the units.
-              const { stock } = await transaction.productVariant.findUniqueOrThrow({
+              // The line was read before another customer took the units, or staff the variant.
+              const { stock, forSale } = await transaction.productVariant.findUniqueOrThrow({
                 where: { id: variantId },
               });
-              throw new SoldOut(soldOut(`${variant.product.name} (${variant.name})`, stock));
+              const name = `${variant.product.name} (${variant.name})`;
+              throw new SoldOut(forSale ? soldOut(name, stock) : notForSale(name));
             }
           }
           return true;

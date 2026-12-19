@@ -5,7 +5,7 @@ import { listQuery } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { ListInput, Product } from '../../../../../contracts/versions/v1/shop.contract.ts';
-import { ListPages, ListSearch } from '../../(_components)/list-controls.tsx';
+import { AdminListPages, ListSearch } from '../../(_components)/list-controls.tsx';
 import { ProductPicture } from '../../(_components)/store-products.tsx';
 
 /** Below this number of units, the list marks a variant. */
@@ -115,7 +115,7 @@ function ProductsView({ query, products, locale }: ProductsProps) {
                 },
               ]}
             />
-            <ListPages
+            <AdminListPages
               address={appRoutes.products.href()}
               label='Product pages'
               query={query}

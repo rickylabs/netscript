@@ -102,6 +102,11 @@ Deno.test('the product form of the shop', async (t) => {
       'image',
       'name',
     ]);
+    const high = { ...texts, '11.price': '100000.01', '11.stock': '9999999' };
+    assertEquals(readProductChange(7, high, 'USD').errors, {
+      '11.price': 'This number is too high.',
+      '11.stock': 'This number is too high.',
+    });
     const { errors } = readNewProduct({ name: 'Vase', 'new.name': 'Small' }, 'USD');
     assertEquals(Object.keys(errors ?? {}).sort(), [
       'category',

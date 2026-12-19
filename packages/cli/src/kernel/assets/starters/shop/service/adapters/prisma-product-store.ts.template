@@ -90,6 +90,7 @@ export function createPrismaProductStore(database: PrismaClient): ProductStore {
         // A checkout takes the variants in the same order, so the two cannot block each other.
         const changes = variants.toSorted((a, b) => a.id - b.id);
         for (const { id: variantId, stockChange, ...variant } of changes) {
+          // This also locks the variant, so nobody else changes its stock before the end.
           await transaction.productVariant.update({
             where: { id: variantId, productId: id },
             data: variant,

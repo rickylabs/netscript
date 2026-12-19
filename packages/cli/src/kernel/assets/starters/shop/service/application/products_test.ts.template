@@ -37,8 +37,10 @@ function memoryStore() {
       products.push({ ...created, variants: variants.map(withId) });
       return Promise.resolve(products.at(-1)!);
     },
-    update(_sellerId, { id, version, variants, newVariants, ...product }) {
-      const index = products.findIndex((row) => row.id === id && row.version === version);
+    update(sellerId, { id, version, variants, newVariants, ...product }) {
+      const index = products.findIndex((row) =>
+        row.id === id && row.sellerId === sellerId && row.version === version
+      );
       if (index < 0) return Promise.resolve(null);
       const kept = products[index]!.variants.map((variant) => {
         const { stockChange = 0, ...change } = variants.find((row) => row.id === variant.id) ?? {};
@@ -133,6 +135,15 @@ Deno.test('a change of an old version does not overwrite a newer one', async () 
   await assertRejects(() => products.update(1, { ...old, version: 2 }), ProductError);
   const { name, category } = (await products.find(1, opened.id))!;
   assertEquals([name, category], ['Faster', 'Objects']);
+});
+
+Deno.test('a database that refuses every time ends the call', async () => {
+  const { store, products } = memoryStore();
+  const product = await products.create(1, lamp);
+  store.create = store.update = () => Promise.resolve(null);
+  const variants = [{ ...lamp.variants[0]!, sku: 'ARC-2' }];
+  await assertRejects(() => products.create(1, { ...lamp, variants }), Error, 'several times');
+  await assertRejects(() => products.update(1, unchanged(product)), Error, 'several times');
 });
 
 Deno.test('a product that another call saved first gets the next address', async () => {

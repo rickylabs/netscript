@@ -24,28 +24,52 @@ export function ListSearch(
 
 /** The links to the page before and after this one. A list on one page has none. */
 export function ListPages(
-  { address, label, query: { page, limit, search }, total }: {
+  { label, page, limit, total, href, class: className }: {
+    label: string;
+    page: number;
+    limit: number;
+    total: number;
+    /** The address of another page of the same list. */
+    href: (page: number) => string;
+    class?: string;
+  },
+) {
+  const pages = Math.max(1, Math.ceil(total / limit));
+  if (pages === 1 && page === 1) return null;
+  return (
+    <Pagination class={className} aria-label={label}>
+      <Pagination.Meta>
+        {page > pages ? `There is no page ${page}` : `Page ${page} of ${pages}`}
+      </Pagination.Meta>
+      <Pagination.Actions>
+        <Pagination.Link
+          type='previous'
+          href={href(Math.max(1, Math.min(page - 1, pages)))}
+          disabled={page <= 1}
+        />
+        <Pagination.Link type='next' href={href(page + 1)} disabled={page >= pages} />
+      </Pagination.Actions>
+    </Pagination>
+  );
+}
+
+/** The page links of a list in the back office. */
+export function AdminListPages(
+  { address, query: { page, limit, search }, ...list }: {
     address: string;
     label: string;
     query: ListInput;
     total: number;
   },
 ) {
-  const pages = Math.ceil(total / limit);
-  if (pages <= 1 && page === 1) return null;
-  const pageAddress = (number: number) =>
-    `${address}?${new URLSearchParams({ ...(search ? { search } : {}), page: `${number}` })}`;
   return (
-    <Pagination class='workspace-record-pagination' aria-label={label}>
-      <Pagination.Meta>Page {page} of {pages}</Pagination.Meta>
-      <Pagination.Actions>
-        <Pagination.Link
-          type='previous'
-          href={pageAddress(Math.max(1, Math.min(page - 1, pages)))}
-          disabled={page <= 1}
-        />
-        <Pagination.Link type='next' href={pageAddress(page + 1)} disabled={page >= pages} />
-      </Pagination.Actions>
-    </Pagination>
+    <ListPages
+      {...list}
+      page={page}
+      limit={limit}
+      class='workspace-record-pagination'
+      href={(number) =>
+        `${address}?${new URLSearchParams({ ...(search ? { search } : {}), page: `${number}` })}`}
+    />
   );
 }

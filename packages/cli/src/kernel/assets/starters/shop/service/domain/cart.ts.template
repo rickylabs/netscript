@@ -23,6 +23,8 @@ export const orderable = (stock: number): number => Math.min(Math.max(stock, 0),
 export const soldOut = (name: string, stock: number): string =>
   stock > 0 ? `Only ${stock} of ${name} left.` : `${name} is sold out.`;
 
+export const notForSale = (name: string): string => `${name} is not for sale any more.`;
+
 /** Put the present prices on a cart, and say what stops it from becoming an order. */
 export function priceCart(
   cart: readonly CartLine[],
@@ -44,7 +46,7 @@ export function priceCart(
       total: price * quantity,
       available: forSale ? orderable(stock) : 0,
       problem: !forSale
-        ? `${name} is not for sale any more.`
+        ? notForSale(name)
         : quantity > stock
         ? soldOut(name, stock)
         : null,

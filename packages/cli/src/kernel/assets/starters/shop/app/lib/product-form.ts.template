@@ -24,6 +24,12 @@ const MESSAGES: FormTexts = {
   stock: 'Enter a number of units.',
 };
 
+/** Say what is wrong with a field. A number can also be too high for the shop. */
+const explainField = (field: string, code: string | undefined): string =>
+  code === 'too_big' && (field === 'price' || field === 'stock')
+    ? 'This number is too high.'
+    : MESSAGES[field]!;
+
 const decimals = (currency: string): number =>
   new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
     .maximumFractionDigits ?? 2;
@@ -86,11 +92,11 @@ function check<T>(
   const result = schema.safeParse(input);
   if (result.success) return { product: result.data };
   return {
-    errors: Object.fromEntries(result.error.issues.map(({ path }) => {
+    errors: Object.fromEntries(result.error.issues.map(({ path, code }) => {
       const [list, index, part] = path.map(String);
-      if (!part) return [list, MESSAGES[list!]];
+      if (!part) return [list, explainField(list!, code)];
       const field = part === 'stockChange' ? 'stock' : part;
-      return [`${rows[list!]?.[Number(index)]}.${field}`, MESSAGES[field]];
+      return [`${rows[list!]?.[Number(index)]}.${field}`, explainField(field, code)];
     })),
   };
 }

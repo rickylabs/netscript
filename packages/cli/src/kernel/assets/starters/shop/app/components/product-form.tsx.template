@@ -26,6 +26,14 @@ const VARIANT_INPUTS: Readonly<Record<'name' | 'sku' | 'price' | 'stock', InputP
   stock: { type: 'number', min: 0, max: 1_000_000, step: 1 },
 };
 
+/** The message below a field, for screen readers. `FormField` gives it this id. */
+const describedBy = (name: string, error?: string, help?: string) =>
+  error ? `${name}-error` : help ? `${name}-description` : undefined;
+
+/** What to call a variant in the labels of its row. */
+const rowName = ({ texts }: ProductForm, row: string) =>
+  texts[`${row}.name`] || texts[`${row}.sku`] || 'variant without a name';
+
 function Field(
   { form, name, label, help, input }: {
     form: ProductForm;
@@ -45,6 +53,7 @@ function Field(
         value={form.texts[name]}
         error={Boolean(error)}
         aria-invalid={Boolean(error)}
+        aria-describedby={describedBy(name, error, help)}
       />
     </FormField>
   );
@@ -69,9 +78,9 @@ function Cell(
         required
         value={form.texts[name]}
         error={Boolean(error)}
-        aria-label={`${label}, ${form.texts[`${row}.name`]}`}
+        aria-label={`${label}, ${rowName(form, row)}`}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${name}-error` : undefined}
+        aria-describedby={describedBy(name, error)}
       />
       {error && <span id={`${name}-error`} class='ns-error-text'>{error}</span>}
     </span>
@@ -111,7 +120,7 @@ function Variants({ form }: { form: ProductForm }) {
               value='yes'
               defaultChecked={form.texts[`${row}.forSale`] === 'yes'}
             >
-              <span class='workspace-sr-only'>Sell {form.texts[`${row}.name`]}</span>
+              <span class='workspace-sr-only'>Sell {rowName(form, row)}</span>
             </Checkbox>
           ),
         },
@@ -126,7 +135,7 @@ function NewVariant({ form }: { form: ProductForm }) {
       form={form}
       name={`${NEW_ROW}.${name}`}
       label={label}
-      input={{ ...VARIANT_INPUTS[name], required: !form.product }}
+      input={{ ...VARIANT_INPUTS[name], required: form.isNew }}
     />
   );
   return (
@@ -175,6 +184,8 @@ function ProductText({ form, categories }: { form: ProductForm; categories: read
             rows={4}
             maxLength={2000}
             error={Boolean(form.errors.description)}
+            aria-invalid={Boolean(form.errors.description)}
+            aria-describedby={describedBy('description', form.errors.description)}
             value={form.texts.description}
           />
         </FormField>
@@ -201,10 +212,10 @@ export interface ProductFormProps {
 function ProductFields(
   { form, categories, saved }: Omit<ProductFormProps, 'form'> & { form: ProductForm },
 ) {
-  const { product, problem } = form;
+  const { isNew, product, problem } = form;
   return (
     <form method='post' class='shop-product' f-client-nav={false}>
-      {product && <input type='hidden' name='version' value={form.texts.version} />}
+      {!isNew && <input type='hidden' name='version' value={form.texts.version} />}
       {problem && <Alert variant='destructive' title='The product is not saved'>{problem}</Alert>}
       {saved && !problem && <Alert variant='success' title='The product is saved' />}
       <DetailLayout>
@@ -213,27 +224,25 @@ function ProductFields(
           <section class='workspace-section'>
             <header class='workspace-section-heading'>
               <div>
-                <h2>{product ? 'Variants' : 'First variant'}</h2>
+                <h2>{isNew ? 'First variant' : 'Variants'}</h2>
                 <p>
                   A variant has its own price and stock, for example one for each size. Customers
                   see only the variants that are for sale.
                 </p>
               </div>
             </header>
-            {product
-              ? (
-                <>
-                  <Variants form={form} />
-                  <details class='shop-more' open={hasNewVariant(form.texts)}>
-                    <summary>Add a variant</summary>
-                    <NewVariant form={form} />
-                  </details>
-                </>
-              )
-              : <NewVariant form={form} />}
+            {isNew ? <NewVariant form={form} /> : (
+              <>
+                <Variants form={form} />
+                <details class='shop-more' open={hasNewVariant(form.texts)}>
+                  <summary>Add a variant</summary>
+                  <NewVariant form={form} />
+                </details>
+              </>
+            )}
           </section>
           <div class='shop-actions'>
-            <Button type='submit'>{product ? 'Save' : 'Add the product'}</Button>
+            <Button type='submit'>{isNew ? 'Add the product' : 'Save'}</Button>
             <Button type='link' variant='ghost' href={appRoutes.products.href()}>Cancel</Button>
           </div>
         </DetailLayout.Main>
@@ -253,14 +262,15 @@ function ProductFields(
 }
 
 export function ProductFormPage({ form, ...page }: ProductFormProps) {
-  const product = form.state === 'ready' ? form.data.product : undefined;
+  const data = form.state === 'ready' ? form.data : undefined;
+  const product = data?.product;
   return (
     <div class='workspace-page'>
       <PageHeader class='workspace-heading'>
         <PageHeader.Layout>
           <PageHeader.Main>
             <PageHeader.Intro>
-              <h1>{product?.name ?? (form.state === 'ready' ? 'New product' : 'Product')}</h1>
+              <h1>{product?.name ?? (data?.isNew ? 'New product' : 'Product')}</h1>
             </PageHeader.Intro>
           </PageHeader.Main>
           <PageHeader.Actions>

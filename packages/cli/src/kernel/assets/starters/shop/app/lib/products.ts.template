@@ -16,7 +16,9 @@ export function loadProducts(request: Request, query: ListInput) {
 
 /** What the product page shows. */
 export interface ProductForm {
-  /** The product as the shop has it. A new product has none yet. */
+  /** Whether the form adds a product. */
+  readonly isNew: boolean;
+  /** The product as the shop has it, if it exists and the shop answers. */
   readonly product?: Product;
   readonly currency: string;
   readonly texts: FormTexts;
@@ -32,7 +34,7 @@ export type ProductFormState =
 
 export const newProduct = (currency: string): ProductFormState => ({
   state: 'ready',
-  data: { currency, texts: { [`${NEW_ROW}.forSale`]: 'yes' }, errors: {} },
+  data: { isNew: true, currency, texts: { [`${NEW_ROW}.forSale`]: 'yes' }, errors: {} },
 });
 
 async function loadProduct(request: Request, value: string) {
@@ -47,7 +49,10 @@ export async function openProduct(request: Request, value: string): Promise<Prod
   if (product.state !== 'ready') return product;
   const { data } = product;
   const texts = productTexts(data);
-  return { state: 'ready', data: { product: data, currency: data.currency, texts, errors: {} } };
+  return {
+    state: 'ready',
+    data: { isNew: false, product: data, currency: data.currency, texts, errors: {} },
+  };
 }
 
 /** The categories that the form proposes. Without an answer, it proposes none. */
@@ -98,10 +103,10 @@ export async function saveProduct(
     if (problem(error, 'status') === 404) return { state: 'missing' };
     message = explain(error);
   }
-  const product = value === undefined ? undefined : await loadProduct(request, value);
-  if (product && product.state !== 'ready') return product;
-  return {
-    state: 'ready',
-    data: { product: product?.data, currency, texts, errors, problem: message },
-  };
+  const isNew = value === undefined;
+  const stored = isNew ? undefined : await loadProduct(request, value);
+  if (stored?.state === 'missing') return { state: 'missing' };
+  // Without an answer of the shop, the person keeps what they wrote and can send it again.
+  const product = stored?.state === 'ready' ? stored.data : undefined;
+  return { state: 'ready', data: { isNew, product, currency, texts, errors, problem: message } };
 }
