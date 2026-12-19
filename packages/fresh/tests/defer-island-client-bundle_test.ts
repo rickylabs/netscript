@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { fromFileUrl } from '@std/path';
+import { fromFileUrl, join } from '@std/path';
 import { buildFixture, islandEntries, readClientAsset } from './_fixtures/vite-runtime.ts';
 
 const FIXTURE_ROOT = fromFileUrl(
@@ -26,6 +26,20 @@ Deno.test('vite build emits the registered defer island in the client bundle', a
       islandBundle,
       'partial-miss',
       'Expected the defer client policy to be present in the emitted island bundle',
+    );
+  } finally {
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test('vite build copies the files of static/ to the public output', async () => {
+  const outputDir = await Deno.makeTempDir({ prefix: 'netscript-static-files-' });
+
+  try {
+    await buildFixture(FIXTURE_ROOT, outputDir);
+    assertEquals(
+      await readClientAsset(outputDir, 'pictures/square.svg'),
+      await Deno.readTextFile(join(FIXTURE_ROOT, 'static/pictures/square.svg')),
     );
   } finally {
     await Deno.remove(outputDir, { recursive: true });

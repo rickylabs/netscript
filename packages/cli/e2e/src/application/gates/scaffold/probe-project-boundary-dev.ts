@@ -100,14 +100,12 @@ export async function waitForFreshDevServer(
   );
 }
 
-async function runProbe(projectRoot: string, appName: string): Promise<void> {
+/** Runs the root task, as the first commands of the docs do. It starts the task of the web app. */
+async function runProbe(projectRoot: string): Promise<void> {
   const port = 5199;
-  const appRoot = `${projectRoot}/apps/${appName}`;
   const child = new Deno.Command(Deno.execPath(), {
     args: [
       'task',
-      '--cwd',
-      appRoot,
       'dev',
       '--host',
       '127.0.0.1',
@@ -187,9 +185,7 @@ async function stopChild(child: Deno.ChildProcess, childExited: boolean): Promis
 }
 
 if (import.meta.main) {
-  const [projectRoot, appName] = Deno.args;
-  if (!projectRoot || !appName) {
-    throw new Error('generated project root and app name are required');
-  }
-  await runProbe(projectRoot, appName);
+  const [projectRoot] = Deno.args;
+  if (!projectRoot) throw new Error('generated project root is required');
+  await runProbe(projectRoot);
 }

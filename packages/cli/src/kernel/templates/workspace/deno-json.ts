@@ -92,8 +92,7 @@ export function generateDenoJson(options: WorkspaceDenoJsonOptions): string {
     // - `sloppy-imports`: resolves Aspire 17's `.mjs` relative imports to `.mts` SDK files.
     unstable: options.noAspire ? ['raw-imports', 'kv'] : ['raw-imports', 'kv', 'sloppy-imports'],
     tasks: {
-      dev:
-        `deno task deps:closure && deno task deps:verify && deno run --allow-all ${SCAFFOLD_DIRS.APPS}/${options.appName}/main.ts`,
+      dev: `deno task --cwd ${SCAFFOLD_DIRS.APPS}/${options.appName} dev`,
       'deps:closure': `deno task --cwd ${SCAFFOLD_DIRS.APPS}/${options.appName} deps:closure`,
       'deps:verify':
         'deno run --allow-read --allow-env=DENO_DIR,LOCALAPPDATA,XDG_CACHE_HOME,HOME,USERPROFILE .netscript/verify-node-modules.ts',

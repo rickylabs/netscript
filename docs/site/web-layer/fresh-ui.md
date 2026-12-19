@@ -75,7 +75,7 @@ same `users` service the back end implements.
 {{ comp.apiTable({
   caption: "apps/dashboard layout from a fresh scaffold",
   rows: [
-    { name: "main.ts", type: "entry", desc: "App entry: export const app = defineFreshApp<State>({ name: 'dashboard' }). Reads PORT (assigned per-project at scaffold time) and logs a startup banner." },
+    { name: "main.ts", type: "entry", desc: "App entry: export const app = defineFreshApp<State>({ name: 'dashboard' }). It composes the app; Vite and the production server serve it." },
     { name: "router.ts", type: "routing", desc: "Stable route entrypoint. Re-exports generated routePatterns + routes and builds typed appRoutes via createRouteReference." },
     { name: "utils.ts", type: "typed wiring", desc: "Exports the createDefine<State>() define helper and the definePage() builder." },
     { name: "routes/", type: "pages", desc: "File-system routes: index.tsx, dashboard.tsx, health.tsx, examples/service/, examples/telemetry/, the (design) system pages, plus _app.tsx (HTML shell) and _layout.tsx (chrome). Groups such as (_components)/, (_shared)/ and (_islands)/ are non-routing co-location folders." },
