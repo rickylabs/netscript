@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "name": "@netscript/plugin-notifications",
-  "version": "0.0.11",
+  "version": "0.0.12-canary.9",
   "displayName": "Notifications",
   "description": "First-class notifications, sovereign Web Push, FCM HTTP v1, and composable in-app inbox for NetScript.",
   "peerDependencies": {
-    "@netscript/plugin": "0.0.11"
+    "@netscript/plugin": "0.0.12-canary.9"
   },
   "capabilities": {
     "hasDatabaseMigrations": false,

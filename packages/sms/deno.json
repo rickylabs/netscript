@@ -1,6 +1,6 @@
 {
   "name": "@netscript/sms",
-  "version": "0.0.11",
+  "version": "0.0.12-canary.9",
   "description": "Standalone provider-neutral SMS transport for NetScript: GSM-7/UCS-2 segment guards, WebOTP formatting, Bird Platform API v1, Twilio REST, webhooks, recovery planning, and conformance testing.",
   "license": "Apache-2.0",
   "exports": {
