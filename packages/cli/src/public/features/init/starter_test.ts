@@ -158,7 +158,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
     assertStringIncludes(report, '7 passed | 0 failed');
 
     // The app carries its own name, and no name of the sample that it came from.
-    assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '</span>my-shop');
+    assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '>my-shop</span>');
     const sampleName = /northwind/i;
     const leftovers: string[] = [];
     const skip = [/[\\/]node_modules$/, /[\\/]my-shop[\\/](?:packages|plugins)$/];

@@ -11,6 +11,7 @@
 import type { ButtonHTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
+import type { Renderable } from '../../lib/public-types.ts';
 
 interface SearchProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'role' | 'type' | 'onClick'> {
@@ -20,26 +21,30 @@ interface SearchProps
   shortcut?: string;
   /** Invoked when the field is activated (opens the palette). */
   onOpen?: () => void;
+  /** Control beside the search inside one frame, such as an account menu. */
+  end?: Renderable;
   class?: string;
 }
 
 /**
- * Renders the compact nav search trigger.
+ * Renders the compact nav search trigger. Only a search with an `end` gets a frame.
  */
 export function Search(
-  { placeholder = 'Search…', shortcut = '⌘K', onOpen, class: className, ...props }: SearchProps,
+  { placeholder = 'Search…', shortcut = '⌘K', onOpen, end, class: className, ...props }:
+    SearchProps,
 ): VNode {
-  // The component owns activation, including when callers spread native handlers.
+  // The component owns activation, including when callers spread native handlers. Without `onOpen`
+  // it attaches none, so a page that renders on the server can contain it.
   if ('onclick' in props) delete props.onclick;
   if ('onClick' in props) delete props.onClick;
-  return (
+  const trigger = (
     <button
       {...props}
       type='button'
-      class={cn('ns-search', className)}
+      class={end ? 'ns-search' : cn('ns-search', className)}
       data-part='root'
       data-scope='search'
-      onClick={() => onOpen?.()}
+      onClick={onOpen && (() => onOpen())}
     >
       <span class='ns-search__icon' data-part='icon' data-scope='search' aria-hidden='true'>
         <Icon name='search' />
@@ -53,5 +58,12 @@ export function Search(
         )
         : null}
     </button>
+  );
+  if (!end) return trigger;
+  return (
+    <div class={cn('ns-search-frame', className)} data-part='frame' data-scope='search'>
+      {trigger}
+      <div class='ns-search-frame__end' data-part='end' data-scope='search'>{end}</div>
+    </div>
   );
 }

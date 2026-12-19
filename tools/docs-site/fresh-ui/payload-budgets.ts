@@ -39,14 +39,18 @@ export const PAYLOAD_BUDGETS = {
   //   time and dialog summary: measured 388,006 -> 392,150 raw and 53,528 -> 54,714 gzip.
   // + #3070 drawn icons, toast tones, dark switch thumb and right-to-left arrows: measured
   //   392,196 -> 392,164 raw and 54,739 -> 54,922 gzip; gzip raised 54,800 -> 55,000.
-  componentCss: { raw: 394_000, gzip: 55_000 },
+  // + #3070 application part (action-bar), figure change and tone (stats-grid), search
+  //   end control, navigation in the top bar and search slot (layouts): measured
+  //   392,164 -> 398,826 raw and 54,922 -> 56,068 gzip.
+  componentCss: { raw: 399_000, gzip: 56_100 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
   // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
   //   and 100 gzip bytes.
-  blocksCss: { raw: 36_000, gzip: 6_000 },
+  // + #3070 figure change and tone (stats-grid): measured 36,505 raw / 6,120 gzip.
+  blocksCss: { raw: 37_000, gzip: 6_200 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)

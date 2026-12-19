@@ -47,7 +47,7 @@ export interface SidebarNavigationProps {
   footer?: Renderable;
   navLabel: string;
   collapsed: boolean;
-  variant: 'sidebar' | 'floating' | 'inset';
+  variant: 'auto' | 'sidebar' | 'floating' | 'inset';
   /** Prefix for the generated section label IDs. */
   idPrefix: string;
 }

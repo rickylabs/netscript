@@ -362,6 +362,10 @@ export const forms_5: readonly ComponentContract[] = [
       'label': {
         'kind': 'text',
       },
+      'end': {
+        'kind': 'slot',
+        'description': 'Control beside the search inside one frame, such as an account menu.',
+      },
     },
     'parts': [
       {
@@ -375,6 +379,14 @@ export const forms_5: readonly ComponentContract[] = [
       },
       {
         'name': 'kbd',
+        'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
+        'name': 'frame',
+        'when': 'when an end control is supplied',
+      },
+      {
+        'name': 'end',
         'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
@@ -404,7 +416,12 @@ export const forms_5: readonly ComponentContract[] = [
     'booleans': [
       'kbd',
     ],
-    'slots': [],
+    'slots': [
+      {
+        'name': 'end',
+        'part': 'end',
+      },
+    ],
     'apg': 'https://www.w3.org/WAI/ARIA/apg/patterns/button/',
     'keyboard': [
       {

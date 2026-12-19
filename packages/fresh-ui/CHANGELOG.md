@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or
+  stands in its row.
+- `StatsGrid.Card`: `change` writes the value of the change next to its arrow, `deltaTone` sets its
+  meaning (a rising refund rate is not good), and `tone` colors one figure.
+- `Search`: `end` places another control, such as an account menu, inside the same frame. Without
+  `onOpen` it attaches no handler, so a page outside an island can render it.
+- `SidebarShell`: `sidebar` and `sidebarVariant` have the new default `auto`, which leaves the place
+  and the frame of the navigation to the theme. `top` puts the navigation in the top bar, `search`
+  places the search of the app, and `data-part='brand-name'` marks the text that an icon sidebar
+  hides.
 - Add component slots that a theme can place and draw:
   - `Badge`: `emphasis` (`subtle`, `strong`, `outline`) and `iconStart`.
   - `Button`: the variant `link` and the size `xs`.
@@ -16,6 +26,7 @@
   the font. This also adds the icons `arrow-down-right`, `arrow-up-right`, `circle-dot`, `rotate-cw`,
   `square` and `upload` to every icon set. An application that pins an older package version needs
   to raise it before it copies these components.
+- Shorten a long link of `Breadcrumb` with an ellipsis. On a phone it ran into the next one.
 - Mirror the previous and next arrows of `Calendar` and the chevrons of the sidebar in right-to-left
   pages, and move the thumb of `Switch` the right way.
 - Keep the thumb of `Switch` visible in dark themes, and write primary-colored text in

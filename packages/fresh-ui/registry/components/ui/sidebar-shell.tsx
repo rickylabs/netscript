@@ -21,22 +21,31 @@ export interface SidebarShellProps
   pathname: string;
   /** App-owned information architecture; functions require a shared island boundary. */
   navigation: readonly SidebarNavSection[];
+  /** Mark and name. Put `data-part='brand-name'` on the name, so that an icon sidebar can hide it. */
   brand: Renderable;
   brandBadge?: Renderable;
+  /** Below the navigation. An icon sidebar and navigation in the top bar have no room for it. */
   footer?: Renderable;
   topbarStart?: Renderable;
   topbarEnd?: Renderable;
   /** Optional identity shown at the start of the top bar. */
   topbarBrand?: Renderable;
+  /** One search for the whole app. The theme decides where it stands. */
+  search?: Renderable;
   contentId?: string;
   navLabel?: string;
   /** Dashboard/app, bounded chat, or full-width docs header geometry. */
   layout?: 'dashboard' | 'chat' | 'docs';
-  /** Desktop navigation presentation; none also removes the sidebar and its drawer. */
-  sidebar?: 'expanded' | 'collapsed' | 'none';
+  /**
+   * Desktop navigation presentation. `auto` leaves the choice to the theme, `collapsed` shows icons
+   * only, `top` puts the navigation in the top bar, and `none` also removes the drawer. Below the
+   * drawer breakpoint every other value is a drawer.
+   */
+  sidebar?: 'auto' | 'expanded' | 'collapsed' | 'top' | 'none';
   /** false aliases sidebar=none. */
   nav?: boolean;
-  sidebarVariant?: 'sidebar' | 'floating' | 'inset';
+  /** `auto` leaves the frame of the sidebar to the theme. */
+  sidebarVariant?: 'auto' | 'sidebar' | 'floating' | 'inset';
   /** Show the desktop rail and its explicitly supplied mobile path. */
   rail?: boolean;
   railContent?: Renderable;
@@ -59,12 +68,13 @@ export function SidebarShell({
   topbarStart,
   topbarEnd,
   topbarBrand,
+  search,
   contentId = 'main-content',
   navLabel = 'Sidebar navigation',
   layout = 'dashboard',
-  sidebar = 'expanded',
+  sidebar = 'auto',
   nav = true,
-  sidebarVariant = 'sidebar',
+  sidebarVariant = 'auto',
   rail = false,
   railContent,
   mobileRailContent,
@@ -103,7 +113,7 @@ export function SidebarShell({
           footer={footer}
           navLabel={navLabel}
           collapsed={sidebar === 'collapsed'}
-          variant={sidebarVariant}
+          variant={sidebar === 'top' ? 'sidebar' : sidebarVariant}
           idPrefix={contentId}
         />
       )}
@@ -121,6 +131,13 @@ export function SidebarShell({
           )}
           {topbarStart}
         </div>
+        {search
+          ? (
+            <div class='ns-dashboard__topbar-search' data-scope='top-bar' data-part='search'>
+              {search}
+            </div>
+          )
+          : null}
         <div class='ns-dashboard__topbar-end' data-scope='top-bar' data-part='topbar-end'>
           {topbarEnd}
         </div>
