@@ -24,6 +24,7 @@ export const PREVIEW_GENERATED_OUTPUTS: readonly string[] = [
   'packages/plugin-streams-core/src/package-metadata.generated.ts',
   'plugins/ai/src/package-metadata.generated.ts',
   'plugins/auth/src/package-metadata.generated.ts',
+  'plugins/notifications/src/package-metadata.generated.ts',
   'plugins/sagas/src/package-metadata.generated.ts',
   'plugins/streams/src/package-metadata.generated.ts',
   'plugins/triggers/src/package-metadata.generated.ts',
