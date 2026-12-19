@@ -1,66 +1,48 @@
 /** Native Deno entry; import only through the app's request-time workspace loader. */
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { createAssistant } from './chat.ts';
 import { createThreadStore } from './thread-store.ts';
 import { assistantProvider, providerConfigured } from './provider.ts';
-import type { ChatPageData } from './contracts.ts';
+import type { AssistantVisitor, ChatPageData } from './contracts.ts';
+import { ordersReader, orderTools } from './orders.ts';
 import { requirePrivateChatStreams } from './stream-policy.ts';
 import { initializeStreamSecret } from './stream-secret.ts';
 
-type BrowserAuth = { handleBrowserAuth(request: Request, action: string): Promise<Response> };
-
-/** Verify the existing browser cookie through its auth service on every request. */
-async function authenticate(root: string, request: Request): Promise<string | undefined> {
-  const path = join(root, 'auth', 'bff.ts');
-  try {
-    await Deno.stat(path);
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return undefined;
-    throw error;
-  }
-  const specifier = pathToFileURL(path).href;
-  const auth: BrowserAuth = await import(/* @vite-ignore */ specifier);
-  // The existing BFF's session action is GET-only, including when authorizing a chat/MCP POST.
-  const sessionRequest = new Request(request.url, {
-    method: 'GET',
-    headers: request.headers,
-    signal: request.signal,
-  });
-  const response = await auth.handleBrowserAuth(sessionRequest, 'session');
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error('Authentication unavailable');
-  }
-  const session: unknown = await response.json();
-  if (
-    !session || typeof session !== 'object' || !('authenticated' in session) ||
-    session.authenticated !== true ||
-    !('subject' in session) || typeof session.subject !== 'string' || !session.subject.trim()
-  ) return undefined;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(session.subject));
+/** A private name for the conversations of a person. It does not show who the person is. */
+async function conversationOwner(
+  root: string,
+  request: Request,
+  visitor: AssistantVisitor | undefined,
+): Promise<string | undefined> {
+  if (!visitor) return undefined;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(visitor.subject));
   await initializeStreamSecret(root);
   await requirePrivateChatStreams(request.signal);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function chat(root: string) {
+async function chat(root: string, visitor: AssistantVisitor | undefined) {
   await Deno.mkdir(join(root, '.netscript'), { recursive: true });
   const kv = await Deno.openKv(join(root, '.netscript', 'assistant-chat.kv'));
   const runtime = createAssistant({
     store: createThreadStore(kv),
-    authenticate: (request) => authenticate(root, request),
+    authenticate: (request) => conversationOwner(root, request, visitor),
     configured: providerConfigured,
     provider: assistantProvider,
+    tools: (signal) => orderTools(signal, ordersReader(visitor?.accessToken)),
   });
   return { kv, runtime };
 }
 
 /** Page data carries no auth credentials, provider keys, subjects or workspace paths. */
-export async function readAssistant(root: string, request: Request): Promise<ChatPageData> {
+export async function readAssistant(
+  root: string,
+  request: Request,
+  visitor: AssistantVisitor | undefined,
+): Promise<ChatPageData> {
   if (!providerConfigured()) return { state: 'connect-provider' };
   try {
-    const { kv, runtime } = await chat(root);
+    const { kv, runtime } = await chat(root, visitor);
     using _handle = kv;
     return await runtime.page(request);
   } catch {
@@ -72,11 +54,12 @@ export async function readAssistant(root: string, request: Request): Promise<Cha
 export async function handleAssistant(
   root: string,
   request: Request,
+  visitor: AssistantVisitor | undefined,
   action: 'threads' | 'session' | 'mcp',
   id?: string,
 ): Promise<Response> {
   try {
-    const { kv, runtime } = await chat(root);
+    const { kv, runtime } = await chat(root, visitor);
     using _handle = kv;
     return action === 'session'
       ? await runtime.session(request, id ?? '')

@@ -3,7 +3,7 @@ import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { loadProducts } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
-import type { Product } from '../../../contracts/versions/v1/shop.contract.ts';
+import type { Product } from '../../../../contracts/versions/v1/shop.contract.ts';
 
 /** Below this number of units, the list marks a variant. */
 const LOW_STOCK = 15;

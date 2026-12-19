@@ -2,8 +2,9 @@
 
 This application was created from the NetScript `shop` starter. It is the back office
 of a shop: products with variants and stock, customers, orders, fulfilment in the
-background and an order assistant. The sample data has one seller, eight products,
-five customers and 40 orders. Money is an integer in minor units, such as cents.
+background, sign-in with a code by email and an order assistant. The sample data has
+one seller, eight products, five customers and 40 orders. Money is an integer in
+minor units, such as cents.
 
 The shop starts with one seller. Products and orders already belong to a seller, and
 one checkout can hold an order for each seller. You can add sellers later without a
@@ -21,8 +22,8 @@ deno task setup
 deno task aspire:start
 ```
 
-The setup task installs the streams, workers, sagas, triggers, AI and
-authentication plugins with the CLI, copies the files in `starter/resources/` to
+The setup task installs the streams, workers, sagas, triggers and AI plugins with
+the CLI, copies the files in `starter/resources/` to
 their places, generates the registries, and creates and seeds the database. You do
 not link packages or edit source files by hand. The starter uses SQLite by default;
 `netscript init <name> --from shop --db postgres` selects PostgreSQL, which Aspire
@@ -30,9 +31,29 @@ then provides. Running the seed again keeps the existing data.
 
 `deno task netscript <command>` runs the NetScript CLI that belongs to this project.
 
-Open the web app URL shown by Aspire. Overview shows saved orders, revenue,
-status charts and activity. Orders supports search, status filters, sorting and
-CSV export. Products shows the price and the stock of every variant.
+## Sign in
+
+1. Open the web app URL shown by Aspire. The back office is at `/admin` and asks you
+   to sign in.
+2. Enter `owner@example.com`, the owner in the sample data. The shop sends a code.
+3. Select **Open the inbox**. During development, email stays on your computer, so you
+   need no mail account. Enter the code on the sign-in page. Only the development server
+   has this inbox. It closes when you open that server to your network with
+   `NETSCRIPT_VITE_HOST`. A production build needs an SMTP server.
+
+Overview shows saved orders, revenue, status charts and activity. Orders supports
+search, status filters, sorting and CSV export. Products shows the price and the
+stock of every variant.
+
+Everybody with an email address can sign in, but only people who work for the seller can
+open the back office. To add a person, add the address to `STAFF` in
+`database/{{dbEngine}}/scripts/seed.ts`, then run `deno task netscript db seed`.
+
+The shop service checks every call: pages cannot skip the check, and the rules are in
+the contract next to each procedure. Staff only reads the products, customers and orders
+of its own seller. The activity and the background work on Overview cover all sellers, so
+limit them before you add a second one. A code works once, for 10 minutes. A session ends
+after seven days or when the person signs out.
 
 ## Follow an order
 
@@ -43,14 +64,9 @@ CSV export. Products shows the price and the stock of every variant.
 5. The order detail also provides **Send delivery webhook**, which uses the
    registered webhook trigger to enqueue the same fulfilment job.
 
-The webhook is deliberately public sample ingress for local development. Replace
-the sample `memory` verifier with your verifier before exposing it outside your demo.
-Sign in uses the normal authentication surface. External credentials are required
-to complete a real provider login; no demo identity is supplied.
-
 ## Connect the assistant
 
-Open **Assistant** (`/ai`). Without a supported model credential it shows the
+Open **Assistant** (`/admin/ai`). Without a supported model credential it shows the
 provider connection state and makes no model call. The setup task already
 installs its AI components, native server boundary, private streams host and
 per-user conversation storage. No manual source linking or shared stream key is
@@ -62,19 +78,8 @@ or select `openai-compatible:<model>` with `OPENAI_API_KEY` and optionally
 `OPENAI_BASE_URL`. Keep credentials in your server environment or private secret
 manager, then restart the app. Model names are owned by the installed AI plugin.
 
-Private conversations require the default **kv-oauth** authentication backend.
-Provide a stable `NETSCRIPT_AUTH_KV_OAUTH_KEY` (base64url-encoded 32 random bytes),
-real OAuth/OIDC client credentials and endpoints, and register the web app's
-`/auth/callback` URL with your provider. Follow the installed auth plugin README
-for its provider settings and secure-cookie transport requirements. Use HTTPS
-for deployment; local HTTP development requires `localhost` and the auth service's
-explicit local transport opt-in. Configure the environment before starting
-Aspire. An installed but unconfigured identity provider is not a working login.
-The alternative better-auth backend currently validates existing sessions; it
-does not provide this generated interactive sign-in path.
-
-After signing in, create a conversation, ask which orders await payment, refresh
-and reopen it. The agent uses the read-only `list_orders` and
+Create a conversation, ask which orders await payment, refresh and reopen it.
+Conversations are private to the person who is signed in. The agent uses the read-only `list_orders` and
 `get_order` MCP tools, which call the shop service. The same tools
 are available at the authenticated, same-origin POST endpoint
 `/api/assistant/mcp`. Transcript reads, sends and MCP calls verify the existing
@@ -90,16 +95,40 @@ one app host; use a shared ownership store for a multi-host deployment.
 | What callers can ask the shop, and the shape of the answers | `contracts/versions/v1/shop.contract.ts` |
 | What the shop does | `services/shop/src/application/shop.ts` |
 | The states of an order | `services/shop/src/domain/order.ts` |
+| Who may call a procedure | the `access` rule of the procedure in the contract |
+| Sign-in, codes, sessions and their limits | `services/shop/src/adapters/sign-in.ts` |
+| Email | `services/shop/src/adapters/mail.ts` |
 | How the shop reads and saves data | `services/shop/src/adapters/prisma-shop-store.ts` |
 | Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
-| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts` |
-| The pages | `apps/{{appName}}/routes/` |
+| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts` and `apps/{{appName}}/lib/account.ts` |
+| The pages of the back office | `apps/{{appName}}/routes/admin/` |
 | The background job, the saga and the webhook | `workers/jobs/fulfil-order.ts`, `sagas/order-fulfilment/` and `triggers/order-webhook.ts` |
 | The assistant and its tools | `ai/assistant/` |
 
 Change the contract first, then the service, then the page. After a change to the
 tables, run `deno task netscript db migrate` and `deno task netscript db generate`.
 `deno task --cwd services/shop test` runs the tests of the shop service.
+
+## Before you publish the shop
+
+1. Set `NODE_ENV=production` and an SMTP server in the environment of the shop service:
+   `SMTP_HOST` and `MAIL_FROM`, with `SMTP_USERNAME` and `SMTP_PASSWORD` if the server needs an
+   account. `SMTP_PORT` is 587 by default, and 465 uses TLS from the start. `MAIL_FROM_NAME` is the
+   name of the project by default. The shop then sends real email. Without an SMTP server, it
+   refuses to create codes.
+2. Serve the web app over HTTPS. The session cookie needs it everywhere except on localhost.
+3. Give the shop service and the workers the same private key file in
+   `NETSCRIPT_INSTALLATION_SECRET_FILE`. Aspire creates this file during development.
+   A new key ends all sessions.
+4. Add a limit for each visitor in front of the app. The shop limits codes and tries for each
+   email address, in the memory of one process.
+5. Keep the services of the plugins private. Only the web app and the webhook need a public
+   address.
+6. Replace the sample `memory` verifier of the webhook with your own. Without it, everybody can
+   start a fulfilment.
+7. Replace the sample data in `database/{{dbEngine}}/scripts/seed.ts` with your seller and your
+   people. Nobody receives email at `example.com`, so the sample owner cannot sign in to a
+   published shop.
 
 The application does not use the `starter/` folder after setup. It keeps this guide, the
 setup script and the original copies of the background resources.

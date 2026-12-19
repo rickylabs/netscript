@@ -4,14 +4,14 @@ import { projectChatSnapshot, resolveChatSnapshot } from '@netscript/fresh/ai';
 import { type StreamChunk, StreamProcessor } from '@tanstack/ai/client';
 import { createAssistant } from './ai/assistant/chat.ts';
 import { createThreadStore } from './ai/assistant/thread-store.ts';
-import { orderTools, type OrdersReader } from './ai/assistant/orders.ts';
+import { ordersReader, type OrdersReader, orderTools } from './ai/assistant/orders.ts';
 import { CHAT_STREAM_PATH } from './ai/assistant/contracts.ts';
 import { providerConfigured } from './ai/assistant/provider.ts';
 import { requirePrivateChatStreams } from './ai/assistant/stream-policy.ts';
 import { handleAssistant, readAssistant } from './ai/assistant/runtime.ts';
 import { createElement } from 'preact';
 import { renderToString as render } from 'preact-render-to-string';
-import { AssistantPage } from './apps/portal/routes/ai.tsx';
+import { AssistantPage } from './apps/portal/routes/admin/ai.tsx';
 import { RPCHandler } from '@orpc/server/fetch';
 import { ShopV1 } from './contracts/versions/v1/shop.contract.ts';
 import { secretWorkspace } from './secret-fixture.ts';
@@ -70,12 +70,12 @@ const order = {
 };
 const calls: Array<{ method: string; input: unknown; signal?: AbortSignal }> = [];
 const reader: OrdersReader = {
-  list(input, options) {
-    calls.push({ method: 'list', input, signal: options?.context?.signal });
+  list(input, signal) {
+    calls.push({ method: 'list', input, signal });
     return Promise.resolve({ data: [order], total: 1 });
   },
-  get(input, options) {
-    calls.push({ method: 'get', input, signal: options?.context?.signal });
+  get(input, signal) {
+    calls.push({ method: 'get', input, signal });
     return Promise.resolve(order);
   },
 };
@@ -457,33 +457,25 @@ Deno.test('public or misconfigured upstream streams fail closed', async () => {
   }
 });
 
-Deno.test('native runtime uses verified BFF subject, fails closed for absent/broken auth and ignores user headers', async () => {
+Deno.test('native runtime opens only for the visitor of the app and keeps the subject private', async () => {
   const s = await sandbox();
   const workspace = await secretWorkspace();
   const root = workspace.root;
   const oldKey = Deno.env.get('ANTHROPIC_API_KEY');
+  const visitor = { subject: 'upstream-verified-subject', accessToken: 'private-session' };
   try {
     Deno.env.set('ANTHROPIC_API_KEY', 'stub-never-sent');
-    assertEquals(await readAssistant(root, request('GET')), { state: 'sign-in' });
-    assertEquals((await handleAssistant(root, request('POST'), 'threads')).status, 401);
-    await Deno.mkdir(`${root}/auth`);
-    await Deno.writeTextFile(
-      `${root}/auth/bff.ts`,
-      `export async function handleBrowserAuth(request: Request) {
-      const cookie = request.headers.get('cookie');
-      if (cookie === 'verified=broken') return new Response(null, { status: 503 });
-      return Response.json({ authenticated: cookie === 'verified=alice', subject: cookie === 'verified=alice' ? 'upstream-verified-subject' : undefined });
-    }`,
+    const forged = request('GET');
+    forged.headers.set('x-user-id', visitor.subject);
+    assertEquals(await readAssistant(root, forged, undefined), { state: 'sign-in' });
+    assertEquals(
+      (await handleAssistant(root, request('POST'), undefined, 'threads')).status,
+      401,
     );
-    const forged = request('GET', undefined, '');
-    forged.headers.set('x-user-id', 'upstream-verified-subject');
-    assertEquals(await readAssistant(root, forged), { state: 'sign-in' });
-    assertEquals(await readAssistant(root, request('GET', undefined, 'broken')), {
-      state: 'unavailable',
-    });
-    assertEquals((await readAssistant(root, request('GET'))).state, 'ready');
-    const page = await readAssistant(root, request('GET'));
-    assert(!JSON.stringify(page).includes('upstream-verified-subject'));
+    const page = await readAssistant(root, request('GET'), visitor);
+    assertEquals(page.state, 'ready');
+    assert(!JSON.stringify(page).includes(visitor.subject));
+    assert(!JSON.stringify(page).includes(visitor.accessToken));
   } finally {
     if (oldKey === undefined) Deno.env.delete('ANTHROPIC_API_KEY');
     else Deno.env.set('ANTHROPIC_API_KEY', oldKey);
@@ -497,7 +489,7 @@ Deno.test('rendered page explains setup/sign-in/error and never seeds fictional 
   assertStringIncludes(setup, 'Connect your AI provider');
   assertStringIncludes(setup, 'ai/models.ts');
   assertStringIncludes(setup, 'ANTHROPIC_API_KEY');
-  assertStringIncludes(setup, '/sign-in');
+  assertStringIncludes(setup, '/admin/settings');
   assert(!setup.includes('<textarea'));
   assert(!setup.includes('assistant__message'));
   const signin = render(createElement(AssistantPage, { data: { state: 'sign-in' } }));
@@ -513,19 +505,22 @@ Deno.test('rendered page explains setup/sign-in/error and never seeds fictional 
 });
 
 Deno.test('the order tools find the shop service and call its v1 order procedures', async () => {
+  const { signal } = new AbortController();
   const handler = new RPCHandler({
     v1: {
       shop: {
         orders: {
-          list: ShopV1.orders.list.handler(({ input }) => reader.list(input)),
-          get: ShopV1.orders.get.handler(({ input }) => reader.get(input)),
+          list: ShopV1.orders.list.handler(({ input }) => reader.list(input, signal)),
+          get: ShopV1.orders.get.handler(({ input }) => reader.get(input, signal)),
         },
       },
     },
   });
   const paths: string[] = [];
+  const sessions = new Set<string | null>();
   const server = Deno.serve({ port: 0, onListen() {} }, async (req) => {
     paths.push(new URL(req.url).pathname);
+    sessions.add(req.headers.get('authorization'));
     const handled = await handler.handle(req, { prefix: '/api/rpc' });
     return handled.response ?? new Response(null, { status: 404 });
   });
@@ -533,11 +528,12 @@ Deno.test('the order tools find the shop service and call its v1 order procedure
   const old = Deno.env.get(key);
   Deno.env.set(key, `http://127.0.0.1:${server.addr.port}`);
   try {
-    const tools = await orderTools(new AbortController().signal);
+    const tools = await orderTools(signal, ordersReader('private-session'));
     const one = await tools.registry.dispatch('get_order', { id: 12 });
     assertStringIncludes(JSON.stringify(one.output), 'SO-10012');
     await tools.registry.dispatch('list_orders', { limit: 10 });
     assertEquals(paths, ['/api/rpc/v1/shop/orders/get', '/api/rpc/v1/shop/orders/list']);
+    assertEquals([...sessions], ['Bearer private-session']);
   } finally {
     await server.shutdown();
     if (old === undefined) Deno.env.delete(key);

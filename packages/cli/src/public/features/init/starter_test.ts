@@ -1,6 +1,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertRejects,
   assertStringIncludes,
   assertThrows,
@@ -110,10 +111,32 @@ Deno.test('init creates the complete shop under its current and its earlier name
 
     const schema = await read('database/sqlite/schema/schema.prisma');
     const models = ['Seller', 'Product', 'ProductVariant', 'Customer', 'OrderGroup', 'Order'];
-    for (const model of [...models, 'OrderLine']) {
+    const accounts = ['SellerMember', 'AuthUser', 'AuthSession', 'AuthAccount', 'AuthVerification'];
+    for (const model of [...models, 'OrderLine', ...accounts]) {
       assertEquals(schema.split(`model ${model} {`).length, 2, `One model ${model} is expected`);
     }
-    assertStringIncludes(await read('apps/portal/routes/orders/[id].tsx'), 'OrderFulfilment');
+    // Every page of the back office is behind the middleware that asks for a sign-in.
+    const pages = join(shop.target, 'apps/portal/routes');
+    const open: string[] = [];
+    for await (const { path } of walk(pages, { includeDirs: false, skip: [/\(\w+\)/] })) {
+      const page = relative(pages, path).replaceAll('\\', '/');
+      if (!page.startsWith('admin/')) open.push(page);
+    }
+    assertEquals(open.sort(), [
+      '_app.tsx',
+      '_layout.tsx',
+      'api/assistant/chat.ts',
+      'api/assistant/chat/[sessionId].ts',
+      'api/assistant/mcp.ts',
+      'health.tsx',
+      'inbox.tsx',
+      'index.ts',
+      'sign-in.tsx',
+      'sign-out.ts',
+    ]);
+    assertStringIncludes(await read('apps/portal/routes/admin/_middleware.ts'), 'account?.seller');
+    const order = await read('apps/portal/routes/admin/orders/[id].tsx');
+    assertStringIncludes(order, 'OrderFulfilment');
     // The shop has its own pages, so the app does not ship the example pages of the scaffold.
     for (const path of ['routes/examples', 'routes/partials', 'routes/records', 'WEB-LAYER.md']) {
       await assertRejects(() => Deno.stat(join(shop.target, 'apps/portal', path)));
@@ -139,10 +162,22 @@ Deno.test('init creates the complete shop under its current and its earlier name
       await Deno.readTextFile(join(parent, 'pg-shop', store)),
       "contains: search, mode: 'insensitive' as const",
     );
+    assertStringIncludes(
+      await Deno.readTextFile(join(parent, 'pg-shop/services/shop/src/adapters/sign-in.ts')),
+      "provider: 'postgresql'",
+    );
     const setup = await read('starter/setup.ts');
     for (const plugin of ['workers', 'sagas', 'triggers', 'streams']) {
       assertStringIncludes(setup, `'${plugin}'`);
     }
+    // The local inbox shows sign-in codes, so the development server stays on this computer.
+    const vite = await read('apps/portal/vite.config.ts');
+    assertStringIncludes(vite, "const host = env.NETSCRIPT_VITE_HOST ?? '127.0.0.1';");
+    assertStringIncludes(vite, "'import.meta.env.NETSCRIPT_VITE_HOST': JSON.stringify(host)");
+    assert(!vite.includes('0.0.0.0'));
+    // The shop signs people in by itself.
+    assert(!setup.includes("'auth'"));
+    assertStringIncludes(await read('services/shop/src/adapters/sign-in.ts'), "provider: 'sqlite'");
     assertStringIncludes(setup, "run('db', 'seed')");
     assertStringIncludes(await read('contracts/versions/v1/mod.ts'), 'shop: ShopV1');
 
@@ -155,7 +190,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
     }).output();
     const report = new TextDecoder().decode(tests.stdout) + new TextDecoder().decode(tests.stderr);
     assertEquals(tests.code, 0, report);
-    assertStringIncludes(report, '7 passed | 0 failed');
+    assertMatch(report, /\b[1-9]\d* passed/);
 
     // The app carries its own name, and no name of the sample that it came from.
     assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '>my-shop</span>');

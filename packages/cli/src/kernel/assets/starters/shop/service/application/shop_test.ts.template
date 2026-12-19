@@ -59,12 +59,12 @@ const firstPage: OrderListInput = { page: 1, limit: 25, sortBy: 'createdAt', sor
 
 Deno.test('a seller reads its own orders only', async () => {
   const { store } = memoryStore();
-  const shop = createShop({ store, currentSeller: () => Promise.resolve(2) });
-  assertEquals((await shop.orders(firstPage)).data.map(({ id }) => id), [2]);
-  assertEquals((await shop.order(2))?.reference, 'SO-2');
-  assertEquals(await shop.order(1), null);
-  assertEquals((await shop.products()).map(({ slug }) => slug), ['product-2']);
-  assertEquals((await shop.customers()).map(({ id }) => id), [2]);
+  const shop = createShop({ store });
+  assertEquals((await shop.orders(2, firstPage)).data.map(({ id }) => id), [2]);
+  assertEquals((await shop.order(2, 2))?.reference, 'SO-2');
+  assertEquals(await shop.order(2, 1), null);
+  assertEquals((await shop.products(2)).map(({ slug }) => slug), ['product-2']);
+  assertEquals((await shop.customers(2)).map(({ id }) => id), [2]);
 });
 
 Deno.test('a step that the order does not allow changes nothing', async () => {
@@ -72,7 +72,6 @@ Deno.test('a step that the order does not allow changes nothing', async () => {
   const updates: string[] = [];
   const shop = createShop({
     store,
-    currentSeller: () => Promise.resolve(1),
     activity: { record: (verb) => Promise.resolve(void updates.push(verb)) },
   });
   await assertRejects(() => shop.advance(1, 'confirm_payment'), OrderStepError);
@@ -97,7 +96,7 @@ Deno.test('a step that another call made faster is not made twice', async () => 
       return Promise.resolve();
     },
   };
-  const shop = createShop({ store, currentSeller: () => Promise.resolve(1), activity });
+  const shop = createShop({ store, activity });
   assertEquals((await shop.advance(1, 'start'))?.status, 'awaiting_payment');
   assertEquals(orders[0]!.status, 'awaiting_payment');
   assertEquals(updates, []);
@@ -110,7 +109,7 @@ Deno.test('an order stays changed when the activity feed is down', async () => {
   const activity: RecordActivityPublisher = {
     record: () => Promise.reject(new Error('The feed is down')),
   };
-  const shop = createShop({ store, currentSeller: () => Promise.resolve(1), activity });
+  const shop = createShop({ store, activity });
   assertEquals((await shop.advance(1, 'ship'))?.status, 'shipped');
   assertEquals(orders[0]!.status, 'shipped');
   assertEquals(await shop.advance(99, 'ship'), null);

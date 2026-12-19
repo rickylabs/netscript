@@ -8,7 +8,7 @@ export const assets = join(repository, 'packages/cli/src/kernel/assets/starters/
 
 export const destinations: Readonly<Record<string, string>> = {
   'app/loader.ts.template': 'apps/portal/lib/assistant.ts',
-  'app/page.tsx.template': 'apps/portal/routes/ai.tsx',
+  'app/page.tsx.template': 'apps/portal/routes/admin/ai.tsx',
   'app/AssistantChat.tsx.template': 'apps/portal/islands/AssistantChat.tsx',
   'app/assistant.css.template': 'apps/portal/assets/assistant.css',
   'app/threads-route.ts.template': 'apps/portal/routes/api/assistant/chat.ts',
@@ -36,12 +36,18 @@ export async function createFixture(): Promise<
       await write(target, source);
     }
   }
+  // The session of the assistant comes from the app, as in the real starter.
+  for (const file of ['account.ts', 'session.ts', 'shop.ts']) {
+    const source = await Deno.readTextFile(join(assets, '../app/lib', `${file}.template`));
+    await write(
+      `apps/portal/lib/${file}`,
+      renderTemplate(source, { appName: 'portal', projectName: 'my-shop' }),
+    );
+  }
   await write(
-    'fixtures/auth-bff.ts',
-    (await Deno.readTextFile(
-      join(repository, 'packages/cli/src/kernel/assets/auth/bff.ts.template'),
-    ))
-      .replaceAll('{{authServiceName}}', "'auth-api'"),
+    'apps/portal/lib/scaffold-service-context.ts',
+    "import type { InProcessServiceApp } from '@netscript/sdk/in-process';\n" +
+      'export const localServices = new Map<string, InProcessServiceApp>();\n',
   );
   const rootConfig = JSON.parse(await Deno.readTextFile(join(repository, 'deno.json')));
   const imports: Record<string, string> = { ...rootConfig.imports };
@@ -142,6 +148,7 @@ export async function createFixture(): Promise<
       compilerOptions: {
         strict: true,
         lib: ['deno.ns', 'deno.unstable', 'dom', 'dom.iterable'],
+        types: ['vite/client'],
         jsx: 'react-jsx',
         jsxImportSource: 'preact',
       },
