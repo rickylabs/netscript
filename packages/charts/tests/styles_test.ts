@@ -1,0 +1,59 @@
+import { assert, assertEquals } from '@std/assert';
+import { join } from '@std/path';
+import { SHEETS, stylesheetModule } from '../scripts/build-styles.ts';
+
+const styles = join(import.meta.dirname ?? '', '../src/styles');
+const sheets = await Promise.all(
+  Object.keys(SHEETS).map(async (name) => ({
+    name,
+    css: (await import(`../src/styles/${name}.sheet.ts`)).default as string,
+  })),
+);
+const all = sheets.map(({ css }) => css).join('\n');
+/** The rules without comments. */
+const rules = all.replace(/\/\*[\s\S]*?\*\//g, '');
+
+Deno.test('every stylesheet module is as new as its sources', async () => {
+  for (const { name } of sheets) {
+    const module = await Deno.readTextFile(join(styles, `${name}.sheet.ts`));
+    assertEquals(module, await stylesheetModule(name), `Run \`deno task styles:build\`: ${name}`);
+  }
+});
+
+Deno.test('every rule stands in the layer of the package', () => {
+  for (const { name, css } of sheets) {
+    assert(/@layer [\w., -]+/.test(css), name);
+    const outside = css.replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/@layer [^{;]+;/g, '');
+    let depth = 0;
+    let head = '';
+    for (const letter of outside) {
+      if (letter === '{') {
+        if (!depth++) assert(/^\s*(@layer|@property|@position-try)/.test(head), `${name}: ${head}`);
+        head = '';
+      } else if (letter === '}') depth--;
+      else if (!depth) head += letter;
+    }
+    assertEquals(depth, 0, name);
+  }
+});
+
+Deno.test('no color is fixed, because the theme decides', () => {
+  // A mask reads only how opaque a color is, so its black has no look.
+  const visible = rules.replace(/-?-?[\w-]*mask[\w-]*:[^;}]*/g, '');
+  assertEquals(visible.match(/#[0-9a-f]{3,8}\b/gi) ?? [], []);
+  assertEquals(visible.match(/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/g) ?? [], []);
+  assertEquals(visible.match(/:\s*(?:black|white|red|green|blue|gray|grey)\b/g) ?? [], []);
+});
+
+Deno.test('every color of a chart reads a role of the theme', () => {
+  const series = Array.from({ length: 8 }, (_, i) => `chart-${i + 1}`);
+  const parts = ['surface', 'ink', 'label', 'grid', 'axis', 'track'].map((part) => `chart-${part}`);
+  for (const role of [...series, ...parts, 'card', 'card-fg', 'muted-fg']) {
+    assert(rules.includes(`var(--ns-${role}`), role);
+  }
+});
+
+Deno.test('a rule of the theme wins without a special selector', () => {
+  assertEquals(rules.match(/!important/g) ?? [], []);
+});

@@ -1,0 +1,95 @@
+// deno-lint-ignore-file jsx-key -- nothing renders this list, so its elements need no keys
+/**
+ * The types of the columns. `deno test` checks them: a `@ts-expect-error` without an error under it
+ * is an error itself, so this file only compiles when every wrong column is refused.
+ */
+import { Between, Brush, Groups, Strip } from '../../src/axis/marks/mod.ts';
+import { createChart } from '../../src/axis/create-chart.ts';
+import { createMark } from '../../src/axis/create-mark.ts';
+import type { ChartContent } from '../../src/domain/content.ts';
+import type { ChartSettings, FormOf } from '../../src/domain/questions.ts';
+import { OverTime } from '../../src/questions/over-time.tsx';
+import { Spread } from '../../src/questions/spread.tsx';
+
+interface Day {
+  day: Date;
+  /** A decimal number of a database, as text. */
+  amount: `${number}`;
+  invitations: number;
+  answers: number | null;
+  team: string;
+  open: boolean;
+}
+
+const data: Day[] = [];
+const Sent = createChart<Day>();
+const Release = createMark<{ at: Date }>('Release', () => null);
+const root = { title: 'Invitations', data, x: 'day' } as const;
+const overTime = { ...root, y: 'invitations', label: 'Sent' } as const;
+
+/** Never called. The compiler reads it. */
+export const columns = (): ChartContent[] => [
+  // A number, a number that can be missing, and a decimal number as text are values.
+  <Sent.Line y='invitations' label='Sent' />,
+  <Sent.Area y='answers' label='Answers' />,
+  <Sent.Bar y='amount' label='Amount' before={{ y: 'invitations', label: 'Before' }} />,
+  // @ts-expect-error The row has no such column.
+  <Sent.Line y='invitation' label='Sent' />,
+  // @ts-expect-error A name is not a value.
+  <Sent.Line y='team' label='Team' />,
+  // @ts-expect-error A moment is not a value.
+  <Sent.Bar y='day' label='Day' />,
+  // @ts-expect-error A yes or a no is not a value.
+  <Sent.Bar y='open' label='Open' />,
+  // @ts-expect-error The earlier value is a column too.
+  <Sent.Bar y='amount' label='Amount' before={{ y: 'team', label: 'Before' }} />,
+  // @ts-expect-error A series needs a name for the legend and for a screen reader.
+  <Sent.Line y='invitations' />,
+  // @ts-expect-error The sum of names does not exist.
+  <Sent.Total y='team' label='Team' />,
+
+  // The position is a moment, a number or a name.
+  <Sent.Root {...root}>{null}</Sent.Root>,
+  <Sent.Root {...root} x='team'>{null}</Sent.Root>,
+  // @ts-expect-error A yes or a no is not a position.
+  <Sent.Root {...root} x='open'>{null}</Sent.Root>,
+  // @ts-expect-error The row has no such column.
+  <Sent.Root {...root} x='date'>{null}</Sent.Root>,
+  // @ts-expect-error A chart needs a title.
+  <Sent.Root data={data} x='day'>{null}</Sent.Root>,
+  // @ts-expect-error The rows have another type.
+  <Sent.Root {...root} data={[{ day: new Date() }]}>{null}</Sent.Root>,
+
+  <Between<Day> y='invitations' than='answers' />,
+  // @ts-expect-error A name is not a value.
+  <Between<Day> y='invitations' than='team' />,
+  // @ts-expect-error A name is not a value.
+  <Brush<Day> y='team' />,
+  // @ts-expect-error The row has no such column.
+  <Strip<Day> y='declined' label='Declined' />,
+  // @ts-expect-error The row has no such column.
+  <Groups<Day> by={(row) => row.week} />,
+  // @ts-expect-error The mark needs its moment.
+  <Release />,
+
+  <OverTime {...overTime} before={{ y: 'answers', label: 'Answers' }} />,
+  // @ts-expect-error A name is not a value.
+  <OverTime {...overTime} y='team' />,
+  // @ts-expect-error The row has no such column.
+  <OverTime {...overTime} x='date' />,
+  // @ts-expect-error The question has no such form.
+  <OverTime {...overTime} form='pie' />,
+  // @ts-expect-error A part is a column too.
+  <OverTime {...overTime} parts={[{ y: 'team', label: 'Team' }]} />,
+  // @ts-expect-error A spread takes the steps of bin().
+  <Spread title='Time until an answer' data={[1, 2, 3]} label='Invitations' />,
+];
+
+/** A form and a setting are names that the package knows. */
+export const forms: FormOf<'spread'>[] = ['bars', 'curve', 'mirror', 'bands', 'dots'];
+// @ts-expect-error The setting has no such value.
+export const marks: ChartSettings = { marks: 'shiny' };
+// @ts-expect-error The question has no such form.
+export const form: ChartSettings = { forms: { time: 'dots' } };
+
+Deno.test('wrong columns, forms and settings do not compile', () => {});

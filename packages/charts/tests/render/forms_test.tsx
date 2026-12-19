@@ -1,0 +1,113 @@
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { CHART_QUESTIONS } from '../../src/domain/questions.ts';
+import { OverTime } from '../../src/questions/over-time.tsx';
+import { bin, Spread } from '../../src/questions/spread.tsx';
+import { hours } from '../browser/data.ts';
+import { count, handlersOf, html, SENT } from './fixtures.tsx';
+
+const ANSWERS = { title: 'Time until an answer', label: 'Invitations', data: bin(hours, 4, 48) };
+
+Deno.test('OverTime draws every form with a title, axes and a table', async (t) => {
+  for (const form of CHART_QUESTIONS.time) {
+    await t.step(form, () => {
+      const page = html(<OverTime {...SENT} form={form} />);
+      assertStringIncludes(page, `data-form="${form}"`);
+      assertStringIncludes(page, 'Invitations');
+      assertStringIncludes(page, 'Goal 40');
+      assertEquals(count(page, '<figure'), 1);
+      // The table has the visible rows, and `brush` starts with the later half of them.
+      assertEquals(count(page, '<tr'), form === 'brush' ? 17 : 32);
+      assert(!/NaN|undefined|Infinity|\[object/.test(page), form);
+    });
+  }
+});
+
+Deno.test('Spread draws every form with its middle', async (t) => {
+  for (const form of CHART_QUESTIONS.spread) {
+    await t.step(form, () => {
+      const page = html(<Spread {...ANSWERS} form={form} />);
+      assertStringIncludes(page, `data-form="${form}"`);
+      assertStringIncludes(page, 'Median');
+      assertStringIncludes(page, 'in the middle');
+      assert(!/NaN|undefined|Infinity|\[object/.test(page), form);
+    });
+  }
+});
+
+Deno.test('an unknown form and a form without its data fall back', () => {
+  const form = (props: object) =>
+    /data-form="(\w+)"/.exec(html(<OverTime {...SENT} {...props} />))?.[1];
+  assertEquals(form({ form: 'unknown' }), 'area');
+  assertEquals(form({ form: 'stack', parts: [] }), 'bars');
+  assertEquals(form({ form: 'weeks', groups: undefined }), 'bars');
+  assertEquals(form({ form: 'level', goal: undefined }), 'bars');
+  assertEquals(form({ form: 'limit', goal: undefined }), 'area');
+  assertEquals(form({ form: 'diff', before: undefined }), 'area');
+});
+
+Deno.test('the server sends no event handler, so a chart works outside of an island', () => {
+  for (const form of CHART_QUESTIONS.time) {
+    assertEquals(handlersOf(<OverTime {...SENT} form={form} live={60_000} />), [], form);
+  }
+  for (const form of CHART_QUESTIONS.spread) {
+    assertEquals(handlersOf(<Spread {...ANSWERS} form={form} />), [], form);
+  }
+});
+
+Deno.test('the server sends no control that needs a script', () => {
+  const page = html(<OverTime {...SENT} form='brush' live={86_400_000 * 7} />);
+  for (const part of ['<button', '<input', 'role="slider"', 'type="range"']) {
+    assert(!page.includes(part), part);
+  }
+});
+
+Deno.test('a chart without data says so in place of its axes', async (t) => {
+  const texts = {
+    loading: 'Loading',
+    empty: 'No data yet',
+    unavailable: 'The data could not be loaded. Reload the page to try again.',
+  } as const;
+  for (const [status, text] of Object.entries(texts)) {
+    await t.step(status, () => {
+      const page = html(<OverTime {...SENT} status={status as keyof typeof texts} />);
+      assertStringIncludes(page, text);
+      assert(!page.includes('<table'));
+      assertEquals(page.includes('aria-busy="true"'), status === 'loading');
+    });
+  }
+  await t.step('rows without a value are empty', () => {
+    assertStringIncludes(html(<OverTime {...SENT} data={[]} />), 'data-status="empty"');
+    const page = html(<Spread {...ANSWERS} data={[]} />);
+    assertStringIncludes(page, 'data-status="empty"');
+    assert(!page.includes('in the middle'));
+  });
+  await t.step('partial data keeps its chart and its table', () => {
+    const page = html(<OverTime {...SENT} status='partial' />);
+    assertStringIncludes(page, 'Some data is still missing');
+    assertStringIncludes(page, '<table');
+  });
+});
+
+Deno.test('the table shows 500 rows and says how many there are', () => {
+  const data = Array.from({ length: 1400 }, (_, i) => ({
+    day: new Date(Date.UTC(2022, 0, 1 + i)),
+    invitations: i,
+  }));
+  const page = html(
+    <OverTime title='Invitations' data={data} x='day' y='invitations' label='Sent' />,
+  );
+  assertEquals(count(page, '<tr'), 501);
+  assertStringIncludes(
+    page,
+    'The first 500 of 1,400 rows. Show a shorter period to see the others.',
+  );
+});
+
+Deno.test('a spread says what the last bar or a dot counts', () => {
+  const page = (form: typeof CHART_QUESTIONS.spread[number]) =>
+    html(<Spread {...ANSWERS} form={form} />);
+  assertStringIncludes(page('bars'), 'The last bar counts everything over 48');
+  assertStringIncludes(page('curve'), 'more over 48');
+  assertStringIncludes(page('dots'), 'One dot: ');
+  assertStringIncludes(html(<Spread {...ANSWERS} data={bin([0.1, 0.3, 0.6], 0.25)} />), '0.25');
+});
