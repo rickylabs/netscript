@@ -1,6 +1,8 @@
 export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'ai',
   'aspire',
+  // No template imports the charts yet. An app can add them without the minimum-age window.
+  'charts',
   'cli',
   'config',
   'cron',

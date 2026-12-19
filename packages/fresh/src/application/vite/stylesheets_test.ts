@@ -22,7 +22,7 @@ Deno.test('a stylesheet module gives back the characters that its generator esca
 
 Deno.test('a module without one generated template literal is refused', () => {
   for (const code of ['export default 1;', 'const css = `a{}`;', 'export default `a{}`;']) {
-    assertThrows(() => readStylesheetModule(code, 'a.sheet.ts'), Error, 'a.sheet.ts is not');
+    assertThrows(() => readStylesheetModule(code, 'a.sheet.ts'), Error, 'stylesheet in a.sheet.ts');
   }
 });
 

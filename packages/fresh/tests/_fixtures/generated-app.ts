@@ -9,6 +9,8 @@ const pageColor = 'rgb(37, 99, 235)';
 const changedColor = 'rgb(22, 163, 74)';
 // The check mark, the backtick and the dollar sign cover each character that the module escapes.
 const badgeStyle = ' ' + pageColor + ' "✓`${x}"';
+// The form and the text come from the app shell, and the layout from the stylesheet of the package.
+const chart = ' bars Werte als Tabelle grid ';
 const stylesheetModule = 'packages/stylesheet-fixture/styles/badge.sheet.ts';
 
 async function command(
@@ -27,11 +29,26 @@ async function command(
   }
 }
 
+/** Add every entry of a package to the import map of an app, from the workspace or from JSR. */
+async function importPackage(
+  folder: string,
+  mode: 'local' | 'jsr',
+  source: string,
+  directory: string,
+) {
+  const { name, version, exports } = JSON.parse(await Deno.readTextFile(join(source, 'deno.json')));
+  const file = join(folder, 'deno.json');
+  const config = JSON.parse(await Deno.readTextFile(file));
+  for (const [key, path] of Object.entries<string>(exports)) {
+    config.imports[name + key.slice(1)] = mode === 'local'
+      ? '../../packages/' + directory + '/' + path.slice(2)
+      : 'jsr:' + name + '@' + version + key.slice(1);
+  }
+  await Deno.writeTextFile(file, JSON.stringify(config));
+}
+
 /** Install a package that brings its styles as a generated module, from the workspace or from JSR. */
 async function addStylesheetPackage(root: string, app: string, mode: 'local' | 'jsr') {
-  const { name, version, exports } = JSON.parse(
-    await Deno.readTextFile(join(stylesheetPackage, 'deno.json')),
-  );
   const folder = join(root, 'packages/stylesheet-fixture');
   if (mode === 'local') {
     await cp(stylesheetPackage, folder, { recursive: true });
@@ -40,14 +57,7 @@ async function addStylesheetPackage(root: string, app: string, mode: 'local' | '
     project.workspace.push('./packages/stylesheet-fixture');
     await Deno.writeTextFile(workspace, JSON.stringify(project));
   }
-  const file = join(app, 'deno.json');
-  const config = JSON.parse(await Deno.readTextFile(file));
-  for (const [key, path] of Object.entries<string>(exports)) {
-    config.imports[name + key.slice(1)] = mode === 'local'
-      ? '../../packages/stylesheet-fixture/' + path.slice(2)
-      : 'jsr:' + name + '@' + version + key.slice(1);
-  }
-  await Deno.writeTextFile(file, JSON.stringify(config));
+  await importPackage(app, mode, stylesheetPackage, 'stylesheet-fixture');
 }
 
 async function extend(root: string, app: string, imports: Record<string, string>) {
@@ -132,8 +142,13 @@ import { Badge } from '@netscript/stylesheet-fixture/badge';
 import BadgeIsland from '@netscript/stylesheet-fixture/island';
 import { DeferComponent } from '@netscript/fresh/defer/island';
 import { Partial } from '@netscript/fresh-runtime/runtime';
+import { OverTime } from '@netscript/charts/over-time';
+import { days } from '@app/lib/charts.ts';
+import Sent from '@app/islands/Sent.tsx';
 export default define.page(function Resolver() {
   return <main><h1>Resolver page</h1><Counter label={label}/>
+    <OverTime title="Page" data={days} x="day" y="sent" label="Sent" />
+    <Sent title="Island" days={days} />
     <Badge id="page-badge">In a page</Badge><BadgeIsland />
     <Partial name="details"><p>Waiting for details</p>
       <DeferComponent action="/resolver" partial="/details" searchParams="filter=ready" />
@@ -146,10 +161,15 @@ export default define.page(function Resolver() {
     join(app, 'routes/details.tsx'),
     `
 import { define } from '@app/utils.ts';
+import { ChartScope } from '@netscript/charts';
 import { Partial } from '@netscript/fresh-runtime/runtime';
+import { chartOptions, days } from '@app/lib/charts.ts';
+import Sent from '@app/islands/Sent.tsx';
 export const config = { skipInheritedLayouts: true, skipAppWrapper: true };
+// The server renders this part without the app shell, so it needs the settings of the shell.
 export default define.page(function Details() {
-  return <Partial name="details"><p>Deferred content arrived</p></Partial>;
+  return <Partial name="details"><p>Deferred content arrived</p>
+    <ChartScope {...chartOptions}><Sent title="Deferred" days={days} /></ChartScope></Partial>;
 });
 `,
   );
@@ -157,14 +177,59 @@ export default define.page(function Details() {
     join(app, 'routes/destination.tsx'),
     `
 import { define } from '@app/utils.ts';
+import { days } from '@app/lib/charts.ts';
+import Sent from '@app/islands/Sent.tsx';
 export default define.page(function Destination() {
-  return <h1>Destination page</h1>;
+  return <><h1>Destination page</h1><Sent title="Destination" days={days} /></>;
 });
 `,
   );
   await Deno.writeTextFile(
     join(app, 'routes/(design)/design/private-probe.tsx'),
     'export default function PrivateDesign() { return <p>design-only-sentinel</p>; }\n',
+  );
+}
+
+/**
+ * Charts in a page, in islands, in a deferred part and on a page that a navigation opens. The app
+ * shell sets a form and a text that differ from the defaults, so a chart that misses them is seen.
+ */
+async function addCharts(app: string, mode: 'local' | 'jsr') {
+  await importPackage(app, mode, join(repository, 'packages/charts'), 'charts');
+  await Deno.writeTextFile(
+    join(app, 'lib/charts.ts'),
+    `
+import type { ChartProviderProps } from '@netscript/charts';
+export const chartOptions: Omit<ChartProviderProps, 'children'> = {
+  settings: { forms: { time: 'bars' }, marks: 'hatch' },
+  locale: 'de-CH',
+  messages: { table: 'Werte als Tabelle' },
+};
+export const days: { day: Date; sent: number }[] = [12, 18, 9, 24].map((sent, i) => ({
+  day: new Date(Date.UTC(2026, 4, 4 + i)), sent,
+}));
+`,
+  );
+  await Deno.writeTextFile(
+    join(app, 'islands/Sent.tsx'),
+    `
+import { OverTime } from '@netscript/charts/over-time';
+export default function Sent({ title, days }: { title: string; days: { day: Date; sent: number }[] }) {
+  return <OverTime title={title} data={days} x="day" y="sent" label="Sent" />;
+}
+`,
+  );
+  const shell = join(app, 'routes/_app.tsx');
+  const source = await Deno.readTextFile(shell);
+  assertStringIncludes(source, '<Component />');
+  await Deno.writeTextFile(
+    shell,
+    "import { ChartProvider } from '@netscript/charts';\n" +
+      "import { chartOptions } from '@app/lib/charts.ts';\n" +
+      source.replace(
+        '<Component />',
+        '<ChartProvider {...chartOptions}><Component /></ChartProvider>',
+      ),
   );
 }
 
@@ -202,7 +267,7 @@ async function editStylesheet(root: string, dir: string, session: string, url: s
   ], dir);
   assertEquals(JSON.parse(result), { colors: [changedColor, changedColor], sameDocument: true });
   const response = await fetch(url);
-  const links = [...(await response.text()).matchAll(/href="([^"]*__netscript\/sheets[^"]*)"/g)];
+  const links = [...(await response.text()).matchAll(/href="([^"]*stylesheet-fixture[^"]*)"/g)];
   assertEquals(links.length, 1);
   const css = await fetch(new URL(links[0][1], url), { headers: { accept: 'text/css' } });
   assertStringIncludes(await css.text(), changedColor);
@@ -293,10 +358,21 @@ async function exercise(
           return [element.textContent, getComputedStyle(element).color,
             getComputedStyle(element, '::after').content].join(' ');
         }));
+        // The grid shows that the stylesheet of the package applies.
+        const charts = target => target.evaluate(() =>
+          [...document.querySelectorAll('[data-scope="plot"]')].map(chart => [
+            chart.querySelector('[data-part="title"]').textContent,
+            chart.dataset.form,
+            chart.querySelector('summary').textContent,
+            getComputedStyle(chart.querySelector('[data-part="frame"]')).display,
+            chart.querySelector('[data-part="keys"]') ? 'keys' : 'still',
+          ].join(' ')));
+        const keys = title => page.locator('figure', { hasText: title })
+          .locator('[data-part="keys"]').waitFor({ timeout: 10000 });
         const plain = await page.context().browser().newContext({ javaScriptEnabled: false });
         const page2 = await plain.newPage();
         await page2.goto(${JSON.stringify(url)});
-        const withoutScript = await badges(page2);
+        const withoutScript = [...await badges(page2), ...await charts(page2)];
         await plain.close();
         page.on('pageerror', err => errors.push(err.message));
         page.on('console', msg => {
@@ -320,7 +396,9 @@ async function exercise(
           await button.click({ timeout: 5000 });
           const label = await button.textContent();
           await page.getByText('In an island').waitFor({ timeout: 5000 });
-          const withScript = await badges(page);
+          await keys('Island');
+          await keys('Deferred');
+          const withScript = [...await badges(page), ...await charts(page)];
           const before = await page.evaluate(() => {
             globalThis.initialDocument = document;
             const { coordinator, label, shared, browser } = globalThis.probe;
@@ -328,6 +406,8 @@ async function exercise(
             return { label, shared, browser };
           });
           await page.getByRole('heading', { name: 'Destination page' }).waitFor({ timeout: 10000 });
+          await keys('Destination');
+          const destination = await charts(page);
           const after = await page.evaluate(async () => {
             const { coordinator, changes } = globalThis.probe;
             await coordinator.dispose();
@@ -337,7 +417,7 @@ async function exercise(
               changes,
             };
           });
-          return { errors, requests, label, before, after, withoutScript, withScript };
+          return { errors, requests, label, before, after, withoutScript, withScript, destination };
         } catch (error) {
           throw Error(JSON.stringify({ errors, requests, error: error.message }));
         }
@@ -349,8 +429,18 @@ async function exercise(
       label: 'Plugin island: 1',
       before: { label: 'Plugin island', shared: true, browser: true },
       after: { sameDocument: true, path: '/destination', changes: ['push:/destination'] },
-      withoutScript: ['In a page', 'On the server'].map((text) => text + badgeStyle),
-      withScript: ['In a page', 'In an island'].map((text) => text + badgeStyle),
+      withoutScript: [
+        ...['In a page', 'On the server'].map((text) => text + badgeStyle),
+        'Page' + chart + 'still',
+        'Island' + chart + 'still',
+      ],
+      withScript: [
+        ...['In a page', 'In an island'].map((text) => text + badgeStyle),
+        'Page' + chart + 'still',
+        'Island' + chart + 'keys',
+        'Deferred' + chart + 'keys',
+      ],
+      destination: ['Destination' + chart + 'keys'],
     });
     if (dev && mode === 'local') await editStylesheet(join(app, '../..'), dir, session, url);
   } finally {
@@ -448,6 +538,7 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
     );
     await addStylesheetPackage(root, app, mode);
     await extend(root, app, imports);
+    await addCharts(app, mode);
     const files = [
       'main.ts',
       'client.ts',
