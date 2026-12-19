@@ -22,7 +22,7 @@ for (const [kind, refs] of [
   if (installed) continue;
   const args = ['plugin', 'install', kind, '--name', kind, '--app', '{{appName}}', '--no-samples', '--no-db'];
   if (refs) args.push('--plugin-refs', refs);
-  if (kind === 'workers' || kind === 'sagas') args.push('--service-refs', 'orders');
+  if (kind === 'workers' || kind === 'sagas') args.push('--service-refs', 'shop');
   if (kind === 'sagas') args.push('--saga-store-backend', 'kv');
   await run(...args);
 }
@@ -50,12 +50,12 @@ for (const path of ['plugins/streams/scaffold.plugin.json', 'streams/scaffold.pl
   const manifest = JSON.parse(text);
   manifest.linking ??= {};
   manifest.linking.consumers ??= {};
-  manifest.linking.consumers.services = [...new Set([...(manifest.linking.consumers.services ?? []), 'orders'])];
+  manifest.linking.consumers.services = [...new Set([...(manifest.linking.consumers.services ?? []), 'shop'])];
   await Deno.writeTextFile(file, JSON.stringify(manifest, null, 2) + '\n');
 }
 const settingsFile = new URL('appsettings.json', root);
 const settings = JSON.parse(await Deno.readTextFile(settingsFile));
-settings.NetScript.Services.orders.PluginReferences = [...new Set([...(settings.NetScript.Services.orders.PluginReferences ?? []), 'streams'])];
+settings.NetScript.Services.shop.PluginReferences = [...new Set([...(settings.NetScript.Services.shop.PluginReferences ?? []), 'streams'])];
 // Keep the ordinary streams resource identity and references, adding native per-prefix auth.
 settings.NetScript.Plugins.streams.InstalledFrom ??= settings.NetScript.Plugins.streams.Entrypoint;
 settings.NetScript.Plugins.streams.Workdir = '.';

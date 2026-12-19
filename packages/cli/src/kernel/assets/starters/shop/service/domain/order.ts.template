@@ -1,0 +1,32 @@
+import type { OrderStatus, OrderStep } from '@{{projectName}}/contracts';
+
+/** For each step, the states that allow it and the state that follows. */
+const STEPS: Readonly<Record<OrderStep, Readonly<Partial<Record<OrderStatus, OrderStatus>>>>> = {
+  start: {
+    pending: 'awaiting_payment',
+    awaiting_payment: 'awaiting_payment',
+    paid: 'paid',
+    shipped: 'shipped',
+  },
+  confirm_payment: { awaiting_payment: 'paid', paid: 'paid', shipped: 'shipped' },
+  ship: { paid: 'shipped', shipped: 'shipped' },
+};
+
+/** The state does not allow the requested step. */
+export class OrderStepError extends Error {
+  override readonly name = 'OrderStepError';
+  constructor(readonly status: OrderStatus, readonly step: OrderStep) {
+    super(`The step "${step}" is not possible for an order with the status "${status}".`);
+  }
+}
+
+/**
+ * The next state of an order.
+ *
+ * A job can run twice, so a step that has already happened keeps the current state.
+ */
+export function nextStatus(status: OrderStatus, step: OrderStep): OrderStatus {
+  const next = STEPS[step][status];
+  if (!next) throw new OrderStepError(status, step);
+  return next;
+}

@@ -1,0 +1,16 @@
+/* Additions of the shop to the shared page styles. */
+.shop-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1rem; }
+.shop-actions form { margin: 0; }
+.shop-stock { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.shop-address { font-size: .875rem; font-style: normal; line-height: 1.6; }
+.shop-totals { margin: 1rem 0 0 auto; width: min(100%, 18rem); font-size: .875rem; }
+.shop-totals > div { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+.shop-totals dd { margin: 0; font-variant-numeric: tabular-nums; }
+.shop-facts { margin-block: 0; }
+.shop-step:not([data-done='true']) { color: var(--ns-muted-fg); }
+.shop-step:not([data-done='true']) strong { font-weight: 500; }
+.shop-step:not([data-done='true']) .workspace-timeline-dot {
+  background: none;
+  border: 1px solid var(--ns-border-strong, var(--ns-border));
+}
+.workspace-record-pagination { position: static; }
