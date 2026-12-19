@@ -1,6 +1,6 @@
 {
   "name": "@netscript/push-webpush",
-  "version": "0.0.11",
+  "version": "0.0.12-canary.8",
   "description": "Sovereign W3C Web Push (RFC 8030 / RFC 8291 aes128gcm / RFC 8292 ES256 VAPID / Declarative Web Push) adapter for NetScript using pure Deno WebCrypto with zero npm runtime dependencies.",
   "license": "Apache-2.0",
   "exports": {
@@ -9,7 +9,7 @@
     "./testing": "./src/testing/mod.ts"
   },
   "imports": {
-    "@netscript/plugin-notifications-core": "jsr:@netscript/plugin-notifications-core@0.0.11",
+    "@netscript/plugin-notifications-core": "jsr:@netscript/plugin-notifications-core@0.0.12-canary.8",
     "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
     "@std/assert": "jsr:@std/assert@^1"
   },
