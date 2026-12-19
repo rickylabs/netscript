@@ -53,6 +53,29 @@ export const statsGridFixtures: readonly ContractRenderFixture[] = [
   },
   {
     component: 'stats-grid',
+    scenario: 'change-and-tone',
+    props: ['children', 'label', 'value', 'detail', 'delta', 'change', 'deltaTone', 'tone'],
+    parts: ['detail', 'delta'],
+    attributes: ['data-delta', 'data-tone'],
+    render: () => (
+      <StatsGrid>
+        {(['primary', 'info', 'success', 'warning', 'destructive'] as const).map((tone) => (
+          <StatsGrid.Card
+            key={tone}
+            label='Refunds'
+            value='1.8%'
+            tone={tone}
+            delta='up'
+            change='+0.2 pt'
+            deltaTone='warning'
+            detail='vs last month'
+          />
+        ))}
+      </StatsGrid>
+    ),
+  },
+  {
+    component: 'stats-grid',
     scenario: 'automatic-defaults',
     props: ['children', 'label', 'value'],
     render: () => (

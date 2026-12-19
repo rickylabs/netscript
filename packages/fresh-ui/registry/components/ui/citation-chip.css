@@ -14,7 +14,7 @@
   border: 1px solid var(--ns-primary-border);
   border-radius: var(--ns-radius-sm);
   background: var(--ns-primary-subtle);
-  color: var(--ns-primary);
+  color: var(--ns-primary-text);
   font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-3xs);
   font-weight: 600;

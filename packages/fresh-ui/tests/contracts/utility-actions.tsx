@@ -1,4 +1,5 @@
 import { Button } from '../../registry/components/ui/button.tsx';
+import { ActionBar } from '../../registry/components/ui/action-bar.tsx';
 import { ButtonGroup } from '../../registry/components/ui/button-group.tsx';
 import { Toggle } from '../../registry/components/ui/toggle.tsx';
 import { ToggleGroup } from '../../registry/components/ui/toggle-group.tsx';
@@ -65,6 +66,24 @@ export const actionFixtures: readonly ContractRenderFixture[] = [
       ),
     }))
   ),
+  ...(['floating', 'inline'] as const).map((variant) => ({
+    component: 'action-bar',
+    scenario: variant,
+    props: ['variant', 'label', 'count', 'actions', 'main', 'onClose', 'closeLabel'],
+    parts: ['bar', 'count', 'separator', 'actions', 'close', 'main'],
+    attributes: ['data-variant'],
+    render: () => (
+      <ActionBar
+        label='Selected orders'
+        variant={variant}
+        count='3 selected'
+        main={<Button>New order</Button>}
+        onClose={() => {}}
+      >
+        <Button variant='ghost'>Export</Button>
+      </ActionBar>
+    ),
+  })),
 ];
 
 /** The matching Playwright assertions live in gap-tests/actions.spec.ts. */

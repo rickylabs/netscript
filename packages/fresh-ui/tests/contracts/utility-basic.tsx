@@ -189,6 +189,13 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
     parts: ['icon', 'label', 'kbd'],
   },
   {
+    component: 'search',
+    props: ['end'],
+    scenario: 'end control',
+    render: () => <Search end={<button type='button'>Account</button>} />,
+    parts: ['frame', 'icon', 'label', 'kbd', 'end'],
+  },
+  {
     component: 'dropzone',
     props: [],
     scenario: 'picker',

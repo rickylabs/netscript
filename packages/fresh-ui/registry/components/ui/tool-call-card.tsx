@@ -7,7 +7,7 @@
  */
 
 import type { DetailsHTMLAttributes, VNode } from 'preact';
-import { resolveStatusTone } from '@netscript/fresh-ui/primitives';
+import { Icon, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import { Badge, type BadgeVariant } from './badge.tsx';
 import { Spinner } from './spinner.tsx';
@@ -64,7 +64,7 @@ export function ToolCallCard(
           data-scope='tool-call-card'
           aria-hidden='true'
         >
-          ƒ
+          <Icon name='wrench' />
         </span>
         <span class='ns-tool-call__name' data-part='name' data-scope='tool-call-card'>{name}</span>
         {status === 'running' ? <Spinner size='sm' /> : null}
@@ -75,7 +75,7 @@ export function ToolCallCard(
           data-scope='tool-call-card'
           aria-hidden='true'
         >
-          ▾
+          <Icon name='chevron-down' />
         </span>
       </summary>
       <div class='ns-tool-call__panel' data-part='panel' data-scope='tool-call-card'>
