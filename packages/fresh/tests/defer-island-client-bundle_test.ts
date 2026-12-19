@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
-import { fromFileUrl } from '@std/path';
+import { fromFileUrl, join } from '@std/path';
 import { buildFixture, islandEntries, readClientAsset } from './_fixtures/vite-runtime.ts';
 
 const FIXTURE_ROOT = fromFileUrl(
@@ -39,7 +39,7 @@ Deno.test('vite build copies the files of static/ to the public output', async (
     await buildFixture(FIXTURE_ROOT, outputDir);
     assertEquals(
       await readClientAsset(outputDir, 'pictures/square.svg'),
-      await Deno.readTextFile(new URL('./static/pictures/square.svg', `file://${FIXTURE_ROOT}`)),
+      await Deno.readTextFile(join(FIXTURE_ROOT, 'static/pictures/square.svg')),
     );
   } finally {
     await Deno.remove(outputDir, { recursive: true });
