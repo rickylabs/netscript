@@ -1,5 +1,7 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
+import { options } from 'preact';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { Button } from '../../../../registry/components/ui/button.tsx';
 import { HoverCard } from '../../../../registry/components/ui/hover-card.tsx';
 import { IconButton } from '../../../../registry/components/ui/icon-button.tsx';
 import { NavigationMenu } from '../../../../registry/components/ui/navigation-menu.tsx';
@@ -72,6 +74,35 @@ Deno.test('pagination preserves enabled clicks and cancels disabled keys with or
     assert(event.defaultPrevented && event.cancelBubble);
     assertEquals(calls, 1);
   }
+});
+
+Deno.test('an unavailable destination carries no handler of its own, so a server page can render it', () => {
+  const previous = options.vnode;
+  const handlers: string[] = [];
+  options.vnode = (vnode) => {
+    for (const [name, value] of Object.entries(vnode.props ?? {})) {
+      if (/^on/i.test(name) && typeof value === 'function') handlers.push(name);
+    }
+    previous?.(vnode);
+  };
+  try {
+    for (
+      const unavailable of [
+        () => <Pagination.Link disabled>2</Pagination.Link>,
+        () => <Pagination.Previous disabled>Previous</Pagination.Previous>,
+        () => <Pagination.Next state='disabled'>Next</Pagination.Next>,
+        () => <Button type='link' href='/next' disabled>Next</Button>,
+        () => <Button type='link' href='/next' loading>Next</Button>,
+      ]
+    ) {
+      const markup = render(unavailable());
+      assert(!markup.includes('href='), markup);
+      assertStringIncludes(markup, 'aria-disabled="true"');
+    }
+  } finally {
+    options.vnode = previous;
+  }
+  assertEquals(handlers, []);
 });
 
 Deno.test('site navigation marks a native destination and hover previews keep a named trigger', () => {
