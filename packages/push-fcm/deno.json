@@ -1,6 +1,6 @@
 {
   "name": "@netscript/push-fcm",
-  "version": "0.0.11",
+  "version": "0.0.12-canary.10",
   "description": "Firebase Cloud Messaging (FCM) HTTP v1 push provider adapter for NetScript using pure Deno WebCrypto RS256 OAuth2 JWT exchange with zero npm runtime dependencies.",
   "license": "Apache-2.0",
   "exports": {
@@ -8,7 +8,7 @@
     "./testing": "./src/testing/mod.ts"
   },
   "imports": {
-    "@netscript/plugin-notifications-core": "jsr:@netscript/plugin-notifications-core@0.0.11",
+    "@netscript/plugin-notifications-core": "jsr:@netscript/plugin-notifications-core@0.0.12-canary.10",
     "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
     "@std/assert": "jsr:@std/assert@^1"
   },
