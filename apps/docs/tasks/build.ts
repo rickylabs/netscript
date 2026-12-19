@@ -9,10 +9,13 @@ import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { pageAddress } from '../content/links.ts';
 import { APP_ROOT, writeSite } from './app.ts';
+import { requestPage, stopProcess } from './built-server.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
 const DIST_DIR = join(APP_ROOT, 'dist');
 const START_LIMIT_MS = 60_000;
+const PAGE_LIMIT_MS = 30_000;
+const STOP_LIMIT_MS = 5_000;
 
 const started = performance.now();
 const site = await writeSite();
@@ -50,22 +53,14 @@ async function savePages(keys: readonly string[]): Promise<void> {
   try {
     await Promise.race([waitForServer(origin), stopped]);
     for (const key of keys) {
-      const response = await fetch(origin + pageAddress(site.baseUrl, key));
-      const body = await response.text();
-      if (!response.ok) {
-        throw new Error(
-          `${response.url} answered with status ${response.status}. Correct the error that the ` +
-            'server printed above, and run "deno task build" again.',
-        );
-      }
+      const body = await requestPage(origin + pageAddress(site.baseUrl, key), PAGE_LIMIT_MS);
       const file = join(DIST_DIR, key, 'index.html');
       await Deno.mkdir(dirname(file), { recursive: true });
       await Deno.writeTextFile(file, body);
     }
   } finally {
     stopped.catch(() => {});
-    server.kill();
-    await server.status;
+    await stopProcess(server, STOP_LIMIT_MS);
   }
 }
 

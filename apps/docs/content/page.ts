@@ -2,7 +2,7 @@ import type { Heading, Nodes, Root, RootContent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
-import { type FrontMatter, readFrontMatter } from './front-matter.ts';
+import { type FrontMatter, frontMatterLength, readFrontMatter } from './front-matter.ts';
 import type { Problems } from './problems.ts';
 
 /** The nodes between two `role` comments. The layout places a block by its role. */
@@ -56,7 +56,7 @@ export function parsePage(
   const frontMatter = readFrontMatter(source, file, problems);
   if (!frontMatter) return undefined;
   // Blank lines in place of the front matter keep the line numbers of the Markdown.
-  const end = source.indexOf('\n---', 3) + 4;
+  const end = frontMatterLength(source);
   const body = source.slice(0, end).replace(/[^\n]/g, '') + source.slice(end);
   const root = fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
   nameHeadings(root);

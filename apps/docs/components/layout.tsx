@@ -1,7 +1,7 @@
 /**
  * The layout of every page: header, preview banner, blocks and the list of replaced pages.
  *
- * This is the only file that knows where a block goes. It gets the blocks with their roles, so
+ * This is the only file that defines where a block goes. It gets the blocks with their roles, so
  * another layout needs no change to a page.
  */
 import ThemeToggle from '@registry/islands/ThemeToggle.tsx';
@@ -17,10 +17,10 @@ export function Layout({ site, children }: { site: Site; children: ComponentChil
     <>
       <a href='#main-content' class='docs-skip'>Skip to the content</a>
       {site.preview && (
-        <p class='docs-banner'>
+        <aside class='docs-banner' aria-label='Preview'>
           This preview of the new documentation is incomplete.{' '}
           <a href={site.currentSiteUrl}>Open the complete documentation</a>
-        </p>
+        </aside>
       )}
       <header class='docs-header'>
         <a href={pageAddress(site.baseUrl, '')} class='docs-brand'>NetScript docs</a>

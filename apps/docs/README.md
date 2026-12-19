@@ -19,7 +19,8 @@ The path of a Markdown file is its address: `docs/content/guides/ui/change-the-t
   [`content/front-matter.ts`](./content/front-matter.ts).
 - **Versions.** Write `{{version}}`, `{{version.stable}}`, `{{version.deno}}` or
   `{{version.aspire}}`. The build fills in the numbers. Any other name between double braces is an
-  error, so put spaces around the braces' content in a code sample, as in `style={{ color }}`.
+  error. In a code sample, put spaces around the content of the braces, as in `style={{ color }}`. A
+  name that starts with `version` is an error with spaces too.
 - **Links.** Link to a page by its address or by its Markdown file. A planned page without a file is
   listed in `docs/content/_data/planned-pages.json`, with its address on the current site.
 - **Blocks.** A comment such as `<!-- role: lede -->` names the role of the block below it. The
@@ -32,7 +33,7 @@ An error stops the build and names the file and the line.
 1. `content/` reads the front matter, replaces the tokens and resolves the links. `content/site.ts`
    lists the passes in their order. A new pass is a function in that list and needs no change to a
    page.
-2. Vite and Nitro build the app. `components/layout.tsx` is the only file that knows the layout.
+2. Vite and Nitro build the app. `components/layout.tsx` is the only file that defines the layout.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
 
 | Variable             | Effect                                                                                                        |

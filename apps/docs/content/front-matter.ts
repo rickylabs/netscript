@@ -78,6 +78,11 @@ const FrontMatterSchema: z.ZodType<FrontMatter> = z.discriminatedUnion('type', [
 
 const FENCE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 
+/** Length of the front matter of a page, with both fences. */
+export function frontMatterLength(source: string): number {
+  return FENCE.exec(source)?.[0].length ?? 0;
+}
+
 /** Read the front matter of a page and check it against the schema of the page type. */
 export function readFrontMatter(
   source: string,
@@ -112,24 +117,33 @@ export function readFrontMatter(
   const data = document.toJS();
   const result = FrontMatterSchema.safeParse(data);
   if (result.success) return result.data;
-  for (const issue of result.error.issues) {
-    const unknown = issue.code === 'unrecognized_keys';
-    const path = unknown ? [...issue.path, issue.keys[0]] : issue.path;
+  const add = (path: readonly PropertyKey[], message: string): void => {
     const offset = findOffset(document.contents, path);
+    problems.add(file, offset === undefined ? 1 : lineAt(offset), message);
+  };
+  for (const issue of result.error.issues) {
+    const { path } = issue;
     const name = path.join('.');
+    if (issue.code === 'unrecognized_keys') {
+      const owner = name ? `field "${name}"` : `of the type "${data.type}"`;
+      for (const key of issue.keys) {
+        add(
+          [...path, key],
+          `The front matter ${owner} has no field "${key}". Remove it, or correct its name.`,
+        );
+      }
+      continue;
+    }
     const value = readValue(data, path);
     let message = `The front matter field "${name}" has the value ${JSON.stringify(value)}. ` +
       issue.message;
     if (path.length === 0) {
       message =
         'The front matter has no fields. Write each field as "name: value" on its own line.';
-    } else if (unknown) {
-      message = `The front matter of the type "${data.type}" has no field "${name}". ` +
-        'Remove it, or correct its name.';
     } else if (value === undefined) {
       message = `The front matter needs the field "${name}". ${issue.message}`;
     }
-    problems.add(file, offset === undefined ? 1 : lineAt(offset), message);
+    add(path, message);
   }
   return undefined;
 }

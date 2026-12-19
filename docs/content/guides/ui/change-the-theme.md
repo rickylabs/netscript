@@ -7,6 +7,7 @@ when: The app needs another look or the colour of a brand
 touches:
   - { path: apps/my-app-web/tokens.config.json, ownership: yours }
   - { path: apps/my-app-web/assets/tokens.css, ownership: generated }
+  - { path: apps/my-app-web/components.json, ownership: yours }
 commands:
   - netscript ui:apply
   - netscript ui:theme
@@ -27,7 +28,7 @@ Give every page of your app another theme, then set your own colour on top of it
 You need a NetScript project and the `netscript` command installed. Run the commands in the project folder, here `my-app`.
 
 <!-- role: body -->
-Components read their colours, corners, type and spacing from one token file. A theme replaces that file, so no component changes.
+Components read their colours, corners, type and spacing from `assets/tokens.css`. `ui:apply` builds that file again for the new theme, so no component changes.
 
 <!-- role: section -->
 ## Choose a theme
@@ -77,22 +78,22 @@ Updated 31 brand tokens in assets/tokens.css.
 ```
 
 <!-- role: body -->
-The hover, focus, border and tint colours are derived from it. Where your colour has too little contrast, as link text for example, the command takes the closest shade that passes WCAG AA and lists it. It checks the colours of the theme, not the CSS you add.
+The hover, focus, border and tint colours are derived from it. Where your colour has too little contrast, as link text for example, the command takes the closest shade that passes WCAG AA and lists it. The check covers `assets/tokens.css`, not your other CSS files.
 
 <!-- role: body -->
-Dark mode uses the same colour, or a lighter one if yours is hard to see on a dark page. `--primary-dark` sets it yourself.
+Dark mode uses the same colour. The command makes it lighter if its contrast with the dark page is below 2.2:1, or below 3:1 for a grey. `--primary-dark` sets the colour yourself.
 
 <!-- role: body -->
 `--radius sharp`, `default` or `soft` changes the corners. `--font` sets the family, and you load the font file yourself.
 
 <!-- role: body -->
-The command records your settings in `components.json`. A later `ui:theme` or a change to another theme keeps them. `ui:theme --reset` removes them.
+The command records your settings in `components.json`. They stay when you run `ui:theme` again or apply another theme by its name. `ui:theme --reset` removes them.
 
 <!-- role: section -->
 ## Copy a theme to another app
 
 <!-- role: body -->
-A theme code holds the theme, your colours and the icon set. Print the code of an app:
+A theme code holds the theme, the colours that you set with `ui:theme`, and the icon set. Print the code of an app:
 
 <!-- role: code -->
 <!-- file: Terminal | focus: line 1 | point at: ui:preset read -->
@@ -106,7 +107,7 @@ ns2_cupertino.primary-1f7a4d
 ```
 
 <!-- role: body -->
-Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. It replaces the settings of that app. Corners and font are not part of a code.
+Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. A code replaces all settings of the app. Corners and font are not part of it, so they go back to the theme. Without an icon set in the code, the app uses Lucide.
 
 <!-- role: section -->
 ## Check the result
@@ -123,14 +124,14 @@ Run `deno task dev` and open the web app. The primary buttons use your colour. S
 **Fix:** Pass six digits: `#1f7a4d`.
 
 <!-- role: recovery -->
-**Message:** `Error: Cannot preserve existing ui:theme brand block (scoped to "cupertino") when rebuilding assets/tokens.css for "tonal".`
-**Cause:** `components.json` has no record of your colour, because an earlier version of the command set it.
+**Message:** ``Error: Cannot preserve existing ui:theme brand block (scoped to "cupertino") when rebuilding assets/tokens.css for "tonal". Re-run with --force to replace assets/tokens.css (and re-apply `netscript ui:theme` if needed).``
+**Cause:** `assets/tokens.css` has your colour, but `components.json` has no record of it. Earlier versions of `ui:theme` did not write one.
 **Fix:** Run `ui:theme` once more with all your settings, then `ui:apply` again.
 
 <!-- role: recovery -->
 **Message:** `Error: Unknown token preset: material; theme must name a registered built-in token preset`
 **Cause:** No theme has this name.
-**Fix:** Run `netscript ui:list`. Each theme is listed as `theme-` and its name.
+**Fix:** Run `netscript ui:list`. It prints all components and themes. The name of a theme is the part after `theme-`.
 
 <!-- role: section -->
 ## Limits

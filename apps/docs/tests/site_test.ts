@@ -97,6 +97,7 @@ Deno.test('front matter that breaks the schema names the file and the line of th
     'nothing.md': '# Run a job\n',
     'concept.md': FRONT_MATTER.replace('type: guide', 'type: concept'),
     'list.md': '---\n- type: guide\n---\n',
+    'two-fields.md': FRONT_MATTER.replace('ownership: yours', 'ownership: yours, line: 3, by: me'),
   });
   const found = message.split('\n').slice(1).map((line) => line.replace('docs/content/', ''));
   const field = 'The front matter field';
@@ -113,6 +114,10 @@ Deno.test('front matter that breaks the schema names the file and the line of th
     '"overview", "guide", "concept", "decision" or "utility".',
     'nothing.md:1 The page has no front matter. Begin the file with a line "---", the fields ' +
     '"type", "title", "status", "task" and "when", and another line "---".',
+    'two-fields.md:8 The front matter field "touches.0" has no field "line". ' +
+    'Remove it, or correct its name.',
+    'two-fields.md:8 The front matter field "touches.0" has no field "by". ' +
+    'Remove it, or correct its name.',
     'unknown-field.md:1 The front matter needs the field "when". Write text.',
     'unknown-field.md:6 The front matter of the type "guide" has no field "wen". ' +
     'Remove it, or correct its name.',
@@ -123,13 +128,18 @@ Deno.test('front matter that breaks the schema names the file and the line of th
 
 Deno.test('a link gets the address of the page that its key or its file names', async () => {
   const site = await read({
-    'index.md': `${FRONT_MATTER}[Guide](/guides/ui/theme/#colour) [Create](/create/)\n`,
+    'index.md': `${FRONT_MATTER}[Guide](/guides/ui/theme/#colour) [Create](/create/#theme)\n` +
+      '[File](/guides/jobs/run.md)\n',
+    'guides/index.md': `${FRONT_MATTER}[Theme](./ui/theme.md) [Start](../index.md)\n`,
     'guides/ui/theme.md': `${FRONT_MATTER}## Colour\n\n[Home](/) [Job](../jobs/run.md#check)\n`,
     'guides/jobs/run.md': `${FRONT_MATTER}## Check\n\n[Deno](https://deno.com) [up](#check)\n`,
     '_data/planned-pages.json': '{ "create": "/create/" }',
   });
   assertStringIncludes(text(site, ''), '"url":"/docs/preview/guides/ui/theme/#colour"');
-  assertStringIncludes(text(site, ''), '"url":"https://example.com/docs/create/"');
+  assertStringIncludes(text(site, ''), '"url":"https://example.com/docs/create/#theme"');
+  assertStringIncludes(text(site, ''), '"url":"/docs/preview/guides/jobs/run/"');
+  assertStringIncludes(text(site, 'guides'), '"url":"/docs/preview/guides/ui/theme/"');
+  assertStringIncludes(text(site, 'guides'), '"url":"/docs/preview/"');
   assertStringIncludes(text(site, 'guides/ui/theme'), '"url":"/docs/preview/"');
   assertStringIncludes(
     text(site, 'guides/ui/theme'),
@@ -137,6 +147,14 @@ Deno.test('a link gets the address of the page that its key or its file names', 
   );
   assertStringIncludes(text(site, 'guides/jobs/run'), '"url":"https://deno.com"');
   assertStringIncludes(text(site, 'guides/jobs/run'), '"url":"#check"');
+});
+
+Deno.test('a planned page leads to the site itself when it is not a preview', async () => {
+  const site = await read({
+    'a.md': `${FRONT_MATTER}[Create](/create/)\n`,
+    '_data/planned-pages.json': '{ "create": "/create/" }',
+  }, { baseUrl: 'https://example.com/docs/', preview: false });
+  assertStringIncludes(text(site, 'a'), '"url":"https://example.com/docs/create/"');
 });
 
 Deno.test('an unknown page key stops the build with its file and line', async () => {

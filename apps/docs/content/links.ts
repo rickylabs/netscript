@@ -1,4 +1,4 @@
-import { dirname, join } from '@std/path/posix';
+import { dirname, join, relative } from '@std/path/posix';
 import { lineOf, type Page, visit } from './page.ts';
 import type { PassContext } from './site.ts';
 
@@ -24,7 +24,9 @@ export function resolveLinks(pages: readonly Page[], context: PassContext): read
       visit(nodes, (node) => {
         if (node.type !== 'link' || /^(?:#|https?:|mailto:)/.test(node.url)) return;
         const [target, anchor] = node.url.split('#', 2);
-        const key = pageKey(target, page.key);
+        const key = target.endsWith('.md') && !target.startsWith('/')
+          ? pageKey(join(dirname(relative(context.contentDir, page.file)), target))
+          : pageKey(target);
         const planned = context.planned[key];
         if (!keys.has(key) && planned === undefined) {
           context.problems.add(
@@ -38,7 +40,7 @@ export function resolveLinks(pages: readonly Page[], context: PassContext): read
         const address = keys.has(key)
           ? pageAddress(context.baseUrl, key)
           : new URL(planned.slice(1), context.currentSiteUrl).href;
-        node.url = anchor && keys.has(key) ? `${address}#${anchor}` : address;
+        node.url = anchor ? `${address}#${anchor}` : address;
       });
     }
   }
@@ -50,10 +52,7 @@ export function pageAddress(baseUrl: string, key: string): string {
   return new URL(key ? `${key}/` : '', baseUrl).pathname;
 }
 
-/** Key of the page that `target` names in a link from the page `from`. */
-function pageKey(target: string, from: string): string {
-  const path = target.endsWith('.md') && !target.startsWith('/')
-    ? join(dirname(from), target.slice(0, -'.md'.length))
-    : target;
-  return path.replace(/^\/|\/$/g, '');
+/** Key of a page, from its address or from the path of its Markdown file in the content folder. */
+export function pageKey(path: string): string {
+  return path.replace(/^\/|\/$/g, '').replace(/\.md$/, '').replace(/(^|\/)index$/, '');
 }

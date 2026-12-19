@@ -1,5 +1,5 @@
 import { join, relative } from '@std/path';
-import { resolveLinks } from './links.ts';
+import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
 import { Problems } from './problems.ts';
 import { type CoverageRow, listReplacedPages } from './replaces.ts';
@@ -26,6 +26,8 @@ export interface Site {
 
 export interface PassContext {
   readonly baseUrl: string;
+  /** Folder of the Markdown files, as messages name it. */
+  readonly contentDir: string;
   readonly currentSiteUrl: string;
   readonly coverage: readonly CoverageRow[];
   /** Address on the current site for the key of each page that is not written yet. */
@@ -59,8 +61,9 @@ export async function readSite(options: SiteOptions): Promise<Site> {
   const planned = await read(PLANNED_FILE);
   const context: PassContext = {
     baseUrl,
+    contentDir: CONTENT_DIR,
     // The preview lies one level below the site that it will replace.
-    currentSiteUrl: new URL('../', baseUrl).href,
+    currentSiteUrl: new URL(preview ? '../' : './', baseUrl).href,
     coverage: JSON.parse(await read(COVERAGE_FILE)),
     planned: JSON.parse(planned),
     plannedFile: PLANNED_FILE,
@@ -92,8 +95,7 @@ async function readPages(
   const pages: Page[] = [];
   for (const path of await findMarkdown(contentDir)) {
     const file = relative(repoRoot, path).replaceAll('\\', '/');
-    const key = relative(contentDir, path).replaceAll('\\', '/')
-      .replace(/\.md$/, '').replace(/(^|\/)index$/, '');
+    const key = pageKey(relative(contentDir, path).replaceAll('\\', '/'));
     const source = (await Deno.readTextFile(path)).replaceAll('\r\n', '\n');
     const page = parsePage(replaceTokens(source, tokens, file, problems), key, file, problems);
     if (page) pages.push(page);
