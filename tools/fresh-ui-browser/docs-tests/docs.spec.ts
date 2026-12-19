@@ -625,267 +625,190 @@ test(
   },
 );
 
-test('benchmark overview keeps a shared scale and fits a narrow manual column', async ({ page }) => {
+test('benchmark overview features the two NetScript series and fits a narrow manual column', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  const graph = matrix.locator('.pg-graph').first();
-  const picker = graph.locator('.pg-picker');
-  const scale = () =>
-    graph.locator('.pg-tick').evaluateAll((ticks) =>
-      ticks.map((t) => [t.textContent, t.getAttribute('style')])
-    );
-  await expect(graph.locator('[data-dot="netscript"]')).toBeVisible();
-  await expect(graph.locator('.pg-owner')).toContainText('Deno');
-  await expect(graph.locator('.pg-head')).toContainText('p99 latency');
-  const axes = await scale();
-  expect(axes.length).toBeGreaterThan(1);
-  await picker.selectOption('nextjs');
-  await matrix.getByRole('button', { name: 'Database routes', exact: true }).click();
-  await expect(picker).toHaveValue('nextjs');
-  await expect(graph.locator('.pg-dot.pinned')).toHaveAttribute('data-dot', 'nextjs');
-  expect(await scale()).toEqual(axes);
+  const root = page.locator('.ns-bench-page');
+  await expect(root.locator('h1')).toHaveText('NetScript benchmarks');
+  await expect(root.locator('.ns-bench-kpi')).toHaveCount(4);
+  await expect(root.locator('.ns-bench-kpis')).toContainText('15,218');
+  await expect(root.locator('.ns-bench-kpis')).toContainText('ns-stable: 6,554');
+  const heroLegend = root.locator('.ns-bench-legend--hero').first();
+  await expect(heroLegend).toContainText('NetScript-next');
+  await expect(heroLegend).toContainText('NetScript-stable');
   await page.setViewportSize({ width: 320, height: 840 });
-  await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+  await expect.poll(() => root.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('NetScript Next shares each chart and keeps its preview identity', async ({ page }) => {
+test('benchmark ranking switches workload, CPU budget and language family', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  const next = matrix.locator('button[value="netscript-preview"]');
-  await expect(matrix.locator('.pg-graph')).toHaveCount(1);
-  await expect(matrix.locator('.pg-preview')).toContainText('Upcoming in 0.1.0');
-  // At phone width the selected square can cover the diamond. The plane
-  // resolves overlapping targets by distance from the pointer to each centre.
-  const position = await matrix.locator('[data-dot="netscript-preview"]').evaluate((dot) => {
-    const a = dot.getBoundingClientRect();
-    const b = dot.closest('.pg-plane')!.getBoundingClientRect();
-    return { x: a.x + a.width / 2 - b.x, y: a.y + a.height / 2 - b.y };
-  });
-  await matrix.locator('.pg-plane').click({ position });
-  await expect(matrix.locator('.pg-picker')).toHaveValue('netscript-preview');
-  await expect(matrix.locator('.pg-owner')).toContainText('Drizzle');
-  await expect(next).toContainText('NetScript Next');
-  await expect(next).toContainText('Preview');
-  await matrix.locator('[data-pg="measure"][value="0"]').click();
-  await expect(matrix.locator('.pg-area')).toHaveCount(1);
-  await expect(matrix.locator('.pg-node.preview')).toHaveCount(3);
-  await expect(matrix.locator('.pg-area path[stroke-dasharray]')).toHaveCount(2);
-  await matrix.locator('[data-control="cpu"] button[value="4"]').click();
-  await matrix.locator('[data-pg="mode"][value="raw"]').click();
-  await expect(next).toHaveAttribute('aria-pressed', 'true');
-  for (const view of ['1', '2', '3', '4']) {
-    await matrix.locator(`[data-pg="view"][value="${view}"]`).click();
-    await expect(matrix.locator('.pg-board')).toHaveCount(1);
-    await expect(matrix.locator('.pg-board [value="spring"]')).toBeVisible();
-    await expect(next).toHaveAttribute('aria-pressed', 'true');
-    await expect(matrix.locator('.pg-pairs > .pg-label')).toContainText('NetScript Next (preview)');
+  const chart = page.locator('.ns-bench-page [data-ranking]');
+  const press = (name: string) => chart.getByRole('button', { name, exact: true });
+  const shown = chart.locator('.ns-bench-rank-layer:visible');
+  const layers = chart.locator('.ns-bench-rank-layer');
+  await expect(layers).toHaveCount(6);
+  for (const layer of await layers.all()) {
+    const oneCpu = (await layer.getAttribute('data-layer'))!.endsWith('-1v');
+    await expect(layer.locator('tbody tr')).toHaveCount(oneCpu ? 22 : 13);
   }
+  const figures = (stack: string) =>
+    shown.locator('tbody tr').filter({ hasText: stack }).locator('.num');
+  await expect(shown).toHaveAttribute('data-layer', 'batteries-4v');
+  await expect(press('Full application')).toHaveAttribute('aria-pressed', 'true');
+  await expect(press('4 vCPU')).toHaveAttribute('aria-pressed', 'true');
+  await expect(figures('NetScript-next')).toHaveText(['5,934', '38.1', '149']);
+  await expect(figures('NetScript-stable')).toHaveText(['1,960', '114.2', '1,068']);
+
+  await press('Database only').click();
+  await expect(shown).toHaveAttribute('data-layer', 'raw-4v');
+  await expect(press('Full application')).toHaveAttribute('aria-pressed', 'false');
+  await expect(shown.locator('tbody th').first()).toHaveText('NetScript-next*');
+  await expect(figures('NetScript-next')).toHaveText(['15,218', '10.4', '119']);
+  await expect(chart.locator('.ns-bench-card__foot')).toContainText('CPU limit');
+
+  await press('1 vCPU').click();
+  await expect(shown).toHaveAttribute('data-layer', 'raw-1v');
+  await expect(figures('NetScript-next')).toHaveText(['6,050', '18.4', '29']);
+  await press('TypeScript').click();
+  await expect(shown.locator('tbody tr:visible th')).toHaveText([
+    'NetScript-next',
+    'Fastify 5 + Prisma 7',
+    'NetScript-stable',
+    'Express 5 + Prisma 7',
+    'NestJS 12',
+    'Encore.ts 1.58 + Prisma 7',
+    'Next.js 16',
+    'AdonisJS 7',
+  ]);
+  await press('All').click();
+  await expect(shown.locator('tbody tr:visible')).toHaveCount(22);
 });
 
-test('benchmark displays only eligible readings at each CPU budget', async ({ page }) => {
+test('benchmark scaling, capability and generational tables match the two-series dataset', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  type Reading = {
-    cpu: string;
-    mode: string;
-    variant: string;
-    label: string;
-    id: string;
-    driverOnly: boolean;
-    retesting?: boolean;
-    values: Record<string, number[]>;
-  };
-  const { cells, preview } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}') as {
-    cells: Reading[];
-    preview: Reading[];
-  };
-  for (const cpu of ['1', '2', '4']) {
-    await matrix.locator('[data-control="cpu"] button[value="' + cpu + '"]').click();
-    const eligible = [...cells.filter((c) => c.variant === 'default' && !c.driverOnly), ...preview]
-      .filter((c) => c.mode === 'batteries' && c.cpu === cpu);
-    const count = eligible.filter((c) => c.values.throughput64Rps).length;
-    await expect(matrix.locator('.pg-dot')).toHaveCount(count);
-    const held = eligible.filter((c) => c.retesting);
-    await expect(matrix.locator('.pg-retest')).toHaveCount(held.length);
-    for (const c of held) {
-      await expect(matrix.locator('.pg-retest').filter({ hasText: c.label })).toContainText(
-        'Being re-measured',
-      );
-    }
-  }
-  await matrix.getByRole('button', { name: 'List', exact: true }).click();
-  const next = matrix.locator('[data-build="preview"]');
-  const measured = preview.find((c) => c.mode === 'batteries' && c.cpu === '4');
-  await expect(next).toHaveCount(measured ? 1 : 0);
-  if (measured) await expect(next).toContainText('NetScript Next (preview)');
-  else await expect(matrix.locator('.pg-pending')).toContainText('NetScript Next');
-  const labels = await matrix.locator('.pg-build strong').allTextContents();
-  const available = cells.filter((c) =>
-    c.mode === 'batteries' && c.cpu === '4' && c.variant === 'default' && !c.driverOnly
+  const root = page.locator('.ns-bench-page');
+  const svg = root.locator('.ns-bench-scaling svg:visible');
+  await expect(svg).toHaveCount(1);
+  await expect(svg.locator('polyline.ns-bench-series')).toHaveCount(5);
+  await expect(svg.locator('.ns-bench-point')).toHaveCount(15);
+  await expect(svg.locator('.ns-bench-series--next')).toHaveCount(1);
+  await expect(svg.locator('.ns-bench-series--stable')).toHaveCount(1);
+  const labels = await svg.locator('.ns-bench-point').evaluateAll((points) =>
+    points.map((point) => point.getAttribute('aria-label'))
   );
-  expect(labels.length).toBe(available.length + Number(!!measured));
-  expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'en')));
-});
-
-test('benchmark keeps throughput and latency paired and shows failed rate checks', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  const { cells } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}');
-  const current = cells.find((c: { id: string; mode: string; cpu: string }) =>
-    c.id === 'netscript' && c.mode === 'batteries' && c.cpu === '1'
-  );
-  const format = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 1 });
-  const keys = ['throughput64Rps', 'p99MsAt64Connections'];
-  const results = matrix.locator('.pg-head b');
-  await expect(results).toHaveText(keys.map((k) => format(current.selected[k])));
-  const ranges = matrix.locator('.pg-head .pg-interval');
-  const spans = keys.map((k) => current.values[k].slice(1).map(format).join(' – '));
-  await expect(ranges).toHaveText(spans);
-  await expect(matrix.locator('.pg-limit')).toContainText('Capacity at p99');
-  await expect(matrix.locator('.pg-run-note')).toContainText('minute five');
-  await matrix.getByRole('button', { name: 'Median', exact: true }).click();
-  await expect(results).toHaveText(keys.map((k) => format(current.values[k][0])));
-  await expect(ranges).toHaveText(spans);
-  await matrix.getByRole('button', { name: 'Best of two', exact: true }).click();
-  await expect(results).toHaveText(keys.map((k) => format(current.selected[k])));
-  await matrix.getByRole('button', { name: 'List', exact: true }).click();
-  for (const c of cells) {
-    if (c.cpu !== '1' || c.mode !== 'batteries' || c.driverOnly || !c.failures?.['200']) continue;
-    const row = matrix.locator('.pg-detail').filter({ hasText: c.label });
-    await row.locator(':scope > summary').click();
-    await expect(row.locator('.pg-notes')).toContainText(c.failures['200'] + ' of 2 runs missed');
-  }
-  await matrix.locator('[data-control="cpu"] button[value="4"]').click();
-  await matrix.locator('[data-pg="mode"][value="raw"]').click();
-  await expect(matrix.locator('.pg-run-note')).toContainText('Infrastructure limit');
-});
-
-test('benchmark keeps fixed-rate misses with the correct trial', async ({ page }) => {
-  await visit(page, 'comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  const button = (name: string) => matrix.getByRole('button', { name, exact: true });
-  await button('2 vCPU').click();
-  await button('Fixed rates').click();
-  const rates = matrix.locator('.pg-rates');
-  await expect(rates.locator('.pg-range')).toHaveCount(13);
-  await expect(rates.locator('.pg-miss')).toHaveCount(4);
-  const selected = rates.locator('[value="netscript"]');
-  await expect(selected.locator('.pg-miss')).toHaveAttribute('title', 'Run 2 missed');
-  const aligned = await rates.evaluate((board) => {
-    const center = (el: Element) => {
-      const { x, width } = el.getBoundingClientRect();
-      return x + width / 2;
-    };
-    const headers = [...board.querySelectorAll('.pg-rate-head span')].slice(1).map(center);
-    return [...board.querySelectorAll('.pg-range')].every((row) => {
-      const marks = [...row.querySelectorAll('.pg-marks')];
-      return marks.length === 2 && marks.every((el, i) => Math.abs(center(el) - headers[i]) < 1);
-    });
+  expect(labels).toContain('NetScript-next 1 vCPU: 2,264 req/s');
+  expect(labels).toContain('NetScript-next 4 vCPU: 5,934 req/s');
+  expect(labels).toContain('NetScript-stable 4 vCPU: 1,960 req/s');
+  const summary = root.locator('.ns-bench-scaling__summary');
+  await expect(summary).toContainText('1,960 req/s');
+  await expect(summary).toContainText('5,980 req/s');
+  const dbRows = root.locator('.ns-bench-db-table tbody tr');
+  await expect(dbRows).toHaveCount(6);
+  const first = dbRows.first();
+  await expect(first.locator('th')).toHaveText('Cold start, database only');
+  await expect(first.locator('.num')).toHaveText(['130 ms', '385 ms', '-66%']);
+  const scale = await first.evaluate((row) => {
+    const next = row.querySelector('.ns-bench-db-next') as HTMLElement;
+    const stable = row.querySelector('.ns-bench-db-stable') as HTMLElement;
+    return { next: parseFloat(next.style.left), stable: parseFloat(stable.style.left) };
   });
-  expect(aligned).toBe(true);
-  await selected.click();
-  const run = matrix.locator('.pg-observation').nth(1);
-  await expect(run).toContainText('Best of two');
-  await expect(run).toContainText('2.4% over 100 ms');
-  await expect(run).toContainText('Infrastructure limit · Busy load generator');
-  await run.locator('summary').click();
-  await expect(run.locator('.pg-probes')).toContainText('418 req/s');
-  await button('Plain SQL').click();
-  await expect(rates.locator('.pg-range')).toHaveCount(2);
-  await expect(rates.locator('.pg-miss')).toHaveCount(0);
-  await page.setViewportSize({ width: 320, height: 840 });
-  await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+  expect(scale.next).toBeLessThan(scale.stable);
+  const table = root.locator('.ns-bench-impl-table');
+  await expect(table.locator('thead th')).toHaveCount(11);
+  const impl = table.locator('tbody tr');
+  await expect(impl).toHaveCount(11);
+  for (const row of await impl.all()) await expect(row.locator('td.center')).toHaveCount(10);
+  await expect(impl.first().locator('th')).toHaveText('NetScript');
+  await expect(impl.first().locator('.ns-glyph--framework')).toHaveCount(10);
 });
 
-test('benchmark separates plain SQL and uses one scale for labels and bars', async ({ page }) => {
+test('benchmark web, runtime and memory charts report every measured stack', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  await expect(matrix.locator('[data-dot="express"],[data-dot="go-gin"]')).toHaveCount(0);
-  await matrix.getByRole('button', { name: 'Plain SQL', exact: true }).click();
-  await expect(matrix.locator('.pg-dot')).toHaveCount(2);
-  await expect(matrix.locator('[data-dot="netscript"]')).toHaveCount(0);
-  await matrix.getByRole('button', { name: 'ORM', exact: true }).click();
-  await matrix.locator('[data-pg=view][value=code]').click();
-  await expect(matrix.locator('[data-app]')).toHaveCount(12);
-  await expect(matrix.locator('.pg-source')).not.toContainText('Quarkus');
-  const current = matrix.locator('[data-app="netscript"]');
-  await current.locator('summary').click();
-  for (const scope of ['app', 'all']) {
-    await matrix.locator('[data-pg=scope][value="' + scope + '"]').click();
-    await expect(current.locator('dl')).toBeVisible();
-    const axis = await matrix.locator('.pg-source-axis > div').boundingBox();
-    const track = await current.locator('.pg-strip').boundingBox();
-    expect(axis!.x).toBeCloseTo(track!.x, 1);
-    expect(axis!.width).toBeCloseTo(track!.width, 1);
-    const bars = await matrix.locator('[data-app]').evaluateAll((rows) =>
-      rows.map((row) => {
-        const strip = row.querySelector('.pg-strip')!;
-        const count = row.querySelector('.pg-lines')!.textContent!;
-        const widths = Array.from(strip.children, (n) => n.getBoundingClientRect().width);
-        const parts = Array.from(row.querySelectorAll('dd'), (n) =>
-          parseInt(n.textContent!.replaceAll(',', ''), 10)).slice(0, 4);
-        return {
-          shown: parseInt(count.replaceAll(',', ''), 10),
-          parts,
-          widths,
-          track: strip.getBoundingClientRect().width,
-        };
-      })
-    );
-    const max = Math.ceil(Math.max(...bars.map((r) => r.parts.reduce((a, b) => a + b, 0))) / 100) *
-      100;
-    for (const row of bars) {
-      const values = scope === 'all' ? row.parts : row.parts.slice(0, 1);
-      expect(row.shown).toBe(values.reduce((a, b) => a + b, 0));
-      expect(row.widths).toHaveLength(values.length);
-      values.forEach((v, i) =>
-        expect(Math.abs(row.widths[i] - row.track * v / max)).toBeLessThan(.1)
-      );
-    }
-  }
-  await matrix.getByRole('button', { name: 'List', exact: true }).click();
-  await expect(matrix.locator('.pg-source-list [data-source=current] dd')).toHaveCount(5);
-  await matrix.getByRole('button', { name: 'Database routes', exact: true }).click();
-  await expect(matrix.locator('.pg-source')).toHaveCount(0);
-  await expect(matrix.locator('.pg-detail').first()).toBeVisible();
+  const root = page.locator('.ns-bench-page');
+  const panels = root.locator('.ns-bench-web > .ns-bench-card');
+  await expect(panels).toHaveCount(2);
+  const row = (panel: number, stack: string) =>
+    panels.nth(panel).locator('tbody tr').filter({ hasText: stack }).locator('.num');
+  await expect(panels.nth(0).locator('tbody tr')).toHaveCount(5);
+  await expect(row(0, 'NetScript-next')).toHaveText(['1,069', '30.1']);
+  await expect(row(0, 'Next.js 16')).toHaveText(['104', '323.2']);
+  await expect(panels.nth(1).locator('tbody tr')).toHaveCount(5);
+  await expect(row(1, 'NetScript-next')).toHaveText(['28.1', '578']);
+  await expect(row(1, 'Next.js 16')).toHaveText(['134.4', '1,119']);
+  await expect(root.locator('.ns-bench-fact')).toHaveCount(6);
+  await expect(root.locator('.ns-bench-facts')).toContainText('99 / 100');
+
+  const runtimes = root.locator('.ns-bench-runtimes tbody tr');
+  await expect(runtimes).toHaveCount(5);
+  await expect(runtimes.first().locator('th')).toHaveText('Bun 1.5, compiled');
+  await expect(runtimes.first().locator('.num')).toHaveText([
+    '1,069',
+    '4.0 / 32.1',
+    '511',
+    '153 MB',
+  ]);
+
+  const memory = root.locator('.ns-bench-memory');
+  const plot = memory.locator('svg:visible');
+  await expect(plot).toHaveCount(1);
+  await expect(plot.locator('.ns-bench-point')).toHaveCount(13);
+  await expect(plot.locator('[aria-label="NetScript-next, 4 vCPU: 5,934 req/s with 149 MiB"]'))
+    .toHaveCount(1);
+  await memory.getByRole('button', { name: '1 vCPU', exact: true }).click();
+  await expect(plot).toHaveCount(1);
+  await expect(plot.locator('.ns-bench-point')).toHaveCount(22);
 });
 
-test('benchmark charts and run details follow the manual scheme', async ({ page }) => {
+test('benchmark tooltips expose series and generational details on focus', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
-  const matrix = page.locator('#ns-matrix');
-  await expect(matrix.locator('.pg-graph').first()).toBeVisible();
-  const paint = await matrix.evaluate((root) => {
+  const root = page.locator('.ns-bench-page');
+  const point = root.locator(
+    '.ns-bench-point[aria-label="NetScript-next 4 vCPU: 5,934 req/s"]:visible',
+  );
+  await point.focus();
+  const tip = page.locator('.ns-bench-tooltip');
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('NetScript-next · 4 vCPU');
+  await expect(tip.locator('.ns-bench-tooltip__body')).toContainText('5,934 req/s');
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  const row = root.locator('.ns-bench-db-row').first();
+  await row.focus();
+  await expect(tip).toBeVisible();
+  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('Cold start, database only');
+  await expect(tip.locator('.ns-bench-tooltip__body')).toContainText(
+    'NetScript-next: 130 ms vs NetScript-stable: 385 ms (-66%)',
+  );
+});
+
+test('benchmark two-series colours follow the manual scheme tokens', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const root = page.locator('.ns-bench-page');
+  const paint = await root.evaluate((el) => {
     const probe = document.createElement('span');
-    probe.style.color = 'var(--ns-bg)';
-    root.append(probe);
-    const background = getComputedStyle(probe).color;
-    probe.remove();
-    return {
-      background,
-      sheet: getComputedStyle(root).backgroundColor,
-      series: [...root.querySelectorAll('.pg-graph')].map((plot) => ({
-        legend: getComputedStyle(plot.querySelector('.pg-series[aria-pressed=true]')!, '::before')
-          .backgroundColor,
-        area: getComputedStyle(plot.querySelector('stop')!).stopColor,
-      })),
+    el.append(probe);
+    const token = (name: string) => {
+      probe.style.color = `var(--ns-${name})`;
+      return getComputedStyle(probe).color;
     };
+    const result = {
+      next: getComputedStyle(el.querySelector('.ns-bench-val--next')!).color,
+      stableSwatch: getComputedStyle(el.querySelector('.ns-bench-swatch--stable')!).backgroundColor,
+      expectedNext: token('code-syntax-number'),
+      expectedStable: token('code-syntax-type'),
+      strokeNext: getComputedStyle(el.querySelector('.ns-bench-series--next')!).stroke,
+      strokeStable: getComputedStyle(el.querySelector('.ns-bench-series--stable')!).stroke,
+      background: token('bg'),
+    };
+    probe.remove();
+    return result;
   });
-  expect(paint.sheet).toBe(paint.background);
-  for (const { legend, area } of paint.series) {
-    expect(area).toBe(legend);
-    expect(contrastRatio(legend, paint.sheet)).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
-  }
-  await matrix.getByRole('button', { name: 'List', exact: true }).click();
-  const row = matrix.locator('.pg-detail').first();
-  await row.locator(':scope > summary').click();
-  const detail = row.locator('.pg-notes');
-  await expect(detail).toBeVisible();
-  const colours = await detail.evaluate((el) => ({
-    text: getComputedStyle(el.querySelector('dt')!).color,
-    surface: getComputedStyle(el).backgroundColor,
-  }));
-  expect(contrastRatio(colours.text, colours.surface)).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
-  expect(await matrix.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(paint.next).toBe(paint.expectedNext);
+  expect(paint.stableSwatch).toBe(paint.expectedStable);
+  expect(paint.strokeNext).toBe(paint.expectedNext);
+  expect(paint.strokeStable).toBe(paint.expectedStable);
+  expect(paint.background).not.toBe('');
+  expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 async function collectFiles(
