@@ -111,11 +111,12 @@ same in both places.
 
 ### Let the theme choose the form
 
-`ui:theme` writes the chart settings of the app to a file. The app shell gives them to every chart,
-together with the language and the time zone of the reader:
+`ui:theme` and `ui:apply` write the settings that an app reads at run time to one file. The app
+shell gives the chart settings to every chart, together with the language and the time zone of the
+reader:
 
 ```tsx
-// lib/theme/charts.ts
+// lib/theme/settings.ts
 import type { ChartSettings } from '@netscript/charts';
 
 export const charts = {
@@ -272,6 +273,10 @@ whose name ends in `.sheet.ts` and whose default export is the CSS as text. A ch
 module of its own styles. `createNetScriptVitePlugin` replaces such a module of a `@netscript/`
 package with an import of real CSS, in the client and in the server build. Vite then bundles, splits
 and caches it like the CSS of the app, and no CSS text stays in the script.
+
+Vite can load the stylesheets in another order in development than in a build. Each one therefore
+starts with the same `@layer ns-chart.base, ns-chart.axis, ns-chart.question;` and puts its rules
+into one of these layers.
 
 The positions of marks are computed in CSS, so styles and components must have the same version.
 This is the reason to ship them together. Copied stylesheets, as `@netscript/fresh-ui` has them,
@@ -471,7 +476,7 @@ is not a date is a gap.
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@netscript/fresh`                   | `createNetScriptVitePlugin` turns `.sheet.ts` modules of `@netscript/` packages into CSS                                                                                                                                           |
 | `@netscript/fresh-ui`                | The registry item `message` draws its chart block with `Ranking` and lists `@netscript/charts` among its package dependencies. `chart`, `chart-block` and `donut` leave the registry. The budget `chartsCss` leaves `componentCss` |
-| `@netscript/cli`                     | `init` adds the package and the provider. `ui:theme` writes the chart settings. New: `ui:migrate charts`                                                                                                                           |
+| `@netscript/cli`                     | `init` adds the package and the provider. `ui:theme` and `ui:apply` write the chart settings to `lib/theme/settings.ts`. New: `ui:migrate charts`                                                                                  |
 | Theme builder                        | Its list of settings reads `@netscript/charts/questions`                                                                                                                                                                           |
 | `docs/design-system/ARCHITECTURE.md` | `@netscript/charts` is an imported package with the layers L0 to L2 of charts, and not a pack of copied components. Dashboard blocks that contain charts stay in L4                                                                |
 
