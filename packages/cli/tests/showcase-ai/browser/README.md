@@ -1,6 +1,6 @@
-# Mounted Northwind chat regression
+# Mounted assistant chat regression
 
-This explicit browser gate mounts the emitted NorthwindChat island with the actual registry PromptInput, Markdown and ToolCallCard components. It uses the real generated chat handlers, ownership/origin guards, typed orders RPC and native durable streams host/store. Only server composition auth/provider ports are test fixtures; no demo identity is emitted in product templates. The fixture issues an opaque HTTP-only cookie and never accepts a browser-supplied subject.
+This explicit browser gate mounts the emitted AssistantChat island with the actual registry PromptInput, Markdown and ToolCallCard components. It uses the real generated chat handlers, ownership/origin guards, typed orders RPC and native durable streams host/store. Only server composition auth/provider ports are test fixtures; no demo identity is emitted in product templates. The fixture issues an opaque HTTP-only cookie and never accepts a browser-supplied subject.
 
 From the repository root, install this worktree's tooling with the checked-in lock:
 

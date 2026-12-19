@@ -42,7 +42,8 @@ in your installed version, run `netscript --help` or `netscript <group> --help`.
 | `--path <path>`             | Target directory for scaffold output.                                                          |
 | `--dry-run`                 | Preview the scaffold plan without writing files (default `false`).                             |
 | `--json`                    | Emit a single machine-readable JSON result (default `false`).                                  |
-| `--from <preset>`           | Apply a named scaffold preset.                                                                 |
+| `--from <starter>`          | Create the app from a starter, such as `shop`.                                                 |
+| `--list-starters`           | Print the available starters and exit; add `--json` for JSON.                                  |
 | `--preset <code-or-url>` | Resolve and validate a UI token preset, encoded/share preset, URL preset JSON, or URL registry theme before scaffolding, then apply it to the generated Fresh app. Dry runs do not fetch or apply it. |
 
 Project init runs the agent installer after scaffolding by default, using the generated project

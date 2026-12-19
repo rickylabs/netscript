@@ -7,7 +7,8 @@ import type { InitOptions, ValidatedInitOptions } from '../../domain/scaffold/sc
 import type { InitPipelineContext } from './context.ts';
 import { allocateScaffoldDefaultPort } from '../../domain/scaffold/default-port-allocation.ts';
 import { deriveDefaultAppName } from '../../domain/scaffold/app-name.ts';
-import { applyShowcasePreset } from '../../domain/scaffold/showcase-preset.ts';
+import { applyStarter } from '../../domain/scaffold/starters.ts';
+import { DEFAULT_STARTER_REGISTRY } from '../registries/starter-registry.ts';
 
 const PRISMA_MODEL_NAME_PATTERN = /^[A-Z][A-Za-z0-9]*$/;
 
@@ -33,7 +34,9 @@ export async function validateOptions(
   context: InitPipelineContext,
   options: InitOptions,
 ): Promise<ValidatedInitOptions> {
-  options = applyShowcasePreset(options);
+  if (options.from !== undefined) {
+    options = applyStarter(DEFAULT_STARTER_REGISTRY.require(options.from), options);
+  }
   // 1. Name format
   if (!SCAFFOLD_VALIDATION.NAME_PATTERN.test(options.name)) {
     throw new ScaffoldValidationError(

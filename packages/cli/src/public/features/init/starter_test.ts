@@ -1,0 +1,157 @@
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from '@std/assert';
+import { walk } from '@std/fs';
+import { fromFileUrl, join, relative } from '@std/path';
+import { StarterRegistry } from '../../../kernel/application/registries/starter-registry.ts';
+import { ScaffoldValidationError } from '../../../kernel/domain/errors.ts';
+import type { InitOptions } from '../../../kernel/domain/scaffold/scaffold-options.ts';
+import { applyStarter, SHOP_STARTER } from '../../../kernel/domain/scaffold/starters.ts';
+
+const repository = fromFileUrl(new URL('../../../../../../', import.meta.url));
+const defaults: InitOptions = {
+  name: 'my-shop',
+  importMode: 'local',
+  force: false,
+  ci: true,
+  yes: true,
+  dryRun: false,
+  noGit: true,
+  noAspire: false,
+};
+
+async function netscript(entrypoint: string, ...args: string[]): Promise<string> {
+  const result = await new Deno.Command(Deno.execPath(), {
+    args: ['run', '-A', `packages/cli/bin/${entrypoint}`, 'init', ...args],
+    cwd: repository,
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  const output = new TextDecoder().decode(result.stdout);
+  assertEquals(result.code, 0, output + new TextDecoder().decode(result.stderr));
+  return output;
+}
+
+Deno.test('a starter fixes its service and database and rejects other choices', () => {
+  const options = applyStarter(SHOP_STARTER, defaults);
+  assertEquals(
+    [options.serviceName, options.modelName, options.dbEngine, options.includeExampleService],
+    ['orders', 'Order', 'sqlite', true],
+  );
+  assertEquals(
+    applyStarter(SHOP_STARTER, { ...defaults, dbEngine: 'postgres' }).dbEngine,
+    'postgres',
+  );
+  for (
+    const [invalid, message] of [
+      [{ noAspire: true }, 'Remove --no-aspire'],
+      [{ dbEngine: 'none' }, '--db sqlite or --db postgres'],
+      [{ dbEngine: 'mysql' }, '--db sqlite or --db postgres'],
+      [{ serviceName: 'customers' }, 'uses the service "orders"'],
+      [{ modelName: 'Invoice' }, 'with the model "Order"'],
+    ] as const
+  ) {
+    assertThrows(
+      () => applyStarter(SHOP_STARTER, { ...defaults, ...invalid }),
+      ScaffoldValidationError,
+      message,
+    );
+  }
+});
+
+Deno.test('the registry resolves current and earlier starter names', () => {
+  const starters = new StarterRegistry();
+  assertEquals(starters.require('shop'), SHOP_STARTER);
+  assertEquals(starters.require('showcase'), SHOP_STARTER);
+  assertEquals(starters.get('northwind'), undefined);
+  const names = starters.entries().flatMap(([key, { id, aliases }]) => {
+    assertEquals(key, id);
+    return [id, ...aliases];
+  });
+  assertEquals(new Set(names).size, names.length, 'A name must select one starter');
+});
+
+Deno.test('init --list-starters prints the registry without creating a project', async () => {
+  const [text, json] = await Promise.all([
+    netscript('netscript.ts', '--list-starters'),
+    netscript('netscript.ts', '--list-starters', '--json'),
+  ]);
+  assertStringIncludes(text, `Shop: ${SHOP_STARTER.description}`);
+  const { id, aliases, name, description, databases } = SHOP_STARTER;
+  assertEquals(JSON.parse(json), {
+    command: 'init',
+    starters: [{ id, aliases, name, description, databases }],
+  });
+});
+
+Deno.test('init creates the complete shop under its current and its earlier name', async () => {
+  const parent = join(repository, '.llm/tmp', `starter-${crypto.randomUUID()}`);
+  try {
+    const [shop, earlier] = await Promise.all(['shop', 'showcase'].map(async (from) => {
+      const path = join(parent, from);
+      const args = ['--from', from, '--app-name', 'portal', '--path', path, '--ci', '--yes'];
+      await netscript('netscript-dev.ts', 'my-shop', ...args, '--no-git');
+      const target = join(path, 'my-shop');
+      return {
+        target,
+        tasks: JSON.parse(await Deno.readTextFile(join(target, 'deno.json'))).tasks,
+      };
+    }));
+    const read = (path: string) => Deno.readTextFile(join(shop.target, path));
+    assert(shop.tasks.setup, 'The documented setup task must exist');
+    assert(shop.tasks.netscript, 'The documented CLI task must exist');
+    // Published instructions pair `--from showcase` with this task name.
+    assertEquals(earlier.tasks, { ...shop.tasks, 'showcase:setup': 'deno task setup' });
+
+    const schema = await read('database/sqlite/schema/schema.prisma');
+    for (const model of ['Order', 'Customer', 'Product', 'OrderLine']) {
+      assertStringIncludes(schema, `model ${model} {`);
+    }
+    assertStringIncludes(await read('apps/portal/routes/orders/[id].tsx'), 'OrderWorkflow');
+    const setup = await read('starter/setup.ts');
+    for (const plugin of ['workers', 'sagas', 'triggers', 'streams']) {
+      assertStringIncludes(setup, `'${plugin}'`);
+    }
+    assertStringIncludes(setup, "run('db', 'seed')");
+    assertStringIncludes(await read('contracts/commerce.contract.ts'), 'commerceContract');
+
+    // The app carries its own name, and no name of the sample that it came from.
+    assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '</span>my-shop');
+    const sampleName = /northwind/i;
+    const leftovers: string[] = [];
+    const skip = [/[\\/]node_modules$/, /[\\/]my-shop[\\/](?:packages|plugins)$/];
+    for await (const entry of walk(shop.target, { includeDirs: false, skip })) {
+      const path = relative(shop.target, entry.path);
+      if (
+        /northwind|showcase/i.test(path) || sampleName.test(await Deno.readTextFile(entry.path))
+      ) {
+        leftovers.push(path);
+      }
+    }
+    assertEquals(leftovers, []);
+  } finally {
+    await Deno.remove(parent, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test('a dry run plans the example service and the starter and writes nothing', async () => {
+  const parent = join(repository, '.llm/tmp', `dry-run-${crypto.randomUUID()}`);
+  const plans = [['--service', '--db', 'sqlite'], ['--from', 'shop']].map(async (flags, i) => {
+    const args = [...flags, '--path', parent, '--yes', '--dry-run', '--json'];
+    const plan = JSON.parse(await netscript('netscript.ts', `planned-${i}`, ...args));
+    assertEquals(plan.project.dryRun, true);
+    assertEquals(plan.project.database, 'sqlite');
+    return plan;
+  });
+  const [service, shop] = await Promise.all(plans);
+  // The shop is the service project with the files of the starter.
+  assert(shop.totals.filesCreated > service.totals.filesCreated);
+  assert(service.totals.filesCreated > 200, `${service.totals.filesCreated} files planned`);
+  assert(shop.nextSteps.includes('deno task setup'));
+  await assertRejects(() => Deno.stat(parent), Deno.errors.NotFound);
+});

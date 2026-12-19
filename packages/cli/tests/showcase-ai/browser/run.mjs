@@ -20,7 +20,7 @@ const responseHeaders = [];
 page.on('pageerror', (error) => errors.push(error.message));
 page.on('request', (request) => {
   const url = new URL(request.url());
-  if (request.method() === 'GET' && url.pathname.startsWith('/api/showcase/chat/')) {
+  if (request.method() === 'GET' && url.pathname.startsWith('/api/assistant/chat/')) {
     reads.push({
       request,
       path: url.pathname,
@@ -51,9 +51,9 @@ async function ready(label) {
   report.steps.push(label);
 }
 async function send(text) {
-  await page.getByPlaceholder('Ask about Northwind orders…').fill(text);
+  await page.getByPlaceholder('Ask about your orders…').fill(text);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await page.locator('.northwind-ai__message[data-role="assistant"] strong').first().waitFor();
+  await page.locator('.assistant__message[data-role="assistant"] strong').first().waitFor();
   await page.locator('[data-scope="tool-call-card"][data-part="root"][data-status="done"]').first()
     .waitFor();
   await ready('turn finished');
@@ -61,15 +61,15 @@ async function send(text) {
 try {
   await page.goto(origin + '/__test/login');
   await page.goto(origin);
-  await page.locator('.northwind-ai__new').click();
+  await page.locator('.assistant__new').click();
   await ready('new empty thread accepts first prompt');
   await send('First browser prompt');
   check(
-    await page.locator('.northwind-ai__message[data-role="user"]').count() === 1,
+    await page.locator('.assistant__message[data-role="user"]').count() === 1,
     'First prompt must persist exactly once',
   );
   report.steps.push('first prompt and live tool result rendered');
-  await page.locator('.northwind-ai__new').click();
+  await page.locator('.assistant__new').click();
   await ready('second unused thread caught up');
   await page.getByRole('button', { name: 'First browser prompt', exact: true }).click();
   await ready('previous thread reopened');
@@ -79,10 +79,10 @@ try {
   await page.reload();
   await ready('nonempty transcript reloaded');
   await page.getByText('Unused browser prompt', { exact: true }).last().waitFor();
-  await page.locator('.northwind-ai__message[data-role="assistant"] strong').waitFor();
+  await page.locator('.assistant__message[data-role="assistant"] strong').waitFor();
   // The framework also projects a separate tool-role result; inspect the correlated named call.
   const cards = page.locator('[data-scope="tool-call-card"][data-part="root"]').filter({
-    hasText: 'northwind_get_order',
+    hasText: 'get_order',
   });
   check(await cards.count() === 1, 'Reload must retain exactly one named MCP call card');
   check(await cards.getAttribute('data-status') === 'done', 'Reloaded tool must be complete');
@@ -92,13 +92,13 @@ try {
     'Reloaded native tool output must survive',
   );
   check(
-    await page.locator('.northwind-ai__message[data-role="user"]').count() === 1,
+    await page.locator('.assistant__message[data-role="user"]').count() === 1,
     'Reload must not duplicate native user messages',
   );
   await page.screenshot({ path: join(output, 'reloaded-tools.png'), fullPage: true });
   report.steps.push('native messages, Markdown and tool output survive reload');
   const before = (await (await page.request.get(origin + '/__test/stats')).json()).turns;
-  const forbidden = await page.request.post(origin + '/api/showcase/chat', {
+  const forbidden = await page.request.post(origin + '/api/assistant/chat', {
     headers: { origin: 'https://foreign.test' },
   });
   check(forbidden.status() === 403, 'Real origin guard must reject cross-origin creation');
@@ -109,7 +109,7 @@ try {
     await page.getByRole('button', { name: 'Send', exact: true }).isDisabled(),
     'Unauthenticated catch-up must not unlock composer',
   );
-  const denied = await page.request.post(origin + '/api/showcase/chat', { headers: { origin } });
+  const denied = await page.request.post(origin + '/api/assistant/chat', { headers: { origin } });
   check(denied.status() === 401, 'Real auth guard must reject signed-out creation');
   check(
     (await (await page.request.get(origin + '/__test/stats')).json()).turns === before,

@@ -91,21 +91,30 @@ $ netscript init my-app --db postgres --service --yes --dry-run
   [dry-run] Would create 183 files, 44 directories
 ```
 
-### Northwind showcase
+### Starters
 
-Opt in to a complete commerce example while keeping the ordinary `init` output unchanged:
+A starter is a complete application. `netscript init --list-starters` prints the available starters,
+and `--from` selects one. Without `--from`, the output of `init` does not change.
+
+| Starter | Contents                                                                               |
+| ------- | -------------------------------------------------------------------------------------- |
+| `shop`  | Order management with customers, products, background fulfilment and an order assistant |
 
 ```sh
-netscript init northwind --from showcase --ci --yes
-cd northwind
-deno task showcase:setup
+netscript init my-shop --from shop --yes
+cd my-shop
+deno task setup
 deno task aspire:start
 ```
+
+Each starter has the same two tasks: `deno task setup` prepares the application, and
+`deno task netscript <command>` runs the CLI that belongs to the project. The earlier name
+`--from showcase` still works and also adds the earlier task name `showcase:setup`.
 
 The setup task installs the standard plugins and UI components, generates their wiring, and seeds
 40 orders with customers, products and line items. Follow an order through worker fulfilment,
 the order/payment/shipping saga and delivery webhook, then read its committed activity stream.
-The generated `showcase/README.md` documents the recipe and extension points.
+The generated `starter/README.md` describes the application and its extension points.
 
 The Assistant uses durable private conversations and read-only order MCP tools. Without a model
 credential it renders provider setup. Real model and OAuth/OIDC credentials are external
@@ -474,8 +483,8 @@ colocated preservation tests; reporting scenarios live in
 
 ## Archetype 6 v2 deviations
 
-The showcase adds one `showcase/` concern directory to each of two existing
-over-cap parents. Relative to merged main `59e6202`, `src/kernel/adapters` grows
+The starters add one concern directory to each of two existing over-cap
+parents: `starters/` and `showcase/`. Relative to merged main `59e6202`, `src/kernel/adapters` grows
 from 18 to 19 immediate children and `e2e/src/application/gates/scaffold` from 93
 to 94; R-FOLD-CARD / F-16 limits immediate children, including subdirectories, to
 12. The cost is one more sibling to navigate in each parent. The showcase's

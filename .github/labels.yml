@@ -223,6 +223,9 @@
 - name: "epic:perf-pure-ts"
   color: "5319e7"
   description: "Pure-TypeScript performance & runtime optimization epic"
+- name: "epic:starters"
+  color: "5319e7"
+  description: "Complete applications that netscript init --from creates"
 
 # ── wave: scheduling band (does not determine the milestone) ─────────────────
 - name: "wave:v1"

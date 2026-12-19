@@ -14,8 +14,7 @@ import { scaffoldAspire } from './render-init.ts';
 import { scaffoldApp } from './writers/write-init.ts';
 import { formatOutput } from './support/post-scripts-init.ts';
 import { gitInit } from './support/git-init.ts';
-import { scaffoldShowcase } from '../../adapters/showcase/scaffold-showcase.ts';
-import { SHOWCASE_PRESET } from '../../domain/scaffold/showcase-preset.ts';
+import { DEFAULT_STARTER_REGISTRY } from '../registries/starter-registry.ts';
 
 /** Options for the init pipeline renderer side effects. */
 export interface InitPipelineRunOptions {
@@ -79,9 +78,10 @@ export async function runInitPipeline(
     phases.push(await scaffoldPlugins(context, validated));
     human(options.quiet, 'Plugins (empty registry)');
 
-    if (validated.from === SHOWCASE_PRESET) {
-      phases.push(await scaffoldShowcase(context, validated));
-      human(options.quiet, 'Northwind showcase (commerce, fulfilment and setup recipe)');
+    if (validated.from !== undefined) {
+      const starter = DEFAULT_STARTER_REGISTRY.require(validated.from);
+      phases.push(await context.scaffoldStarter(starter, validated));
+      human(options.quiet, `Starter "${starter.id}" (${starter.name})`);
     }
 
     if (!validated.dryRun) {

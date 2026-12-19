@@ -76,6 +76,7 @@ import {
 } from '../generate/replace-set/mod.ts';
 import type { GenerateRuntimeSchemasCommandDependencies } from '../generate/runtime-schemas/generate-runtime-schemas-command.ts';
 import type { InitPipelineContext } from '../../../kernel/application/scaffold/context.ts';
+import { scaffoldStarter } from '../../../kernel/adapters/starters/scaffold-starter.ts';
 import type { FileSystemPort } from '../../../kernel/ports/file-system-port.ts';
 import type { ProcessPort } from '../../../kernel/ports/process-port.ts';
 import type { DenoDeployTargetDefaults } from '../../../kernel/domain/deploy/deno-deploy-target.ts';
@@ -347,6 +348,8 @@ export function createPublicCommandDependencies(
       resolveModeFields: () => ({}),
       packagesAsWorkspaceMembers: () => false,
       scaffoldWorkspacePackages: () => Promise.resolve(emptyScaffoldResult()),
+      scaffoldStarter: (starter, options) =>
+        scaffoldStarter({ scaffolder: initScaffolder, fs: initFs }, starter, options),
     };
   };
   const initContext = createInitContext(fs);

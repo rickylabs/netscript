@@ -2,16 +2,16 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/
 import { createFakeChatModelProvider } from '@netscript/ai/testing';
 import { projectChatSnapshot, resolveChatSnapshot } from '@netscript/fresh/ai';
 import { type StreamChunk, StreamProcessor } from '@tanstack/ai/client';
-import { createShowcaseChat } from './ai/showcase/chat.ts';
-import { createThreadStore } from './ai/showcase/thread-store.ts';
-import { northwindTools, type OrdersReader } from './ai/showcase/orders.ts';
-import { CHAT_STREAM_PATH } from './ai/showcase/contracts.ts';
-import { providerConfigured } from './ai/showcase/provider.ts';
-import { requirePrivateChatStreams } from './ai/showcase/stream-policy.ts';
-import { handleShowcaseChat, readShowcaseChat } from './ai/showcase/runtime.ts';
+import { createAssistant } from './ai/assistant/chat.ts';
+import { createThreadStore } from './ai/assistant/thread-store.ts';
+import { orderTools, type OrdersReader } from './ai/assistant/orders.ts';
+import { CHAT_STREAM_PATH } from './ai/assistant/contracts.ts';
+import { providerConfigured } from './ai/assistant/provider.ts';
+import { requirePrivateChatStreams } from './ai/assistant/stream-policy.ts';
+import { handleAssistant, readAssistant } from './ai/assistant/runtime.ts';
 import { createElement } from 'preact';
 import { renderToString as render } from 'preact-render-to-string';
-import { NorthwindAssistant } from './apps/portal/routes/ai.tsx';
+import { AssistantPage } from './apps/portal/routes/ai.tsx';
 import { implement } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import { OrdersContractV1 } from './contracts/versions/v1/orders.contract.ts';
@@ -30,7 +30,7 @@ Deno.test('chronological thread access retains more than 50 random-order IDs wit
       title: 'Latest timestamp tie',
       createdAt: '2026-02-01T00:00:00.000Z',
     })));
-    const scope = ['showcase', 'northwind', 'portal', 'chat'];
+    const scope = ['assistant', 'my-shop', 'portal', 'chat'];
     for (const thread of threads) {
       await kv.set([...scope, 'owner', 'alice', thread.id], thread);
       await kv.set([...scope, 'thread', thread.id], { owner: 'alice', thread });
@@ -60,7 +60,7 @@ Deno.test('chronological thread access retains more than 50 random-order IDs wit
 const order = {
   id: 12,
   reference: 'NW-00012',
-  name: 'Northwind order',
+  name: 'Seeded order',
   ownerName: 'Alfreds',
   ownerEmail: 'orders@example.test',
   status: 'awaiting_payment' as const,
@@ -84,7 +84,7 @@ const reader: OrdersReader = {
   },
 };
 const request = (method: string, body?: unknown, owner = 'alice', origin = 'https://app.test') =>
-  new Request('https://app.test/api/showcase/chat', {
+  new Request('https://app.test/api/assistant/chat', {
     method,
     headers: { origin, 'content-type': 'application/json', cookie: `verified=${owner}` },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -126,7 +126,7 @@ async function sandbox(configured = true) {
   const provider = createFakeChatModelProvider('stub', [
     [{
       type: 'tool-call',
-      toolCall: { id: 'call-1', name: 'northwind_get_order', arguments: '{"id":12}' },
+      toolCall: { id: 'call-1', name: 'get_order', arguments: '{"id":12}' },
     }, { type: 'finish', finishReason: 'tool-calls' }],
     [{ type: 'text', delta: 'Order NW-00012 is awaiting payment.' }, {
       type: 'finish',
@@ -139,7 +139,7 @@ async function sandbox(configured = true) {
   ]);
   let providerCalls = 0;
   function runtime() {
-    return createShowcaseChat({
+    return createAssistant({
       store: createThreadStore(kv),
       configured: () => configured,
       authenticate: async (req) => req.headers.get('cookie')?.match(/^verified=(alice|bob)$/)?.[1],
@@ -147,7 +147,7 @@ async function sandbox(configured = true) {
         providerCalls++;
         return { provider, model: 'stub-model' };
       },
-      tools: (signal) => northwindTools(signal, reader),
+      tools: (signal) => orderTools(signal, reader),
       target: (sessionId) => ({ sessionId, baseUrl: url }),
     });
   }
@@ -296,12 +296,12 @@ Deno.test('KV ownership and turn leases survive reopen and reject simultaneous w
 Deno.test('MCP exposes only typed live order reads, validates bounds and propagates cancellation', async () => {
   calls.length = 0;
   const abort = new AbortController();
-  const mcp = await northwindTools(abort.signal, reader);
+  const mcp = await orderTools(abort.signal, reader);
   assertEquals(mcp.registry.list().map((tool) => tool.name), [
-    'northwind_list_orders',
-    'northwind_get_order',
+    'list_orders',
+    'get_order',
   ]);
-  const result = await mcp.registry.dispatch('northwind_list_orders', {
+  const result = await mcp.registry.dispatch('list_orders', {
     status: 'awaiting_payment',
     search: 'Alfreds',
   });
@@ -315,21 +315,21 @@ Deno.test('MCP exposes only typed live order reads, validates bounds and propaga
     sortBy: 'createdAt',
   });
   assertEquals(calls[0].signal, abort.signal);
-  await mcp.registry.dispatch('northwind_get_order', { id: 12 });
+  await mcp.registry.dispatch('get_order', { id: 12 });
   assertEquals(calls[1].input, { id: 12 });
   for (
     const input of [{ limit: 21 }, { page: 0 }, { status: 'imaginary' }, {
       search: 'x'.repeat(201),
     }, { userId: 'bob' }]
-  ) await assertRejects(() => mcp.registry.dispatch('northwind_list_orders', input));
-  await assertRejects(() => mcp.registry.dispatch('northwind_get_order', { id: -1 }));
+  ) await assertRejects(() => mcp.registry.dispatch('list_orders', input));
+  await assertRejects(() => mcp.registry.dispatch('get_order', { id: -1 }));
   const count = calls.length;
   abort.abort();
-  await assertRejects(() => mcp.registry.dispatch('northwind_get_order', { id: 12 }));
+  await assertRejects(() => mcp.registry.dispatch('get_order', { id: 12 }));
   assertEquals(calls.length, count);
 });
 
-Deno.test('actual MCP HTTP tools/list and tools/call use the same Northwind implementations', async () => {
+Deno.test('actual MCP HTTP tools/list and tools/call use the same implementations', async () => {
   const s = await sandbox();
   try {
     const rpc = (method: string, params?: unknown) => {
@@ -341,15 +341,15 @@ Deno.test('actual MCP HTTP tools/list and tools/call use the same Northwind impl
     const list = await s.runtime().mcp(rpc('tools/list'));
     assertEquals(list.status, 200);
     const listed = await list.text();
-    assertStringIncludes(listed, 'northwind_get_order');
-    assert(!listed.includes('northwind_delete'));
+    assertStringIncludes(listed, 'get_order');
+    assert(!listed.includes('delete_order'));
     const get = await s.runtime().mcp(
-      rpc('tools/call', { name: 'northwind_get_order', arguments: { id: 12 } }),
+      rpc('tools/call', { name: 'get_order', arguments: { id: 12 } }),
     );
     assertEquals(get.status, 200);
     assertStringIncludes(await get.text(), 'NW-00012');
     const bad = await s.runtime().mcp(
-      rpc('tools/call', { name: 'northwind_get_order', arguments: { id: -1 } }),
+      rpc('tools/call', { name: 'get_order', arguments: { id: -1 } }),
     );
     assertStringIncludes(await bad.text(), 'error');
   } finally {
@@ -377,7 +377,7 @@ Deno.test('configured stub: real durable writer, replay, tool cards, reload and 
     assertStringIncludes(JSON.stringify(snapshot.messages), 'Order NW-00012 is awaiting payment.');
     const tool = snapshot.renderParts.find((part) => part.kind === 'tool');
     assert(tool, JSON.stringify(snapshot));
-    assertEquals(tool.toolName, 'northwind_get_order');
+    assertEquals(tool.toolName, 'get_order');
     assertEquals(tool.toolState, 'complete');
     assertStringIncludes(JSON.stringify(tool.output), 'NW-00012');
     assertEquals(calls[0].method, 'getById');
@@ -468,8 +468,8 @@ Deno.test('native runtime uses verified BFF subject, fails closed for absent/bro
   const oldKey = Deno.env.get('ANTHROPIC_API_KEY');
   try {
     Deno.env.set('ANTHROPIC_API_KEY', 'stub-never-sent');
-    assertEquals(await readShowcaseChat(root, request('GET')), { state: 'sign-in' });
-    assertEquals((await handleShowcaseChat(root, request('POST'), 'threads')).status, 401);
+    assertEquals(await readAssistant(root, request('GET')), { state: 'sign-in' });
+    assertEquals((await handleAssistant(root, request('POST'), 'threads')).status, 401);
     await Deno.mkdir(`${root}/auth`);
     await Deno.writeTextFile(
       `${root}/auth/bff.ts`,
@@ -481,12 +481,12 @@ Deno.test('native runtime uses verified BFF subject, fails closed for absent/bro
     );
     const forged = request('GET', undefined, '');
     forged.headers.set('x-user-id', 'upstream-verified-subject');
-    assertEquals(await readShowcaseChat(root, forged), { state: 'sign-in' });
-    assertEquals(await readShowcaseChat(root, request('GET', undefined, 'broken')), {
+    assertEquals(await readAssistant(root, forged), { state: 'sign-in' });
+    assertEquals(await readAssistant(root, request('GET', undefined, 'broken')), {
       state: 'unavailable',
     });
-    assertEquals((await readShowcaseChat(root, request('GET'))).state, 'ready');
-    const page = await readShowcaseChat(root, request('GET'));
+    assertEquals((await readAssistant(root, request('GET'))).state, 'ready');
+    const page = await readAssistant(root, request('GET'));
     assert(!JSON.stringify(page).includes('upstream-verified-subject'));
   } finally {
     if (oldKey === undefined) Deno.env.delete('ANTHROPIC_API_KEY');
@@ -497,23 +497,23 @@ Deno.test('native runtime uses verified BFF subject, fails closed for absent/bro
 });
 
 Deno.test('rendered page explains setup/sign-in/error and never seeds fictional messages', () => {
-  const setup = render(createElement(NorthwindAssistant, { data: { state: 'connect-provider' } }));
+  const setup = render(createElement(AssistantPage, { data: { state: 'connect-provider' } }));
   assertStringIncludes(setup, 'Connect your AI provider');
   assertStringIncludes(setup, 'ai/models.ts');
   assertStringIncludes(setup, 'ANTHROPIC_API_KEY');
   assertStringIncludes(setup, '/sign-in');
   assert(!setup.includes('<textarea'));
-  assert(!setup.includes('northwind-ai__message'));
-  const signin = render(createElement(NorthwindAssistant, { data: { state: 'sign-in' } }));
+  assert(!setup.includes('assistant__message'));
+  const signin = render(createElement(AssistantPage, { data: { state: 'sign-in' } }));
   assertStringIncludes(signin, 'Your conversations belong to you');
   assertStringIncludes(signin, '/sign-in');
-  const error = render(createElement(NorthwindAssistant, { data: { state: 'unavailable' } }));
+  const error = render(createElement(AssistantPage, { data: { state: 'unavailable' } }));
   assertStringIncludes(error, 'temporarily unavailable');
   const ready = render(
-    createElement(NorthwindAssistant, { data: { state: 'ready', threads: [] } }),
+    createElement(AssistantPage, { data: { state: 'ready', threads: [] } }),
   );
   assertStringIncludes(ready, 'Start a conversation');
-  assert(!ready.includes('northwind-ai__message'));
+  assert(!ready.includes('assistant__message'));
 });
 
 Deno.test('typed orders client discovers orders and calls the actual v1.orders RPC path', async () => {
@@ -536,10 +536,10 @@ Deno.test('typed orders client discovers orders and calls the actual v1.orders R
   const old = Deno.env.get(key);
   Deno.env.set(key, `http://127.0.0.1:${server.addr.port}`);
   try {
-    const tools = await northwindTools(new AbortController().signal);
-    const one = await tools.registry.dispatch('northwind_get_order', { id: 12 });
+    const tools = await orderTools(new AbortController().signal);
+    const one = await tools.registry.dispatch('get_order', { id: 12 });
     assertStringIncludes(JSON.stringify(one.output), 'NW-00012');
-    await tools.registry.dispatch('northwind_list_orders', { limit: 10 });
+    await tools.registry.dispatch('list_orders', { limit: 10 });
     assertEquals(paths, ['/api/rpc/v1/orders/getById', '/api/rpc/v1/orders/list']);
   } finally {
     await server.shutdown();
@@ -555,12 +555,12 @@ Deno.test('provider failures stay redacted and release the conversation lease fo
       type: 'error',
       message: 'upstream bearer secret MUST NOT LEAK',
     }]]);
-    const runtime = createShowcaseChat({
+    const runtime = createAssistant({
       store: createThreadStore(s.kv),
       configured: () => true,
       authenticate: async () => 'alice',
       provider: async () => ({ provider: broken, model: 'stub' }),
-      tools: (signal) => northwindTools(signal, reader),
+      tools: (signal) => orderTools(signal, reader),
       target: (sessionId) => ({ sessionId, baseUrl: s.url }),
     });
     const thread = await createThreadStore(s.kv).create('alice');
@@ -581,7 +581,7 @@ Deno.test('disconnect cancellation reaches the provider and releases the active 
   const started = Promise.withResolvers<void>();
   let providerSignal: AbortSignal | undefined;
   try {
-    const runtime = createShowcaseChat({
+    const runtime = createAssistant({
       store: createThreadStore(s.kv),
       configured: () => true,
       authenticate: async () => 'alice',
@@ -603,7 +603,7 @@ Deno.test('disconnect cancellation reaches the provider and releases the active 
           }),
         },
       }),
-      tools: (signal) => northwindTools(signal, reader),
+      tools: (signal) => orderTools(signal, reader),
       target: (sessionId) => ({ sessionId, baseUrl: s.url }),
     });
     const thread = await createThreadStore(s.kv).create('alice');
