@@ -61,6 +61,13 @@
   padding-block-start: var(--ns-control-gap);
 }
 
+/* A link has no frame, so it starts in line with the text. */
+:is(.ns-alert__actions, .ns-inline-notice__actions) > .ns-btn[data-variant='link'] {
+  --ns-control-padding-x: 0px;
+  --ns-control-padding-x-sm: 0px;
+  padding-inline: 0;
+}
+
 .ns-alert__close,
 .ns-inline-notice__close {
   display: inline-flex;

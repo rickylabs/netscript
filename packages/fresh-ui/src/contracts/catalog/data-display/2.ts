@@ -74,6 +74,10 @@ export const data_display_2: readonly ComponentContract[] = [
         'kind': 'slot',
         'description': 'Supported Utility public prop; native attributes pass through separately.',
       },
+      'captionHidden': {
+        'kind': 'boolean',
+        'description': 'Keeps the caption for screen readers without showing it.',
+      },
       'summary': {
         'kind': 'slot',
         'description': 'Supported Utility public prop; native attributes pass through separately.',

@@ -31,6 +31,8 @@ interface BadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'class' | 'ch
   class?: string;
   variant?: BadgeVariant;
   emphasis?: BadgeEmphasis;
+  /** Show the status dot in themes that draw one. Turn it off for a plain count. */
+  dot?: boolean;
   /** Decorative icon before the label. It takes the place of the status dot. */
   iconStart?: Renderable;
 }
@@ -44,6 +46,7 @@ export function Badge(
     class: className,
     variant = 'secondary',
     emphasis = 'subtle',
+    dot = true,
     iconStart,
     ...props
   }: BadgeProps,
@@ -64,7 +67,9 @@ export function Badge(
           </span>
         )
         : null}
-      <span class='ns-badge__dot' data-part='dot' data-scope='badge' aria-hidden='true' />
+      {dot
+        ? <span class='ns-badge__dot' data-part='dot' data-scope='badge' aria-hidden='true' />
+        : null}
       <span data-part='label' data-scope='badge'>{children}</span>
     </span>
   );

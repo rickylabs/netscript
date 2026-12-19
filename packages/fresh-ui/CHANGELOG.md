@@ -18,6 +18,29 @@
   component wins over them. Figures in a joined `StatsGrid` keep their distance to the frame,
   `ButtonGroup` with the size `sm` or `lg` changes the height of its buttons, and a `Card` with the
   variant `rule` has no tint behind its footer.
+- `ResponsiveTable` follows the width of its container instead of the screen. In a narrow column it
+  shows rows with labels, and a table of medium width no longer loses its last column. Inside a `Card`
+  it draws no second frame, and its text starts in line with the title. `captionHidden` keeps the
+  caption for screen readers only.
+- `Stepper` writes the titles below the steps when its container is narrow.
+- `Calendar` uses the width of its container up to 22rem, and the days of a range join.
+- `Slider` writes its value above the track. It covered the next element before.
+- Show the chosen state in dark Studio themes: the dot of `RadioGroup`, the thumb and range of
+  `Slider`, the chosen days of `Calendar` and the steps of `Stepper` had almost the color of the page.
+  In the other themes, a chosen radio button has the fill of a chosen checkbox.
+- `Badge`: `dot={false}` removes the status dot for a plain count. Studio Utility draws the dot as a
+  square.
+- Every `Button` has the look of Studio Utility, also when another component uses it as its part. The
+  buttons of `AlertDialog` and the trigger of a menu had smaller text.
+- Parts of `AlertDialog`, `RadioGroup` and `Stepper` no longer change a component inside them, such as
+  a checkbox in the dialog.
+- The body of a `RadioGroup` option fills its row, so a price can stand at the end.
+- The box of `Checkbox` and the track of `Switch` stand at the middle of the first line of the label.
+- `Progress` with the variant `secondary` is darker than its track in every theme.
+- The separators of `Item.Group` stay straight when the items have round corners.
+- The figure of `StatsGrid.Card` becomes smaller in a narrow card. It broke inside the number.
+- `Card.Action` next to a title without a description adds no height.
+- A link in the actions of `Alert` and `InlineNotice` starts in line with the text.
 - Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied
   component, so the copy does not count as edited.
 - Add component slots that a theme can place and draw:

@@ -125,7 +125,6 @@
     flex: none;
     width: var(--ns-space-1-5);
     height: var(--ns-space-1-5);
-    border-radius: var(--ns-radius-full);
     background: currentColor;
   }
 }

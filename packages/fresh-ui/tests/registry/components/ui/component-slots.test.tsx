@@ -8,6 +8,7 @@ import { FieldGroup, FormField } from '../../../../registry/components/ui/form-f
 import { InlineNotice } from '../../../../registry/components/ui/inline-notice.tsx';
 import { Input } from '../../../../registry/components/ui/input.tsx';
 import { Item } from '../../../../registry/components/ui/item.tsx';
+import { ResponsiveTable } from '../../../../registry/components/ui/responsive-table.tsx';
 import { Switch } from '../../../../registry/components/ui/switch.tsx';
 import { ToggleGroup } from '../../../../registry/components/ui/toggle-group.tsx';
 
@@ -187,4 +188,30 @@ Deno.test('the words of a switch stay out of its accessible name', () => {
   assertStringIncludes(html, 'role="switch"');
   assert(!/>(?:Ein|Aus)</.test(html));
   assertMatch(render(<Switch>Priority</Switch>), /data-on="On"[^>]*data-off="Off"/);
+});
+
+Deno.test('a count needs no status dot', () => {
+  assertEquals(parts(render(<Badge dot={false}>4</Badge>), 'badge'), ['root', 'label']);
+  assertEquals(parts(render(<Badge>Paid</Badge>), 'badge'), ['root', 'dot', 'label']);
+});
+
+Deno.test('a hidden caption still names the table', () => {
+  const table = (captionHidden: boolean) =>
+    render(
+      <ResponsiveTable
+        columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
+        rows={['Ada']}
+        getRowKey={(name) => name}
+        caption='People'
+        captionHidden={captionHidden}
+      />,
+    );
+  assertMatch(table(true), /<caption[^>]*data-hidden="true"[^>]*>People<\/caption>/);
+  assert(!table(false).includes('data-hidden'));
+});
+
+Deno.test('every button of an alert dialog has a size', () => {
+  const buttons = render(alertDialog('Total')).match(/<button\b[^>]*>/g) ?? [];
+  assertEquals(buttons.length, 3);
+  for (const button of buttons) assertStringIncludes(button, 'data-size="md"');
 });
