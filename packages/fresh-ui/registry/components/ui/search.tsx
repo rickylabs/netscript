@@ -9,6 +9,7 @@
  */
 
 import type { ButtonHTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 interface SearchProps
@@ -41,7 +42,7 @@ export function Search(
       onClick={() => onOpen?.()}
     >
       <span class='ns-search__icon' data-part='icon' data-scope='search' aria-hidden='true'>
-        ⌕
+        <Icon name='search' />
       </span>
       <span class='ns-search__label' data-part='label' data-scope='search'>{placeholder}</span>
       {shortcut

@@ -12,8 +12,16 @@
     the icon.
   - `ToggleGroup`: `count` for each item. `Item`: `time`. `AlertDialog`: `summary`.
   - `Switch`: `textOn` and `textOff`, translated words for themes that write the state on the track.
-- Draw the icons of `InlineNotice`, `FormField` errors and the `Item` chevron with `Icon`. They were
-  text characters.
+- Draw every icon of the registry with `Icon`. They were text characters, so their shape depended on
+  the font. This also adds the icons `arrow-down-right`, `arrow-up-right`, `circle-dot`, `rotate-cw`,
+  `square` and `upload` to every icon set. An application that pins an older package version needs
+  to raise it before it copies these components.
+- Mirror the previous and next arrows of `Calendar` and the chevrons of the sidebar in right-to-left
+  pages, and move the thumb of `Switch` the right way.
+- Keep the thumb of `Switch` visible in dark themes, and write primary-colored text in
+  `ModelSelector`, `Spinner`, `CitationChip` and `PromptInput` with the text role.
+- Read the colors of `Toast` from the roles of its tone. A notice toast had no visible icon or
+  progress bar in themes with a pale secondary color.
 - Read the icon colors of `InlineNotice` from the text roles of its tone. The icon for information
   was almost invisible in themes with a pale secondary color.
 - Give every `Badge` and `InlineNotice` the border width of the theme. Only the `info` badge had it.

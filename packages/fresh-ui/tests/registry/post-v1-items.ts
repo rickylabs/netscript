@@ -83,6 +83,14 @@ export const LEGACY_RUNTIME_DEPENDENCY_REPAIRS = [
   'tool-call-card',
   'form-field',
   'inline-notice',
+  'checkbox',
+  'desktop-window-chrome',
+  'dropzone',
+  'model-selector',
+  'search',
+  'stats-grid',
+  'sidebar-toggle',
+  'toast',
 ] as const;
 
 /** Explicit new copied dependencies for audited existing components. */

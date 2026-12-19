@@ -3,7 +3,7 @@
 .ns-spinner {
   display: inline-block;
   box-sizing: border-box;
-  color: var(--ns-primary);
+  color: var(--ns-primary-text);
   border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
   border-top-color: currentColor;
   border-right-color: currentColor;

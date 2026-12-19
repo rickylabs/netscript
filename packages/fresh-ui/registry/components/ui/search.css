@@ -26,9 +26,9 @@
 }
 
 .ns-search__icon {
+  display: inline-flex;
   flex-shrink: 0;
   font-size: var(--ns-text-base);
-  line-height: 1;
 }
 
 .ns-search__label {

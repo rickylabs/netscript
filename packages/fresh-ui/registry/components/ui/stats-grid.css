@@ -89,6 +89,8 @@
   overflow-wrap: anywhere;
 }
 .ns-stats-grid__delta {
+  display: inline-flex;
+  vertical-align: -0.125em;
   margin-inline-end: var(--ns-space-1);
 }
 .ns-stats-grid__card[data-delta='up'] .ns-stats-grid__delta {

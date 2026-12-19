@@ -6,6 +6,7 @@
  */
 import type { ComponentChildren, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 export interface CarouselSlide {
@@ -110,7 +111,7 @@ export function Carousel({
           if (current.current > 0) go(current.current - 1);
         }}
       >
-        <span aria-hidden='true'>{orientation === 'vertical' ? '⌃' : '‹'}</span>
+        <Icon name={orientation === 'vertical' ? 'chevron-up' : 'chevron-left'} />
       </button>
       <div
         ref={viewport}
@@ -171,7 +172,7 @@ export function Carousel({
           if (current.current < slides.length - 1) go(current.current + 1);
         }}
       >
-        <span aria-hidden='true'>{orientation === 'vertical' ? '⌄' : '›'}</span>
+        <Icon name={orientation === 'vertical' ? 'chevron-down' : 'chevron-right'} />
       </button>
       {(dots || counter) && (
         <div data-scope='carousel' data-part='pagination'>

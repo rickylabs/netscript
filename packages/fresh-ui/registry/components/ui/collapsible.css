@@ -4,4 +4,5 @@
 .ns-collapsible > [data-part='trigger']:hover { background: var(--ns-muted); }
 .ns-collapsible > [data-part='trigger']:focus-visible { outline: 2px solid var(--ns-ring); outline-offset: 2px; }
 .ns-collapsible[data-state='disabled'] > [data-part='trigger'] { opacity: .38; cursor: not-allowed; }
+.ns-collapsible > [data-part='trigger'] > [data-part='indicator'] { display: inline-flex; }
 .ns-collapsible > [data-part='content'] { padding-block-start: var(--ns-stack-gap); }

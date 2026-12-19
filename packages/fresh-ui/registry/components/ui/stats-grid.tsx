@@ -1,4 +1,5 @@
 import type { HTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Card } from './card.tsx';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
@@ -123,7 +124,7 @@ function StatsGridCard(
                 data-scope='stats-grid'
                 aria-hidden='true'
               >
-                {delta === 'up' ? '↗' : '↘'}
+                <Icon name={delta === 'up' ? 'arrow-up-right' : 'arrow-down-right'} />
               </span>
             )}
             {detail}

@@ -18,7 +18,7 @@
 .ns-carousel[data-controls='inside'] > :is([data-part='previous'],[data-part='next']) { grid-area: 1 / 1; z-index: 1; margin-inline: var(--ns-space-3); }
 .ns-carousel[data-controls='inside'] > [data-part='previous'] { justify-self: start; }
 .ns-carousel[data-controls='inside'] > [data-part='next'] { justify-self: end; }
-[dir='rtl'] .ns-carousel[data-orientation='horizontal'] > :is([data-part='previous'],[data-part='next']) span { transform: scaleX(-1); }
+[dir='rtl'] .ns-carousel[data-orientation='horizontal'] > :is([data-part='previous'],[data-part='next']) > svg { transform: scaleX(-1); }
 .ns-carousel[data-orientation='vertical'] { grid-template-columns: minmax(0,1fr); max-inline-size: 400px; }
 .ns-carousel[data-orientation='vertical'] > [data-part='viewport'] { grid-area: 2 / 1; flex-direction: column; scroll-snap-type: y mandatory; }
 .ns-carousel[data-orientation='vertical'] > [data-part='previous'] { grid-area: 1 / 1; justify-self: center; }

@@ -2,6 +2,7 @@
 import type { VNode } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';
 import { ActionMenu } from '@netscript/fresh-ui/interactive';
+import { Icon } from '@netscript/fresh-ui/primitives';
 
 interface MenuEntryBase {
   id: string;
@@ -63,10 +64,10 @@ export function MenuItems(
             >
               <span class='ns-menu-items__mark' aria-hidden='true'>
                 {item.kind === 'checkbox' && item.checked
-                  ? '✓'
+                  ? <Icon name='check' />
                   : item.kind === 'radio' && item.checked
-                  ? '•'
-                  : ''}
+                  ? <span class='ns-menu-items__dot' />
+                  : null}
               </span>
               <span>{item.label}</span>
               {item.shortcut && <kbd>{item.shortcut}</kbd>}
@@ -127,7 +128,9 @@ function Submenu(
         >
           <span class='ns-menu-items__mark' aria-hidden='true' />
           <span>{item.label}</span>
-          <span class='ns-menu-items__next' aria-hidden='true'>›</span>
+          <span class='ns-menu-items__next' aria-hidden='true'>
+            <Icon name='chevron-right' />
+          </span>
         </ActionMenu.Trigger>
         <ActionMenu.Content
           aria-label={item.label}

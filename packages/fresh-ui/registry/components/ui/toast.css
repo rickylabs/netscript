@@ -1,8 +1,11 @@
 .ns-toast {
+  --ns-tone: var(--ns-info, var(--ns-secondary));
+  --ns-tone-text: var(--ns-info-text, var(--ns-secondary-text));
+
   position: relative;
   width: min(100%, 360px);
   border-radius: var(--ns-radius-lg);
-  border: 1px solid var(--ns-border-hover);
+  border: 1px solid color-mix(in srgb, var(--ns-tone) 24%, transparent);
   background: color-mix(
     in srgb,
     var(--ns-card) 92%,
@@ -25,19 +28,30 @@
 }
 
 :where(.ns-toast)[data-type='success'] {
-  border-color: color-mix(in srgb, var(--ns-success) 24%, transparent);
+  --ns-tone: var(--ns-success);
+  --ns-tone-text: var(--ns-success-text);
 }
 
 :where(.ns-toast)[data-type='error'] {
-  border-color: color-mix(in srgb, var(--ns-destructive) 24%, transparent);
+  --ns-tone: var(--ns-destructive);
+  --ns-tone-text: var(--ns-destructive-text);
 }
 
 :where(.ns-toast)[data-type='warning'] {
-  border-color: color-mix(in srgb, var(--ns-warning) 24%, transparent);
+  --ns-tone: var(--ns-warning);
+  --ns-tone-text: var(--ns-warning-text);
 }
 
-:where(.ns-toast)[data-type='info'] {
-  border-color: color-mix(in srgb, var(--ns-secondary) 24%, transparent);
+/* NS One writes the tone itself, and a notice in the secondary tone. */
+:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark']) {
+  & .ns-toast[data-type='info'] {
+    --ns-tone: var(--ns-secondary);
+    --ns-tone-text: var(--ns-secondary);
+  }
+
+  & .ns-toast:is([data-type='success'], [data-type='warning']) {
+    --ns-tone-text: var(--ns-tone);
+  }
 }
 
 .ns-toast-wrapper {
@@ -74,30 +88,10 @@
   width: 1.9rem;
   height: 1.9rem;
   border-radius: var(--ns-radius-sm);
-  border: 1px solid color-mix(in srgb, var(--ns-secondary) 16%, transparent);
-  background: color-mix(in srgb, var(--ns-secondary) 6%, transparent);
-  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
-  font-size: 0.84rem;
-  line-height: 1;
-  color: var(--ns-secondary);
-}
-
-:where(.ns-toast)[data-type='success'] .ns-toast__symbol {
-  border-color: color-mix(in srgb, var(--ns-success) 18%, transparent);
-  background: color-mix(in srgb, var(--ns-success) 8%, transparent);
-  color: var(--ns-success);
-}
-
-:where(.ns-toast)[data-type='error'] .ns-toast__symbol {
-  border-color: color-mix(in srgb, var(--ns-destructive) 18%, transparent);
-  background: color-mix(in srgb, var(--ns-destructive) 8%, transparent);
-  color: var(--ns-destructive-text);
-}
-
-:where(.ns-toast)[data-type='warning'] .ns-toast__symbol {
-  border-color: color-mix(in srgb, var(--ns-warning) 18%, transparent);
-  background: color-mix(in srgb, var(--ns-warning) 8%, transparent);
-  color: var(--ns-warning);
+  border: 1px solid color-mix(in srgb, var(--ns-tone) 18%, transparent);
+  background: color-mix(in srgb, var(--ns-tone) 8%, transparent);
+  font-size: 1rem;
+  color: var(--ns-tone-text);
 }
 
 .ns-toast__header {
@@ -124,19 +118,7 @@
   font-weight: 600;
   text-transform: var(--ns-label-case, uppercase);
   letter-spacing: calc(var(--ns-tracking-wide) * 1.5);
-  color: color-mix(in srgb, var(--ns-secondary) 88%, var(--ns-fg) 12%);
-}
-
-:where(.ns-toast)[data-type='success'] .ns-toast__eyebrow {
-  color: var(--ns-success);
-}
-
-:where(.ns-toast)[data-type='error'] .ns-toast__eyebrow {
-  color: var(--ns-destructive-text);
-}
-
-:where(.ns-toast)[data-type='warning'] .ns-toast__eyebrow {
-  color: var(--ns-warning);
+  color: var(--ns-tone-text);
 }
 
 .ns-toast__title {
@@ -158,10 +140,15 @@
 }
 
 .ns-toast__dismiss {
+  display: inline-flex;
+  flex: none;
+  margin: -4px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 1rem;
-  line-height: 1;
+  cursor: pointer;
   opacity: 0.82;
   transition: opacity var(--ns-ease-fast), color var(--ns-ease-fast);
 }
@@ -175,19 +162,11 @@
   height: 100%;
   transform-origin: left center;
   transform: scaleX(1);
-  background: var(--ns-secondary);
+  background: var(--ns-tone);
 }
 
-:where(.ns-toast)[data-type='success'] .ns-toast__progress-bar {
-  background: var(--ns-success);
-}
-
-:where(.ns-toast)[data-type='error'] .ns-toast__progress-bar {
-  background: var(--ns-destructive);
-}
-
-:where(.ns-toast)[data-type='warning'] .ns-toast__progress-bar {
-  background: var(--ns-warning);
+.ns-toast__progress-bar:dir(rtl) {
+  transform-origin: right center;
 }
 
 .ns-toast-enter {
@@ -304,19 +283,6 @@
 
   & [data-scope='toast'][data-part='progress-bar'] {
     background: var(--ns-fg);
-    transform-origin: left center;
-  }
-
-  & [data-scope='toast'][data-part='progress-bar']:dir(rtl) {
-    transform-origin: right center;
-  }
-
-  & [data-scope='toast'][data-part='dismiss'] {
-    border: none;
-    background: transparent;
-    padding: 0;
-    color: var(--ns-muted-fg);
-    cursor: pointer;
   }
 
   & [data-scope='toast'][data-part='dismiss']:focus-visible {

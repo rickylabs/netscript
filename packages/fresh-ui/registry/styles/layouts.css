@@ -572,7 +572,11 @@ summary.ns-dashboard__nav-group-label {
   font-size: var(--ns-text-xs);
 }
 .ns-dashboard__nav-chevron {
+  display: inline-flex;
   margin-inline-start: auto;
+}
+.ns-dashboard__nav-chevron:dir(rtl) {
+  transform: scaleX(-1);
 }
 /* The icon rail is a desktop presentation; the mobile drawer always shows full labels. */
 @media (min-width: 1025px) {

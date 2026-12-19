@@ -1957,6 +1957,9 @@
       "name": "checkbox",
       "description": "CSS-first native checkbox seam with inline label and helper copy.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed",
         "choice-styles"
@@ -2385,6 +2388,9 @@
       "name": "model-selector",
       "description": "Disclosure-backed model/provider picker for the prompt composer (native <details>).",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed"
       ],
@@ -2738,6 +2744,9 @@
       "name": "search",
       "description": "Compact nav search affordance — a button styled as an input with a ⌘K hint that opens the command palette.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed"
       ],
@@ -2778,6 +2787,9 @@
       "name": "dropzone",
       "description": "File-drop affordance — a dashed drop target (label/hint/icon) that wraps a native file input; drag-over via data-active.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed"
       ],
@@ -3201,6 +3213,9 @@
       "name": "stats-grid",
       "description": "Responsive summary-metric grid for dashboard overview and route-level status cards.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed",
         "layout-objects",
@@ -3523,6 +3538,9 @@
       "name": "sidebar-toggle",
       "description": "Responsive mobile drawer toggle island for sidebar-shell consumers.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed",
         "layout-objects",
@@ -3577,6 +3595,9 @@
       "name": "toast",
       "description": "Global notification island for redirect-flash feedback.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed",
         "toast-support"
@@ -3768,6 +3789,9 @@
       "name": "desktop-window-chrome",
       "description": "Accessible title-bar actions limited to documented Deno Desktop window operations.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "theme-seed",
         "cn"
@@ -4838,6 +4862,9 @@
       "type": "registry:component",
       "description": "Single/range APG day grid with native day and caption controls.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/calendar.tsx",
@@ -4964,6 +4991,9 @@
       "type": "registry:component",
       "description": "Native links and exclusive details disclosures for site navigation.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/navigation-menu.tsx",
@@ -5005,6 +5035,9 @@
       "type": "registry:component",
       "description": "Ordered progress steps with native links and readable status.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/stepper.tsx",
@@ -5348,6 +5381,9 @@
       "type": "registry:component",
       "description": "Native details disclosure with controlled or uncontrolled open state.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/collapsible.tsx",
@@ -5430,6 +5466,9 @@
       "type": "registry:component",
       "description": "Manual native scroll-snap carousel with stable-focus boundary controls.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/carousel.tsx",
@@ -5620,6 +5659,9 @@
       "name": "sidebar-support",
       "description": "Private copied SidebarShell navigation markup.",
       "type": "registry:lib",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "registryDependencies": [
         "cn",
         "public-types"
@@ -5817,6 +5859,9 @@
       "type": "registry:component",
       "description": "Native answer form with caller-owned state, validation and progression.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/questionnaire.tsx",
@@ -6131,6 +6176,9 @@
       "type": "registry:component",
       "description": "Responsive private Docs cards with native caller controls and logical rules.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/ruled-grid.tsx",

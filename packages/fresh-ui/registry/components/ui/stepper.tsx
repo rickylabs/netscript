@@ -5,6 +5,7 @@
  * @description Ordered progress steps; only actual links participate in native keyboard navigation.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 export interface StepperStep {
@@ -54,7 +55,11 @@ export function Stepper(
           aria-current={step.status === 'current' ? 'step' : undefined}
         >
           <span data-scope='stepper' data-part='indicator' aria-hidden='true'>
-            {step.status === 'complete' ? '✓' : step.status === 'error' ? '×' : index + 1}
+            {step.status === 'complete'
+              ? <Icon name='check' />
+              : step.status === 'error'
+              ? <Icon name='x' />
+              : index + 1}
           </span>
           <span data-scope='stepper' data-part='body'>
             {step.href

@@ -2,7 +2,8 @@
 .ns-calendar__month { min-inline-size: 0; }
 .ns-calendar [data-part='header'] { display: flex; align-items: center; justify-content: space-between; gap: var(--ns-control-gap); margin-block-end: var(--ns-space-2); min-block-size: var(--ns-control-height-sm); }
 .ns-calendar [data-part='caption'] { display: flex; justify-content: center; flex: 1; gap: var(--ns-space-2); font-size: var(--ns-text-strong); font-weight: var(--ns-weight-strong); }
-.ns-calendar :is([data-part='nav-prev'],[data-part='nav-next']) { inline-size: var(--ns-control-height-sm); block-size: var(--ns-control-height-sm); border: 0; border-radius: var(--ns-radius-control); background: transparent; color: inherit; font-size: var(--ns-text-strong); cursor: pointer; }
+.ns-calendar :is([data-part='nav-prev'],[data-part='nav-next']) { display: inline-grid; place-items: center; inline-size: var(--ns-control-height-sm); block-size: var(--ns-control-height-sm); border: 0; border-radius: var(--ns-radius-control); background: transparent; color: inherit; font-size: var(--ns-text-strong); cursor: pointer; }
+.ns-calendar :is([data-part='nav-prev'],[data-part='nav-next']):dir(rtl) > svg { transform: scaleX(-1); }
 .ns-calendar table { border-collapse: separate; border-spacing: 0; }
 .ns-calendar th { font-size: var(--ns-text-caption); font-weight: inherit; color: var(--ns-muted-fg); block-size: var(--ns-control-height-sm); }
 .ns-calendar td { padding: 0; text-align: center; }

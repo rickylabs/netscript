@@ -6,6 +6,7 @@
  */
 
 import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 export interface CheckboxProps
@@ -45,7 +46,7 @@ export function Checkbox(
           data-part='indicator'
           data-scope='checkbox'
         >
-          ✓
+          <Icon name='check' />
         </span>
       </span>
       <span class='ns-choice__body' data-part='body' data-scope='checkbox'>
