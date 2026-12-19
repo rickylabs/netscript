@@ -100,7 +100,7 @@ function scatterSvg(cpu: 1 | 4, size: ChartSize): string {
           esc(r.label)
         }</text>`
         : '';
-      return `<g class="ns-bench-point" tabindex="0" role="button" aria-label="${
+      return `<g class="ns-bench-point" tabindex="0" role="img" aria-label="${
         esc(`${r.label}, ${cpu} vCPU: ${fmtInt(r.rps)} req/s with ${fmtInt(r.peakMiB)} MiB`)
       }" data-tip-title="${esc(`${r.label} · ${cpu} vCPU`)}" data-tip-body="${
         esc(`${fmtInt(r.rps)} req/s · ${fmtInt(r.peakMiB)} MiB peak`)

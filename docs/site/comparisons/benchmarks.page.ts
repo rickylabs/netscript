@@ -162,7 +162,7 @@ function renderScalingSvg(size: ChartSize): string {
       const tip = `${
         fmtInt(s.values[i])
       } req/s · Full application (PG18 + Redis 7 + workers + OTel)`;
-      return `<g class="ns-bench-point" tabindex="0" role="button" aria-label="${
+      return `<g class="ns-bench-point" tabindex="0" role="img" aria-label="${
         esc(`${s.label} ${cpu}: ${fmtInt(s.values[i])} req/s`)
       }" data-tip-title="${esc(`${s.label} · ${cpu}`)}" data-tip-body="${esc(tip)}">
         <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="transparent" />
@@ -422,7 +422,7 @@ export default function (): string {
           <p class="ns-bench-card__sub">1 vCPU · 16 connections · streaming SSR + islands + SSE · 0 errors</p>
         </div>
       </div>
-      <div class="ns-bench-table-scroll">
+      <div class="ns-bench-table-scroll" tabindex="0" role="region" aria-label="Fresh 3 runtimes">
         <table class="ns-bench-rank-table">
           <caption class="ns-sr-only">Fresh 3 on five runtimes, 1 vCPU</caption>
           <thead>
@@ -453,7 +453,7 @@ export default function (): string {
     </div>
 
     <section class="ns-bench-card">
-      <div class="ns-bench-table-scroll">
+      <div class="ns-bench-table-scroll" tabindex="0" role="region" aria-label="NetScript-stable compared with NetScript-next">
         <table class="ns-bench-db-table">
           <caption class="ns-sr-only">Footprint and startup comparison from NetScript-stable to NetScript-next</caption>
           <thead>

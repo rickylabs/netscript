@@ -1151,13 +1151,20 @@ export const METHOD_ROWS: readonly (readonly [string, string])[] = [
     'Hardware',
     'AMD Ryzen 7 255, 8 cores. App, database, and load generator each have their own CPU cores.',
   ],
-  ['Limits', 'Every app gets the same 1, 2, or 4 vCPU and 2 GiB of memory.'],
+  ['Limits', 'Every PostgreSQL app gets the same 1, 2, or 4 vCPU and 2 GiB of memory.'],
   [
     'Correctness',
     'Each app passes the same 13 database or 25 full-application checks before it is timed.',
   ],
-  ['Runs', 'Two runs per result. The table shows the faster one. Cold starts use 15 starts.'],
+  [
+    'Runs',
+    'PostgreSQL results show the faster of two runs. The stable and next cold starts use 15 starts each.',
+  ],
   ['Load', '64 connections: 40% list, 35% detail, 10% create, 10% update, 5% delete.'],
+  [
+    'Web pages',
+    '1 vCPU, 4 GiB of memory, and 16 connections. For NetScript-next, pages per second come from the compiled Bun build, and the browser figures from Deno.',
+  ],
   [
     'Versions',
     `NetScript-stable was measured on ${MEASURED_STABLE_VERSION}. NetScript-next is a prototype with the upgrades planned for the next release. The preview on JSR does not have all of them yet.`,
