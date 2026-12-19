@@ -202,6 +202,7 @@ export const actions_2: readonly ComponentContract[] = [
       },
       'items': {
         'kind': 'collection',
+        'description': 'Value, label and optional count and disabled for each choice.',
         'required': true,
       },
       'value': {
@@ -224,6 +225,10 @@ export const actions_2: readonly ComponentContract[] = [
       {
         'name': 'track',
         'when': 'variant=segmented',
+      },
+      {
+        'name': 'count',
+        'when': 'items[].count is supplied',
       },
     ],
     'attributes': {

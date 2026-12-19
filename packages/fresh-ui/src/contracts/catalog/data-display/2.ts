@@ -394,6 +394,9 @@ export const data_display_2: readonly ComponentContract[] = [
       'description': {
         'kind': 'slot',
       },
+      'time': {
+        'kind': 'slot',
+      },
       'actions': {
         'kind': 'slot',
       },
@@ -422,6 +425,10 @@ export const data_display_2: readonly ComponentContract[] = [
       },
       {
         'name': 'description',
+        'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
+        'name': 'time',
         'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
@@ -477,6 +484,10 @@ export const data_display_2: readonly ComponentContract[] = [
       {
         'name': 'description',
         'part': 'description',
+      },
+      {
+        'name': 'time',
+        'part': 'time',
       },
       {
         'name': 'actions',
