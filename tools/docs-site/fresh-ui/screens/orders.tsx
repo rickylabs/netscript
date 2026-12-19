@@ -5,8 +5,8 @@ import { Card } from '@app/components/ui/card.tsx';
 import { Input } from '@app/components/ui/input.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
-import { ORDERS } from './northwind.ts';
-import { NorthwindShell, OrderTable, Pages, screenHref } from './shell.tsx';
+import { ORDERS } from './shop.ts';
+import { OrderTable, Pages, screenHref, ShopShell } from './shell.tsx';
 
 const FILTERS = [
   { value: 'all', label: 'All', count: '3,182' },
@@ -21,8 +21,8 @@ function Orders() {
   const rows = filter === 'all' ? ORDERS : ORDERS.filter((order) => order.status === filter);
   const total = FILTERS.find((entry) => entry.value === filter)!.count;
   return (
-    <NorthwindShell active='orders'>
-      <div class='nw-page'>
+    <ShopShell active='orders'>
+      <div class='shop-page'>
         <PageHeader
           title='Orders'
           description='5 November to 4 December 2026'
@@ -34,7 +34,7 @@ function Orders() {
           }
         />
         <Card>
-          <Card.Header class='nw-tools'>
+          <Card.Header class='shop-tools'>
             <ToggleGroup
               label='Order status'
               variant='segmented'
@@ -43,7 +43,7 @@ function Orders() {
               value={[filter]}
               onValueChange={([value]) => setFilter(value ?? 'all')}
             />
-            <div class='nw-filters'>
+            <div class='shop-filters'>
               <Input
                 type='search'
                 aria-label='Find an order'
@@ -64,7 +64,7 @@ function Orders() {
           </Card.Footer>
         </Card>
       </div>
-    </NorthwindShell>
+    </ShopShell>
   );
 }
 

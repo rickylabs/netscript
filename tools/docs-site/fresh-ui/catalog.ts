@@ -91,7 +91,7 @@ export const ICON_LIBRARIES = [
 ] as const;
 export const DEFAULT_ICON_LIBRARY = 'lucide';
 
-/** Northwind screens rendered by the builder preview, each loaded on demand. */
+/** Acme screens rendered by the builder preview, each loaded on demand. */
 export const SCREENS = [
   { id: 'overview', label: 'Overview' },
   { id: 'orders', label: 'Orders' },

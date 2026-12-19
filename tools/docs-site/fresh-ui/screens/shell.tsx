@@ -12,7 +12,7 @@ import { Search } from '@app/components/ui/search.tsx';
 import { SidebarShell } from '@app/components/ui/sidebar-shell.tsx';
 import SidebarToggle from '@app/islands/SidebarToggle.tsx';
 import { shopIconSet } from './icons.ts';
-import { money, type NorthwindOrder, ORDER_STATUS } from './northwind.ts';
+import { money, ORDER_STATUS, type ShopOrder } from './shop.ts';
 
 /** What a component of the registry accepts as content. */
 type Content = ComponentProps<typeof Card>['children'];
@@ -58,7 +58,7 @@ const NAVIGATION = [
 /** Person with a picture, as in the footer of the sidebar, a table row or a list. */
 export function Person({ name, detail }: { name: string; detail: Content }) {
   return (
-    <span class='nw-person'>
+    <span class='shop-person'>
       <Avatar name={name} size='sm' aria-hidden='true' />
       <span>
         <strong>{name}</strong>
@@ -69,14 +69,14 @@ export function Person({ name, detail }: { name: string; detail: Content }) {
 }
 
 const BRAND = (
-  <span class='nw-brand'>
-    <span class='nw-mark' aria-hidden='true'>N</span>
-    <span data-part='brand-name'>Northwind</span>
+  <span class='shop-brand'>
+    <span class='shop-mark' aria-hidden='true'>A</span>
+    <span data-part='brand-name'>Acme</span>
   </span>
 );
 
 /** The frame of the shop. The theme decides where the navigation and the search stand. */
-export function NorthwindShell(
+export function ShopShell(
   { active, children }: {
     active: 'overview' | 'orders' | 'components' | 'command';
     children: Content;
@@ -87,17 +87,17 @@ export function NorthwindShell(
   return (
     <IconProvider iconSet={iconSet}>
       <SidebarShell
-        class='nw-app'
+        class='shop-app'
         pathname={screenHref(active)}
-        contentId='northwind-content'
-        navLabel='Northwind'
+        contentId='shop-content'
+        navLabel='Acme'
         navigation={NAVIGATION}
         brand={BRAND}
-        footer={<Person name='Nora Keller' detail='Store manager' />}
+        footer={<Person name='Nora Keller' detail='Owner' />}
         topbarStart={<SidebarToggle openLabel='Open navigation' closeLabel='Close navigation' />}
         search={
           <Search
-            class='nw-search'
+            class='shop-search'
             placeholder='Search orders'
             aria-label='Search orders'
             onOpen={() => navigate('command')}
@@ -138,23 +138,23 @@ export function Widget(
   },
 ) {
   return (
-    <Card id={id} class='nw-widget' data-wide={wide || undefined}>
+    <Card id={id} class='shop-widget' data-wide={wide || undefined}>
       <Card.Header>
-        <h2 class='ns-card__title nw-title'>
+        <h2 class='ns-card__title shop-title'>
           <Icon name={icon} size={16} />
           {title}
         </h2>
         {aside && <Card.Action>{aside}</Card.Action>}
       </Card.Header>
       {flush ? children : <Card.Body>{children}</Card.Body>}
-      {footer && <Card.Footer class='nw-buttons'>{footer}</Card.Footer>}
+      {footer && <Card.Footer class='shop-buttons'>{footer}</Card.Footer>}
     </Card>
   );
 }
 
 /** Number beside a title. */
 export function Count({ children }: { children: Content }) {
-  return <span class='nw-count'>{children}</span>;
+  return <span class='shop-count'>{children}</span>;
 }
 
 /** Label and value in rows, as a description list. */
@@ -165,7 +165,7 @@ export function Facts(
   },
 ) {
   return (
-    <dl class='nw-facts'>
+    <dl class='shop-facts'>
       {rows.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
@@ -173,7 +173,7 @@ export function Facts(
         </div>
       ))}
       {total && (
-        <div class='nw-facts__total'>
+        <div class='shop-facts__total'>
           <dt>{total[0]}</dt>
           <dd>{total[1]}</dd>
         </div>
@@ -185,7 +185,7 @@ export function Facts(
 /** A picture for something without a photo: an icon on a quiet or a toned ground. */
 export function Tile({ icon, tone = 'muted' }: { icon: IconName; tone?: string }) {
   return (
-    <span class='nw-tile' data-tone={tone} aria-hidden='true'>
+    <span class='shop-tile' data-tone={tone} aria-hidden='true'>
       <Icon name={icon} size={16} />
     </span>
   );
@@ -203,9 +203,9 @@ export function TaskRow(
 ) {
   return (
     <Item
-      class='nw-item'
+      class='shop-item'
       media={<Tile icon={icon} tone={tone} />}
-      title={<a class='nw-cover' href={href}>{title}</a>}
+      title={<a class='shop-cover' href={href}>{title}</a>}
       description={detail}
       chevron
     />
@@ -214,11 +214,11 @@ export function TaskRow(
 
 /** Orders table of the overview and the orders screen. A phone shows each row as a small card. */
 export function OrderTable(
-  { rows, caption }: { rows: readonly NorthwindOrder[]; caption: string },
+  { rows, caption }: { rows: readonly ShopOrder[]; caption: string },
 ) {
   return (
     <ResponsiveTable
-      caption={<span class='nw-sr-only'>{caption}</span>}
+      caption={<span class='shop-sr-only'>{caption}</span>}
       rows={rows}
       getRowKey={(row) => row.id}
       columns={[

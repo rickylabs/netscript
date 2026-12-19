@@ -571,7 +571,7 @@ test('every registered preset renders in the builder in light and dark', async (
       await expect(root).toHaveAttribute('data-preset', preset.id);
       await expect(root).toHaveAttribute('data-scheme', scheme);
       await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-      await expect(frame.locator('#preview .nw-app')).toHaveCount(1);
+      await expect(frame.locator('#preview .shop-app')).toHaveCount(1);
       const state = await root.evaluate((html) => ({
         sheet: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
           .some((link) =>
@@ -725,13 +725,13 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   // A click that comes before the components waits for them.
   await page.reload();
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  await frame.locator('.nw-search').evaluate((node) => (node as HTMLElement).click());
+  await frame.locator('.shop-search').evaluate((node) => (node as HTMLElement).click());
   await expect(root).toHaveAttribute('data-preview-ready', 'command');
 
   // Another first screen replaces the finished one.
   await page.goto('assets/fresh-ui/screens/?component=orders');
   await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
-  await expect(page.locator('#preview .nw-app')).toHaveCount(1);
+  await expect(page.locator('#preview .shop-app')).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders');
 
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: page.url() });
@@ -847,7 +847,7 @@ test('the components screen shows an open dialog and menu that also work', async
   await page.goto('assets/fresh-ui/screens/?component=components');
   const root = page.locator('html');
   await expect(root).toHaveAttribute('data-preview-ready', 'components');
-  await expect(page.locator('#preview .nw-grid > *')).toHaveCount(15);
+  await expect(page.locator('#preview .shop-grid > *')).toHaveCount(15);
   expect(await page.evaluate(() => [scrollY, document.activeElement === document.body])).toEqual([
     0,
     true,
@@ -855,7 +855,7 @@ test('the components screen shows an open dialog and menu that also work', async
   expect(await root.evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
 
   // Closed, the dialog stands on the page, but no key or click reaches its buttons.
-  const dialog = page.locator('.nw-stage dialog');
+  const dialog = page.locator('.shop-stage dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveJSProperty('open', false);
   await expect(dialog).toHaveJSProperty('inert', true);
@@ -870,7 +870,7 @@ test('the components screen shows an open dialog and menu that also work', async
   await expect(dialog).toHaveJSProperty('inert', true);
   await expect(open).toBeFocused();
 
-  const menu = page.locator('.nw-still-menu .ns-menu-items__content');
+  const menu = page.locator('.shop-still-menu .ns-menu-items__content');
   await expect(menu).toBeVisible();
   const actions = page.getByRole('button', { name: 'Actions', exact: true });
   await actions.click();

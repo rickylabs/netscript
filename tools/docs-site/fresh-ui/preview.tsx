@@ -1,7 +1,7 @@
 import type { ComponentType } from 'preact';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, type PresetCatalog } from './catalog.ts';
 
-/** A lazily imported preview module: a component example or a Northwind screen. */
+/** A lazily imported preview module: a component example or an Acme screen. */
 export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
 
 /** Builder-owned preview choices; the iframe URL carries the same values for a full page. */

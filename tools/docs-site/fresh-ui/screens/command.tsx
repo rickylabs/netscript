@@ -1,7 +1,7 @@
 import { CommandPalette } from '@app/components/ui/command-palette.tsx';
-import { navigate, NorthwindShell } from './shell.tsx';
-import { NORTHWIND_OVERVIEW, OverviewPage } from './overview.tsx';
-import { ORDERS } from './northwind.ts';
+import { navigate, ShopShell } from './shell.tsx';
+import { OverviewPage, SHOP_OVERVIEW } from './overview.tsx';
+import { ORDERS } from './shop.ts';
 
 /**
  * The command palette open over the overview. It renders inline, without a modal scrim, so the
@@ -9,16 +9,16 @@ import { ORDERS } from './northwind.ts';
  */
 function Command() {
   return (
-    <NorthwindShell active='command'>
-      <div class='nw-command-stage'>
-        <div class='nw-command-backdrop' inert aria-hidden='true'>
-          <OverviewPage data={NORTHWIND_OVERVIEW} />
+    <ShopShell active='command'>
+      <div class='shop-command-stage'>
+        <div class='shop-command-backdrop' inert aria-hidden='true'>
+          <OverviewPage data={SHOP_OVERVIEW} />
         </div>
-        <div class='nw-command-layer'>
+        <div class='shop-command-layer'>
           <CommandPalette
             scrim={false}
             open
-            searchLabel='Search Northwind'
+            searchLabel='Search Acme'
             placeholder='Search orders, customers or commands…'
             groups={[
               {
@@ -59,7 +59,7 @@ function Command() {
           />
         </div>
       </div>
-    </NorthwindShell>
+    </ShopShell>
   );
 }
 

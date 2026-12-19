@@ -24,8 +24,8 @@ import { Stepper } from '@app/components/ui/stepper.tsx';
 import { Switch } from '@app/components/ui/switch.tsx';
 import { Textarea } from '@app/components/ui/textarea.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
-import { money, ORDER_LINES, PRODUCT_STATUS, PRODUCTS } from './northwind.ts';
-import { Count, Facts, NorthwindShell, Pages, Person, screenHref, Tile, Widget } from './shell.tsx';
+import { money, ORDER_LINES, PRODUCT_STATUS, PRODUCTS } from './shop.ts';
+import { Count, Facts, Pages, Person, screenHref, ShopShell, Tile, Widget } from './shell.tsx';
 
 const choices = (...labels: string[]) => labels.map((label) => ({ value: label, label }));
 
@@ -45,15 +45,15 @@ function OrderSummary() {
     >
       <Person name='Maya Rossi' detail='4 Dec, 14:32' />
       {ORDER_LINES.map(({ sku, name, quantity, price }) => (
-        <div key={sku} class='nw-row'>
-          <span class='nw-person'>
+        <div key={sku} class='shop-row'>
+          <span class='shop-person'>
             <Tile icon={PRODUCTS.find((product) => product.sku === sku)!.icon} />
             <span>
               <strong>{name}</strong>
               <small>{quantity} pieces</small>
             </span>
           </span>
-          <span class='nw-num'>{money(quantity * price)}</span>
+          <span class='shop-num'>{money(quantity * price)}</span>
         </div>
       ))}
       <Facts rows={[['Priority delivery', money(10)]]} total={['Total', money(1284)]} />
@@ -138,9 +138,9 @@ function DeliveryChoice() {
         options={SERVICES.map(([value, label, description, price]) => ({
           value,
           label: (
-            <span class='nw-row'>
+            <span class='shop-row'>
               {label}
-              <span class='nw-num'>{price}</span>
+              <span class='shop-num'>{price}</span>
             </span>
           ),
           description,
@@ -162,9 +162,9 @@ function DeliveryChoice() {
 
 function ProductTable() {
   return (
-    <Card id='products' class='nw-widget' data-wide>
-      <Card.Header class='nw-tools'>
-        <h2 class='nw-sr-only'>Products</h2>
+    <Card id='products' class='shop-widget' data-wide>
+      <Card.Header class='shop-tools'>
+        <h2 class='shop-sr-only'>Products</h2>
         <ToggleGroup
           label='Products by state'
           variant='segmented'
@@ -176,7 +176,7 @@ function ProductTable() {
             { value: 'draft', label: 'Draft', count: 12 },
           ]}
         />
-        <div class='nw-filters'>
+        <div class='shop-filters'>
           <Button size='sm' variant='outline' icon={<Icon name='filter' size={16} />}>
             Filter
           </Button>
@@ -184,7 +184,7 @@ function ProductTable() {
         </div>
       </Card.Header>
       <ResponsiveTable
-        caption={<span class='nw-sr-only'>Products</span>}
+        caption={<span class='shop-sr-only'>Products</span>}
         rows={PRODUCTS}
         getRowKey={(product) => product.sku}
         columns={[
@@ -193,7 +193,7 @@ function ProductTable() {
             label: 'Product',
             priority: 'primary',
             cell: ({ name, sku, icon }) => (
-              <span class='nw-person'>
+              <span class='shop-person'>
                 <Tile icon={icon} />
                 <span>
                   <strong>{name}</strong>
@@ -215,14 +215,14 @@ function ProductTable() {
             label: 'Stock',
             priority: 'tertiary',
             cell: ({ name, stock }) => (
-              <span class='nw-stock'>
+              <span class='shop-stock'>
                 <Progress
                   size='sm'
                   label={`Stock of ${name}`}
                   max={60}
                   value={stock}
                 />
-                <span class='nw-num'>{stock}</span>
+                <span class='shop-num'>{stock}</span>
               </span>
             ),
           },
@@ -271,7 +271,7 @@ function RefundDialog() {
   // A closed dialog must not take the focus, and an open one needs it at once.
   useLayoutEffect(() => void still(!open), [open]);
   return (
-    <div class='nw-widget nw-stage' ref={stage}>
+    <div class='shop-widget shop-stage' ref={stage}>
       <AlertDialog
         open={open}
         onOpenChange={(next) => {
@@ -302,7 +302,7 @@ function OrderMenu() {
   const [open, setOpen] = useState(false);
   return (
     <Widget title='Order menu' icon='ellipsis'>
-      <div class='nw-still-menu'>
+      <div class='shop-still-menu'>
         <ActionMenu.Root open={open} onOpenChange={setOpen}>
           <ActionMenu.Trigger class='ns-btn' data-variant='outline' data-size='md'>
             Actions <Icon name='chevron-down' size={16} />
@@ -394,7 +394,7 @@ function ProductFilter() {
       <Checkbox defaultChecked>In stock</Checkbox>
       <Checkbox defaultChecked>Almost sold out</Checkbox>
       <Checkbox>Sold out</Checkbox>
-      <div class='nw-badges'>
+      <div class='shop-badges'>
         <Badge emphasis='outline' variant='muted'>Kitchen</Badge>
         <Badge emphasis='outline' variant='muted'>Handmade</Badge>
         <Badge emphasis='outline' variant='muted'>Gifts</Badge>
@@ -422,10 +422,10 @@ function FileImport() {
       }
     >
       {FILES.map(([name, detail, value, variant]) => (
-        <div key={name} class='nw-file'>
-          <span class='nw-row'>
+        <div key={name} class='shop-file'>
+          <span class='shop-row'>
             <strong>{name}</strong>
-            <span class='nw-num'>{value}%</span>
+            <span class='shop-num'>{value}%</span>
           </span>
           <Progress label={name} value={value} variant={variant} />
           <small>{detail}</small>
@@ -488,7 +488,7 @@ function Team() {
       }
     >
       {TEAM.map(([name, place, role]) => (
-        <div key={name} class='nw-row'>
+        <div key={name} class='shop-row'>
           <Person name={name} detail={place} />
           <Select
             aria-label={`Role of ${name}`}
@@ -530,7 +530,7 @@ function States() {
   ];
   return (
     <Widget title='States' icon='settings' wide='all'>
-      <table class='nw-states'>
+      <table class='shop-states'>
         <thead>
           <tr>
             <td />
@@ -585,13 +585,13 @@ function States() {
 /** Everyday tasks of one shop, so each basic component stands where an app would use it. */
 function Components() {
   return (
-    <NorthwindShell active='components'>
-      <div class='nw-page'>
+    <ShopShell active='components'>
+      <div class='shop-page'>
         <PageHeader
           title='Components'
           description='Forms, lists, messages and dialogs of the shop'
         />
-        <div class='nw-grid'>
+        <div class='shop-grid'>
           <OrderSummary />
           <CustomerForm />
           <DeliveryChoice />
@@ -609,7 +609,7 @@ function Components() {
           <States />
         </div>
       </div>
-    </NorthwindShell>
+    </ShopShell>
   );
 }
 

@@ -1,7 +1,7 @@
 import type { IconName } from '@netscript/fresh-ui/primitives';
 
 /**
- * Invented content of one shop, Northwind, for all preview screens. Every screen takes its data as
+ * Invented content of one shop, Acme, for all preview screens. Every screen takes its data as
  * properties, so an app can give the same layout its own rows. The numbers agree with each other:
  * the weeks, the categories and the average order all come from the same revenue.
  */
@@ -18,7 +18,7 @@ export const ORDER_STATUS = {
 export type OrderStatus = keyof typeof ORDER_STATUS;
 
 /** One row of the orders table. */
-export interface NorthwindOrder {
+export interface ShopOrder {
   readonly id: string;
   readonly customer: string;
   readonly city: string;
@@ -34,9 +34,9 @@ const order = (
   date: string,
   status: OrderStatus,
   total: number,
-): NorthwindOrder => ({ id, customer, city, date, status, total });
+): ShopOrder => ({ id, customer, city, date, status, total });
 
-export const ORDERS: readonly NorthwindOrder[] = [
+export const ORDERS: readonly ShopOrder[] = [
   order('SO-10482', 'Maya Rossi', 'Geneva', '4 Dec, 14:32', 'paid', 1284),
   order('SO-10481', 'Jonas Weber', 'Zürich', '4 Dec, 11:05', 'awaiting', 12640),
   order('SO-10480', 'Aiko Tanaka', 'Basel', '3 Dec, 18:47', 'shipped', 342.5),
@@ -47,7 +47,7 @@ export const ORDERS: readonly NorthwindOrder[] = [
 ];
 
 /** One figure of the overview. A higher refund rate is bad, so each figure names its tone. */
-export interface NorthwindFigure {
+export interface ShopFigure {
   readonly label: string;
   readonly value: string;
   readonly change: string;
@@ -56,7 +56,7 @@ export interface NorthwindFigure {
   readonly icon: IconName;
 }
 
-export const FIGURES: readonly NorthwindFigure[] = [
+export const FIGURES: readonly ShopFigure[] = [
   {
     label: 'Revenue',
     value: '$284,920',
@@ -109,7 +109,7 @@ export const CATEGORIES = [
 ] as const;
 
 /** Something a person has to look at, with the place where it can be solved. */
-export interface NorthwindTask {
+export interface ShopTask {
   readonly title: string;
   readonly detail: string;
   readonly icon: IconName;
@@ -117,7 +117,7 @@ export interface NorthwindTask {
   readonly screen: string;
 }
 
-export const TASKS: readonly NorthwindTask[] = [
+export const TASKS: readonly ShopTask[] = [
   {
     title: '3 payments overdue',
     detail: '$18,240.00, oldest from 18 Nov',
@@ -158,7 +158,7 @@ export const PRODUCT_STATUS = {
 } as const;
 
 /** One row of the product table. */
-export interface NorthwindProduct {
+export interface ShopProduct {
   readonly sku: string;
   readonly name: string;
   readonly icon: IconName;
@@ -172,27 +172,27 @@ const product = (
   sku: string,
   name: string,
   icon: IconName,
-  status: NorthwindProduct['status'],
+  status: ShopProduct['status'],
   stock: number,
   price: number,
   sold: number,
-): NorthwindProduct => ({ sku, name, icon, status, stock, price, sold });
+): ShopProduct => ({ sku, name, icon, status, stock, price, sold });
 
 /** In the order of revenue, so the first rows are the best sellers. */
-export const PRODUCTS: readonly NorthwindProduct[] = [
-  product('NW-0412', 'Stoneware mug set', 'mug', 'active', 48, 73, 524),
-  product('NW-0388', 'Linen apron', 'shirt', 'low', 4, 80, 371),
-  product('NW-0371', 'Oak tray', 'tray', 'active', 31, 75, 282),
-  product('NW-0365', 'Enamel teapot', 'pot', 'coming', 12, 94, 141),
-  product('NW-0340', 'Wool throw', 'layers', 'draft', 56, 118, 0),
-  product('NW-0322', 'Brass candlestick', 'flame', 'out', 0, 62, 96),
+export const PRODUCTS: readonly ShopProduct[] = [
+  product('AC-0412', 'Stoneware mug set', 'mug', 'active', 48, 73, 524),
+  product('AC-0388', 'Linen apron', 'shirt', 'low', 4, 80, 371),
+  product('AC-0371', 'Oak tray', 'tray', 'active', 31, 75, 282),
+  product('AC-0365', 'Enamel teapot', 'pot', 'coming', 12, 94, 141),
+  product('AC-0340', 'Wool throw', 'layers', 'draft', 56, 118, 0),
+  product('AC-0322', 'Brass candlestick', 'flame', 'out', 0, 62, 96),
 ];
 
 /** Line items of the order on the detail screen, SO-10482. */
 export const ORDER_LINES = [
-  { sku: 'NW-0412', name: 'Stoneware mug set', quantity: 8, price: 73 },
-  { sku: 'NW-0371', name: 'Oak tray', quantity: 6, price: 75 },
-  { sku: 'NW-0388', name: 'Linen apron', quantity: 3, price: 80 },
+  { sku: 'AC-0412', name: 'Stoneware mug set', quantity: 8, price: 73 },
+  { sku: 'AC-0371', name: 'Oak tray', quantity: 6, price: 75 },
+  { sku: 'AC-0388', name: 'Linen apron', quantity: 3, price: 80 },
 ] as const;
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });

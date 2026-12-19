@@ -8,16 +8,16 @@ import {
   CATEGORIES,
   FIGURES,
   money,
-  type NorthwindFigure,
-  type NorthwindOrder,
-  type NorthwindProduct,
-  type NorthwindTask,
   ORDERS,
   PRODUCTS,
+  type ShopFigure,
+  type ShopOrder,
+  type ShopProduct,
+  type ShopTask,
   TASKS,
   WEEKS,
-} from './northwind.ts';
-import { Count, NorthwindShell, OrderTable, screenHref, TaskRow, Tile, Widget } from './shell.tsx';
+} from './shop.ts';
+import { Count, OrderTable, screenHref, ShopShell, TaskRow, Tile, Widget } from './shell.tsx';
 
 interface Amount {
   readonly label: string;
@@ -28,18 +28,18 @@ interface Amount {
 /** Data of the overview. An app loads it from its services. */
 export interface OverviewData {
   readonly period: string;
-  readonly figures: readonly NorthwindFigure[];
+  readonly figures: readonly ShopFigure[];
   readonly weeks: readonly Amount[];
   readonly categories: readonly Amount[];
-  readonly tasks: readonly NorthwindTask[];
-  readonly orders: readonly NorthwindOrder[];
-  readonly products: readonly NorthwindProduct[];
+  readonly tasks: readonly ShopTask[];
+  readonly orders: readonly ShopOrder[];
+  readonly products: readonly ShopProduct[];
 }
 
 /** What a shop owner wants to know first: how it goes, what waits, and what came in. */
 export function OverviewPage({ data }: { data: OverviewData }) {
   return (
-    <div class='nw-page'>
+    <div class='shop-page'>
       <PageHeader
         title='Overview'
         description={data.period}
@@ -66,7 +66,7 @@ export function OverviewPage({ data }: { data: OverviewData }) {
           />
         ))}
       </StatsGrid>
-      <div class='nw-grid'>
+      <div class='shop-grid'>
         <Widget title='Revenue per week' icon='chart' wide>
           <ChartBlock
             variant='column'
@@ -110,12 +110,12 @@ export function OverviewPage({ data }: { data: OverviewData }) {
               value: Math.round(entry.value / 1000),
             }))}
           />
-          <h3 class='nw-subtitle'>Best sellers</h3>
+          <h3 class='shop-subtitle'>Best sellers</h3>
           <Item.Group separators>
             {data.products.map((product) => (
               <Item
                 key={product.sku}
-                class='nw-item'
+                class='shop-item'
                 media={<Tile icon={product.icon} />}
                 title={product.name}
                 description={`${product.sold} sold`}
@@ -129,8 +129,8 @@ export function OverviewPage({ data }: { data: OverviewData }) {
   );
 }
 
-/** The overview of Northwind, also used behind the command palette. */
-export const NORTHWIND_OVERVIEW: OverviewData = {
+/** The overview of Acme, also used behind the command palette. */
+export const SHOP_OVERVIEW: OverviewData = {
   period: '5 November to 4 December 2026',
   figures: FIGURES,
   weeks: WEEKS,
@@ -142,9 +142,9 @@ export const NORTHWIND_OVERVIEW: OverviewData = {
 
 function Overview() {
   return (
-    <NorthwindShell active='overview'>
-      <OverviewPage data={NORTHWIND_OVERVIEW} />
-    </NorthwindShell>
+    <ShopShell active='overview'>
+      <OverviewPage data={SHOP_OVERVIEW} />
+    </ShopShell>
   );
 }
 

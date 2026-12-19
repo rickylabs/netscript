@@ -5,16 +5,16 @@ import { DetailLayout } from '@app/components/ui/detail-layout.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
 import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
 import { Stepper } from '@app/components/ui/stepper.tsx';
-import { money, ORDER_LINES } from './northwind.ts';
-import { Count, Facts, NorthwindShell, Person, Widget } from './shell.tsx';
+import { money, ORDER_LINES } from './shop.ts';
+import { Count, Facts, Person, ShopShell, Widget } from './shell.tsx';
 
 const subtotal = ORDER_LINES.reduce((sum, line) => sum + line.quantity * line.price, 0);
 const shipping = 10;
 
 function Order() {
   return (
-    <NorthwindShell active='orders'>
-      <div class='nw-page'>
+    <ShopShell active='orders'>
+      <div class='shop-page'>
         <PageHeader
           variant='with-status'
           title='SO-10482'
@@ -32,7 +32,7 @@ function Order() {
             </>
           }
         />
-        <DetailLayout class='nw-detail'>
+        <DetailLayout class='shop-detail'>
           <DetailLayout.Main>
             <Widget
               title='Items'
@@ -41,7 +41,7 @@ function Order() {
               aside={<Count>{ORDER_LINES.length}</Count>}
             >
               <ResponsiveTable
-                caption={<span class='nw-sr-only'>Items</span>}
+                caption={<span class='shop-sr-only'>Items</span>}
                 rows={ORDER_LINES}
                 getRowKey={(line) => line.sku}
                 summary={
@@ -58,7 +58,7 @@ function Order() {
                     cell: (line) => (
                       <>
                         <strong>{line.name}</strong>
-                        <small class='nw-sub'>{line.sku}</small>
+                        <small class='shop-sub'>{line.sku}</small>
                       </>
                     ),
                   },
@@ -105,7 +105,7 @@ function Order() {
               <Facts
                 rows={[
                   ['Service', 'Priority, next day'],
-                  ['Tracking', <code key='code'>NW 4829 1176 CH</code>],
+                  ['Tracking', <code key='code'>AC 4829 1176 CH</code>],
                   ['Expected', '5 December 2026'],
                 ]}
               />
@@ -113,7 +113,7 @@ function Order() {
           </DetailLayout.Aside>
         </DetailLayout>
       </div>
-    </NorthwindShell>
+    </ShopShell>
   );
 }
 

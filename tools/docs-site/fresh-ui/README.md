@@ -25,7 +25,7 @@ second maintained component inventory. Tests include changed-input and added-com
 ## Theme builder
 
 `/create/` is a two-pane builder: a sticky control panel beside a large live preview of four
-Northwind screens (`screens/`: overview with KPIs and a chart, orders, order detail and an open
+Acme screens (`screens/`: overview with KPIs and a chart, orders, order detail and an open
 command palette). The screens compose copy-mode registry components through `@app/components/ui/`
 and the `SidebarToggle` island; `preview.css` adds only layout glue with `--ns-*` tokens.
 
@@ -88,7 +88,7 @@ from initial requests. Budget negative controls fail raw and gzip independently.
 
 `presets.json` contains only preset identity, precomputed codes and displayed token values.
 `catalog.json` remains available for the reference census, without a runtime dependency. Native
-Deno code splitting generates one lazy module per Northwind screen and per component example; the
+Deno code splitting generates one lazy module per Acme screen and per component example; the
 builder page skips the docs tab and table-of-contents scripts. All chunks and CSS are static
 deployment assets. Adding a component needs its registry entry and an example, not a maintained
 preview inventory.
