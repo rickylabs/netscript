@@ -113,8 +113,5 @@ const MARKED_CONTEXT = ROOT_CONTEXT.setValue(createContextKey('netscript.marked'
  * for `undefined`. A manager that ignores `undefined` gives the marked context instead.
  */
 function emptyContext(): OtelContext {
-  return context.with(
-    MARKED_CONTEXT,
-    () => context.with(undefined as unknown as OtelContext, () => context.active()),
-  );
+  return context.with(MARKED_CONTEXT, () => context.with(undefined!, () => context.active()));
 }
