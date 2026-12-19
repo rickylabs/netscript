@@ -83,6 +83,7 @@
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
     letter-spacing: var(--ns-tracking-label);
+    text-transform: var(--ns-badge-case, none);
     height: var(--ns-badge-height);
     padding: 0 var(--ns-badge-padding-x);
     border-radius: var(--ns-radius-badge);

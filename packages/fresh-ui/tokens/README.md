@@ -90,8 +90,11 @@ Two code-owned roles decide whether short labels are written in capitals:
 Component CSS reads them through `text-transform: var(--ns-label-case, uppercase)`
 and never writes `uppercase` itself. In a preset with `label-case: none`,
 `tracking-wide` and `label-tracking` follow `tracking-label`, because wide
-tracking belongs to capitals. Labels take their font from `font-eyebrow`;
-`font-mono` is for code, keys, ids and paths.
+tracking belongs to capitals. Labels take their font from `font-eyebrow` and
+figures from `font-data`; `font-mono` is for code, keys, ids and paths.
+
+A theme that sets capitals on a few captions only, such as Cupertino and Liquid,
+keeps `none` here. Its component style draws those captions.
 
 DTCG 2025.10 has no text case type. The token is a number, 1 for capitals and 0
 for the written case, and `$extensions.netscript.css` holds the CSS keyword.

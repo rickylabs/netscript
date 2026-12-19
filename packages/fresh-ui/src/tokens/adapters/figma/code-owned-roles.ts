@@ -87,6 +87,8 @@ export const CODE_OWNED_MOTION_ROLES: readonly CodeOwnedMotionRole[] = [
 /**
  * Presets whose design sets small labels (eyebrows, column heads, group labels) in uppercase. The
  * other presets use sentence case, and their wide label tracking then follows `tracking-label`.
+ * Cupertino and Liquid set capitals on a few captions only, next to labels in sentence case. One
+ * role cannot say that; it belongs to the component styles of these themes.
  */
 export const UPPERCASE_LABEL_PRESETS: ReadonlySet<string> = new Set([
   'ns-one',
@@ -95,7 +97,7 @@ export const UPPERCASE_LABEL_PRESETS: ReadonlySet<string> = new Set([
   'pixel',
 ]);
 
-/** Presets whose design sets badge words in uppercase. */
+/** Presets whose design sets badge words in uppercase. Terminal writes status codes: `[SHIP]`. */
 export const UPPERCASE_BADGE_PRESETS: ReadonlySet<string> = new Set([
   'ns-one',
   'brutal',

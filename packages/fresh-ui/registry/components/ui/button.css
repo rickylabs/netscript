@@ -26,32 +26,13 @@
   outline-offset: 2px;
 }
 
-.ns-btn:disabled,
-.ns-btn[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
-  box-shadow: none;
-  transform: none;
-}
-
 /* Busy buttons keep pointer input, so a repeat click keeps focus. */
 .ns-btn:disabled,
 .ns-btn[aria-disabled='true']:not([data-state='loading']) {
   pointer-events: none;
 }
 
-/* Loading: the button is inert but visibly working, not half-dead. */
-:where(.ns-btn)[data-state='loading']:disabled,
-:where(.ns-btn)[data-state='loading'][aria-disabled='true'] {
-  opacity: 0.85;
-}
-
-.ns-btn[data-state='loading']:is(:hover, :active) {
-  box-shadow: none;
-  transform: none;
-}
-
-/* Raised edge; a zero offset role is flat. */
+/* Raised edge; 0 is flat. */
 :where(.ns-btn):is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
   --ns-btn-press: 0px;
   box-shadow: max(0px, var(--ns-shadow-control-x, 3px) - var(--ns-btn-press))
@@ -60,12 +41,29 @@
 
 :where(.ns-btn):is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):is(:hover, :active) {
   --ns-btn-press: var(--ns-btn-hover, 1px);
-  transform: translate(min(var(--ns-shadow-control-x, 3px), var(--ns-btn-press)),
-    min(var(--ns-shadow-control-y, 3px), var(--ns-btn-press)));
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translate(min(var(--ns-shadow-control-x, 3px), var(--ns-btn-press)),
+      min(var(--ns-shadow-control-y, 3px), var(--ns-btn-press)));
+  }
 }
 
 :where(.ns-btn)[data-variant]:active {
   --ns-btn-press: var(--ns-btn-active, 2px);
+}
+
+/* Inert buttons never move. */
+.ns-btn:disabled,
+.ns-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* Loading: the button is inert but visibly working, not half-dead. */
+:where(.ns-btn)[data-state='loading']:disabled,
+:where(.ns-btn)[data-state='loading'][aria-disabled='true'] {
+  opacity: 0.85;
 }
 
 /* A default-size Icon and the spinner share one icon slot per size. */
@@ -158,7 +156,7 @@
   gap: var(--ns-control-gap);
 }
 
-/* Pressing collapses the edge of a theme. */
+/* Pressing collapses the edge. */
 :where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-btn[data-variant] {
   --ns-btn-edge: var(--ns-control-shadow-color);
   --ns-btn-hover: 0px;

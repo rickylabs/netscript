@@ -104,7 +104,7 @@
   border: 1px solid var(--ns-border);
   background: var(--ns-bg);
   color: var(--ns-muted-fg);
-  font: 11px var(--ns-font-mono);
+  font: 11px var(--ns-font-eyebrow, var(--ns-font-mono));
   cursor: pointer;
 }
 .ns-cmdk__close-label { display: none; }
@@ -191,7 +191,7 @@
 .ns-cmdk__item-url,
 .ns-cmdk__item-hash {
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
+  font-family: var(--ns-font-mono);
   font-size: var(--ns-text-caption);
   line-height: var(--ns-leading-caption);
   overflow-wrap: anywhere;

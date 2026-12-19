@@ -3,7 +3,7 @@
 .ns-flow-diagram__heading { display: grid; gap: var(--ns-space-1); }
 .ns-flow-diagram__title { margin: 0; font-family: var(--ns-font-eyebrow, var(--ns-font-mono)); font-size: var(--ns-text-label, var(--ns-text-xs)); font-weight: var(--ns-weight-label, 500); letter-spacing: calc(var(--ns-tracking-wide) / 2); text-transform: var(--ns-label-case, uppercase); }
 .ns-flow-diagram__summary,
-.ns-flow-diagram__node-duration { font-family: var(--ns-font-eyebrow, var(--ns-font-mono)); font-size: var(--ns-text-caption, var(--ns-text-xs)); font-variant-numeric: tabular-nums; color: var(--ns-muted-fg); white-space: nowrap; }
+.ns-flow-diagram__node-duration { font-family: var(--ns-font-data, var(--ns-font-mono)); font-size: var(--ns-text-caption, var(--ns-text-xs)); font-variant-numeric: tabular-nums; color: var(--ns-muted-fg); white-space: nowrap; }
 .ns-flow-diagram__status-badge { display: inline-flex; align-items: center; gap: var(--ns-space-1-5); height: var(--ns-badge-height, 1.25rem); padding: 0 var(--ns-badge-padding-x, var(--ns-space-2)); border-radius: var(--ns-radius-badge, var(--ns-radius-sm)); border: var(--ns-border-width, 1px) solid var(--ns-border); background: var(--ns-surface-raised, var(--ns-card)); font-family: var(--ns-font-eyebrow, var(--ns-font-mono)); font-size: var(--ns-text-label, var(--ns-text-xs)); font-weight: var(--ns-weight-label, 500); white-space: nowrap; }
 .ns-flow-diagram__status-badge[data-tone='info'] { color: var(--ns-info-text, var(--ns-secondary-text)); background: var(--ns-info-subtle, var(--ns-secondary-subtle)); border-color: var(--ns-info-border, var(--ns-secondary-border)); }
 .ns-flow-diagram__status-badge[data-tone='success'] { color: var(--ns-success-text, var(--ns-success)); background: var(--ns-success-subtle); border-color: var(--ns-success-border); }
@@ -46,3 +46,4 @@
 :root[data-theme='terminal'] .ns-flow-diagram__node-status::before { content: '['; }
 :root[data-theme='terminal'] .ns-flow-diagram__node-status::after { content: ']'; }
 @media (prefers-reduced-motion: reduce) { .ns-flow-diagram__node[data-interactive='true'], .ns-flow-diagram__node-icon[data-status='active'], .ns-flow-diagram__legend-icon[data-status='active'] { transition: none; animation: none; } }
+:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) :is(.ns-flow-diagram__summary, .ns-flow-diagram__node-duration) { font-family: var(--ns-font-mono); }

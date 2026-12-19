@@ -259,7 +259,7 @@
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
     letter-spacing: var(--ns-tracking-label);
-    text-transform: var(--ns-label-case);
+    text-transform: var(--ns-label-case, uppercase);
   }
 
   & [data-scope='data-table'][data-part='head'] {
