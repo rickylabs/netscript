@@ -203,7 +203,7 @@ Deno.test('the sign-in of the shop starter', async (t) => {
       await refused(signIn.signIn('maya@example.com', code), 'wrong-code');
     });
 
-    await t.step('the database keeps no code and no readable secret', async () => {
+    await t.step('the database keeps no readable code', async () => {
       const { database, newCode } = await start();
       const code = await newCode('maya@example.com');
       const saved = JSON.stringify(await database.authVerification.findMany());
@@ -227,6 +227,7 @@ Deno.test('the sign-in of the shop starter', async (t) => {
       assertEquals(createMail(LOCAL).mode, 'inbox');
       assertEquals(createMail({ ...LOCAL, ...smtp }).mode, 'smtp');
       assertEquals(createMail({}).mode, 'off');
+      assertEquals(createMail({ ...LOCAL, NODE_ENV: 'production' }).mode, 'off');
       const published = {
         NETSCRIPT_CORS_ORIGINS: 'http://localhost:8000,https://shop.example.com',
       };

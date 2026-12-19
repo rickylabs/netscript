@@ -49,7 +49,9 @@ open the back office. To add a person, add the address to `STAFF` in
 `database/{{dbEngine}}/scripts/seed.ts`, then run `deno task netscript db seed`.
 
 The shop service checks every call: pages cannot skip the check, and the rules are in
-the contract next to each procedure. A code works once, for 10 minutes. A session ends
+the contract next to each procedure. Staff only reads the products, customers and orders
+of its own seller. The activity and the background work on Overview cover all sellers, so
+limit them before you add a second one. A code works once, for 10 minutes. A session ends
 after seven days or when the person signs out.
 
 ## Follow an order
@@ -108,10 +110,11 @@ tables, run `deno task netscript db migrate` and `deno task netscript db generat
 
 ## Before you publish the shop
 
-1. Set an SMTP server in the environment of the shop service: `SMTP_HOST`, `SMTP_USERNAME`,
-   `SMTP_PASSWORD` and `MAIL_FROM`. `SMTP_PORT` is 587 unless you set it to 465, and
-   `MAIL_FROM_NAME` is the name of the project. The shop then sends real email, and the local
-   inbox does not exist. Without these settings, a published shop refuses to create codes.
+1. Set `NODE_ENV=production` and an SMTP server in the environment of the shop service:
+   `SMTP_HOST` and `MAIL_FROM`, with `SMTP_USERNAME` and `SMTP_PASSWORD` if the server needs an
+   account. `SMTP_PORT` is 587 by default, and 465 uses TLS from the start. `MAIL_FROM_NAME` is the
+   name of the project by default. The shop then sends real email. Without an SMTP server, it
+   refuses to create codes.
 2. Serve the web app over HTTPS. The session cookie needs it everywhere except on localhost.
 3. Give the shop service and the workers the same private key file in
    `NETSCRIPT_INSTALLATION_SECRET_FILE`. Aspire creates this file during development.

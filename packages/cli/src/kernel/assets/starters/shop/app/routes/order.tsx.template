@@ -163,10 +163,10 @@ export const orderPage = definePage().withRoute(appRoutes.record)
   .withMeta(() => ({ title: '{{projectName}} — Order' }))
   .withLayer('order', OrderView, {
     loader: async (ctx) => {
-      const [order, fulfilment] = await Promise.all([
-        loadOrder(ctx.req, ctx.path.id),
-        loadFulfilment(ctx.req, ctx.path.id),
-      ]);
+      const order = await loadOrder(ctx.req, ctx.path.id);
+      const fulfilment = order.state === 'ready'
+        ? await loadFulfilment(ctx.req, order.data.id)
+        : order;
       return { order, fulfilment, locale: scaffoldLocale(ctx.req) };
     },
   })

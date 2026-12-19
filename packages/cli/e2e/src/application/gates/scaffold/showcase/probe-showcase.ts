@@ -220,6 +220,15 @@ export async function probeShowcase(
     privateRead.status === 401 || privateRead.status === 403,
     'Private chat streams allowed an anonymous read',
   );
+  for (const action of ['fulfil', 'webhook']) {
+    // The job can change every order, so the app must first ask whether this person can see it.
+    const refused = await staff.send(`/admin/orders/999999/${action}`, {
+      method: 'POST',
+      headers: { origin: new URL(base).origin },
+    });
+    await refused.body?.cancel();
+    assert(refused.status === 404, `${action}: staff started a job for an order they cannot see`);
+  }
   const candidates: z.infer<typeof orderRowsSchema> = [];
   for (const status of ['pending', 'awaiting_payment', 'paid']) {
     const page = await staff.json(`/admin/orders?status=${status}`);

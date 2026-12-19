@@ -30,8 +30,10 @@ export function isLocalHost(hostname: string): boolean {
 }
 
 /** Aspire names the addresses of the web apps. All of them are local during development. */
-function isLocalInstallation(origins: string | undefined): boolean {
-  const addresses = origins?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
+function isLocalInstallation(env: Environment): boolean {
+  if (env.NODE_ENV === 'production' || env.DENO_ENV === 'production') return false;
+  if (env.DENO_DEPLOYMENT_ID) return false;
+  const addresses = env.NETSCRIPT_CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
   return addresses.length > 0 &&
     addresses.every((address) => URL.canParse(address) && isLocalHost(new URL(address).hostname));
 }
@@ -63,7 +65,7 @@ export function createMail(env: Environment): Mail {
     };
   }
 
-  const local = isLocalInstallation(env.NETSCRIPT_CORS_ORIGINS);
+  const local = isLocalInstallation(env);
   if (!local) {
     console.warn('The shop cannot send email. Set SMTP_HOST, MAIL_FROM and the SMTP account.');
   }

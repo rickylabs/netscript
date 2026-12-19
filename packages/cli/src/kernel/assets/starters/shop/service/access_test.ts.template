@@ -1,6 +1,11 @@
 import { assertEquals } from '@std/assert';
 import type { Account } from '@{{projectName}}/contracts';
-import type { AuthenticatorPort } from '@netscript/service/auth';
+import {
+  type AuthenticatorPort,
+  createInstallationSecret,
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+} from '@netscript/service/auth';
 import { accountPrincipal, type SignIn, SignInError } from './application/accounts.ts';
 import type { Shop } from './application/shop.ts';
 import { createShopService } from './service.ts';
@@ -28,9 +33,13 @@ const sessions: AuthenticatorPort = {
   },
 };
 
-function testService() {
+/** The secret that the jobs and the service of one installation share. */
+const secret = await createInstallationSecret(crypto.getRandomValues(new Uint8Array(32)));
+
+function testService(mode: 'inbox' | 'smtp' = 'inbox') {
   const sellers: number[] = [];
   const ended: string[] = [];
+  const moved: number[] = [];
   const shop: Shop = {
     products: (seller) => {
       sellers.push(seller);
@@ -48,7 +57,10 @@ function testService() {
       sellers.push(seller);
       return Promise.resolve(null);
     },
-    advance: () => Promise.reject(new Error('Only a job can do this.')),
+    advance: (id) => {
+      moved.push(id);
+      return Promise.resolve(null);
+    },
   };
   const signIn: SignIn = {
     requestCode: () => Promise.reject(new SignInError('too-many-tries', 'Wait.', { retryAfter: 90, limit: 5 })),
@@ -59,8 +71,8 @@ function testService() {
   const app = createShopService({
     shop,
     signIn,
-    mail: { mode: 'inbox', inbox: [message] },
-    authenticators: [sessions],
+    mail: { mode, inbox: [message] },
+    authenticators: [createInternalCredentialAuthenticator({ secret, service: 'shop' }), sessions],
     port: 0,
   }).build();
   const call = async (path: string, name?: string, body?: unknown, method = 'GET') => {
@@ -74,7 +86,7 @@ function testService() {
     });
     return { status: response.status, body: await response.json() };
   };
-  return { app, call, sellers, ended };
+  return { app, call, sellers, ended, moved };
 }
 
 const BACK_OFFICE = ['/shop/products', '/shop/customers', '/shop/orders', '/shop/orders/1'];
@@ -97,12 +109,15 @@ Deno.test('staff reads the data of its own seller', async () => {
   assertEquals(sellers.slice(4), [2, 2, 2, 2]);
 });
 
-Deno.test('a person cannot move an order, not even staff', async () => {
-  const { call } = testService();
-  const step = { step: 'ship' };
-  assertEquals((await call('/shop/orders/1/fulfilment', undefined, step)).status, 401);
-  assertEquals((await call('/shop/orders/1/fulfilment', 'maya', step)).status, 403);
-  assertEquals((await call('/shop/orders/1/fulfilment', 'ines', step)).status, 403);
+Deno.test('only a background job can move an order', async () => {
+  const { call, moved } = testService();
+  const move = async (name?: string) =>
+    (await call('/shop/orders/1/fulfilment', name, { step: 'ship' })).status;
+  assertEquals([await move(), await move('maya'), await move('ines')], [401, 403, 403]);
+  assertEquals(moved, []);
+  // The shop of this test has no orders, so the job gets the answer "not found".
+  assertEquals(await move(await deriveInternalCredential(secret, 'shop')), 404);
+  assertEquals(moved, [1]);
 });
 
 Deno.test('a person reads their own account and ends their own session', async () => {
@@ -124,18 +139,24 @@ Deno.test('a failed sign-in says what went wrong', async () => {
 });
 
 Deno.test('the local inbox answers programs on this computer only', async () => {
-  const { app } = testService();
-  const read = async (hostname?: string, url = 'http://localhost/inbox') => {
-    const env = hostname
-      ? { remoteAddr: { transport: 'tcp' as const, hostname, port: 5000 } }
-      : undefined;
-    const response = await app.request(url, undefined, env);
+  const read = async (
+    { caller = '127.0.0.1', url = 'http://localhost/inbox', headers = {}, mode }: {
+      caller?: string;
+      url?: string;
+      headers?: Record<string, string>;
+      mode?: 'smtp';
+    } = {},
+  ) => {
+    const remoteAddr = { transport: 'tcp' as const, hostname: caller, port: 5000 };
+    const response = await testService(mode).app.request(url, { headers }, { remoteAddr });
     await response.body?.cancel();
     return response.status;
   };
-  assertEquals(await read('127.0.0.1'), 200);
-  assertEquals(await read('192.168.1.20'), 404);
-  assertEquals(await read(), 404);
-  // A web page can point its own name at this computer.
-  assertEquals(await read('127.0.0.1', 'http://shop.example.com/inbox'), 404);
+  assertEquals(await read(), 200);
+  assertEquals(await read({ caller: '::1' }), 200);
+  assertEquals(await read({ caller: '192.168.1.20' }), 404);
+  // A web page can point its own name at this computer, and a proxy can call for somebody else.
+  assertEquals(await read({ url: 'http://shop.example.com/inbox' }), 404);
+  assertEquals(await read({ headers: { 'x-forwarded-for': '203.0.113.7' } }), 404);
+  assertEquals(await read({ mode: 'smtp' }), 404);
 });

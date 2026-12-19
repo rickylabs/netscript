@@ -76,10 +76,12 @@ export function loadOrder(request: Request, value: string) {
   return read('Order', () => client.orders.get({ id }, { context }));
 }
 
-/** Read how far the background job and the saga of an order are. */
-export function loadFulfilment(request: Request, value: string) {
-  const id = orderId(value);
-  if (id === undefined) return Promise.resolve({ state: 'missing' as const });
+/**
+ * Read how far the background job and the saga of an order are.
+ *
+ * Both know the orders of every seller, so load the order first: it belongs to this person.
+ */
+export function loadFulfilment(request: Request, id: number) {
   const options = { context: callContext(request) };
   return read('Fulfilment', async () => {
     const [{ executions }, instance] = await Promise.all([
@@ -105,8 +107,13 @@ export async function fulfilOrder(
   if (!isSameOrigin(request)) {
     return new Response('The request must come from this app.', { status: 403 });
   }
-  const id = orderId(value);
-  if (id === undefined) return new Response('Unknown order.', { status: 404 });
+  // The job can change the orders of every seller. The shop only returns an order of this person.
+  const order = await loadOrder(request, value);
+  if (order.state === 'missing') return new Response('Unknown order.', { status: 404 });
+  if (order.state === 'unavailable') {
+    return new Response('The shop does not answer. Try again in a moment.', { status: 503 });
+  }
+  const { id } = order.data;
   const context = callContext(request);
   if (through === 'webhook') {
     const url = new URL('/api/v1/webhooks/order-fulfilment', getServiceUrl('triggers-api'));

@@ -116,6 +116,9 @@ function SignInPage({ view, local }: { view: SignInView; local: boolean }) {
   );
 }
 
+/** The page names the person, so no cache keeps it. */
+const PRIVATE = { 'cache-control': 'private, no-store' };
+
 export const signInPage = definePage().withRoute(appRoutes.signIn)
   .withMeta(() => ({ title: '{{projectName}} — Sign in' }))
   .withLayer('signIn', SignInPage, {
@@ -127,11 +130,11 @@ export const signInPage = definePage().withRoute(appRoutes.signIn)
   .withLayout((slots) => slots.signIn())
   .withHandler('GET', async (ctx) => {
     const view = await openSignIn(ctx.req);
-    return view instanceof Response ? view : { data: { view } };
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
   })
   .withHandler('POST', async (ctx) => {
     const view = await submitSignIn(ctx.req);
-    return view instanceof Response ? view : { data: { view } };
+    return view instanceof Response ? view : { data: { view }, headers: PRIVATE };
   })
   .build();
 export const { handler, default: page } = signInPage;

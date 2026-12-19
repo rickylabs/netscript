@@ -101,16 +101,17 @@ export async function scaffoldShop(
   );
   await write(`${app}/routes/admin/settings.tsx`, settingsPage);
   await write(`${app}/routes/admin/health.tsx`, systemHealthPage(healthPage));
+  await patch(`${app}/routes/(_components)/health-view.tsx`, systemHealthLink);
   await patch(
-    `${app}/routes/(_components)/health-view.tsx`,
-    (source) => replaceOnce(source, 'appRoutes.health.', 'appRoutes.systemHealth.'),
+    `${app}/islands/SettingsForm.tsx`,
+    (source) => systemHealthLink(accessSettings(source)),
   );
-  await patch(`${app}/islands/SettingsForm.tsx`, accessSettings);
   await patch(`${app}/utils.ts`, accountState);
   await patch(`${app}/vite.config.ts`, localServer);
   await patch(
     `${app}/routes/(_components)/dashboard-view.tsx`,
-    (source) => orderVocabulary(replaceOnce(source, SERVICE_BUTTON, PRODUCTS_BUTTON)),
+    (source) =>
+      orderVocabulary(systemHealthLink(replaceOnce(source, SERVICE_BUTTON, PRODUCTS_BUTTON))),
   );
   for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
   await patch(`${app}/lib/scaffold-capabilities.ts`, signInCapability);
@@ -209,6 +210,13 @@ function layout(source: string): string {
     ["import { appTheme } from '@app/lib/theme.ts';\n", ''],
     ['import { Breadcrumb, SidebarShell }', 'import { Breadcrumb, Button, SidebarShell }'],
     ['RootLayout({ Component, url })', 'RootLayout({ Component, state, url })'],
+    // The shop opens its sign-in page by itself, and its overview has one address.
+    ["  'Sign in': 'M14 4h6v16h-6 M3 12h12 M10 7l5 5-5 5',\n", ''],
+    [
+      `isCurrentNavigation(item, pathname) ||
+                (item.label === 'Overview' && pathname === '/'),`,
+      'isCurrentNavigation(item, pathname),',
+    ],
   ] as const;
   const shell = edits.reduce(
     (result, [before, after]) => replaceOnce(result, before, after),
@@ -234,6 +242,10 @@ function layout(source: string): string {
     ),
   );
 }
+
+/** The state of all services is a page of the back office. `/health` is the public check. */
+const systemHealthLink = (source: string): string =>
+  replaceOnce(source, 'appRoutes.health.', 'appRoutes.systemHealth.');
 
 /** The local inbox shows sign-in codes, so only this computer can open the development server. */
 function localServer(source: string): string {

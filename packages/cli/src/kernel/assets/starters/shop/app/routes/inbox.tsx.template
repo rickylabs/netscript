@@ -42,7 +42,8 @@ export const inboxPage = definePage().withRoute(appRoutes.inbox)
   .withLayout((slots) => slots.inbox())
   .withHandler('GET', async (ctx) => {
     const messages = await loadInbox(ctx.req);
-    return messages ? { data: { messages } } : new Response('Not found', { status: 404 });
+    if (!messages) return new Response('Not found', { status: 404 });
+    return { data: { messages }, headers: { 'cache-control': 'no-store' } };
   })
   .build();
 export const { handler, default: page } = inboxPage;
