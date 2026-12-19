@@ -25,8 +25,7 @@
     "jsr:@fedify/webfinger@^2.4.6": "2.4.6",
     "jsr:@hono/hono@4.12.24": "4.12.24",
     "jsr:@hono/hono@4.13.23": "4.13.23",
-    "jsr:@hono/hono@^4.8.3": "4.13.23",
-    "jsr:@hono/otel@^1.4.0": "1.4.0",
+    "jsr:@hono/hono@5.0.3": "5.0.3",
     "jsr:@logtape/logtape@2": "2.4.2",
     "jsr:@logtape/logtape@^2.2.0": "2.4.2",
     "jsr:@olli/kvdex@^3.6.7": "3.6.7",
@@ -89,9 +88,7 @@
     "npm:@durable-streams/tanstack-ai-transport@0.0.10": "0.0.10",
     "npm:@modelcontextprotocol/ext-apps@2.0.4": "2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextprotocol+core@2.3.1_react@19.3.1_zod@4.6.7",
     "npm:@multiformats/base-x@^4.0.1": "4.0.1",
-    "npm:@opentelemetry/api@^1.9.0": "1.9.1",
     "npm:@opentelemetry/api@^1.9.1": "1.9.1",
-    "npm:@opentelemetry/api@~1.9.1": "1.9.1",
     "npm:@opentelemetry/context-async-hooks@2": "2.9.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/context-async-hooks@^2.9.0": "2.9.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/core@^2.5.0": "2.12.1_@opentelemetry+api@1.9.1",
@@ -102,8 +99,6 @@
     "npm:@opentelemetry/sdk-trace-base@^2.7.1": "2.12.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/semantic-conventions@1.41.1": "1.41.1",
     "npm:@opentelemetry/semantic-conventions@1.45.0": "1.45.0",
-    "npm:@opentelemetry/semantic-conventions@^1.28.0": "1.45.0",
-    "npm:@opentelemetry/semantic-conventions@^1.40.0": "1.45.0",
     "npm:@orpc/client@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
     "npm:@orpc/contract@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
     "npm:@orpc/openapi@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
@@ -310,11 +305,9 @@
         "jsr:@fedify/webfinger",
         "jsr:@logtape/logtape@^2.2.0",
         "jsr:@standard-schema/spec@^1.1.0",
-        "npm:@opentelemetry/api@~1.9.1",
         "npm:@opentelemetry/core@^2.7.1",
         "npm:@opentelemetry/sdk-metrics",
         "npm:@opentelemetry/sdk-trace-base@^2.7.1",
-        "npm:@opentelemetry/semantic-conventions@^1.40.0",
         "npm:byte-encodings",
         "npm:devalue",
         "npm:es-toolkit",
@@ -339,7 +332,6 @@
         "jsr:@fedify/vocab-runtime",
         "jsr:@fedify/webfinger",
         "jsr:@logtape/logtape@^2.2.0",
-        "npm:@opentelemetry/api@~1.9.1",
         "npm:es-toolkit"
       ]
     },
@@ -348,7 +340,6 @@
       "dependencies": [
         "jsr:@logtape/logtape@^2.2.0",
         "npm:@multiformats/base-x",
-        "npm:@opentelemetry/api@~1.9.1",
         "npm:asn1js",
         "npm:byte-encodings",
         "npm:jsonld",
@@ -360,8 +351,7 @@
       "integrity": "cc70db30d185e8f33847b460ddf8b35ddbb94007826aace8cf759263d54619f9",
       "dependencies": [
         "jsr:@fedify/vocab-runtime",
-        "jsr:@logtape/logtape@^2.2.0",
-        "npm:@opentelemetry/api@~1.9.1"
+        "jsr:@logtape/logtape@^2.2.0"
       ]
     },
     "@hono/hono@4.12.24": {
@@ -370,13 +360,8 @@
     "@hono/hono@4.13.23": {
       "integrity": "07b50af9a099d01bb8703d1f8c39793ab80952199d5b7c4477e95580efe2eb14"
     },
-    "@hono/otel@1.4.0": {
-      "integrity": "e553692d107f9aab3bedd377101dd4e35da818250c29f9cac7f307cd15970c35",
-      "dependencies": [
-        "jsr:@hono/hono@^4.8.3",
-        "npm:@opentelemetry/api@^1.9.0",
-        "npm:@opentelemetry/semantic-conventions@^1.28.0"
-      ]
+    "@hono/hono@5.0.3": {
+      "integrity": "4eb0206bf0450fec6b0801dfb9e8dc31168378ef3b06bcce696074b6614366cf"
     },
     "@logtape/logtape@2.4.2": {
       "integrity": "308d84fb97124e5558a24eb23b94a8909fc60f4b0032e9328905a4264d14886b"
@@ -5482,7 +5467,7 @@
       },
       "packages/telemetry": {
         "dependencies": [
-          "jsr:@hono/otel@^1.4.0",
+          "jsr:@hono/hono@5.0.3",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
           "npm:@opentelemetry/semantic-conventions@1.45.0"

@@ -55,10 +55,11 @@ export function claimNativeServer(request: Request): Span | 'unmanaged' | undefi
   return !incoming || incoming.slice(3, 35) === active.traceId ? 'unmanaged' : undefined;
 }
 
-// @hono/otel passes c.error to recordException and copies its message to
-// setStatus even when the route's error handler already returned a response.
-// Restrict only the middleware's callback argument. The active application
-// span, thrown value, c.error, response, headers and metrics stay untouched.
+// The Hono instrumentation middleware passes c.error to recordException and
+// copies its message to setStatus even when the route's error handler already
+// returned a response. Restrict only the middleware's callback argument. The
+// active application span, thrown value, c.error, response, headers and metrics
+// stay untouched.
 function httpSpan(span: Span): Span {
   return new Proxy(span, {
     get(target, key) {

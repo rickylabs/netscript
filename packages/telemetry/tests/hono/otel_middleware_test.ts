@@ -1,5 +1,6 @@
 import { assertEquals, assertExists, assertStrictEquals } from '@std/assert';
 import { Hono } from 'jsr:@hono/hono@4.13.23';
+import { Hono as Hono5 } from 'jsr:@hono/hono@5.0.3';
 import {
   context,
   type Counter,
@@ -71,6 +72,79 @@ Deno.test('createHonoTracingMiddleware preserves route-shaped Hono span and down
     assertEquals(childSpan.spanContext().traceId, INBOUND_TRACE_ID);
     assertEquals(childSpan.parentSpanContext?.spanId, honoSpan.spanContext().spanId);
   });
+});
+
+Deno.test('createHonoTracingMiddleware traces parameterized and mounted routes on Hono 5', async () => {
+  await withRecordingProvider(async ({ exporter, provider }) => {
+    const app = new Hono5();
+    app.use(
+      '*',
+      createHonoTracingMiddleware({ serviceName: 'users-v5', tracerProvider: provider }),
+    );
+    app.get('/users/:id', (c) => {
+      provider.getTracer('telemetry-test').startActiveSpan('orpc.users.show', (span) => {
+        span.end();
+      });
+      return c.text(c.req.param('id') ?? '');
+    });
+    const mounted = new Hono5();
+    mounted.get('/items/:itemId', (c) => c.text('mounted:' + (c.req.param('itemId') ?? '')));
+    app.route('/v1', mounted);
+
+    const usersResponse = await app.request('/users/123', {
+      headers: {
+        traceparent: `00-${INBOUND_TRACE_ID}-${INBOUND_PARENT_ID}-01`,
+      },
+    });
+    assertEquals(usersResponse.status, 200);
+    assertEquals(await usersResponse.text(), '123');
+
+    const mountedTraceId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    const mountedResponse = await app.request('/v1/items/7', {
+      headers: {
+        traceparent: `00-${mountedTraceId}-${INBOUND_PARENT_ID}-01`,
+      },
+    });
+    assertEquals(mountedResponse.status, 200);
+    assertEquals(await mountedResponse.text(), 'mounted:7');
+
+    await provider.forceFlush();
+    const spans = exporter.getFinishedSpans();
+    const honoSpan = findSpan(spans, 'GET /users/:id');
+    const childSpan = findSpan(spans, 'orpc.users.show');
+    assertEquals(honoSpan.kind, SpanKind.SERVER);
+    assertEquals(honoSpan.spanContext().traceId, INBOUND_TRACE_ID);
+    assertEquals(honoSpan.parentSpanContext?.spanId, INBOUND_PARENT_ID);
+    assertEquals(honoSpan.attributes['http.route'], '/users/:id');
+    assertEquals(honoSpan.attributes['netscript.http.service'], 'users-v5');
+    assertEquals(honoSpan.attributes['rpc.service'], 'users-v5');
+    assertEquals(honoSpan.attributes['netscript.http.status_code'], 200);
+    assertEquals(childSpan.spanContext().traceId, INBOUND_TRACE_ID);
+    assertEquals(childSpan.parentSpanContext?.spanId, honoSpan.spanContext().spanId);
+
+    const mountedSpan = findSpan(spans, 'GET /v1/items/:itemId');
+    assertEquals(mountedSpan.kind, SpanKind.SERVER);
+    assertEquals(mountedSpan.spanContext().traceId, mountedTraceId);
+    assertEquals(mountedSpan.parentSpanContext?.spanId, INBOUND_PARENT_ID);
+    assertEquals(mountedSpan.attributes['http.route'], '/v1/items/:itemId');
+    assertEquals(mountedSpan.attributes['netscript.http.service'], 'users-v5');
+    assertEquals(mountedSpan.attributes['netscript.http.status_code'], 200);
+  });
+});
+
+Deno.test('createHonoTracingMiddleware keeps Hono 5 requests working when tracing is disabled', async () => {
+  const app = new Hono5();
+  app.use(
+    '*',
+    createHonoTracingMiddleware({ serviceName: 'disabled-v5', disableTracing: true }),
+  );
+  app.get('/health', (c) => {
+    assertEquals(trace.getActiveSpan(), undefined);
+    return c.text('ok');
+  });
+  const response = await app.request('/health');
+  assertEquals(response.status, 200);
+  assertEquals(await response.text(), 'ok');
 });
 
 Deno.test('createHonoTracingMiddleware is a no-op enrichment path without an active span', async () => {
