@@ -43,8 +43,8 @@ export const PAYLOAD_BUDGETS = {
   //   end control, navigation in the top bar and search slot (layouts): measured
   //   392,164 -> 398,826 raw and 54,922 -> 56,068 gzip.
   // + #3070 every registry stylesheet formatted, so one-line rules take several lines: measured
-  //   398,826 -> 404,936 raw; raw raised to the next 1,000.
-  componentCss: { raw: 405_000, gzip: 56_100 },
+  //   398,826 -> 404,936 raw. The theme selectors in :where() add 194 bytes; raw raised to 406,000.
+  componentCss: { raw: 406_000, gzip: 56_100 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
