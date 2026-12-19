@@ -159,7 +159,6 @@ Deno.test('generateBrandTheme reads every way to write an opaque color and names
       'rgb(1, 2, 3, 0.5)',
       'hsl(120, 100%, 50%, 0.5)',
       'HSL(120, 100%, 50%, 0)',
-      'hsl(120, 100%, 50%, text)',
       'oklch(0.5 0.1 120 / 99%)',
     ]
   ) assertThrows(() => light(translucent), Error, 'the color must be opaque', translucent);
@@ -172,6 +171,13 @@ Deno.test('generateBrandTheme reads every way to write an opaque color and names
       'hsl(120, 100%, 50%, 1, 2)',
       'oklch(0.5 0.1 120 text)',
       'oklch(0.5 0.1 120 / calc(0))',
+      'hsl(120, 100%, 50%, text)',
+      'hsl(120, 100%, 50%, 1/2)',
+      'oklch(0.5 0.1 120 / 100%x)',
+      'rgb(255, 0, 0, 1deg)',
+      'rgb(255, 0, 0/1)',
+      'rgb(255, 0, 0, Infinity)',
+      'oklch(0.5 0.1 120 / none)',
       'lab(50, 20, 30, 0)',
     ]
   ) {

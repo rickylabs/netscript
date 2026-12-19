@@ -192,10 +192,13 @@ function repairForegrounds(
     layers[scheme].base[prop] = hexOf(shade);
     layers[scheme].oklch[prop] = oklchCssOf(shade);
     delete layers[scheme].mix[prop];
-    adjustments.push({
+    // A role that moves twice stays one entry, with the color that was asked for first.
+    const index = adjustments.findIndex((entry) => entry.scheme === scheme && entry.role === role);
+    const requested = adjustments[index]?.requested ?? failed.foreground;
+    adjustments.splice(index < 0 ? adjustments.length : index, 1, {
       scheme,
       role,
-      requested: failed.foreground,
+      requested,
       applied: hexOf(shade),
       minimum,
     });

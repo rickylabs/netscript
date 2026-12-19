@@ -115,7 +115,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     } catch {
       // Without the theme function the theme still applies, with its own color.
       if (id === renders) {
-        message.textContent = 'The color check did not load. Reload this page to try again.';
+        message.textContent = 'Your color could not be checked. Reload this page to try again.';
       }
     }
     if (id !== renders) return;

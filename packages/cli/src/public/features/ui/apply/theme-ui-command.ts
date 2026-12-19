@@ -129,7 +129,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       );
       if (result.brand.contrast.failures.length > 0) {
         print(
-          `  warning: ${result.target} already had ${result.brand.contrast.failures.length} conflict(s) before this change. \`netscript tokens check\` fails until these lines are removed:`,
+          `  warning: ${result.target} already had ${result.brand.contrast.failures.length} conflict(s) before this change. \`netscript tokens check\` fails until these are fixed:`,
         );
         for (const failure of result.brand.contrast.failures) {
           print(
@@ -141,7 +141,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           );
         }
         print(
-          '  Set these colors with `netscript ui:theme`, or in `tokens/semantic.tokens.json` followed by `netscript tokens build`.',
+          '  Set the brand color with `netscript ui:theme`. Set other colors in `tokens/semantic.tokens.json` followed by `netscript tokens build`.',
         );
       }
     });

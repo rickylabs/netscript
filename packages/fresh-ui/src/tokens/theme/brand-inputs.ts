@@ -80,7 +80,8 @@ function modernColorFunction(color: string): string {
   if (
     /[()]/.test(args) || (commas && !/^(?:rgb|hsl)$/.test(space)) ||
     channels.length !== (space === 'color' ? 4 : 3) || alpha.length > 1 ||
-    [...channels, ...alpha].some((part) => !part || /\s/.test(part))
+    channels.some((part) => !/^[^\s/]+$/.test(part)) ||
+    alpha.some((part) => !/^\+?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?%?$/i.test(part))
   ) throw new TypeError(`Unexpected arguments in ${color}`);
   return `${space}(${[...channels, ...alpha.map((value) => `/ ${value}`)].join(' ')})`;
 }
