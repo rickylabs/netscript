@@ -52,7 +52,8 @@ export function createShopService(
 function localInbox(mail: Pick<Mail, 'inbox'>): ServiceHandler {
   return (context) => {
     const caller = context.env?.remoteAddr;
-    const forwarded = context.req.header('forwarded') ?? context.req.header('x-forwarded-for');
+    const forwarded = ['forwarded', 'x-forwarded-for', 'x-real-ip']
+      .some((name) => context.req.header(name) !== undefined);
     const local = !forwarded && caller && 'hostname' in caller && isLocalHost(caller.hostname) &&
       isLocalHost(new URL(context.req.url).hostname);
     if (!local) return context.notFound();

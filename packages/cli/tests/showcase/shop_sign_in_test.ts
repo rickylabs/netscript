@@ -16,6 +16,7 @@ interface InboxMessage {
 interface Mail {
   readonly mode: 'smtp' | 'inbox' | 'off';
   readonly inbox: readonly InboxMessage[];
+  readonly transport: { send(message: unknown, options?: unknown): Promise<unknown> };
 }
 interface SignIn {
   requestCode(email: string): Promise<{ expiresInMinutes: number }>;
@@ -32,6 +33,11 @@ interface SignInModule {
 }
 interface MailModule {
   createMail(env: Record<string, string>): Mail;
+}
+
+interface SessionModule {
+  isLocalRequest(request: Request): boolean;
+  isSameOrigin(request: Request): boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -100,13 +106,14 @@ function memoryDatabase() {
 }
 
 /** Render the sign-in of the starter next to its contract and load both modules. */
-async function loadModules(root: string): Promise<SignInModule & MailModule> {
+async function loadModules(root: string): Promise<SignInModule & MailModule & SessionModule> {
   const starter = fromFileUrl(new URL('../../src/kernel/assets/starters/shop/', import.meta.url));
   const files = {
     'service/adapters/sign-in.ts': 'services/shop/src/adapters/sign-in.ts',
     'service/adapters/mail.ts': 'services/shop/src/adapters/mail.ts',
     'service/application/accounts.ts': 'services/shop/src/application/accounts.ts',
     'service/contract.ts': 'contracts/versions/v1/shop.contract.ts',
+    'app/lib/session.ts': 'apps/my-shop-web/lib/session.ts',
   };
   for (const [template, path] of Object.entries(files)) {
     const source = renderTemplate(await Deno.readTextFile(join(starter, `${template}.template`)), {
@@ -119,17 +126,18 @@ async function loadModules(root: string): Promise<SignInModule & MailModule> {
     await Deno.writeTextFile(
       target,
       source.replace(
-        /from '((?:@netscript\/|@orpc\/|zod)[^']*)'/g,
+        /from '((?:@netscript\/|@orpc\/|@std\/|zod)[^']*)'/g,
         (_, specifier) => `from '${import.meta.resolve(specifier)}'`,
       ),
     );
   }
   const load = (path: string) => import(toFileUrl(join(root, path)).href);
-  const [signIn, mail] = await Promise.all([
+  const [signIn, mail, session] = await Promise.all([
     load(files['service/adapters/sign-in.ts']),
     load(files['service/adapters/mail.ts']),
+    load(files['app/lib/session.ts']),
   ]);
-  return { ...signIn, ...mail };
+  return { ...signIn, ...mail, ...session };
 }
 
 const LOCAL = { NETSCRIPT_CORS_ORIGINS: 'http://localhost:5173, http://127.0.0.1:8000' };
@@ -137,10 +145,11 @@ const LOCAL = { NETSCRIPT_CORS_ORIGINS: 'http://localhost:5173, http://127.0.0.1
 Deno.test('the sign-in of the shop starter', async (t) => {
   const root = await Deno.makeTempDir({ prefix: 'shop-sign-in-' });
   try {
-    const { createMail, createSignIn } = await loadModules(root);
-    const start = async (env: Record<string, string> = LOCAL) => {
+    const { createMail, createSignIn, isLocalRequest, isSameOrigin } = await loadModules(root);
+    const start = async (env: Record<string, string> = LOCAL, send?: Mail['transport']['send']) => {
       const database = memoryDatabase();
-      const mail = createMail(env);
+      const local = createMail(env);
+      const mail = send ? { ...local, transport: { ...local.transport, send } } : local;
       const key = (purpose: string) => Promise.resolve(`${purpose}-`.padEnd(48, 'key'));
       const { signIn, authenticator } = await createSignIn({
         database,
@@ -201,6 +210,71 @@ Deno.test('the sign-in of the shop starter', async (t) => {
       await refused(signIn.signIn('jonas@example.com', code), 'wrong-code');
       assert((await signIn.signIn('maya@example.com', code)).accessToken);
       await refused(signIn.signIn('maya@example.com', code), 'wrong-code');
+    });
+
+    await t.step('three wrong tries end a code', async () => {
+      const { signIn, newCode } = await start();
+      const code = await newCode('maya@example.com');
+      const wrong = code === '000000' ? '111111' : '000000';
+      for (let count = 0; count < 3; count++) {
+        await refused(signIn.signIn('maya@example.com', wrong), 'wrong-code');
+      }
+      await refused(signIn.signIn('maya@example.com', code), 'wrong-code');
+    });
+
+    await t.step('each call learns whether its own email was sent', async () => {
+      const first = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      let calls = 0;
+      const { signIn } = await start(LOCAL, async () => {
+        if (++calls > 1) return { status: 'provider_accepted', provider: 'test' };
+        started.resolve();
+        await first.promise;
+        throw new Error('The connection broke.');
+      });
+      const lost = signIn.requestCode('maya@example.com');
+      await started.promise;
+      assertEquals(await signIn.requestCode('maya@example.com'), { expiresInMinutes: 10 });
+      first.resolve();
+      await refused(lost, 'no-email');
+      assertEquals(calls, 2);
+    });
+
+    await t.step('a database that does not answer ends no session', async () => {
+      const { database, signIn, newCode, person } = await start();
+      const email = 'maya@example.com';
+      const { accessToken } = await signIn.signIn(email, await newCode(email));
+      const { findFirst, findUnique, findMany } = database.authSession;
+      const broken = () => Promise.reject(new Error('password=secret'));
+      Object.assign(database.authSession, {
+        findFirst: broken,
+        findUnique: broken,
+        findMany: broken,
+      });
+      const error = await assertRejects(() => person(accessToken), Error);
+      assert(!error.message.includes('secret'));
+      Object.assign(database.authSession, { findFirst, findUnique, findMany });
+      assertEquals((await person(accessToken))?.roles, ['customer']);
+    });
+
+    await t.step('the app knows its own forms and its own computer', () => {
+      const request = (url: string, headers: Record<string, string> = {}) =>
+        new Request(url, { headers });
+      const sent = (origin: string, url: string) => isSameOrigin(request(url, { origin }));
+      assert(sent('http://localhost:5173', 'http://localhost:5173/sign-in'));
+      assert(sent('https://shop.example.com', 'https://shop.example.com/sign-in'));
+      assert(sent('https://shop.example.com', 'http://shop.example.com/sign-in'));
+      assert(!sent('http://shop.example.com', 'https://shop.example.com/sign-in'));
+      assert(!sent('https://other.example.com', 'https://shop.example.com/sign-in'));
+      assert(!sent('null', 'http://localhost:5173/sign-in'));
+      assert(!isSameOrigin(request('http://localhost:5173/sign-in')));
+
+      assert(isLocalRequest(request('http://localhost:5173/inbox')));
+      assert(isLocalRequest(request('http://[::1]:5173/inbox')));
+      assert(!isLocalRequest(request('http://shop.example.com/inbox')));
+      for (const name of ['forwarded', 'x-forwarded-for', 'x-real-ip']) {
+        assert(!isLocalRequest(request('http://localhost:5173/inbox', { [name]: '203.0.113.7' })));
+      }
     });
 
     await t.step('the database keeps no readable code', async () => {

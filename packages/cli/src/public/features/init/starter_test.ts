@@ -1,6 +1,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertRejects,
   assertStringIncludes,
   assertThrows,
@@ -170,7 +171,10 @@ Deno.test('init creates the complete shop under its current and its earlier name
       assertStringIncludes(setup, `'${plugin}'`);
     }
     // The local inbox shows sign-in codes, so the development server stays on this computer.
-    assertStringIncludes(await read('apps/portal/vite.config.ts'), "?? '127.0.0.1'");
+    const vite = await read('apps/portal/vite.config.ts');
+    assertStringIncludes(vite, "const host = env.NETSCRIPT_VITE_HOST ?? '127.0.0.1';");
+    assertStringIncludes(vite, "'import.meta.env.NETSCRIPT_VITE_HOST': JSON.stringify(host)");
+    assert(!vite.includes('0.0.0.0'));
     // The shop signs people in by itself.
     assert(!setup.includes("'auth'"));
     assertStringIncludes(await read('services/shop/src/adapters/sign-in.ts'), "provider: 'sqlite'");
@@ -186,6 +190,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
     }).output();
     const report = new TextDecoder().decode(tests.stdout) + new TextDecoder().decode(tests.stderr);
     assertEquals(tests.code, 0, report);
+    assertMatch(report, /\b[1-9]\d* passed/);
 
     // The app carries its own name, and no name of the sample that it came from.
     assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '</span>my-shop');

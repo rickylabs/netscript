@@ -38,7 +38,8 @@ then provides. Running the seed again keeps the existing data.
 2. Enter `owner@example.com`, the owner in the sample data. The shop sends a code.
 3. Select **Open the inbox**. During development, email stays on your computer, so you
    need no mail account. Enter the code on the sign-in page. Only the development server
-   has this inbox. A production build needs an SMTP server.
+   has this inbox. It closes when you open that server to your network with
+   `NETSCRIPT_VITE_HOST`. A production build needs an SMTP server.
 
 Overview shows saved orders, revenue, status charts and activity. Orders supports
 search, status filters, sorting and CSV export. Products shows the price and the

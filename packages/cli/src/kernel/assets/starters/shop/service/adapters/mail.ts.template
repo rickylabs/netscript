@@ -41,7 +41,7 @@ function isLocalInstallation(env: Environment): boolean {
 export function createMail(env: Environment): Mail {
   const { SMTP_HOST: host, SMTP_USERNAME: username, MAIL_FROM: address } = env;
   if (host && address) {
-    const port = Number(env.SMTP_PORT ?? 587);
+    const port = Number(env.SMTP_PORT || 587);
     return {
       mode: 'smtp',
       from: { email: address, name: env.MAIL_FROM_NAME ?? '{{projectName}}' },

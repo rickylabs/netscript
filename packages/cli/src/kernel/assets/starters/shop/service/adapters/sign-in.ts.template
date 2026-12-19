@@ -4,6 +4,7 @@
  * Better Auth keeps the users, codes and sessions in the project database. Its own web endpoints
  * stay inside this file, so the shop contract is the only way in.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createBetterAuthAuthenticator, createNetscriptBetterAuth } from '@netscript/auth-better-auth';
 import { createNetscriptEmailOtpPlugin } from '@netscript/auth-better-auth/passwordless';
 import type { AuthenticatorPort } from '@netscript/service/auth';
@@ -36,7 +37,8 @@ export interface SignInOptions {
 export async function createSignIn({ database, mail, shopName, key }: SignInOptions): Promise<
   { signIn: SignIn; authenticator: AuthenticatorPort }
 > {
-  const undelivered = new Set<string>();
+  /** The email of the call that runs now. Two calls for the same address can overlap. */
+  const delivery = new AsyncLocalStorage<{ failed: boolean }>();
   const auth = createNetscriptBetterAuth({
     prisma: database,
     provider: '{{authProvider}}',
@@ -54,16 +56,12 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
       rateLimit: { enabled: false },
     },
     plugins: [createNetscriptEmailOtpPlugin({
-      transport: {
-        ...mail.transport,
-        async send(message, options) {
-          const outcome = await mail.transport.send(message, options);
-          if (outcome.status !== 'provider_accepted') {
-            for (const { email } of message.to) undelivered.add(email);
-            console.error(`The sign-in email was not sent (${outcome.reasonCode}).`);
-          }
-          return outcome;
-        },
+      transport: mail.transport,
+      onDeliveryOutcome({ outcomeStatus, reasonCode }) {
+        if (outcomeStatus === 'provider_accepted') return;
+        console.error(`The sign-in email was not sent (${reasonCode ?? outcomeStatus}).`);
+        const email = delivery.getStore();
+        if (email) email.failed = true;
       },
       from: mail.from,
       secrets: { resolve: (ref) => key(ref.kind === 'handle' ? ref.id : 'unknown') },
@@ -113,10 +111,13 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
           throw new SignInError('no-email', 'The shop cannot send email yet.');
         }
         await limit('code', email);
-        undelivered.delete(email);
-        const response = await call('/email-otp/send-verification-otp', { email, type: 'sign-in' });
+        const sent = { failed: false };
+        const response = await delivery.run(
+          sent,
+          () => call('/email-otp/send-verification-otp', { email, type: 'sign-in' }),
+        );
         if (!response.ok) throw new Error(`The code was not created (${response.status}).`);
-        if (undelivered.delete(email)) {
+        if (sent.failed) {
           throw new SignInError('no-email', 'The email could not be sent. Try again later.');
         }
         return { expiresInMinutes: CODE_MINUTES };
@@ -153,7 +154,13 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
           headers: () => headers,
           cookie: () => undefined,
         });
-        if (!result.ok) return { ok: false, reason: result.reason };
+        if (!result.ok) {
+          if (result.reason === 'better_auth_session_missing') return result;
+          // Without the database, nobody knows whether the session is valid. The person stays signed
+          // in, and the service answers that it is not available.
+          console.error('The session could not be read', result.reason);
+          throw new Error('The session could not be read.');
+        }
         const { subject, claims } = result.principal;
         const user = await database.authUser.findUnique({
           where: { id: subject },

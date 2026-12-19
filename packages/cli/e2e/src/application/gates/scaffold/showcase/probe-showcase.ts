@@ -54,6 +54,7 @@ function createVisitor(base: string) {
         continue;
       }
       assert(/;\s*HttpOnly/i.test(cookie), `A script in the page can read the cookie ${name}`);
+      assert(/;\s*SameSite=Lax/i.test(cookie), `Another site can send the cookie ${name}`);
       cookies.set(name!, value);
     }
     return response;
@@ -105,8 +106,37 @@ async function signIn(base: string, email: string, next: string): Promise<Visito
   return visitor;
 }
 
+/** Requests that another site, another computer or a forged link could send. */
+async function probeForeignRequests(base: string): Promise<void> {
+  const visitor = createVisitor(base);
+  const status = async (path: string, init?: RequestInit) => {
+    const response = await visitor.send(path, init);
+    await response.body?.cancel();
+    return response.status;
+  };
+  const form = {
+    method: 'POST',
+    headers: { origin: 'https://shop.example.com' },
+    body: new URLSearchParams({ email: 'owner@example.com' }),
+  };
+  assert(await status('/sign-in', form) === 403, 'Sign-in accepted a form of another site');
+  assert(await status('/inbox') === 200, 'The local inbox did not open');
+  assert(
+    await status('/inbox', { headers: { 'x-forwarded-for': '203.0.113.7' } }) === 404,
+    'The local inbox opened through a proxy',
+  );
+  const tools = {
+    method: 'POST',
+    headers: { origin: new URL(base).origin, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+  };
+  const refused = await status('/api/assistant/mcp', tools);
+  assert(refused === 401 || refused === 403, `A stranger reached the order tools (${refused})`);
+}
+
 /** The back office opens only for people who work for the seller. */
 async function probeAccess(base: string): Promise<Visitor> {
+  await probeForeignRequests(base);
   const stranger = createVisitor(base);
   const guarded = await redirectOf(stranger, '/admin/orders?status=paid');
   assert(

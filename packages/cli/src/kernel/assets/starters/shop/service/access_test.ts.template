@@ -63,7 +63,12 @@ function testService(mode: 'inbox' | 'smtp' = 'inbox') {
     },
   };
   const signIn: SignIn = {
-    requestCode: () => Promise.reject(new SignInError('too-many-tries', 'Wait.', { retryAfter: 90, limit: 5 })),
+    requestCode: (email) =>
+      Promise.reject(
+        email === 'maya@example.com'
+          ? new SignInError('too-many-tries', 'Wait.', { retryAfter: 90, limit: 5 })
+          : new SignInError('no-email', 'The email could not be sent.'),
+      ),
     signIn: () => Promise.reject(new SignInError('wrong-code', 'The code is wrong.')),
     signOut: (session) => Promise.resolve(void ended.push(session)),
   };
@@ -136,6 +141,8 @@ Deno.test('a failed sign-in says what went wrong', async () => {
   assertEquals(wrong.body.data.fieldErrors, { code: ['The code is wrong.'] });
   const tries = await call('/shop/account/code', undefined, { email });
   assertEquals([tries.status, tries.body.data.retryAfter], [429, 90]);
+  const lost = await call('/shop/account/code', undefined, { email: 'noah@example.com' });
+  assertEquals([lost.status, lost.body.message], [503, 'The email could not be sent.']);
 });
 
 Deno.test('the local inbox answers programs on this computer only', async () => {
@@ -157,6 +164,9 @@ Deno.test('the local inbox answers programs on this computer only', async () => 
   assertEquals(await read({ caller: '192.168.1.20' }), 404);
   // A web page can point its own name at this computer, and a proxy can call for somebody else.
   assertEquals(await read({ url: 'http://shop.example.com/inbox' }), 404);
-  assertEquals(await read({ headers: { 'x-forwarded-for': '203.0.113.7' } }), 404);
+  for (const name of ['forwarded', 'x-forwarded-for', 'x-real-ip']) {
+    assertEquals(await read({ headers: { [name]: '203.0.113.7' } }), 404, name);
+  }
+  assertEquals(await read({ headers: { 'x-forwarded-for': '' } }), 404);
   assertEquals(await read({ mode: 'smtp' }), 404);
 });

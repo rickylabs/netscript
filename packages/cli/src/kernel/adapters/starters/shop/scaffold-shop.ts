@@ -249,12 +249,22 @@ const systemHealthLink = (source: string): string =>
 
 /** The local inbox shows sign-in codes, so only this computer can open the development server. */
 function localServer(source: string): string {
-  return replaceOnce(
-    source,
-    "      host: env.NETSCRIPT_VITE_HOST ?? '0.0.0.0',",
-    '      // The local inbox shows sign-in codes. With another host, your network can read them too.\n' +
-      "      host: env.NETSCRIPT_VITE_HOST ?? '127.0.0.1',",
-  );
+  const build = "'import.meta.env.NETSCRIPT_BUILD': JSON.stringify(command === 'build')";
+  const changes: [string, string][] = [
+    [
+      "  const env = loadEnv(mode, appRoot, '');\n",
+      "  const env = loadEnv(mode, appRoot, '');\n" +
+      '  // The local inbox shows sign-in codes. With a host that others can reach, it stays closed.\n' +
+      "  const host = env.NETSCRIPT_VITE_HOST ?? '127.0.0.1';\n",
+    ],
+    ["      host: env.NETSCRIPT_VITE_HOST ?? '0.0.0.0',\n", '      host,\n'],
+    [
+      `    define: { ${build} },\n`,
+      `    define: {\n      ${build},\n` +
+      "      'import.meta.env.NETSCRIPT_VITE_HOST': JSON.stringify(host),\n    },\n",
+    ],
+  ];
+  return changes.reduce((text, [from, to]) => replaceOnce(text, from, to), source);
 }
 
 /** Pages can read the person who is signed in. The guard of the back office sets it. */

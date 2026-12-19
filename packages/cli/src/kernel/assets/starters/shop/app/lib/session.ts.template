@@ -7,8 +7,14 @@ const PENDING = '{{projectName}}_sign_in';
 
 /** Whether a host name means this computer. */
 export function isLocalHost(hostname: string): boolean {
-  return hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '[::1]' ||
-    /^127(\.\d{1,3}){3}$/.test(hostname);
+  return hostname === 'localhost' || hostname.endsWith('.localhost') ||
+    /^\[?::1\]?$/.test(hostname) || /^127(\.\d{1,3}){3}$/.test(hostname);
+}
+
+/** Whether a request uses a name of this computer and no proxy sent it for somebody else. */
+export function isLocalRequest(request: Request): boolean {
+  return isLocalHost(new URL(request.url).hostname) &&
+    !['forwarded', 'x-forwarded-for', 'x-real-ip'].some((name) => request.headers.has(name));
 }
 
 /** Pages can only read the cookies on the server. Browsers send them over HTTPS or on localhost. */
@@ -59,9 +65,13 @@ export function endSession(headers: Headers): void {
   deleteCookie(headers, SESSION, { path: '/' });
 }
 
-/** A form of this app sends its own origin. The protocol can differ behind a proxy. */
+/**
+ * A form of this app sends its own origin. Behind a proxy, the app can see HTTP while the visitor
+ * uses HTTPS. The other way round, the form comes from a page without protection.
+ */
 export function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
-  return origin !== null && URL.canParse(origin) &&
-    new URL(origin).host === new URL(request.url).host;
+  if (origin === null || !URL.canParse(origin)) return false;
+  const [from, here] = [new URL(origin), new URL(request.url)];
+  return from.host === here.host && (from.protocol === 'https:' || here.protocol === 'http:');
 }

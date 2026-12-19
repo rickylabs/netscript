@@ -11,6 +11,7 @@ import {
   endSession,
   forgetEmail,
   isLocalHost,
+  isLocalRequest,
   isSameOrigin,
   pendingEmail,
   rememberEmail,
@@ -143,12 +144,13 @@ export type Inbox = z.infer<typeof inboxSchema>;
 /**
  * Email that stayed on this computer, or undefined when the shop sends real email.
  *
- * Only the development server reads it, because that server answers this computer alone.
+ * Only the development server reads it, and only while this computer alone can reach that server.
  * See `vite.config.ts`, and `adapters/mail.ts` in the shop service.
  */
 export async function loadInbox(request: Request): Promise<Inbox | undefined> {
-  if (import.meta.env?.NETSCRIPT_BUILD) return undefined;
-  if (localServices.has('shop') || !isLocalHost(new URL(request.url).hostname)) return undefined;
+  if (import.meta.env?.NETSCRIPT_BUILD || localServices.has('shop')) return undefined;
+  if (!isLocalHost(String(import.meta.env?.NETSCRIPT_VITE_HOST))) return undefined;
+  if (!isLocalRequest(request)) return undefined;
   try {
     const response = await fetch(new URL('/inbox', getServiceUrl('shop')), callContext(request));
     if (response.ok) return inboxSchema.parse(await response.json());
