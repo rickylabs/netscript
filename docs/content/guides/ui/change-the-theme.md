@@ -12,7 +12,6 @@ commands:
   - netscript ui:apply
   - netscript ui:theme
   - netscript ui:preset
-  - netscript ui:list
 ---
 
 <!-- role: eyebrow -->
@@ -131,7 +130,7 @@ Run `deno task dev` and open the web app. The primary buttons use your colour. S
 <!-- role: recovery -->
 **Message:** `Error: Unknown token preset: material; theme must name a registered built-in token preset`
 **Cause:** No theme has this name.
-**Fix:** Run `netscript ui:list`. It prints all components and themes. The name of a theme is the part after `theme-`.
+**Fix:** Copy the name from the [theme builder](/create/).
 
 <!-- role: section -->
 ## Limits

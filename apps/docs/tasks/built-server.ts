@@ -25,13 +25,18 @@ export async function requestPage(address: string, limitMs: number): Promise<str
 
 /** Stop a process. One that ignores the signal is killed after `graceMs`. */
 export async function stopProcess(process: Deno.ChildProcess, graceMs: number): Promise<void> {
-  try {
-    process.kill();
-  } catch {
-    // It has stopped already. Its own error is the one to report.
-    return;
-  }
-  const timer = setTimeout(() => process.kill('SIGKILL'), graceMs);
+  if (!sendSignal(process, 'SIGTERM')) return;
+  const timer = setTimeout(() => sendSignal(process, 'SIGKILL'), graceMs);
   await process.status;
   clearTimeout(timer);
+}
+
+/** Returns `false` when the process has stopped already. Its own error is the one to report. */
+function sendSignal(process: Deno.ChildProcess, signal: Deno.Signal): boolean {
+  try {
+    process.kill(signal);
+    return true;
+  } catch {
+    return false;
+  }
 }
