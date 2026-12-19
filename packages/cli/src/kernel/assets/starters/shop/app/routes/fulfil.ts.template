@@ -1,0 +1,6 @@
+import { fulfilOrder } from '@app/lib/shop.ts';
+import { define } from '@app/utils.ts';
+
+export const handler = define.handlers({
+  POST: (ctx) => fulfilOrder(ctx.req, ctx.params.id, '{{through}}'),
+});

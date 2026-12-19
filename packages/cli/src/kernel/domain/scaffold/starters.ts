@@ -17,7 +17,7 @@ export interface Starter {
   readonly description: string;
   /** Supported database engines. The first one is the default. */
   readonly databases: readonly [DbEngineChoice, ...DbEngineChoice[]];
-  /** The service and Prisma model that the starter extends. */
+  /** The service and the Prisma model that the ordinary scaffold writes for the starter. */
   readonly service: { readonly name: string; readonly model: string };
 }
 
@@ -29,7 +29,7 @@ export const SHOP_STARTER: Starter = {
   description:
     'Order management with customers, products, background fulfilment and an order assistant.',
   databases: ['sqlite', 'postgres'],
-  service: { name: 'orders', model: 'Order' },
+  service: { name: 'shop', model: 'Order' },
 };
 
 /** Apply the fixed choices of a starter before the ordinary scaffold validation. */

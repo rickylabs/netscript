@@ -21,6 +21,19 @@
   control as a direct child of `.ns-field` needs `.ns-field__control >` instead.
 - Give the messages of `FormField` the ids `<name>-description`, `<name>-error` and
   `<name>-counter`, for `aria-describedby` of the control.
+- `generateBrandTheme` and `ui:theme` accept every opaque color that is written as a value: hex, a
+  color name, `rgb()`, `hsl()`, `oklch()`. Buttons keep the exact color in light mode. Where a role
+  needs more contrast, such as link text or the focus ring, the closest passing shade is used, and
+  the result lists it in `adjustments`. Colors that were refused before now work.
+- A translucent color is refused in every notation. `hsl(h, s, l, a)` was read as opaque before. A
+  color outside sRGB becomes the closest sRGB color.
+- Add `primaryDark` to `BrandThemeInput` and `--primary-dark` to `ui:theme` for a separate brand color
+  in dark mode. Without it, dark mode uses the same color and lightens it only when it would be hard
+  to see on the dark page.
+- A brand color now also reaches `brand`, the marker, the switch knob, the solid accent hover, and
+  the selected, tab and navigation tints of themes that draw them in their own brand hue. Chart,
+  status and gray tokens keep the values of the theme.
+
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,
   `minimal`, `geometric`, `sharp`).

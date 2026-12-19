@@ -60,6 +60,7 @@ export {
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
 export { BRAND_RADIUS_PRESETS } from './src/tokens/theme/theme-contract.ts';
 export type {
+  BrandColorAdjustment,
   BrandRadiusPreset,
   BrandThemeInput,
   BrandThemeResult,

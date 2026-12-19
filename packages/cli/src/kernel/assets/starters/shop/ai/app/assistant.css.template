@@ -35,7 +35,7 @@
 .assistant__eyebrow {
   font-size: .68rem;
   font-weight: 650;
-  letter-spacing: .13em;
+  letter-spacing: var(--ns-label-tracking, .13em);
   color: var(--ai-muted);
 }
 .assistant__label {

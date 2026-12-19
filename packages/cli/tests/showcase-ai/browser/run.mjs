@@ -88,7 +88,7 @@ try {
   check(await cards.getAttribute('data-status') === 'done', 'Reloaded tool must be complete');
   await cards.locator('summary').click();
   check(
-    (await cards.textContent()).includes('NW-00012'),
+    (await cards.textContent()).includes('SO-10012'),
     'Reloaded native tool output must survive',
   );
   check(

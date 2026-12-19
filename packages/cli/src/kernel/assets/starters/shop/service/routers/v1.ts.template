@@ -1,0 +1,50 @@
+/** Connects the shop contract to the use cases. */
+import { notFound } from '@netscript/contracts';
+import type { ServiceHandlerContext } from '@netscript/service';
+import { v1 } from '@{{projectName}}/contracts';
+import type { Shop } from '../application/shop.ts';
+import { OrderStepError } from '../domain/order.ts';
+import type { RecordActor } from '../domain/record-activity.ts';
+import { health } from './health.ts';
+
+/** Only a verified identity names the person or the service behind a change. */
+function actor({ principal }: ServiceHandlerContext): RecordActor {
+  if (!principal) return { name: 'Anonymous', kind: 'anonymous' };
+  const { name } = principal.claims;
+  return {
+    name: typeof name === 'string' && name.trim() ? name : principal.subject,
+    kind: 'authenticated',
+  };
+}
+
+export function createShopV1(shop: Shop) {
+  const contract = v1.shop.$context<ServiceHandlerContext>();
+  return {
+    health,
+    products: { list: contract.products.list.handler(() => shop.products()) },
+    customers: { list: contract.customers.list.handler(() => shop.customers()) },
+    orders: {
+      list: contract.orders.list.handler(({ input }) => shop.orders(input)),
+      get: contract.orders.get.handler(async ({ input, errors }) => {
+        const order = await shop.order(input.id);
+        if (!order) notFound({ errors, resourceId: input.id, message: 'Order not found' });
+        return order;
+      }),
+    },
+    fulfilment: {
+      advance: contract.fulfilment.advance.handler(async ({ input, errors, context }) => {
+        try {
+          const order = await shop.advance(input.id, input.step, actor(context));
+          if (!order) notFound({ errors, resourceId: input.id, message: 'Order not found' });
+          return order;
+        } catch (error) {
+          if (!(error instanceof OrderStepError)) throw error;
+          throw errors.VALIDATION_ERROR({
+            message: error.message,
+            data: { formErrors: [error.message], fieldErrors: {} },
+          });
+        }
+      }),
+    },
+  };
+}
