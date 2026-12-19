@@ -69,7 +69,7 @@ export function InlineNotice(
           data-part='icon'
           data-scope='inline-notice'
         >
-          {icon ?? <Icon name={DEFAULT_ICONS[variant]} />}
+          {icon || <Icon name={DEFAULT_ICONS[variant]} />}
         </span>
       )}
       <div class='ns-inline-notice__body' data-part='body' data-scope='inline-notice'>
@@ -91,11 +91,13 @@ export function InlineNotice(
             </div>
           )
           : null}
-        {actions != null && actions !== false && (
-          <div class='ns-inline-notice__actions' data-part='actions' data-scope='inline-notice'>
-            {actions}
-          </div>
-        )}
+        {actions
+          ? (
+            <div class='ns-inline-notice__actions' data-part='actions' data-scope='inline-notice'>
+              {actions}
+            </div>
+          )
+          : null}
       </div>
       {onClose && (
         <button

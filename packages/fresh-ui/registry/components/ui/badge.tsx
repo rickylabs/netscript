@@ -57,11 +57,13 @@ export function Badge(
       data-scope='badge'
       data-emphasis={emphasis}
     >
-      {iconStart != null && iconStart !== false && iconStart !== '' && (
-        <span class='ns-badge__icon' data-part='icon' data-scope='badge' aria-hidden='true'>
-          {iconStart}
-        </span>
-      )}
+      {iconStart
+        ? (
+          <span class='ns-badge__icon' data-part='icon' data-scope='badge' aria-hidden='true'>
+            {iconStart}
+          </span>
+        )
+        : null}
       <span class='ns-badge__dot' data-part='dot' data-scope='badge' aria-hidden='true' />
       <span data-part='label' data-scope='badge'>{children}</span>
     </span>

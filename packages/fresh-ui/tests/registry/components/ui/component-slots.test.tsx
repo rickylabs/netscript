@@ -16,7 +16,10 @@ const parts = (html: string, scope: string): string[] =>
   [...html.matchAll(/<[a-z][^>]*>/g)].filter((tag) => tag[0].includes(`data-scope="${scope}"`))
     .map((tag) => /data-part="([^"]+)"/.exec(tag[0])?.[1] ?? '');
 
-const alertDialog = (summary: string | false | undefined) => (
+/** Values that an application passes for nothing, for example from `condition && text`. */
+const EMPTY = [undefined, null, false, ''] as const;
+
+const alertDialog = (summary: string | false | null | undefined) => (
   <AlertDialog
     triggerLabel='Refund'
     title='Refund?'
@@ -30,7 +33,7 @@ const alertDialog = (summary: string | false | undefined) => (
 );
 
 Deno.test('an input without an icon stays one bare native control', () => {
-  for (const icon of [undefined, false, '']) {
+  for (const icon of EMPTY) {
     assertMatch(
       render(<Input name='a' iconStart={icon} iconEnd={icon} />),
       /^<input\b[^>]*data-part="root"[^>]*>$/,
@@ -39,24 +42,31 @@ Deno.test('an input without an icon stays one bare native control', () => {
 });
 
 Deno.test('an empty slot renders no element, and zero is a value', () => {
-  for (const empty of [undefined, false] as const) {
+  for (const empty of EMPTY) {
     assertEquals(parts(render(<Badge iconStart={empty}>Paid</Badge>), 'badge').length, 3);
     assert(!render(<Item title='Maya' time={empty} />).includes('data-part="time"'));
     const items = [{ value: 'all', label: 'All', count: empty }];
     assert(!render(<ToggleGroup label='Filter' items={items} />).includes('data-part="count"'));
     assert(!render(<InlineNotice actions={empty}>Text</InlineNotice>).includes('"actions"'));
-    assert(!render(<FieldGroup legend='A' description={empty}>B</FieldGroup>).includes('<p'));
+    const group = render(<FieldGroup legend='A' description={empty}>B</FieldGroup>);
+    assert(!group.includes('<p') && !group.includes('aria-describedby'));
+    const field = <FormField label='A' name='a' error='No' counter={empty}>B</FormField>;
+    assert(!render(field).includes('data-part="counter"'));
     assert(!render(alertDialog(empty)).includes('data-part="summary"'));
   }
-  assertEquals(parts(render(<Badge iconStart=''>Paid</Badge>), 'badge').length, 3);
   assert(!render(<InlineNotice icon={false}>Text</InlineNotice>).includes('data-part="icon"'));
+  assertMatch(render(<InlineNotice icon=''>Text</InlineNotice>), /data-part="icon"[^>]*><svg/);
   const field = <FormField label='Note' name='note' counter={0}>Text</FormField>;
   assertMatch(render(field), /data-part="counter"[^>]*>0</);
+  assertMatch(render(<Item title='Maya' time={0} />), /data-part="time"[^>]*>0</);
 });
 
 Deno.test('new variants, sizes and orientations reach the attributes that themes select', () => {
   for (const emphasis of ['subtle', 'strong', 'outline'] as const) {
-    assertStringIncludes(render(<Badge emphasis={emphasis}>Paid</Badge>), `"${emphasis}"`);
+    assertStringIncludes(
+      render(<Badge emphasis={emphasis}>Paid</Badge>),
+      `data-emphasis="${emphasis}"`,
+    );
   }
   const button = render(<Button variant='link' size='xs'>Review</Button>);
   assertMatch(button, /data-variant="link"/);
@@ -94,7 +104,7 @@ Deno.test('a field keeps label, control, message and counter as direct children 
   );
   assertEquals(parts(html, 'field'), ['root', 'label', 'control', 'description', 'counter']);
   const invalid = render(
-    <FormField label='Code' name='code' error='Expired' counter='8 / 12'>
+    <FormField label='Code' name='code' helpText='Optional' error='Expired' counter='8 / 12'>
       <Input name='code' error />
     </FormField>,
   );
@@ -107,8 +117,10 @@ Deno.test('a field keeps label, control, message and counter as direct children 
     'error',
     'counter',
   ]);
-  for (const part of ['error', 'counter']) assertStringIncludes(invalid, `id="code-${part}"`);
-  assertStringIncludes(html, 'id="note-description"');
+  for (const part of ['error', 'counter']) {
+    assertMatch(invalid, new RegExp(`id="code-${part}"[^>]*data-part="${part}"`));
+  }
+  assertMatch(html, /id="note-description"[^>]*data-part="description"/);
   assertMatch(invalid, /data-part="error-icon"[^>]*><svg/);
 });
 
@@ -124,7 +136,10 @@ Deno.test('a field group is a native fieldset that is named by its legend', () =
   assert(!html.includes('aria-describedby'));
   const described = render(<FieldGroup legend='Shipping' description='How it ships'>A</FieldGroup>);
   const id = /aria-describedby="([^"]+)"/.exec(described)?.[1];
-  assertMatch(described, new RegExp(`<p id="${id}"[^>]*>How it ships</p>`));
+  assert(id);
+  assertStringIncludes(described, `<p id="${id}"`);
+  const both = <FieldGroup legend='A' description='B' aria-describedby='more'>C</FieldGroup>;
+  assertMatch(render(both), /aria-describedby="[^" ]+ more"/);
 });
 
 Deno.test('a notice draws its icon and shows actions and a named close button only when asked', () => {
@@ -148,7 +163,10 @@ Deno.test('a notice draws its icon and shows actions and a named close button on
     'close',
   ]);
   assertMatch(html, /<button type="button" aria-label="Hide"/);
-  assertStringIncludes(render(<InlineNotice onClose={() => {}}>A</InlineNotice>), '"Dismiss"');
+  assertMatch(
+    render(<InlineNotice onClose={() => {}}>A</InlineNotice>),
+    /<button type="button" aria-label="Dismiss"/,
+  );
 });
 
 Deno.test('counts and times follow their text, so they are read after it', () => {

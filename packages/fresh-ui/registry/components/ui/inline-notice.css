@@ -40,7 +40,7 @@
 }
 
 /* NS One draws these icons in the tone itself, and information in the secondary tone. */
-:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark']) {
+:where(:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark'])) {
   & .ns-inline-notice[data-variant='info'] {
     --ns-tone-text: var(--ns-secondary);
     --ns-tone-subtle: var(--ns-secondary-subtle);

@@ -8,7 +8,8 @@
   - `Input`: `iconStart` and `iconEnd`. Only an input with an icon gets a wrapper.
   - `FormField`: `orientation`, `counter` and one element around the control. `FieldGroup` renders
     related fields as a native `fieldset` with a legend.
-  - `InlineNotice`: the variant `neutral`, `actions`, `onClose` and `closeLabel`.
+  - `InlineNotice`: the variant `neutral`, `actions`, `onClose` and `closeLabel`. `icon={false}` hides
+    the icon.
   - `ToggleGroup`: `count` for each item. `Item`: `time`. `AlertDialog`: `summary`.
   - `Switch`: `textOn` and `textOff`, translated words for themes that write the state on the track.
 - Draw the icons of `InlineNotice`, `FormField` errors and the `Item` chevron with `Icon`. They were

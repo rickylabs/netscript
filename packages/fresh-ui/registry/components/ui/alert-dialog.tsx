@@ -105,9 +105,7 @@ export function AlertDialog(
             {description}
           </Dialog.Description>
         </div>
-        {summary != null && summary !== false && (
-          <div data-scope='alert-dialog' data-part='summary'>{summary}</div>
-        )}
+        {summary ? <div data-scope='alert-dialog' data-part='summary'>{summary}</div> : null}
         {children && <div data-scope='alert-dialog' data-part='body'>{children}</div>}
         <div data-scope='alert-dialog' data-part='footer'>
           <Dialog.Close

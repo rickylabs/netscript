@@ -35,7 +35,7 @@
   font-family: var(--ns-font-number, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
   font-variant-numeric: tabular-nums;
-  /* Keeps `12 / 80` in this order on a right-to-left page. */
+  /* Keeps `12 / 80` in this order on a right-to-left page. Words in a counter set its direction. */
   unicode-bidi: plaintext;
   color: var(--ns-muted-fg);
 }

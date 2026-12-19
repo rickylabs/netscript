@@ -95,7 +95,7 @@ export function FormField({
           </p>
         )
         : null}
-      {counter != null && counter !== false && (
+      {(counter || counter === 0) && (
         <span
           id={`${name}-counter`}
           class='ns-field__counter'
@@ -113,25 +113,34 @@ export function FormField({
  * Renders related fields as one native group with a visible legend.
  */
 export function FieldGroup(
-  { legend, description, class: className, children, ...props }: FieldGroupProps,
+  {
+    legend,
+    description,
+    class: className,
+    children,
+    'aria-describedby': describedBy,
+    ...props
+  }: FieldGroupProps,
 ): VNode {
   const descriptionId = useId();
-  const described = description != null && description !== false;
+  const messages = [description ? descriptionId : undefined, describedBy].filter(Boolean).join(' ');
   return (
     <fieldset
-      aria-describedby={described ? descriptionId : undefined}
       {...props}
+      aria-describedby={messages || undefined}
       class={cn('ns-field-group', className)}
       data-part='group'
       data-scope='field'
       data-variant='legend'
     >
       <legend class='ns-field-group__legend' data-part='legend' data-scope='field'>{legend}</legend>
-      {described && (
-        <p id={descriptionId} class='ns-help-text' data-part='description' data-scope='field'>
-          {description}
-        </p>
-      )}
+      {description
+        ? (
+          <p id={descriptionId} class='ns-help-text' data-part='description' data-scope='field'>
+            {description}
+          </p>
+        )
+        : null}
       {children}
     </fieldset>
   );

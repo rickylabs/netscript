@@ -56,7 +56,7 @@ function ItemRoot({
         {description != null && <div data-scope='item' data-part='description'>{description}</div>}
         {children}
       </div>
-      {time != null && time !== false && <span data-scope='item' data-part='time'>{time}</span>}
+      {(time || time === 0) && <span data-scope='item' data-part='time'>{time}</span>}
       {actions != null && <div data-scope='item' data-part='actions'>{actions}</div>}
       {chevron && (
         <span aria-hidden='true' data-scope='item' data-part='chevron'>
