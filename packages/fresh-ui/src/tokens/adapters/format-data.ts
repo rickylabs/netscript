@@ -34,8 +34,16 @@ export function tokenRamps(
 
 /** A small copy-source preset file controls the initial root attributes. */
 export function presetConfiguration(context: TokenContextOutput): object {
-  const { id, language, flavor, density, sourceDensity } = context.preset;
-  return { version: 2, id, language, flavor: flavor ?? null, density, sourceDensity };
+  const { id, language, flavor, density, sourceDensity, style } = context.preset;
+  return {
+    version: 2,
+    id,
+    language,
+    flavor: flavor ?? null,
+    density,
+    sourceDensity,
+    ...(style ? { style } : {}),
+  };
 }
 
 /** Generated font requests keep host/font choices out of the application template. */

@@ -12,6 +12,10 @@
   and the frame of the navigation to the theme. `top` puts the navigation in the top bar, `search`
   places the search of the app, and `data-part='brand-name'` marks the text that an icon sidebar
   hides.
+- A `registry:style` item can redraw components with CSS files of its own: `netscriptStyleSheets`,
+  `getStyleSheets`. A theme names its style as `meta.preset.style`.
+- Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied
+  component, so the copy does not count as edited.
 - Add component slots that a theme can place and draw:
   - `Badge`: `emphasis` (`subtle`, `strong`, `outline`) and `iconStart`.
   - `Button`: the variant `link` and the size `xs`.

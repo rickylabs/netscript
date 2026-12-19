@@ -9,6 +9,15 @@
   replaced, and the command says so.
 - `ui:apply --preset <theme>` keeps the recorded brand settings and calculates their shades again for
   the new theme. A theme code replaces them.
+- `init` records the components that it copies in `components.json` and `fresh-ui.lock.json`, so a new
+  application can update them and change their style later.
+- `ui:apply --preset` also installs the component style that a theme names. It stops before it writes
+  when that style changes a component file that you edited. `--only theme,font` keeps the components.
+- `ui:update` works after `ui:init`, `ui:apply` and `ui:add`. It stopped with "Registry target
+  collision: assets/tokens.css", because the lock held more than one theme.
+- Selecting another theme removes the unedited `DESIGN.md` and `SKILL.md` of the earlier one.
+- `fresh-ui.lock.json` no longer contains the contents of generated files, which made it 5 MB large.
+  Earlier lock files still work. An earlier CLI version cannot read the new file.
 
 ## 0.0.8
 

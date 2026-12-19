@@ -645,6 +645,9 @@ manifest on `@netscript/fresh-ui/registry`.
 | `FRESH_UI_CORE_REGISTRY_NAMESPACE` | const | `@netscript/fresh-ui`: lets a pack depend on a core item as `@netscript/fresh-ui/<item>`; bare pack dependencies resolve inside the pack. |
 | `getStyleExtensions` | function | Reads and validates a source `registry:style` item's extension declarations; returns a frozen list, or throws for malformed, duplicate or misplaced declarations. |
 | `STYLE_EXTENSIONS_META_KEY` | const | `netscriptStyleExtensions`: the item `meta` key that holds the declarations. |
+| `getStyleSheets` | function | Reads and validates the stylesheets that a source `registry:style` item adds to components; returns a frozen map from item reference to file path. |
+| `joinStyleSheet` | function | Writes the stylesheet of a style behind the stylesheet of its component, as one file. |
+| `STYLE_SHEETS_META_KEY` | const | `netscriptStyleSheets`: the item `meta` key that holds the map. |
 | `StyleExtension` / `StyleExtensionType` | interface / type | Re-exported declaration types (see [Component contracts](#component-contracts)). |
 
 ### Style extensions
@@ -674,6 +677,29 @@ const registry = validateRegistry(source);
 const style = registry.items.find((item) => item.name === 'style-utility');
 const extensions = style ? getStyleExtensions(style) : [];
 ```
+
+### Stylesheets of a style
+
+A source style can redraw a component with one CSS file. `meta.netscriptStyleSheets` maps the
+component to a CSS file of the style item, without a `target`:
+
+```json
+{
+  "name": "style-example",
+  "type": "registry:style",
+  "files": [{ "path": "styles/example/button.css", "type": "registry:style" }],
+  "meta": {
+    "components": {},
+    "netscriptStyleSheets": { "button": "styles/example/button.css" }
+  }
+}
+```
+
+The installer writes these rules to the end of the component's own stylesheet, so an app has one CSS
+file for each component. A component that the style does not name keeps the shared look. Give a rule
+the selector of the shared rule that it replaces: it comes later, so it wins, and the shared rules
+for variants, sizes and states keep their effect. A theme names its style as `meta.preset.style`, and
+`ui:apply --preset <theme>` installs both.
 
 ## Token build tooling
 

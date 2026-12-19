@@ -1,5 +1,5 @@
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
-import { resolveContainedPath } from '../../paths/path-containment.ts';
+import { type PathContainment, resolveContainedPath } from '../../paths/path-containment.ts';
 import {
   parseUiRegistryJson,
   UI_CONFIG_FILE,
@@ -32,12 +32,28 @@ export async function readUiLock(root: string, fs: FileSystemPort): Promise<UiLo
   const lock = UiLockSchema.parse(parseUiRegistryJson(await fs.readFile(path)));
   for (const item of Object.values(lock.items)) {
     for (const file of item.files) {
-      if (await uiContentHash(file.content) !== file.hash) {
+      if (file.content !== undefined && await uiContentHash(file.content) !== file.hash) {
         throw new Error('Registry lock baseline hash mismatch');
       }
     }
   }
   return lock;
+}
+
+/** Bring the recorded state of the generated files up to date with what the app holds now. */
+export async function recordManagedFiles(
+  lock: UiLock,
+  project: PathContainment,
+  fs: FileSystemPort,
+): Promise<void> {
+  for (const item of Object.values(lock.items)) {
+    for (const file of item.files.filter((file) => file.managed)) {
+      const { path } = await project.resolve(file.target);
+      if (!await fs.exists(path)) continue;
+      file.content = await fs.readFile(path);
+      file.hash = await uiContentHash(file.content);
+    }
+  }
 }
 
 /** Serialize validated app settings without resolving registry header templates. */
@@ -60,6 +76,15 @@ export async function writeUiMetadata(
   fs: FileSystemPort,
 ): Promise<void> {
   const lockPath = await metadataPath(root, UI_LOCK_FILE, fs);
+  const items = Object.fromEntries(
+    Object.entries(lock.items).map(([ref, item]) => [ref, {
+      ...item,
+      files: item.files.map(({ content, ...file }) => file.managed ? file : { ...file, content }),
+    }]),
+  );
   await writeUiConfig(root, config, fs);
-  await fs.writeFile(lockPath, JSON.stringify(UiLockSchema.parse(lock), null, 2) + '\n');
+  await fs.writeFile(
+    lockPath,
+    JSON.stringify(UiLockSchema.parse({ ...lock, items }), null, 2) + '\n',
+  );
 }

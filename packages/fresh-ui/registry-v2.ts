@@ -32,6 +32,11 @@ export {
 } from './src/registry/validate-registry.ts';
 
 export { getStyleExtensions, STYLE_EXTENSIONS_META_KEY } from './src/registry/style-extensions.ts';
+export {
+  getStyleSheets,
+  joinStyleSheet,
+  STYLE_SHEETS_META_KEY,
+} from './src/registry/style-sheets.ts';
 export type { StyleExtension, StyleExtensionType } from './src/contracts/style-extension.ts';
 
 export { buildRegistry } from './src/registry/build-registry.ts';
