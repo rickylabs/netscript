@@ -437,7 +437,7 @@ The CLI writes five core files by default and 29 with `--previews`. Clean remove
 bytes so unrelated preset CSS cannot return to the default stylesheet.
 
 The native publish-file-set test enforces a 5,000,000-byte total budget for the
-uncompressed package sources. Default NS One token CSS has a 6,700-byte gzip
+uncompressed package sources. Default NS One token CSS has a 6,800-byte gzip
 budget: legacy CSS is an exact byte prefix, core/component aliases retain their
 transitive dependencies, and unused language packs/ramps stay in design data.
 Production routes import only preset/font metadata; the full manifest and preview
