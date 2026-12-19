@@ -112,7 +112,7 @@
   }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='desktop-dialog'][data-part='root'] {

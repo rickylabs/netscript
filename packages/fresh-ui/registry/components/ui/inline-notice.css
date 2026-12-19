@@ -57,6 +57,6 @@
 }
 
 /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) [data-scope='inline-notice'][data-part='root'] {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) [data-scope='inline-notice'][data-part='root'] {
   padding: var(--ns-stack-gap) var(--ns-control-padding-x);
 }

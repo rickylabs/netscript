@@ -87,6 +87,8 @@ validated map, and `validateRegistry` applies the same checks.
 - Give a rule the selector of the shared rule that it replaces. It comes later in the file, so it
   wins with the same weight, and the shared rules for variants, sizes and states keep their effect.
   A heavier selector, for example `:root .ns-btn`, also overrides those.
+- A rule for one theme in a component stylesheet names the theme in `:root:where(…)`, so the theme adds
+  only the weight of `:root`.
 - A theme names its style as `meta.preset.style`. A theme without a style uses `style-utility`.
 
 Keep every source file formatted with `deno fmt --line-width 100 --single-quote`. An app formats its
