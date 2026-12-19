@@ -195,7 +195,7 @@ export async function runChildHealthProcess(
   const exitCode = timedOut ? 2 : terminal || cleanupFailed ? 1 : 0;
   if (options.exitOnShutdown !== false) {
     // The watcher survives Deno.exit, and any remaining listener would swallow a second SIGTERM.
-    if (stopRequested && Deno.env.get('NETSCRIPT_WATCH_MODE') === 'true') {
+    if (stopRequested && runsUnderWatcher()) {
       Deno.kill(Deno.pid, 'SIGKILL');
     }
     Deno.exit(exitCode);
@@ -207,6 +207,13 @@ export async function runChildHealthProcess(
         : 'Background child failed (details redacted).',
     );
   }
+}
+
+/** Children without permission to read the variable keep the ordinary exit. */
+function runsUnderWatcher(): boolean {
+  const variable = 'NETSCRIPT_WATCH_MODE';
+  return Deno.permissions.querySync({ name: 'env', variable }).state === 'granted' &&
+    Deno.env.get(variable) === 'true';
 }
 
 function shutdownMilliseconds(value: number | undefined, fallback: number): number {
