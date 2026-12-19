@@ -237,7 +237,7 @@ From a Deno project root with a committed lockfile, build a single binary withou
 `netscript.config.ts` or writing deployment manifests.
 
 ```sh
-netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env=PORT
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env
 dist/app
 ```
 
