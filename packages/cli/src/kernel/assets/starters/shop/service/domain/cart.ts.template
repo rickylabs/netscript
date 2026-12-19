@@ -1,0 +1,60 @@
+import {
+  type CartLine,
+  MAX_QUANTITY,
+  type PricedCart,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
+
+/** A variant as the catalogue has it now. */
+export interface SellableVariant {
+  readonly id: number;
+  readonly slug: string;
+  readonly productName: string;
+  readonly variantName: string;
+  readonly image: string | null;
+  readonly price: number;
+  readonly currency: string;
+  readonly stock: number;
+}
+
+/** How many units of a variant one cart can have. */
+export const orderable = (stock: number): number => Math.min(Math.max(stock, 0), MAX_QUANTITY);
+
+export const soldOut = (name: string, stock: number): string =>
+  stock > 0 ? `Only ${stock} of ${name} left.` : `${name} is sold out.`;
+
+/** Put the present prices on a cart, and say what stops it from becoming an order. */
+export function priceCart(
+  cart: readonly CartLine[],
+  variants: readonly SellableVariant[],
+): PricedCart {
+  const lines = cart.flatMap(({ variantId, quantity }) => {
+    const variant = variants.find(({ id }) => id === variantId);
+    if (!variant) return [];
+    const { slug, productName, variantName, image, price, stock } = variant;
+    return [{
+      variantId,
+      slug,
+      productName,
+      variantName,
+      image,
+      quantity,
+      unitPrice: price,
+      total: price * quantity,
+      available: orderable(stock),
+      problem: quantity > stock ? soldOut(`${productName} (${variantName})`, stock) : null,
+    }];
+  });
+  const currencies = new Set(
+    lines.map(({ variantId }) => variants.find(({ id }) => id === variantId)!.currency),
+  );
+  return {
+    lines,
+    amount: lines.reduce((sum, { total }) => sum + total, 0),
+    currency: [...currencies][0] ?? null,
+    problem: lines.length === 0
+      ? 'Your cart is empty.'
+      : currencies.size > 1
+      ? 'The products in your cart have different currencies. Order them one after the other.'
+      : lines.find(({ problem }) => problem)?.problem ?? null,
+  };
+}

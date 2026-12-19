@@ -1,0 +1,75 @@
+/** The services that the jobs of the shop call. */
+import {
+  createInternalCredentialSdkClientContribution,
+  createServiceClient,
+} from '@netscript/sdk/client';
+import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
+import { ShopContractV1 } from '../contracts/versions/v1/shop.contract.ts';
+
+export type CallOptions = { context: { signal: AbortSignal } };
+
+export interface SagaMessage {
+  type: string;
+  payload: Record<string, unknown>;
+  correlationId: string;
+  idempotencyKey: string;
+}
+
+/** A saga keeps the state of a process. A job tells it what happened, then reads what is next. */
+export interface SagaPort {
+  publish(message: SagaMessage, options: CallOptions): Promise<{ published: boolean }>;
+  getInstance(
+    input: { sagaName: string; correlationId: string },
+    options: CallOptions,
+  ): Promise<{ status: string; state: Readonly<Record<string, unknown>> }>;
+}
+
+/** The shop accepts the steps of an order or a checkout only from the jobs of this installation. */
+export const shop = createServiceClient({
+  contract: ShopContractV1,
+  serviceName: 'shop',
+  routerName: 'shop',
+  contributions: [createInternalCredentialSdkClientContribution({ service: 'shop' })] as const,
+});
+
+export const sagas: SagaPort = createServiceClient({
+  contract: sagasContract,
+  serviceName: 'sagas-api',
+  routerName: 'sagas',
+});
+
+const isNotFound = (error: unknown) =>
+  typeof error === 'object' && error !== null && 'status' in error && error.status === 404;
+
+/** Talk to one run of a saga. */
+export function sagaRun(port: SagaPort, sagaName: string, correlationId: string, signal: AbortSignal) {
+  return {
+    /** The saga applies a message once, also when the job sends it again. */
+    async tell(type: string, payload: Record<string, unknown>): Promise<void> {
+      const { published } = await port.publish(
+        { type, payload, correlationId, idempotencyKey: `${correlationId}/${type}` },
+        { context: { signal } },
+      );
+      if (!published) throw new Error(`The saga did not accept "${type}".`);
+    },
+
+    /** Wait until the saga has saved a state that the job can use. */
+    async until<T>(
+      read: (run: { status: string; state: Readonly<Record<string, unknown>> }) => T | undefined,
+    ): Promise<T> {
+      const limit = AbortSignal.any([signal, AbortSignal.timeout(30_000)]);
+      for (;;) {
+        limit.throwIfAborted();
+        const run = await port.getInstance({ sagaName, correlationId }, { context: { signal: limit } })
+          .catch((error: unknown) => {
+            // The saga does not know the process before its first message.
+            if (isNotFound(error)) return undefined;
+            throw error;
+          });
+        const value = run && read(run);
+        if (value !== undefined) return value;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    },
+  };
+}

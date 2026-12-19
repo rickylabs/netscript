@@ -1,0 +1,63 @@
+import { defineSaga, sagaComplete, sagaFail } from '@netscript/plugin-sagas-core';
+import type { SagaCorrelationKey } from '@netscript/plugin-sagas-core/domain';
+import { z } from 'zod';
+
+/** What the job does next. Every other field is the time when a step was finished. */
+type State = {
+  next?: 'reserve' | 'pay' | 'place' | 'cancel';
+  problem?: string;
+  started?: string;
+  reserved?: string;
+  paid?: string;
+  placed?: string;
+  failed?: string;
+  cancelled?: string;
+};
+type Payload = { checkoutId: number; problem?: string };
+const payload = z.object({
+  checkoutId: z.number().int().positive(),
+  problem: z.string().optional(),
+});
+
+/**
+ * Decides the way of a checkout: reserve the stock, take the payment, then create the orders.
+ *
+ * The saga does no work itself. The job in `workers/jobs/checkout.ts` reads `next`, does that step
+ * in the shop service, and tells the saga how it ended. Both can stop at any time and continue.
+ */
+export const checkoutSaga = defineSaga('checkout').durability('t1')
+  .state<State>({})
+  .on<'checkout.started', Payload>('checkout.started', (saga, _message, { now }) => {
+    saga.state = { ...saga.state, next: 'reserve', started: now.toISOString() };
+    return [];
+  })
+  .on<'checkout.reserved', Payload>('checkout.reserved', (saga, _message, { now }) => {
+    saga.state = { ...saga.state, next: 'pay', reserved: now.toISOString() };
+    return [];
+  })
+  .on<'checkout.paid', Payload>('checkout.paid', (saga, _message, { now }) => {
+    saga.state = { ...saga.state, next: 'place', paid: now.toISOString() };
+    return [];
+  })
+  .on<'checkout.placed', Payload>('checkout.placed', (saga, message, { now }) => {
+    const { next: _done, ...state } = saga.state;
+    saga.state = { ...state, placed: now.toISOString() };
+    return [sagaComplete({ checkoutId: payload.parse(message.payload).checkoutId })];
+  })
+  // A step did not succeed, so the steps before it have to be undone.
+  .on<'checkout.failed', Payload>('checkout.failed', (saga, message, { now }) => {
+    const { problem } = payload.parse(message.payload);
+    saga.state = { ...saga.state, next: 'cancel', problem, failed: now.toISOString() };
+    return [];
+  })
+  // The units are back in stock and the payment is returned.
+  .on<'checkout.cancelled', Payload>('checkout.cancelled', (saga, _message, { now }) => {
+    const { next: _done, ...state } = saga.state;
+    saga.state = { ...state, cancelled: now.toISOString() };
+    return [sagaFail(state.problem ?? 'The checkout was cancelled.')];
+  })
+  .correlate((message) =>
+    `checkout-${payload.parse(message.payload).checkoutId}` as SagaCorrelationKey
+  )
+  .build();
+export default checkoutSaga;

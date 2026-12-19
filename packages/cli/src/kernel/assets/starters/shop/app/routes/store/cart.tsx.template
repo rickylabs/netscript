@@ -1,0 +1,137 @@
+/** The cart. Every change is a form, so the page works without JavaScript. */
+import { Alert, Button } from '@app/components/ui/mod.ts';
+import { changeCart } from '@app/lib/cart.ts';
+import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { loadCart, storeHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { MAX_CART_LINES, type PricedCart } from '../../../contracts/versions/v1/shop.contract.ts';
+import { StoreFrame, StoreNotice, StoreUnavailable } from './(_components)/store-frame.tsx';
+import { Totals } from './(_components)/store-lines.tsx';
+import { ProductPicture } from './(_components)/store-products.tsx';
+
+type Line = PricedCart['lines'][number];
+
+/** One less, one more, or none. The button that was pressed sends the new quantity. */
+function Quantity({ line }: { line: Line }) {
+  const name = `${line.productName}, ${line.variantName}`;
+  return (
+    <form method='post' action={appRoutes.cart.href()} f-client-nav={false}>
+      <input type='hidden' name='mode' value='set' />
+      <input type='hidden' name='variant' value={line.variantId} />
+      <span class='store-quantity'>
+        <button
+          type='submit'
+          name='quantity'
+          value={line.quantity - 1}
+          aria-label={`One less: ${name}`}
+        >
+          −
+        </button>
+        <span>{line.quantity}</span>
+        <button
+          type='submit'
+          name='quantity'
+          value={line.quantity + 1}
+          disabled={line.quantity >= line.available}
+          aria-label={`One more: ${name}`}
+        >
+          +
+        </button>
+      </span>
+      <button
+        type='submit'
+        name='quantity'
+        value='0'
+        class='store-remove'
+        aria-label={`Remove ${name}`}
+      >
+        Remove
+      </button>
+    </form>
+  );
+}
+
+function CartLines({ cart, locale }: { cart: PricedCart; locale?: string }) {
+  return (
+    <ul class='store-lines store-cart'>
+      {cart.lines.map((line) => (
+        <li key={line.variantId}>
+          <ProductPicture image={line.image} />
+          <div>
+            <a href={appRoutes.product.href({ path: { slug: line.slug } })}>{line.productName}</a>
+            <span class='store-muted'>{line.variantName}</span>
+            {line.problem && <span class='store-problem'>{line.problem}</span>}
+            <Quantity line={line} />
+          </div>
+          <span class='store-price'>{scaffoldAmount(line.total, cart.currency!, locale)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+interface CartProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  readonly cart: Awaited<ReturnType<typeof loadCart>>;
+  readonly full: boolean;
+  readonly locale?: string;
+}
+
+function CartPage({ header, cart, full, locale }: CartProps) {
+  const content = () => {
+    if (cart.state !== 'ready') return <StoreUnavailable />;
+    const { lines, amount, currency, problem } = cart.data;
+    if (!lines.length || !currency) {
+      return (
+        <StoreNotice
+          heading='Your cart is empty'
+          action={<Button type='link' href={appRoutes.catalogue.href()}>See all products</Button>}
+        >
+          Add a product, then come back to order it.
+        </StoreNotice>
+      );
+    }
+    return (
+      <>
+        <header class='store-heading'>
+          <h1>Cart</h1>
+        </header>
+        <div class='store-split'>
+          <CartLines cart={cart.data} locale={locale} />
+          <aside class='store-summary'>
+            <h2>Summary</h2>
+            <Totals amount={amount} currency={currency} locale={locale} />
+            {problem && <Alert variant='warning' title='You cannot order this cart yet'>{problem}</Alert>}
+            {full && (
+              <Alert variant='warning' title='Your cart is full'>
+                A cart has room for {MAX_CART_LINES} different products.
+              </Alert>
+            )}
+            {problem
+              ? <Button type='button' size='lg' disabled>Check out</Button>
+              : <Button type='link' size='lg' href={appRoutes.checkout.href()}>Check out</Button>}
+          </aside>
+        </div>
+      </>
+    );
+  };
+  return <StoreFrame header={header} current='cart'>{content()}</StoreFrame>;
+}
+
+export const cartPage = definePage().withRoute(appRoutes.cart)
+  .withMeta(() => ({ title: 'Cart — {{projectName}}' }))
+  .withLayer('cart', CartPage, {
+    loader: async (ctx) => ({
+      header: storeHeader(ctx.req),
+      cart: await loadCart(ctx.req),
+      full: ctx.url.searchParams.has('full'),
+      locale: scaffoldLocale(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.cart())
+  .withHandler('GET', () => ({ data: {}, headers: { 'cache-control': 'private, no-store' } }))
+  .withHandler('POST', (ctx) => changeCart(ctx.req))
+  .build();
+export const { handler, default: page } = cartPage;
+export { page as default };

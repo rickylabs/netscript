@@ -1,0 +1,27 @@
+/** The payment provider that the shop needs. Adapters in `adapters/` talk to a real one. */
+
+export interface Charge {
+  /** Names the payment at the provider. The same reference never charges twice. */
+  readonly reference: string;
+  /** An integer in the smallest unit of the currency. */
+  readonly amount: number;
+  readonly currency: string;
+  /** What the payment form returned, such as a token for a card. */
+  readonly method: string;
+}
+
+export interface Refund {
+  /** The reference of the charge. */
+  readonly reference: string;
+  readonly amount: number;
+  readonly currency: string;
+  /** Names the refund. The same key never returns money twice. */
+  readonly key: string;
+}
+
+export interface PaymentProvider {
+  /** Take the money. `declined` tells the customer why that did not work. */
+  charge(charge: Charge): Promise<{ readonly id: string } | { readonly declined: string }>;
+  /** Return money. A charge that never happened needs no refund and is not an error. */
+  refund(refund: Refund): Promise<void>;
+}

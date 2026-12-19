@@ -1,0 +1,77 @@
+/** The frame around every public page: header, content and footer. */
+import type { ComponentChildren } from 'preact';
+import ThemeToggle from '@app/islands/ui/ThemeToggle.tsx';
+import { EmptyState } from '@app/components/ui/mod.ts';
+import type { Renderable } from '@app/lib/public-types.ts';
+import type { StoreHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+
+export function StoreFrame(
+  { header, current, children }: {
+    header: StoreHeader;
+    current?: 'catalogue' | 'cart' | 'purchases';
+    children: ComponentChildren;
+  },
+) {
+  const { cartCount, signedIn } = header;
+  const mark = (page: typeof current) => page === current ? 'page' : undefined;
+  return (
+    <div class='store'>
+      <header class='store-header'>
+        <a class='workspace-brand' href={appRoutes.home.href()}>
+          <span class='workspace-mark' aria-hidden='true'>N</span>{{projectName}}
+        </a>
+        <nav aria-label='Shop'>
+          <a href={appRoutes.catalogue.href()} aria-current={mark('catalogue')}>
+            <span>Products</span>
+          </a>
+          <a href={appRoutes.purchases.href()} aria-current={mark('purchases')}>
+            <span>{signedIn ? 'Your orders' : 'Sign in'}</span>
+          </a>
+          <a href={appRoutes.cart.href()} aria-current={mark('cart')}>
+            <span>Cart</span>
+            {cartCount > 0 && (
+              <span class='store-count'>
+                {cartCount}
+                <span class='workspace-sr-only'>{cartCount === 1 ? ' item' : ' items'}</span>
+              </span>
+            )}
+          </a>
+        </nav>
+        <ThemeToggle />
+      </header>
+      <main class='store-main'>{children}</main>
+      <footer class='store-footer'>
+        <span>{{projectName}}</span>
+        <nav aria-label='More'>
+          <a href={appRoutes.catalogue.href()}>Products</a>
+          <a href={appRoutes.purchases.href()}>Your orders</a>
+          <a href={appRoutes.dashboard.href()}>Back office</a>
+        </nav>
+      </footer>
+    </div>
+  );
+}
+
+/** A page without its content, and what to do now. */
+export function StoreNotice(
+  { heading, children, action }: {
+    heading: string;
+    children: ComponentChildren;
+    action?: Renderable;
+  },
+) {
+  return (
+    <EmptyState class='store-notice' heading={heading}>
+      <p>{children}</p>
+      {action}
+    </EmptyState>
+  );
+}
+
+/** The shop service does not answer. */
+export const StoreUnavailable = () => (
+  <StoreNotice heading='The shop does not answer'>
+    Wait a moment, then reload this page.
+  </StoreNotice>
+);

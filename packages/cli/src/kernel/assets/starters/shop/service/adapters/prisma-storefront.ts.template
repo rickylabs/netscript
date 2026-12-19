@@ -1,0 +1,198 @@
+/** The catalogue and the purchases of customers, read from the project database. */
+import type { PrismaClient } from '@database';
+import {
+  OrderStatusSchema,
+  type Purchase,
+  type PurchaseLine,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { Storefront } from '../application/storefront.ts';
+import { orderable } from '../domain/cart.ts';
+
+const forSale = {
+  seller: true,
+  variants: { orderBy: [{ position: 'asc' as const }, { id: 'asc' as const }] },
+};
+/** Copied names and prices, and the present address and picture of the product. */
+const withProduct = {
+  orderBy: { id: 'asc' as const },
+  include: { variant: { include: { product: true } } },
+};
+const withOrders = {
+  customer: true,
+  orders: {
+    orderBy: { id: 'asc' as const },
+    include: { seller: true, lines: withProduct },
+  },
+};
+
+interface ProductRow {
+  slug: string;
+  name: string;
+  image: string | null;
+}
+interface VariantRow {
+  id: number;
+  name: string;
+  image: string | null;
+  product: ProductRow;
+}
+
+const toLine = (
+  { id: variantId, image, product }: VariantRow,
+  line: Pick<PurchaseLine, 'productName' | 'variantName' | 'quantity' | 'unitPrice'>,
+): PurchaseLine => ({
+  variantId,
+  slug: product.slug,
+  image: image ?? product.image,
+  productName: line.productName,
+  variantName: line.variantName,
+  quantity: line.quantity,
+  unitPrice: line.unitPrice,
+  total: line.quantity * line.unitPrice,
+});
+
+export function createPrismaStorefront(database: PrismaClient): Storefront {
+  type ProductWithVariants = Awaited<
+    ReturnType<typeof database.product.findFirstOrThrow<{ include: typeof forSale }>>
+  >;
+  type Group = Awaited<
+    ReturnType<typeof database.orderGroup.findFirstOrThrow<{ include: typeof withOrders }>>
+  >;
+
+  const toProduct = (product: ProductWithVariants) => ({
+    ...product,
+    seller: product.seller.name,
+    currency: product.seller.currency,
+    variants: product.variants.map(({ stock, ...variant }) => ({
+      ...variant,
+      available: orderable(stock),
+    })),
+  });
+
+  const toPurchase = (group: Group): Purchase => {
+    const orders = group.orders.map((order) => ({
+      reference: order.reference,
+      status: OrderStatusSchema.parse(order.status),
+      seller: order.seller.name,
+      updatedAt: order.updatedAt.toISOString(),
+      lines: order.lines.map((line) => toLine(line.variant, line)),
+    }));
+    return {
+      token: group.token,
+      state: 'placed',
+      problem: null,
+      email: group.customer.email,
+      shipping: {
+        name: group.shippingName,
+        address: group.shippingAddress,
+        country: group.shippingCountry,
+      },
+      amount: group.amount,
+      currency: group.currency,
+      createdAt: group.createdAt.toISOString(),
+      lines: orders.flatMap(({ lines }) => lines),
+      orders,
+    };
+  };
+
+  return {
+    async catalogue({ category, search, available, sort, page, limit }) {
+      const text = search ? { contains: search{{searchMode}} } : undefined;
+      const where = {
+        // A product without a variant has no price yet.
+        variants: { some: available ? { stock: { gt: 0 } } : {} },
+        ...(category ? { category } : {}),
+        ...(text ? { OR: [{ name: text }, { description: text }, { category: text }] } : {}),
+      };
+      const range = { skip: (page - 1) * limit, take: limit };
+      const read = async () => {
+        if (sort === 'newest' || sort === 'name') {
+          return await database.product.findMany({
+            where,
+            include: forSale,
+            orderBy: sort === 'name' ? [{ name: 'asc' }, { id: 'asc' }] : { id: 'desc' },
+            ...range,
+          });
+        }
+        // The price of a product is the price of its cheapest variant.
+        const order = await database.productVariant.groupBy({
+          by: ['productId'],
+          where: { product: where },
+          _min: { price: true },
+          orderBy: [{ _min: { price: sort === 'price-asc' ? 'asc' : 'desc' } }, { productId: 'asc' }],
+          ...range,
+        });
+        const ids = order.map(({ productId }) => productId);
+        const rows = await database.product.findMany({
+          where: { id: { in: ids } },
+          include: forSale,
+        });
+        return rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      };
+      const [rows, total, categories] = await Promise.all([
+        read(),
+        database.product.count({ where }),
+        database.product.findMany({
+          where: { variants: { some: {} } },
+          distinct: ['category'],
+          select: { category: true },
+          orderBy: { category: 'asc' },
+        }),
+      ]);
+      return {
+        data: rows.map(toProduct),
+        total,
+        categories: categories.map((row) => row.category),
+      };
+    },
+
+    async product(slug) {
+      const row = await database.product.findFirst({
+        where: { slug, variants: { some: {} } },
+        include: forSale,
+      });
+      return row && toProduct(row);
+    },
+
+    async purchase(token) {
+      const group = await database.orderGroup.findUnique({ where: { token }, include: withOrders });
+      if (group) return toPurchase(group);
+      const checkout = await database.checkout.findUnique({
+        where: { token },
+        include: { lines: { include: { variant: { include: { product: true } } } } },
+      });
+      if (!checkout) return null;
+      const { name, address, country, email, amount, currency, createdAt } = checkout;
+      const undone = checkout.status === 'cancelling' || checkout.status === 'cancelled';
+      return {
+        token,
+        state: undone ? 'cancelled' : 'processing',
+        problem: undone ? checkout.problem : null,
+        email,
+        shipping: { name, address, country },
+        amount,
+        currency,
+        createdAt: createdAt.toISOString(),
+        lines: checkout.lines.map(({ variant, quantity, unitPrice }) =>
+          toLine(variant, {
+            productName: variant.product.name,
+            variantName: variant.name,
+            quantity,
+            unitPrice,
+          })
+        ),
+        orders: [],
+      };
+    },
+
+    async purchases(email) {
+      const groups = await database.orderGroup.findMany({
+        where: { customer: { email } },
+        include: withOrders,
+        orderBy: { id: 'desc' },
+        take: 50,
+      });
+      return groups.map(toPurchase);
+    },
+  };
+}

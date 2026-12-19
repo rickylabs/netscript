@@ -1,0 +1,188 @@
+/** The way from a cart to its orders, one step at a time. */
+import type {
+  CartLine,
+  CheckoutInput,
+  CheckoutStatus,
+  CheckoutStep,
+  Order,
+  PricedCart,
+} from '@{{projectName}}/contracts';
+import { priceCart, type SellableVariant } from '../domain/cart.ts';
+import { CHECKOUT_LIFETIME, EXPIRED, stepState } from '../domain/checkout.ts';
+import type { RecordActivityPublisher } from '../domain/record-activity.ts';
+import type { PaymentProvider } from './payments.ts';
+
+export interface Checkout {
+  readonly id: number;
+  readonly token: string;
+  readonly status: CheckoutStatus;
+  readonly problem: string | null;
+  readonly email: string;
+  readonly name: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly method: string;
+  readonly createdAt: Date;
+}
+
+/** A checkout that the shop accepts: its prices come from the catalogue. */
+export interface NewCheckout extends Omit<CheckoutInput, 'lines'> {
+  readonly currency: string;
+  readonly lines: readonly (CartLine & { readonly unitPrice: number })[];
+}
+
+/**
+ * Storage for checkouts.
+ *
+ * Every change names the status that it starts from. When another call was faster, nothing
+ * changes and the answer is false or null.
+ */
+export interface CheckoutStore {
+  variants(ids: readonly number[]): Promise<SellableVariant[]>;
+  /** Save a checkout. A token that exists returns its checkout. */
+  create(checkout: NewCheckout): Promise<Checkout>;
+  find(id: number): Promise<Checkout | null>;
+  /** Take all units from the stock, or none of them. */
+  reserve(id: number): Promise<boolean | { readonly soldOut: string }>;
+  pay(id: number, payment: string): Promise<boolean>;
+  /** Create the purchase with one order for each seller. */
+  place(id: number): Promise<Order[] | null>;
+  /** Stop a checkout that has no orders yet, and give its units back to the stock. */
+  release(id: number, from: 'open' | 'reserved' | 'paid', problem: string): Promise<boolean>;
+  /** The payment is returned, so the checkout is closed. */
+  close(id: number): Promise<boolean>;
+  /** Checkouts that are not final and did not change since this time. */
+  unfinished(since: Date): Promise<number[]>;
+}
+
+/** A cart that cannot become an order now. The message is for the customer. */
+export class CartError extends Error {
+  override readonly name = 'CartError';
+}
+
+/** Where a checkout is after a step, and why it cannot go on. */
+export interface Outcome {
+  readonly status: CheckoutStatus;
+  readonly problem: string | null;
+}
+
+export interface CheckoutDependencies {
+  readonly store: CheckoutStore;
+  readonly payments: PaymentProvider;
+  /** Tell the customer about the orders. */
+  readonly confirm?: (checkout: Checkout, orders: readonly Order[]) => Promise<void>;
+  readonly activity?: RecordActivityPublisher;
+  readonly now?: () => number;
+}
+
+/** The job of a checkout needs seconds. After this time nobody works on it any more. */
+const STOPPED_AFTER = 60_000;
+
+export function createCheckout(
+  { store, payments, confirm, activity, now = Date.now }: CheckoutDependencies,
+) {
+  const price = async (lines: readonly CartLine[]): Promise<PricedCart> =>
+    priceCart(lines, await store.variants(lines.map(({ variantId }) => variantId)));
+
+  const returnPayment = ({ token, amount, currency }: Checkout) =>
+    payments.refund({ reference: token, amount, currency, key: `${token}/cancelled` });
+
+  /** Tell the customer and the back office. A problem here must not undo or repeat the orders. */
+  const announce = async (checkout: Checkout, orders: readonly Order[]) => {
+    const actor = { name: 'A customer', kind: 'anonymous' } as const;
+    const results = await Promise.allSettled([
+      confirm?.(checkout, orders),
+      ...orders.map((order) => activity?.record('created', order, actor)),
+    ]);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        console.warn('The orders are saved, but a message about them failed.', result.reason);
+      }
+    }
+  };
+
+  /** Undo a checkout. One that has orders stays: then only a refund can return the money. */
+  const cancel = async (id: number, problem: string): Promise<Outcome | null> => {
+    for (;;) {
+      const checkout = await store.find(id);
+      if (!checkout) return null;
+      const { status } = checkout;
+      if (status === 'placed') return { status, problem: null };
+      if (status === 'cancelling' || status === 'cancelled') {
+        await returnPayment(checkout);
+        await store.close(id);
+        return { status: 'cancelled', problem: checkout.problem };
+      }
+      await store.release(id, status, problem);
+    }
+  };
+
+  /** Do the work of a step. Returns a problem, `true` for success, or `false` to look again. */
+  const run = async (
+    step: Exclude<CheckoutStep, 'cancel'>,
+    checkout: Checkout,
+  ): Promise<boolean | string> => {
+    const { id, token: reference, amount, currency, method } = checkout;
+    if (step === 'reserve') {
+      const reserved = await store.reserve(id);
+      return typeof reserved === 'boolean' ? reserved : reserved.soldOut;
+    }
+    if (step === 'pay') {
+      const answer = await payments.charge({ reference, amount, currency, method });
+      return 'declined' in answer ? answer.declined : await store.pay(id, answer.id);
+    }
+    const orders = await store.place(id);
+    if (orders) await announce(checkout, orders);
+    return orders !== null;
+  };
+
+  return {
+    price,
+
+    /** Accept a cart. Nothing is reserved or charged yet: the saga does that step by step. */
+    async start({ lines, ...input }: CheckoutInput): Promise<{ id: number }> {
+      const cart = await price(lines);
+      if (cart.lines.length < lines.length) {
+        throw new CartError('A product in your cart is not for sale any more.');
+      }
+      if (cart.problem) throw new CartError(cart.problem);
+      if (cart.amount !== input.amount) {
+        throw new CartError('A price in your cart changed. Check the new total, then order again.');
+      }
+      const { id } = await store.create({ ...input, currency: cart.currency!, lines: cart.lines });
+      return { id };
+    },
+
+    /** Do one step. Returns null for an unknown checkout. Every step can run more than once. */
+    async advance(
+      id: number,
+      step: CheckoutStep,
+      problem = 'The order was not completed.',
+    ): Promise<Outcome | null> {
+      if (step === 'cancel') return await cancel(id, problem);
+      // A status only moves forward, so another call can be faster a few times at most.
+      for (;;) {
+        const checkout = await store.find(id);
+        if (!checkout) return null;
+        const { status } = checkout;
+        const state = stepState(status, step);
+        if (state === 'done') return { status, problem: null };
+        if (state === 'undone') {
+          // The payment can arrive after another job has undone the checkout.
+          if (step === 'pay') await returnPayment(checkout);
+          return { status, problem: checkout.problem ?? EXPIRED };
+        }
+        if (now() - checkout.createdAt.getTime() > CHECKOUT_LIFETIME) {
+          return { status, problem: EXPIRED };
+        }
+        const result = await run(step, checkout);
+        if (typeof result === 'string') return { status, problem: result };
+      }
+    },
+
+    /** Checkouts that stopped on their way. The scheduled job continues them. */
+    unfinished: () => store.unfinished(new Date(now() - STOPPED_AFTER)),
+  };
+}
+
+export type CheckoutUseCases = ReturnType<typeof createCheckout>;

@@ -1,0 +1,277 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import type { CheckoutInput, CheckoutStatus, Order } from '@{{projectName}}/contracts';
+import { type SellableVariant, soldOut } from '../domain/cart.ts';
+import { CHECKOUT_LIFETIME, CheckoutStepError, EXPIRED } from '../domain/checkout.ts';
+import { CartError, type Checkout, type CheckoutStore, createCheckout } from './checkout.ts';
+import type { PaymentProvider } from './payments.ts';
+
+const DECLINED = 'The card was declined.';
+const START = Date.UTC(2026, 0, 1);
+
+/** The chair belongs to seller 1 and the lamp to seller 2. There is one lamp. */
+function testShop() {
+  const variants = [
+    { id: 1, sellerId: 1, productName: 'Chair', price: 24900, stock: 5 },
+    { id: 2, sellerId: 2, productName: 'Lamp', price: 8950, stock: 1 },
+  ];
+  type Row = Checkout & { lines: { variantId: number; quantity: number; unitPrice: number }[] };
+  const checkouts: Row[] = [];
+  const orders: (Order & { sellerId: number; token: string })[] = [];
+  const change = (id: number, from: CheckoutStatus, next: Partial<Checkout>): boolean => {
+    const index = checkouts.findIndex((row) => row.id === id && row.status === from);
+    if (index >= 0) checkouts[index] = { ...checkouts[index]!, ...next };
+    return index >= 0;
+  };
+  const stockOf = (id: number) => variants.find((variant) => variant.id === id)!;
+  const store: CheckoutStore = {
+    variants: (ids) =>
+      Promise.resolve(
+        variants.filter(({ id }) => ids.includes(id)).map((variant): SellableVariant => ({
+          ...variant,
+          slug: `product-${variant.id}`,
+          variantName: 'Oak',
+          image: null,
+          currency: 'USD',
+        })),
+      ),
+    create({ shipping, lines, ...input }) {
+      const known = checkouts.find(({ token }) => token === input.token);
+      if (known) return Promise.resolve(known);
+      const row: Row = {
+        ...input,
+        name: shipping.name,
+        id: checkouts.length + 1,
+        status: 'open',
+        problem: null,
+        createdAt: new Date(START),
+        lines: lines.map(({ variantId, quantity, unitPrice }) => ({ variantId, quantity, unitPrice })),
+      };
+      checkouts.push(row);
+      return Promise.resolve(row);
+    },
+    find: (id) => Promise.resolve(checkouts.find((row) => row.id === id) ?? null),
+    reserve(id) {
+      const { lines, status } = checkouts.find((row) => row.id === id)!;
+      if (status !== 'open') return Promise.resolve(false);
+      for (const { variantId, quantity } of lines) {
+        const { productName, stock } = stockOf(variantId);
+        if (stock < quantity) return Promise.resolve({ soldOut: soldOut(productName, stock) });
+      }
+      change(id, 'open', { status: 'reserved' });
+      for (const { variantId, quantity } of lines) stockOf(variantId).stock -= quantity;
+      return Promise.resolve(true);
+    },
+    pay: (id) => Promise.resolve(change(id, 'reserved', { status: 'paid' })),
+    place(id) {
+      if (!change(id, 'paid', { status: 'placed' })) return Promise.resolve(null);
+      const { token, lines, name, email } = checkouts.find((row) => row.id === id)!;
+      const created = [...Map.groupBy(lines, ({ variantId }) => stockOf(variantId).sellerId)]
+        .map(([sellerId, own]) => ({
+          id: orders.length + sellerId,
+          sellerId,
+          token,
+          reference: `SO-${orders.length + sellerId}`,
+          status: 'paid' as const,
+          amount: own.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0),
+          currency: 'USD',
+          customer: { id: 1, name, email, company: null },
+          createdAt: new Date(START).toISOString(),
+          updatedAt: new Date(START).toISOString(),
+        }));
+      orders.push(...created);
+      return Promise.resolve(created);
+    },
+    release(id, from, problem) {
+      const { lines } = checkouts.find((row) => row.id === id)!;
+      if (!change(id, from, { status: 'cancelling', problem })) return Promise.resolve(false);
+      for (const { variantId, quantity } of from === 'open' ? [] : lines) {
+        stockOf(variantId).stock += quantity;
+      }
+      return Promise.resolve(true);
+    },
+    close: (id) => Promise.resolve(change(id, 'cancelling', { status: 'cancelled' })),
+    unfinished: () =>
+      Promise.resolve(
+        checkouts.filter(({ status }) => status !== 'placed' && status !== 'cancelled')
+          .map(({ id }) => id),
+      ),
+  };
+
+  /** Money that customers paid. A repeated charge or refund with the same name counts once. */
+  const charges = new Map<string, number>();
+  const refunds = new Map<string, number>();
+  const payments: PaymentProvider = {
+    charge({ reference, amount, method }) {
+      if (method === 'declined') return Promise.resolve({ declined: DECLINED });
+      charges.set(reference, amount);
+      return Promise.resolve({ id: `payment-${reference}` });
+    },
+    refund({ reference, amount, key }) {
+      if (charges.has(reference)) refunds.set(key, amount);
+      return Promise.resolve();
+    },
+  };
+  const income = () =>
+    [...charges.values()].reduce((sum, amount) => sum + amount, 0) -
+    [...refunds.values()].reduce((sum, amount) => sum + amount, 0);
+
+  let time = START;
+  const confirmed: string[] = [];
+  const checkout = createCheckout({
+    store,
+    payments,
+    now: () => time,
+    confirm: (_checkout, placed) =>
+      Promise.resolve(void confirmed.push(placed.map(({ reference }) => reference).join())),
+  });
+  /** Do what the saga does: go on until the orders exist, and undo everything after a problem. */
+  const complete = async (id: number) => {
+    for (const step of ['reserve', 'pay', 'place'] as const) {
+      const { problem } = (await checkout.advance(id, step))!;
+      if (problem) return await checkout.advance(id, 'cancel', problem);
+    }
+    return (await store.find(id))!;
+  };
+  return {
+    store,
+    payments,
+    checkout,
+    complete,
+    confirmed,
+    orders,
+    income,
+    stock: () => variants.map(({ stock }) => stock),
+    later: (milliseconds: number) => time += milliseconds,
+  };
+}
+
+const order = (change: Partial<CheckoutInput> = {}): CheckoutInput => ({
+  token: crypto.randomUUID(),
+  lines: [{ variantId: 2, quantity: 1 }],
+  amount: 8950,
+  email: 'maya@example.com',
+  shipping: { name: 'Maya', address: 'Bahnhofstrasse 21, 8001 Zürich', country: 'Switzerland' },
+  method: 'card',
+  ...change,
+});
+
+Deno.test('a checkout takes the stock and the payment, and creates one order', async () => {
+  const { checkout, complete, confirmed, orders, income, stock } = testShop();
+  const { id } = await checkout.start(order());
+  assertEquals([stock(), income(), orders.length], [[5, 1], 0, 0]);
+  assertEquals((await complete(id))?.status, 'placed');
+  assertEquals([stock(), income()], [[5, 0], 8950]);
+  assertEquals(orders.map(({ sellerId, amount, status }) => [sellerId, amount, status]), [
+    [2, 8950, 'paid'],
+  ]);
+  assertEquals(confirmed, ['SO-2']);
+});
+
+Deno.test('a cart with products of two sellers becomes two orders and one payment', async () => {
+  const { checkout, complete, orders, income } = testShop();
+  const lines = [{ variantId: 1, quantity: 2 }, { variantId: 2, quantity: 1 }];
+  const { id } = await checkout.start(order({ lines, amount: 58750 }));
+  await complete(id);
+  assertEquals(orders.map(({ sellerId, amount }) => [sellerId, amount]), [[1, 49800], [2, 8950]]);
+  assertEquals(new Set(orders.map(({ token }) => token)).size, 1);
+  assertEquals(income(), 58750);
+});
+
+Deno.test('a declined payment gives the stock back and creates no order', async () => {
+  const { checkout, complete, confirmed, orders, income, stock } = testShop();
+  const { id } = await checkout.start(order({ method: 'declined' }));
+  assertEquals(await complete(id), { status: 'cancelled', problem: DECLINED });
+  assertEquals([stock(), income(), orders, confirmed], [[5, 1], 0, [], []]);
+});
+
+Deno.test('two customers cannot both buy the last item', async () => {
+  const { checkout, complete, orders, income, stock } = testShop();
+  // Both see one lamp in stock, so both can start.
+  const first = await checkout.start(order());
+  const second = await checkout.start(order({ email: 'jonas@example.com' }));
+  const results = await Promise.all([complete(first.id), complete(second.id)]);
+  assertEquals(results.map((result) => [result?.status, result?.problem]), [
+    ['placed', null],
+    ['cancelled', 'Lamp is sold out.'],
+  ]);
+  assertEquals([orders.length, stock(), income()], [1, [5, 0], 8950]);
+});
+
+Deno.test('a repeated request and a repeated step change nothing', async () => {
+  const { checkout, complete, confirmed, orders, income, stock } = testShop();
+  const input = order();
+  const { id } = await checkout.start(input);
+  assertEquals(await checkout.start(input), { id });
+  await Promise.all([complete(id), complete(id)]);
+  for (const step of ['reserve', 'pay', 'place', 'cancel'] as const) {
+    assertEquals(await checkout.advance(id, step), { status: 'placed', problem: null });
+  }
+  assertEquals([orders.length, stock(), income(), confirmed], [1, [5, 0], 8950, ['SO-2']]);
+});
+
+Deno.test('a step cannot come before its turn', async () => {
+  const { checkout } = testShop();
+  const { id } = await checkout.start(order());
+  await assertRejects(() => checkout.advance(id, 'pay'), CheckoutStepError);
+  await checkout.advance(id, 'reserve');
+  await assertRejects(() => checkout.advance(id, 'place'), CheckoutStepError);
+  assertEquals(await checkout.advance(99, 'reserve'), null);
+});
+
+Deno.test('a checkout that takes too long returns the payment and the stock', async () => {
+  const { checkout, complete, later, orders, income, stock } = testShop();
+  const { id } = await checkout.start(order());
+  await checkout.advance(id, 'reserve');
+  await checkout.advance(id, 'pay');
+  assertEquals([stock(), income()], [[5, 0], 8950]);
+  later(CHECKOUT_LIFETIME + 1);
+  assertEquals(await checkout.unfinished(), [id]);
+  assertEquals(await complete(id), { status: 'cancelled', problem: EXPIRED });
+  assertEquals([stock(), income(), orders, await checkout.unfinished()], [[5, 1], 0, [], []]);
+});
+
+Deno.test('a payment that arrives after the checkout was undone is returned', async () => {
+  const { checkout, payments, income, stock } = testShop();
+  const { id } = await checkout.start(order());
+  await checkout.advance(id, 'reserve');
+  const { charge } = payments;
+  payments.charge = async (request) => {
+    // Another job undoes the checkout while the provider takes the money.
+    await checkout.advance(id, 'cancel', EXPIRED);
+    return await charge(request);
+  };
+  assertEquals(await checkout.advance(id, 'pay'), { status: 'cancelled', problem: EXPIRED });
+  assertEquals([stock(), income()], [[5, 1], 0]);
+});
+
+Deno.test('a failed refund stays open, so the next run returns the money', async () => {
+  const { checkout, payments, income, stock } = testShop();
+  const { id } = await checkout.start(order());
+  await checkout.advance(id, 'reserve');
+  await checkout.advance(id, 'pay');
+  const { refund } = payments;
+  payments.refund = () => Promise.reject(new Error('The provider does not answer'));
+  await assertRejects(() => checkout.advance(id, 'cancel'), Error, 'does not answer');
+  assertEquals([stock(), income(), await checkout.unfinished()], [[5, 1], 8950, [id]]);
+  payments.refund = refund;
+  assertEquals((await checkout.advance(id, 'cancel'))?.status, 'cancelled');
+  assertEquals([stock(), income(), await checkout.unfinished()], [[5, 1], 0, []]);
+});
+
+Deno.test('a cart with a wrong total, too many units or an unknown product cannot start', async () => {
+  const { checkout, store } = testShop();
+  for (
+    const [change, message] of [
+      [{ amount: 1 }, 'price in your cart changed'],
+      [{ lines: [{ variantId: 2, quantity: 2 }], amount: 17900 }, 'Only 1 of Lamp (Oak) left.'],
+      [{ lines: [{ variantId: 9, quantity: 1 }] }, 'not for sale'],
+    ] as const
+  ) {
+    await assertRejects(
+      () => checkout.start(order({ ...change, lines: [...(change.lines ?? order().lines)] })),
+      CartError,
+      message,
+    );
+  }
+  assertEquals(await store.find(1), null);
+});

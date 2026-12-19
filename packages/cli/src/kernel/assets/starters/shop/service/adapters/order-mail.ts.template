@@ -1,0 +1,35 @@
+/** Tells a customer that the shop has their order. */
+import type { Order } from '../../../../contracts/versions/v1/shop.contract.ts';
+import type { Mail } from './mail.ts';
+
+const money = (amount: number, currency: string) => {
+  const format = new Intl.NumberFormat('en', { style: 'currency', currency });
+  return format.format(amount / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
+};
+
+export function createOrderMail(mail: Pick<Mail, 'from' | 'transport'>, shopName: string) {
+  return async (
+    { token, email, name, amount, currency }: {
+      token: string;
+      email: string;
+      name: string;
+      amount: number;
+      currency: string;
+    },
+    orders: readonly Pick<Order, 'reference'>[],
+  ): Promise<void> => {
+    const references = orders.map(({ reference }) => reference).join(' and ');
+    const outcome = await mail.transport.send({
+      from: mail.from,
+      to: [{ email, name }],
+      subject: `Your order ${references} at ${shopName}`,
+      // The email has no link with the token: emails are forwarded and scanned by other programs.
+      text: `Hello ${name},\n\nWe have your order ${references} for ${money(amount, currency)}.\n\n` +
+        `To see it, open ${shopName} and sign in with this email address.`,
+      idempotencyKey: `order-${token}`,
+    });
+    if (outcome.status !== 'provider_accepted') {
+      throw new Error(`The order email was not sent (${outcome.reasonCode}).`);
+    }
+  };
+}
