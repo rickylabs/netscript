@@ -28,6 +28,13 @@ Deno.serve({ hostname: '127.0.0.1', port: Number(port) }, async (request) => {
       '<meta name="viewport" content="width=device-width">' +
       `<link rel="stylesheet" href="/page.css"></head><body>${html}` +
       '<script type="module" src="/client.js"></script></body></html>',
-    { headers: { 'content-type': 'text/html' } },
+    {
+      headers: {
+        'content-type': 'text/html',
+        // The package needs inline styles for positions, and neither inline scripts nor sheets.
+        'content-security-policy':
+          "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'",
+      },
+    },
   );
 });

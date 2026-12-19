@@ -1,6 +1,8 @@
 /** Round steps for a value axis. The ends are ticks too, so the axis always closes on a number. */
 export function valueTicks(low: number, high: number, count = 4): number[] {
-  if (!(high > low)) high = low + 1;
+  // A step that is too small for a large number would never reach the end of the axis.
+  const least = Math.max(Math.abs(low), Math.abs(high)) * 1e-9;
+  if (!(high - low > least)) high = low + Math.max(1, least);
   const raw = (high - low) / count;
   const power = 10 ** Math.floor(Math.log10(raw));
   const part = raw / power;

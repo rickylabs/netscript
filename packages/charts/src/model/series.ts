@@ -120,7 +120,10 @@ export function readSeries(
       return number;
     });
     if (unreadable) {
-      problems.push(`${unreadable} values of "${props.y}" are not finite numbers and are gaps.`);
+      problems.push(
+        `Values that are not numbers in "${props.y}": ${unreadable}. They show as gaps. ` +
+          'Use null for a missing value.',
+      );
     }
     const low: number[] = [];
     const high = values.map((value, i) => {

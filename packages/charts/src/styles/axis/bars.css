@@ -146,8 +146,10 @@
 ) to (:scope [data-chart-marks]) {
   :scope .ns-plot [data-part='units'] > b {
     mask:
-      repeating-linear-gradient(90deg, #000 0 calc(var(--z) - 1.8px), transparent 0 var(--z)),
-      repeating-linear-gradient(0deg, #000 0 calc(var(--z) - 1.8px), transparent 0 var(--z));
+      repeating-linear-gradient(90deg, transparent 0 0.9px, #000 0 calc(var(--z) - 0.9px),
+      transparent 0 var(--z)),
+      repeating-linear-gradient(0deg, transparent 0 0.9px, #000 0 calc(var(--z) - 0.9px),
+      transparent 0 var(--z));
     mask-composite: intersect;
   }
 }

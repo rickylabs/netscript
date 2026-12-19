@@ -221,7 +221,7 @@ export function chartModel(
     if (count === 1) return [{ key: keys[0], at: middle(0), text: label(0) }];
     const [from, to] = range;
     if (time) {
-      const ticks = timeTicks(from, band ? to - 1 : to, timeZone);
+      const ticks = timeTicks(from, band ? to - 1 : to, timeZone, step);
       const texts = ticks.map((tick) => {
         // A tick in a bar chart names the bar, so it stands under the middle of it.
         const bar = band ? starts.indexOf(tick.moment) : -1;

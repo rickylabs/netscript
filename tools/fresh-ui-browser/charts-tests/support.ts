@@ -15,6 +15,10 @@ export async function openCharts(page: Page, address: Address, script = true): P
   page.on('pageerror', (error) => {
     throw error;
   });
+  // The browser reports a resource that the security policy of the page refuses as an error.
+  page.on('console', (message) => {
+    if (message.type() === 'error') throw new Error(message.text());
+  });
   await page.goto(`/?${new URLSearchParams({ ...address })}`);
   if (script) await expect(page.locator('html')).toHaveAttribute('data-hydrated', '');
 }

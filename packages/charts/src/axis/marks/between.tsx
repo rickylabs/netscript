@@ -14,7 +14,12 @@ function BetweenLines(
 ): VNode {
   const first = model.series.find((series) => series.props.y === y);
   const second = model.series.find((series) => series.props.y === than);
-  if (!first || !second) throw new Error(`<Between> needs a line for "${first ? than : y}".`);
+  if (!first || !second) {
+    const column = first ? than : y;
+    throw new Error(
+      `<Between> found no line of the column "${column}". Add a Line or an Area with y='${column}'.`,
+    );
+  }
   const part = (name: string, outer: number) => (
     <Shape model={model} series={first} id={`${id}${name}1`} base={outer} part='region'>
       <Shape model={model} series={second} id={`${id}${name}2`} base={-outer} part={name} />

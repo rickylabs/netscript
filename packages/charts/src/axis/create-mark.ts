@@ -74,7 +74,8 @@ const definitions = new WeakMap<object, MarkDefinition>();
 /** The result of a mark outside of a chart, where it has no axes. */
 export function outsideOfChart(name: string): never {
   throw new Error(
-    `Put <${name}> directly inside of a chart, or make your component with createMark().`,
+    `<${name}> stands outside of a chart. Put it directly inside of the Root of a chart, or make ` +
+      'the component around it with createMark().',
   );
 }
 
@@ -137,7 +138,11 @@ export function heldMarks(children: ChartContent): HeldMark[] {
     if (type === Fragment) return heldMarks(props.exprs ?? props.children);
     const definition = typeof type === 'function' ? definitions.get(type) : undefined;
     if (!definition) {
-      throw new Error('A chart holds marks. Make your component with createMark() to put it here.');
+      const name = typeof type === 'string' ? type : type.displayName || type.name || 'Component';
+      throw new Error(
+        `<${name}> is not a mark, and a chart only holds marks. Make it with createMark(), or put ` +
+          'it beside the chart.',
+      );
     }
     const { kind } = definition;
     const marks = kind === 'stack' || kind === 'group' ? heldMarks(props.children) : undefined;

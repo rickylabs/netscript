@@ -39,8 +39,8 @@ function useSameForm(
     if (!root.current || served === form) return;
     warnInDevelopment(
       title,
-      `the server rendered the form "${served}" and the browser "${form}". Put <ChartProvider> ` +
-        'around every page, or set the same form on the chart.',
+      `The server drew the form "${served}", and the browser "${form}". Put <ChartProvider> around ` +
+        'every page, or set the property form of this chart.',
     );
     // The figure keeps working: from here on, it has the form of the browser.
     if (form) root.current.dataset.form = form;

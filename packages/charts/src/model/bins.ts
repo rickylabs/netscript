@@ -17,6 +17,9 @@ export interface Bin {
   readonly count: number;
 }
 
+/** More steps than this do not fit into any chart. */
+const MOST_STEPS = 1000;
+
 /**
  * Count values in equal steps from zero.
  *
@@ -30,16 +33,20 @@ export interface Bin {
  *
  * @param values The values. A value that is not a finite number of zero or more is left out.
  * @param step The width of one step.
- * @param max Counts every value from here on in one last step without an end.
+ * @param max Counts every value from here on in one last step without an end. Without it, the last
+ * step of this kind follows after 1,000 steps, so one very large value cannot fill the memory.
  * @returns The steps in order.
  */
 export function bin(values: readonly number[], step: number, max: number = Infinity): Bin[] {
-  if (!(step > 0)) throw new RangeError('The width of a step must be greater than zero.');
+  if (!(step > 0)) {
+    throw new RangeError(`A step of bin() cannot be ${step} wide. Pass a number greater than 0.`);
+  }
   const usable = values.filter((value) => Number.isFinite(value) && value >= 0);
   const top = usable.reduce((high, value) => Math.max(high, value), 0);
   // The small part puts a value that equals the last end into a step of its own.
-  const steps = Math.max(1, Math.ceil(Math.min(max, top + 1e-9) / step));
-  const counts = new Array<number>(steps + (top >= max ? 1 : 0)).fill(0);
+  const end = Math.min(max, MOST_STEPS * step);
+  const steps = Math.max(1, Math.ceil(Math.min(end, top + 1e-9) / step));
+  const counts = new Array<number>(steps + (top >= end ? 1 : 0)).fill(0);
   for (const value of usable) counts[Math.min(counts.length - 1, Math.floor(value / step))]++;
   return counts.map((count, i) => ({
     from: i * step,

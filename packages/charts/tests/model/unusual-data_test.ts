@@ -1,0 +1,140 @@
+import { assert, assertAlmostEquals, assertEquals, assertThrows } from '@std/assert';
+import { pointAt } from '../../src/model/point.ts';
+import { ENGLISH } from '../../src/domain/messages.ts';
+import { BAR, days, LINE, mark, model } from './fixtures.ts';
+
+Deno.test('rows in another order are sorted, and the data of the app stays as it is', () => {
+  const rows = days('2026-05-12', [1, 2, 3]).reverse();
+  const before = [...rows];
+  const chart = model(rows);
+  assertEquals(chart.series[0].values, [1, 2, 3]);
+  assertEquals(rows, before);
+  assertEquals(chart.problems, []);
+});
+
+Deno.test('of two rows with the same position, the later one applies with a warning', () => {
+  const [first, second] = days('2026-05-12', [1, 2]);
+  const chart = model([first, second, { ...first, invitations: 9 }]);
+  assertEquals(chart.series[0].values, [9, 2]);
+  assertEquals(chart.problems, [
+    'Positions that repeat in "day": 1. Only the last row of each one shows. Add these rows up ' +
+    'before you pass them.',
+  ]);
+});
+
+Deno.test('names keep the order of the app', () => {
+  const chart = model(['Bern', 'Basel', 'Aarau'].map((day, invitations) => ({ day, invitations })));
+  assertEquals(chart.keys, ['Bern', 'Basel', 'Aarau']);
+});
+
+Deno.test('a row without a position is left out with a warning', () => {
+  const chart = model([
+    ...days('2026-05-12', [1, 2]),
+    { day: null, invitations: 3 },
+    { day: new Date(NaN), invitations: 4 },
+  ]);
+  assertEquals(chart.series[0].values, [1, 2]);
+  assertEquals(chart.problems, [
+    'Rows without a position in "day": 2. The chart leaves them out. Give each row a value in ' +
+    'this column.',
+  ]);
+});
+
+Deno.test('one row stands in the middle and has a label', async (t) => {
+  for (const [name, marks] of [['line', [LINE]], ['bar', [BAR]]] as const) {
+    await t.step(name, () => {
+      const chart = model(days('2026-05-12', [5]), marks);
+      const [from, to] = chart.x;
+      assertAlmostEquals((chart.at[0] - from) / (to - from), 0.5);
+      assertEquals(chart.xTicks.map(({ text }) => text), ['Tue, May 12']);
+    });
+  }
+});
+
+Deno.test('values that are all zero stand on an axis from 0 to 1', () => {
+  const chart = model(days('2026-05-12', [0, 0, 0]));
+  assertEquals(chart.empty, false);
+  assertEquals([chart.yTicks.at(0)?.text, chart.yTicks.at(-1)?.text], ['0', '1']);
+  assertEquals(chart.series[0].high, [0, 0, 0]);
+});
+
+Deno.test('a chart without a value or without a row is empty', () => {
+  assert(model([]).empty);
+  assert(model(days('2026-05-12', [null, undefined, null])).empty);
+  assertEquals(model([]).shown, [0, -1]);
+  assertEquals(model([]).problems, []);
+});
+
+Deno.test('a value that is not a number is a gap with a warning', () => {
+  const chart = model(days('2026-05-12', [1, NaN, Infinity, 'many', '', '4.50', null]));
+  assertEquals(chart.series[0].values, [1, null, null, null, null, 4.5, null]);
+  assertEquals(chart.series[0].high.map((value) => value === null), [
+    false,
+    true,
+    true,
+    true,
+    true,
+    false,
+    true,
+  ]);
+  assertEquals(chart.problems, [
+    'Values that are not numbers in "invitations": 4. They show as gaps. Use null for a missing ' +
+    'value.',
+  ]);
+});
+
+Deno.test('zero and negative values have no place on a logarithmic scale', () => {
+  const rows = [1, 0, -5, 100];
+  const chart = model(days('2026-05-12', rows), [LINE], { scale: 'log' });
+  assertEquals(chart.series[0].high.map((value) => value === null), [false, true, true, false]);
+  assertEquals(chart.series[0].values, rows);
+  const without = model(days('2026-05-12', [1, 100]), [LINE], { scale: 'log' });
+  assertEquals(chart.yTicks, without.yTicks);
+  assertEquals(chart.yTicks.map(({ text }) => text), ['1', '10', '100']);
+});
+
+Deno.test('both hours that a clock change repeats have their own place and name', () => {
+  // In Zurich, the hour from two to three comes twice on this day.
+  const rows = ['00:00', '01:00', '02:00'].map((time, i) => ({
+    day: new Date(`2026-10-25T${time}:00Z`),
+    invitations: i,
+  }));
+  const chart = model(rows, [BAR], { timeZone: 'Europe/Zurich' });
+  assertEquals(chart.keys.length, 3);
+  assertAlmostEquals(chart.at[1] - chart.at[0], chart.at[2] - chart.at[1]);
+  assertEquals(rows.map((_, i) => chart.label(i)), [
+    'Sun, Oct 25, 02:00',
+    'Sun, Oct 25, 02:00',
+    'Sun, Oct 25, 03:00',
+  ]);
+});
+
+Deno.test('an unknown time zone is an error of Intl', () => {
+  assertThrows(
+    () => model(days('2026-05-12', [1, 2]), [LINE], { timeZone: 'Europe/Atlantis' }),
+    RangeError,
+    'Europe/Atlantis',
+  );
+});
+
+Deno.test('text with digits keeps all of them', () => {
+  const rows = days('2026-05-12', ['12.345678901234567891', '7.10']);
+  const chart = model(rows);
+  const point = pointAt(chart, ENGLISH, 'en', 0, -1);
+  assertEquals(point.rows[0].text, '12.345678901234567891');
+  assertEquals(pointAt(chart, ENGLISH, 'en', 1, -1).rows[0].text, '7.10');
+});
+
+Deno.test('very large equal values still close their axis', () => {
+  for (const values of [[1e17, 1e17], [1e17, 1e17 + 16], [-1e17, -1e17], [1e300, 1e300]]) {
+    const chart = model(days('2026-05-12', values), [LINE], { zero: false });
+    assert(chart.yTicks.length >= 2, String(values));
+    const [low, high] = chart.y;
+    for (const value of chart.series[0].high) assert(value! >= low && value! <= high);
+  }
+});
+
+Deno.test('two layers of one column have keys that differ', () => {
+  const chart = model(days('2026-05-12', [1, 2]), [mark('area', LINE.props), LINE]);
+  assertEquals(chart.series.map(({ key }) => key), ['invitations', 'invitations 2']);
+});

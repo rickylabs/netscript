@@ -50,9 +50,17 @@ export function readRows(
     } else without++;
   }
   const repeated = data.length - without - found.size;
-  if (without) problems.push(`${without} rows have no position in "${column}" and are left out.`);
+  if (without) {
+    problems.push(
+      `Rows without a position in "${column}": ${without}. The chart leaves them out. ` +
+        'Give each row a value in this column.',
+    );
+  }
   if (repeated) {
-    problems.push(`${repeated} positions of "${column}" repeat. The later row applies.`);
+    problems.push(
+      `Positions that repeat in "${column}": ${repeated}. Only the last row of each one shows. ` +
+        'Add these rows up before you pass them.',
+    );
   }
   const entries = [...found];
   if (kind !== 'name' && !ordered) entries.sort(([a], [b]) => Number(a) - Number(b));

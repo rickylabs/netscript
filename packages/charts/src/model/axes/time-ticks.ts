@@ -20,7 +20,7 @@ const STEPS: readonly TimeStep[] = [
   ...steps('time', MINUTE, [1, 2, 5, 10, 15, 30]),
   ...steps('time', HOUR, [1, 2, 3, 6, 12]),
   ...steps('day', DAY, [1, 2, 7, 14]),
-  ...steps('month', MONTH, [1, 2, 3, 6, 12, 24, 60]),
+  ...steps('month', MONTH, [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200]),
 ];
 
 const clocks = new Map<string, Intl.DateTimeFormat>();
@@ -91,10 +91,24 @@ export function startOf(moment: number, step: number, timeZone: string): number 
   return wall - offsetAt(wall - offset, timeZone);
 }
 
-/** Ticks on the wall clock of a zone. Midnight stays midnight when the clocks change. */
-export function timeTicks(low: number, high: number, timeZone: string, most = 12): TimeTick[] {
-  const [, unit, step] = STEPS.find(([length]) => (high - low) / length <= most) ??
-    STEPS[STEPS.length - 1];
+/** An axis has at most one label more than this. */
+const MOST = 12;
+
+/**
+ * Ticks on the wall clock of a zone. Midnight stays midnight when the clocks change.
+ *
+ * @param rows The distance between two rows. Monthly rows get no label in the middle of a month.
+ */
+export function timeTicks(
+  low: number,
+  high: number,
+  timeZone: string,
+  rows: number = 0,
+): TimeTick[] {
+  // A day can have 23 hours and a month 28 days, so a step may be a little longer than the rows.
+  const [, unit, step] =
+    STEPS.find(([length]) => length > rows * 0.9 && (high - low) / length <= MOST) ??
+      STEPS[STEPS.length - 1];
   const wall = low + offsetAt(low, timeZone);
   const day = new Date(wall);
   // Days count from a Monday, so weekly ticks stand on Mondays.
@@ -113,9 +127,12 @@ export function timeTicks(low: number, high: number, timeZone: string, most = 12
         : index * step,
       timeZone,
     );
-    if (moment > high) return ticks;
-    // The hour that a clock change skips has the moment of the next hour.
-    if (moment < low || moment === ticks.at(-1)?.moment) continue;
+    if (moment > high) {
+      // Two rows can be far from each other, with no round moment between them.
+      return ticks.length < 2 && rows ? timeTicks(low, high, timeZone) : ticks;
+    }
+    // The hour that a clock change skips has the moments of the next hour.
+    if (moment < low || moment <= (ticks.at(-1)?.moment ?? -Infinity)) continue;
     ticks.push({
       moment,
       unit,
