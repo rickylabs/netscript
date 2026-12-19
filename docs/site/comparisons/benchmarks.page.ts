@@ -28,7 +28,7 @@ export const url = '/comparisons/benchmarks/';
 export const order = 4;
 export const edit_source = '/comparisons/benchmarks.page.ts';
 export const description =
-  'PostgreSQL 18, Redis 7, background workers, OpenTelemetry, and Fresh 3 multi-runtime benchmarks comparing NetScript 0.0.12 (Latest Stable) and NetScript Next across 1, 2, and 4 vCPUs.';
+  'PostgreSQL 18, Redis 7, background workers, OpenTelemetry, and Fresh 3 multi-runtime benchmarks comparing NetScript-stable and NetScript-next across 1, 2, and 4 vCPUs.';
 
 const WORKLOADS: readonly (readonly [WorkloadMode, string])[] = [
   ['batteries', 'Full application'],
@@ -222,7 +222,7 @@ function renderDumbbellRows(): string {
     const stablePct = ((row.stableValue / scaleMax) * 100).toFixed(2);
     const spanW = Math.max(1, Number(stablePct) - Number(nextPct)).toFixed(2);
     const tip =
-      `NetScript Next: ${row.nextDisplay} vs NetScript 0.0.12: ${row.stableDisplay} (${row.delta})`;
+      `NetScript-next: ${row.nextDisplay} vs NetScript-stable: ${row.stableDisplay} (${row.delta})`;
     return `<tr class="ns-bench-db-row" tabindex="0" data-tip-title="${
       esc(row.label)
     }" data-tip-body="${esc(tip)}">
@@ -321,11 +321,11 @@ export default function (): string {
   return `<div class="ns-bench-page">
     <p class="ns-bench-eyebrow">NETSCRIPT / PERFORMANCE</p>
     <h1>NetScript benchmarks</h1>
-    <p class="ns-lede">What NetScript does on real hardware limits, next to the frameworks you already know. <strong>0.0.12</strong> is the latest stable release. <strong>Next</strong> is a prototype of the coming 0.1.0.</p>
+    <p class="ns-lede">What NetScript does on real hardware limits, next to the frameworks you already know. <strong>NetScript-stable</strong> is the current release line. <strong>NetScript-next</strong> is a prototype of the coming one.</p>
 
     <div class="ns-bench-legend ns-bench-legend--hero">
-      <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--next"></span><strong>NetScript Next</strong> (upcoming 0.1.0 · Drizzle 1.0 + Hono 5 + oRPC v2 + Bun 1.5 AOT)</span>
-      <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--stable"></span><strong>NetScript 0.0.12</strong> (Latest Stable · Deno 2.9.8 + Prisma 7)</span>
+      <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--next"></span><strong>NetScript-next</strong> (Drizzle 1.0 + Hono 5 + oRPC v2 + Bun 1.5 AOT)</span>
+      <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--stable"></span><strong>NetScript-stable</strong> (Deno 2.9.8 + Prisma 7)</span>
     </div>
 
     <div class="ns-bench-kpis" aria-label="Headline benchmark metrics">${kpisHtml}</div>
@@ -333,7 +333,7 @@ export default function (): string {
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">01 / POSTGRESQL 18 MATRIX</p>
     <h2 id="postgresql-18">A full application, not a hello world</h2>
-    <p>Every stack runs the same API on PostgreSQL 18. The full application adds access control, rate limits, Redis caching, background jobs, and OpenTelemetry tracing. On the database routes alone, NetScript Next comes first at 4 vCPU. Switch to 1 vCPU to see all 22 stacks.</p>
+    <p>Every stack runs the same API on PostgreSQL 18. The full application adds access control, rate limits, Redis caching, background jobs, and OpenTelemetry tracing. On the database routes alone, NetScript-next comes first at 4 vCPU. Switch to 1 vCPU to see all 22 stacks.</p>
 
     ${renderRanking()}
 
@@ -345,10 +345,10 @@ export default function (): string {
       </div>
       <div class="ns-bench-scaling__plot">
         <div class="ns-bench-legend" data-twin-ignore>
-          <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--next"></span>NetScript Next</span>
+          <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--next"></span>NetScript-next</span>
           <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--spring"></span>Spring Boot 4.2</span>
           <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--peer"></span>NestJS 12</span>
-          <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--stable"></span>NetScript 0.0.12</span>
+          <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--stable"></span>NetScript-stable</span>
           <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--subtle"></span>Next.js 16</span>
         </div>
         ${renderScalingSvg('wide')}${renderScalingSvg('compact')}
@@ -408,7 +408,7 @@ export default function (): string {
       </section>
     </div>
 
-    <dl class="ns-bench-facts" aria-label="NetScript Next in Chromium 156">${browserHtml}</dl>
+    <dl class="ns-bench-facts" aria-label="NetScript-next in Chromium 156">${browserHtml}</dl>
 
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">03 / RUNTIMES &amp; FOOTPRINT</p>
@@ -444,24 +444,24 @@ export default function (): string {
 
     <hr class="ns-bench-rule" />
     <p class="ns-bench-eyebrow">04 / GENERATIONAL LEAP</p>
-    <h2 id="generational-leap">What changes from 0.0.12 to Next?</h2>
-    <p>Same application, same database. Next moves to Drizzle 1.0, Hono 5, oRPC v2, and a compiled Bun 1.5 binary. Cold starts are at 1 vCPU, the rest at 4 vCPU. Lower is better in every row.</p>
+    <h2 id="generational-leap">What changes from stable to next?</h2>
+    <p>Same application, same database. NetScript-next moves to Drizzle 1.0, Hono 5, oRPC v2, and a compiled Bun 1.5 binary. Cold starts are at 1 vCPU, the rest at 4 vCPU. Lower is better in every row.</p>
 
     <div class="ns-bench-legend ns-bench-legend--hero">
-      <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--next"></span>NetScript Next</span>
-      <span class="ns-bench-legend__item"><span class="ns-bench-ring-swatch"></span>NetScript 0.0.12 (Latest Stable)</span>
+      <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--next"></span>NetScript-next</span>
+      <span class="ns-bench-legend__item"><span class="ns-bench-ring-swatch"></span>NetScript-stable</span>
     </div>
 
     <section class="ns-bench-card">
       <div class="ns-bench-table-scroll">
         <table class="ns-bench-db-table">
-          <caption class="ns-sr-only">Footprint and startup comparison from NetScript 0.0.12 to NetScript Next</caption>
+          <caption class="ns-sr-only">Footprint and startup comparison from NetScript-stable to NetScript-next</caption>
           <thead>
             <tr>
               <th scope="col">Metric</th>
               <th scope="col" class="ns-bench-db-track-head" data-twin-ignore><span class="ns-sr-only">Comparison</span></th>
-              <th scope="col" class="num">Next</th>
-              <th scope="col" class="num">0.0.12</th>
+              <th scope="col" class="num">ns-next</th>
+              <th scope="col" class="num">ns-stable</th>
               <th scope="col" class="num">Delta</th>
             </tr>
           </thead>

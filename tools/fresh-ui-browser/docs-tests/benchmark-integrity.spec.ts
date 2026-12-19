@@ -47,8 +47,11 @@ test('benchmark removes previous NetScript versions and keeps two series', async
   expect(text).not.toContain('0.0.11');
   const legend = root.locator('.ns-bench-legend--hero').first();
   await expect(legend.locator('.ns-bench-legend__item')).toHaveCount(2);
-  await expect(legend).toContainText('NetScript Next');
-  await expect(legend).toContainText('NetScript 0.0.12');
+  await expect(legend).toContainText('NetScript-next');
+  await expect(legend).toContainText('NetScript-stable');
+  // Only the method section names the measured build.
+  expect(text.match(/0\.\d+\.\d+-canary\.\d+/g)).toHaveLength(1);
+  expect(text).not.toMatch(/NetScript v?\d/);
   await expect(root.locator('.ns-bench-eyebrow')).toHaveText([
     'NETSCRIPT / PERFORMANCE',
     '01 / POSTGRESQL 18 MATRIX',
@@ -63,7 +66,7 @@ test('benchmark removes previous NetScript versions and keeps two series', async
     expect(markdown).not.toContain(stale);
   }
   for (
-    const expected of ['NetScript Next', 'NetScript 0.0.12', 'Latest Stable', '5,934', '15,218']
+    const expected of ['NetScript-next', 'NetScript-stable', '5,934', '15,218']
   ) {
     expect(markdown).toContain(expected);
   }

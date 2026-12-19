@@ -18,7 +18,7 @@ export function fmtInt(n: number): string {
 const SCATTER_LABELS: Record<1 | 4, Record<string, readonly [number, number, 'start' | 'end']>> = {
   1: {
     'netscript-next': [10, 4, 'start'],
-    'netscript-012': [10, 4, 'start'],
+    'netscript-stable': [10, 4, 'start'],
     'axum-seaorm': [10, 4, 'start'],
     'go-gin-gorm': [10, 4, 'start'],
     'dotnet-minimal': [10, 4, 'start'],
@@ -28,7 +28,7 @@ const SCATTER_LABELS: Record<1 | 4, Record<string, readonly [number, number, 'st
   },
   4: {
     'netscript-next': [10, 4, 'start'],
-    'netscript-012': [10, 4, 'start'],
+    'netscript-stable': [10, 4, 'start'],
     'go-gin-gorm': [10, 4, 'start'],
     'dotnet-minimal': [10, 4, 'start'],
     spring: [-10, 4, 'end'],
@@ -46,7 +46,7 @@ const COMPACT_LABELS: Record<1 | 4, Record<string, readonly [number, number, 'st
   },
   4: {
     'netscript-next': [10, 4, 'start'],
-    'netscript-012': [8, -22, 'end'],
+    'netscript-stable': [8, -22, 'end'],
     'go-gin-gorm': [10, 4, 'start'],
     'dotnet-minimal': [-10, 4, 'end'],
     spring: [6, -11, 'end'],
@@ -144,8 +144,8 @@ export function renderMemoryScatter(): string {
     </div>
     <div class="ns-bench-memory__plot">
       <div class="ns-bench-legend">
-        <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--next"></span>NetScript Next</span>
-        <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--stable"></span>NetScript 0.0.12</span>
+        <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--next"></span>NetScript-next</span>
+        <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--stable"></span>NetScript-stable</span>
         <span class="ns-bench-legend__item"><span class="ns-bench-dot-swatch ns-bench-swatch--peer"></span>Other stacks</span>
       </div>
       ${layer(1)}${layer(4)}</div>

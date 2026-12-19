@@ -2,8 +2,8 @@
  * Verified two-series benchmark dataset for `/comparisons/benchmarks/`.
  *
  * Shows two NetScript series:
- * - **NetScript 0.0.12** (Latest Stable, measured on `0.0.12-canary.7`, Deno 2.9.8 + Prisma 7)
- * - **NetScript Next** (upcoming 0.1.0, Drizzle 1.0 + Hono 5 + oRPC v2 + Fresh 3 + Bun 1.5 AOT `--trim`)
+ * - **NetScript-stable** (the release line on Deno 2.9.8 + Prisma 7)
+ * - **NetScript-next** (prototype of the coming release, Drizzle 1.0 + Hono 5 + oRPC v2 + Fresh 3 + Bun 1.5 AOT `--trim`)
  *
  * Receipts:
  * - PG18 Matrix: `marketing-20261218` (24/24 trials, 2 randomized blocks × 64 connections, 0 failed)
@@ -97,7 +97,7 @@ export const HERO_KPIS: readonly HeroKpi[] = [
     value: '15,218',
     unit: 'req/s',
     highlight: 'First of 13 stacks',
-    detail: 'p99 10.4 ms · 0.0.12: 6,554',
+    detail: 'p99 10.4 ms · ns-stable: 6,554',
     accent: true,
   },
   {
@@ -105,7 +105,7 @@ export const HERO_KPIS: readonly HeroKpi[] = [
     value: '5,934',
     unit: 'req/s',
     highlight: '2.2× NestJS and Express',
-    detail: 'p99 38.1 ms · 0.0.12: 1,960',
+    detail: 'p99 38.1 ms · ns-stable: 1,960',
     accent: true,
   },
   {
@@ -113,7 +113,7 @@ export const HERO_KPIS: readonly HeroKpi[] = [
     value: '130',
     unit: 'ms',
     highlight: '7 MiB idle, 29 MiB peak',
-    detail: '0.0.12: 385 ms',
+    detail: 'ns-stable: 385 ms',
   },
   {
     label: 'Fresh 3 · 1 vCPU',
@@ -174,7 +174,7 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
       },
       {
         id: 'netscript-next',
-        label: 'NetScript Next',
+        label: 'NetScript-next',
         rps: 2264,
         p99Ms: 66.2,
         peakMiB: 51,
@@ -236,8 +236,8 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
         cohort: 'typescript',
       },
       {
-        id: 'netscript-012',
-        label: 'NetScript 0.0.12',
+        id: 'netscript-stable',
+        label: 'NetScript-stable',
         rps: 957,
         p99Ms: 165.4,
         peakMiB: 380,
@@ -347,7 +347,7 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
       },
       {
         id: 'netscript-next',
-        label: 'NetScript Next',
+        label: 'NetScript-next',
         rps: 4616,
         p99Ms: 36.4,
         peakMiB: 91,
@@ -382,8 +382,8 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
         cohort: 'typescript',
       },
       {
-        id: 'netscript-012',
-        label: 'NetScript 0.0.12',
+        id: 'netscript-stable',
+        label: 'NetScript-stable',
         rps: 2149,
         p99Ms: 89.3,
         peakMiB: 667,
@@ -476,7 +476,7 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
       },
       {
         id: 'netscript-next',
-        label: 'NetScript Next',
+        label: 'NetScript-next',
         rps: 5934,
         p99Ms: 38.1,
         peakMiB: 149,
@@ -502,8 +502,8 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
         cohort: 'typescript',
       },
       {
-        id: 'netscript-012',
-        label: 'NetScript 0.0.12',
+        id: 'netscript-stable',
+        label: 'NetScript-stable',
         rps: 1960,
         p99Ms: 114.2,
         peakMiB: 1068,
@@ -606,7 +606,7 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
       },
       {
         id: 'netscript-next',
-        label: 'NetScript Next',
+        label: 'NetScript-next',
         rps: 6050,
         p99Ms: 18.4,
         peakMiB: 29,
@@ -641,8 +641,8 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
         cohort: 'typescript',
       },
       {
-        id: 'netscript-012',
-        label: 'NetScript 0.0.12',
+        id: 'netscript-stable',
+        label: 'NetScript-stable',
         rps: 3107,
         p99Ms: 61.0,
         peakMiB: 224,
@@ -780,7 +780,7 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
       },
       {
         id: 'netscript-next',
-        label: 'NetScript Next',
+        label: 'NetScript-next',
         rps: 11269,
         p99Ms: 11.2,
         peakMiB: 63,
@@ -806,8 +806,8 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
         cohort: 'compiled',
       },
       {
-        id: 'netscript-012',
-        label: 'NetScript 0.0.12',
+        id: 'netscript-stable',
+        label: 'NetScript-stable',
         rps: 5530,
         p99Ms: 40.0,
         peakMiB: 450,
@@ -890,7 +890,7 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
     4: [
       {
         id: 'netscript-next',
-        label: 'NetScript Next',
+        label: 'NetScript-next',
         rps: 15218,
         p99Ms: 10.4,
         peakMiB: 119,
@@ -938,8 +938,8 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
         cohort: 'typescript',
       },
       {
-        id: 'netscript-012',
-        label: 'NetScript 0.0.12',
+        id: 'netscript-stable',
+        label: 'NetScript-stable',
         rps: 6554,
         p99Ms: 29.4,
         peakMiB: 849,
@@ -1015,14 +1015,14 @@ export const PG18_RANKINGS: Record<WorkloadMode, Record<CpuBudget, readonly Pg18
 
 export const FULL_APP_SCALING_SERIES: readonly ScalingSeries[] = [
   { id: 'nextjs', label: 'Next.js 16', kind: 'subtle', values: [652, 1138, 1432] },
-  { id: 'netscript-012', label: 'NetScript 0.0.12', kind: 'stable', values: [957, 2149, 1960] },
+  { id: 'netscript-stable', label: 'NetScript-stable', kind: 'stable', values: [957, 2149, 1960] },
   { id: 'nestjs', label: 'NestJS 12', kind: 'peer', values: [1307, 2255, 2676] },
   { id: 'spring', label: 'Spring Boot 4.2', kind: 'spring', values: [1930, 3613, 6205] },
-  { id: 'netscript-next', label: 'NetScript Next', kind: 'next', values: [2264, 4616, 5934] },
+  { id: 'netscript-next', label: 'NetScript-next', kind: 'next', values: [2264, 4616, 5934] },
 ];
 
 export const SCALING_SUMMARY_ROWS: readonly [string, string][] = [
-  ['NetScript 0.0.12', '1,960 req/s'],
+  ['NetScript-stable', '1,960 req/s'],
   ['Load held under 100 ms p99', '5,980 req/s'],
   ['vs Spring Boot, 1 / 2 vCPU', '+17% / +28%'],
   ['vs NestJS 12', '2.22×'],
@@ -1088,7 +1088,7 @@ export const FRESH3_RUNTIME_ROWS: readonly FreshRuntimeRow[] = [
 
 /**
  * The same 50-post page, 1 vCPU, 16 connections. Peers: `results/subsystems/wave2` track S1.
- * NetScript Next: request rate from the Bun AOT row above, browser figures from the Chromium run below.
+ * NetScript-next: request rate from the Bun AOT row above, browser figures from the Chromium run below.
  */
 export const WEB_RENDER_ROWS: readonly WebRenderRow[] = [
   {
@@ -1109,7 +1109,7 @@ export const WEB_RENDER_ROWS: readonly WebRenderRow[] = [
     kind: 'peer',
   },
   {
-    label: 'NetScript Next',
+    label: 'NetScript-next',
     rps: 1069,
     p99Ms: 30.1,
     jsGzipKB: 28.14,
@@ -1126,7 +1126,7 @@ export const WEB_RENDER_ROWS: readonly WebRenderRow[] = [
   },
 ];
 
-/** Five cold and five warm Chromium 156 Lighthouse runs of NetScript Next on Deno 2.9.8 (`2026-12-17-fresh3-s7`). */
+/** Five cold and five warm Chromium 156 Lighthouse runs of NetScript-next on Deno 2.9.8 (`2026-12-17-fresh3-s7`). */
 export const BROWSER_FACTS: readonly (readonly [string, string])[] = [
   ['Lighthouse, cold / warm', '99 / 100'],
   ['Accessibility / SEO', '100 / 100'],
@@ -1143,6 +1143,9 @@ export const COHORT_FILTERS: readonly (readonly [string, string])[] = [
   ['dynamic', 'PHP, Python, Ruby, Elixir'],
 ];
 
+/** The build behind every NetScript-stable figure on the page. Change it together with the results. */
+export const MEASURED_STABLE_VERSION = '0.0.12-canary.7';
+
 export const METHOD_ROWS: readonly (readonly [string, string])[] = [
   [
     'Hardware',
@@ -1157,7 +1160,7 @@ export const METHOD_ROWS: readonly (readonly [string, string])[] = [
   ['Load', '64 connections: 40% list, 35% detail, 10% create, 10% update, 5% delete.'],
   [
     'Versions',
-    'NetScript 0.0.12 was measured on 0.0.12-canary.7. NetScript Next is a prototype with the upgrades planned for 0.1.0. The 0.1.0 preview on JSR does not have all of them yet.',
+    `NetScript-stable was measured on ${MEASURED_STABLE_VERSION}. NetScript-next is a prototype with the upgrades planned for the next release. The preview on JSR does not have all of them yet.`,
   ],
 ];
 

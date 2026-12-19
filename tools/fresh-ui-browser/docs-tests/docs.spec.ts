@@ -631,10 +631,10 @@ test('benchmark overview features the two NetScript series and fits a narrow man
   await expect(root.locator('h1')).toHaveText('NetScript benchmarks');
   await expect(root.locator('.ns-bench-kpi')).toHaveCount(4);
   await expect(root.locator('.ns-bench-kpis')).toContainText('15,218');
-  await expect(root.locator('.ns-bench-kpis')).toContainText('0.0.12: 6,554');
+  await expect(root.locator('.ns-bench-kpis')).toContainText('ns-stable: 6,554');
   const heroLegend = root.locator('.ns-bench-legend--hero').first();
-  await expect(heroLegend).toContainText('NetScript Next');
-  await expect(heroLegend).toContainText('NetScript 0.0.12');
+  await expect(heroLegend).toContainText('NetScript-next');
+  await expect(heroLegend).toContainText('NetScript-stable');
   await page.setViewportSize({ width: 320, height: 840 });
   await expect.poll(() => root.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -656,24 +656,24 @@ test('benchmark ranking switches workload, CPU budget and language family', asyn
   await expect(shown).toHaveAttribute('data-layer', 'batteries-4v');
   await expect(press('Full application')).toHaveAttribute('aria-pressed', 'true');
   await expect(press('4 vCPU')).toHaveAttribute('aria-pressed', 'true');
-  await expect(figures('NetScript Next')).toHaveText(['5,934', '38.1', '149']);
-  await expect(figures('NetScript 0.0.12')).toHaveText(['1,960', '114.2', '1,068']);
+  await expect(figures('NetScript-next')).toHaveText(['5,934', '38.1', '149']);
+  await expect(figures('NetScript-stable')).toHaveText(['1,960', '114.2', '1,068']);
 
   await press('Database only').click();
   await expect(shown).toHaveAttribute('data-layer', 'raw-4v');
   await expect(press('Full application')).toHaveAttribute('aria-pressed', 'false');
-  await expect(shown.locator('tbody th').first()).toHaveText('NetScript Next*');
-  await expect(figures('NetScript Next')).toHaveText(['15,218', '10.4', '119']);
+  await expect(shown.locator('tbody th').first()).toHaveText('NetScript-next*');
+  await expect(figures('NetScript-next')).toHaveText(['15,218', '10.4', '119']);
   await expect(chart.locator('.ns-bench-card__foot')).toContainText('CPU limit');
 
   await press('1 vCPU').click();
   await expect(shown).toHaveAttribute('data-layer', 'raw-1v');
-  await expect(figures('NetScript Next')).toHaveText(['6,050', '18.4', '29']);
+  await expect(figures('NetScript-next')).toHaveText(['6,050', '18.4', '29']);
   await press('TypeScript').click();
   await expect(shown.locator('tbody tr:visible th')).toHaveText([
-    'NetScript Next',
+    'NetScript-next',
     'Fastify 5 + Prisma 7',
-    'NetScript 0.0.12',
+    'NetScript-stable',
     'Express 5 + Prisma 7',
     'NestJS 12',
     'Encore.ts 1.58 + Prisma 7',
@@ -696,9 +696,9 @@ test('benchmark scaling, capability and generational tables match the two-series
   const labels = await svg.locator('.ns-bench-point').evaluateAll((points) =>
     points.map((point) => point.getAttribute('aria-label'))
   );
-  expect(labels).toContain('NetScript Next 1 vCPU: 2,264 req/s');
-  expect(labels).toContain('NetScript Next 4 vCPU: 5,934 req/s');
-  expect(labels).toContain('NetScript 0.0.12 4 vCPU: 1,960 req/s');
+  expect(labels).toContain('NetScript-next 1 vCPU: 2,264 req/s');
+  expect(labels).toContain('NetScript-next 4 vCPU: 5,934 req/s');
+  expect(labels).toContain('NetScript-stable 4 vCPU: 1,960 req/s');
   const summary = root.locator('.ns-bench-scaling__summary');
   await expect(summary).toContainText('1,960 req/s');
   await expect(summary).toContainText('5,980 req/s');
@@ -730,10 +730,10 @@ test('benchmark web, runtime and memory charts report every measured stack', asy
   const row = (panel: number, stack: string) =>
     panels.nth(panel).locator('tbody tr').filter({ hasText: stack }).locator('.num');
   await expect(panels.nth(0).locator('tbody tr')).toHaveCount(5);
-  await expect(row(0, 'NetScript Next')).toHaveText(['1,069', '30.1']);
+  await expect(row(0, 'NetScript-next')).toHaveText(['1,069', '30.1']);
   await expect(row(0, 'Next.js 16')).toHaveText(['104', '323.2']);
   await expect(panels.nth(1).locator('tbody tr')).toHaveCount(5);
-  await expect(row(1, 'NetScript Next')).toHaveText(['28.1', '578']);
+  await expect(row(1, 'NetScript-next')).toHaveText(['28.1', '578']);
   await expect(row(1, 'Next.js 16')).toHaveText(['134.4', '1,119']);
   await expect(root.locator('.ns-bench-fact')).toHaveCount(6);
   await expect(root.locator('.ns-bench-facts')).toContainText('99 / 100');
@@ -752,7 +752,7 @@ test('benchmark web, runtime and memory charts report every measured stack', asy
   const plot = memory.locator('svg:visible');
   await expect(plot).toHaveCount(1);
   await expect(plot.locator('.ns-bench-point')).toHaveCount(13);
-  await expect(plot.locator('[aria-label="NetScript Next, 4 vCPU: 5,934 req/s with 149 MiB"]'))
+  await expect(plot.locator('[aria-label="NetScript-next, 4 vCPU: 5,934 req/s with 149 MiB"]'))
     .toHaveCount(1);
   await memory.getByRole('button', { name: '1 vCPU', exact: true }).click();
   await expect(plot).toHaveCount(1);
@@ -763,12 +763,12 @@ test('benchmark tooltips expose series and generational details on focus', async
   await visit(page, 'comparisons/benchmarks/');
   const root = page.locator('.ns-bench-page');
   const point = root.locator(
-    '.ns-bench-point[aria-label="NetScript Next 4 vCPU: 5,934 req/s"]:visible',
+    '.ns-bench-point[aria-label="NetScript-next 4 vCPU: 5,934 req/s"]:visible',
   );
   await point.focus();
   const tip = page.locator('.ns-bench-tooltip');
   await expect(tip).toBeVisible();
-  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('NetScript Next · 4 vCPU');
+  await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('NetScript-next · 4 vCPU');
   await expect(tip.locator('.ns-bench-tooltip__body')).toContainText('5,934 req/s');
   await page.keyboard.press('Escape');
   await expect(tip).toBeHidden();
@@ -777,7 +777,7 @@ test('benchmark tooltips expose series and generational details on focus', async
   await expect(tip).toBeVisible();
   await expect(tip.locator('.ns-bench-tooltip__title')).toHaveText('Cold start, database only');
   await expect(tip.locator('.ns-bench-tooltip__body')).toContainText(
-    'NetScript Next: 130 ms vs NetScript 0.0.12: 385 ms (-66%)',
+    'NetScript-next: 130 ms vs NetScript-stable: 385 ms (-66%)',
   );
 });
 
