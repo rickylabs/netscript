@@ -368,7 +368,7 @@
   margin-top: 1rem;
 }
 .store-problem {
-  color: var(--ns-destructive);
+  color: var(--ns-destructive-text);
   font-size: .8125rem;
 }
 .store-quantity {
