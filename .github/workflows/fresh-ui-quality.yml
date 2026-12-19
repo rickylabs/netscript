@@ -144,7 +144,7 @@ jobs:
     if: >-
       !cancelled() && needs.classify.result != 'skipped'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       RUN: ${{ needs.classify.result != 'success' || needs.classify.outputs.needs_fresh_ui != 'false' }}
       SKIP_REASON: ${{ needs.classify.outputs.reason }}

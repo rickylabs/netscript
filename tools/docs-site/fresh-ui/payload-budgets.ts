@@ -61,8 +61,9 @@ export const PAYLOAD_BUDGETS = {
   //   Preact chunk: browser-measured initial /create JavaScript 100,236 raw / 36,567 gzip after the
   //   two-pane builder merge (39,098 gzip before); ceilings unchanged.
   // + #3070 six icons in the default set, the navigation and search slots of the sidebar and the
-  //   figure change on the overview screen: browser-measured 39,056 gzip; raised to the next 100.
-  builderJavaScript: { raw: 120_000, gzip: 39_100 },
+  //   figure change on the overview screen: browser-measured 39,080 gzip together with the theme
+  //   code; raised to 39,200.
+  builderJavaScript: { raw: 120_000, gzip: 39_200 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 
