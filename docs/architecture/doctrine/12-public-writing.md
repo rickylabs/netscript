@@ -61,12 +61,12 @@ the file and line in the author's notes or in the pull request.
 
 A reader who sees only the headings knows what the page covers.
 
-| Write                            | Do not write                         | Reason                       |
-| -------------------------------- | ------------------------------------ | ---------------------------- |
-| Call the order service over HTTP | One order, two doors                 | A riddle                     |
-| Delivery guarantees              | What happens when things go wrong?   | A question                   |
-| Choose a queue provider          | Four decisions before you write code | A count used as a teaser     |
-| Requests per second              | How busy it can get                  | A technical term paraphrased |
+| Write                              | Do not write                         | Reason                       |
+| ---------------------------------- | ------------------------------------ | ---------------------------- |
+| Call the members service over HTTP | One member, two doors                | A riddle                     |
+| Delivery guarantees                | What happens when things go wrong?   | A question                   |
+| Choose a queue provider            | Four decisions before you write code | A count used as a teaser     |
+| Requests per second                | How busy it can get                  | A technical term paraphrased |
 
 ### R-COPY-TERM. Use the engineering term, the same one every time
 
@@ -133,9 +133,9 @@ Two texts are fixed. Use them unchanged, and change them only with a maintainer'
 > Pages, APIs, background jobs and AI agents in one project on Deno, Fresh and Preact. Run a service
 > inside the web app or on its own server. The code that calls it stays the same.
 
-An example shows the framework and not one kind of application. Guides, the docs home and READMEs use
-members and invitations, which every application with sign-in has. The content of a starter, such as
-orders, appears on the page of that starter.
+An example shows the framework and not one kind of application. Guides, the docs home and READMEs
+use members and invitations, which every application with sign-in has. The content of a starter,
+such as orders, appears on the page of that starter.
 
 ### R-COPY-LENGTH. Say it once
 
@@ -172,7 +172,7 @@ An error message says what failed, with which value, and what to do next.
 | Write                                                                       | Do not write                    |
 | --------------------------------------------------------------------------- | ------------------------------- |
 | Port 3001 is in use by process 4182. Stop it, or set `PORT` to a free port. | `Oops! Something went wrong.`   |
-| `orders.confirm` needs the role `operator`. The session has `viewer`.       | You are not allowed to do that. |
+| `members.invite` needs the role `admin`. The session has `viewer`.          | You are not allowed to do that. |
 
 ## How the rules are enforced
 

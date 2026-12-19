@@ -214,10 +214,13 @@ fails. There is no score, because weights between rules would be opinions.
 | R10 Example | A TypeScript block is not part of a file in the example project after the steps of the page | Group 1 |
 | R11 Terms | A glossary term is used before its definition | Group 2 |
 
-R1 to R3 run today as `docs:snippets`, `docs:links` and `docs:copy`. R4 is a word count and R6 a
-search in the built files. So group 0 does not wait for the other rules. A page between 100 and 125
-percent of its limit passes with a warning. R5 reads a list that is not in the repository and runs on
-the built files.
+R1 to R3 extend `docs:snippets`, `docs:links` and `docs:copy` to the new folder, and R3 gets one more
+rule for issue and RFC numbers. R4 is a word count and R6 a search in the built files. So group 0 does
+not wait for the other rules. A page between 100 and 125 percent of its limit passes with a warning.
+
+The list of R5 and the held-out questions of the comparison are secrets of the GitHub environment
+`docs-checks`, which only a workflow on `main` can read. It takes the built files of a pull request as
+an artifact, runs no code from it and reports the file and the number of matches, never the name.
 
 Whether a reader finishes the task is measured by the cold run and the comparison below.
 
@@ -254,7 +257,7 @@ they compile.
 
 Groups 1 to 5 have 36 pages. Their APIs are outside the two open milestones, so they follow group 0
 directly. Group 6 waits for the last builder renames of the Fresh 3 work. Groups 7 to 13 have 34 pages.
-They wait for the milestone of the oRPC v2 cut-over with 10 open and 0 closed issues, or for "Drizzle
+They wait for the milestone of the oRPC v2 cut-over with 11 open and 0 closed issues, or for "Drizzle
 v1 Database Architecture" with 15 open and 0 closed, both counted on 2026-12-19.
 
 The docs home starts with `deno task dev` in a new project and shows a build with
@@ -265,9 +268,9 @@ when both are closed.
 
 Four finished pages use `.route()`, the result of `safe()` or the error body that RFC 0013 changes: the
 docs home, "Define a contract operation", "Handle a missing record" and the service client reference. The
-docs home, the order starter and "Background jobs and crash recovery" use Prisma in a few lines. Group 0
-publishes them in the preview as they are. Groups 7 and 9 revise them, and a revision does not count as
-a page.
+same two guides, the docs home, the order starter, "Background jobs and crash recovery" and the example
+project use Prisma in a few lines. Group 0 publishes them in the preview as they are. Groups 7 and 9
+revise them, and a revision does not count as a page.
 
 #### Work on one page
 
@@ -422,7 +425,7 @@ The stable docs change with the release.
 
 ## Unresolved questions
 
-- Where are the held-out questions and the private name list stored, and who runs the job that reads them?
+None.
 
 ## Future possibilities
 

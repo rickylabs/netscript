@@ -3,18 +3,18 @@
 Each page was written against the preview on JSR and the source on `next`. The code samples pass the type
 check against the published packages, and the quoted output comes from a run.
 
-| File | Type | Screen | Words | Limit |
-| --- | --- | --- | ---: | ---: |
-| `home.md` | Docs home | `home.html` | 849 | 900 |
-| `quickstart.md` | Quickstart | `quick.html` | 589 | 650 |
-| `guide-define-contract.md` | Guide | `guide.html` | 560 | 600 |
-| `guide-handle-missing-record.md` | Guide | `missing.html` | 451 | 600 |
-| `guide-run-a-job.md` | Guide | `job.html` | 409 | 600 |
-| `guide-change-the-theme.md` | Guide | `theme.html` | 373 | 600 |
-| `concept-what-survives-a-restart.md` | Concept | `concept.html` | 805 | 900 |
-| `reference-service-client.md` | Reference | `reference.html` | 398 | 1,200 |
-| `cli-service-add.md` | Reference | `cli.html` | 366 | 1,200 |
-| `search.md` | Labels and example results | `search-*.html` | 424 | None |
+| File | Type | Address | Screen | Words | Limit |
+| --- | --- | --- | --- | ---: | ---: |
+| `home.md` | Docs home | `/` | `home.html` | 860 | 900 |
+| `quickstart.md` | Quickstart | `/starters/showcase/` | `quick.html` | 589 | 650 |
+| `guide-define-contract.md` | Guide | `/guides/apis/define-a-contract/` | `guide.html` | 560 | 600 |
+| `guide-handle-missing-record.md` | Guide | `/guides/apis/handle-a-missing-record/` | `missing.html` | 451 | 600 |
+| `guide-run-a-job.md` | Guide | `/guides/jobs/run-a-job/` | `job.html` | 409 | 600 |
+| `guide-change-the-theme.md` | Guide | `/guides/ui/change-the-theme/` | `theme.html` | 373 | 600 |
+| `concept-what-survives-a-restart.md` | Concept | `/concepts/durability/` | `concept.html` | 805 | 900 |
+| `reference-service-client.md` | Reference | Generated | `reference.html` | 383 | 1,200 |
+| `cli-service-add.md` | Reference | Generated | `cli.html` | 366 | 1,200 |
+| `search.md` | Labels and example results | None | `search-*.html` | 429 | None |
 
 Words are prose only, without code and tables. The theme builder has its text on the screen,
 `create.html`.
@@ -26,10 +26,12 @@ own text in [`../benchmark-page/`](../benchmark-page/).
 
 [`example/`](./example/) has the files that the pages add to a project from `netscript init my-app`: an
 administrator invites a person by email, and a worker sends the invitation. The files show the state
-after "Define a contract operation". The docs home leaves out the `data` of the error to stay short.
+after "Define a contract operation". The CLI writes the rest of the
+project, such as `services/members/src/routers/v1.ts`, which lists the handlers.
 
 `mail-server.ts` stands in for an email API. It refuses the first request with 503 and sends one email
-for each idempotency key, so a retry can be seen without an account.
+for each idempotency key, so a retry can be seen without an account. "Run a background job" sends with a
+plain `fetch` and its own `mail.ts`, because that reader may have no email provider.
 
 Only "Run the order starter" and the saga in "Background jobs and crash recovery" are about orders.
 
@@ -44,6 +46,9 @@ A comment before each block names its role, such as `title`, `lede`, `code`, `re
 - `<!-- file: path | focus: line 4 | point at: name -->` describes the code block below it: the file name
   in the header, the highlighted line and the name whose type is shown.
 - `<!-- draw: ... -->` describes a figure for the designer. The line below it is the visible title.
+
+Links to another file in this folder end in `.md`. A link to a page that has no text here is its
+address on the site.
 
 ## Keep when you edit
 

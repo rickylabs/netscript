@@ -36,7 +36,7 @@ With `DataPath` set, we repeated the test and the job ran after the restart. Gar
 <!-- role: table -->
 | Property | NetScript | Your code |
 | --- | --- | --- |
-| Delivery | At least once. Five deliveries, then the queue's dead letter list. | Make each external effect safe to repeat. |
+| Delivery | At least once. After five deliveries without a result, the message goes to the queue's dead letter list. | Make each external effect safe to repeat. |
 | Order | Claims are first in, first out. A redelivered job goes to the back of the queue. | Use a saga when step two needs step one. |
 | Idempotency | One key per message. After a success the worker refuses the same key for 24 hours. | Send a business key to the payment provider or mail server. |
 | Atomicity | None between your effect and the queue. | Use the command outbox to commit a job request with your database write. |

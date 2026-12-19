@@ -43,7 +43,7 @@ Shared by the service and the web app
 invite: baseContract
   .route({ method: 'POST', path: '/members/invitations' })
   .meta({ access: { authentication: 'required', authorization: { roles: ['admin'] } } })
-  .errors({ ALREADY_MEMBER: { status: 409 } })
+  .errors({ ALREADY_MEMBER: { status: 409, data: z.object({ name: z.string() }) } })
   .input(z.object({ email: z.email() }))
   .output(z.object({ id: z.string(), email: z.email() })),
 ```
@@ -58,12 +58,15 @@ invite: baseContract
 Runs in the `members` service
 
 <!-- role: code -->
-<!-- file: services/members/src/routers/invite.ts (excerpt) | focus: line 11 | point at: triggerJob -->
+<!-- file: services/members/src/routers/invite.ts (excerpt) | focus: line 14 | point at: triggerJob -->
 ```ts
 export const invite = v1.members.invite.handler(async ({ input, errors }) => {
   const member = await db.client.member.findUnique({ where: { email: input.email } });
   if (member) {
-    throw errors.ALREADY_MEMBER({ message: `${member.name} is already a member.` });
+    throw errors.ALREADY_MEMBER({
+      message: `${member.name} is already a member.`,
+      data: { name: member.name },
+    });
   }
   const invitation = await db.client.invitation.upsert({
     where: { email: input.email },
@@ -150,8 +153,8 @@ Change `email` to `address` in the contract. The type check finds three lines in
 <!-- role: result -->
 ```text
 services/members/src/routers/invite.ts:6:76
-services/members/src/routers/invite.ts:11:27
-services/members/src/routers/invite.ts:12:28
+services/members/src/routers/invite.ts:14:27
+services/members/src/routers/invite.ts:15:28
   Property 'email' does not exist on type '{ address: string; }'.
 apps/my-app-web/routes/members/invite.tsx:28:28
   Property 'address' is missing in type '{ email: string; }'
@@ -353,7 +356,7 @@ Delivery is at least once. [Background jobs and crash recovery](concept-what-sur
 ## NetScript benchmarks
 
 <!-- role: body -->
-On the full application at 4 vCPU, the NetScript-next prototype served 5,934 requests per second with a p99 latency of 38.1 ms. [See the measurements](benchmarks.md).
+On the full application at 4 vCPU, NetScript-next served 5,934 requests per second with a p99 latency of 38.1 ms. NetScript-next is a prototype and not in a release. [Results, hardware and versions of every framework](/compare/).
 
 <!-- role: section -->
 ## Before you choose NetScript

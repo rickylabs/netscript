@@ -11,7 +11,7 @@ Search for a task, a symbol or a command, or paste an error message.
 Input placeholder: `Search or paste an error`. Scope label: `{{version}}`. Filters: `All`, `Guides`, `Concepts`, `Reference`, `CLI`, `Errors`.
 
 <!-- role: figure -->
-<!-- draw: each result has two lines. Line one: page and section, with the type label before it. Line two: the answer, long enough to fix the error from the result list. For a pasted error, match the fixed words of the message and ignore names, paths and ports. The search dialog in four states. 1) empty: the input and four recent pages; 2) a word, "job runs twice": results grouped by type, with the matching words marked; 3) a pasted error that wraps over two lines: one result at the top with the label "Error", the fixed part of the message marked and the variable part, such as "orders", in normal weight; 4) no result. -->
+<!-- draw: each result has two lines. Line one: page and section, with the type label before it. Line two: the answer, long enough to fix the error from the result list. For a pasted error, match the fixed words of the message and ignore names, paths and ports. The search dialog in four states. 1) empty: the input and four recent pages; 2) a word, "job runs twice": results grouped by type, with the matching words marked; 3) a pasted error that wraps over two lines: one result at the top with the label "Error", the fixed part of the message marked and the variable part, such as "members", in normal weight; 4) no result. -->
 The search dialog: empty, a phrase, a pasted error, no result.
 
 <!-- role: caption -->
@@ -123,10 +123,10 @@ nestjs vs netscript performance
 Benchmarks
 
 <!-- role: next -->
-[Requests per second](benchmarks.md#requests-per-second)
+[Requests per second](/compare/#requests-per-second)
 
 <!-- role: body -->
-Full application, 4 vCPU: NetScript-next 5,934 requests per second, NestJS 2,676, NetScript-stable 1,960. NetScript-next is a prototype.
+Full application, 4 vCPU: NetScript-next 5,934 requests per second, NestJS 2,676, NetScript-stable 1,960. NetScript-next is a prototype and not in a release.
 
 <!-- role: subsection -->
 ### Query 7

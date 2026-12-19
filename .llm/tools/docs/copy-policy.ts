@@ -81,12 +81,13 @@ export const COPY_RULES: readonly CopyRule[] = [
     ref: 'R-COPY-PLAIN',
     pattern: words(
       // Not "unlock the account": authentication and locks use the verb literally.
-      'unlock(?:s|ing)? (?:new|full|(?:the|your) (?:full|true|real|power|potential|next))',
+      'unlock(?:s|ed|ing)? (?:new|full|(?:the|your) (?:full|true|real|power|potential|next))',
       'unleash(?:es|ed|ing)?',
       'empower(?:s|ed|ing)?',
       'supercharg(?:e|es|ed|ing)',
-      // Not the noun: "high-leverage" is excluded by the hyphen, "the leverage" by the article.
-      '(?<!\\b(?:the|of|more|much|no) )leverag(?:e|es|ed|ing)',
+      // Not the noun: "high-leverage" is excluded by the hyphen, "the leverage" by the word before it.
+      '(?<!\\b(?:the|of|more|much|no|some|any|little|real|with|our|your|their|its) )leverage',
+      'leverag(?:es|ed|ing)',
       'delv(?:e|es|ed|ing)',
       'harness(?:es|ing)? the (?:power|full)',
       'take (?:it|your \\w+) to the next level',
@@ -159,7 +160,7 @@ export const COPY_RULES: readonly CopyRule[] = [
     ref: 'R-COPY-HEADING',
     headings: true,
     pattern:
-      /^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:things|ways|reasons|decisions|questions|doors|truths|ideas|promises|minutes)\b/gimu,
+      /^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:things|ways|reasons|decisions|questions|doors|truths|ideas|promises|minutes|steps)\b/gimu,
     fix: 'Name the subject. A count is not a subject.',
   },
   {
@@ -167,7 +168,7 @@ export const COPY_RULES: readonly CopyRule[] = [
     ref: 'R-COPY-NUMBER',
     // Not when the measurement follows it: "3.5x faster than the 219 ms of V8".
     pattern:
-      /\b\d+(?:\.\d+)?\s?[x×] (?:faster|slower|smaller|lighter|less|more|better|quicker|cheaper)\b(?![^.;]{0,60}\b\d[\d.,]*\s{0,8}(?:(?:[mµn]?s|[KMG]i?B|rps|req\/s)\b|%))/giu,
+      /\b\d+(?:\.\d+)?\s?[x×] (?:faster|slower|smaller|lighter|less|more|better|quicker|cheaper)\b(?!(?:[^.;]|\.(?=\d)){0,60}\b\d[\d.,]*\s{0,8}(?:(?:[mµn]?s|(?:milli)?seconds|[KMG]i?B|rps|req\/s|requests(?:\/s|\s{1,8}per\s{1,8}second))\b|%))/giu,
     fix: 'Give both measurements with their conditions, and link to the results.',
   },
   {
@@ -175,9 +176,17 @@ export const COPY_RULES: readonly CopyRule[] = [
     ref: 'R-COPY-VERSION',
     code: true,
     // A NetScript version, a pinned `@netscript` package, or an exact version of a tool to install.
-    // Not an address (0.0.0.0, 127.0.0.1) and not a longer number.
-    pattern:
-      /(?<![\w.-])v?0\.[01]\.\d+(?:-[a-z]+\.\d+)?(?![\w-]|\.\d)|(?<=@netscript\/[\w-]{1,40}@)[~^]?\d[\w.-]*|(?<=\b(?:Deno|Aspire(?: CLI| SDK)?|\.NET(?: SDK)?) )v?\d+\.\d+(?:\.\d+)?\b/gu,
+    // A bare 0.0.x or 0.1.x is a NetScript version. Other packages have a bare 0.12.2, so a later
+    // NetScript version is only found after the name. Not an address (0.0.0.0, 127.0.0.1) and not a
+    // longer number.
+    pattern: new RegExp(
+      [
+        '(?<![\\w.-])v?0\\.[01]\\.\\d+(?:-[a-z]+\\.\\d+)?(?![\\w-]|\\.\\d)',
+        '(?<=@netscript\\/[\\w-]{1,40}@)[~^]?\\d[\\w.-]*',
+        '(?<=\\b(?:NetScript|Deno|Aspire(?: CLI| SDK)?|\\.NET(?: SDK)?) )v?\\d+\\.\\d+(?:\\.\\d+)?\\b',
+      ].map(phrase).join('|'),
+      'gu',
+    ),
     fix: 'Leave the version out, or use a version token that the build fills in.',
   },
 ];
@@ -255,13 +264,9 @@ const maskTag = (tag: string) => {
   return out + blank(tag.slice(at));
 };
 
-/**
- * The words that a reader sees, at their original positions. Code, markup, addresses and template
- * expressions are blank. Of the front matter, only the title and the description stay.
- */
-export function readableText(source: string): string {
-  let text = source.replace(/\r\n/g, '\n');
-  text = text.replace(
+/** Blank the front matter, except the values that a reader sees: the title and the description. */
+const maskFrontMatter = (text: string) =>
+  text.replace(
     /^---\n[\s\S]*?\n---(?=\n|$)/,
     (block) =>
       block.replace(
@@ -272,6 +277,14 @@ export function readableText(source: string): string {
             : blank(line),
       ),
   );
+
+/**
+ * The words that a reader sees, at their original positions. Code, markup, addresses and template
+ * expressions are blank. Of the front matter, only the title and the description stay.
+ */
+export function readableText(source: string): string {
+  let text = source.replace(/\r\n/g, '\n');
+  text = maskFrontMatter(text);
   text = maskSpans(maskFences(text));
   text = mask(text, /^[ \t]*\[[^\]\n]+\]:[^\n]*$/gm);
   text = mask(text, /(?<=\])\([^()\n]*(?:\([^()\n]*\)[^()\n]*)?\)/g);
@@ -281,11 +294,11 @@ export function readableText(source: string): string {
 }
 
 /**
- * The source with comments, template expressions and front matter blank. Code stays, because a
- * reader copies it.
+ * The source with comments and template expressions blank. Code stays, because a reader copies it.
+ * Of the front matter, only the title and the description stay.
  */
 export function copiedText(source: string): string {
-  const text = source.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---(?=\n|$)/, blank);
+  const text = maskFrontMatter(source.replace(/\r\n/g, '\n'));
   return mask(mask(text, /<!--[\s\S]*?-->/g), /\{\{[\s\S]*?\}\}/g);
 }
 

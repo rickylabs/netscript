@@ -129,16 +129,13 @@ export const loadMember = (id: string) => members.getById({ id }, {
 | `signal` | None | Cancels the call and its retries. Without it a call has no time limit. |
 | `retry` | `0` | Further attempts after the first. |
 | `retryDelay` | 2,000 ms | Wait between attempts. |
-| `shouldRetry` | `true` | Set `false` to stop retries. |
+| `shouldRetry` | `true` | `false`, or a function `(attempt, error)` that decides. |
 | `onRetry` | None | Runs before each retry. |
 | `cache` | Runtime default | `RequestCache` mode for `fetch`. |
 | `traceHeaders` | Current trace | Explicit `traceparent` and `tracestate`. |
 
 <!-- role: callout -->
-**A retry repeats declared errors too.** With `retry: 2`, a handler that returned a declared 409 ran three times in our test. Use `retry` for reads and for writes that can run twice.
-
-<!-- role: margin-note -->
-A `shouldRetry` function receives one object with `attemptIndex` and `error`. The type declares two arguments, so code that type-checks reads an undefined `error`.
+**A retry repeats declared errors too.** With `retry: 2`, a handler that returned a declared 409 ran three times in our test. Return `false` from `shouldRetry` for such an error. Use `retry` for reads and for writes that can run twice.
 
 <!-- role: section -->
 ## safe

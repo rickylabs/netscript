@@ -218,7 +218,7 @@
 <div class="f st" style="gap:24px;margin-top:28px">
 <div style="width:744px;flex:none">
 <div style="width:608px">
-<p class="body"><span class="mono">'none'</span> makes the operation public, so you can try it before you add sign-in. Then require a session and name the role:</p>
+<p class="body"><span class="mono">'none'</span> makes the operation public, so the check below runs without a session. Require a session and a role before you deploy:</p>
 </div>
 </div>
 <div style="width:360px;flex:none">
@@ -598,7 +598,7 @@
 </div>
 <div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.5 1 0;min-width:0;font-weight:500">Session</span><span class="compact" style="flex:1.5 1 0;min-width:0">401 <span class="mono">UNAUTHORIZED</span></span><span class="compact" style="flex:1.2 1 0;min-width:0"><span class="mono">access.authentication</span></span>
 </div>
-<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.5 1 0;min-width:0;font-weight:500">Scopes and roles, the caller needs each one</span><span class="compact" style="flex:1.5 1 0;min-width:0">403 <span class="mono">authz.missing-role:admin</span></span><span class="compact" style="flex:1.2 1 0;min-width:0"><span class="mono">access.authorization</span></span>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.5 1 0;min-width:0;font-weight:500">Scopes and roles (the caller needs each one)</span><span class="compact" style="flex:1.5 1 0;min-width:0">403 <span class="mono">authz.missing-role:admin</span></span><span class="compact" style="flex:1.2 1 0;min-width:0"><span class="mono">access.authorization</span></span>
 </div>
 <div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.5 1 0;min-width:0;font-weight:500">Body size, 1 MiB in a generated service</span><span class="compact" style="flex:1.5 1 0;min-width:0">413 <span class="mono">PAYLOAD_TOO_LARGE</span></span><span class="compact" style="flex:1.2 1 0;min-width:0"><span class="mono">bodyLimit.maxBytes</span> in <span class="mono">main.ts</span></span>
 </div>
@@ -860,7 +860,7 @@
 </div>
 <div class="f st" style="gap:24px;margin-top:20px">
 <div style="width:358px;flex:none">
-<p class="body"><span class="mono">'none'</span> makes the operation public, so you can try it before you add sign-in. Then require a session and name the role:</p>
+<p class="body"><span class="mono">'none'</span> makes the operation public, so the check below runs without a session. Require a session and a role before you deploy:</p>
 </div>
 </div>
 <div class="f st" style="gap:24px;margin-top:28px">
@@ -1178,7 +1178,7 @@
 <div class="f g12"><span class="caption m" style="width:104px;flex:none">Defined in</span><span class="caption fx"><span class="mono">access.authentication</span></span>
 </div>
 </div>
-<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Scopes and roles, the caller needs each one</span>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Scopes and roles (the caller needs each one)</span>
 <div class="f g12"><span class="caption m" style="width:104px;flex:none">Response on failure</span><span class="caption fx">403 <span class="mono">authz.missing-role:admin</span></span>
 </div>
 <div class="f g12"><span class="caption m" style="width:104px;flex:none">Defined in</span><span class="caption fx"><span class="mono">access.authorization</span></span>

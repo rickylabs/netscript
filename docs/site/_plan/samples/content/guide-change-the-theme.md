@@ -94,4 +94,4 @@ An app has one theme for all pages. Every theme uses the same components: it cha
 
 <!-- role: next -->
 - [Theme builder](/create/): compare all themes and try your own colour.
-- [Create a project](create-a-project.md): choose the theme when you create the project.
+- [Create a project](/start/create-a-project/): choose the theme when you create the project.

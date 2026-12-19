@@ -18,6 +18,9 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
       '```sh\ndeno run -A jsr:@netscript/cli@0.1.0-alpha.3 init shop\n```',
       'Run `deno add jsr:@netscript/queue@^1.4`.',
       'Install Deno 2.9.8 first.',
+      'Install Deno\n2.9.8 first.',
+      'NetScript 1.2 adds a queue.',
+      '---\ntitle: New in 0.0.11\n---\n',
     ],
     misses: [
       'Run `deno run -A jsr:@netscript/cli@{{version}} init shop`.',
@@ -26,6 +29,8 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
       'The median is 0.1.',
       'Version 10.0.11 of another package.',
       'Fresh 3 renders the page.',
+      'The layout uses elkjs 0.12.2.',
+      '---\nsince: 0.0.11\n---\n',
     ],
   },
   dash: {
@@ -46,10 +51,15 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
     misses: ['The query is robustly typed.', 'A queue for an enterprise.'],
   },
   advertising: {
-    hits: ['Leverage the queue.', 'This unlocks the full potential of queues.'],
+    hits: [
+      'Leverage the queue.',
+      'This unlocks the full potential of queues.',
+      'A queue unlocked new ways to work.',
+    ],
     misses: [
       'An operator unlocks the account.',
       'A high-leverage change.',
+      'That gives some leverage.',
       'The test harness starts.',
     ],
   },
@@ -87,12 +97,20 @@ const CASES: Record<string, { hits: string[]; misses: string[] }> = {
     misses: ['## Queues', 'Which provider stores the queue?'],
   },
   'heading-count': {
-    hits: ['## Three ways to start a worker', '<h3>4 reasons for a queue</h3>'],
+    hits: [
+      '## Three ways to start a worker',
+      '<h3>4 reasons for a queue</h3>',
+      '## 5 steps to deploy',
+    ],
     misses: ['## Three-phase commit', 'There are two ways to start a worker.'],
   },
   multiplier: {
     hits: ['Reads are 3x faster.', 'Startup is 1.5× slower than before.'],
-    misses: ['Reads are 3x faster than the 219 ms of the previous release.', 'Run 3 x 5 trials.'],
+    misses: [
+      'Reads are 3x faster than the 219 ms of the previous release.',
+      'Reads are 3x faster than release 24.1, which serves 900 requests per second.',
+      'Run 3 x 5 trials.',
+    ],
   },
 };
 

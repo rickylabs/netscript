@@ -303,7 +303,7 @@ These readers of `docs/site/` have to change before the folder can go:
 | Tests that read one page | `packages/`, `plugins/` and `packages/cli/e2e/`, among them the quickstart test | Step 10, with the page that replaces it |
 | Publishing | `pages.yml`, `channels.ts`, `assemble-channels.ts` and `check-reproducible.ts` in `tools/docs-site/` | Step 11 |
 
-`git grep -l docs/site` lists every file. On 2026-12-19 there are 134 outside `docs/site/` and
+`git grep -l docs/site` lists every file. On 2026-12-19 there are 141 outside `docs/site/` and
 `.llm/runs/`, and many only mention the folder in a comment.
 
 ### 9. Checks and baseline
@@ -319,7 +319,7 @@ them in order.
 | R2 Links | `deno task docs:links` and pass 2 of the build | Group 0 |
 | R3 Wording | `deno task docs:copy` with its rule `version`, plus one new rule for issue and RFC numbers under `docs/content/` | Group 0 |
 | R4 Size | Pass 1 of the build and a word count of the built page | Group 0 |
-| R5 Private names | A second workflow that receives only the built files | Group 0 |
+| R5 Private names | The workflow `docs-checks.yml` described below | Group 0 |
 | R6 Versions | The search of the built files under [Versions](#versions) | Group 0 |
 | R7 Run | `deno task docs:run <page>`: copies the example project, runs `commands` and the check steps, writes `docs/content/_data/runs/<page>.json` | Group 1 |
 | R8 Names | `deno doc --json`, the CLI command manifest and `docs/content/_data/locks/<page>.json` | Group 1 |
@@ -327,10 +327,19 @@ them in order.
 | R10 Example | The project that R7 leaves behind | Group 1 |
 | R11 Terms | The term list of the glossary | Group 2 |
 
+**Secrets.** The private name list and the held-out questions are the secrets `DOCS_PRIVATE_NAMES` and
+`DOCS_HELD_OUT_QUESTIONS` of the GitHub environment `docs-checks`. Its deployment branch is `main`.
+`docs-checks.yml` starts with `workflow_run` after the docs build of a pull request. GitHub runs such a
+workflow in the version of the default branch, so the file goes to `main` in its own pull request, and a
+pull request cannot change what reads the secrets. The job downloads the built files as an artifact, executes nothing
+from them and reports the file and the number of matches. The 56 held-out questions take about 25 KB,
+and a secret can have 48 KB. The maintainer creates the environment and both secrets in this step.
+
 **Example project.** `docs/content/_example/` starts from the files in
 [`samples/content/example/`](./samples/content/example/). `docs:run` creates a project with
-`netscript init my-app --yes`, adds the `members` service with the CLI and copies the files over it. R7
-and R10 use the result. A small server in the folder stands in for the email API, so a run needs no
+`netscript init my-app --yes`, adds the `members` service and the plugins `streams` and `workers` with the
+CLI and copies the files over it. Then it runs `netscript db init`, `db generate` and `db seed`, and
+`netscript generate plugins`. R7 and R10 use the result. A small server in the folder stands in for the email API, so a run needs no
 account.
 
 **Baseline.** The baseline is commit `3b6381ac211b96cfc1038aa81820c6c781ef00d2` of `next`. A page source
@@ -364,7 +373,7 @@ has no `to`.
 
 **Questions.** One file for each group, `packages/mcp/benchmarks/questions/g00.json` to `g13.json`, with
 8 open questions. The 4 held-out questions of each group have the same format and stay outside the
-repository. Sources are the 27 reader questions of the [content study](./12-content-study.md), the 27
+repository, in the secret described above. Sources are the 27 reader questions of the [content study](./12-content-study.md), the 27
 search tasks and the 10 walks of the [UX study](./11-ux-study.md).
 
 ```ts
@@ -391,7 +400,9 @@ the files with the merge base and fails on an edited or deleted question without
 maintainer sets.
 
 **`deno task docs:agent-eval`.** The script is `packages/mcp/benchmarks/agent-eval.ts`. It takes two
-folders of Markdown and runs the same server code on each through `FilesystemDocsCorpus`.
+folders of Markdown and runs the same server code on each through `FilesystemDocsCorpus`. That class
+skips `_plan`, `_data`, `_components` and `_includes` by name. Change it in this step to skip every
+folder whose name starts with `_`, so that `_facts`, `_groups` and `_example` are not indexed.
 
 1. Right page: call `find_guidance` with the question. Count a hit when a page of `pages` is among the
    first three results. Anchors are ignored.
@@ -406,8 +417,8 @@ folders of Markdown and runs the same server code on each through `FilesystemDoc
 4. Tasks: the table below.
 
 `guidance-concepts.ts` has route hints that match headings of the current pages. Both sets are measured
-with the hints switched off, and the old set once more with them. `benchmark:docs` gets a `--root`
-option and reports its retention numbers for both sets.
+with the hints switched off, and the old set once more with them.
+`deno task --cwd packages/mcp benchmark:docs` gets a `--root` option and reports its retention numbers for both sets.
 
 | Task | Group | The agent has to | A hidden test checks |
 | --- | ---: | --- | --- |
@@ -471,7 +482,8 @@ project", which is written in this group. The two reference samples are generate
 
 Group 7 also revises the contract in the docs home, "Define a contract operation", "Handle a missing
 record", the service client reference sample and the example results of the search dialog. Group 9
-revises the Prisma calls in the docs home, the order starter and "Background jobs and crash recovery".
+revises the Prisma calls in the docs home, the order starter, "Define a contract operation", "Handle a
+missing record", "Background jobs and crash recovery" and `docs/content/_example/`.
 "Create a project" is run again at the start of every group, because every page assumes its result.
 
 A file in the last column is a change to `docs/content/_example/`. It has its own pull request with tests
@@ -503,7 +515,7 @@ Fact files are not built and do not count toward the word limits.
 **Report of a group.** `deno task docs:compare --group 7` writes `docs/content/_groups/g07.report.md` from
 the coverage map, `docs:agent-eval`, `docs:walks`, the run receipts and the cold runs. It has every
 number of the three tables in the RFC, with `same` and `changed` questions in separate rows. The results
-of the held-out questions come from the job that holds them, as counts. The group is closed when the
+of the held-out questions come from `docs-checks.yml`, as counts. The group is closed when the
 maintainer approves the report.
 
 After group 4 the preview has 39 pages. Test it then with five to eight developers. The script is in

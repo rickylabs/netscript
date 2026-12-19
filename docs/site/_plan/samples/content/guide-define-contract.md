@@ -39,7 +39,7 @@ invite: baseContract
 `baseContract` already declares six errors, including `NOT_FOUND` (404), `FORBIDDEN` (403) and `RATE_LIMITED` (429). Add the ones that belong to your business rule.
 
 <!-- role: body -->
-`'none'` makes the operation public, so you can try it before you add sign-in. Then require a session and name the role:
+`'none'` makes the operation public, so the check below runs without a session. Require a session and a role before you deploy:
 
 <!-- role: code -->
 <!-- file: contracts/versions/v1/members.contract.ts | focus: line 1 | point at: admin -->
@@ -145,7 +145,7 @@ The service runs each check in this order. A request stops at the first one that
 | Check | Response on failure | Defined in |
 | --- | --- | --- |
 | Session | 401 `UNAUTHORIZED` | `access.authentication` |
-| Scopes and roles, the caller needs each one | 403 `authz.missing-role:admin` | `access.authorization` |
+| Scopes and roles (the caller needs each one) | 403 `authz.missing-role:admin` | `access.authorization` |
 | Body size, 1 MiB in a generated service | 413 `PAYLOAD_TOO_LARGE` | `bodyLimit.maxBytes` in `main.ts` |
 | Input schema | 400 `BAD_REQUEST` with the failing field | `.input()` |
 | Your rule | 409 `ALREADY_MEMBER` | `.errors()` and the handler |

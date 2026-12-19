@@ -823,7 +823,7 @@ command that wrote it. Change the settings, then run that command again.
 **Say honestly.** The promise is ahead of the code. Only 31 files in the showcase carry a generated
 marker, and the CLI has no list of owned files yet. Do not print the table as fact before it exists.
 
-**Pages.** `/reference/cli/file-ownership/`, `/concepts/ownership/`.
+**Pages.** `/concepts/ownership/`.
 
 **Cut.** The 4,560-word CLI page. The generated command reference already covers it.
 
@@ -880,7 +880,7 @@ deno doc --no-lock jsr:@netscript/service@0.1.0   # the version you installed
 **Say honestly.** "MCP" means three things here: the docs server above, a client for other servers,
 and your own operations offered as tools. The third has metadata but no server mounts it yet.
 
-**Pages.** `/agents/`, `/learn/with-an-agent/`, `/concepts/mcp/` (the three meanings, first line).
+**Pages.** `/agents/`, `/learn/with-an-agent/01/` to `03/`, `/concepts/mcp/` (the three meanings, first line).
 
 **Cut.** The four-part opening of the current page.
 

@@ -489,7 +489,7 @@
 </div>
 <div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.9 1 0;min-width:0;font-weight:500"><span class="mono">retryDelay</span></span><span class="compact" style="flex:0.9 1 0;min-width:0">2,000 ms</span><span class="compact" style="flex:2.2 1 0;min-width:0">Wait between attempts.</span>
 </div>
-<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.9 1 0;min-width:0;font-weight:500"><span class="mono">shouldRetry</span></span><span class="compact" style="flex:0.9 1 0;min-width:0"><span class="mono">true</span></span><span class="compact" style="flex:2.2 1 0;min-width:0">Set <span class="mono">false</span> to stop retries.</span>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.9 1 0;min-width:0;font-weight:500"><span class="mono">shouldRetry</span></span><span class="compact" style="flex:0.9 1 0;min-width:0"><span class="mono">true</span></span><span class="compact" style="flex:2.2 1 0;min-width:0"><span class="mono">false</span>, or a function <span class="mono">(attempt, error)</span> that decides.</span>
 </div>
 <div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.9 1 0;min-width:0;font-weight:500"><span class="mono">onRetry</span></span><span class="compact" style="flex:0.9 1 0;min-width:0">None</span><span class="compact" style="flex:2.2 1 0;min-width:0">Runs before each retry.</span>
 </div>
@@ -508,14 +508,11 @@
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M12 3.5L21.5 20h-19zM12 10v4.5M12 16.6v1.2"/>
 </svg></span>
 <div class="v g4 fx"><span class="minor" data-slot="Title">A retry repeats declared errors too.</span>
-<p class="compact" data-slot="Text">With <span class="mono">retry: 2</span>, a handler that returned a declared 409 ran three times in our test. Use <span class="mono">retry</span> for reads and for writes that can run twice.</p>
+<p class="compact" data-slot="Text">With <span class="mono">retry: 2</span>, a handler that returned a declared 409 ran three times in our test. Return <span class="mono">false</span> from <span class="mono">shouldRetry</span> for such an error. Use <span class="mono">retry</span> for reads and for writes that can run twice.</p>
 </div>
 </div>
 </div>
 <div style="width:360px;flex:none">
-<div class="v g6" style="border-top:1px solid var(--ink);padding-top:10px" data-name="Margin note">
-<p class="caption m">A <span class="mono">shouldRetry</span> function receives one object with <span class="mono">attemptIndex</span> and <span class="mono">error</span>. The type declares two arguments, so code that type-checks reads an undefined <span class="mono">error</span>.</p>
-</div>
 </div>
 </div>
 <div class="f st" style="gap:24px;margin-top:64px">
@@ -1197,7 +1194,7 @@
 <div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav"><span class="mono">shouldRetry</span></span>
 <div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx"><span class="mono">true</span></span>
 </div>
-<div class="f g12"><span class="caption m" style="width:104px;flex:none">Effect</span><span class="caption fx">Set <span class="mono">false</span> to stop retries.</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Effect</span><span class="caption fx"><span class="mono">false</span>, or a function <span class="mono">(attempt, error)</span> that decides.</span>
 </div>
 </div>
 <div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav"><span class="mono">onRetry</span></span>
@@ -1227,15 +1224,8 @@
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M12 3.5L21.5 20h-19zM12 10v4.5M12 16.6v1.2"/>
 </svg></span>
 <div class="v g4 fx"><span class="minor" data-slot="Title">A retry repeats declared errors too.</span>
-<p class="compact" data-slot="Text">With <span class="mono">retry: 2</span>, a handler that returned a declared 409 ran three times in our test. Use <span class="mono">retry</span> for reads and for writes that can run twice.</p>
+<p class="compact" data-slot="Text">With <span class="mono">retry: 2</span>, a handler that returned a declared 409 ran three times in our test. Return <span class="mono">false</span> from <span class="mono">shouldRetry</span> for such an error. Use <span class="mono">retry</span> for reads and for writes that can run twice.</p>
 </div>
-</div>
-</div>
-</div>
-<div class="f st" style="gap:24px;margin-top:28px">
-<div style="width:358px;flex:none">
-<div class="v" style="border-left:2px solid var(--edge);padding:2px 0 2px 14px" data-name="Margin note">
-<p class="compact m">A <span class="mono">shouldRetry</span> function receives one object with <span class="mono">attemptIndex</span> and <span class="mono">error</span>. The type declares two arguments, so code that type-checks reads an undefined <span class="mono">error</span>.</p>
 </div>
 </div>
 </div>

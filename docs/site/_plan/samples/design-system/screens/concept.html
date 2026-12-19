@@ -193,7 +193,7 @@
 <div class="v" data-name="Table">
 <div class="f g20" style="padding:0 0 10px;border-bottom:1px solid var(--ink)"><span class="caption m" style="flex:0.7 1 0;min-width:0">Property</span><span class="caption m" style="flex:1.5 1 0;min-width:0">NetScript</span><span class="caption m" style="flex:1.5 1 0;min-width:0">Your code</span>
 </div>
-<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Delivery</span><span class="compact" style="flex:1.5 1 0;min-width:0">At least once. Five deliveries, then the queue’s dead letter list.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Make each external effect safe to repeat.</span>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Delivery</span><span class="compact" style="flex:1.5 1 0;min-width:0">At least once. After five deliveries without a result, the message goes to the queue’s dead letter list.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Make each external effect safe to repeat.</span>
 </div>
 <div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Order</span><span class="compact" style="flex:1.5 1 0;min-width:0">Claims are first in, first out. A redelivered job goes to the back of the queue.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Use a saga when step two needs step one.</span>
 </div>
@@ -809,7 +809,7 @@
 <div style="width:358px;flex:none">
 <div class="v" style="border-top:1px solid var(--ink)" data-name="Table, stacked">
 <div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Delivery</span>
-<div class="f g12"><span class="caption m" style="width:104px;flex:none">NetScript</span><span class="caption fx">At least once. Five deliveries, then the queue’s dead letter list.</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">NetScript</span><span class="caption fx">At least once. After five deliveries without a result, the message goes to the queue’s dead letter list.</span>
 </div>
 <div class="f g12"><span class="caption m" style="width:104px;flex:none">Your code</span><span class="caption fx">Make each external effect safe to repeat.</span>
 </div>

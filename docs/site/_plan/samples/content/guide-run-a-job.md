@@ -156,7 +156,7 @@ The worker waits 1 second, then 2. The second command sends the same key.
 | The handler throws | Five retries after 1, 2, 4, 8 and 16 seconds, then a dead letter |
 | The attempt exceeds its timeout, 300 seconds by default | A dead letter without another attempt |
 | The payload fails the schema | 422 `VALIDATION_ERROR` for the caller, or the same five retries and a dead letter |
-| No job has this ID | 404 `Worker with ID send-welcome not found` |
+| No job has the ID, here `send-welcome` | 404 `Worker with ID send-welcome not found` |
 | The worker dies | The job starts again about 61 seconds later |
 | The queue is down | The trigger call fails or waits. It may still have queued the job. |
 

@@ -161,7 +161,9 @@
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  <span style="color:var(--ink)">"status"</span>: <span style="color:var(--nu)">409</span>,</span>
 </div>
-<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  <span style="color:var(--ink)">"message"</span>: <span style="color:var(--st)">"Maya Rossi is already a member."</span></span>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  <span style="color:var(--ink)">"message"</span>: <span style="color:var(--st)">"Maya Rossi is already a member."</span>,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  <span style="color:var(--ink)">"data"</span>: { <span style="color:var(--ink)">"name"</span>: <span style="color:var(--st)">"Maya Rossi"</span> }</span>
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">}</span>
 </div>
@@ -202,7 +204,7 @@
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  .meta({ access: { authentication: <span style="color:var(--st)">'required'</span>, authorization: { roles: [<span style="color:var(--st)">'admin'</span>] } } })</span>
 </div>
-<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  .errors({ <span style="color:var(--ty)">ALREADY_MEMBER</span>: { status: <span style="color:var(--nu)">409</span> } })</span>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  .errors({ <span style="color:var(--ty)">ALREADY_MEMBER</span>: { status: <span style="color:var(--nu)">409</span>, data: z.object({ name: z.string() }) } })</span>
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  .input(z.object({ email: z.email() }))</span>
 </div>
@@ -243,7 +245,13 @@
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  <span style="color:var(--kw)">if</span> (member) {</span>
 </div>
-<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">    <span style="color:var(--kw)">throw</span> errors.<span style="color:var(--ty)">ALREADY_MEMBER</span>({ message: <span style="color:var(--st)">`${member.name} is already a member.`</span> });</span>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">    <span style="color:var(--kw)">throw</span> errors.<span style="color:var(--ty)">ALREADY_MEMBER</span>({</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">      message: <span style="color:var(--st)">`${member.name} is already a member.`</span>,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">      data: { name: member.name },</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">    });</span>
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code" style="white-space:pre">  }</span>
 </div>
@@ -411,7 +419,7 @@
 </div>
 </div>
 <div class="v" style="width:992px;flex:none">
-<div class="well v" style="padding:14px 16px 16px" data-name="Output"><i class="wl t"></i><i class="wl r"></i><span class="small m" style="padding-bottom:6px">deno task check</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">services/members/src/routers/invite.ts:6:76</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">services/members/src/routers/invite.ts:11:27</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">services/members/src/routers/invite.ts:12:28</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'email' does not exist on type '{ address: string; }'.</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">apps/my-app-web/routes/members/invite.tsx:28:28</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'address' is missing in type '{ email: string; }'</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">  but required in type '{ address: string; }'.</span>
+<div class="well v" style="padding:14px 16px 16px" data-name="Output"><i class="wl t"></i><i class="wl r"></i><span class="small m" style="padding-bottom:6px">deno task check</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">services/members/src/routers/invite.ts:6:76</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">services/members/src/routers/invite.ts:14:27</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">services/members/src/routers/invite.ts:15:28</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'email' does not exist on type '{ address: string; }'.</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">apps/my-app-web/routes/members/invite.tsx:28:28</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'address' is missing in type '{ email: string; }'</span><span class="code k" style="white-space:pre-wrap;overflow-wrap:anywhere">  but required in type '{ address: string; }'.</span>
 </div>
 </div>
 </div>
@@ -823,7 +831,7 @@
 <div class="v g20" style="width:520px">
 <div class="v g10" data-name="Section head">
 <h2 class="title" style="font-size:36px;line-height:42px">NetScript benchmarks</h2>
-<p class="body m" style="max-width:592px">On the full application at 4 vCPU, the NetScript-next prototype served 5,934 requests per second with a p99 latency of 38.1 ms.</p>
+<p class="body m" style="max-width:592px">On the full application at 4 vCPU, NetScript-next served 5,934 requests per second with a p99 latency of 38.1 ms. NetScript-next is a prototype and not in a release. <a class="lk">Results, hardware and versions of every framework</a>.</p>
 </div>
 <div class="f" style="padding-left:5px">
 <div class="f c rel nw" style="height:44px;padding:0 18px;gap:10px;background:var(--plate);border:1px solid var(--control);color:var(--ink)" data-component="Button" data-variant="Size=M, Tone=Secondary, State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i><span class="ctl nw" data-slot="Label">Open the benchmarks</span><span class="ic" style="width:18px;height:18px" data-icon="arrow-right" data-slot="Icon after">
@@ -1078,7 +1086,9 @@
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"status"</span>: <span style="color:var(--nu)">409</span>,</span>
 </div>
-<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"message"</span>: <span style="color:var(--st)">"Maya Rossi is already a member."</span></span>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"message"</span>: <span style="color:var(--st)">"Maya Rossi is already a member."</span>,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"data"</span>: { <span style="color:var(--ink)">"name"</span>: <span style="color:var(--st)">"Maya Rossi"</span> }</span>
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">}</span>
 </div>
@@ -1116,7 +1126,7 @@
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  .meta({ access: { authentication: <span style="color:var(--st)">'required'</span>, authorization: { roles: [<span style="color:var(--st)">'admin'</span>] } } })</span>
 </div>
-<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  .errors({ <span style="color:var(--ty)">ALREADY_MEMBER</span>: { status: <span style="color:var(--nu)">409</span> } })</span>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  .errors({ <span style="color:var(--ty)">ALREADY_MEMBER</span>: { status: <span style="color:var(--nu)">409</span>, data: z.object({ name: z.string() }) } })</span>
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  .input(z.object({ email: z.email() }))</span>
 </div>
@@ -1153,7 +1163,13 @@
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--kw)">if</span> (member) {</span>
 </div>
-<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">    <span style="color:var(--kw)">throw</span> errors.<span style="color:var(--ty)">ALREADY_MEMBER</span>({ message: <span style="color:var(--st)">`${member.name} is already a member.`</span> });</span>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">    <span style="color:var(--kw)">throw</span> errors.<span style="color:var(--ty)">ALREADY_MEMBER</span>({</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">      message: <span style="color:var(--st)">`${member.name} is already a member.`</span>,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">      data: { name: member.name },</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">    });</span>
 </div>
 <div class="f rel" style="padding:0 16px 0 16px;"><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  }</span>
 </div>
@@ -1303,7 +1319,7 @@
 <h3 class="subhead">Rename a field</h3>
 <p class="compact m">Change <span class="mono">email</span> to <span class="mono">address</span> in the contract. The type check finds three lines in the handler and one in the form.</p>
 </div>
-<div class="well v" style="padding:14px 16px 16px" data-name="Output"><i class="wl t"></i><i class="wl r"></i><span class="small m" style="padding-bottom:6px">deno task check</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.ts:6:76</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.ts:11:27</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.ts:12:28</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'email' does not exist on type '{ address: string; }'.</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.tsx:28:28</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'address' is missing in type '{ email: string; }'</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">  but required in type '{ address: string; }'.</span>
+<div class="well v" style="padding:14px 16px 16px" data-name="Output"><i class="wl t"></i><i class="wl r"></i><span class="small m" style="padding-bottom:6px">deno task check</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.ts:6:76</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.ts:14:27</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.ts:15:28</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'email' does not exist on type '{ address: string; }'.</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">invite.tsx:28:28</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">  Property 'address' is missing in type '{ email: string; }'</span><span class="code-s k" style="white-space:pre-wrap;overflow-wrap:anywhere">  but required in type '{ address: string; }'.</span>
 </div>
 </div>
 <div class="v g16">
@@ -1647,7 +1663,7 @@
 <div class="v g20">
 <div class="v g10" data-name="Section head">
 <h2 class="section">NetScript benchmarks</h2>
-<p class="body m" style="max-width:592px">On the full application at 4 vCPU, the NetScript-next prototype served 5,934 requests per second with a p99 latency of 38.1 ms.</p>
+<p class="body m" style="max-width:592px">On the full application at 4 vCPU, NetScript-next served 5,934 requests per second with a p99 latency of 38.1 ms. NetScript-next is a prototype and not in a release. <a class="lk">Results, hardware and versions of every framework</a>.</p>
 </div>
 <div class="f" style="padding-left:5px">
 <div class="f c rel nw" style="height:44px;padding:0 18px;gap:10px;background:var(--plate);border:1px solid var(--control);color:var(--ink)" data-component="Button" data-variant="Size=M, Tone=Secondary, State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i><span class="ctl nw" data-slot="Label">Open the benchmarks</span><span class="ic" style="width:18px;height:18px" data-icon="arrow-right" data-slot="Icon after">
