@@ -265,7 +265,7 @@ were taken the same way.
 
 The page starts with the renderer from [`samples/benchmark-page/`](./samples/benchmark-page/), which has
 26.7 KB of compressed script. When `@netscript/charts` is available
-([chart package](../../../rfcs/0000-charts-package.md)), the page draws the same charts with it and the renderer
+([chart package](../../../rfcs/0027-charts-package.md)), the page draws the same charts with it and the renderer
 is deleted. `Ranking` draws throughput, latency and cold starts, `Scatter` draws latency against throughput.
 
 The script of this page has a limit of 60 KB. The numbers load from one data file, which

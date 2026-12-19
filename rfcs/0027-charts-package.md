@@ -1,9 +1,10 @@
 ---
-rfc: 0000
+rfc: 0027
 title: Chart package
-status: Draft
+status: Accepted
 authors: ['@rickylabs']
 created: 2026-12-19
+accepted: 2026-12-19
 tracking-issue: https://github.com/rickylabs/netscript/issues/3088
 target-milestone: Design System
 ---
@@ -488,15 +489,28 @@ is not a date is a gap.
 
 ### Changes in other packages
 
-| Package                              | Change                                                                                                                                                                                                                                                                                                                       |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@netscript/fresh`                   | `createNetScriptVitePlugin` turns `.sheet.ts` modules of `@netscript/` packages into CSS                                                                                                                                                                                                                                     |
-| `@netscript/fresh-ui`, components    | `chart`, `chart-block` and `donut` leave the registry, the bundles `foundation`, `ai` and `data-display`, and the dependencies of `message`, `chat-render`, `render-ui` and `a2ui-surface`. `message` gets a property for the component that draws its chart block, and shows the values as a list without it                |
-| `@netscript/fresh-ui`, catalog       | The contracts and the A2UI renderers `Chart`, `ChartBlock` and `Donut` leave with their rules in `a2ui-surface.css`. An app that shows charts from an agent adds the catalog of `@netscript/charts`. The block `chart` of `render-ui` then uses `Ranking` or `OverTime`, and shows the values as a list without that catalog |
-| `tools/docs-site/fresh-ui`           | `chartsCss` and `CHART_CSS_ITEMS` are deleted with their test. `componentCss` goes down by the bytes of the three stylesheets                                                                                                                                                                                                |
-| `@netscript/cli`                     | `init` adds the package and the provider, and connects `message` with `Ranking` and `OverTime`. `ui:theme` and `ui:apply` write the chart settings to `lib/theme/settings.ts`. New: `ui:migrate charts`                                                                                                                      |
-| Theme builder                        | Its list of settings reads `@netscript/charts/questions`                                                                                                                                                                                                                                                                     |
-| `docs/design-system/ARCHITECTURE.md` | `@netscript/charts` is an imported package with the layers L0 to L2 of charts, and not a pack of copied components. Dashboard blocks that contain charts stay in L4                                                                                                                                                          |
+| Package                              | Change                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@netscript/fresh`                   | `createNetScriptVitePlugin` turns `.sheet.ts` modules of `@netscript/` packages into CSS                                                                                                                                                                                                                      |
+| `@netscript/fresh-ui`, components    | `chart`, `chart-block` and `donut` leave the registry, the bundles `foundation`, `ai` and `data-display`, and the dependencies of `message`, `chat-render`, `render-ui` and `a2ui-surface`. `message` gets a property for the component that draws its chart block, and shows the values as a list without it |
+| `@netscript/fresh-ui`, catalog       | The contracts and the A2UI renderers `Chart`, `ChartBlock` and `Donut` leave with their rules in `a2ui-surface.css`. An app that shows charts from an agent adds the catalog of `@netscript/charts`                                                                                                           |
+| `tools/docs-site/fresh-ui`           | `chartsCss` and `CHART_CSS_ITEMS` are deleted. The test of both CSS budgets keeps `blocksCss`. `componentCss` goes down by the bytes of the three stylesheets                                                                                                                                                 |
+| `@netscript/cli`                     | `init` adds the package and the provider, and connects `message` with `Ranking` and `OverTime`. `ui:theme` and `ui:apply` write the chart settings to `lib/theme/settings.ts`. New: `ui:migrate charts`                                                                                                       |
+| Theme builder                        | Its list of settings reads `@netscript/charts/questions`                                                                                                                                                                                                                                                      |
+| `docs/design-system/ARCHITECTURE.md` | `@netscript/charts` is an imported package with the layers L0 to L2 of charts, and not a pack of copied components. Dashboard blocks that contain charts stay in L4                                                                                                                                           |
+
+The two deprecated ways to show a `render_ui` payload keep working. The block `chart` has rows with
+a label and a value, and today it draws horizontal bars:
+
+- `renderUiPayload` and `RenderUiSurface` show the title and a description list with the label and
+  the value of each row. The bars leave with the rules of `.ns-chart`.
+- `adaptRenderUiPayloadToA2ui` gets the option `chartCatalogId`. `@netscript/charts/a2ui` exports
+  the value as `CHARTS_CATALOG_ID`. With it, the block becomes `Ranking` of that catalog, with
+  `name: 'label'`, `value: 'value'`, the same rows and the same title, or `Chart` when the payload
+  has none. Without it, the block becomes the `List` of the basic catalog, with one `Text` for the
+  title and one for each row, such as `Basel: 42`.
+
+`OverTime` is never chosen here, because the payload has no dates and no variant.
 
 ### Size and speed
 
@@ -586,6 +600,7 @@ The package is new. These items change in `@netscript/fresh-ui`:
 | `chart-block` with `variant='column'`        | `OverTime` with `form='bars'`. `x` can be a date or a name                                                                  |
 | `donut`                                      | `Share`                                                                                                                     |
 | The chart block of `message`                 | The same block. The app passes the component that draws it: `Ranking` for `bar`, `OverTime` with `form='bars'` for `column` |
+| The block `chart` of `render_ui`             | `Ranking` with `chartCatalogId`, a list without it                                                                          |
 | Blocks `donut` and `line` of the chat parser | The same format. The guide maps them to `Share` and `OverTime`                                                              |
 
 An app keeps the files that it has copied, and they continue to work beside the package. The three
