@@ -375,7 +375,7 @@ following registry and preset commands complete the setup and discovery workflow
 | --- | --- |
 | `netscript ui:build --registry registry.json --source-root . --output public/r` | Validate local authoring and publish a static catalog plus one JSON file per item. Resolve source paths inside the declared source root. |
 | `netscript ui:catalog [--out <path>] [--builders <path>] [--app-contracts <path>] [--all] [--check] [--json]` | Compile `@netscript/fresh-ui/contracts` (`specId` / `tokenRoles`), `fresh-ui.lock.json`, and optional app contracts into deterministic A2UI v1.0 `catalog.json` and typed TypeScript macro builder stubs. |
-| `netscript ui:init --preset <code>` | Initialize the foundation using a token preset id, encoded/share preset, or URL theme/preset JSON. |
+| `netscript ui:init --preset <code>` | Initialize the foundation using a token preset id, theme code, share link, or URL theme/preset JSON. |
 | `netscript ui:add <name\|@namespace/name\|url> --diff` | Show installed/local/registry differences without writing application files. Omit `--diff` to install. Install a `registry:style` item or apply a preset with a `style` field to select component sources. Pass `a2ui` or `mcp-apps` with `--routes` (plus `--sandbox-origin` / `--host-origin`) to scaffold `/api/a2ui/action`, `/api/mcp-apps/call`, and two-origin sandbox proxy files alongside the copy-owned islands. |
 | `netscript ui:view <reference>` | Print portable metadata and exact source files without installing. |
 | `netscript ui:search [query] --registry @acme` | Search item metadata in the built-in catalog or a configured namespace. |
@@ -384,11 +384,12 @@ following registry and preset commands complete the setup and discovery workflow
 | `netscript ui:registry` | Group for source registration and JSON schema validation. |
 | `netscript ui:registry add @acme <url>` | Register a catalog or `{name}` item URL template. Repeat `--header Name=template`; `--index <url>` sets an explicit catalog URL. |
 | `netscript ui:registry validate [reference]` | Validate local JSON, a static URL, a configured namespace, or a namespaced item against the published registry schemas. Defaults to local `registry.json`. |
-| `netscript ui:preset` | Group for offline preset decoding and shareable URL generation. |
-| `netscript ui:preset decode <code>` | Decode a versioned preset, shared URL or plain token preset id without a network request. |
-| `netscript ui:preset url [code] --theme studio-utility` | Construct a shareable URL; optional `--style`, `--font`, and `--icon-library` set those preset fields. |
-| `netscript ui:apply --preset <code> --only theme,font` | Apply selected theme/font settings through the existing token builder; preset-JSON URLs also work with `--only`; registry theme URLs apply as a whole without `--only`. Omitting `--only` applies the preset's setup choices; font-only application preserves the selected token preset. |
-| `netscript ui:theme --primary <color> [--primary-dark <color>] [--radius sharp\|default\|soft] [--font <family>]` | Write the brand settings to the app's `assets/tokens.css`. `<color>` is an opaque hex code, color name, `rgb()`, `hsl()` or `oklch()` value. Buttons keep it in light mode, and tints, borders, hovers, accent and ring follow from it. Dark mode uses the same color and lightens it only when it would be hard to see on the dark page; `--primary-dark` sets a separate color, which stays as it is. Where the color has too little contrast, for example as link text, the command uses the closest shade that passes the static WCAG AA check and lists it. It writes nothing when no shade passes. Each run replaces the brand settings of the last run, so give all of them. The check reads the generated theme blocks, so a pass does not guarantee rendered contrast. Flags: `--dry-run`, `--json`, `--app <name>`, `--project-root <path>`. |
+| `netscript ui:preset` | Group that reads, decodes and shares theme codes without a network request. A theme code such as `ns2_studio-cloud.primary-0f7a5a.icons-sharp` holds a token preset id and the settings that differ from it: `primary`, `primary-dark` and `icons`. |
+| `netscript ui:preset read [--json]` | Print the theme code of an app. Names the brand settings that a code cannot hold, such as the radius and the font. Flags: `--json`, `--app <name>`, `--project-root <path>`. |
+| `netscript ui:preset decode <code>` | Print the choices of a theme code, a share link, an earlier `ns1_` code or a token preset id as JSON. |
+| `netscript ui:preset url [code] --theme studio-utility` | Print a link that opens the choices in the theme builder. `--icon-library` sets the icon set. With `--style` or `--font`, the link holds an `ns1_` code. |
+| `netscript ui:apply --preset <code> --only theme,font` | Apply selected theme/font settings through the existing token builder; preset-JSON URLs also work with `--only`; registry theme URLs apply as a whole without `--only`. Omitting `--only` applies the preset's setup choices; font-only application preserves the selected token preset. A theme code replaces the brand settings of the app. A token preset id keeps them and calculates their shades again for the new preset. The command names each setting that it keeps, replaces or, with `--only`, leaves out. |
+| `netscript ui:theme --primary <color> [--primary-dark <color>] [--radius sharp\|default\|soft] [--font <family>]` | Write the brand settings to the app's `assets/tokens.css`. `<color>` is an opaque hex code, color name, `rgb()`, `hsl()` or `oklch()` value. Buttons keep it in light mode, and tints, borders, hovers, accent and ring follow from it. Dark mode uses the same color and lightens it only when it would be hard to see on the dark page; `--primary-dark` sets a separate color, which stays as it is. Where the color has too little contrast, for example as link text, the command uses the closest shade that passes the static WCAG AA check and lists it. It writes nothing when no shade passes. The command keeps the settings of earlier runs, lists them, and records all of them in `components.json`. `--reset` drops them. The check reads the generated theme blocks, so a pass does not guarantee rendered contrast. Flags: `--reset`, `--dry-run`, `--json`, `--app <name>`, `--project-root <path>`. |
 
 A portable Figma theme installs in one command:
 
@@ -402,8 +403,8 @@ Preset and registry URLs, including registry dependencies and `ui:add` sources, 
 For local development, HTTP is allowed only on loopback hosts
 `localhost`, `127.0.0.1`, and `[::1]` (with optional ports); this also applies to `init --preset`
 and `ui:apply --preset`. Other URLs fetch either strict version-1 preset JSON (its `theme` is a registered built-in
-preset ID) or a published-schema `registry:theme`/`registry:base` item. Plain and `ns1_` preset codes,
-including shared links, also require a registered built-in theme. Malformed URLs, failed HTTP
+preset ID) or a published-schema `registry:theme`/`registry:base` item. Preset ids, theme codes and
+`ns1_` codes, including shared links, also require a registered built-in theme. Malformed URLs, failed HTTP
 requests, invalid JSON/schema, unknown names and unsafe file targets produce an error. Registry
 theme items apply as a whole; `--only` remains available for preset codes and preset JSON.
 

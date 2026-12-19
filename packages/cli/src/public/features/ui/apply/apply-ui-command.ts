@@ -13,12 +13,12 @@ export function createUiApplyCommand(deps: {
   const print = deps.print ?? outputText;
   return new Command()
     .name('ui:apply')
-    .description('Apply a token preset, font, or component style to a Fresh app')
+    .description('Apply a theme code, token preset, font, or component style to a Fresh app')
     .option('--project-root <path:string>', 'Project root directory')
     .option('--app <name:string>', 'Fresh app workspace name')
     .option(
       '--preset <code:string>',
-      'Preset code, share URL, theme/preset JSON URL, or token preset id',
+      'Theme code (ns2_…), share URL, theme/preset JSON URL, or token preset id',
       {
         required: true,
       },

@@ -1,7 +1,10 @@
+import type { ThemeSettings } from '@netscript/fresh-ui/token-config';
 import { resolve } from '@std/path';
 import { z } from 'zod';
 import { type ResolvedUiPreset, resolveUiPreset } from './resolve-preset.ts';
 import { applyRemoteUiPreset } from './apply-remote-preset.ts';
+import { UI_DEFAULT_ICON_LIBRARY, type UiThemeSettings } from '../../../../domain/ui/ui-config.ts';
+import type { UiReferencePreset } from '../../../../domain/ui/ui-preset.ts';
 import { uiContentHash } from '../../../../domain/ui/ui-lock.ts';
 import { readUiConfig, readUiLock, writeUiMetadata } from '../config-lock.ts';
 import { prepareUiRegistryInstall } from '../install-registry.ts';
@@ -11,6 +14,34 @@ import { planUiWrites } from '../ui-write-plan.ts';
 import { createPathContainment } from '../../../paths/path-containment.ts';
 
 const presetMetadata = z.object({ id: z.string() }).passthrough();
+
+/** The settings of a theme code that `assets/tokens.css` holds. */
+function brandSettings({ icons: _icons, ...brand }: ThemeSettings): UiThemeSettings {
+  return brand;
+}
+
+/** What a theme code dropped from the app, and what `--only` left out of the code. */
+function themeCodeNotes(
+  { icons, ...brand }: ThemeSettings,
+  only: ReadonlySet<string>,
+  earlier: { readonly iconLibrary: string; readonly dropped: readonly string[] },
+): readonly string[] {
+  const resetsIcons = !only.size && !icons && earlier.iconLibrary !== UI_DEFAULT_ICON_LIBRARY;
+  const dropped = [...earlier.dropped, ...(resetsIcons ? ['icons'] : [])];
+  const skipped = only.size
+    ? [...(only.has('theme') ? [] : Object.keys(brand)), ...(icons ? ['icons'] : [])]
+    : [];
+  return [
+    ...(dropped.length > 0
+      ? [`The code replaced these settings of the app: ${dropped.join(', ')}.`]
+      : []),
+    ...(skipped.length > 0
+      ? [
+        `--only ${[...only].join(',')} left out these settings of the code: ${skipped.join(', ')}.`,
+      ]
+      : []),
+  ];
+}
 
 /** Preset selection and initialization share one preflighted application mutation. */
 export interface UiPresetApplyInput {
@@ -33,6 +64,10 @@ export async function applyUiPreset(
     return await applyRemoteUiPreset(input, selection.url, selection.deps);
   }
   const preset = selection.preset;
+  // A theme code holds the whole look. The other forms name parts and leave the rest of the app.
+  const parts: Partial<UiReferencePreset> = preset.version === 2
+    ? { iconLibrary: preset.settings.icons ?? UI_DEFAULT_ICON_LIBRARY }
+    : preset;
   const only = new Set(input.only?.split(',').map((part) => part.trim()) ?? []);
   if ([...only].some((part) => part !== 'theme' && part !== 'font')) {
     throw new Error('--only accepts theme,font');
@@ -51,14 +86,14 @@ export async function applyUiPreset(
   }
   let config = await readUiConfig(root, plan.fs);
   const client = await createUiRegistryClient(config, deps);
-  if (!only.size && preset.style) {
-    const style = await client.item(preset.style);
+  if (!only.size && parts.style) {
+    const style = await client.item(parts.style);
     if (style.item.type !== 'registry:style' || !style.item.meta?.components) {
       throw new Error('Preset style must declare a registry:style component source map');
     }
     const install = await prepareUiRegistryInstall({
       root,
-      names: [preset.style],
+      names: [parts.style],
       strict: true,
       replaceManaged: false,
     }, staged);
@@ -68,7 +103,7 @@ export async function applyUiPreset(
   let files: readonly string[] = [];
   let warnings: readonly string[] = [];
   let tokenOwner: string | undefined;
-  if (preset.theme && (theme || (font && !preset.font))) {
+  if (preset.theme && (theme || (font && !parts.font))) {
     // Compilation and docs are staged together; any bad token/docs input leaves all files intact.
     const result = await stageUiPresetTokens({
       root,
@@ -78,10 +113,21 @@ export async function applyUiPreset(
       plan,
       deps,
       force: input.force,
+      ...(preset.version === 2 ? { settings: brandSettings(preset.settings) } : {}),
     });
     files = result.files;
-    warnings = result.warnings ?? [];
+    warnings = [
+      ...(result.warnings ?? []),
+      ...(preset.version === 2
+        ? themeCodeNotes(preset.settings, only, {
+          iconLibrary: config.iconLibrary,
+          dropped: result.dropped,
+        })
+        : []),
+    ];
     if (theme) {
+      // Without a block in the stylesheet, a record of earlier settings is out of date.
+      config = { ...config, settings: result.settings };
       const item = (await client.catalog()).items.find((item) =>
         item.type === 'registry:theme' &&
         presetMetadata.safeParse(item.meta?.preset).data?.id === result.preset
@@ -109,22 +155,22 @@ export async function applyUiPreset(
       await install.plan.commit();
     }
   }
-  if (font && preset.font) {
-    const entries = await client.resolve([preset.font]);
+  if (font && parts.font) {
+    const entries = await client.resolve([parts.font]);
     if (
-      entries.find((entry) => entry.ref === preset.font)?.item.type !== 'registry:font' ||
+      entries.find((entry) => entry.ref === parts.font)?.item.type !== 'registry:font' ||
       entries.some((entry) => !['registry:font', 'registry:file'].includes(entry.item.type))
     ) throw new Error('Preset font must resolve only font and file registry items');
     const install = await prepareUiRegistryInstall({
       root,
-      names: [preset.font],
+      names: [parts.font],
       config,
       entries,
       strict: true,
     }, staged);
     await install.plan.commit();
   }
-  if (!only.size && preset.iconLibrary) config = { ...config, iconLibrary: preset.iconLibrary };
+  if (!only.size && parts.iconLibrary) config = { ...config, iconLibrary: parts.iconLibrary };
   const lock = await readUiLock(root, plan.fs) ?? { version: 1, items: {} };
   // Lock baselines re-read app files, so each one is located through the shared resolver first.
   const project = await createPathContainment(root, { fs: plan.fs });

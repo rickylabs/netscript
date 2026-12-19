@@ -14,6 +14,11 @@
 - A brand color now also reaches `brand`, the marker, the switch knob, the solid accent hover, and
   the selected, tab and navigation tints of themes that draw them in their own brand hue. Chart,
   status and gray tokens keep the values of the theme.
+- Add theme codes to `@netscript/fresh-ui/token-config`: `parseThemeCode` and `formatThemeCode` read
+  and write one readable word for a theme and the settings that differ from it, for example
+  `ns2_studio-cloud.primary-0f7a5a.icons-sharp`. `THEME_SETTINGS` lists the settings.
+- `generateBrandTheme` without a setting returns the stylesheet of the theme, without the brand
+  block. It threw an error before.
 
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,

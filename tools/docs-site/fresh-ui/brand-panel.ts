@@ -1,30 +1,31 @@
 /**
- * The result of the reader's colors in the builder panel: corrected shades, swatches, label and
- * the `ui:theme` command. This module loads with the first color, together with the theme
- * function, so a visit without a custom color does not pay for it.
+ * The result of the reader's colors in the builder panel: corrected shades, swatches and label.
+ * This module loads with the first color, together with the theme function, so a visit without a
+ * custom color does not pay for it.
  */
 import { type BrandColors, type BrandOutcome, brandTheme } from './brand.ts';
 
-const NO_OUTCOME: BrandOutcome = { css: '', message: '', shades: [] };
+const NO_OUTCOME: BrandOutcome = { css: '', message: '', shades: [], settings: {} };
 
 /**
  * Apply the colors to a theme and show the result. Returns the stylesheet for the preview, which
- * is empty without a valid color. `isCurrent` turns false when a newer change replaced this one.
+ * is empty without a valid color, and the settings for the theme code. `isCurrent` turns false
+ * when a newer change replaced this one.
  */
 export async function showColors(
   root: HTMLElement,
   theme: string,
   colors: BrandColors,
   isCurrent: () => boolean,
-): Promise<string> {
+): Promise<BrandOutcome> {
   let outcome = NO_OUTCOME;
   try {
     if (colors.primary || colors.primaryDark) outcome = await brandTheme(theme, colors);
   } finally {
-    // A theme that does not load leaves no shades or command of the previous theme behind.
+    // A theme that does not load leaves no shades of the previous theme behind.
     if (isCurrent()) render(root, theme, colors, outcome);
   }
-  return outcome.css;
+  return outcome;
 }
 
 function render(
@@ -57,17 +58,9 @@ function render(
     return item;
   }));
   q<HTMLElement>('[data-brand-note]').hidden = !shades.length;
-  q<HTMLElement>('[data-brand-command]').hidden = !css;
   const { primary, primaryDark } = css ? colors : { primary: '', primaryDark: '' };
   const label = primaryDark ? `${primary || 'Theme'} / ${primaryDark}` : primary;
   for (const node of root.querySelectorAll('[data-current="brand"]')) {
     node.textContent = label || 'From the theme';
   }
-  const command = q('[data-preset-command="ui:theme"]');
-  command.textContent = command.textContent!.replace(
-    /ui:theme.*$/,
-    () =>
-      'ui:theme' + (primary && ` --primary "${primary}"`) +
-      (primaryDark && ` --primary-dark "${primaryDark}"`),
-  );
 }

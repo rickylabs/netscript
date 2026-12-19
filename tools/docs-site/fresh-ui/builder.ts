@@ -1,3 +1,4 @@
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import type { showColors } from './brand-panel.ts';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 
@@ -28,9 +29,8 @@ function reference(frame: HTMLIFrameElement): void {
 }
 
 /**
- * The theme builder. Every choice, preset code and facet lives in the static page, so the
- * default and shared-link paths need no catalog request; only non-default icon codes load the
- * CLI codec on demand.
+ * The theme builder. Every theme, its code and its facets live in the static page, so a visit and
+ * the link of a theme need no catalog request. Only a code with own settings loads the codec.
  */
 async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<void> {
   const q = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
@@ -42,6 +42,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const themes = [...root.querySelectorAll<HTMLInputElement>('input[name="theme"]')];
   const card = (id: string): HTMLInputElement => themes.find((input) => input.value === id)!;
   const code = q<HTMLTextAreaElement>('[data-preset-code]');
+  const codeField = q<HTMLInputElement>('#ns-preset-import');
   const status = q<HTMLElement>('[data-builder-status]');
   const full = q<HTMLAnchorElement>('[data-full-page]');
   /** The color fields: `primary` for both schemes, `primaryDark` for a separate dark color. */
@@ -59,19 +60,18 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let entered = noColors;
   let accepted = noColors;
   const hasColor = (colors: typeof noColors): boolean => !!(colors.primary || colors.primaryDark);
-  const colorsIn = (query: URLSearchParams): typeof noColors => ({
-    primary: query.get('primary')?.trim() ?? '',
-    primaryDark: query.get('primaryDark')?.trim() ?? '',
-  });
   /** The stylesheet of the accepted colors. The preview applies it as is. */
   let brandCss = '';
+  /** The accepted colors, as the theme code holds them. */
+  let colorSettings: ThemeSettings = {};
   let renders = 0;
   const scheme = (): string => explicitScheme ?? docsScheme();
-  const say = (message: string): void => {
+  const say = (message: string, badCode = false): void => {
     status.textContent = message;
+    codeField.setAttribute('aria-invalid', String(badCode));
   };
-  const fail = (error: unknown): void =>
-    say(error instanceof Error ? error.message : String(error));
+  const fail = (error: unknown, badCode?: boolean): void =>
+    say(error instanceof Error ? error.message : String(error), badCode);
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
   const state = () => ({
     theme,
@@ -91,13 +91,19 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   const choose = async (input: string): Promise<void> => {
     const known = themes.find((entry) => entry.dataset.code === input);
-    const choice = known
-      ? { theme: known.value, iconLibrary: DEFAULT_ICON_LIBRARY }
-      : (await import(
-        './preset.ts'
-      )).supportedPreset(input, themes.map((entry) => entry.value));
+    const { settings, ...choice } = known
+      ? { theme: known.value, settings: {} as ThemeSettings, complete: true }
+      : await (await import('./preset.ts')).readChoice(input, themes.map(({ value }) => value));
     theme = choice.theme;
-    icons = choice.iconLibrary;
+    icons = settings.icons ?? DEFAULT_ICON_LIBRARY;
+    if (choice.complete) {
+      entered = { primary: settings.primary ?? '', primaryDark: settings['primary-dark'] ?? '' };
+    }
+  };
+  /** A code that cannot be read stays in its field, next to the reason. */
+  const reject = (input: string, error: unknown): void => {
+    codeField.value = input;
+    fail(error, true);
   };
 
   /** Apply the colors to the selected theme. Their module loads with the first color. */
@@ -107,19 +113,26 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const given = hasColor(colors);
     const message = q('[data-brand-message]');
     let css = '';
+    let settings: ThemeSettings = {};
     try {
       if (given || applyColors) {
         applyColors ??= (await import('./brand-panel.ts')).showColors;
-        css = await applyColors(root, theme, colors, () => id === renders);
+        ({ css, settings } = await applyColors(root, theme, colors, () => id === renders));
       } else message.textContent = '';
     } catch {
-      // Without the theme function the theme still applies, with its own color.
+      // The theme still applies. The code keeps the color, so a reload can check it.
+      settings = Object.fromEntries(
+        [['primary', colors.primary], ['primary-dark', colors.primaryDark]]
+          .filter(([, value]) => /^#[\da-f]{6}$/i.test(value)),
+      );
       if (id === renders) {
-        message.textContent = 'Your color could not be checked. Reload this page to try again.';
+        message.textContent =
+          'Your color could not be checked, so the preview does not show it. Reload this page to try again.';
       }
     }
     if (id !== renders) return;
     brandCss = css;
+    colorSettings = settings;
     accepted = css ? colors : noColors;
     for (const key of colorKeys) {
       colorField(key).value = colors[key];
@@ -184,35 +197,26 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     text('[data-icon-provider]', `<IconProvider iconSet={ICON_SETS.${icons}}>`);
     const custom = icons !== DEFAULT_ICON_LIBRARY;
     q<HTMLElement>('[data-icon-note]').hidden = !custom;
-    q('[data-diff-config]').innerHTML = `<code>"style": "style-utility"${
-      custom ? `, "iconLibrary": "${icons}"` : ''
-    }</code>`;
-    const value = custom
-      ? (await import('./preset.ts')).builderCode({ theme, iconLibrary: icons })
-      : data.code!;
+    const own = custom || Object.keys(colorSettings).length > 0
+      ? (await import('./preset.ts')).writeChoice(theme, { ...colorSettings, icons })
+      : undefined;
     if (id !== renders) return;
+    const value = own?.code ?? data.code!;
+    text('[data-diff-config]', `"style": "style-utility"${own?.config ?? ''}`);
     code.value = value;
     for (const node of root.querySelectorAll<HTMLElement>('[data-preset-command]')) {
-      node.textContent = node.textContent!.replace(/ns1_[\w-]+/, value);
+      node.textContent = node.textContent!.replace(/ns2_[\w.-]+/, value);
     }
     const share = new URL(location.href);
     share.searchParams.set('preset', value);
-    for (const key of colorKeys) {
-      if (accepted[key]) share.searchParams.set(key, accepted[key]);
-      else share.searchParams.delete(key);
-    }
     history.replaceState(null, '', share);
   };
   const update = (): void => {
-    sync().catch(fail);
+    sync().catch((error) => fail(error));
   };
 
-  const shared = new URL(location.href).searchParams;
-  const query = shared.get('preset');
-  if (query) {
-    await choose(query).catch(fail);
-  }
-  entered = colorsIn(shared);
+  const query = new URL(location.href).searchParams.get('preset');
+  if (query) await choose(query).catch((error) => reject(query, error));
 
   root.addEventListener('change', (event) => {
     const input = event.target as HTMLInputElement;
@@ -267,39 +271,48 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   // Enter in the color field applies the color; the panel has nothing to submit.
   q('[data-builder-controls]').addEventListener('submit', (event) => event.preventDefault());
 
-  const form = q<HTMLFormElement>('[data-preset-import]');
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    try {
-      const input = String(new FormData(form).get('preset') ?? '').trim();
-      await choose(input);
-      if (/^https?:/.test(input)) {
-        entered = colorsIn(new URL(input).searchParams);
-      }
-      await sync();
-      say(
-        hasColor(entered) && !hasColor(accepted)
-          ? 'Preset applied without the color.'
-          : 'Preset applied.',
-      );
-    } catch (error) {
-      fail(error);
+  const lock = (locked: boolean): void => {
+    for (const fieldset of root.querySelectorAll<HTMLFieldSetElement>('[data-builder-lock]')) {
+      fieldset.disabled = locked;
     }
+  };
+  const open = async (input: string): Promise<void> => {
+    // A code can need a module. A choice made while it loads would be lost.
+    lock(true);
+    try {
+      await choose(input);
+    } catch (error) {
+      return reject(input, error);
+    } finally {
+      lock(false);
+    }
+    await sync();
+    say(
+      hasColor(entered) && !hasColor(accepted)
+        ? 'Theme code opened. The preview does not show your color.'
+        : 'Theme code opened.',
+    );
+  };
+  let opening = Promise.resolve();
+  q('[data-preset-import]').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = codeField.value.trim();
+    opening = opening.then(() => open(input)).catch((error) => fail(error));
   });
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
     button.addEventListener('click', async () => {
       const kind = button.dataset.copy!;
-      const value = kind === 'link'
-        ? location.href
-        : kind === 'code'
-        ? code.value
-        : q(`[data-preset-command="${kind}"]`).textContent!;
+      const command = root.querySelector(`[data-preset-command="${kind}"]`);
+      const value = command?.textContent ?? (kind === 'link' ? location.href : code.value);
       try {
         await navigator.clipboard.writeText(value);
         say('Copied.');
       } catch {
-        code.focus();
-        code.select();
+        if (command) getSelection()?.selectAllChildren(command);
+        else {
+          code.focus();
+          code.select();
+        }
         say('Copy is unavailable here. Select the text and copy it.');
       }
     });
@@ -309,9 +322,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     q<HTMLDetailsElement>('[data-pick="theme"]').open = false;
   }
   await sync();
-  for (const fieldset of root.querySelectorAll<HTMLFieldSetElement>('[data-builder-lock]')) {
-    fieldset.disabled = false;
-  }
+  lock(false);
   document.documentElement.dataset.builderReady = 'true';
 }
 

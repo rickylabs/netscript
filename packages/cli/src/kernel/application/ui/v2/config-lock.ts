@@ -40,15 +40,26 @@ export async function readUiLock(root: string, fs: FileSystemPort): Promise<UiLo
   return lock;
 }
 
-/** Serialize validated metadata without resolving registry header templates. */
+/** Serialize validated app settings without resolving registry header templates. */
+export async function writeUiConfig(
+  root: string,
+  config: UiConfig,
+  fs: FileSystemPort,
+): Promise<void> {
+  const { settings, ...rest } = UiConfigSchema.parse(config);
+  const path = await metadataPath(root, UI_CONFIG_FILE, fs);
+  const content = { ...rest, ...(Object.keys(settings ?? {}).length > 0 ? { settings } : {}) };
+  await fs.writeFile(path, JSON.stringify(content, null, 2) + '\n');
+}
+
+/** Write the app settings and the install history together. */
 export async function writeUiMetadata(
   root: string,
   config: UiConfig,
   lock: UiLock,
   fs: FileSystemPort,
 ): Promise<void> {
-  const configPath = await metadataPath(root, UI_CONFIG_FILE, fs);
   const lockPath = await metadataPath(root, UI_LOCK_FILE, fs);
-  await fs.writeFile(configPath, JSON.stringify(UiConfigSchema.parse(config), null, 2) + '\n');
+  await writeUiConfig(root, config, fs);
   await fs.writeFile(lockPath, JSON.stringify(UiLockSchema.parse(lock), null, 2) + '\n');
 }

@@ -194,7 +194,14 @@ export function createPublicCommandRegistry(): CliCommandRegistry<PublicCommandC
         resolvePath: host.resolvePath,
       }),
   });
-  registry.register('ui:preset', { id: 'ui:preset', create: () => createUiPresetCommand() });
+  registry.register('ui:preset', {
+    id: 'ui:preset',
+    create: ({ dependencies }) =>
+      createUiPresetCommand({
+        installDependencies: dependencies.uiInstallDependencies,
+        resolveUiAppRoot: dependencies.resolveUiAppRoot,
+      }),
+  });
   registry.register('ui:migrate', {
     id: 'ui:migrate',
     create: ({ dependencies }) =>

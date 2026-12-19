@@ -3,7 +3,7 @@ import { Icon, ICON_SETS } from '@netscript/fresh-ui/primitives';
 import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
-import { builderCode } from './preset.ts';
+import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { componentExample } from './examples.ts';
 import {
   type ComponentCatalog,
@@ -252,7 +252,7 @@ export async function presetChoices(): Promise<PresetChoice[]> {
     const token = tokenResolver(schemes.light);
     return {
       id: preset.id,
-      code: builderCode({ theme: preset.id, iconLibrary: DEFAULT_ICON_LIBRARY }),
+      code: formatThemeCode({ theme: preset.id, settings: {} }),
       language: preset.language,
       flavor: preset.flavor,
       accent: preset.accentMode,
