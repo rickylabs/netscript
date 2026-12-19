@@ -18,7 +18,7 @@ export interface StatsGridProps extends Omit<HTMLAttributes<HTMLDivElement>, 'cl
  * Summary metric card content.
  */
 export interface StatsCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
-  /** Small uppercase label above the metric value. */
+  /** Small label above the metric value. */
   label: Renderable;
   /** Primary metric value. */
   value: Renderable;

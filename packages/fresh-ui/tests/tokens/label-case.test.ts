@@ -107,12 +107,23 @@ function flatten(file: string, source: string): Rule[] {
   return rules;
 }
 
-/** A rule for one named theme may draw what that theme needs. Every other rule is shared. */
-function isShared(rule: Rule): boolean {
-  return rule.blocks.every((selector) =>
-    split(selector, ',').some((part) => !/data-theme='/.test(part.replaceAll(/:not\([^)]*\)/g, '')))
-  );
+/** Whether every element that the selector matches sits in one named theme. */
+function isThemed(selector: string): boolean {
+  const rest = selector.replaceAll(/:not\([^()]*\)/g, '');
+  const group = /:(?:is|where)\(/.exec(rest);
+  if (!group) return rest.includes("data-theme='");
+  const start = group.index + group[0].length;
+  let end = start;
+  for (let depth = 1; depth > 0 && end < rest.length; end++) {
+    depth += rest[end] === '(' ? 1 : rest[end] === ')' ? -1 : 0;
+  }
+  return split(rest.slice(start, end - 1), ',').every(isThemed) ||
+    isThemed(rest.slice(0, group.index) + rest.slice(end));
 }
+
+/** A rule for one named theme may draw what that theme needs. Every other rule is shared. */
+const isShared = (rule: Rule) =>
+  rule.blocks.every((selector) => split(selector, ',').some((part) => !isThemed(part)));
 
 const values = (rule: Rule, property: RegExp) =>
   rule.body.split(';').flatMap((declaration) => {
@@ -123,21 +134,25 @@ const values = (rule: Rule, property: RegExp) =>
 const fixedCapitals = (rules: readonly Rule[]) =>
   rules.filter((rule) =>
     isShared(rule) && selectorOf(rule) !== '.ns-avatar' &&
-    values(rule, /^text-transform$/i).some((value) => /^uppercase/i.test(value))
+    values(rule, /^text-transform$/i).some((value) =>
+      /uppercase/i.test(value) && !/^var\(--ns-(label|badge)-case, uppercase\)$/.test(value)
+    )
   );
 
 const fixedMonospace = (rules: readonly Rule[]) =>
   rules.filter((rule) =>
     isShared(rule) &&
     values(rule, /^font(-family)?$/i).some((value) =>
-      /(?<!--ns-font-(eyebrow|number|data|label), )var\(--ns-font-mono|monospace/i.test(value)
+      /mono|consolas|courier|fira code|cascadia/i.test(
+        value.replaceAll(/--ns-font-(eyebrow|number|data|label), var\(--ns-font-mono\)/g, ''),
+      )
     )
   );
 
 /** A hard edge has an offset, no blur, and its length written in the rule. 1px is a hairline. */
 function isHardEdge(layer: string): boolean {
   const parts = split(layer, ' ');
-  const [x, y, blur = '0'] = parts.filter((part) => /^-?[\d.]+(px|rem|em)?$/.test(part));
+  const [x, y, blur = '0'] = parts.filter((part) => /^-?[\d.]+[a-z]*$/i.test(part));
   const isOffset = (length = '0') => parseFloat(length) !== 0 && !/^-?1px$/.test(length);
   return !parts.includes('inset') && parseFloat(blur) === 0 && (isOffset(x) || isOffset(y));
 }
@@ -145,13 +160,19 @@ function isHardEdge(layer: string): boolean {
 const hasHardEdge = (rule: Rule) =>
   values(rule, /^box-shadow$/i).some((value) => split(value, ',').some(isHardEdge));
 
+const OTHER_THEMES =
+  ":root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])";
+
 /** NS One may draw an edge when a later rule takes it away in every other theme. */
 function isEdgeOfNsOne(rule: Rule, later: readonly Rule[]): boolean {
-  const element = selectorOf(rule).replace(/:hover$/, '');
+  const selector = selectorOf(rule);
+  const element = selector.replace(/:hover$/, '');
+  const removes = [`${OTHER_THEMES} ${element}`];
+  // Inside :where() the theme adds no weight, so that form only wins over a rule of equal weight.
+  if (element === selector) removes.push(`:where(${OTHER_THEMES}) ${element}`);
   return later.some((other) =>
-    other.file === rule.file && !hasHardEdge(other) && values(other, /^box-shadow$/).length > 0 &&
-    /^:(where\(:)?root\[data-theme\]:not\(\[data-theme='ns-one'\]\)/.test(selectorOf(other)) &&
-    selectorOf(other).endsWith(` ${element}`)
+    other.file === rule.file && removes.includes(selectorOf(other)) && !hasHardEdge(other) &&
+    values(other, /^box-shadow$/).length > 0
   );
 }
 
@@ -222,8 +243,10 @@ Deno.test('component markup takes text case from the theme', async () => {
   );
   assert(markup.length > 100, 'component sources were not found');
   for (const file of markup) {
-    const source = await Deno.readTextFile(new URL(file));
-    assert(!/class(Name)?=['"{][^>]*(?<![\w,-])uppercase(?![\w)])/.test(source), file);
+    const source = (await Deno.readTextFile(new URL(file)))
+      .replaceAll(/\/\*[\s\S]*?\*\//g, '')
+      .replaceAll(/var\(--ns-(label|badge)-case,uppercase\)/g, '');
+    assert(!/\buppercase\b/.test(source), file); // toUpperCase() stays allowed
   }
 });
 
@@ -274,10 +297,31 @@ Deno.test('the style guard finds each fixed trait', () => {
     0,
     0,
   ]);
-  const edge = '.a:hover { box-shadow: 2px 2px 0 red }';
-  const others = ":root[data-theme]:not([data-theme='ns-one']) .a { box-shadow: none }";
-  assertEquals(found(`${edge} ${others}`), [0, 0, 0]);
-  assertEquals(found(`${others} ${edge}`), [0, 0, 1]);
+  assertEquals(found(":root:is([data-theme='pixel'], .a) { text-transform: uppercase }"), [
+    1,
+    0,
+    0,
+  ]);
+  assertEquals(
+    found(":root:is([data-theme='pixel'], [data-theme='brutal']) .a { text-transform: uppercase }"),
+    [0, 0, 0],
+  );
+  assertEquals(found('.a { text-transform: var(--other, uppercase) }'), [1, 0, 0]);
+  assertEquals(found(".a { font-family: 'DM Mono', 'Fira Code' }"), [0, 1, 0]);
+  assertEquals(found('.a { box-shadow: 4pt 4pt 0 #000 }'), [0, 0, 1]);
+});
+
+Deno.test('an edge of NS One needs a rule that removes it in every other theme', () => {
+  const edges = (css: string) => fixedEdges(flatten('sample.css', css)).length;
+  const rest = '.a { box-shadow: 3px 3px 0 red }';
+  const hover = '.a:hover { box-shadow: 2px 2px 0 red }';
+  const none = '{ box-shadow: none }';
+  assertEquals(edges(`${rest} :where(${OTHER_THEMES}) .a ${none}`), 0);
+  assertEquals(edges(`${hover} ${OTHER_THEMES} .a ${none}`), 0);
+  assertEquals(edges(`${OTHER_THEMES} .a ${none} ${hover}`), 1);
+  assertEquals(edges(`${hover} :where(${OTHER_THEMES}) .a ${none}`), 1);
+  assertEquals(edges(`${rest} ${OTHER_THEMES}:not([data-theme='brutal']) .a ${none}`), 1);
+  assertEquals(edges(`${rest} ${OTHER_THEMES} .other .a ${none}`), 1);
 });
 
 Deno.test('an inert button stays still and a loading button stays visible', async () => {
