@@ -59,6 +59,9 @@ function registry(buttonCss = SHARED): Registry {
       },
       theme('own', 'style-own'),
       theme('plain'),
+      // A theme code accepts only the names of the built-in themes.
+      theme('cupertino', 'style-own'),
+      theme('ledger'),
     ],
   };
 }
@@ -68,7 +71,12 @@ async function app(source = registry()) {
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
   const tokenEngine: TokenEnginePort = {
-    defaults: () => Promise.resolve({ preset: 'plain', presets: ['plain', 'own'], sources: {} }),
+    defaults: () =>
+      Promise.resolve({
+        preset: 'plain',
+        presets: ['plain', 'own', 'cupertino', 'ledger'],
+        sources: {},
+      }),
     outputFiles: () => Promise.resolve(['tokens.css']),
     build: ({ preset }) =>
       Promise.resolve({ preset: preset!, files: { 'tokens.css': `${preset}:tokens.css` } }),
@@ -106,9 +114,9 @@ Deno.test('a theme brings its component style, and another theme takes it away a
 Deno.test('a theme code brings the component style of its theme', async () => {
   const { fs, deps, apply } = await app();
   await installUiRegistry({ root: '/app', names: ['button'] }, deps);
-  assertEquals((await apply('ns2_own')).style, 'style-own');
+  assertEquals((await apply('ns2_cupertino')).style, 'style-own');
   assertEquals(await fs.readFile(CSS), OWN);
-  assertEquals((await apply('ns2_plain')).style, 'style-utility');
+  assertEquals((await apply('ns2_ledger')).style, 'style-utility');
   assertEquals(await fs.readFile(CSS), SHARED);
 });
 
