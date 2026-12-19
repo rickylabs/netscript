@@ -6,7 +6,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 
 export const healthPage = definePage().withRoute(appRoutes.health)
-  .withMeta(() => ({ title: '{{projectName}} — health' }))
+  .withMeta(() => ({ title: 'Health | {{projectName}}' }))
   .withLayer('health', () => <p>The app works.</p>)
   .withLayout((slots) => slots.health())
   .withHandler('GET', (ctx) =>

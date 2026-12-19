@@ -4,7 +4,7 @@ import { definePage } from '@app/utils.ts';
 import { ProductFormPage } from '../../(_components)/product-form.tsx';
 
 export const newProductPage = definePage().withRoute(appRoutes.newProduct)
-  .withMeta(() => ({ title: '{{projectName}} — New product' }))
+  .withMeta(() => ({ title: 'New product | {{projectName}}' }))
   .withLayer('product', ProductFormPage, {
     loader: async (ctx) => ({
       form: (ctx.data as { form: ProductFormState }).form,

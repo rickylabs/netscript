@@ -18,7 +18,7 @@ function ProductName({ product }: { product: Product }) {
       <span>
         <a href={appRoutes.editProduct.href({ path: { id: `${product.id}` } })}>{product.name}</a>
         <span class='workspace-record-description'>
-          {product.variants.map(({ name }) => name).join(' · ')}
+          {product.variants.map(({ name }) => name).join(', ')}
         </span>
       </span>
     </span>
@@ -28,10 +28,10 @@ function ProductName({ product }: { product: Product }) {
 /** One price, or the lowest and the highest price of the variants. */
 function Price({ product, locale }: { product: Product; locale?: string }) {
   const prices = product.variants.map(({ price }) => price);
-  if (!prices.length) return <>—</>;
+  if (!prices.length) return <>No variants</>;
   const [low, high] = [Math.min(...prices), Math.max(...prices)];
   const format = (price: number) => scaffoldAmount(price, product.currency, locale);
-  return <>{low === high ? format(low) : `${format(low)} – ${format(high)}`}</>;
+  return <>{low === high ? format(low) : `${format(low)} to ${format(high)}`}</>;
 }
 
 /** The units of the product, and the variants that need attention. */
@@ -45,10 +45,10 @@ function Stock({ product }: { product: Product }) {
     <span class='shop-stock'>
       <span>{units} {units === 1 ? 'unit' : 'units'}</span>
       {soldOut.length > 0 && (
-        <Badge variant='destructive'>{soldOut.map(({ name }) => name).join(', ')} sold out</Badge>
+        <Badge variant='destructive'>Sold out: {soldOut.map(({ name }) => name).join(', ')}</Badge>
       )}
       {low.length > 0 && (
-        <Badge variant='warning'>{low.map(({ name }) => name).join(', ')} low</Badge>
+        <Badge variant='warning'>Low stock: {low.map(({ name }) => name).join(', ')}</Badge>
       )}
     </span>
   );
@@ -128,7 +128,7 @@ function ProductsView({ query, products, locale }: ProductsProps) {
 }
 
 export const productsPage = definePage().withRoute(appRoutes.products)
-  .withMeta(() => ({ title: '{{projectName}} — Products' }))
+  .withMeta(() => ({ title: 'Products | {{projectName}}' }))
   .withLayer('products', ProductsView, {
     loader: async (ctx) => {
       const query = listQuery(ctx.req);

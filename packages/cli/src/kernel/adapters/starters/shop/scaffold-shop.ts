@@ -87,19 +87,19 @@ export async function scaffoldShop(
 
   await write(
     `${app}/routes/admin/orders/index.tsx`,
-    orderVocabulary(
+    pageTitle(orderVocabulary(
       replaceOnce(
         replaceOnce(ordersPage, SERVICE_BUTTON, PRODUCTS_BUTTON),
         "'../(_components)/",
         "'../../(_components)/",
       ),
-    ),
+    )),
   );
   await write(
     `${app}/routes/admin/index.tsx`,
-    replaceOnce(overviewPage, "'./(_components)/", "'../(_components)/"),
+    pageTitle(replaceOnce(overviewPage, "'./(_components)/", "'../(_components)/")),
   );
-  await write(`${app}/routes/admin/settings.tsx`, settingsPage);
+  await write(`${app}/routes/admin/settings.tsx`, pageTitle(settingsPage));
   await write(`${app}/routes/admin/health.tsx`, systemHealthPage(healthPage));
   await patch(`${app}/routes/(_components)/health-view.tsx`, systemHealthLink);
   await patch(
@@ -340,6 +340,13 @@ function sellerActivity(source: string): string {
     ],
   ] as const;
   return edits.reduce((result, [before, after]) => replaceOnce(result, before, after), source);
+}
+
+/** Name the page first and then the project, as the other pages of the shop do. */
+function pageTitle(source: string): string {
+  const title = /title: '([^']+) — ([^']+)'/;
+  if (!title.test(source)) throw new Error('The shop starter expects a page with a title.');
+  return source.replace(title, "title: '$2 | $1'");
 }
 
 /** The overview shows the activity of one seller, and no order numbers of the others. */

@@ -68,7 +68,7 @@ function CustomersView({ query, customers }: CustomersProps) {
                     </div>
                   ),
                 },
-                { key: 'company', label: 'Company', cell: (customer) => customer.company ?? '—' },
+                { key: 'company', label: 'Company', cell: (customer) => customer.company ?? 'None' },
                 { key: 'country', label: 'Country', cell: (customer) => customer.country },
                 {
                   key: 'orders',
@@ -95,7 +95,7 @@ function CustomersView({ query, customers }: CustomersProps) {
 }
 
 export const customersPage = definePage().withRoute(appRoutes.customers)
-  .withMeta(() => ({ title: '{{projectName}} — Customers' }))
+  .withMeta(() => ({ title: 'Customers | {{projectName}}' }))
   .withLayer('customers', CustomersView, {
     loader: async (ctx) => {
       const query = listQuery(ctx.req);
