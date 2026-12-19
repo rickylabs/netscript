@@ -16,7 +16,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <meta name='viewport' content='width=device-width, initial-scale=1' />
         {site.preview && <meta name='robots' content='noindex' />}
         <meta name='netscript-version' content={site.version} />
-        <title>{page ? `${page.frontMatter.title} · NetScript docs` : 'NetScript docs'}</title>
+        <title>{page ? `${page.frontMatter.title} | NetScript docs` : 'NetScript docs'}</title>
         {page && <meta name='description' content={page.frontMatter.task} />}
         <script
           // deno-lint-ignore react-no-danger -- static constant run before paint, not user input
