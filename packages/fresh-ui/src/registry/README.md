@@ -173,8 +173,15 @@ a theme-only preset preserves component code. `--only theme` also preserves font
 `--only font` preserves theme outputs/settings. Token source and semantic override paths survive;
 the chosen theme persists in `tokens.config.json`. `theme-seed` installs the NS One skill docs.
 
-The preset payload is `{version:1,theme?,style?,font?,iconLibrary?}`. `ui:preset url` encodes choices,
-and `ui:preset decode` accepts that code, its share URL, or a plain token preset id. A `registry:font`
+A theme code, `ns2_<preset>.<setting>-<value>…`, holds a token preset id and the settings that differ
+from it. `src/tokens/theme/theme-code.ts` is the one table of settings; the theme builder and the CLI
+both read it. `ui:preset read` prints the code of an app and `ui:preset url` a link to the builder.
+`components.json` stores brand colors, radius and font under `settings`, and the icon set under
+`iconLibrary`. Settings count only while their brand block is in `assets/tokens.css`. A theme code
+replaces them; a token preset id keeps them.
+
+The earlier `ns1_` payload is `{version:1,theme?,style?,font?,iconLibrary?}`. It names registry items,
+and `ui:preset decode` and `ui:apply` still accept it. A `registry:font`
 item supplies portable font metadata and optional files/package dependencies.
 
 To extend installation behavior, start at

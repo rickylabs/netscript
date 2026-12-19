@@ -32,16 +32,18 @@ and the `SidebarToggle` island; `preview.css` adds only layout glue with `--ns-*
 Every control is a native radio group inside an exclusive `<details name>` disclosure, so the panel
 is keyboard operable without custom widgets. Theme cards carry their build-time code, label and
 facets as data attributes, and their thumbnails read the preset's resolved light and dark colors
-from inline `--sw-*` properties. The default page and shared links therefore need no catalog
+from inline `--sw-*` properties. The default page and the link of a theme therefore need no catalog
 request. The accent, base gray, radius, density and type pickers select the closest shipped preset
 with the chosen value (same design language first, then the most matching facets); the CLI cannot
 reproduce arbitrary combinations, so the builder never invents one. The icon picker is live: the
-preview renders through `IconProvider`, and a non-default set adds `iconLibrary` to the code, which
-`ui:apply` records in `components.json`. Scheme and screen are preview-only choices; share links
+preview renders through `IconProvider`, and a non-default set joins the code. Scheme and screen are preview-only choices; share links
 intentionally omit `screen` and `scheme` so a shared URL remains a portable preset.
 
-The builder dynamically imports the CLI's `ns1_` codec only for an imported code, a shared link
-that is not a plain theme code, or a non-default icon set. `COMPONENT_STYLES` is the style
+One theme code holds the theme, the colors and the icon set, so every command on the page has one
+argument. `src/tokens/theme/theme-code.ts` of Fresh UI defines its format for the builder and the CLI.
+A code replaces every choice; a theme card or a theme id keeps the colors. `preset.ts` loads with the
+first own setting, and the CLI's codec of the earlier `ns1_` codes only for such a code.
+`COMPONENT_STYLES` is the style
 extension seam; Utility is the sole shipped anatomy, and the component style and menu pickers show a
 designed "coming with the style" state until real registry styles exist. The
 preview loads the fonts of the chosen theme from `docs/site/assets/fonts/themes/`, with the weights
@@ -58,7 +60,7 @@ it. The builder sends the accepted block to the preview, so the two cannot diffe
 accepts every opaque color that is written as a value, so no `var()`, `calc()` or `color-mix()`.
 Where the color has too little contrast, the function takes the closest shade that passes, and the
 panel lists these shades. If the function does not load, the theme applies without the color. The
-preset code cannot hold a color; the share link holds it as `&primary=` and `&primaryDark=`.
+code holds the color in hex, however it was entered.
 
 The commands run the CLI with `deno run`, at the newest published version of the docs channel.
 
