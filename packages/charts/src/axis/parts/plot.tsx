@@ -137,15 +137,13 @@ export function Frame({ frame, model, blank, xTicks, yTicks, children }: FramePr
           <span key={key} data-leaving={leaving} style={variables({ '--v': at })}>{text}</span>
         ))}
       </div>
-      {xTicks.length > 0 && (
-        <div data-part='axis-x' aria-hidden='true'>
-          {xTicks.map(({ key, at, text, room, leaving }) => (
-            <span key={key} data-leaving={leaving} data-min={room} style={variables({ '--u': at })}>
-              {text}
-            </span>
-          ))}
-        </div>
-      )}
+      <div data-part='axis-x' aria-hidden='true'>
+        {xTicks.map(({ key, at, text, room, leaving }) => (
+          <span key={key} data-leaving={leaving} data-min={room} style={variables({ '--u': at })}>
+            {text}
+          </span>
+        ))}
+      </div>
       {children}
     </div>
   );

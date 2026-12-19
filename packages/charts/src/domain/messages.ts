@@ -76,7 +76,7 @@ export interface ChartMessages {
 export const ENGLISH: ChartMessages = {
   loading: 'Loading',
   empty: 'No data yet',
-  unavailable: 'This data could not be loaded',
+  unavailable: 'The data could not be loaded. Reload the page to try again.',
   partial: 'Some data is still missing',
   table: 'Values as a table',
   tableLimit: 'The first {shown} of {total} rows. Show a shorter period to see the others.',
@@ -88,7 +88,7 @@ export const ENGLISH: ChartMessages = {
   values: '{title}, values',
   pause: 'Pause',
   resume: 'Resume',
-  pinned: 'Pinned. Move to compare, press Escape to release.',
+  pinned: 'Pinned. Point at another value to compare. Escape releases it.',
   changeSince: 'Change since {date}',
   changeOf: '{change} since {date}',
   firstValue: 'First value',

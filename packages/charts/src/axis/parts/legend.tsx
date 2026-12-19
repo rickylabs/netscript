@@ -15,6 +15,7 @@ export function Legend({ series, awake, toggle }: LegendProps): VNode | null {
     props.before ? [{ ...props.before, key }] : []
   );
   if (series.length < 2 && !earlier.length) return null;
+  const shown = series.filter(({ off }) => !off).length;
   return (
     <div data-part='legend'>
       {series.map(({ key, label, tone, kind, off, props }) => (
@@ -29,7 +30,11 @@ export function Legend({ series, awake, toggle }: LegendProps): VNode | null {
             <input
               type='checkbox'
               checked={!off}
-              onChange={inBrowser(() => toggle(key))}
+              onChange={inBrowser(({ currentTarget }) => {
+                // The last series stays, because an empty chart says nothing.
+                if (!off && shown === 1) currentTarget.checked = true;
+                else toggle(key);
+              })}
             />
           )}
           <i data-part='swatch' />

@@ -16,14 +16,15 @@ const HEIGHT = 0.86;
 /** The overview has its own scale: 0 is the first row and 1 is the last one. */
 function Overview(
   { chart, y }: BrushProps<LooseRow> & { readonly chart: AxisContext },
-): VNode | null {
+): VNode {
   const { model, messages } = chart;
   const [first, last] = model.shown;
   const end = model.rows.length - 1;
   const awake = useAwake();
   const box = useRef<HTMLDivElement>(null);
   const held = useRef<{ x: number; first: number; last: number } | undefined>(undefined);
-  if (end < 1) return null;
+  // Without rows, the place stays, so nothing jumps when the data arrives.
+  if (end < 1) return <div data-part='brush' data-tone='1' />;
   const starts = model.band ? model.from : model.at;
   const ends = model.band ? model.to : model.at;
   const at = (place: number) => (place - starts[0]) / (ends[end] - starts[0]);

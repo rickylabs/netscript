@@ -51,7 +51,7 @@
     border-block-start-style: dashed;
   }
   [data-part='pause'] {
-    min-block-size: 2rem;
+    min-block-size: var(--control);
     padding: 0 0.75rem;
     border: 1px solid var(--plot-grid);
     border-radius: var(--plot-radius);
@@ -75,7 +75,7 @@
     > summary {
       align-content: center;
       inline-size: fit-content;
-      min-block-size: 2rem;
+      min-block-size: var(--control);
       color: var(--plot-label);
       cursor: pointer;
     }
@@ -112,9 +112,9 @@
   }
 
   @media (pointer: coarse) {
-    :is([data-part='key'], [data-part='pause'], [data-part='data'] > summary) {
-      min-inline-size: 2.75rem;
-      min-block-size: 2.75rem;
+    [data-part='key'] {
+      min-inline-size: var(--control);
+      min-block-size: var(--control);
     }
   }
 

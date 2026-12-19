@@ -14,4 +14,11 @@
       stroke-width: 1.25px;
     }
   }
+  /* The fill is as dark as the text, so the value needs a background of its own. */
+  [data-part='readout'][data-rest] {
+    padding: 0.125rem 0.375rem;
+    border-radius: max(var(--plot-radius), 2px);
+    background: var(--plot-surface);
+    -webkit-text-stroke: 0;
+  }
 }

@@ -133,8 +133,7 @@ export function Root(props: RootProps<LooseRow>): VNode {
     setHidden((before) => {
       const next = new Set(before);
       if (!next.delete(key)) next.add(key);
-      // The last series stays, because an empty chart says nothing.
-      return next.size < listed.length ? next : before;
+      return next;
     });
   const xTicks = useLeaving(model.xTicks, model.units.name);
   const yTicks = useLeaving(model.yTicks, model.units.name);

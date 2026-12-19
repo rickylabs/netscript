@@ -60,6 +60,10 @@
     block-size: 1.625rem;
     container-type: inline-size;
 
+    /* The groups of a chart take the place of its dates. */
+    &:empty:has(~ [data-part='groups']) {
+      display: none;
+    }
     > span {
       --at: calc((var(--u) - var(--x0)) * var(--kx));
       position: absolute;

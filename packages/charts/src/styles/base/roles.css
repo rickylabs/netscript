@@ -43,6 +43,8 @@
   --plot-spring: var(--ns-chart-spring, var(--ns-motion-easing-settle, ease-out));
   --plot-ring: var(--ns-focus-ring-width, 2px) solid var(--ns-ring, currentColor);
   --plot-halo: 4px var(--plot-surface);
+  /* The height of a control. A finger needs more room than a pointer. */
+  --control: 2rem;
   --quick: 0.2s;
   --settle: 0.28s;
 
@@ -106,6 +108,12 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .ns-plot {
+    --control: 2.75rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

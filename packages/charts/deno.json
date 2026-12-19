@@ -17,7 +17,9 @@
   "imports": {
     "@std/assert": "jsr:@std/assert@^1",
     "@std/path": "jsr:@std/path@^1",
-    "preact": "catalog:"
+    "preact": "catalog:",
+    "preact-render-to-string": "catalog:",
+    "vite": "catalog:"
   },
   "publish": {
     "include": ["mod.ts", "src/**/*.ts", "src/**/*.tsx", "deno.json", "README.md"],
