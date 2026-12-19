@@ -148,6 +148,7 @@ export async function createFixture(): Promise<
       compilerOptions: {
         strict: true,
         lib: ['deno.ns', 'deno.unstable', 'dom', 'dom.iterable'],
+        types: ['vite/client'],
         jsx: 'react-jsx',
         jsxImportSource: 'preact',
       },
