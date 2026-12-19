@@ -142,7 +142,8 @@ for (const maintainer of [true, false]) {
         );
         assertEquals(parsed.args, [context.project.projectName]);
         assertEquals(parsed.options, {
-          ...(maintainer ? { service: true } : { agent: false, service: true }),
+          ...(maintainer ? {} : { agent: false, listStarters: false }),
+          service: true,
           path: context.project.smokeRoot,
           db: database,
           ...(cache ? {} : { cache: false }),
