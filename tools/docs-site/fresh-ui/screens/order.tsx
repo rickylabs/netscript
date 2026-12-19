@@ -1,176 +1,115 @@
 import { Icon } from '@netscript/fresh-ui/primitives';
-import { Avatar } from '@app/components/ui/avatar.tsx';
 import { Badge } from '@app/components/ui/badge.tsx';
 import { Button } from '@app/components/ui/button.tsx';
-import { Card } from '@app/components/ui/card.tsx';
 import { DetailLayout } from '@app/components/ui/detail-layout.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
+import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
 import { Stepper } from '@app/components/ui/stepper.tsx';
-import { NorthwindShell } from './shell.tsx';
 import { money, ORDER_LINES } from './northwind.ts';
+import { Count, Facts, NorthwindShell, Person, Widget } from './shell.tsx';
 
 const subtotal = ORDER_LINES.reduce((sum, line) => sum + line.quantity * line.price, 0);
-const discount = subtotal * 0.1;
-const shipping = 54.3;
+const shipping = 10;
 
 function Order() {
   return (
-    <NorthwindShell active='orders' title='SO-10482'>
+    <NorthwindShell active='orders'>
       <div class='nw-page'>
         <PageHeader
           variant='with-status'
-          eyebrow='Order · Online store'
           title='SO-10482'
-          description='Placed on 4 December 2026 at 09:42 by Maya Rossi.'
+          description='Ordered by Maya Rossi on 4 December 2026 at 14:32'
           status={
             <>
-              <Badge variant='success'>Paid</Badge>
-              <Badge variant='warning'>Awaiting fulfilment</Badge>
+              <Badge variant='success' iconStart={<Icon name='check' />}>Paid</Badge>
+              <Badge variant='warning' iconStart={<Icon name='clock' />}>Not packed</Badge>
             </>
           }
           actions={
             <>
-              <Button variant='outline' icon={<Icon name='copy' size={16} />}>Duplicate</Button>
-              <Button icon={<Icon name='check' size={16} />}>Mark as packed</Button>
+              <Button variant='outline' icon={<Icon name='printer' size={16} />}>Print</Button>
+              <Button icon={<Icon name='package' size={16} />}>Mark as packed</Button>
             </>
           }
         />
         <DetailLayout class='nw-detail'>
           <DetailLayout.Main>
-            <Card>
-              <Card.Header>
-                <Card.Title>Items</Card.Title>
-                <Card.Description>3 products · ships from Zürich</Card.Description>
-              </Card.Header>
-              <Card.Body>
-                <table class='nw-table nw-lines'>
-                  <caption class='nw-sr-only'>Order items</caption>
-                  <thead>
-                    <tr>
-                      <th scope='col'>Product</th>
-                      <th scope='col' class='nw-num'>Qty</th>
-                      <th scope='col' class='nw-num'>Price</th>
-                      <th scope='col' class='nw-num'>Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ORDER_LINES.map((line) => (
-                      <tr key={line.sku}>
-                        <td>
-                          <strong>{line.name}</strong>
-                          <span class='nw-sub'>{line.sku}</span>
-                        </td>
-                        <td class='nw-num'>{line.quantity}</td>
-                        <td class='nw-num'>{money(line.price)}</td>
-                        <td class='nw-num'>{money(line.quantity * line.price)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <dl class='nw-totals'>
-                  <div>
-                    <dt>Subtotal</dt>
-                    <dd>{money(subtotal)}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      Discount <code>AUTUMN24</code>
-                    </dt>
-                    <dd>−{money(discount)}</dd>
-                  </div>
-                  <div>
-                    <dt>Shipping · Express</dt>
-                    <dd>{money(shipping)}</dd>
-                  </div>
-                  <div class='nw-totals__total'>
-                    <dt>Total</dt>
-                    <dd>{money(subtotal - discount + shipping)}</dd>
-                  </div>
-                </dl>
-              </Card.Body>
-            </Card>
-            <Card>
-              <Card.Header>
-                <Card.Title>Fulfilment</Card.Title>
-                <Card.Description>Packing starts once payment clears.</Card.Description>
-              </Card.Header>
-              <Card.Body>
-                <Stepper
-                  aria-label='Fulfilment progress'
-                  steps={[
-                    {
-                      id: 'placed',
-                      title: 'Placed',
-                      description: '4 Dec, 09:42',
-                      status: 'complete',
-                    },
-                    { id: 'paid', title: 'Paid', description: '4 Dec, 09:43', status: 'complete' },
-                    {
-                      id: 'packed',
-                      title: 'Packed',
-                      description: 'In progress',
-                      status: 'current',
-                    },
-                    { id: 'shipped', title: 'Shipped', status: 'upcoming' },
-                  ]}
-                />
-              </Card.Body>
-            </Card>
+            <Widget
+              title='Items'
+              icon='cart'
+              flush
+              aside={<Count>{ORDER_LINES.length}</Count>}
+            >
+              <ResponsiveTable
+                caption={<span class='nw-sr-only'>Items</span>}
+                rows={ORDER_LINES}
+                getRowKey={(line) => line.sku}
+                summary={
+                  <Facts
+                    rows={[['Subtotal', money(subtotal)], ['Priority delivery', money(shipping)]]}
+                    total={['Total', money(subtotal + shipping)]}
+                  />
+                }
+                columns={[
+                  {
+                    key: 'product',
+                    label: 'Product',
+                    priority: 'primary',
+                    cell: (line) => (
+                      <>
+                        <strong>{line.name}</strong>
+                        <small class='nw-sub'>{line.sku}</small>
+                      </>
+                    ),
+                  },
+                  { key: 'quantity', label: 'Quantity', align: 'end', cell: (l) => l.quantity },
+                  { key: 'price', label: 'Price', align: 'end', cell: (l) => money(l.price) },
+                  {
+                    key: 'amount',
+                    label: 'Amount',
+                    align: 'end',
+                    cell: (line) => money(line.quantity * line.price),
+                  },
+                ]}
+              />
+            </Widget>
+            <Widget title='Progress' icon='truck'>
+              <Stepper
+                aria-label='Progress of the order'
+                steps={[
+                  {
+                    id: 'ordered',
+                    title: 'Ordered',
+                    description: '4 Dec, 14:32',
+                    status: 'complete',
+                  },
+                  { id: 'paid', title: 'Paid', description: '4 Dec, 14:33', status: 'complete' },
+                  { id: 'packed', title: 'Packed', description: 'Now', status: 'current' },
+                  { id: 'shipped', title: 'Shipped', status: 'upcoming' },
+                ]}
+              />
+            </Widget>
           </DetailLayout.Main>
           <DetailLayout.Aside>
-            <Card>
-              <Card.Header>
-                <Card.Title>Customer</Card.Title>
-              </Card.Header>
-              <Card.Body>
-                <div class='nw-person'>
-                  <Avatar name='Maya Rossi' />
-                  <div>
-                    <strong>Maya Rossi</strong>
-                    <a class='nw-sub' href='mailto:maya.rossi@alpenhaus.ch'>
-                      maya.rossi@alpenhaus.ch
-                    </a>
-                  </div>
-                </div>
-                <dl class='nw-facts'>
-                  <div>
-                    <dt>Company</dt>
-                    <dd>Alpenhaus</dd>
-                  </div>
-                  <div>
-                    <dt>Ship to</dt>
-                    <dd>Bahnhofstrasse 21, 8001 Zürich, Switzerland</dd>
-                  </div>
-                  <div>
-                    <dt>Orders</dt>
-                    <dd>8 orders · {money(3146)} lifetime</dd>
-                  </div>
-                </dl>
-              </Card.Body>
-            </Card>
-            <Card>
-              <Card.Header>
-                <Card.Title>Shipping</Card.Title>
-              </Card.Header>
-              <Card.Body>
-                <dl class='nw-facts'>
-                  <div>
-                    <dt>Carrier</dt>
-                    <dd>Swiss Post · Express</dd>
-                  </div>
-                  <div>
-                    <dt>Tracking</dt>
-                    <dd>
-                      <code>NW 4829 1176 CH</code>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Estimated</dt>
-                    <dd>6 December 2026</dd>
-                  </div>
-                </dl>
-              </Card.Body>
-            </Card>
+            <Widget title='Customer' icon='user'>
+              <Person name='Maya Rossi' detail='maya.rossi@acme.example' />
+              <Facts
+                rows={[
+                  ['Address', 'Rue du Lac 14, 1204 Geneva'],
+                  ['Orders', `8, ${money(3146)} in total`],
+                  ['Customer since', 'March 2024'],
+                ]}
+              />
+            </Widget>
+            <Widget title='Delivery' icon='package'>
+              <Facts
+                rows={[
+                  ['Service', 'Priority, next day'],
+                  ['Tracking', <code key='code'>NW 4829 1176 CH</code>],
+                  ['Expected', '5 December 2026'],
+                ]}
+              />
+            </Widget>
           </DetailLayout.Aside>
         </DetailLayout>
       </div>

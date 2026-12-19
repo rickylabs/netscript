@@ -1,0 +1,616 @@
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { ActionMenu } from '@netscript/fresh-ui/interactive';
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { Badge } from '@app/components/ui/badge.tsx';
+import { Button } from '@app/components/ui/button.tsx';
+import { ButtonGroup } from '@app/components/ui/button-group.tsx';
+import { Calendar } from '@app/components/ui/calendar.tsx';
+import { Card } from '@app/components/ui/card.tsx';
+import { Checkbox } from '@app/components/ui/checkbox.tsx';
+import { AlertDialog } from '@app/components/ui/alert-dialog.tsx';
+import { EmptyState } from '@app/components/ui/empty-state.tsx';
+import { FormField } from '@app/components/ui/form-field.tsx';
+import { IconButton } from '@app/components/ui/icon-button.tsx';
+import { InlineNotice } from '@app/components/ui/inline-notice.tsx';
+import { Input } from '@app/components/ui/input.tsx';
+import { MenuItems } from '@app/components/ui/menu-items.tsx';
+import { PageHeader } from '@app/components/ui/page-header.tsx';
+import { Progress } from '@app/components/ui/progress.tsx';
+import { RadioGroup } from '@app/components/ui/radio-group.tsx';
+import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
+import { Select } from '@app/components/ui/select.tsx';
+import { Slider } from '@app/components/ui/slider.tsx';
+import { Stepper } from '@app/components/ui/stepper.tsx';
+import { Switch } from '@app/components/ui/switch.tsx';
+import { Textarea } from '@app/components/ui/textarea.tsx';
+import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
+import { money, ORDER_LINES, PRODUCT_STATUS, PRODUCTS } from './northwind.ts';
+import { Count, Facts, NorthwindShell, Pages, Person, screenHref, Tile, Widget } from './shell.tsx';
+
+const choices = (...labels: string[]) => labels.map((label) => ({ value: label, label }));
+
+function OrderSummary() {
+  return (
+    <Widget
+      title='SO-10482'
+      icon='package'
+      aside={<Badge variant='success' iconStart={<Icon name='check' />}>Paid</Badge>}
+      footer={
+        <>
+          <Button icon={<Icon name='truck' size={16} />}>Ship order</Button>
+          <Button variant='outline' icon={<Icon name='printer' size={16} />}>Label</Button>
+          <IconButton variant='outline' label='More actions' icon={<Icon name='ellipsis' />} />
+        </>
+      }
+    >
+      <Person name='Maya Rossi' detail='4 Dec, 14:32' />
+      {ORDER_LINES.map(({ sku, name, quantity, price }) => (
+        <div key={sku} class='nw-row'>
+          <span class='nw-person'>
+            <Tile icon={PRODUCTS.find((product) => product.sku === sku)!.icon} />
+            <span>
+              <strong>{name}</strong>
+              <small>{quantity} pieces</small>
+            </span>
+          </span>
+          <span class='nw-num'>{money(quantity * price)}</span>
+        </div>
+      ))}
+      <Facts rows={[['Priority delivery', money(10)]]} total={['Total', money(1284)]} />
+      <ButtonGroup aria-label='Change the order' size='sm'>
+        <Button variant='outline' size='sm'>Edit</Button>
+        <Button variant='outline' size='sm'>Copy</Button>
+        <Button variant='outline' size='sm'>Refund</Button>
+      </ButtonGroup>
+    </Widget>
+  );
+}
+
+function CustomerForm() {
+  return (
+    <Widget
+      id='customer'
+      title='Customer'
+      icon='user'
+      footer={
+        <>
+          <Button>Save customer</Button>
+          <Button variant='outline'>Cancel</Button>
+        </>
+      }
+    >
+      <FormField label='Name' name='name'>
+        <Input id='name' name='name' value='Elena García' iconStart={<Icon name='user' />} />
+      </FormField>
+      <FormField label='Email' name='email' error='Enter a complete email address.'>
+        <Input
+          id='email'
+          name='email'
+          value='elena.garcia'
+          error
+          iconStart={<Icon name='mail' />}
+        />
+      </FormField>
+      <FormField label='Country' name='country'>
+        <Select
+          id='country'
+          name='country'
+          defaultValue='Switzerland'
+          options={choices('France', 'Germany', 'Italy', 'Switzerland')}
+        />
+      </FormField>
+      <FormField
+        label='Note'
+        name='note'
+        helpText='Only your team can read this.'
+        counter='34 / 200'
+      >
+        <Textarea
+          id='note'
+          name='note'
+          rows={2}
+          defaultValue='Leaves parcels with the neighbour.'
+        />
+      </FormField>
+    </Widget>
+  );
+}
+
+const SERVICES = [
+  ['economy', 'Economy', '2 to 3 days', '$7.00'],
+  ['priority', 'Priority', 'Next day', '$10.00'],
+  ['courier', 'Courier', 'Today before 18:00', '$24.00'],
+  ['pickup', 'Pick up', 'Shop in Geneva', 'Free'],
+];
+
+function DeliveryChoice() {
+  return (
+    <Widget
+      id='delivery'
+      title='Delivery'
+      icon='truck'
+      footer={<Button>Save delivery</Button>}
+    >
+      <RadioGroup
+        name='service'
+        legend='Service'
+        defaultValue='priority'
+        options={SERVICES.map(([value, label, description, price]) => ({
+          value,
+          label: (
+            <span class='nw-row'>
+              {label}
+              <span class='nw-num'>{price}</span>
+            </span>
+          ),
+          description,
+        }))}
+      />
+      <FormField label='Day' name='day'>
+        <Select
+          id='day'
+          name='day'
+          defaultValue='Saturday, 5 December'
+          options={choices('Saturday, 5 December', 'Monday, 7 December')}
+        />
+      </FormField>
+      <Checkbox defaultChecked>Ask for a signature</Checkbox>
+      <Checkbox description='Paper and a card, $4.00'>Wrap as a gift</Checkbox>
+    </Widget>
+  );
+}
+
+function ProductTable() {
+  return (
+    <Card id='products' class='nw-widget' data-wide>
+      <Card.Header class='nw-tools'>
+        <h2 class='nw-sr-only'>Products</h2>
+        <ToggleGroup
+          label='Products by state'
+          variant='segmented'
+          size='sm'
+          defaultValue={['all']}
+          items={[
+            { value: 'all', label: 'All', count: 231 },
+            { value: 'active', label: 'Active', count: 214 },
+            { value: 'draft', label: 'Draft', count: 12 },
+          ]}
+        />
+        <div class='nw-filters'>
+          <Button size='sm' variant='outline' icon={<Icon name='filter' size={16} />}>
+            Filter
+          </Button>
+          <Button size='sm' icon={<Icon name='plus' size={16} />}>Add</Button>
+        </div>
+      </Card.Header>
+      <ResponsiveTable
+        caption={<span class='nw-sr-only'>Products</span>}
+        rows={PRODUCTS}
+        getRowKey={(product) => product.sku}
+        columns={[
+          {
+            key: 'name',
+            label: 'Product',
+            priority: 'primary',
+            cell: ({ name, sku, icon }) => (
+              <span class='nw-person'>
+                <Tile icon={icon} />
+                <span>
+                  <strong>{name}</strong>
+                  <small>{sku}</small>
+                </span>
+              </span>
+            ),
+          },
+          {
+            key: 'status',
+            label: 'Status',
+            cell: (product) => {
+              const { label, variant, icon } = PRODUCT_STATUS[product.status];
+              return <Badge variant={variant} iconStart={<Icon name={icon} />}>{label}</Badge>;
+            },
+          },
+          {
+            key: 'stock',
+            label: 'Stock',
+            priority: 'tertiary',
+            cell: ({ name, stock }) => (
+              <span class='nw-stock'>
+                <Progress
+                  size='sm'
+                  label={`Stock of ${name}`}
+                  max={60}
+                  value={stock}
+                />
+                <span class='nw-num'>{stock}</span>
+              </span>
+            ),
+          },
+          { key: 'price', label: 'Price', align: 'end', cell: ({ price }) => money(price) },
+        ]}
+      />
+      <Card.Footer>
+        <Pages
+          label='Pages of products'
+          meta='1 to 6 of 231'
+          href={screenHref('components#products')}
+          last={39}
+        />
+      </Card.Footer>
+    </Card>
+  );
+}
+
+function DispatchDays() {
+  return (
+    <Widget
+      title='Dispatch'
+      icon='calendar'
+      aside={<Count>4 days</Count>}
+      footer={<Button variant='outline'>Book a pickup</Button>}
+    >
+      <Calendar
+        mode='range'
+        defaultMonth='2026-12-01'
+        defaultValue={['2026-12-08', '2026-12-11']}
+        today='2026-12-04'
+        weekStartsOn={1}
+        isDateDisabled={(date) => new Date(date).getUTCDay() === 0 || date === '2026-12-25'}
+      />
+      <Facts rows={[['Orders', '38'], ['Parcels', '44'], ['Weight', '212 kg']]} />
+    </Widget>
+  );
+}
+
+/** Closed, it stands on the page through `preview.css`. Its button opens it as a real dialog. */
+function RefundDialog() {
+  const stage = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const still = (value: boolean) =>
+    stage.current!.querySelector('dialog')!.toggleAttribute('inert', value);
+  // A closed dialog must not take the focus, and an open one needs it at once.
+  useLayoutEffect(() => void still(!open), [open]);
+  return (
+    <div class='nw-widget nw-stage' ref={stage}>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          still(!next);
+          setOpen(next);
+        }}
+        triggerLabel='Open as a dialog'
+        title='Refund SO-10477?'
+        description='Elena García gets the money back in 3 to 5 days.'
+        mediaIcon={<Icon name='undo' size='1.25em' />}
+        summary={
+          <Facts
+            rows={[['Paid', money(56)], ['Delivery', money(-7)]]}
+            total={['Refund', money(49)]}
+          />
+        }
+        cancelLabel='Keep order'
+        actionLabel='Refund $49.00'
+      >
+        <Checkbox defaultChecked>Put the teapot back in stock</Checkbox>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/** Closed, it stands on the page through `preview.css`. Its button opens it as a real menu. */
+function OrderMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Widget title='Order menu' icon='ellipsis'>
+      <div class='nw-still-menu'>
+        <ActionMenu.Root open={open} onOpenChange={setOpen}>
+          <ActionMenu.Trigger class='ns-btn' data-variant='outline' data-size='md'>
+            Actions <Icon name='chevron-down' size={16} />
+          </ActionMenu.Trigger>
+          <ActionMenu.Content class='ns-menu-items__content' aria-label='Actions for SO-10477'>
+            <MenuItems
+              onClose={() => setOpen(false)}
+              items={[
+                { id: 'number', kind: 'label', label: 'SO-10477' },
+                { id: 'edit', label: 'Edit order', shortcut: 'E' },
+                { id: 'print', label: 'Print packing slip', shortcut: 'P' },
+                { id: 'copy', label: 'Copy order', shortcut: 'C' },
+                {
+                  id: 'mine',
+                  kind: 'checkbox',
+                  label: 'Assign to me',
+                  checked: true,
+                  onCheckedChange() {},
+                },
+                { id: 'line', kind: 'separator' },
+                { id: 'cancel', label: 'Cancel order', intent: 'destructive', shortcut: 'X' },
+              ]}
+            />
+          </ActionMenu.Content>
+        </ActionMenu.Root>
+      </div>
+      <Person name='Nora Keller' detail='Assigned to this order' />
+    </Widget>
+  );
+}
+
+function Messages() {
+  return (
+    <Widget
+      title='Messages'
+      icon='bell'
+      aside={<Count>4</Count>}
+      footer={
+        <Button variant='outline' icon={<Icon name='check' size={16} />}>Mark all as read</Button>
+      }
+    >
+      <InlineNotice variant='success' title='SO-10482 shipped'>
+        Maya Rossi has the tracking link.
+      </InlineNotice>
+      <InlineNotice variant='warning' title='Linen apron: 4 left'>
+        Geneva. At the current rate, sold out in 2 days.
+      </InlineNotice>
+      <InlineNotice
+        variant='destructive'
+        title='Payment declined'
+        actions={<Button size='xs' variant='link'>Try again</Button>}
+      >
+        SO-10477 is still open: $56.00.
+      </InlineNotice>
+      <InlineNotice variant='info' title='Teapots arrive on 9 December'>
+        40 pieces from the supplier.
+      </InlineNotice>
+    </Widget>
+  );
+}
+
+function NotificationSettings() {
+  return (
+    <Widget title='Notifications' icon='mail'>
+      <Switch defaultChecked description='An email for each order'>New orders</Switch>
+      <Switch defaultChecked description='When fewer than 5 are left'>Low stock</Switch>
+      <Switch defaultChecked description='At once, also by text message'>Failed payments</Switch>
+      <Switch description='Monday at 08:00'>Weekly report</Switch>
+    </Widget>
+  );
+}
+
+function ProductFilter() {
+  return (
+    <Widget
+      title='Filters'
+      icon='filter'
+      aside={<Button size='xs' variant='link'>Reset</Button>}
+      footer={<Button>Show 128 products</Button>}
+    >
+      <Slider
+        label='Price in dollars'
+        labels={['Lowest price', 'Highest price']}
+        thumbs={2}
+        max={200}
+        defaultValues={[40, 144]}
+        value
+      />
+      <Checkbox defaultChecked>In stock</Checkbox>
+      <Checkbox defaultChecked>Almost sold out</Checkbox>
+      <Checkbox>Sold out</Checkbox>
+      <div class='nw-badges'>
+        <Badge emphasis='outline' variant='muted'>Kitchen</Badge>
+        <Badge emphasis='outline' variant='muted'>Handmade</Badge>
+        <Badge emphasis='outline' variant='muted'>Gifts</Badge>
+      </div>
+    </Widget>
+  );
+}
+
+const FILES = [
+  ['products.csv', '1,204 of 1,880 rows', 64, 'primary'],
+  ['customers.csv', '3,057 rows added', 100, 'success'],
+  ['prices.csv', 'Row 212 has no price', 30, 'destructive'],
+] as const;
+
+function FileImport() {
+  return (
+    <Widget
+      title='Import'
+      icon='upload'
+      footer={
+        <>
+          <Button variant='outline'>Stop import</Button>
+          <Button variant='secondary' loading>Working</Button>
+        </>
+      }
+    >
+      {FILES.map(([name, detail, value, variant]) => (
+        <div key={name} class='nw-file'>
+          <span class='nw-row'>
+            <strong>{name}</strong>
+            <span class='nw-num'>{value}%</span>
+          </span>
+          <Progress label={name} value={value} variant={variant} />
+          <small>{detail}</small>
+        </div>
+      ))}
+    </Widget>
+  );
+}
+
+function NewOrder() {
+  return (
+    <Widget
+      title='New order'
+      icon='cart'
+      footer={
+        <>
+          <Button iconPosition='right' icon={<Icon name='chevron-right' size={16} />}>
+            Continue
+          </Button>
+          <Button variant='outline'>Back</Button>
+        </>
+      }
+    >
+      <Stepper
+        aria-label='Steps of the order'
+        steps={[
+          { id: 'customer', title: 'Customer', status: 'complete' },
+          { id: 'products', title: 'Products', status: 'complete' },
+          { id: 'delivery', title: 'Delivery', status: 'current' },
+        ]}
+      />
+      <Facts
+        rows={[
+          ['2 × Oak tray', money(150)],
+          ['1 × Wool throw', money(118)],
+          ['Delivery', money(10)],
+        ]}
+        total={['Total', money(278)]}
+      />
+    </Widget>
+  );
+}
+
+const TEAM = [
+  ['Nora Keller', 'Geneva', 'Owner'],
+  ['Samir Benali', 'Geneva', 'Manager'],
+  ['Ines Lopes', 'Warehouse', 'Packing'],
+];
+
+function Team() {
+  return (
+    <Widget
+      title='Team'
+      icon='users'
+      aside={<Count>{TEAM.length}</Count>}
+      footer={
+        <Button variant='outline' icon={<Icon name='user-plus' size={16} />}>
+          Send invitation
+        </Button>
+      }
+    >
+      {TEAM.map(([name, place, role]) => (
+        <div key={name} class='nw-row'>
+          <Person name={name} detail={place} />
+          <Select
+            aria-label={`Role of ${name}`}
+            defaultValue={role}
+            options={choices('Owner', 'Manager', 'Packing')}
+          />
+        </div>
+      ))}
+      <FormField label='Invite' name='invite'>
+        <Input
+          id='invite'
+          name='invite'
+          type='email'
+          placeholder='name@acme.example'
+          iconStart={<Icon name='mail' />}
+        />
+      </FormField>
+    </Widget>
+  );
+}
+
+function Returns() {
+  return (
+    <Widget title='Returns' icon='undo'>
+      <EmptyState heading='No returns yet'>
+        <p>When a customer sends something back, you find it here.</p>
+        <Button variant='outline' icon={<Icon name='plus' size={16} />}>Create a return</Button>
+      </EmptyState>
+    </Widget>
+  );
+}
+
+/** Each row shows one component in the states that its properties set. */
+function States() {
+  const states = [
+    { label: 'Normal' },
+    { label: 'Error', error: true },
+    { label: 'Disabled', disabled: true },
+  ];
+  return (
+    <Widget title='States' icon='settings' wide='all'>
+      <table class='nw-states'>
+        <thead>
+          <tr>
+            <td />
+            {states.map(({ label }) => <th key={label} scope='col'>{label}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope='row'>Buttons</th>
+            <td>
+              <Button size='sm'>Save</Button>
+              <Button size='sm' variant='outline'>Print</Button>
+            </td>
+            <td>
+              <Button size='sm' variant='destructive'>Delete</Button>
+            </td>
+            <td>
+              <Button size='sm' disabled>Save</Button>
+              <Button size='sm' variant='outline' disabled>Print</Button>
+            </td>
+          </tr>
+          <tr>
+            <th scope='row'>Field</th>
+            {states.map(({ label, ...state }) => (
+              <td key={label}>
+                <Input aria-label={`Field, ${label}`} value='Oak tray' {...state} />
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <th scope='row'>Checkbox</th>
+            {states.map(({ label, ...state }) => (
+              <td key={label}>
+                <Checkbox defaultChecked {...state}>In stock</Checkbox>
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <th scope='row'>Switch</th>
+            {states.map(({ label, ...state }) => (
+              <td key={label}>
+                <Switch defaultChecked {...state}>Online</Switch>
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+    </Widget>
+  );
+}
+
+/** Everyday tasks of one shop, so each basic component stands where an app would use it. */
+function Components() {
+  return (
+    <NorthwindShell active='components'>
+      <div class='nw-page'>
+        <PageHeader
+          title='Components'
+          description='Forms, lists, messages and dialogs of the shop'
+        />
+        <div class='nw-grid'>
+          <OrderSummary />
+          <CustomerForm />
+          <DeliveryChoice />
+          <ProductTable />
+          <DispatchDays />
+          <RefundDialog />
+          <OrderMenu />
+          <Messages />
+          <NotificationSettings />
+          <ProductFilter />
+          <FileImport />
+          <NewOrder />
+          <Team />
+          <Returns />
+          <States />
+        </div>
+      </div>
+    </NorthwindShell>
+  );
+}
+
+export const examples = { components: Components };

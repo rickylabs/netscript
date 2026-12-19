@@ -196,19 +196,22 @@ export async function start(
     }, { capture: true, signal });
   }
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
-  const open = (screen: string): void => {
+  const open = (target: string): void => {
+    const [screen, part] = target.split('#');
     if (!loaders[screen]) return;
     if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
     const url = new URL(location.href);
     url.searchParams.set('component', screen);
     history.replaceState(null, '', url);
-    update({ component: screen }).catch(fail);
+    update({ component: screen })
+      .then(() => part && document.getElementById(part)?.scrollIntoView())
+      .catch(fail);
   };
   mount.addEventListener('click', (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
     if (!link) return;
     event.preventDefault();
-    open(new URLSearchParams(link.getAttribute('href')!.slice(1)).get('component')!);
+    open(link.getAttribute('href')!.slice('?component='.length));
   });
   addEventListener('ns-preview-navigate', (event) => open((event as CustomEvent<string>).detail));
   // Example forms demonstrate controls; submitting must not navigate the static preview.

@@ -841,6 +841,55 @@ test('a shared theme does not show the default theme first', async ({ page }) =>
   await expect(root).toHaveAttribute('data-flavor', 'cloud');
 });
 
+test('the components screen shows an open dialog and menu that also work', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('assets/fresh-ui/screens/?component=components');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(page.locator('#preview .nw-grid > *')).toHaveCount(15);
+  expect(await page.evaluate(() => [scrollY, document.activeElement === document.body])).toEqual([
+    0,
+    true,
+  ]);
+  expect(await root.evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+
+  // Closed, the dialog stands on the page, but no key or click reaches its buttons.
+  const dialog = page.locator('.nw-stage dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveJSProperty('open', false);
+  await expect(dialog).toHaveJSProperty('inert', true);
+  const open = page.getByRole('button', { name: 'Open as a dialog' });
+  await open.click();
+  await expect(dialog).toHaveJSProperty('open', true);
+  await expect(dialog).toHaveJSProperty('inert', false);
+  await expect(dialog.getByRole('button', { name: 'Keep order' })).toBeVisible();
+  expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveJSProperty('open', false);
+  await expect(dialog).toHaveJSProperty('inert', true);
+  await expect(open).toBeFocused();
+
+  const menu = page.locator('.nw-still-menu .ns-menu-items__content');
+  await expect(menu).toBeVisible();
+  const actions = page.getByRole('button', { name: 'Actions', exact: true });
+  await actions.click();
+  await expect(actions).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(actions).toHaveAttribute('aria-expanded', 'false');
+
+  // An entry of the navigation leads to the part that shows it.
+  await page.goto('assets/fresh-ui/screens/?component=orders');
+  await expect(root).toHaveAttribute('data-preview-ready', 'orders');
+  await page.locator('a[href="?component=components#products"]').evaluate((link) =>
+    (link as HTMLElement).click()
+  );
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(page.locator('#products')).toBeInViewport();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
 test('builder initial requests obey payload budgets and defer the catalog, codec and unrelated previews', async ({ page }) => {
   const responses = new Map<string, BrowserResponse>();
   const requests: string[] = [];

@@ -1,6 +1,6 @@
 import { CommandPalette } from '@app/components/ui/command-palette.tsx';
 import { navigate, NorthwindShell } from './shell.tsx';
-import { OverviewContent } from './overview.tsx';
+import { NORTHWIND_OVERVIEW, OverviewPage } from './overview.tsx';
 import { ORDERS } from './northwind.ts';
 
 /**
@@ -9,10 +9,10 @@ import { ORDERS } from './northwind.ts';
  */
 function Command() {
   return (
-    <NorthwindShell active='command' title='Search'>
+    <NorthwindShell active='command'>
       <div class='nw-command-stage'>
         <div class='nw-command-backdrop' inert aria-hidden='true'>
-          <OverviewContent />
+          <OverviewPage data={NORTHWIND_OVERVIEW} />
         </div>
         <div class='nw-command-layer'>
           <CommandPalette
@@ -26,8 +26,8 @@ function Command() {
                 label: 'Recent orders',
                 items: ORDERS.slice(0, 3).map((order) => ({
                   id: order.id,
-                  label: `${order.id} · ${order.customer}`,
-                  kind: order.company,
+                  label: `${order.id}, ${order.customer}`,
+                  kind: order.city,
                   type: 'page' as const,
                   onSelect: () => navigate('order'),
                 })),
