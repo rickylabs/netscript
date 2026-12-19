@@ -11,13 +11,10 @@ import {
   createContractAuthorizer,
 } from '@netscript/service/auth';
 import { isLocalHost, type Mail } from './adapters/mail.ts';
-import type { SignIn } from './application/accounts.ts';
-import type { Shop } from './application/shop.ts';
 import { createRouter, type Router } from './router.ts';
+import type { ShopV1Dependencies } from './routers/v1.ts';
 
-export interface ShopServiceDependencies {
-  readonly shop: Shop;
-  readonly signIn: SignIn;
+export interface ShopServiceDependencies extends ShopV1Dependencies {
   readonly mail: Pick<Mail, 'mode' | 'inbox'>;
   /** Ways to prove an identity: a background job of this installation, or a signed-in person. */
   readonly authenticators: readonly AuthenticatorPort[];
@@ -26,9 +23,9 @@ export interface ShopServiceDependencies {
 }
 
 export function createShopService(
-  { shop, signIn, mail, authenticators, port, database }: ShopServiceDependencies,
+  { mail, authenticators, port, database, ...useCases }: ShopServiceDependencies,
 ): ServiceBuilder<Router> {
-  const router = createRouter({ shop, signIn });
+  const router = createRouter(useCases);
   const service = createServicePreset(router, {
     auth: {
       authn: {
@@ -42,7 +39,7 @@ export function createShopService(
     version: '1.0.0',
     port,
     db: database,
-    openapi: { title: 'Shop API', description: 'Accounts, products, customers and orders' },
+    openapi: { title: 'Shop API', description: 'Catalogue, checkout, accounts and orders' },
     bodyLimit: { maxBytes: 1024 * 1024 },
   });
   return mail.mode === 'inbox' ? service.route('get', '/inbox', localInbox(mail)) : service;

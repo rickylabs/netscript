@@ -1,0 +1,17 @@
+import { defineScheduledTrigger, enqueueJob } from '@netscript/plugin-triggers-core/builders';
+import type { JobDefinition } from '@netscript/plugin-workers-core';
+
+const checkout = { id: 'checkout' as JobDefinition<'checkout'>['id'], name: 'Checkout', topic: 'default' } satisfies JobDefinition<'checkout'>;
+
+/** Every five minutes the job completes or undoes checkouts that stopped on their way. */
+export const unfinishedCheckouts = defineScheduledTrigger(
+  () => Promise.resolve([enqueueJob(checkout, { payload: {} })]),
+  {
+    id: 'unfinished-checkouts',
+    description: 'Completes or undoes checkouts that stopped, so they do not keep the stock.',
+    cron: '*/5 * * * *',
+    timezone: 'UTC',
+    tags: ['orders'],
+  },
+);
+export default unfinishedCheckouts;

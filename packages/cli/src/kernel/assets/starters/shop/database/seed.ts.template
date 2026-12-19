@@ -13,27 +13,43 @@ const CUSTOMERS = [
   { email: 'priya.shah@example.com', name: 'Priya Shah', company: null, address: '24 Clerkenwell Road, London EC1M 5PQ', country: 'United Kingdom' },
 ];
 
-/** Each variant is a SKU, a name, a price in cents and the units in stock. */
+/**
+ * Each variant is a SKU, a name, a price in cents and the units in stock.
+ *
+ * The pictures are in `static/pictures` of the web app. A variant with its own look has its own.
+ */
 const PRODUCTS: readonly {
   slug: string;
   name: string;
   category: string;
   description: string;
-  variants: readonly (readonly [sku: string, name: string, price: number, stock: number])[];
+  variants: readonly (readonly [
+    sku: string,
+    name: string,
+    price: number,
+    stock: number,
+    picture?: string,
+  ])[];
 }[] = [
   {
     slug: 'form-oak-chair',
     name: 'Form oak chair',
     category: 'Furniture',
     description: 'A dining chair of solid oak with a curved back. It comes assembled.',
-    variants: [['CHAIR-OAK', 'Natural oak', 24900, 48], ['CHAIR-SMOKED', 'Smoked oak', 26900, 12]],
+    variants: [
+      ['CHAIR-OAK', 'Natural oak', 24900, 48],
+      ['CHAIR-SMOKED', 'Smoked oak', 26900, 12, 'form-oak-chair-smoked'],
+    ],
   },
   {
     slug: 'arc-desk-lamp',
     name: 'Arc desk lamp',
     category: 'Lighting',
     description: 'A dimmable desk lamp of steel. The arm turns in every direction.',
-    variants: [['LAMP-BLACK', 'Black', 8950, 76], ['LAMP-WHITE', 'White', 8950, 34]],
+    variants: [
+      ['LAMP-BLACK', 'Black', 8950, 76],
+      ['LAMP-WHITE', 'White', 8950, 34, 'arc-desk-lamp-white'],
+    ],
   },
   {
     slug: 'merino-wool-throw',
@@ -42,8 +58,8 @@ const PRODUCTS: readonly {
     description: 'A soft throw of merino wool, 130 by 180 centimetres.',
     variants: [
       ['THROW-SAND', 'Sand', 12900, 32],
-      ['THROW-GRAPHITE', 'Graphite', 12900, 9],
-      ['THROW-MOSS', 'Moss', 12900, 0],
+      ['THROW-GRAPHITE', 'Graphite', 12900, 9, 'merino-wool-throw-graphite'],
+      ['THROW-MOSS', 'Moss', 12900, 0, 'merino-wool-throw-moss'],
     ],
   },
   {
@@ -51,7 +67,10 @@ const PRODUCTS: readonly {
     name: 'Stoneware mugs',
     category: 'Tableware',
     description: 'Mugs with a matt glaze. Each one holds 300 millilitres.',
-    variants: [['MUG-2', 'Set of 2', 4500, 124], ['MUG-4', 'Set of 4', 8200, 61]],
+    variants: [
+      ['MUG-2', 'Set of 2', 4500, 124],
+      ['MUG-4', 'Set of 4', 8200, 61, 'stoneware-mugs-4'],
+    ],
   },
   {
     slug: 'studio-wall-shelf',
@@ -79,7 +98,7 @@ const PRODUCTS: readonly {
     name: 'Halo pendant light',
     category: 'Lighting',
     description: 'A ring of warm light on a cable that you can shorten.',
-    variants: [['PENDANT-30', '30 cm', 22900, 26], ['PENDANT-45', '45 cm', 28900, 11]],
+    variants: [['PENDANT-30', '30 cm', 22900, 26], ['PENDANT-45', '45 cm', 28900, 1]],
   },
 ];
 
@@ -89,6 +108,7 @@ const DAYS_AGO = [
   ...[0, 0, 1, 2, 2, 2, 4, 5, 6, 6, 9, 10, 12, 12, 13, 16, 17, 17, 19, 20],
   ...[21, 21, 22, 25, 27, 29, 31, 33, 33, 36, 38, 40, 42, 45, 45, 48, 50, 54, 57, 59],
 ];
+const picture = (name: string) => `/pictures/${name}.svg`;
 const FIRST_REFERENCE = 10482;
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -131,9 +151,17 @@ export async function seedShop(now = new Date()): Promise<void> {
       where: { slug: product.slug },
       create: {
         ...product,
+        image: picture(product.slug),
         sellerId: seller.id,
         variants: {
-          create: options.map(([sku, name, price, stock], position) => ({ sku, name, price, stock, position })),
+          create: options.map(([sku, name, price, stock, image], position) => ({
+            sku,
+            name,
+            price,
+            stock,
+            position,
+            image: image ? picture(image) : null,
+          })),
         },
       },
       update: {},
@@ -164,8 +192,11 @@ export async function seedShop(now = new Date()): Promise<void> {
       };
     });
     const total = lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0);
+    const unpaid = ['pending', 'awaiting_payment', 'cancelled'].includes(status);
     await client.orderGroup.create({
       data: {
+        token: crypto.randomUUID(),
+        payment: unpaid ? null : `test-${reference}`,
         customerId: customer.id,
         currency: seller.currency,
         amount: total,

@@ -1,0 +1,18 @@
+/** A payment provider for development. It charges nothing. */
+import type { PaymentProvider } from '../application/payments.ts';
+
+/** The checkout page offers two test payments. One of them is declined. */
+const DECLINED = 'test-declined';
+
+/** Replace it with an adapter for your payment provider. See `starter/README.md`. */
+export function createTestPayments(): PaymentProvider {
+  return {
+    charge: ({ reference, method }) =>
+      Promise.resolve(
+        method === DECLINED
+          ? { declined: 'The test payment was declined. Nothing was charged.' }
+          : { id: `test-${reference}` },
+      ),
+    refund: () => Promise.resolve(),
+  };
+}

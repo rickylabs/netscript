@@ -90,6 +90,7 @@ function NoAccess({ email }: { email: string }) {
         can add you.
       </p>
       <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
+        <Button type='link' href={appRoutes.purchases.href()}>Your orders</Button>
         <Button type='submit' variant='outline'>Sign out</Button>
       </form>
     </>

@@ -113,3 +113,16 @@
   line-height: 1.6;
   white-space: pre-wrap;
 }
+.shop-refund summary {
+  cursor: pointer;
+  font-size: .875rem;
+}
+.shop-refund p {
+  margin: .75rem 0 1rem;
+  color: var(--ns-muted-fg);
+  font-size: .875rem;
+  line-height: 1.6;
+}
+.shop-refund form {
+  margin: 0;
+}

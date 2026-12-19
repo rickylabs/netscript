@@ -47,9 +47,33 @@ function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) 
       <dl class='shop-totals'>
         <div>
           <dt>{order.status === 'refunded' ? 'Refunded' : 'Order total'}</dt>
-          <dd>{money(order.amount)}</dd>
+          <dd>{money(Math.abs(order.amount))}</dd>
         </div>
       </dl>
+    </section>
+  );
+}
+
+/** The question opens in the page, so nobody returns money with one wrong click. */
+function Refund({ order, locale }: { order: OrderDetail; locale?: string }) {
+  if (order.status !== 'paid' && order.status !== 'shipped') return null;
+  return (
+    <section class='workspace-section'>
+      <header class='workspace-section-heading'>
+        <h2>Refund</h2>
+      </header>
+      <details class='shop-refund'>
+        <summary>Refund this order</summary>
+        <p>
+          The customer gets {scaffoldAmount(order.amount, order.currency, locale)} back.{' '}
+          {order.status === 'paid'
+            ? 'The items go back to the stock.'
+            : 'The items are already sent, so the stock stays the same.'}
+        </p>
+        <form method='post' action={`/admin/orders/${order.id}/refund`} f-client-nav={false}>
+          <Button type='submit' variant='destructive'>Return the payment</Button>
+        </form>
+      </details>
     </section>
   );
 }
@@ -104,6 +128,7 @@ function OrderAside({ order, locale }: { order: OrderDetail; locale?: string }) 
           ))}
         </dl>
       </section>
+      <Refund order={order} locale={locale} />
     </>
   );
 }
