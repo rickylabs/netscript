@@ -44,7 +44,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const code = q<HTMLTextAreaElement>('[data-preset-code]');
   const status = q<HTMLElement>('[data-builder-status]');
   const full = q<HTMLAnchorElement>('[data-full-page]');
-  /** The color fields: `primary` for both schemes, `primaryDark` for an own dark color. */
+  /** The color fields: `primary` for both schemes, `primaryDark` for a separate dark color. */
   const colorKeys = ['primary', 'primaryDark'] as const;
   const colorField = (key: string) => q<HTMLInputElement>(`[data-brand-color="${key}"]`);
   const colorSwatch = (key: string) => q<HTMLInputElement>(`[data-brand-swatch="${key}"]`);

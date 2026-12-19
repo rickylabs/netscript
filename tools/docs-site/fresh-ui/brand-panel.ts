@@ -1,7 +1,7 @@
 /**
  * The result of the reader's colors in the builder panel: corrected shades, swatches, label and
  * the `ui:theme` command. This module loads with the first color, together with the theme
- * function, so a visit without an own color does not pay for it.
+ * function, so a visit without a custom color does not pay for it.
  */
 import { type BrandColors, type BrandOutcome, brandTheme } from './brand.ts';
 

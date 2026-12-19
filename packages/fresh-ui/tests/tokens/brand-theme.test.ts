@@ -158,7 +158,7 @@ Deno.test('generateBrandTheme reads every way to write an opaque color and names
   }
 });
 
-Deno.test('generateBrandTheme keeps the brand color in dark mode while it shows, or takes an own dark color', async () => {
+Deno.test('generateBrandTheme keeps the brand color in dark mode while it shows, or takes a separate dark color', async () => {
   const studioCss = await loadStudioCss();
   const dark = (primary: string, primaryDark?: string) =>
     generateBrandTheme({
@@ -182,7 +182,7 @@ Deno.test('generateBrandTheme keeps the brand color in dark mode while it shows,
   assertEquals(dark('#000000').darkPrimary, '#eeeeee');
   assertEquals(dark('#eeeeee').darkPrimary, '#eeeeee');
 
-  // An own dark color is exact, also when only its focus ring needs a lighter shade.
+  // A separate dark color is exact, also when only its focus ring needs a lighter shade.
   const own = dark('#2563eb', '#1e1b8f');
   assertEquals(own.darkPrimary, '#1e1b8f');
   assertEquals(

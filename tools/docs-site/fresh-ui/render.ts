@@ -374,7 +374,7 @@ export function builderPage(
       'From the theme',
       colorField('primary', 'Primary color', '#0b5fff') +
         colorField('primaryDark', 'Color in dark mode', 'Automatic') +
-        '<p class="ns-pick__hint" id="ns-brand-hint">Enter a hex code, a color name or a value like oklch(55% 0.19 260). Buttons keep this color. Dark mode makes it lighter only if it is hard to see there, unless you set an own color.</p>' +
+        '<p class="ns-pick__hint" id="ns-brand-hint">Enter a hex code, a color name or a value like oklch(55% 0.19 260). Buttons keep this color. Dark mode makes it lighter only if it is hard to see there, unless you set one for it.</p>' +
         '<button type="button" data-brand-reset hidden>Use the colors of the theme</button>' +
         '<div class="ns-brand__result" role="status"><p data-brand-message></p><p data-brand-note hidden>With your color, these parts would have too little contrast. They use these shades instead.</p><ul data-brand-shades></ul></div>',
     ) +

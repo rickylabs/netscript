@@ -266,7 +266,7 @@ test('your colors match ui:theme, stay in the share link and list corrected shad
   await expect.poll(primary).toEqual([255, 255, 0]);
   await expect(command).toContainText('ui:theme --primary "#ffff00"');
   await expect(swatch).toHaveValue('#ffff00');
-  // An own color for dark mode joins the command and the link.
+  // A separate color for dark mode joins the command and the link.
   const darkField = page.getByLabel('Color in dark mode', { exact: true });
   await darkField.fill('#7c3aed');
   await darkField.press('Enter');

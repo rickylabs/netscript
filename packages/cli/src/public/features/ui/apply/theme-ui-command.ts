@@ -33,7 +33,10 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     .description(
       'Set the brand color, corner radius and font in assets/tokens.css, with a WCAG AA contrast check',
     )
-    .option('--primary <color:string>', 'Brand color: hex, a color name, rgb(), hsl() or oklch(), opaque (e.g. #2563eb)')
+    .option(
+      '--primary <color:string>',
+      'Brand color: hex, a color name, rgb(), hsl() or oklch(), opaque (e.g. #2563eb)',
+    )
     .option(
       '--primary-dark <color:string>',
       'Brand color in dark mode (default: --primary, made lighter if it is hard to see there)',
@@ -112,7 +115,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       ];
       if (primaries.length > 0) print(`  primary: ${primaries.join(', ')}`);
       if (result.brand.adjustments.length > 0) {
-        print('  other shades, because these roles would have too little contrast with this color:');
+        print(
+          '  other shades, because these roles would have too little contrast with this color:',
+        );
         for (const { scheme, role, requested, applied, minimum } of result.brand.adjustments) {
           print(`  - [${scheme}] --ns-${role}: ${applied} instead of ${requested} (${minimum}:1)`);
         }

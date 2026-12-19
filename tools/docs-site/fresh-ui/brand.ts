@@ -12,7 +12,7 @@ import { BRAND_THEME_START_MARKER } from '../../../packages/fresh-ui/src/tokens/
 /** The reader's colors. An empty string stands for the color of the theme. */
 export interface BrandColors {
   readonly primary: string;
-  /** An own color for dark mode. Without it, dark mode uses `primary`. */
+  /** A separate color for dark mode. Without it, dark mode uses `primary`. */
   readonly primaryDark: string;
 }
 

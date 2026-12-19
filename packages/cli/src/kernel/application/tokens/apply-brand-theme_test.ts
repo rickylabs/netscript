@@ -61,7 +61,7 @@ Deno.test('ui:theme rewrites only brand knobs, validates contrast, and preserves
   assertEquals(await fs.readFile('/app/assets/tokens.css'), updated);
 });
 
-Deno.test('ui:theme accepts any brand color, takes an own dark color and lists corrected shades', async () => {
+Deno.test('ui:theme accepts any brand color, takes a separate dark color and lists corrected shades', async () => {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
@@ -197,7 +197,10 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
     warnOutput,
     '`netscript tokens check` fails while they are there. Remove these lines. To keep the colors, set them with `netscript ui:theme --primary <color>`',
   );
-  assertStringIncludes(warnOutput, '`tokens/semantic.tokens.json` followed by `netscript tokens build`');
+  assertStringIncludes(
+    warnOutput,
+    '`tokens/semantic.tokens.json` followed by `netscript tokens build`',
+  );
   assertStringIncludes(warnOutput, checkBefore.report.failures[0].reason!);
 
   // P2-B decoy in app CSS behaves identically to a clean studio-utility app.

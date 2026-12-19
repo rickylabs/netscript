@@ -68,7 +68,7 @@ export interface BrandSchemeInput {
   readonly language?: string;
   /** The color as the developer gave it. */
   readonly primary: Color;
-  /** Keep the color as it is. Set for the light scheme and for an own dark color. */
+  /** Keep the color as it is. Set for the light scheme and for a separate dark color. */
   readonly exact: boolean;
   /** Color of a theme role before the change, or `undefined` when the theme has no such color. */
   readonly themeColor: (role: string) => Color | undefined;
