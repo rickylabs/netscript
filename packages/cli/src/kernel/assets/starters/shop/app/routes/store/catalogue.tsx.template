@@ -65,7 +65,7 @@ function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
           placeholder='Search products'
           value={query.search}
         />
-        <Select name='sort' aria-label='Order' options={SORTS} value={query.sort} />
+        <Select name='sort' aria-label='Sort by' options={SORTS} value={query.sort} />
         <Checkbox name='available' value='yes' defaultChecked={query.available}>In stock</Checkbox>
         <Button type='submit' variant='outline'>Apply</Button>
       </form>

@@ -116,13 +116,16 @@ export async function probeLastItem(base: string, staff: Visitor): Promise<void>
     (await staff.json('/admin/orders') as { readonly total: number }).total;
 
   const before = await orders();
-  const declined = await outcome(
-    await (await fillCart(base, slug, variant))('test-declined'),
-  );
+  const purchase = await (await fillCart(base, slug, variant))('test-declined');
+  const declined = await outcome(purchase);
   assert(declined.state === 'cancelled', 'A declined payment placed an order');
   assert(declined.html.includes('declined'), 'The page does not say that the payment was declined');
   assert(await orders() === before, 'A declined payment created an order');
   assert(await available(), 'A declined payment kept the stock');
+  assert(
+    (await purchase.visitor.html('/cart')).includes(`/products/${slug}`),
+    'A declined payment emptied the cart',
+  );
 
   // Both visitors have it in the cart before one of them orders.
   const send = await Promise.all([1, 2].map(() => fillCart(base, slug, variant)));

@@ -9,7 +9,7 @@ import {
   type PricedCart,
 } from '../../../contracts/versions/v1/shop.contract.ts';
 import { loadAccount } from './account.ts';
-import { cartCount, readCart, sendCart } from './cart.ts';
+import { countUnits, readCart, sendCart } from './cart.ts';
 import { sessionToken } from './session.ts';
 import {
   callContext,
@@ -24,7 +24,7 @@ import {
 
 /** What the header of every public page shows. It needs the cookies only. */
 export const storeHeader = (request: Request) => ({
-  cartCount: cartCount(request),
+  cartCount: countUnits(readCart(request)),
   signedIn: Boolean(sessionToken(request)),
 });
 export type StoreHeader = ReturnType<typeof storeHeader>;
@@ -124,6 +124,32 @@ export async function openCheckout(request: Request): Promise<Response | Checkou
   };
 }
 
+const isToken = (value: unknown): value is string =>
+  CheckoutInputSchema.shape.token.safeParse(value).success;
+
+/** Send the cart to the shop and start the job that completes the checkout. */
+async function startCheckout(
+  request: Request,
+  { token, amount, method, email, name, street, postcode, city, country }: z.output<
+    typeof checkoutForm
+  >,
+): Promise<void> {
+  const { client, context } = shopClient(request);
+  const { id } = await client.checkout.start({
+    token,
+    amount,
+    method,
+    email,
+    shipping: { name, address: `${street}, ${postcode} ${city}`, country },
+    lines: readCart(request),
+  }, { context });
+  // The checkout is saved. If the job does not start now, the scheduled job finds it later.
+  await workers().triggerJob(
+    { id: 'checkout', payload: { checkoutId: id }, correlationId: `checkout-${id}` },
+    { context: callContext(request) },
+  ).catch((error) => console.error('The checkout waits for the background jobs', error));
+}
+
 /** Handle the checkout form. The order page shows how it ends. */
 export async function submitCheckout(
   request: Request,
@@ -131,55 +157,40 @@ export async function submitCheckout(
   const foreign = refuseForeign(request);
   if (foreign) return foreign;
   const form = Object.fromEntries(await request.formData());
+  const input = checkoutForm.safeParse(form);
+  let errors: CheckoutView['errors'] = {};
+  let problem: string | undefined;
+  if (input.success) {
+    try {
+      await startCheckout(request, input.data);
+      const headers = new Headers();
+      sendCart(request, headers, input.data.token);
+      return redirect(`/orders/${input.data.token}`, headers);
+    } catch (error) {
+      problem = explain(error);
+    }
+  } else {
+    const wrong = new Set(input.error.issues.map(({ path }) => path[0]));
+    errors = Object.fromEntries(Object.entries(FIELDS).filter(([field]) => wrong.has(field)));
+    if (!Object.keys(errors).length) problem = 'Please send the form again.';
+  }
+
   const cart = await loadCart(request);
   if (cart.state !== 'ready') return undefined;
+  // The cart page says what is wrong with each product.
   if (cart.data.problem) return redirect('/cart');
-  const view = {
-    token: crypto.randomUUID(),
+  return {
+    // The shop can have the checkout although its answer got lost. The same token finds it again.
+    token: isToken(form.token) ? form.token : crypto.randomUUID(),
     cart: cart.data,
     values: Object.fromEntries(
       [...Object.keys(FIELDS), 'method'].map((field) => [field, String(form[field] ?? '')]),
     ),
+    errors,
+    problem,
   };
-
-  const input = checkoutForm.safeParse(form);
-  if (!input.success) {
-    const wrong = new Set(input.error.issues.map(({ path }) => path[0]));
-    const errors = Object.fromEntries(
-      Object.entries(FIELDS).filter(([field]) => wrong.has(field)),
-    );
-    return {
-      ...view,
-      errors,
-      problem: Object.keys(errors).length ? undefined : 'Please send the form again.',
-    };
-  }
-
-  const { token, amount, method, email, name, street, postcode, city, country } = input.data;
-  const { client, context } = shopClient(request);
-  try {
-    const { id } = await client.checkout.start({
-      token,
-      amount,
-      method,
-      email,
-      shipping: { name, address: `${street}, ${postcode} ${city}`, country },
-      lines: readCart(request),
-    }, { context });
-    // The checkout is saved. If the job does not start now, the scheduled job finds it later.
-    await workers().triggerJob(
-      { id: 'checkout', payload: { checkoutId: id }, correlationId: `checkout-${id}` },
-      { context: callContext(request) },
-    ).catch((error) => console.error('The checkout waits for the background jobs', error));
-  } catch (error) {
-    return { ...view, errors: {}, problem: explain(error) };
-  }
-  const headers = new Headers();
-  sendCart(request, headers, token);
-  return redirect(`/orders/${token}`, headers);
 }
 
-const isToken = (value: string) => CheckoutInputSchema.shape.token.safeParse(value).success;
 /** How long the order page waits for the checkout job before it shows that the job still runs. */
 const PATIENCE = 3000;
 

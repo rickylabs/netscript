@@ -49,7 +49,10 @@ function testShop() {
       checkouts.push(row);
       return Promise.resolve(row);
     },
-    find: (id) => Promise.resolve(checkouts.find((row) => row.id === id) ?? null),
+    find: (by) =>
+      Promise.resolve(
+        checkouts.find((row) => 'id' in by ? row.id === by.id : row.token === by.token) ?? null,
+      ),
     reserve(id) {
       const { lines, status } = checkouts.find((row) => row.id === id)!;
       if (status !== 'open') return Promise.resolve(false);
@@ -130,7 +133,7 @@ function testShop() {
       const { problem } = (await checkout.advance(id, step))!;
       if (problem) return await checkout.advance(id, 'cancel', problem);
     }
-    return (await store.find(id))!;
+    return (await store.find({ id }))!;
   };
   return {
     store,
@@ -209,6 +212,16 @@ Deno.test('a repeated request and a repeated step change nothing', async () => {
   assertEquals([orders.length, stock(), income(), confirmed], [1, [5, 0], 8950, ['SO-2']]);
 });
 
+Deno.test('a repeated request finds its checkout after the last unit is sold', async () => {
+  const { checkout, complete, orders } = testShop();
+  const input = order();
+  const { id } = await checkout.start(input);
+  await complete(id);
+  assertEquals(await checkout.start(input), { id });
+  assertEquals(orders.length, 1);
+  await assertRejects(() => checkout.start(order()), CartError, 'sold out');
+});
+
 Deno.test('a step cannot come before its turn', async () => {
   const { checkout } = testShop();
   const { id } = await checkout.start(order());
@@ -273,5 +286,5 @@ Deno.test('a cart with a wrong total, too many units or an unknown product canno
       message,
     );
   }
-  assertEquals(await store.find(1), null);
+  assertEquals(await store.find({ id: 1 }), null);
 });

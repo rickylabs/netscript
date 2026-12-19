@@ -55,8 +55,8 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
       );
     },
 
-    async find(id) {
-      const row = await database.checkout.findUnique({ where: { id } });
+    async find(by) {
+      const row = await database.checkout.findUnique({ where: by });
       return row && toCheckout(row);
     },
 
@@ -81,9 +81,11 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
               data: { stock: { decrement: quantity } },
             });
             if (taken.count === 0) {
-              throw new SoldOut(
-                soldOut(`${variant.product.name} (${variant.name})`, variant.stock),
-              );
+              // The line was read before another customer took the units.
+              const { stock } = await transaction.productVariant.findUniqueOrThrow({
+                where: { id: variantId },
+              });
+              throw new SoldOut(soldOut(`${variant.product.name} (${variant.name})`, stock));
             }
           }
           return true;

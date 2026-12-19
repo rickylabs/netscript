@@ -301,8 +301,11 @@ export const ShopContractV1 = {
       .meta(internal).output(z.object({ ids: z.array(id) })),
   },
   purchases: {
-    /** Everybody who has the token can read the purchase, so a customer needs no account. */
-    get: baseContract.route({ method: 'GET', path: '/shop/purchases/{token}' }).meta(open)
+    /**
+     * Everybody who has the token can read the purchase, so a customer needs no account.
+     * The token is a secret. It is not a part of the address, because addresses end up in logs.
+     */
+    get: baseContract.route({ method: 'POST', path: '/shop/purchases/open' }).meta(open)
       .input(z.object({ token: z.string().max(100) })).output(PurchaseSchema),
     /** The purchases of the signed-in person, found by their email address. */
     list: baseContract.route({ method: 'GET', path: '/shop/purchases' }).meta(signedIn)

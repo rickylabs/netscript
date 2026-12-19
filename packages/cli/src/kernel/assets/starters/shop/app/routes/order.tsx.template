@@ -47,7 +47,7 @@ function OrderItems({ order, locale }: { order: OrderDetail; locale?: string }) 
       <dl class='shop-totals'>
         <div>
           <dt>{order.status === 'refunded' ? 'Refunded' : 'Order total'}</dt>
-          <dd>{money(order.amount)}</dd>
+          <dd>{money(Math.abs(order.amount))}</dd>
         </div>
       </dl>
     </section>

@@ -197,8 +197,9 @@ Deno.test('everybody can read the catalogue and order without an account', async
 
 Deno.test('a purchase opens with its token, or for the person who bought it', async () => {
   const { call, customers } = testService();
-  assertEquals((await call(`/shop/purchases/${purchase.token}`)).body, purchase);
-  const unknown = await call(`/shop/purchases/${crypto.randomUUID()}`);
+  const open = (token: string) => call('/shop/purchases/open', undefined, { token });
+  assertEquals((await open(purchase.token)).body, purchase);
+  const unknown = await open(crypto.randomUUID());
   assertEquals(unknown.status, 404);
   assertEquals((await call('/shop/purchases')).status, 401);
   assertEquals((await call('/shop/purchases', 'maya')).body, [purchase]);

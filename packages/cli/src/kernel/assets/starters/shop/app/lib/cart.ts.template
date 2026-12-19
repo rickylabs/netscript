@@ -25,9 +25,19 @@ export function readCart(request: Request): CartLine[] {
   return CartSchema.safeParse(lines).data ?? [];
 }
 
-/** The number of units in the cart, for the header. */
-export const cartCount = (request: Request): number =>
-  readCart(request).reduce((sum, { quantity }) => sum + quantity, 0);
+function writeCart(request: Request, headers: Headers, lines: readonly CartLine[]): void {
+  const value = lines.filter(({ quantity }) => quantity > 0)
+    .map(({ variantId, quantity }) => `${variantId}x${quantity}`).join('.');
+  if (value) {
+    setCookie(headers, { ...cookieOptions(request), name: CART, value, maxAge: 30 * DAY });
+  } else {
+    deleteCookie(headers, CART, { path: '/' });
+  }
+}
+
+/** The number of units in a cart, for the header. */
+export const countUnits = (lines: readonly CartLine[]): number =>
+  lines.reduce((sum, { quantity }) => sum + quantity, 0);
 
 const changeSchema = z.object({
   variant: z.coerce.number().pipe(CartLineSchema.shape.variantId),
@@ -49,13 +59,7 @@ export async function changeCart(request: Request): Promise<Response> {
   else lines.push({ variantId, quantity });
 
   const headers = new Headers();
-  const value = lines.filter((known) => known.quantity > 0)
-    .map((known) => `${known.variantId}x${known.quantity}`).join('.');
-  if (value) {
-    setCookie(headers, { ...cookieOptions(request), name: CART, value, maxAge: 30 * DAY });
-  } else {
-    deleteCookie(headers, CART, { path: '/' });
-  }
+  writeCart(request, headers, lines);
   return redirect('/cart', headers);
 }
 
@@ -64,10 +68,24 @@ export function sendCart(request: Request, headers: Headers, token: string): voi
   setCookie(headers, { ...cookieOptions(request), name: SENT, value: token, maxAge: DAY });
 }
 
-/** The orders exist, so the cart that they came from is empty now. */
-export function emptySentCart(request: Request, headers: Headers, token: string): boolean {
-  if (readCookie(request, SENT) !== token) return false;
+/**
+ * The orders exist, so take what was ordered out of the cart that they came from.
+ *
+ * What the visitor has added since then stays. Returns the cart of the next request.
+ */
+export function takeOrdered(
+  request: Request,
+  headers: Headers,
+  token: string,
+  ordered: readonly CartLine[],
+): CartLine[] {
+  const cart = readCart(request);
+  if (readCookie(request, SENT) !== token) return cart;
+  const rest = cart.map(({ variantId, quantity }) => ({
+    variantId,
+    quantity: quantity - (ordered.find((line) => line.variantId === variantId)?.quantity ?? 0),
+  })).filter(({ quantity }) => quantity > 0);
+  writeCart(request, headers, rest);
   deleteCookie(headers, SENT, { path: '/' });
-  deleteCookie(headers, CART, { path: '/' });
-  return true;
+  return rest;
 }

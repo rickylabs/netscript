@@ -1,6 +1,6 @@
 /** The page of one purchase, from the payment to the delivery. Its address is the only key. */
 import { Alert, Button } from '@app/components/ui/mod.ts';
-import { emptySentCart } from '@app/lib/cart.ts';
+import { countUnits, readCart, takeOrdered } from '@app/lib/cart.ts';
 import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { loadPurchase, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
@@ -136,11 +136,10 @@ export const purchasePage = definePage().withRoute(appRoutes.purchase)
   .withMeta(() => ({ title: 'Order — {{projectName}}' }))
   .withLayer('purchase', PurchasePage, {
     loader: (ctx) => {
-      const { result, emptied } = ctx.data as { result: PurchaseProps['result']; emptied: boolean };
-      const header = storeHeader(ctx.req);
+      const { result, cartCount } = ctx.data as { result: PurchaseProps['result']; cartCount: number };
       return {
-        // The answer empties the cart, but this request still has it.
-        header: emptied ? { ...header, cartCount: 0 } : header,
+        // The answer changes the cart, so the cart of this request is not the right one.
+        header: { ...storeHeader(ctx.req), cartCount },
         result,
         locale: scaffoldLocale(ctx.req),
       };
@@ -155,10 +154,16 @@ export const purchasePage = definePage().withRoute(appRoutes.purchase)
       // The address opens the order, so other sites must not learn it from a link.
       'referrer-policy': 'no-referrer',
     });
-    const state = result.state === 'ready' ? result.data.state : undefined;
-    if (state === 'processing') headers.set('refresh', '1');
-    const emptied = state === 'placed' && emptySentCart(ctx.req, headers, token);
-    return { data: { result, emptied }, headers, status: result.state === 'missing' ? 404 : 200 };
+    const purchase = result.state === 'ready' ? result.data : undefined;
+    if (purchase?.state === 'processing') headers.set('refresh', '1');
+    const cart = purchase?.state === 'placed'
+      ? takeOrdered(ctx.req, headers, token, purchase.lines)
+      : readCart(ctx.req);
+    return {
+      data: { result, cartCount: countUnits(cart) },
+      headers,
+      status: result.state === 'missing' ? 404 : 200,
+    };
   })
   .build();
 export const { handler, default: page } = purchasePage;

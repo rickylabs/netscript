@@ -41,7 +41,7 @@ export interface CheckoutStore {
   variants(ids: readonly number[]): Promise<SellableVariant[]>;
   /** Save a checkout. A token that exists returns its checkout. */
   create(checkout: NewCheckout): Promise<Checkout>;
-  find(id: number): Promise<Checkout | null>;
+  find(by: { readonly id: number } | { readonly token: string }): Promise<Checkout | null>;
   /** Take all units from the stock, or none of them. */
   reserve(id: number): Promise<boolean | { readonly soldOut: string }>;
   pay(id: number, payment: string): Promise<boolean>;
@@ -104,7 +104,7 @@ export function createCheckout(
   /** Undo a checkout. One that has orders stays: then only a refund can return the money. */
   const cancel = async (id: number, problem: string): Promise<Outcome | null> => {
     for (;;) {
-      const checkout = await store.find(id);
+      const checkout = await store.find({ id });
       if (!checkout) return null;
       const { status } = checkout;
       if (status === 'placed') return { status, problem: null };
@@ -141,6 +141,9 @@ export function createCheckout(
 
     /** Accept a cart. Nothing is reserved or charged yet: the saga does that step by step. */
     async start({ lines, ...input }: CheckoutInput): Promise<{ id: number }> {
+      // A repeated request finds its checkout, also when the last unit is sold now.
+      const known = await store.find({ token: input.token });
+      if (known) return { id: known.id };
       const cart = await price(lines);
       if (cart.lines.length < lines.length) {
         throw new CartError('A product in your cart is not for sale any more.');
@@ -162,7 +165,7 @@ export function createCheckout(
       if (step === 'cancel') return await cancel(id, problem);
       // A status only moves forward, so another call can be faster a few times at most.
       for (;;) {
-        const checkout = await store.find(id);
+        const checkout = await store.find({ id });
         if (!checkout) return null;
         const { status } = checkout;
         const state = stepState(status, step);
