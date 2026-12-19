@@ -60,7 +60,9 @@ export const PAYLOAD_BUDGETS = {
   //   shortcuts and dialog lifecycle) and Direction no longer pulls cloneElement into the shared
   //   Preact chunk: browser-measured initial /create JavaScript 100,236 raw / 36,567 gzip after the
   //   two-pane builder merge (39,098 gzip before); ceilings unchanged.
-  builderJavaScript: { raw: 120_000, gzip: 38_600 },
+  // + #3070 six icons in the default set, the navigation and search slots of the sidebar and the
+  //   figure change on the overview screen: browser-measured 39,056 gzip; raised to the next 100.
+  builderJavaScript: { raw: 120_000, gzip: 39_100 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 
