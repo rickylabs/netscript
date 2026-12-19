@@ -211,6 +211,11 @@ export interface IconGlyphDefinition {
   readonly fillRule?: IconFillRule;
   /** Paints the paths with `currentColor` fill and no stroke, for solid glyphs. */
   readonly filled?: boolean;
+  /**
+   * CSS colors of the paths of a `filled` glyph, in the order of `paths`, for a glyph with several
+   * surfaces. A path without a color keeps `currentColor`.
+   */
+  readonly fills?: readonly (string | undefined)[];
 }
 
 /**
@@ -292,7 +297,11 @@ function copyGlyph(glyph: IconGlyph): IconGlyph {
   if (typeof glyph !== 'object' || glyph === null || !Array.isArray(glyph.paths)) {
     return Object.freeze({ paths: Object.freeze([]) });
   }
-  return Object.freeze({ ...glyph, paths: Object.freeze([...glyph.paths]) });
+  return Object.freeze({
+    ...glyph,
+    paths: Object.freeze([...glyph.paths]),
+    ...(glyph.fills === undefined ? undefined : { fills: Object.freeze([...glyph.fills]) }),
+  });
 }
 
 /**
@@ -638,7 +647,6 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
     iconSet ?? (isIconSet(context) ? context : LUCIDE_ICON_SET),
   );
   const glyph = resolved?.glyph;
-  const glyphPaint = glyph?.filled ? { fill: 'currentColor', stroke: 'none' } : undefined;
 
   return h(
     'svg',
@@ -659,7 +667,7 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
       xmlns: 'http://www.w3.org/2000/svg',
     },
     title === undefined ? null : h('title', null, title),
-    ...(glyph?.paths ?? []).map((d) =>
+    ...(glyph?.paths ?? []).map((d, index) =>
       h('path', {
         d,
         key: d,
@@ -667,7 +675,9 @@ export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
         'data-scope': 'icon',
         'vector-effect': 'non-scaling-stroke',
         ...(glyph?.fillRule === undefined ? undefined : { 'fill-rule': glyph.fillRule }),
-        ...glyphPaint,
+        ...(glyph?.filled
+          ? { fill: glyph.fills?.[index] ?? 'currentColor', stroke: 'none' }
+          : undefined),
       })
     ),
   );

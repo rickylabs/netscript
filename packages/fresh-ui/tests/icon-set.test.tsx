@@ -298,6 +298,24 @@ Deno.test('defineIconSet freezes a deep copy that caller mutation cannot change'
   assert(Object.isFrozen(ICON_SETS.geometric.glyphs.info));
 });
 
+Deno.test('a filled glyph gives each path its own color and keeps currentColor for the others', () => {
+  const fills = ['var(--side)', undefined];
+  const set = defineIconSet({
+    id: 'surfaces',
+    viewBox: '0 0 32 32',
+    glyphs: { check: { paths: ['M0 8V24', 'M8 0H24', 'M0 0H8'], fills, filled: true } },
+  });
+  fills[1] = 'red';
+  const html = render(<Icon name='check' iconSet={set} />);
+  assertEquals(attributeValues(html, 'fill'), [
+    'none',
+    'var(--side)',
+    'currentColor',
+    'currentColor',
+  ]);
+  assert(Object.isFrozen((set.glyphs.check as { readonly fills: readonly string[] }).fills));
+});
+
 Deno.test('dot glyphs paint a visible dot in every butt-capped built-in set', () => {
   // A zero-length `h.01`/`v.01` subpath only paints with a round or square cap.
   const zeroLengthDot = /^M[\d.\s-]+[hv]\.01$/;
