@@ -87,19 +87,6 @@ export function OverviewPage({ data }: { data: OverviewData }) {
             ))}
           </Item.Group>
         </Widget>
-        <Widget
-          title='Latest orders'
-          icon='package'
-          wide
-          flush
-          aside={
-            <Button type='link' size='sm' variant='outline' href={screenHref('orders')}>
-              All orders
-            </Button>
-          }
-        >
-          <OrderTable rows={data.orders} caption='Latest orders' />
-        </Widget>
         <Widget title='Revenue by category' icon='tag'>
           <ChartBlock
             variant='bar'
@@ -123,6 +110,19 @@ export function OverviewPage({ data }: { data: OverviewData }) {
               />
             ))}
           </Item.Group>
+        </Widget>
+        <Widget
+          title='Latest orders'
+          icon='package'
+          wide
+          flush
+          aside={
+            <Button type='link' size='sm' variant='outline' href={screenHref('orders')}>
+              All orders
+            </Button>
+          }
+        >
+          <OrderTable rows={data.orders} caption='Latest orders' />
         </Widget>
       </div>
     </div>

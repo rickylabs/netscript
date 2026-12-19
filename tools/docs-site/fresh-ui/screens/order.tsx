@@ -41,7 +41,8 @@ function Order() {
               aside={<Count>{ORDER_LINES.length}</Count>}
             >
               <ResponsiveTable
-                caption={<span class='shop-sr-only'>Items</span>}
+                caption='Items'
+                captionHidden
                 rows={ORDER_LINES}
                 getRowKey={(line) => line.sku}
                 summary={

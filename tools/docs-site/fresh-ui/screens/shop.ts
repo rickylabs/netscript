@@ -91,13 +91,13 @@ export const FIGURES: readonly ShopFigure[] = [
   },
 ];
 
-/** Revenue of each week, in dollars. The last week has two days. */
+/** Revenue of each week, in dollars, with the first day of the week. The last one has two days. */
 export const WEEKS = [
-  { label: '5–11 Nov', value: 59754, tone: 'primary' },
-  { label: '12–18 Nov', value: 62103, tone: 'primary' },
-  { label: '19–25 Nov', value: 63766, tone: 'primary' },
-  { label: '26 Nov–2 Dec', value: 79376, tone: 'primary' },
-  { label: '3–4 Dec', value: 19921, tone: 'primary' },
+  { label: '5 Nov', value: 59754, tone: 'primary' },
+  { label: '12 Nov', value: 62103, tone: 'primary' },
+  { label: '19 Nov', value: 63766, tone: 'primary' },
+  { label: '26 Nov', value: 79376, tone: 'primary' },
+  { label: '3 Dec', value: 19921, tone: 'primary' },
 ] as const;
 
 /** Revenue of each category, in dollars. */

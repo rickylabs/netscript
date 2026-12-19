@@ -130,8 +130,8 @@ export function Widget(
     aside?: Content;
     /** Buttons below the content. */
     footer?: Content;
-    /** Takes two of three columns, or the whole row. */
-    wide?: boolean | 'all';
+    /** Takes two of three columns, the whole row, or the whole row only where there are two columns. */
+    wide?: boolean | 'all' | 'of-two';
     /** The content reaches the edges, as a table does. */
     flush?: boolean;
     children: Content;
@@ -154,7 +154,7 @@ export function Widget(
 
 /** Number beside a title. */
 export function Count({ children }: { children: Content }) {
-  return <span class='shop-count'>{children}</span>;
+  return <Badge variant='muted' dot={false}>{children}</Badge>;
 }
 
 /** Label and value in rows, as a description list. */
@@ -218,7 +218,8 @@ export function OrderTable(
 ) {
   return (
     <ResponsiveTable
-      caption={<span class='shop-sr-only'>{caption}</span>}
+      caption={caption}
+      captionHidden
       rows={rows}
       getRowKey={(row) => row.id}
       columns={[

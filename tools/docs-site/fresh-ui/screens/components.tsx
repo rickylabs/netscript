@@ -184,7 +184,8 @@ function ProductTable() {
         </div>
       </Card.Header>
       <ResponsiveTable
-        caption={<span class='shop-sr-only'>Products</span>}
+        caption='Products'
+        captionHidden
         rows={PRODUCTS}
         getRowKey={(product) => product.sku}
         columns={[
@@ -395,9 +396,9 @@ function ProductFilter() {
       <Checkbox defaultChecked>Almost sold out</Checkbox>
       <Checkbox>Sold out</Checkbox>
       <div class='shop-badges'>
-        <Badge emphasis='outline' variant='muted'>Kitchen</Badge>
-        <Badge emphasis='outline' variant='muted'>Handmade</Badge>
-        <Badge emphasis='outline' variant='muted'>Gifts</Badge>
+        <Badge dot={false} emphasis='outline' variant='muted'>Kitchen</Badge>
+        <Badge dot={false} emphasis='outline' variant='muted'>Handmade</Badge>
+        <Badge dot={false} emphasis='outline' variant='muted'>Gifts</Badge>
       </div>
     </Widget>
   );
@@ -512,7 +513,7 @@ function Team() {
 
 function Returns() {
   return (
-    <Widget title='Returns' icon='undo'>
+    <Widget title='Returns' icon='undo' wide='of-two'>
       <EmptyState heading='No returns yet'>
         <p>When a customer sends something back, you find it here.</p>
         <Button variant='outline' icon={<Icon name='plus' size={16} />}>Create a return</Button>
@@ -595,8 +596,8 @@ function Components() {
           <OrderSummary />
           <CustomerForm />
           <DeliveryChoice />
-          <ProductTable />
           <DispatchDays />
+          <ProductTable />
           <RefundDialog />
           <OrderMenu />
           <Messages />
