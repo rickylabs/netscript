@@ -1,6 +1,6 @@
 {
   "name": "@netscript/plugin-notifications-core",
-  "version": "0.0.11",
+  "version": "0.0.12-canary.11",
   "description": "Provider-neutral notification contracts, push ports, Temporal quiet-hours engine, KV stores, SDK, and conformance kit for NetScript.",
   "license": "Apache-2.0",
   "exports": {
@@ -23,12 +23,12 @@
     "./testing": "./src/testing/mod.ts"
   },
   "imports": {
-    "@netscript/contracts": "jsr:@netscript/contracts@0.0.11",
-    "@netscript/devtools-core": "jsr:@netscript/devtools-core@0.0.11",
-    "@netscript/kv": "jsr:@netscript/kv@0.0.11",
-    "@netscript/plugin": "jsr:@netscript/plugin@0.0.11",
-    "@netscript/plugin-frontend-core": "jsr:@netscript/plugin-frontend-core@0.0.11",
-    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.11",
+    "@netscript/contracts": "jsr:@netscript/contracts@0.0.12-canary.11",
+    "@netscript/devtools-core": "jsr:@netscript/devtools-core@0.0.12-canary.11",
+    "@netscript/kv": "jsr:@netscript/kv@0.0.12-canary.11",
+    "@netscript/plugin": "jsr:@netscript/plugin@0.0.12-canary.11",
+    "@netscript/plugin-frontend-core": "jsr:@netscript/plugin-frontend-core@0.0.12-canary.11",
+    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.12-canary.11",
     "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
     "@std/assert": "jsr:@std/assert@^1",
     "zod": "catalog:"
