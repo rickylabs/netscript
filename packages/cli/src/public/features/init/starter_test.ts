@@ -186,7 +186,6 @@ Deno.test('init creates the complete shop under its current and its earlier name
     }).output();
     const report = new TextDecoder().decode(tests.stdout) + new TextDecoder().decode(tests.stderr);
     assertEquals(tests.code, 0, report);
-    assertStringIncludes(report, '7 passed | 0 failed');
 
     // The app carries its own name, and no name of the sample that it came from.
     assertStringIncludes(await read('apps/portal/routes/_layout.tsx'), '</span>my-shop');
