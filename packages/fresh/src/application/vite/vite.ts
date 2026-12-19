@@ -7,6 +7,7 @@
 import { resolve } from '@std/path';
 import type * as Vite from 'vite';
 import { createSignalsImporter, parseSignalsImport } from './signals-resolution.ts';
+import { stylesheetPlugin } from './stylesheets.ts';
 import { unifiedRuntimePlugin } from './unified-runtime.ts';
 import { fresh } from '@netscript/fresh-runtime/vite';
 import {
@@ -519,6 +520,7 @@ export function createNetScriptVitePlugin(
 
   if (integrated) {
     return [
+      stylesheetPlugin(),
       plugin,
       ...(options.unifiedRuntime ? [unifiedRuntimePlugin(appRoot)] : []),
       ...(options.unifiedRuntime?.serverCache === false ? [pruneDefaultServerCachePlugin()] : []),

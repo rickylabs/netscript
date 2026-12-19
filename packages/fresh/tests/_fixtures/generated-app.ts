@@ -1,10 +1,15 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { fromFileUrl, join } from '@std/path';
-import { glob } from 'node:fs/promises';
+import { cp, glob } from 'node:fs/promises';
 import { reservePort, runPlaywright, stopVite, waitForServer } from './browser-runtime.ts';
-import { startRegistry } from './generated-registry.ts';
+import { startRegistry, stylesheetPackage } from './generated-registry.ts';
 
 const repository: string = fromFileUrl(new URL('../../../../', import.meta.url));
+const pageColor = 'rgb(37, 99, 235)';
+const changedColor = 'rgb(22, 163, 74)';
+// The check mark, the backtick and the dollar sign cover each character that the module escapes.
+const badgeStyle = ' ' + pageColor + ' "✓`${x}"';
+const stylesheetModule = 'packages/stylesheet-fixture/styles/badge.sheet.ts';
 
 async function command(
   cwd: string,
@@ -20,6 +25,29 @@ async function command(
         decoder.decode(result.stderr).slice(-4500),
     );
   }
+}
+
+/** Install a package that brings its styles as a generated module, from the workspace or from JSR. */
+async function addStylesheetPackage(root: string, app: string, mode: 'local' | 'jsr') {
+  const { name, version, exports } = JSON.parse(
+    await Deno.readTextFile(join(stylesheetPackage, 'deno.json')),
+  );
+  const folder = join(root, 'packages/stylesheet-fixture');
+  if (mode === 'local') {
+    await cp(stylesheetPackage, folder, { recursive: true });
+    const workspace = join(root, 'deno.json');
+    const project = JSON.parse(await Deno.readTextFile(workspace));
+    project.workspace.push('./packages/stylesheet-fixture');
+    await Deno.writeTextFile(workspace, JSON.stringify(project));
+  }
+  const file = join(app, 'deno.json');
+  const config = JSON.parse(await Deno.readTextFile(file));
+  for (const [key, path] of Object.entries<string>(exports)) {
+    config.imports[name + key.slice(1)] = mode === 'local'
+      ? '../../packages/stylesheet-fixture/' + path.slice(2)
+      : 'jsr:' + name + '@' + version + key.slice(1);
+  }
+  await Deno.writeTextFile(file, JSON.stringify(config));
 }
 
 async function extend(root: string, app: string, imports: Record<string, string>) {
@@ -52,7 +80,13 @@ export function Counter({ label }: { label: string }) {
   const source = await Deno.readTextFile(vite);
   const defer = "'@netscript/fresh/defer/island'";
   assertStringIncludes(source, defer);
-  await Deno.writeTextFile(vite, source.replace(defer, defer + ", '@resolver/plugins/counter'"));
+  await Deno.writeTextFile(
+    vite,
+    source.replace(
+      defer,
+      defer + ", '@resolver/plugins/counter', '@netscript/stylesheet-fixture/island'",
+    ),
+  );
   // A missing declaration sidecar would otherwise silently widen these JS imports.
   await Deno.writeTextFile(
     join(app, 'contracts.ts'),
@@ -94,10 +128,13 @@ Object.assign(globalThis, { probe: {
 import { define } from '@app/utils.ts';
 import { label } from '@app/lib/marker.ts';
 import { Counter } from '@resolver/plugins/counter';
+import { Badge } from '@netscript/stylesheet-fixture/badge';
+import BadgeIsland from '@netscript/stylesheet-fixture/island';
 import { DeferComponent } from '@netscript/fresh/defer/island';
 import { Partial } from '@netscript/fresh-runtime/runtime';
 export default define.page(function Resolver() {
   return <main><h1>Resolver page</h1><Counter label={label}/>
+    <Badge id="page-badge">In a page</Badge><BadgeIsland />
     <Partial name="details"><p>Waiting for details</p>
       <DeferComponent action="/resolver" partial="/details" searchParams="filter=ready" />
     </Partial>
@@ -129,6 +166,47 @@ export default define.page(function Destination() {
     join(app, 'routes/(design)/design/private-probe.tsx'),
     'export default function PrivateDesign() { return <p>design-only-sentinel</p>; }\n',
   );
+}
+
+/** Edit the stylesheet module of the workspace package and expect the open page to follow. */
+async function editStylesheet(root: string, dir: string, session: string, url: string) {
+  const colors = `page.evaluate(() => ['page-badge', 'island-badge'].map(id =>
+    getComputedStyle(document.getElementById(id)).color))`;
+  await runPlaywright([
+    '--raw',
+    '-s',
+    session,
+    'run-code',
+    `async page => {
+      await page.goto(${JSON.stringify(url)});
+      await page.getByText('In an island').waitFor({ timeout: 10000 });
+      await page.evaluate(() => { globalThis.openedDocument = true; });
+    }`,
+  ], dir);
+  const file = join(root, stylesheetModule);
+  const source = await Deno.readTextFile(file);
+  assertStringIncludes(source, pageColor);
+  await Deno.writeTextFile(file, source.replace(pageColor, changedColor));
+  const result = await runPlaywright([
+    '--raw',
+    '-s',
+    session,
+    'run-code',
+    `async page => {
+      await page.waitForFunction(color => ['page-badge', 'island-badge'].every(id =>
+        getComputedStyle(document.getElementById(id)).color === color),
+        ${JSON.stringify(changedColor)}, { timeout: 10000 }).catch(() => {});
+      return { colors: await ${colors},
+        sameDocument: await page.evaluate(() => globalThis.openedDocument === true) };
+    }`,
+  ], dir);
+  assertEquals(JSON.parse(result), { colors: [changedColor, changedColor], sameDocument: true });
+  const response = await fetch(url);
+  const links = [...(await response.text()).matchAll(/href="([^"]*__netscript\/sheets[^"]*)"/g)];
+  assertEquals(links.length, 1);
+  const css = await fetch(new URL(links[0][1], url), { headers: { accept: 'text/css' } });
+  assertStringIncludes(await css.text(), changedColor);
+  await Deno.writeTextFile(file, source);
 }
 
 async function exercise(
@@ -210,6 +288,16 @@ async function exercise(
       `async page => {
         const errors = [];
         const requests = [];
+        const badges = target => target.evaluate(() => ['page-badge', 'island-badge'].map(id => {
+          const element = document.getElementById(id);
+          return [element.textContent, getComputedStyle(element).color,
+            getComputedStyle(element, '::after').content].join(' ');
+        }));
+        const plain = await page.context().browser().newContext({ javaScriptEnabled: false });
+        const page2 = await plain.newPage();
+        await page2.goto(${JSON.stringify(url)});
+        const withoutScript = await badges(page2);
+        await plain.close();
         page.on('pageerror', err => errors.push(err.message));
         page.on('console', msg => {
           if (['error', 'warning'].includes(msg.type())) errors.push(msg.text());
@@ -231,6 +319,8 @@ async function exercise(
           const button = page.locator('#plugin');
           await button.click({ timeout: 5000 });
           const label = await button.textContent();
+          await page.getByText('In an island').waitFor({ timeout: 5000 });
+          const withScript = await badges(page);
           const before = await page.evaluate(() => {
             globalThis.initialDocument = document;
             const { coordinator, label, shared, browser } = globalThis.probe;
@@ -247,7 +337,7 @@ async function exercise(
               changes,
             };
           });
-          return { errors, requests, label, before, after };
+          return { errors, requests, label, before, after, withoutScript, withScript };
         } catch (error) {
           throw Error(JSON.stringify({ errors, requests, error: error.message }));
         }
@@ -259,7 +349,10 @@ async function exercise(
       label: 'Plugin island: 1',
       before: { label: 'Plugin island', shared: true, browser: true },
       after: { sameDocument: true, path: '/destination', changes: ['push:/destination'] },
+      withoutScript: ['In a page', 'On the server'].map((text) => text + badgeStyle),
+      withScript: ['In a page', 'In an island'].map((text) => text + badgeStyle),
     });
+    if (dev && mode === 'local') await editStylesheet(join(app, '../..'), dir, session, url);
   } finally {
     try {
       await runPlaywright(['-s', session, 'close'], dir, false);
@@ -273,6 +366,17 @@ async function exercise(
     !(await diagnostics).includes('Failed to run dependency scan'),
     'Vite skipped the dependency scan',
   );
+}
+
+/** The stylesheet belongs into a CSS asset. Its text must not stay in a script. */
+async function assertProductionStyles(app: string) {
+  const found = { css: 0, script: 0 };
+  for await (const file of glob('.output/**/*.{css,js,mjs}', { cwd: app })) {
+    if (!(await Deno.readTextFile(join(app, file))).includes('.fixture-badge')) continue;
+    found[file.endsWith('.css') ? 'css' : 'script']++;
+  }
+  assert(found.css > 0, 'missing package stylesheet');
+  assertEquals(found.script, 0, 'CSS text in a script');
 }
 
 async function assertProductionRoutes(app: string) {
@@ -342,6 +446,7 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
       join(repository, 'packages/cli/e2e/fixtures/clean-clone-readme/deno.lock'),
       join(root, 'deno.lock'),
     );
+    await addStylesheetPackage(root, app, mode);
     await extend(root, app, imports);
     const files = [
       'main.ts',
@@ -375,6 +480,7 @@ export async function generatedApp(mode: 'local' | 'jsr'): Promise<void> {
     assertEquals(await Deno.readTextFile(path), lock);
     await command(app, ['task', 'build'], env);
     await assertProductionRoutes(app);
+    await assertProductionStyles(app);
     assertEquals(await Deno.readTextFile(path), lock);
     assertEquals(await Deno.readTextFile(join(root, 'package.json')), pkg);
     for (const subdir of [app, join(root, 'plugins')]) {
