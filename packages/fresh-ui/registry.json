@@ -1334,6 +1334,33 @@
       }
     },
     {
+      "name": "netscript-icons",
+      "description": "Icons and marks of the NetScript theme as two icon sets for Icon and IconProvider.",
+      "author": "NetScript",
+      "type": "registry:lib",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ],
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/lib/netscript-icons.ts",
+          "type": "registry:lib",
+          "target": "@lib/netscript-icons.ts"
+        }
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "lib",
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "lib",
+            "icons",
+            "support"
+          ]
+        }
+      }
+    },
+    {
       "name": "control-props",
       "description": "Control-prop narrowing helpers used by registry verification and form seams.",
       "author": "NetScript",
@@ -4127,6 +4154,17 @@
       }
     },
     {
+      "name": "style-netscript",
+      "type": "registry:style",
+      "title": "NetScript",
+      "author": "NetScript",
+      "description": "Raised and recessed surfaces for the controls, cards and layers of the NetScript theme.",
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {}
+      }
+    },
+    {
       "name": "button-group",
       "type": "registry:component",
       "description": "Joined native actions with optional separators and text.",
@@ -4671,6 +4709,60 @@
           "path": "docs/design-system/token-presets/fluent-2-web/SKILL.md",
           "type": "registry:file",
           "target": ".agents/skills/fresh-ui-theme-fluent-2-web/SKILL.md"
+        }
+      ]
+    },
+    {
+      "name": "theme-netscript",
+      "type": "registry:theme",
+      "title": "NetScript",
+      "author": "NetScript",
+      "description": "The look of the NetScript documentation: square surfaces with a left and a bottom side, in black, white and orange.",
+      "registryDependencies": [
+        "cn",
+        "public-types"
+      ],
+      "meta": {
+        "preset": {
+          "version": 2,
+          "id": "netscript",
+          "language": "netscript",
+          "flavor": null,
+          "density": "comfortable",
+          "sourceDensity": "Comfortable",
+          "style": "style-netscript"
+        }
+      },
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/theme/styles.css",
+          "type": "registry:file",
+          "target": "@assets/styles.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/theme-bridge.css",
+          "type": "registry:file",
+          "target": "@assets/theme-bridge.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/tokens.json",
+          "type": "registry:theme",
+          "target": "@assets/tokens.json"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/fonts.json",
+          "type": "registry:theme",
+          "target": "@assets/fonts.json"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/presets/netscript.css",
+          "type": "registry:file",
+          "target": "@assets/tokens.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/presets/netscript.json",
+          "type": "registry:theme",
+          "target": "@assets/theme-preset.json"
         }
       ]
     },

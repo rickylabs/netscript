@@ -3,10 +3,11 @@ import { FRESH_UI_REGISTRY_CONTENT, freshUiRegistryJson } from '../registry.ts';
 import { buildRegistry, validateRegistry } from '../registry-v2.ts';
 import { TOKEN_PRESETS } from '../src/tokens/domain/token-presets.ts';
 
-Deno.test('every authored preset theme carries its canonical design and skill documents', async () => {
+Deno.test('every offered theme carries its canonical design and skill documents', async () => {
   validateRegistry(freshUiRegistryJson);
   const themes = freshUiRegistryJson.items.filter((item) =>
-    item.type === 'registry:theme' && item.meta?.preset !== undefined
+    item.type === 'registry:theme' && item.meta?.preset !== undefined &&
+    item.meta.netscript !== undefined
   );
   assertEquals(themes.length, TOKEN_PRESETS.length);
   const seed = freshUiRegistryJson.items.find((item) => item.name === 'theme-seed')!;

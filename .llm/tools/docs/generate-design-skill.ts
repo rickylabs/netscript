@@ -107,8 +107,10 @@ export const DESIGN_GUIDANCE = {
     `| ${id} | [DESIGN.md](${SOURCE_ROOT}themes/${id}/DESIGN.md) | [SKILL.md](${SOURCE_ROOT}themes/${id}/SKILL.md) |`
   ).join('\n');
   const registry: Registry = JSON.parse(await Deno.readTextFile(new URL(REGISTRY_PATH, root)));
+  // A theme without legacy metadata is not offered to apps, so it has no design documents.
   const presets = registry.items.filter((item) =>
-    item.type === 'registry:theme' && item.meta?.preset !== undefined
+    item.type === 'registry:theme' && item.meta?.preset !== undefined &&
+    item.meta.netscript !== undefined
   );
   if (!presets.length) throw new Error('No registry theme presets found');
   const presetIds = presets.map((item) => item.name.replace(/^theme-/, ''));

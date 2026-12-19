@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `fills` to `IconGlyphDefinition`: a color for each path of a filled glyph. A path without one
+  keeps the text color.
+- Add the theme `theme-netscript` with its style `style-netscript` and its icons `netscript-icons`.
+  It is the look of the NetScript documentation, and `/create/` and `ui:theme` do not offer it.
 - Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or
   stands in its row.
 - `StatsGrid.Card`: `change` writes the value of the change next to its arrow, `deltaTone` sets its

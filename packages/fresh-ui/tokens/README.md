@@ -291,6 +291,42 @@ fontStyle type: an Italic style uses a regular fontWeight carrier with exact CSS
 and original Figma style metadata; CSS emits `italic` and Figma output retains
 `Italic`. Other weight styles remain numeric fontWeight values.
 
+## Theme of the documentation
+
+`theme-netscript` is the look of the NetScript documentation. Its source is
+`tokens/netscript.tokens.json`, written by hand, and its contrast pairs are in
+`tokens/netscript-contrast.json`. `scripts/netscript-theme.ts` builds the theme with the same
+resolver and formats as the other themes. `tokens:build` writes `registry/theme/presets/netscript.css`
+and `netscript.json`, and `tokens:check` fails when they are old or when a pair is below its minimum.
+
+The theme has no entry in `TOKEN_PRESETS`, so `/create/`, `ui:theme` and the lists of themes do not
+offer it. Its registry items `theme-netscript` and `style-netscript` have no `meta.netscript`, like
+`style-utility`.
+
+It adds two families of names to the shared roles:
+
+| Names | Use |
+| --- | --- |
+| `--ns-depth-*` | Surfaces, edges and the two sides of a raised surface in four tones: quiet, full, signal and ink |
+| `--ns-plot-*` | Marks of a chart that the chart roles do not name |
+
+A value that has a shared role is written there and has no second name:
+
+| In the design | Role |
+| --- | --- |
+| `--ns-depth-code-function` | `--ns-code-syntax-function` |
+| `--ns-plot-band` | `--ns-chart-track` |
+| `--ns-plot-mark-edge` | `--ns-chart-7` |
+| `--ns-plot-next-bottom` | `--ns-depth-bottom-signal` |
+| `--ns-plot-blue`, `-ochre`, `-violet`, `-green` | `--ns-chart-3`, `-4`, `-5`, `-6` |
+| `--ns-plot-heat-0` to `-5` | `--ns-chart-heatmap-0` to `-5` |
+| `--ns-plot-blue-0` to `-5` | `--ns-chart-sequential-1` to `-6` |
+| `--ns-plot-on-signal-heat` | `--ns-plot-on-heat` |
+
+`netscript-icons` copies the icons and marks of the theme to `lib/netscript-icons.ts`. Pass
+`NETSCRIPT_ICONS` to `IconProvider`, and `NETSCRIPT_MARKS` to the `iconSet` prop of an `Icon` of
+32 px or more.
+
 ## Validation and contrast feedback
 
 From this package directory:

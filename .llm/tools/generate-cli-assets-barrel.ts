@@ -181,17 +181,21 @@ ${map.join('\n')}
 `;
 }
 
+/** Authored registry paths start at the repository root, carrier keys at the package root. */
+const FRESH_UI_ROOT = 'packages/fresh-ui/';
+
 /**
  * Registry source paths shipped by `@netscript/fresh-ui-themes` instead of `@netscript/fresh-ui`.
  *
- * Theme presets, the generated token catalog and the theme documentation are most of the
- * registry's bytes. Carrying them in their own package keeps each JSR tarball under the 5 MB
- * publish limit.
+ * Theme presets, the stylesheets of a theme's style, the generated token catalog and the theme
+ * documentation are most of the registry's bytes. Carrying them in their own package keeps each
+ * JSR tarball under the 5 MB publish limit.
  * Keys stay relative to the fresh-ui package root, so the merged lookup in
  * `packages/fresh-ui/registry.ts` is the same map either way.
  */
 export function isFreshUiThemeRegistryPath(path: string): boolean {
   return path.startsWith('registry/theme/presets/') ||
+    /^registry\/styles\/[^/]+\//.test(path) ||
     path === 'registry/theme/tokens.json' ||
     path.startsWith('../../docs/design-system/themes/') ||
     path.startsWith('../../docs/design-system/token-presets/');
@@ -209,13 +213,16 @@ export async function readFreshUiRegistryCarriers(): Promise<FreshUiRegistryCarr
     ...new Set(
       [
         ...freshUiRegistryManifest.items.flatMap((item) => item.files.map((file) => file.source)),
-        // Protocol-only theme skills are repository sources, embedded for published installation.
-        ...freshUiRegistryJson.items.filter((item) => item.type === 'registry:theme')
-          .flatMap((item) =>
-            (item.files ?? [])
-              .filter((file) => file.target?.startsWith('.agents/skills/fresh-ui-theme-'))
-              .map((file) => `../../${file.path}`)
-          ),
+        // Themes and styles have files that only the protocol items name: skills and stylesheets.
+        ...freshUiRegistryJson.items.filter((item) =>
+          item.type === 'registry:theme' || item.type === 'registry:style'
+        ).flatMap((item) =>
+          (item.files ?? []).map((file) =>
+            file.path.startsWith(FRESH_UI_ROOT)
+              ? file.path.slice(FRESH_UI_ROOT.length)
+              : `../../${file.path}`
+          )
+        ),
       ],
     ),
   ].sort((left, right) => left.localeCompare(right));
