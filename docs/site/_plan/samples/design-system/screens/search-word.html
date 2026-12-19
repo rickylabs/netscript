@@ -201,7 +201,7 @@
 </div>
 <p class="compact">Jobs run at least once. If a worker dies, the job starts again about 61 seconds later. Send an idempotency key to the mail server or payment provider.</p>
 <div class="v" style="border-top:1px solid var(--ink)">
-<div class="f g16" style="padding:11px 0 12px;border-bottom:1px solid var(--line)"><span class="caption m" style="width:88px;flex:none">Delivery</span><span class="caption fx">At least once. Five deliveries, then the dead letter list.</span>
+<div class="f g16" style="padding:11px 0 12px;border-bottom:1px solid var(--line)"><span class="caption m" style="width:88px;flex:none">Delivery</span><span class="caption fx">At least once. After five deliveries without a result, the message goes to the queue’s dead letter list.</span>
 </div>
 <div class="f g16" style="padding:11px 0 12px;border-bottom:1px solid var(--line)"><span class="caption m" style="width:88px;flex:none">Order</span><span class="caption fx">Claims are first in, first out. A redelivered job goes to the back of the queue.</span>
 </div>

@@ -356,7 +356,7 @@ Delivery is at least once. [Background jobs and crash recovery](concept-what-sur
 ## NetScript benchmarks
 
 <!-- role: body -->
-On the full application at 4 vCPU, NetScript-next served 5,934 requests per second with a p99 latency of 38.1 ms. NetScript-next is a prototype and not in a release. [Results, hardware and versions of every framework](/compare/).
+On the full application at 4 vCPU, NetScript-next served 5,934 requests per second with a p99 latency of 38.1 ms. NetScript-next is a prototype and not in a release. [See the results, the hardware and the versions](/compare/).
 
 <!-- role: section -->
 ## Before you choose NetScript
