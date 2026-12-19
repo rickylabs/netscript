@@ -398,7 +398,7 @@ A component style changes the copied component files. Before it writes, `ui:appl
 copy with its lock baseline. An edited file that the style does not change stays as it is. If the
 style changes an edited file, the command writes nothing and lists the files with your edits: take
 the change over by hand, or use `--only theme,font` to keep the components as they are. Components
-that the app copied without a lock are compared with the files of the installed CLI version. If one
+that the lock does not list are compared with the files of the installed CLI version. If one
 of the files of such a component is missing, the command leaves the component as it is.
 
 A portable Figma theme installs in one command:

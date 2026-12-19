@@ -697,9 +697,9 @@ component to a CSS file of the style item, without a `target`:
 
 The installer writes these rules to the end of the component's own stylesheet, so an app has one CSS
 file for each component. A component that the style does not name keeps the shared look. Give a rule
-the selector of the shared rule that it replaces: it comes later, so it wins, and the shared rules
-for variants, sizes and states keep their effect. A theme names its style as `meta.preset.style`, and
-`ui:apply --preset <theme>` installs both.
+the selector of the shared rule that it replaces. It then has the same weight and wins because it
+comes later, and the shared rules for variants, sizes and states keep their effect. A theme names its
+style as `meta.preset.style`, and `ui:apply --preset <theme>` installs both.
 
 ## Token build tooling
 

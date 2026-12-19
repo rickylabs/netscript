@@ -50,8 +50,7 @@ export async function recordManagedFiles(
     for (const file of item.files.filter((file) => file.managed)) {
       const { path } = await project.resolve(file.target);
       if (!await fs.exists(path)) continue;
-      file.content = await fs.readFile(path);
-      file.hash = await uiContentHash(file.content);
+      file.hash = await uiContentHash(await fs.readFile(path));
     }
   }
 }

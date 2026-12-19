@@ -57,7 +57,8 @@ function registry(buttonCss = SHARED): Registry {
         }],
         meta: { components: {}, netscriptStyleSheets: { button: 'styles/own/button.css' } },
       },
-      theme('own', 'style-own'),
+      // A theme may write the full name of its style.
+      theme('own', '@netscript/fresh-ui/style-own'),
       theme('plain'),
       // A theme code accepts only the names of the built-in themes.
       theme('cupertino', 'style-own'),

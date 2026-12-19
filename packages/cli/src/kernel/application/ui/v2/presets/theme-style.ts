@@ -11,7 +11,8 @@ export async function findThemeItem(client: UiRegistryClient, preset: string) {
   for (const item of (await client.catalog()).items) {
     if (item.type !== 'registry:theme') continue;
     const metadata = presetMetadata.safeParse(item.meta?.preset).data;
-    if (metadata?.id === preset) return { item, style: metadata.style ?? UI_DEFAULT_STYLE };
+    if (metadata?.id !== preset) continue;
+    return { item, style: canonicalUiRef(metadata.style ?? UI_DEFAULT_STYLE) };
   }
   return undefined;
 }
