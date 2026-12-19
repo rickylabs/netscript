@@ -44,7 +44,10 @@ export const PAYLOAD_BUDGETS = {
   //   392,164 -> 398,826 raw and 54,922 -> 56,068 gzip.
   // + #3070 every registry stylesheet formatted, so one-line rules take several lines: measured
   //   398,826 -> 404,936 raw. The theme selectors in :where() add 194 bytes; raw raised to 406,000.
-  componentCss: { raw: 406_000, gzip: 56_100 },
+  // + #3070 stacked rows of the table inside its container, value and track of the slider, stepper
+  //   titles below the marks, calendar that fills its box and figures that fit their tile:
+  //   measured 404,936 -> 409,464 raw and 56,521 gzip.
+  componentCss: { raw: 410_000, gzip: 56_600 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -52,7 +55,9 @@ export const PAYLOAD_BUDGETS = {
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
   //   and 100 gzip bytes.
   // + #3070 figure change and tone (stats-grid): measured 36,505 raw / 6,120 gzip.
-  blocksCss: { raw: 37_000, gzip: 6_200 },
+  // + #3070 formatted stylesheets and figures that fit their tile (stats-grid): measured
+  //   37,818 raw / 6,455 gzip.
+  blocksCss: { raw: 38_000, gzip: 6_500 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
