@@ -12,7 +12,8 @@ import { ContractWorkspaceResolver } from '../../../../kernel/adapters/contracts
 import { PortAllocator } from '../../../../kernel/adapters/service/port-allocator.ts';
 import { ServiceScaffolder } from '../../../../kernel/adapters/service/scaffolder.ts';
 import { ServiceWorkspaceResolver } from '../../../../kernel/adapters/service/workspace-resolver.ts';
-import { addService } from './add-service.ts';
+import { addService, type AddServiceDependencies } from './add-service.ts';
+import { createServiceAddCommand } from './add-service-command.ts';
 import { planServiceAdd } from './plan-service-add.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../kernel/application/registries/template-registry.ts';
 import { ServiceClientScaffolder } from '../../../../kernel/adapters/service/client-scaffolder.ts';
@@ -126,9 +127,6 @@ describe('public add service flow', () => {
     );
     const originalAppsettings = await fs.readFile('/workspace/alpha/appsettings.json');
     const originalWorkspace = await fs.readFile('/workspace/alpha/deno.json');
-    const templateAdapter = new StringTemplateAdapter(fs);
-    const scaffolder = new Scaffolder(templateAdapter, fs);
-    const formatter = authFormatter();
 
     const error = await assertRejects(
       () =>
@@ -139,28 +137,7 @@ describe('public add service flow', () => {
           projectRoot: '/workspace/alpha',
           overwrite: false,
           withClient: true,
-        }, {
-          fs,
-          scaffolder,
-          templateAdapter,
-          portAllocator: new PortAllocator(fs),
-          serviceResolver: new ServiceWorkspaceResolver(fs),
-          contractScaffolder: createContractScaffolder({
-            scaffolder,
-            templateAdapter,
-            templateRegistry: new DefaultContractTemplateRegistry(),
-            versionRegistry: new ContractVersionRegistry(fs, formatter),
-            workspaceResolver: new ContractWorkspaceResolver(fs),
-            formatter,
-          }),
-          serviceScaffolder: new ServiceScaffolder(scaffolder, fs, templateAdapter, formatter),
-          clientScaffolder: new ServiceClientScaffolder(scaffolder, fs, formatter),
-          formatter,
-          regenerateHelpers: async () => {
-            await fs.writeFile('/workspace/alpha/aspire/apphost.mts', '// unexpected write\n');
-            return ['/workspace/alpha/aspire/apphost.mts'];
-          },
-        }),
+        }, addDependencies(fs)),
       ScaffoldValidationError,
     );
 
@@ -178,7 +155,50 @@ describe('public add service flow', () => {
       false,
     );
   });
+
+  it('prints how to run the new service or build it into the web app', async () => {
+    const fs = new MemoryFileSystemAdapter();
+    await writeProjectFiles(fs);
+    const printed: string[] = [];
+    await createServiceAddCommand({
+      addServiceDependencies: addDependencies(fs),
+      resolveProjectRoot: () => Promise.resolve('/workspace/alpha'),
+      print: (message) => printed.push(message),
+    }).parse(['--name', 'billing']);
+
+    const steps = printed.slice(printed.indexOf('Next steps:')).join('\n');
+    assertStringIncludes(steps, 'deno task --cwd services/billing dev');
+    assertStringIncludes(steps, 'NETSCRIPT_UNIFIED_SERVICES=billing');
+  });
 });
+
+function addDependencies(fs: MemoryFileSystemAdapter): AddServiceDependencies {
+  const templateAdapter = new StringTemplateAdapter(fs);
+  const scaffolder = new Scaffolder(templateAdapter, fs);
+  const formatter = authFormatter();
+  return {
+    fs,
+    scaffolder,
+    templateAdapter,
+    portAllocator: new PortAllocator(fs),
+    serviceResolver: new ServiceWorkspaceResolver(fs),
+    contractScaffolder: createContractScaffolder({
+      scaffolder,
+      templateAdapter,
+      templateRegistry: new DefaultContractTemplateRegistry(),
+      versionRegistry: new ContractVersionRegistry(fs, formatter),
+      workspaceResolver: new ContractWorkspaceResolver(fs),
+      formatter,
+    }),
+    serviceScaffolder: new ServiceScaffolder(scaffolder, fs, templateAdapter, formatter),
+    clientScaffolder: new ServiceClientScaffolder(scaffolder, fs, formatter),
+    formatter,
+    regenerateHelpers: async () => {
+      await fs.writeFile('/workspace/alpha/aspire/apphost.mts', '// helper\n');
+      return ['/workspace/alpha/aspire/apphost.mts'];
+    },
+  };
+}
 
 function authFormatter(): GeneratedSourceFormatterPort {
   return {

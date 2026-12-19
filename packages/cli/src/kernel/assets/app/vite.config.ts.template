@@ -32,12 +32,27 @@ async function configuredServices() {
 async function serviceEntries(names: string[]) {
   if (!names.length) return 'export default [];';
   const services = await configuredServices();
-  const imports = names.map((name, index) => {
-    const service = services[name];
-    if (!/^[a-z][a-z0-9-]*$/.test(name) || !Object.hasOwn(services, name) ||
-      !service || service.Enabled === false || (service.Runtime ?? 'deno').toLowerCase() !== 'deno' || names.indexOf(name) !== index) {
-      throw new Error('Expected a unique enabled service: ' + name);
+  // Why a service cannot be part of the app. Undefined means that it can.
+  const problem = (name: string) => {
+    const service = Object.hasOwn(services, name) ? services[name] : undefined;
+    if (!service) return 'it is not in appsettings.json';
+    if (service.Enabled === false) return 'it is disabled in appsettings.json';
+    if ((service.Runtime ?? 'deno').toLowerCase() !== 'deno') return 'it does not run on Deno';
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) {
+      return 'the name must start with a lowercase letter and have only lowercase letters, digits and hyphens';
     }
+  };
+  const available = Object.keys(services).filter((name) => !problem(name));
+  const imports = names.map((name, index) => {
+    const reason = problem(name) ??
+      (names.indexOf(name) === index ? undefined : 'it is in the list twice');
+    if (reason) {
+      throw new Error(
+        `NETSCRIPT_UNIFIED_SERVICES cannot use the service "${name}": ${reason}. ` +
+          `Available services: ${available.join(', ') || 'none'}.`,
+      );
+    }
+    const service = services[name];
     const file = resolve(workspaceRoot, service.Workdir ?? 'services/' + name, service.Entrypoint ?? 'src/main.ts');
     return `import {serviceBuilder as builder${index}, routerName as router${index}} from ${JSON.stringify(file)};`;
   });

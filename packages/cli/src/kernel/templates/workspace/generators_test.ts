@@ -459,6 +459,10 @@ Deno.test('generateReadme — TS AppHost with service + postgres', () => {
   assertStringIncludes(md, '--clear-cache');
   assertStringIncludes(md, '~/.aspire/deployments');
   assertStringIncludes(md, '`users.health.check` via `/api/rpc`');
+  assertStringIncludes(
+    md,
+    '`NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/dashboard build`',
+  );
   assert(
     !md.includes('dotnet run'),
     'TS AppHost README should not mention dotnet run',
@@ -477,6 +481,7 @@ Deno.test('generateReadme — no aspire points at app dev task', () => {
     dbEngine: 'none',
   });
   assertStringIncludes(md, 'deno task --cwd apps/dashboard dev');
+  assert(!md.includes('NETSCRIPT_UNIFIED_SERVICES'));
   assert(
     !md.includes('aspire run'),
     'no-aspire README must not mention aspire run',
@@ -512,6 +517,16 @@ Deno.test('generateReadme — no aspire postgres asks for self-provisioning', ()
     !md.includes('appsettings.json'),
     'no-aspire README must not mention appsettings.json',
   );
+});
+
+Deno.test('generateReadme — no aspire sqlite names its connection variable', () => {
+  const md = generateReadme({
+    name: 'no-aspire-app',
+    appName: 'dashboard',
+    noAspire: true,
+    dbEngine: 'sqlite',
+  });
+  assertStringIncludes(md, '`SQLITE_URI` or `DATABASE_URL`');
 });
 
 Deno.test('generateReadme — sqlite gets non-persistent note', () => {
