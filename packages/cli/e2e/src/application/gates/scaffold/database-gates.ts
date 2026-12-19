@@ -4,7 +4,6 @@ import { GATE, GATE_PHASE } from '../../../domain/cli-surface.ts';
 import type { GateDefinition } from '../../../domain/gate-definition.ts';
 import type { RunContext } from '../../../domain/run-context.ts';
 import { cli, commandGate } from './gate-factory.ts';
-import { generatedAppName } from './runtime/generated-app-name.ts';
 
 const STANDALONE_DATABASE_CODEGEN_SCRIPT = `
 const [databaseUrl, providerEnvKey] = Deno.args;
@@ -233,7 +232,7 @@ export function createProjectBoundaryGates(): readonly GateDefinition[] {
   return [
     commandGate(
       GATE.BEHAVIOR_PROJECT_BOUNDARY_DEV,
-      'Start the generated Fresh dev server below a hostile parent tsconfig',
+      'Start the dev server from the project root below a hostile parent tsconfig',
       GATE_PHASE.BEHAVIOR,
       (context) => [
         'deno',
@@ -244,7 +243,6 @@ export function createProjectBoundaryGates(): readonly GateDefinition[] {
           'packages/cli/e2e/src/application/gates/scaffold/probe-project-boundary-dev.ts',
         ),
         context.project.projectRoot,
-        generatedAppName(context),
       ],
       (context) => context.project.repoRoot,
     ),

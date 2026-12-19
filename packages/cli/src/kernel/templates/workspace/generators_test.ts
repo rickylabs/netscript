@@ -69,7 +69,7 @@ Deno.test('generateDenoJson emits the expected root workspace shape in JSR mode'
   ]);
   assertEquals(
     result.tasks.dev,
-    'deno task deps:closure && deno task deps:verify && deno run --allow-all apps/dashboard/main.ts',
+    'deno task --cwd apps/dashboard dev',
   );
   assertEquals(
     result.tasks['deps:closure'],
@@ -282,7 +282,7 @@ Deno.test('generateDenoJson keeps the same root-only shape in local mode', () =>
   assertEquals(result.workspace, ['./contracts', './plugins', './aspire']);
   assertEquals(
     result.tasks.dev,
-    'deno task deps:closure && deno task deps:verify && deno run --allow-all apps/dashboard/main.ts',
+    'deno task --cwd apps/dashboard dev',
   );
   assertEquals(result.imports, {
     '@netscript/mcp': '../../packages/mcp/mod.ts',

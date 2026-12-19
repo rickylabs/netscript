@@ -306,8 +306,7 @@ async function exercise(
       if (!passed) console.error(log.slice(-4000));
       assertEquals(out.code, 0, log.slice(-4000));
       if (passed) {
-        assertStringIncludes(log, '[web] starting — production');
-        assertStringIncludes(log, '[web] listening on ' + origin);
+        assertStringIncludes(log, 'Listening on: ' + origin);
         assertEquals(
           log.split('Started service shutdown completed').length - 1,
           split ? 0 : 1,

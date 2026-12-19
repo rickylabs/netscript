@@ -1,5 +1,4 @@
 /** {{appName | pascalCase}} application composition and optional production service mounts. */
-import { env } from 'node:process';
 import { defineFreshApp, type NitroServiceHandle, type UnifiedService } from '@netscript/fresh/server';
 import { captureInProcessRootSnapshot, registerInProcessService, unregisterInProcessService } from '@netscript/sdk/in-process';
 import { localServices } from './lib/scaffold-service-context.ts';
@@ -39,9 +38,5 @@ async function compose() {
   }
 }
 
+// Vite serves this app in development and the built server in production. Both print the address.
 export const app = await compose();
-const port = env.PORT ?? '{{appPort}}';
-const host = env.HOST ?? 'localhost';
-console.log(`[{{appName}}] starting — ${env.MODE ?? 'development'}`);
-console.log(`[{{appName}}] listening on http://${host}:${port}`);
-console.log(`[{{appName}}] health at http://${host}:${port}/health`);
