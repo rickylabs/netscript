@@ -73,6 +73,9 @@ services/users/
         └── health.ts      # health.check handler
 ```
 
+The service runs on its own server. You can also
+[build it into the web app](/orchestration-runtime/how-to/deploy/#build-a-service-into-the-web-app).
+
 The generated service includes a colocated `*_test.ts` module, and `deno task test` runs it without a
 database. [Service layout](/services-sdk/service-layout/) lists the exact filenames, when to split
 modules, and how to migrate an existing service.

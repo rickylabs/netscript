@@ -114,7 +114,7 @@ describe('generateAppDenoJson', () => {
     assertEquals(config.tasks.update, undefined);
     assertEquals(
       config.tasks.start,
-      'deno run -A --unstable-no-legacy-abort --config=deno.json .output/server/index.mjs',
+      'deno run -A --unstable-no-legacy-abort --config=deno.json --node-modules-dir=manual .output/server/index.mjs',
     );
     assertEquals(config.lint.rules.tags, ['recommended']);
     assert(config.imports['@tailwindcss/vite']);
