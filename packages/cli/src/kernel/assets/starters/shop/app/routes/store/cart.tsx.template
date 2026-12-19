@@ -2,7 +2,7 @@
 import { Alert, Button } from '@app/components/ui/mod.ts';
 import { changeCart } from '@app/lib/cart.ts';
 import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
-import { loadCart, storeHeader } from '@app/lib/storefront.ts';
+import { openCart, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { MAX_CART_LINES, type PricedCart } from '../../../contracts/versions/v1/shop.contract.ts';
@@ -71,9 +71,11 @@ function CartLines({ cart, locale }: { cart: PricedCart; locale?: string }) {
   );
 }
 
+type OpenCart = Awaited<ReturnType<typeof openCart>>;
+
 interface CartProps {
   readonly header: ReturnType<typeof storeHeader>;
-  readonly cart: Awaited<ReturnType<typeof loadCart>>;
+  readonly cart: OpenCart['cart'];
   readonly full: boolean;
   readonly locale?: string;
 }
@@ -122,15 +124,22 @@ function CartPage({ header, cart, full, locale }: CartProps) {
 export const cartPage = definePage().withRoute(appRoutes.cart)
   .withMeta(() => ({ title: 'Cart | {{projectName}}' }))
   .withLayer('cart', CartPage, {
-    loader: async (ctx) => ({
-      header: storeHeader(ctx.req),
-      cart: await loadCart(ctx.req),
-      full: ctx.url.searchParams.has('full'),
-      locale: scaffoldLocale(ctx.req),
-    }),
+    loader: (ctx) => {
+      const { cart, cartCount } = ctx.data as OpenCart;
+      return {
+        // The answer can change the cart, so the cart of this request is not the right one.
+        header: { ...storeHeader(ctx.req), cartCount },
+        cart,
+        full: ctx.url.searchParams.has('full'),
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
   })
   .withLayout((slots) => slots.cart())
-  .withHandler('GET', () => ({ data: {}, headers: { 'cache-control': 'private, no-store' } }))
+  .withHandler('GET', async (ctx) => {
+    const headers = new Headers({ 'cache-control': 'private, no-store' });
+    return { data: await openCart(ctx.req, headers), headers };
+  })
   .withHandler('POST', (ctx) => changeCart(ctx.req))
   .build();
 export const { handler, default: page } = cartPage;

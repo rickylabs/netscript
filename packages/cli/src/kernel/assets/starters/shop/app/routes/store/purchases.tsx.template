@@ -38,7 +38,8 @@ function PurchaseRow({ purchase, locale }: { purchase: Purchase; locale?: string
 
 interface PurchasesProps {
   readonly header: ReturnType<typeof storeHeader>;
-  readonly account: Account;
+  /** Without it, the shop could not check who is signed in. */
+  readonly account?: Account;
   readonly purchases: Awaited<ReturnType<typeof loadPurchases>>;
   readonly locale?: string;
 }
@@ -48,10 +49,14 @@ function PurchasesPage({ header, account, purchases, locale }: PurchasesProps) {
     <StoreFrame header={header} current='purchases'>
       <header class='store-heading store-heading--account'>
         <h1>Your orders</h1>
-        <p>You are signed in as {account.email}.</p>
-        <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
-          <Button type='submit' variant='outline' size='sm'>Sign out</Button>
-        </form>
+        {account && (
+          <>
+            <p>You are signed in as {account.email}.</p>
+            <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
+              <Button type='submit' variant='outline' size='sm'>Sign out</Button>
+            </form>
+          </>
+        )}
       </header>
       {purchases.state !== 'ready'
         ? <StoreUnavailable />
@@ -78,18 +83,29 @@ function PurchasesPage({ header, account, purchases, locale }: PurchasesProps) {
 export const purchasesPage = definePage().withRoute(appRoutes.purchases)
   .withMeta(() => ({ title: 'Your orders | {{projectName}}' }))
   .withLayer('purchases', PurchasesPage, {
-    loader: async (ctx) => ({
-      header: storeHeader(ctx.req),
-      account: (ctx.data as { account: Account }).account,
-      purchases: await loadPurchases(ctx.req),
-      locale: scaffoldLocale(ctx.req),
-    }),
+    loader: async (ctx) => {
+      const { account } = ctx.data as { account?: Account };
+      return {
+        header: storeHeader(ctx.req),
+        account,
+        purchases: account ? await loadPurchases(ctx.req) : { state: 'unavailable' as const },
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
   })
   .withLayout((slots) => slots.purchases())
   .withHandler('GET', async (ctx) => {
-    const account = await loadAccount(ctx.req).catch(() => undefined);
+    const headers = { 'cache-control': 'private, no-store' };
+    let account: Account | undefined;
+    try {
+      account = await loadAccount(ctx.req);
+    } catch (error) {
+      // Nobody knows if this person is signed in, so a sign-in page would be wrong.
+      console.error('The session could not be checked', error);
+      return { data: {}, headers, status: 503 };
+    }
     if (!account) return redirect(`${appRoutes.signIn.href()}?next=%2Forders`);
-    return { data: { account }, headers: { 'cache-control': 'private, no-store' } };
+    return { data: { account }, headers };
   })
   .build();
 export const { handler, default: page } = purchasesPage;

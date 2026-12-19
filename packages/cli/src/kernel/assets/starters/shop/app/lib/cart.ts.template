@@ -25,7 +25,7 @@ export function readCart(request: Request): CartLine[] {
   return CartSchema.safeParse(lines).data ?? [];
 }
 
-function writeCart(request: Request, headers: Headers, lines: readonly CartLine[]): void {
+export function writeCart(request: Request, headers: Headers, lines: readonly CartLine[]): void {
   const value = lines.filter(({ quantity }) => quantity > 0)
     .map(({ variantId, quantity }) => `${variantId}x${quantity}`).join('.');
   if (value) {

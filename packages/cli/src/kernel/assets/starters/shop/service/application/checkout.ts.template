@@ -51,7 +51,7 @@ export interface CheckoutStore {
   release(id: number, from: 'open' | 'reserved' | 'paid', problem: string): Promise<boolean>;
   /** The payment is returned, so the checkout is closed. */
   close(id: number): Promise<boolean>;
-  /** Checkouts that are not final and did not change since this time. */
+  /** Take some checkouts that are not final and did not change since this time, the oldest first. */
   unfinished(since: Date): Promise<number[]>;
 }
 

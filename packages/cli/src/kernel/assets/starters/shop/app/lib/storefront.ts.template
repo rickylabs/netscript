@@ -9,7 +9,7 @@ import {
   type PricedCart,
 } from '../../../contracts/versions/v1/shop.contract.ts';
 import { loadAccount } from './account.ts';
-import { countUnits, readCart, sendCart } from './cart.ts';
+import { countUnits, readCart, sendCart, writeCart } from './cart.ts';
 import { sessionToken } from './session.ts';
 import {
   callContext,
@@ -61,6 +61,8 @@ export type Catalogue = Loaded<typeof loadCatalogue>;
 
 /** One product, and other products of its category. */
 export function loadProduct(request: Request, slug: string) {
+  // No product has a longer address, and the shop refuses to look for one.
+  if (slug.length > 200) return Promise.resolve({ state: 'missing' as const });
   const { client, context } = shopClient(request);
   return read('Product', async () => {
     const product = await client.catalogue.get({ slug }, { context });
@@ -74,6 +76,19 @@ export function loadProduct(request: Request, slug: string) {
 export function loadCart(request: Request) {
   const { client, context } = shopClient(request);
   return read('Cart', () => client.checkout.price({ lines: readCart(request) }, { context }));
+}
+
+/** Show the cart. A product that the shop has deleted leaves the cart, so it blocks no checkout. */
+export async function openCart(request: Request, headers: Headers) {
+  const cart = await loadCart(request);
+  let lines = readCart(request);
+  if (cart.state === 'ready') {
+    const known = new Set(cart.data.lines.map(({ variantId }) => variantId));
+    const rest = lines.filter(({ variantId }) => known.has(variantId));
+    if (rest.length < lines.length) writeCart(request, headers, rest);
+    lines = rest;
+  }
+  return { cart, cartCount: countUnits(lines) };
 }
 
 /** The text fields of the checkout form, and what to say when one is missing or wrong. */
@@ -105,7 +120,7 @@ const checkoutForm = z.object({
   postcode: text(20),
   city: text(120),
   country: text(80),
-  method: z.string(),
+  method: text(200),
   token: CheckoutInputSchema.shape.token,
   amount: z.coerce.number().int().nonnegative(),
 });
@@ -172,7 +187,7 @@ export async function submitCheckout(
   } else {
     const wrong = new Set(input.error.issues.map(({ path }) => path[0]));
     errors = Object.fromEntries(Object.entries(FIELDS).filter(([field]) => wrong.has(field)));
-    if (!Object.keys(errors).length) problem = 'Send the form again.';
+    if (!Object.keys(errors).length) problem = 'The form was not complete. Send it again.';
   }
 
   const cart = await loadCart(request);

@@ -177,8 +177,9 @@ Deno.test('only a background job can move an order or a checkout', async () => {
     assertEquals([await move(job), moved.splice(0)], [404, [1]], path);
   }
   const unfinished = '/shop/checkouts/unfinished';
-  assertEquals([(await call(unfinished)).status, (await call(unfinished, 'ines')).status], [401, 403]);
-  assertEquals((await call(unfinished, job)).body, { ids: [7] });
+  const take = (name?: string) => call(unfinished, name, undefined, 'POST');
+  assertEquals([(await take()).status, (await take('ines')).status], [401, 403]);
+  assertEquals((await take(job)).body, { ids: [7] });
 });
 
 Deno.test('everybody can read the catalogue and order without an account', async () => {

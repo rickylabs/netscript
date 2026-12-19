@@ -20,8 +20,18 @@ export interface Refund {
 }
 
 export interface PaymentProvider {
-  /** Take the money. `declined` tells the customer why that did not work. */
+  /**
+   * Take the money. `declined` tells the customer why that did not work.
+   *
+   * Stop waiting for the provider after less than a minute, and throw. The step then runs again with
+   * the same reference. A charge that takes longer could arrive after the checkout is closed.
+   */
   charge(charge: Charge): Promise<{ readonly id: string } | { readonly declined: string }>;
-  /** Return money. A charge that never happened needs no refund and is not an error. */
+  /**
+   * Return money. A charge that never happened needs no refund and is not an error.
+   *
+   * Look for the charge by its reference first. Without one, send nothing to the provider: the charge
+   * can arrive later, and then the same key has to return it.
+   */
   refund(refund: Refund): Promise<void>;
 }

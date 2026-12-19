@@ -32,10 +32,10 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
     },
 
     async create({ token, shipping, lines, email, currency, amount, method }) {
-      return toCheckout(
-        await database.checkout.upsert({
-          where: { token },
-          create: {
+      const known = () => database.checkout.findUnique({ where: { token } });
+      const save = () =>
+        database.checkout.create({
+          data: {
             token,
             email,
             ...shipping,
@@ -50,7 +50,13 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
               })),
             },
           },
-          update: {},
+        });
+      return toCheckout(
+        await known() ?? await save().catch(async (error) => {
+          // Somebody pressed the button twice, and the other request was faster.
+          const row = await known();
+          if (!row) throw error;
+          return row;
         }),
       );
     },
@@ -207,10 +213,16 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
           updatedAt: { lt: since },
         },
         select: { id: true },
-        orderBy: { id: 'asc' },
+        orderBy: { updatedAt: 'asc' },
         take: 100,
       });
-      return rows.map(({ id }) => id);
+      const ids = rows.map(({ id }) => id);
+      // They go to the end of the line. A checkout that fails every time must not stop the others.
+      await database.checkout.updateMany({
+        where: { id: { in: ids }, updatedAt: { lt: since } },
+        data: { updatedAt: new Date() },
+      });
+      return ids;
     },
   };
 }

@@ -296,8 +296,11 @@ export const ShopContractV1 = {
       .meta(internal)
       .input(z.object({ id, step: CheckoutStepSchema, problem: z.string().max(500).optional() }))
       .output(z.object({ status: CheckoutStatusSchema, problem: z.string().nullable() })),
-    /** Checkouts that stopped on their way, for example because the computer restarted. */
-    unfinished: baseContract.route({ method: 'GET', path: '/shop/checkouts/unfinished' })
+    /**
+     * Take checkouts that stopped on their way, for example because the computer restarted.
+     * The next call returns other ones first.
+     */
+    unfinished: baseContract.route({ method: 'POST', path: '/shop/checkouts/unfinished' })
       .meta(internal).output(z.object({ ids: z.array(id) })),
   },
   purchases: {
