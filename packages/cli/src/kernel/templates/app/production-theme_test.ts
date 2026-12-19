@@ -174,6 +174,8 @@ const defineConfig=(options)=>options;
             billing: {},
             members: { Runtime: 'Deno' },
             reports: { Runtime: 'python' },
+            Invoices: {},
+            stock: null,
           },
         },
       }),
@@ -185,6 +187,10 @@ const defineConfig=(options)=>options;
     );
     Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'reports');
     await assertRejects(build, Error, 'service "reports": it does not run on Deno.');
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'Invoices');
+    await assertRejects(build, Error, 'service "Invoices": the name must start with a lowercase');
+    Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'stock');
+    await assertRejects(build, Error, 'service "stock": it is not in appsettings.json.');
     Deno.env.set('NETSCRIPT_UNIFIED_SERVICES', 'members, members');
     await assertRejects(build, Error, 'service "members": it is in the list twice.');
     const dev = await vite.default({ command: 'serve', mode: 'development' });

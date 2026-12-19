@@ -43,6 +43,24 @@ Deno.test('getRootContext and isActiveContextRoot distinguish clean root, active
   }
 });
 
+Deno.test('isActiveContextRoot is false for a value when the context manager ignores undefined', () => {
+  context.disable();
+  const manager = new AsyncLocalStorageContextManager().enable();
+  const enter = manager.with.bind(manager);
+  manager.with = (next, ...rest) => enter(next ?? manager.active(), ...rest);
+  context.setGlobalContextManager(manager);
+
+  try {
+    withContext(getRootContext().setValue(Symbol('value'), 1), () => {
+      assertEquals(isActiveContextRoot(), false);
+    });
+    assertEquals(isActiveContextRoot(), true);
+  } finally {
+    context.disable();
+    manager.disable();
+  }
+});
+
 Deno.test('isActiveContextRoot knows the empty context of the telemetry built into Deno', async () => {
   const { success, stderr } = await new Deno.Command(Deno.execPath(), {
     args: ['run', '--allow-all', fromFileUrl(new URL('./deno-root-context.ts', import.meta.url))],

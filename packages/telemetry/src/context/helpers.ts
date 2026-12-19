@@ -1,6 +1,7 @@
 import {
   type Context as OtelContext,
   context,
+  createContextKey,
   ROOT_CONTEXT,
   type Span as OtelSpan,
   trace,
@@ -104,7 +105,16 @@ export function isActiveContextRoot(): boolean {
     trace.getActiveSpan() === undefined;
 }
 
-/** The context manager built into Deno (`OTEL_DENO=true`) has its own empty context. */
+/** Never active in an app. It shows whether a context manager ignores `undefined`. */
+const MARKED_CONTEXT = ROOT_CONTEXT.setValue(createContextKey('netscript.marked'), true);
+
+/**
+ * The context manager built into Deno (`OTEL_DENO=true`) has its own empty context, which it enters
+ * for `undefined`. A manager that ignores `undefined` gives the marked context instead.
+ */
 function emptyContext(): OtelContext {
-  return context.with(undefined as unknown as OtelContext, () => context.active());
+  return context.with(
+    MARKED_CONTEXT,
+    () => context.with(undefined as unknown as OtelContext, () => context.active()),
+  );
 }

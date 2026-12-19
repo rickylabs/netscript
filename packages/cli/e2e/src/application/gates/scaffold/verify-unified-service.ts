@@ -83,12 +83,19 @@ async function readThroughApp(
     console.info(`${cwd}: ${service} rows read through the built app`);
   } finally {
     // `deno task` passes the signal to the server.
-    if (!exited) child.kill('SIGTERM');
-    const timer = setTimeout(() => {
-      if (!exited) child.kill('SIGKILL');
-    }, STOP_TIMEOUT_MS);
+    stop(child, 'SIGTERM');
+    const timer = setTimeout(() => stop(child, 'SIGKILL'), STOP_TIMEOUT_MS);
     await status;
     clearTimeout(timer);
+  }
+}
+
+/** Send a signal. A process that has already ended is fine. */
+function stop(child: Deno.ChildProcess, signal: Deno.Signal): void {
+  try {
+    child.kill(signal);
+  } catch (error) {
+    if (!(error instanceof TypeError || error instanceof Deno.errors.NotFound)) throw error;
   }
 }
 

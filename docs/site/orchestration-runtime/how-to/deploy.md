@@ -164,8 +164,9 @@ NETSCRIPT_UNIFIED_SERVICES=users deno task --cwd apps/dashboard build
 
 The service then answers at the public address of the web app: `/api/rpc/v1/users` for the typed
 client and `/api/users` for its other routes. The access rules, the allowed origins and the size limits of the
-service stay as you defined them, and `/health` reports its state. The `users` service of a new
-project is public, so set its access rules before you deploy it this way.
+service stay as you defined them. `/health` reports the state of the service when the request has
+the header `Accept: application/json`. Without that header it reports only the web app. The `users`
+service of a new project is public, so set its access rules before you deploy it this way.
 
 Start the built app with the environment variables of the service:
 
