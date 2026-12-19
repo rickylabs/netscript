@@ -8,7 +8,7 @@ Read these in order.
 
 | Document | Content |
 | --- | --- |
-| [RFC 0000](../../../rfcs/0000-presentation-docs-grading-and-landing-revamp.md) | Which pages exist, their limits and how they are graded |
+| [RFC 0026](../../../rfcs/0026-presentation-docs-grading-and-landing-revamp.md) | Which pages exist, their limits and how they are graded |
 | [11. UX study](./11-ux-study.md) | Measurements of twelve documentation sites, ten task walks and the user test |
 | [12. Content study](./12-content-study.md) | What each page says, its code and its picture |
 | [13. Craft list](./13-craft-list.md) | Forty improvements and their state |

@@ -4,7 +4,7 @@ This study decides, part by part, what each documentation page must say, which c
 which picture helps. It is for the people who write, design and build the next site.
 
 It follows the structure, word limits and grading rules in
-[the docs RFC](../../../rfcs/0000-presentation-docs-grading-and-landing-revamp.md). Facts come
+[the docs RFC](../../../rfcs/0026-presentation-docs-grading-and-landing-revamp.md). Facts come
 from the `next` branch, the 0.1.0 line. `next` still carries version `0.0.11`.
 
 How to read the code samples:

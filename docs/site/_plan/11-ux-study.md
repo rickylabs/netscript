@@ -3,7 +3,7 @@
 All measurements were taken on 2026-12-19. This study covers the published NetScript docs, eleven
 other documentation sites, and ten tasks walked on the NetScript pages. It supports the site tree and
 page types in
-[RFC 0000](../../../rfcs/0000-presentation-docs-grading-and-landing-revamp.md).
+[RFC 0026](../../../rfcs/0026-presentation-docs-grading-and-landing-revamp.md).
 
 **No user interviews or moderated tests have been run yet.** The measurements and the walks are
 evidence about the pages. Statements about what readers feel, want or misunderstand are hypotheses

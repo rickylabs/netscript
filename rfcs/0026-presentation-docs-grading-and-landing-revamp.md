@@ -1,9 +1,10 @@
 ---
-rfc: 0000
+rfc: 0026
 title: New NetScript documentation
-status: Draft
+status: Accepted
 authors: ["@rickylabs"]
 created: 2026-12-15
+accepted: 2026-12-19
 tracking-issue: https://github.com/rickylabs/netscript/issues/3067
 target-milestone: Docs & Quality
 ---

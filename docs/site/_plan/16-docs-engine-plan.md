@@ -1,7 +1,7 @@
 # 16. Building the new documentation site
 
 This plan turns the [design system](./15-design-system.md) and the finished pages into the documentation
-for the next minor release of NetScript, called the release below. The [docs RFC](../../../rfcs/0000-presentation-docs-grading-and-landing-revamp.md)
+for the next minor release of NetScript, called the release below. The [docs RFC](../../../rfcs/0026-presentation-docs-grading-and-landing-revamp.md)
 defines the pages, the checks, the groups and the comparison with the current pages. This plan has the
 steps, file names and commands.
 
@@ -462,7 +462,7 @@ stays behind. The RFC has the order, the page counts and the numbers that a grou
 
 | # | Pages | Waits for | The example project needs first |
 | ---: | --- | --- | --- |
-| 0 | `/`, `/start/create-a-project/`, `/starters/showcase/`, `/guides/ui/change-the-theme/`, `/guides/apis/define-a-contract/`, `/guides/apis/handle-a-missing-record/`, `/guides/jobs/run-a-job/`, `/concepts/durability/`, `/compare/` | Steps 1 to 9, #3061, #3062 | |
+| 0 | `/`, `/start/create-a-project/`, `/starters/shop/`, `/guides/ui/change-the-theme/`, `/guides/apis/define-a-contract/`, `/guides/apis/handle-a-missing-record/`, `/guides/jobs/run-a-job/`, `/concepts/durability/`, `/compare/` | Steps 1 to 9, #3061, #3062 | |
 | 1 | `/start/project-structure/`, `/guides/jobs/` with `run-a-python-task`, `receive-a-webhook` and `run-on-a-schedule`, `/concepts/process-isolation/`, `/guides/time-and-locale/` | | A Python task that exports the members, a signed webhook for returned mail, a daily schedule that expires invitations |
 | 2 | `/guides/workflows/` with `coordinate-steps` and `undo-and-time-out`, `/guides/live-data/` with `publish-changes` and `show-live-rows`, `/guides/data/keep-short-lived-state/` | | A saga that reminds after three days, expires after seven and frees the seat. Live activity of the members |
 | 3 | `/guides/notifications/` with `define-a-notification`, `send-email-and-sms` and `send-push`, `/guides/ui/` with `add-a-component`, `change-a-component` and `make-your-own-theme` | | The notification `member.joined` |
@@ -490,9 +490,9 @@ A file in the last column is a change to `docs/content/_example/`. It has its ow
 and merges before the pages that use it.
 
 **Starters.** A starter comes from the CLI and brings its page in the same pull request: what it
-contains, the command, the first start and the errors. The commands `--from showcase` and
-`showcase:setup` in the finished page follow the registry. If the starter gets a name that describes the
-application, the page and its address change with it before group 0 is published.
+contains, the command, the first start and the errors. The first starter is `shop`. The finished page
+was drawn with its earlier name, so it changes in group 0: `--from showcase` becomes `--from shop`,
+`showcase:setup` becomes `setup`, and the error texts are copied from the CLI again.
 
 **Plan of a group.** `docs/content/_groups/g07.json` lists the pages with type and title, the first page,
 the issues it waits for, the example files, the walk, the task and the completed answer facts. The

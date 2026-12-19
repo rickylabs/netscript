@@ -6,7 +6,7 @@ check against the published packages, and the quoted output comes from a run.
 | File | Type | Address | Screen | Words | Limit |
 | --- | --- | --- | --- | ---: | ---: |
 | `home.md` | Docs home | `/` | `home.html` | 861 | 900 |
-| `quickstart.md` | Quickstart | `/starters/showcase/` | `quick.html` | 589 | 650 |
+| `quickstart.md` | Quickstart | `/starters/shop/` | `quick.html` | 589 | 650 |
 | `guide-define-contract.md` | Guide | `/guides/apis/define-a-contract/` | `guide.html` | 560 | 600 |
 | `guide-handle-missing-record.md` | Guide | `/guides/apis/handle-a-missing-record/` | `missing.html` | 451 | 600 |
 | `guide-run-a-job.md` | Guide | `/guides/jobs/run-a-job/` | `job.html` | 409 | 600 |
