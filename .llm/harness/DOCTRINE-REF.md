@@ -16,7 +16,7 @@ templates live in Harness (`rickylabs/harness`, pinned by `NETSCRIPT_HARNESS_REF
 | `.llm/harness/gates/plan-gate.md`               | NetScript Plan-Gate checklist (PLAN-EVAL, incl. `jsr-audit` surface scan)      |
 | `.llm/harness/gates/fitness-gates.md`           | Executable doctrine fitness scripts (`check-doctrine.ts`, `audit-jsr-package.ts`) |
 | `.llm/harness/gates/release-gates.md`           | Release-gate class (`scaffold.runtime`, `e2e-cli-prod`)                        |
-| `.llm/harness/evaluator/anti-pattern-catalog.md` | NetScript `AP-1`..`AP-26` evaluator quick reference                           |
+| `.llm/harness/evaluator/anti-pattern-catalog.md` | NetScript `AP-1`..`AP-27` evaluator quick reference                           |
 | `.llm/harness/debt/arch-debt.md`                | Persistent architecture debt registry                                          |
 | `.llm/harness/workflow/tooling.md`              | Mandatory NetScript validation, dependency, and maintainer tooling index       |
 
@@ -32,8 +32,10 @@ templates live in Harness (`rickylabs/harness`, pinned by `NETSCRIPT_HARNESS_REF
 | `docs/architecture/doctrine/06-archetypes.md`                          | Six package archetypes and selection order               |
 | `docs/architecture/doctrine/07-composition-and-extension.md`           | Composition roots, constructor injection, extension axes |
 | `docs/architecture/doctrine/08-runtime-state-failure.md`               | Stateful runtime, supervision, cancellation, failure     |
-| `docs/architecture/doctrine/09-anti-patterns-and-fitness-functions.md` | AP-1..AP-25 and F-1..F-19 (the `check-doctrine.ts` tool advertises coverage up to AP-30 as forward headroom; doctrine currently defines through AP-25) |
+| `docs/architecture/doctrine/09-anti-patterns-and-fitness-functions.md` | AP-1..AP-27, F-1..F-19 and F-21 (the `check-doctrine.ts` tool advertises coverage up to AP-30 as forward headroom; doctrine currently defines through AP-27) |
 | `docs/architecture/doctrine/10-codebase-verdict-and-handoff.md`        | Current verdict per package and debt seed                |
+| `docs/architecture/doctrine/11-plugin-thinness-and-base-seams.md`      | What a plugin owns, base contract and service seams      |
+| `docs/architecture/doctrine/12-public-writing.md`                      | Rules for every text a user reads (AP-27, F-21)          |
 
 ## Axiom Digest
 

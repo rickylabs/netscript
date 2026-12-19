@@ -60,7 +60,14 @@
 .ns-desktop-update-prompt__action:hover {
   background: var(--ns-primary-hover);
   box-shadow: 2px 2px 0 color-mix(in srgb, var(--ns-primary) 55%, var(--ns-gray-12));
-  transform: translate(1px, 1px);
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translate(1px, 1px);
+  }
+}
+
+:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) .ns-desktop-update-prompt__action {
+  box-shadow: none;
+  transform: none;
 }
 
 .ns-desktop-update-prompt__action:focus-visible {
@@ -136,8 +143,6 @@
 
   & [data-scope='update-prompt'][data-part='action']:hover:not(:disabled) {
     background: var(--ns-primary-hover);
-    box-shadow: none;
-    transform: none;
   }
 
   & [data-scope='update-prompt'][data-part='action']:active:not(:disabled) {

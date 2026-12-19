@@ -34,7 +34,7 @@
   border-radius: var(--ns-radius-sm);
   background: var(--ns-muted);
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
 }
 
@@ -81,9 +81,9 @@
 }
 
 .ns-tool-call__io-label {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-2xs);
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
   letter-spacing: var(--ns-label-tracking);
   color: var(--ns-muted-fg);
 }
@@ -125,23 +125,18 @@
   }
 
   & [data-scope='tool-call-card'][data-part='name'] {
-    font-family: var(--ns-font-mono);
     font-size: var(--ns-prose-code-size);
     line-height: var(--ns-prose-code-line);
   }
 
   & [data-scope='tool-call-card'][data-part='io-label'] {
-    font-family: var(--ns-font-eyebrow);
     font-size: var(--ns-text-label);
     line-height: var(--ns-leading-label);
     font-weight: var(--ns-weight-label);
-    letter-spacing: var(--ns-tracking-label);
-    text-transform: uppercase;
     letter-spacing: var(--ns-tracking-wide);
   }
 
   & [data-scope='tool-call-card'][data-part='pre'] {
-    font-family: var(--ns-font-mono);
     font-size: var(--ns-prose-code-size);
     line-height: var(--ns-prose-code-line);
     background: var(--ns-code-bg);

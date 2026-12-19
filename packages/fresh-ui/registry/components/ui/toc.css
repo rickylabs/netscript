@@ -1,5 +1,5 @@
 .ns-toc { box-sizing: border-box; inline-size: 240px; max-inline-size: 100%; min-inline-size: 0; color: var(--ns-muted-fg); font-family: var(--ns-font-sans); font-size: var(--ns-text-small); line-height: 20px; }
-.ns-toc__eyebrow, .ns-toc__summary > [data-part='eyebrow'] { font-family: var(--ns-font-mono); font-size: var(--ns-text-caption); line-height: 20px; text-transform: uppercase; }
+.ns-toc__eyebrow, .ns-toc__summary > [data-part='eyebrow'] { font-family: var(--ns-font-eyebrow, var(--ns-font-mono)); font-size: var(--ns-text-caption); line-height: 20px; text-transform: var(--ns-label-case, uppercase); }
 .ns-toc__eyebrow { margin-block-end: 20px; }
 .ns-toc__rail { border-inline-start: 1px solid var(--ns-border-subtle); }
 .ns-toc__item { position: relative; display: block; box-sizing: border-box; min-inline-size: 0; padding: 5px 0; padding-inline-start: 15px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }

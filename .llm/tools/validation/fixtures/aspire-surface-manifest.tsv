@@ -6,6 +6,7 @@ path	class	owner	disposition
 .agents/skills/netscript-cli/maintainer-cli.md	skill:internal	S13	wording check; no version literal expected
 .agents/skills/netscript-cli/SKILL.md	skill:internal	S13	wording check; no version literal expected
 .agents/skills/netscript-pr/SKILL.md	skill:internal	archival	exempt — historical branch-name example
+.agents/skills/netscript-writing/SKILL.md	skill:internal	S13	wording check; no version literal expected
 .agents/skills/README.md	skill:internal	S13	wording check; no version literal expected
 .github/CODEOWNERS	ci:other	S1	toolchain.env pins / templates mention; parity phase 1 enforce for toolchain.env
 .github/ISSUE_TEMPLATE/bug_report.yml	ci:other	S1	toolchain.env pins / templates mention; parity phase 1 enforce for toolchain.env
@@ -47,6 +48,8 @@ path	class	owner	disposition
 .llm/tools/docs/check-accuracy-and-discoverability.ts	negative-version-guard	S7/S13	negative docs enforcement: retain only direct forbidText second-argument version literals, enforce all other references
 .llm/tools/docs/check-docs-contract-derivation.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/check-exports-drift.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/copy-baseline.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/copy-policy.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/fixtures/legacy-carrier-parity/digests.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/fixtures/resolved-plugin-caveats.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/generate-child-health-docs.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
@@ -136,6 +139,9 @@ docs/site/_plan/07-questions-for-user.md	archival:docs-plan	archival	exempt — 
 docs/site/_plan/08-decisions-locked.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/09-research-integration.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/10-nav-ia-redesign.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/11-ux-study.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/12-content-study.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/16-docs-engine-plan.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/briefs/00-INDEX.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/briefs/phase-1-front-door.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/research/00-research-summary.md	archival:docs-plan	archival	exempt — documentation planning corpus
@@ -148,6 +154,28 @@ docs/site/_plan/research/competitors/temporal.md	archival:docs-plan	archival	exe
 docs/site/_plan/research/doc-architecture-patterns.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/research/market-fit.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/research/netscript-feature-landscape.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/cli-service-add.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/concept-what-survives-a-restart.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/guide-define-contract.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/guide-handle-missing-record.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/guide-run-a-job.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/home.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/quickstart.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/README.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/reference-service-client.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/content/search.md	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/components.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/cli.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/concept.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/guide.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/home.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/job.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/missing.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/phone-contents.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/phone-type.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/quick.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/reference.html	archival:docs-plan	archival	exempt — documentation planning corpus
+docs/site/_plan/samples/design-system/screens/search-error.html	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/samples/index.vto	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/web-layer-coverage-matrix.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/worklog/index.md	archival:docs-plan	archival	exempt — documentation planning corpus
@@ -1078,6 +1106,7 @@ rfcs/0017-fresh3-unified-web-runtime.md	archival:rfc	archival	exempt — RFC bod
 rfcs/0018-multi-runtime-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0019-drizzle-v1-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0020-notifications-push-inbox.md	archival:rfc	archival	exempt — RFC body; dated addenda only
+rfcs/0026-presentation-docs-grading-and-landing-revamp.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 skills/aspire/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/help.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/manifest.json	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce

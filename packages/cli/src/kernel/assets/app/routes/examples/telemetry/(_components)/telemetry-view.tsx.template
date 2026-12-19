@@ -11,7 +11,7 @@ function SpanRow({ span }: { span: TelemetrySpan }) {
     <tr class='border-b border-ns-border/50 text-xs'>
       <td class='px-3 py-2 font-mono text-ns-fg'>{span.name}</td>
       <td class='px-3 py-2 text-ns-muted-fg'>{span.service}</td>
-      <td class='px-3 py-2 text-right font-mono text-ns-muted-fg'>{span.durationMs}ms</td>
+      <td class='px-3 py-2 text-right [font-family:var(--ns-font-number,var(--ns-font-mono))] text-ns-muted-fg'>{span.durationMs}ms</td>
       <td class='px-3 py-2 font-mono text-ns-muted-fg/70'>{span.spanId.substring(0, 8)}</td>
       <td class='px-3 py-2 font-mono text-ns-muted-fg/70'>
         {span.parentSpanId ? span.parentSpanId.substring(0, 8) : '—'}
@@ -42,7 +42,7 @@ function TraceCard({ trace }: { trace: TelemetryTrace }) {
         <div class='overflow-x-auto'>
           <table class='w-full text-left'>
             <thead>
-              <tr class='border-b border-ns-border text-xs font-medium uppercase tracking-wider text-ns-muted-fg'>
+              <tr class='border-b border-ns-border text-xs font-medium [text-transform:var(--ns-label-case,uppercase)] tracking-(--ns-label-tracking) text-ns-muted-fg'>
                 <th class='px-3 py-2'>Span</th>
                 <th class='px-3 py-2'>Service</th>
                 <th class='px-3 py-2 text-right'>Duration</th>

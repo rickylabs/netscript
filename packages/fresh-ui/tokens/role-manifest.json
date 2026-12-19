@@ -1217,6 +1217,9 @@
     "--ns-motion-duration-settle": "duration",
     "--ns-motion-easing-enter": "cubicBezier",
     "--ns-motion-easing-exit": "cubicBezier",
-    "--ns-motion-easing-settle": "cubicBezier"
+    "--ns-motion-easing-settle": "cubicBezier",
+    "--ns-badge-case": "number",
+    "--ns-label-case": "number",
+    "--ns-font-number": "fontFamily"
   }
 }

@@ -316,6 +316,16 @@
       }
     },
     {
+      "name": "badge-case",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-badge-case)",
+      "values": {
+        "Light": 0,
+        "Dark": 0
+      }
+    },
+    {
       "name": "badge-height",
       "type": "FLOAT",
       "scopes": [],
@@ -4516,6 +4526,16 @@
       }
     },
     {
+      "name": "font-number",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-font-number)",
+      "values": {
+        "Light": "IBM Plex Mono",
+        "Dark": "IBM Plex Mono"
+      }
+    },
+    {
       "name": "font-sans",
       "type": "STRING",
       "scopes": [],
@@ -5366,6 +5386,16 @@
       }
     },
     {
+      "name": "label-case",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-label-case)",
+      "values": {
+        "Light": 0,
+        "Dark": 0
+      }
+    },
+    {
       "name": "label-size",
       "type": "FLOAT",
       "scopes": [],
@@ -5381,8 +5411,8 @@
       "scopes": [],
       "codeSyntax": "var(--ns-label-tracking)",
       "values": {
-        "Light": 0.96,
-        "Dark": 0.96
+        "Light": 0.6,
+        "Dark": 0.6
       }
     },
     {
@@ -11772,8 +11802,8 @@
       "scopes": [],
       "codeSyntax": "var(--ns-tracking-wide)",
       "values": {
-        "Light": 1.92,
-        "Dark": 1.92
+        "Light": 0.6,
+        "Dark": 0.6
       }
     },
     {

@@ -1,0 +1,1249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Background jobs and crash recovery</title>
+<link rel="stylesheet" href="../design.css">
+</head>
+<body>
+<div class="desktop-only">
+<div class="v" style="width:1440px;background:var(--canvas)" data-name="Background jobs / 1440">
+<div class="f c" style="width:1440px;height:64px;padding:0 24px;border-bottom:1px solid var(--line);background:var(--canvas)" data-component="Header" data-variant="Width=Desktop">
+<div style="width:264px;flex:none" class="f"><span class="ic" style="width:147px;height:30px" data-logo="">
+<svg width="147" height="30" viewBox="0 0 196 40"><path d="M41 29.5V2.5H45.494L58.627 22.207V2.5H63.121V29.5H58.627L45.494 9.831V29.5H41ZM74.616 29.963C72.6967 29.963 71 29.545 69.526 28.709C68.052 27.8737 66.8993 26.7123 66.068 25.225C65.2367 23.7377 64.821 22.0123 64.821 20.049C64.821 18.0523 65.2303 16.291 66.049 14.765C66.867 13.2397 68.0173 12.0483 69.5 11.191C70.9827 10.3343 72.6967 9.906 74.642 9.906C76.528 9.906 78.1777 10.3193 79.591 11.146C81.005 11.9733 82.102 13.0857 82.882 14.483C83.6613 15.8797 84.051 17.4433 84.051 19.174C84.051 19.4313 84.051 19.7143 84.051 20.023C84.051 20.331 84.0297 20.6567 83.987 21H68.083V18.07H79.532C79.4553 16.6887 78.958 15.5947 78.04 14.788C77.1213 13.9813 75.9843 13.578 74.629 13.578C73.6597 13.578 72.7633 13.7923 71.94 14.221C71.1167 14.6503 70.4603 15.2917 69.971 16.145C69.4823 16.9983 69.238 18.0723 69.238 19.367V20.46C69.238 21.6873 69.478 22.7363 69.958 23.607C70.4387 24.4783 71.0843 25.139 71.895 25.589C72.7057 26.0397 73.6043 26.265 74.591 26.265C75.6723 26.265 76.582 26.0203 77.32 25.531C78.058 25.0417 78.607 24.385 78.967 23.561H83.511C83.1683 24.7697 82.5857 25.858 81.763 26.826C80.941 27.7947 79.9257 28.5597 78.717 29.121C77.509 29.6823 76.142 29.963 74.616 29.963ZM93.233 29.5C92.0163 29.5 90.9907 29.3543 90.156 29.063C89.3207 28.7717 88.691 28.217 88.267 27.399C87.843 26.581 87.631 25.4053 87.631 23.872V14.143H84.339V10.369H87.631V5.395H92.124V10.369H97.167V14.143H92.124V23.268C92.124 23.9713 92.1907 24.4947 92.324 24.838C92.4567 25.1813 92.7097 25.4063 93.083 25.513C93.4557 25.6203 93.9853 25.674 94.672 25.674H96.973V29.5H93.233ZM109.13 29.963C107.835 29.963 106.571 29.7873 105.336 29.436C104.102 29.084 102.979 28.5377 101.968 27.797C100.957 27.0557 100.125 26.098 99.474 24.924C98.8233 23.75 98.4337 22.349 98.305 20.721H102.517C102.705 22.067 103.131 23.1303 103.796 23.911C104.461 24.691 105.273 25.2507 106.233 25.59C107.194 25.9287 108.185 26.098 109.206 26.098C110.253 26.098 111.199 25.9373 112.044 25.616C112.889 25.2947 113.56 24.8187 114.058 24.188C114.555 23.5573 114.804 22.791 114.804 21.889C114.804 21.0223 114.56 20.2523 114.071 19.579C113.582 18.9057 112.6 18.436 111.125 18.17L106.274 17.27C104.149 16.8673 102.468 16.0063 101.23 14.687C99.9913 13.367 99.372 11.7943 99.372 9.969C99.372 8.29767 99.8007 6.873 100.658 5.695C101.515 4.51634 102.66 3.612 104.091 2.982C105.522 2.352 107.091 2.037 108.796 2.037C110.587 2.037 112.192 2.34334 113.61 2.956C115.029 3.56934 116.184 4.49934 117.075 5.746C117.966 6.99267 118.498 8.57967 118.669 10.507H114.392C114.229 9.34167 113.882 8.42434 113.351 7.755C112.82 7.08634 112.166 6.606 111.389 6.314C110.613 6.022 109.778 5.876 108.885 5.876C108.044 5.876 107.216 6.009 106.401 6.275C105.586 6.54167 104.915 6.96234 104.388 7.537C103.861 8.11167 103.597 8.875 103.597 9.827C103.597 10.7023 103.917 11.4553 104.556 12.086C105.195 12.7167 106.158 13.152 107.443 13.392L111.96 14.228C114.205 14.6393 115.951 15.4517 117.198 16.665C118.445 17.8777 119.068 19.572 119.068 21.748C119.068 23.1027 118.785 24.2897 118.219 25.309C117.654 26.329 116.895 27.182 115.944 27.868C114.993 28.5533 113.93 29.0737 112.755 29.429C111.581 29.785 110.373 29.963 109.13 29.963ZM130.255 29.963C128.344 29.963 126.646 29.5367 125.159 28.684C123.672 27.8307 122.502 26.652 121.649 25.148C120.796 23.644 120.37 21.906 120.37 19.934C120.37 17.954 120.796 16.214 121.649 14.714C122.502 13.214 123.672 12.0377 125.159 11.185C126.646 10.3323 128.344 9.906 130.255 9.906C132.646 9.906 134.658 10.5313 136.29 11.782C137.923 13.0333 138.97 14.7387 139.433 16.898H134.734C134.485 15.9193 133.951 15.1513 133.132 14.594C132.313 14.036 131.345 13.757 130.23 13.757C129.286 13.757 128.411 13.9993 127.605 14.484C126.798 14.9687 126.157 15.6657 125.681 16.575C125.204 17.4843 124.966 18.604 124.966 19.934C124.966 21.2387 125.204 22.3563 125.681 23.287C126.157 24.2177 126.798 24.9253 127.605 25.41C128.411 25.8947 129.286 26.137 130.23 26.137C131.345 26.137 132.313 25.8623 133.132 25.313C133.951 24.7643 134.485 23.9837 134.734 22.971H139.433C138.996 25.0617 137.955 26.7497 136.31 28.035C134.665 29.3203 132.646 29.963 130.255 29.963ZM141.05 29.5V10.369H145.543V13.313C146.023 12.3443 146.644 11.5837 147.407 11.031C148.17 10.4783 149.061 10.202 150.082 10.202H152.681V14.246H149.633C148.742 14.246 147.992 14.484 147.383 14.96C146.774 15.4353 146.316 16.1683 146.007 17.159C145.698 18.149 145.543 19.403 145.543 20.921V29.5H141.05ZM154.664 29.5V10.369H159.158V29.5H154.664ZM154.611 7.037V2.372H159.237V7.037H154.611ZM161.506 37.986V10.369H166V13.224C166.617 12.35 167.455 11.5783 168.514 10.909C169.573 10.2403 170.926 9.906 172.572 9.906C174.398 9.906 176.018 10.343 177.433 11.217C178.847 12.0917 179.959 13.2873 180.769 14.804C181.579 16.3213 181.984 18.0443 181.984 19.973C181.984 21.8843 181.579 23.5963 180.769 25.109C179.959 26.6223 178.847 27.8097 177.433 28.671C176.018 29.5323 174.394 29.963 172.559 29.963C171.076 29.963 169.779 29.6777 168.668 29.107C167.558 28.537 166.669 27.7417 166 26.721V37.986H161.506ZM171.675 26.047C172.798 26.047 173.793 25.7853 174.66 25.262C175.526 24.7387 176.204 24.0203 176.693 23.107C177.182 22.193 177.426 21.144 177.426 19.96C177.426 18.7587 177.182 17.6947 176.693 16.768C176.204 15.8413 175.526 15.1187 174.66 14.6C173.793 14.0813 172.798 13.822 171.675 13.822C170.56 13.822 169.571 14.0813 168.709 14.6C167.847 15.1187 167.172 15.837 166.683 16.755C166.194 17.673 165.949 18.7327 165.949 19.934C165.949 21.1353 166.194 22.193 166.683 23.107C167.172 24.0203 167.847 24.7387 168.709 25.262C169.571 25.7853 170.56 26.047 171.675 26.047ZM190.538 29.5C189.322 29.5 188.296 29.3543 187.461 29.063C186.626 28.7717 185.997 28.217 185.572 27.399C185.148 26.581 184.936 25.4053 184.936 23.872V14.143H181.645V10.369H184.936V5.395H189.43V10.369H194.472V14.143H189.43V23.268C189.43 23.9713 189.496 24.4947 189.629 24.838C189.762 25.1813 190.015 25.4063 190.388 25.513C190.761 25.6203 191.291 25.674 191.977 25.674H194.279V29.5H190.538Z" fill="var(--ink)"/><path d="M0.75 4.75L3.75 1.75V27.75L0.75 30.75V4.75ZM22 4.75L25 1.75V12.5L22 9.5V4.75ZM11.75 14.75L26 29H29.5L26.5 32H22L11.75 21.75V14.75ZM5 29H8.25L5.25 32H2L5 29Z" fill="var(--fL)" stroke="var(--fL)" stroke-width=".82"/><path d="M5.5 0H10L26.75 16.75V0H31.25V27.25H26.75L10 10.5V27.25H5.5V0Z" fill="var(--ink)"/>
+
+</svg></span>
+</div>
+<div class="f fx fs">
+<div class="f c" style="padding:0 14px;height:64px;color:var(--muted);border-bottom:3px solid transparent;padding-top:3px" data-component="Header tab" data-variant="State=Off"><span class="nav nw" data-slot="Label">Start</span>
+</div>
+<div class="f c" style="padding:0 14px;height:64px;color:var(--muted);border-bottom:3px solid transparent;padding-top:3px" data-component="Header tab" data-variant="State=Off"><span class="nav nw" data-slot="Label">Learn</span>
+</div>
+<div class="f c" style="padding:0 14px;height:64px;color:var(--muted);border-bottom:3px solid transparent;padding-top:3px" data-component="Header tab" data-variant="State=Off"><span class="nav nw" data-slot="Label">Guides</span>
+</div>
+<div class="f c" style="padding:0 14px;height:64px;color:var(--ink);border-bottom:3px solid var(--ink);padding-top:3px" data-component="Header tab" data-variant="State=On"><span class="nav nw" data-slot="Label">Concepts</span>
+</div>
+<div class="f c" style="padding:0 14px;height:64px;color:var(--muted);border-bottom:3px solid transparent;padding-top:3px" data-component="Header tab" data-variant="State=Off"><span class="nav nw" data-slot="Label">Reference</span>
+</div>
+</div>
+<div class="f c g12">
+<div class="f c rel" style="width:280px;height:40px;padding:0 10px 0 12px;gap:10px;background:var(--well)" data-component="Search field" data-variant="State=Rest"><i class="wl t"></i><i class="wl r"></i><span class="ic" style="width:18px;height:18px;color:var(--muted)" data-icon="search">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.00" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 4h11v11H4zM15 15l5.5 5.5"/>
+</svg></span><span class="nav m fx nw" style="font-weight:400" data-slot="Label">Search</span>
+<div class="f c" style="height:22px;min-width:22px;padding:0 6px;border:1px solid var(--line);background:var(--plate);color:var(--muted);justify-content:center" data-component="Key"><span class="tick" data-slot="Key">Ctrl K</span>
+</div>
+</div>
+<div class="f c" style="height:40px;padding:0 10px;gap:8px" data-component="Version" data-variant="Channel=Preview"><i style="width:8px;height:8px;border:2px solid var(--ink)"></i><span class="ctl nw" data-slot="Label">0.1 alpha</span><span class="ic" style="width:16px;height:16px;color:var(--muted)" data-icon="chevron-down">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M5 9l7 7 7-7"/>
+</svg></span>
+</div>
+<div class="f c rel" style="width:40px;height:40px;justify-content:center;color:var(--muted);" data-component="Icon button" data-variant="Size=M, State=Rest"><span class="ic" style="width:20px;height:20px" data-icon="repo">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M5 3h14v18H5zM5 16.500h14M9 3v13.500"/>
+</svg></span>
+</div>
+<div class="f c rel" style="width:40px;height:40px;justify-content:center;color:var(--muted);" data-component="Icon button" data-variant="Size=M, State=Rest"><span class="ic" style="width:20px;height:20px" data-icon="theme">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 4h16v16H4zM12 4v16M12 8l4-4M12 14l8-8M13 20l7-7"/>
+</svg></span>
+</div>
+</div>
+</div>
+<div class="f">
+<div class="v g24" style="width:240px;flex:none;padding:32px 20px 40px 24px;border-right:1px solid var(--line)" data-name="Rail">
+<div class="v g2" data-name="Rail group">
+<div class="f c b" style="height:32px"><span class="nav nw">Architecture</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--muted);" data-component="Nav item" data-variant="State=Rest"><span class="nav" style="font-weight:400" data-slot="Label">Processes and storage</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--muted);" data-component="Nav item" data-variant="State=Rest"><span class="nav" style="font-weight:400" data-slot="Label">Contracts and clients</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--muted);" data-component="Nav item" data-variant="State=Rest"><span class="nav" style="font-weight:400" data-slot="Label">Plugins</span>
+</div>
+</div>
+<div class="v g2" data-name="Rail group">
+<div class="f c b" style="height:32px"><span class="nav nw">Background processing</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--ink);background:var(--plate);border:1px solid var(--ink)" data-component="Nav item" data-variant="State=Current"><i class="sd sl Rest Signal"></i><i class="sd sb Rest Signal"></i><span class="nav" style="font-weight:500" data-slot="Label">Background jobs and crash recovery</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--muted);" data-component="Nav item" data-variant="State=Rest"><span class="nav" style="font-weight:400" data-slot="Label">Sagas</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--muted);" data-component="Nav item" data-variant="State=Rest"><span class="nav" style="font-weight:400" data-slot="Label">Triggers</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--muted);" data-component="Nav item" data-variant="State=Rest"><span class="nav" style="font-weight:400" data-slot="Label">Durable streams</span>
+</div>
+<div class="f c rel" style="min-height:34px;padding:6px 10px;margin-left:-1px;color:var(--muted);" data-component="Nav item" data-variant="State=Rest"><span class="nav" style="font-weight:400" data-slot="Label">Command outbox</span>
+</div>
+</div>
+<div class="v g2" data-name="Rail group">
+<div class="f c b" style="height:32px"><span class="nav nw">Web</span><span class="ic" style="width:16px;height:16px;color:var(--muted)" data-icon="chevron-right">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 5l7 7-7 7"/>
+</svg></span>
+</div>
+</div>
+<div class="v g2" data-name="Rail group">
+<div class="f c b" style="height:32px"><span class="nav nw">Identity</span><span class="ic" style="width:16px;height:16px;color:var(--muted)" data-icon="chevron-right">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 5l7 7-7 7"/>
+</svg></span>
+</div>
+</div>
+<div class="v g2" data-name="Rail group">
+<div class="f c b" style="height:32px"><span class="nav nw">AI</span><span class="ic" style="width:16px;height:16px;color:var(--muted)" data-icon="chevron-right">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 5l7 7-7 7"/>
+</svg></span>
+</div>
+</div>
+<div class="v g2" data-name="Rail group">
+<div class="f c b" style="height:32px"><span class="nav nw">Operations</span><span class="ic" style="width:16px;height:16px;color:var(--muted)" data-icon="chevron-right">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 5l7 7-7 7"/>
+</svg></span>
+</div>
+</div>
+</div>
+<div class="v rel" style="padding:40px 0 96px 48px;flex:1 1 0;min-width:0" data-name="Article">
+<div class="v g16" style="width:744px">
+<div class="f c g8" data-name="Breadcrumb"><span class="ctl m nw" style="font-weight:400">Concepts</span><span class="ic" style="width:14px;height:14px;color:var(--subtle)" data-icon="chevron-right">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.57" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 5l7 7-7 7"/>
+</svg></span><span class="ctl k nw" style="font-weight:500">Background processing</span>
+</div>
+<h1 class="title">Background jobs and crash recovery</h1>
+<p class="lead m" style="width:640px">A job is a TypeScript function that a worker process runs from a queue. Delivery is at least once. If a worker dies, another worker runs the whole function again, including steps that already succeeded.</p>
+</div>
+<div style="width:744px;margin-top:28px">
+<div class="f" style="border-top:1px solid var(--ink);border-bottom:1px solid var(--line)" data-name="Facts">
+<div class="v g2" style="flex:1 1 0;padding:14px 12px 16px 0px;"><span class="caption m">Delivery</span><span class="subhead">At least once</span>
+</div>
+<div class="v g2" style="flex:1 1 0;padding:14px 12px 16px 16px;border-left:1px solid var(--line)"><span class="caption m">Lease</span><span class="subhead">60 s</span><span class="caption m">Renewed every 20 s</span>
+</div>
+<div class="v g2" style="flex:1 1 0;padding:14px 12px 16px 16px;border-left:1px solid var(--line)"><span class="caption m">Retries</span><span class="subhead">3</span><span class="caption m">1 s apart</span>
+</div>
+<div class="v g2" style="flex:1 1 0;padding:14px 12px 16px 16px;border-left:1px solid var(--line)"><span class="caption m">Timeout</span><span class="subhead">300 s</span><span class="caption m">Per attempt</span>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:36px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Processes and storage</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">Your service or web app calls <span class="mono">workers-api</span>. That process writes a message to the <span class="mono">jobs</span> queue and returns. The <span class="mono">workers</span> process claims the message and calls your function.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:20px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">The queue, the run records and the idempotency keys share one Redis-compatible store. A run writes nothing to your database unless your code does.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:36px">
+<div style="width:1128px;flex:none">
+<div class="v" data-name="Table">
+<div class="f g20" style="padding:0 0 10px;border-bottom:1px solid var(--ink)"><span class="caption m" style="flex:0.7 1 0;min-width:0">State</span><span class="caption m" style="flex:1.6 1 0;min-width:0">Location</span><span class="caption m" style="flex:1.2 1 0;min-width:0">Local cache restarts, default</span><span class="caption m" style="flex:0.8 1 0;min-width:0">With <span class="mono">DataPath</span></span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Your tables</span><span class="compact" style="flex:1.6 1 0;min-width:0">SQLite or PostgreSQL</span><span class="compact" style="flex:1.2 1 0;min-width:0">Kept</span><span class="compact" style="flex:0.8 1 0;min-width:0">Kept</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Queued job</span><span class="compact" style="flex:1.6 1 0;min-width:0">Garnet or Redis</span><span class="compact" style="flex:1.2 1 0;min-width:0">Lost</span><span class="compact" style="flex:0.8 1 0;min-width:0">Kept</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Run record</span><span class="compact" style="flex:1.6 1 0;min-width:0">Garnet or Redis</span><span class="compact" style="flex:1.2 1 0;min-width:0">Lost</span><span class="compact" style="flex:0.8 1 0;min-width:0">Kept</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Saga state</span><span class="compact" style="flex:1.6 1 0;min-width:0">Garnet or Redis, or SQL tables with <span class="mono">NETSCRIPT_SAGA_STORE=prisma</span></span><span class="compact" style="flex:1.2 1 0;min-width:0">Lost, or kept in SQL</span><span class="compact" style="flex:0.8 1 0;min-width:0">Kept</span>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:36px">
+<div style="width:744px;flex:none">
+<div class="f st" style="padding:16px 20px 18px 16px;gap:14px;background:var(--warnS);border-left:3px solid var(--warn)" data-component="Callout" data-variant="Tone=Warning"><span class="ic" style="width:20px;height:20px;color:var(--warn)" data-icon="warning">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M12 3.5L21.5 20h-19zM12 10v4.5M12 16.6v1.2"/>
+</svg></span>
+<div class="v g4 fx"><span class="minor" data-slot="Title">Local Garnet keeps its data in memory.</span>
+<p class="compact" data-slot="Text">We queued a job with no worker running and restarted Garnet. <span class="mono">workers-api</span> had returned <span class="mono">triggered: true</span>. The job did not run. Set <span class="mono">NetScript.Cache.garnet.DataPath</span> in <span class="mono">appsettings.json</span>, then run <span class="mono">netscript generate aspire</span>.</p>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+<div class="v g6" style="border-top:1px solid var(--ink);padding-top:10px" data-name="Margin note">
+<p class="caption m">With <span class="mono">DataPath</span> set, we repeated the test and the job ran after the restart. Garnet flushes each write to disk before it responds, so writes take longer.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Delivery guarantees</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:22px">
+<div style="width:744px;flex:none">
+<div class="v" data-name="Table">
+<div class="f g20" style="padding:0 0 10px;border-bottom:1px solid var(--ink)"><span class="caption m" style="flex:0.7 1 0;min-width:0">Property</span><span class="caption m" style="flex:1.5 1 0;min-width:0">NetScript</span><span class="caption m" style="flex:1.5 1 0;min-width:0">Your code</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Delivery</span><span class="compact" style="flex:1.5 1 0;min-width:0">At least once. After five deliveries without a result, the message goes to the queue’s dead letter list.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Make each external effect safe to repeat.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Order</span><span class="compact" style="flex:1.5 1 0;min-width:0">Claims are first in, first out. A redelivered job goes to the back of the queue.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Use a saga when step two needs step one.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Idempotency</span><span class="compact" style="flex:1.5 1 0;min-width:0">One key per message. After a success the worker refuses the same key for 24 hours.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Send a business key to the payment provider or mail server.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Atomicity</span><span class="compact" style="flex:1.5 1 0;min-width:0">None between your effect and the queue.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Use the command outbox to commit a job request with your database write.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:0.7 1 0;min-width:0;font-weight:500">Isolation</span><span class="compact" style="flex:1.5 1 0;min-width:0">Jobs in one worker share a process and an event loop.</span><span class="compact" style="flex:1.5 1 0;min-width:0">Move CPU-bound work to a task, which runs as a subprocess.</span>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">A crash during a job</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">The worker claims a message with a 60-second lease and renews the lease every 20 seconds. A dead worker stops renewing. One second after the lease expires, the queue offers the message to another worker.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:36px">
+<div style="width:1128px;flex:none">
+<div class="v g16" data-name="Figure">
+<div class="f c b g16 w"><span class="minor">Mail sent, worker killed</span>
+<div class="f c g10"><span class="caption m nw">Crash point</span>
+<div class="well f" style="padding:3px;gap:2px" data-name="Segmented"><i class="wl t"></i><i class="wl r"></i>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">1</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">2</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">3</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--ink);background:var(--plate);box-shadow:0 0 0 1px var(--control)" data-component="Segment" data-variant="State=On"><span class="ctl nw" data-slot="Label">4</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">5</span>
+</div>
+</div>
+</div>
+</div>
+<svg width="1128" height="310" viewBox="0 0 1128 310" style="display:block;overflow:visible" role="img" aria-label="Crash during a job">
+<text x="194.3" y="12" text-anchor="middle" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">0.06 s</text><path d="M194.3 20V304" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="435.2" y="12" text-anchor="middle" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">0.13 s</text><path d="M435.2 20V304" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="766.6" y="12" text-anchor="middle" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">61.44 s</text><path d="M766.6 20V304" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="1027.6" y="12" text-anchor="middle" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">61.47 s</text><path d="M1027.6 20V304" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="52" text-anchor="start" fill="var(--ink)" style="font:500 14px 'Host Grotesk'">Queue</text><path d="M0 82H1128" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="106" text-anchor="start" fill="var(--ink)" style="font:500 14px 'Host Grotesk'">Lease</text><path d="M0 136H1128" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="160" text-anchor="start" fill="var(--ink)" style="font:500 14px 'Host Grotesk'">Worker A</text><path d="M0 190H1128" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="214" text-anchor="start" fill="var(--ink)" style="font:500 14px 'Host Grotesk'">Worker B</text><path d="M0 244H1128" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="268" text-anchor="start" fill="var(--ink)" style="font:500 14px 'Host Grotesk'">Mail server</text><path d="M131 40V54L127 58V44Z" fill="var(--x_sideL2)"/><path d="M132 55H1027.6L1023.6 59H128Z" fill="var(--x_sideB2)"/>
+<rect x="132" y="40" width="895.6" height="14" fill="var(--ink)"/>
+<text x="142" y="51" text-anchor="start" fill="var(--onInk)" style="font:500 12px 'Host Grotesk'">Message</text>
+<text x="1039.6" y="52" text-anchor="start" fill="var(--muted)" style="font:400 13px 'Host Grotesk'">Acked</text>
+<rect x="194.3" y="96" width="537.1" height="10" fill="var(--track)"/>
+<rect x="194.8" y="96.5" width="536.1" height="9" fill="none" stroke="var(--edge)"/>
+<text x="196.3" y="122" text-anchor="start" fill="var(--muted)" style="font:400 12px 'Host Grotesk'">Worker A, 60 s</text><path d="M731.4 90V112" fill="none" stroke="var(--err)" stroke-width="2"/>
+<text x="725.4" y="122" text-anchor="end" fill="var(--err)" style="font:500 12px 'Host Grotesk'">Expires</text>
+<rect x="766.6" y="96" width="261" height="10" fill="var(--track)"/>
+<rect x="767.1" y="96.5" width="260" height="9" fill="none" stroke="var(--edge)"/>
+<text x="768.6" y="122" text-anchor="start" fill="var(--muted)" style="font:400 12px 'Host Grotesk'">Worker B, 60 s</text><path d="M193.3 146V166L189.3 170V150Z" fill="var(--x_sideL2)"/><path d="M194.3 167H435.2L431.2 171H190.3Z" fill="var(--x_sideB2)"/>
+<rect x="194.3" y="146" width="241" height="20" fill="var(--ink)"/>
+<text x="204.3" y="160.5" text-anchor="start" fill="var(--onInk)" style="font:500 12px 'Host Grotesk'">sendInvitation</text><path d="M441.2 149l14 14m0 -14l-14 14" fill="none" stroke="var(--err)" stroke-width="3"/>
+<text x="465.2" y="161" text-anchor="start" fill="var(--err)" style="font:500 13px 'Host Grotesk'">Process killed</text><path d="M765.6 200V220L761.6 224V204Z" fill="var(--x_sigL)"/><path d="M766.6 221H1027.6L1023.6 225H762.6Z" fill="var(--x_sigB)"/>
+<rect x="766.6" y="200" width="261" height="20" fill="var(--sig)"/>
+<text x="776.6" y="214.5" text-anchor="start" fill="var(--x_onSig)" style="font:500 12px 'Host Grotesk'">sendInvitation</text><path d="M367.8 172V250" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 4"/><path d="M910.1 226V250" fill="none" stroke="var(--sig)" stroke-width="1.5" stroke-dasharray="2 4"/><path d="M367.8 253l9 9l-9 9l-9 -9Z" fill="var(--ink)"/>
+<text x="367.8" y="288" text-anchor="middle" fill="var(--ink)" style="font:500 12px 'Host Grotesk'">First request</text>
+<text x="367.8" y="304" text-anchor="middle" fill="var(--muted)" style="font:400 12px 'Host Grotesk'">Email sent</text><path d="M910.1 253l9 9l-9 9l-9 -9Z" fill="var(--sig)"/>
+<text x="910.1" y="288" text-anchor="middle" fill="var(--ink)" style="font:500 12px 'Host Grotesk'">Same key</text>
+<text x="910.1" y="304" text-anchor="middle" fill="var(--muted)" style="font:400 12px 'Host Grotesk'">No second email</text><path d="M627 22L637 22L629 304L619 304Z" fill="var(--canvas)"/><path d="M627 22L619 304M637 22L629 304" fill="none" stroke="var(--edge)" stroke-width="1"/>
+<text x="632" y="12" text-anchor="middle" fill="var(--ink)" style="font:500 12px 'Host Grotesk'">61.3 s</text>
+</svg>
+<p class="caption m" style="max-width:592px">Points 3 and 4 leave the same data in the queue. The first mail request appears only in the mail server’s log.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:36px">
+<div style="width:744px;flex:none">
+<div class="v" data-name="Table">
+<div class="f g20" style="padding:0 0 10px;border-bottom:1px solid var(--ink)"><span class="caption m" style="flex:1.2 1 0;min-width:0">The process dies</span><span class="caption m" style="flex:1 1 0;min-width:0">The store holds</span><span class="caption m" style="flex:1.5 1 0;min-width:0">After recovery</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.2 1 0;min-width:0;font-weight:500">1. Before the queue write returns</span><span class="compact" style="flex:1 1 0;min-width:0">Unknown to the caller</span><span class="compact" style="flex:1.5 1 0;min-width:0">The caller gets an error or a timeout. The job may still run.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.2 1 0;min-width:0;font-weight:500">2. While the job waits</span><span class="compact" style="flex:1 1 0;min-width:0">The message</span><span class="compact" style="flex:1.5 1 0;min-width:0">The next free worker claims it.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.2 1 0;min-width:0;font-weight:500">3. During the handler</span><span class="compact" style="flex:1 1 0;min-width:0">The message, a lease and a run marked <span class="mono">running</span></span><span class="compact" style="flex:1.5 1 0;min-width:0">The handler starts again from its first line.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.2 1 0;min-width:0;font-weight:500">4. After an external effect</span><span class="compact" style="flex:1 1 0;min-width:0">The same as 3</span><span class="compact" style="flex:1.5 1 0;min-width:0">The handler repeats the effect.</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.2 1 0;min-width:0;font-weight:500">5. After success is recorded</span><span class="compact" style="flex:1 1 0;min-width:0">The applied key</span><span class="compact" style="flex:1.5 1 0;min-width:0">The worker skips the handler and acknowledges the message.</span>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">We killed a worker while its request to a mail server was open. The job ran again 61 seconds later and repeated the request. The first run record still says <span class="mono">running</span>, because no process was left to close it.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Idempotency keys</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">Give the receiving system a key it can recognise. The ID of the invitation works, because each invitation has one email.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:744px;flex:none">
+<div class="well v" data-name="Code block"><i class="wl t"></i><i class="wl r"></i>
+<div class="f c b" style="height:44px;padding:0 6px 0 16px;border-bottom:1px solid var(--line)">
+<div class="f c g10"><span class="ic" style="width:16px;height:16px;color:var(--muted)" data-icon="file-code">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M5 3h9l5 5v13H5zM14 3v5h5M10.5 12L8 14.5l2.5 2.5M13.5 12l2.5 2.5-2.5 2.5"/>
+</svg></span><span class="code-s nw">workers/jobs/send-invitation.ts</span>
+</div>
+<div class="f c g10"><span class="small m nw">Excerpt</span>
+<div class="f c rel" style="width:32px;height:32px;justify-content:center;color:var(--muted);" data-component="Icon button" data-variant="Size=S, State=Rest"><span class="ic" style="width:20px;height:20px" data-icon="copy">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/>
+</svg></span>
+</div>
+</div>
+</div>
+<div class="v" style="padding:14px 0 16px">
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">1</span><span class="code" style="white-space:pre"><span style="color:var(--kw)">const</span> response = <span style="color:var(--kw)">await</span> fetch(<span style="color:var(--st)">'http://localhost:8025/send'</span>, {</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">2</span><span class="code" style="white-space:pre">  method: <span style="color:var(--st)">'POST'</span>,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;background:var(--focusLine)"><i style="position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sig)"></i><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">3</span><span class="code" style="white-space:pre">  headers: { <span style="color:var(--st)">'Idempotency-Key'</span>: <span style="color:var(--st)">`invitation-${payload.id}`</span> },</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">4</span><span class="code" style="white-space:pre">  body: <span style="color:var(--ty)">JSON</span>.stringify({</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">5</span><span class="code" style="white-space:pre">    to: payload.email,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">6</span><span class="code" style="white-space:pre">    subject: <span style="color:var(--st)">'Join your team on Acme'</span>,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">7</span><span class="code" style="white-space:pre">  }),</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">8</span><span class="code" style="white-space:pre">  signal,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:38px;flex:none;text-align:right;padding-right:14px;line-height:23px">9</span><span class="code" style="white-space:pre">});</span>
+</div>
+</div>
+<div class="v" style="border-top:1px solid var(--line);padding:12px 16px 14px" data-name="Output"><span class="small m" style="padding-bottom:6px">Output</span><span class="code m" style="white-space:pre-wrap;overflow-wrap:anywhere">14:40:03.909 invitation-abc4aef2 sent</span><span class="code m" style="white-space:pre-wrap;overflow-wrap:anywhere">14:41:05.298 invitation-abc4aef2 repeat, not sent again</span>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:744px;flex:none">
+<p class="caption m" style="margin-top:-8px">A test mail server’s log, with the key shortened. We killed the worker between the two requests.</p>
+</div>
+<div style="width:360px;flex:none">
+<div class="v g6" style="border-top:1px solid var(--ink);padding-top:10px" data-name="Margin note">
+<p class="caption m"><span class="mono">triggerJob</span> accepts no key, so two calls queue two runs. A webhook trigger passes its event ID as the key for the job it queues.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Retries and timeouts</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">The worker retries inside one delivery. It counts attempts in memory, so a crash resets the count. An attempt that times out is not retried.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:20px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">After the last attempt the worker stores a dead letter with the payload, the error and the attempt count. Then it acknowledges the message. A payload that fails the job’s schema uses up the same retries, because the jobs API stops checking payloads after its first restart.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:744px;flex:none">
+<div class="v" data-name="Table">
+<div class="f g20" style="padding:0 0 10px;border-bottom:1px solid var(--ink)"><span class="caption m" style="flex:1.1 1 0;min-width:0">Setting</span><span class="caption m" style="flex:1 1 0;min-width:0">Default</span><span class="caption m" style="flex:1.8 1 0;min-width:0">Option</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Retries after the first attempt</span><span class="compact" style="flex:1 1 0;min-width:0">3</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">retry.maxRetries</span> on the handler, 0 to 100</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Wait between attempts</span><span class="compact" style="flex:1 1 0;min-width:0">1,000 ms, fixed</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">retry.delayMs</span>, <span class="mono">retry.backoff</span></span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Longest wait</span><span class="compact" style="flex:1 1 0;min-width:0">300,000 ms</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">retry.maxDelayMs</span></span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Timeout per attempt</span><span class="compact" style="flex:1 1 0;min-width:0">300,000 ms</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">workers.jobs[].timeout</span> in <span class="mono">netscript.config.ts</span></span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Jobs at once in a worker</span><span class="compact" style="flex:1 1 0;min-width:0">2 in a new project</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">WORKERS_CONCURRENCY</span></span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Memory of applied keys</span><span class="compact" style="flex:1 1 0;min-width:0">24 hours</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">NETSCRIPT_WORKERS_IDEMPOTENCY_APPLIED_TTL_MS</span></span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Finished run records</span><span class="compact" style="flex:1 1 0;min-width:0">3 days</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">retention.kvRetentionDays</span></span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.1 1 0;min-width:0;font-weight:500">Graceful stop</span><span class="compact" style="flex:1 1 0;min-width:0">25,000 ms</span><span class="compact" style="flex:1.8 1 0;min-width:0"><span class="mono">drainTimeoutMs</span></span>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+<div class="v g6" style="border-top:1px solid var(--ink);padding-top:10px" data-name="Margin note">
+<p class="caption m">A job listed in <span class="mono">netscript.config.ts</span> without <span class="mono">timeout</span> gets 60,000 ms. An unlisted job gets 300,000 ms. Set the value when you add the entry.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Worker shutdown</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">On <span class="mono">SIGTERM</span> the worker stops claiming messages and gives running jobs 19 seconds. It then aborts <span class="mono">context.signal</span>, allows 5 seconds for cleanup and returns unfinished messages to the queue. This handback does not use up a delivery. The whole process can take 35 seconds to exit. Kubernetes kills a pod after 30 by default, so raise <span class="mono">terminationGracePeriodSeconds</span>.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Sagas</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">A saga is a typed state object with one handler for each message type. The saga saves its state between messages. A replacement worker can read the reservation ID even if the original process stopped before payment finished.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:20px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">NetScript writes the new state, the transition and the message key in one atomic operation. It sends timers and follow-up messages after that write.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:744px;flex:none">
+<div class="f st" style="padding:16px 20px 18px 16px;gap:14px;background:var(--warnS);border-left:3px solid var(--warn)" data-component="Callout" data-variant="Tone=Warning"><span class="ic" style="width:20px;height:20px;color:var(--warn)" data-icon="warning">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M12 3.5L21.5 20h-19zM12 10v4.5M12 16.6v1.2"/>
+</svg></span>
+<div class="v g4 fx"><span class="minor" data-slot="Title">A crash between those two steps loses the timer.</span>
+<p class="compact" data-slot="Text">In a test that stopped the saga there, the order stayed in <span class="mono">awaiting payment</span> with no 15-minute timer, and a second delivery with the same key did not create one. Add a scheduled trigger that finds orders past their payment deadline.</p>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Limits</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<div class="v g10">
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">Deno KV rejects a queue payload above 65,536 bytes. Queue an ID and load the rest in the job.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">The jobs API accepts <span class="mono">priority</span>. The Redis and Garnet queue ignores it.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">NetScript stores <span class="mono">maxConcurrency</span> with the job and does not enforce it. Use <span class="mono">WORKERS_CONCURRENCY</span>.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx"><span class="mono">workers-api</span>, <span class="mono">sagas-api</span>, <span class="mono">triggers-api</span> and <span class="mono">streams</span> accept requests without a session. Keep them on a private network.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">No command or HTTP endpoint lists dead letters. Read them with <span class="mono">Worker.deadLetters.list()</span> and queue one again with <span class="mono">Worker.deadLetters.reprocess()</span>.</p>
+</div>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Operation</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">The <span class="mono">workers</span> process serves <span class="mono">/health</span>. It returns 503 until the job registry and the store are ready.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:744px;flex:none">
+<div class="well v" style="padding:14px 16px 16px" data-name="Output"><i class="wl t"></i><i class="wl r"></i><span class="small m" style="padding-bottom:6px">Response</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">{</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"state"</span>: <span style="color:var(--st)">"ready"</span>,</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"registryReady"</span>: <span style="color:var(--nu)">true</span>,</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"dependencyReady"</span>: <span style="color:var(--nu)">true</span>,</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"restartCount"</span>: <span style="color:var(--nu)">0</span>,</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"lastFatalError"</span>: <span style="color:var(--nu)">null</span>,</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"deadLetters"</span>: { <span style="color:var(--ink)">"available"</span>: <span style="color:var(--nu)">true</span>, <span style="color:var(--ink)">"depth"</span>: <span style="color:var(--nu)">0</span> }</span><span class="code" style="white-space:pre-wrap;overflow-wrap:anywhere">}</span>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">Alert when <span class="mono">deadLetters.depth</span> rises above zero, and when a run stays <span class="mono">running</span> for longer than its timeout. A trace contains <span class="mono">queue.enqueue</span>, <span class="mono">queue.dequeue</span> and <span class="mono">job.execute</span> spans. The worker also reports <span class="mono">netscript.worker.jobs.failed</span> and <span class="mono">netscript.worker.job.duration</span>.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Cost</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:744px;flex:none">
+<div style="width:608px">
+<p class="body">Jobs add two processes, <span class="mono">workers-api</span> and <span class="mono">workers</span>, and a Redis-compatible store. The worker also needs the <span class="mono">streams</span> service and exits at startup without it. Each trigger is one HTTP call and one queue write.</p>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:64px">
+<div style="width:744px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Alternatives</h2>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:22px">
+<div style="width:744px;flex:none">
+<div class="v" data-name="Table">
+<div class="f g20" style="padding:0 0 10px;border-bottom:1px solid var(--ink)"><span class="caption m" style="flex:1.3 1 0;min-width:0">Requirement</span><span class="caption m" style="flex:1 1 0;min-width:0">Use</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.3 1 0;min-width:0;font-weight:500">The caller needs the result</span><span class="compact" style="flex:1 1 0;min-width:0">A service operation</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.3 1 0;min-width:0;font-weight:500">Several steps, a deadline or an undo</span><span class="compact" style="flex:1 1 0;min-width:0">A saga</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.3 1 0;min-width:0;font-weight:500">Python, .NET or CPU-bound work</span><span class="compact" style="flex:1 1 0;min-width:0">A task</span>
+</div>
+<div class="f g20 st" style="padding:13px 0 14px;border-bottom:1px solid var(--line)"><span class="compact" style="flex:1.3 1 0;min-width:0;font-weight:500">The job must commit with your database write</span><span class="compact" style="flex:1 1 0;min-width:0">The command outbox</span>
+</div>
+</div>
+</div>
+<div style="width:360px;flex:none">
+</div>
+</div>
+<div style="width:744px;margin-top:72px">
+<div class="f  g24" data-name="Pager">
+<div class="f c rel" style="padding:16px 18px;gap:14px;background:var(--plate);border:1px solid var(--control);flex:1 1 0;" data-component="Pager card" data-variant="State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i>
+<div class="v g2 fx"><span class="caption m" data-slot="Kicker">Guide</span><span class="minor" data-slot="Title">Run a background job</span>
+</div><span class="ic" style="width:20px;height:20px" data-icon="arrow-right">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/>
+</svg></span>
+</div>
+<div class="f c rel" style="padding:16px 18px;gap:14px;background:var(--plate);border:1px solid var(--control);flex:1 1 0;" data-component="Pager card" data-variant="State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i>
+<div class="v g2 fx"><span class="caption m" data-slot="Kicker">Guide</span><span class="minor" data-slot="Title">Define a contract operation</span>
+</div><span class="ic" style="width:20px;height:20px" data-icon="arrow-right">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/>
+</svg></span>
+</div>
+<div class="f c rel" style="padding:16px 18px;gap:14px;background:var(--plate);border:1px solid var(--control);flex:1 1 0;" data-component="Pager card" data-variant="State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i>
+<div class="v g2 fx"><span class="caption m" data-slot="Kicker">Reference</span><span class="minor" data-slot="Title">Service client reference</span>
+</div><span class="ic" style="width:20px;height:20px" data-icon="arrow-right">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/>
+</svg></span>
+</div>
+</div>
+</div>
+<div style="position:absolute;left:816px;top:44px;width:360px">
+<div class="v" data-name="On this page"><span class="ctl" style="padding-bottom:10px">On this page</span>
+<div class="f" style="padding:5px 0 5px 16px;border-left:3px solid var(--sig);padding-left:14px;color:var(--ink)" data-component="Contents item" data-variant="State=Current, Level=1"><span class="caption" data-slot="Label">Processes and storage</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Delivery guarantees</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">A crash during a job</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Idempotency keys</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Retries and timeouts</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Worker shutdown</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Sagas</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Limits</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Operation</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Cost</span>
+</div>
+<div class="f" style="padding:5px 0 5px 16px;border-left:1px solid var(--line);color:var(--muted)" data-component="Contents item" data-variant="State=Rest, Level=1"><span class="caption" data-slot="Label">Alternatives</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="v g40" style="width:1440px;border-top:1px solid var(--line);padding:56px 24px 40px" data-component="Footer" data-variant="Width=Desktop">
+<div class="f  g40"><span class="ic" style="width:128px;height:128px" data-logo="">
+<svg width="128" height="128" viewBox="0 0 32 32" style="overflow:visible"><path d="M0.75 4.75L3.75 1.75V27.75L0.75 30.75V4.75ZM22 4.75L25 1.75V12.5L22 9.5V4.75ZM11.75 14.75L26 29H29.5L26.5 32H22L11.75 21.75V14.75ZM5 29H8.25L5.25 32H2L5 29Z" fill="var(--footSide)" stroke="var(--footLine)" stroke-width=".36"/><path d="M5.5 0H10L26.75 16.75V0H31.25V27.25H26.75L10 10.5V27.25H5.5V0Z" fill="var(--ink)"/>
+</svg></span>
+<div class="f fx" style="justify-content:flex-end;gap:24px">
+<div class="v g10" style="width:196px"><span class="ctl">Start</span><span class="caption m">Create a project</span><span class="caption m">Starters</span><span class="caption m">Upgrade</span>
+</div>
+<div class="v g10" style="width:196px"><span class="ctl">Guides</span><span class="caption m">Services</span><span class="caption m">Background jobs</span><span class="caption m">Sign-in</span><span class="caption m">Deployment</span>
+</div>
+<div class="v g10" style="width:196px"><span class="ctl">Reference</span><span class="caption m">CLI</span><span class="caption m">Packages</span><span class="caption m">Configuration</span><span class="caption m">Error codes</span>
+</div>
+<div class="v g10" style="width:196px"><span class="ctl">Project</span><span class="caption m">GitHub</span><span class="caption m">Release notes</span><span class="caption m">Benchmarks</span><span class="caption m">Security</span>
+</div>
+</div>
+</div>
+<div class="f c b g16 w"><span class="caption m">Apache-2.0</span>
+<div class="f g20"><span class="tick m">llms.txt</span><span class="tick m">index.md</span><span class="tick m">MCP</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="phone-only">
+<div class="v" style="width:390px;background:var(--canvas)" data-name="Background jobs / 390">
+<div class="f c b" style="width:390px;height:56px;padding:0 4px 0 16px;border-bottom:1px solid var(--line);background:var(--canvas)" data-component="Header" data-variant="Width=Phone"><span class="ic" style="width:127.4px;height:26px" data-logo="">
+<svg width="127.4" height="26" viewBox="0 0 196 40"><path d="M41 29.5V2.5H45.494L58.627 22.207V2.5H63.121V29.5H58.627L45.494 9.831V29.5H41ZM74.616 29.963C72.6967 29.963 71 29.545 69.526 28.709C68.052 27.8737 66.8993 26.7123 66.068 25.225C65.2367 23.7377 64.821 22.0123 64.821 20.049C64.821 18.0523 65.2303 16.291 66.049 14.765C66.867 13.2397 68.0173 12.0483 69.5 11.191C70.9827 10.3343 72.6967 9.906 74.642 9.906C76.528 9.906 78.1777 10.3193 79.591 11.146C81.005 11.9733 82.102 13.0857 82.882 14.483C83.6613 15.8797 84.051 17.4433 84.051 19.174C84.051 19.4313 84.051 19.7143 84.051 20.023C84.051 20.331 84.0297 20.6567 83.987 21H68.083V18.07H79.532C79.4553 16.6887 78.958 15.5947 78.04 14.788C77.1213 13.9813 75.9843 13.578 74.629 13.578C73.6597 13.578 72.7633 13.7923 71.94 14.221C71.1167 14.6503 70.4603 15.2917 69.971 16.145C69.4823 16.9983 69.238 18.0723 69.238 19.367V20.46C69.238 21.6873 69.478 22.7363 69.958 23.607C70.4387 24.4783 71.0843 25.139 71.895 25.589C72.7057 26.0397 73.6043 26.265 74.591 26.265C75.6723 26.265 76.582 26.0203 77.32 25.531C78.058 25.0417 78.607 24.385 78.967 23.561H83.511C83.1683 24.7697 82.5857 25.858 81.763 26.826C80.941 27.7947 79.9257 28.5597 78.717 29.121C77.509 29.6823 76.142 29.963 74.616 29.963ZM93.233 29.5C92.0163 29.5 90.9907 29.3543 90.156 29.063C89.3207 28.7717 88.691 28.217 88.267 27.399C87.843 26.581 87.631 25.4053 87.631 23.872V14.143H84.339V10.369H87.631V5.395H92.124V10.369H97.167V14.143H92.124V23.268C92.124 23.9713 92.1907 24.4947 92.324 24.838C92.4567 25.1813 92.7097 25.4063 93.083 25.513C93.4557 25.6203 93.9853 25.674 94.672 25.674H96.973V29.5H93.233ZM109.13 29.963C107.835 29.963 106.571 29.7873 105.336 29.436C104.102 29.084 102.979 28.5377 101.968 27.797C100.957 27.0557 100.125 26.098 99.474 24.924C98.8233 23.75 98.4337 22.349 98.305 20.721H102.517C102.705 22.067 103.131 23.1303 103.796 23.911C104.461 24.691 105.273 25.2507 106.233 25.59C107.194 25.9287 108.185 26.098 109.206 26.098C110.253 26.098 111.199 25.9373 112.044 25.616C112.889 25.2947 113.56 24.8187 114.058 24.188C114.555 23.5573 114.804 22.791 114.804 21.889C114.804 21.0223 114.56 20.2523 114.071 19.579C113.582 18.9057 112.6 18.436 111.125 18.17L106.274 17.27C104.149 16.8673 102.468 16.0063 101.23 14.687C99.9913 13.367 99.372 11.7943 99.372 9.969C99.372 8.29767 99.8007 6.873 100.658 5.695C101.515 4.51634 102.66 3.612 104.091 2.982C105.522 2.352 107.091 2.037 108.796 2.037C110.587 2.037 112.192 2.34334 113.61 2.956C115.029 3.56934 116.184 4.49934 117.075 5.746C117.966 6.99267 118.498 8.57967 118.669 10.507H114.392C114.229 9.34167 113.882 8.42434 113.351 7.755C112.82 7.08634 112.166 6.606 111.389 6.314C110.613 6.022 109.778 5.876 108.885 5.876C108.044 5.876 107.216 6.009 106.401 6.275C105.586 6.54167 104.915 6.96234 104.388 7.537C103.861 8.11167 103.597 8.875 103.597 9.827C103.597 10.7023 103.917 11.4553 104.556 12.086C105.195 12.7167 106.158 13.152 107.443 13.392L111.96 14.228C114.205 14.6393 115.951 15.4517 117.198 16.665C118.445 17.8777 119.068 19.572 119.068 21.748C119.068 23.1027 118.785 24.2897 118.219 25.309C117.654 26.329 116.895 27.182 115.944 27.868C114.993 28.5533 113.93 29.0737 112.755 29.429C111.581 29.785 110.373 29.963 109.13 29.963ZM130.255 29.963C128.344 29.963 126.646 29.5367 125.159 28.684C123.672 27.8307 122.502 26.652 121.649 25.148C120.796 23.644 120.37 21.906 120.37 19.934C120.37 17.954 120.796 16.214 121.649 14.714C122.502 13.214 123.672 12.0377 125.159 11.185C126.646 10.3323 128.344 9.906 130.255 9.906C132.646 9.906 134.658 10.5313 136.29 11.782C137.923 13.0333 138.97 14.7387 139.433 16.898H134.734C134.485 15.9193 133.951 15.1513 133.132 14.594C132.313 14.036 131.345 13.757 130.23 13.757C129.286 13.757 128.411 13.9993 127.605 14.484C126.798 14.9687 126.157 15.6657 125.681 16.575C125.204 17.4843 124.966 18.604 124.966 19.934C124.966 21.2387 125.204 22.3563 125.681 23.287C126.157 24.2177 126.798 24.9253 127.605 25.41C128.411 25.8947 129.286 26.137 130.23 26.137C131.345 26.137 132.313 25.8623 133.132 25.313C133.951 24.7643 134.485 23.9837 134.734 22.971H139.433C138.996 25.0617 137.955 26.7497 136.31 28.035C134.665 29.3203 132.646 29.963 130.255 29.963ZM141.05 29.5V10.369H145.543V13.313C146.023 12.3443 146.644 11.5837 147.407 11.031C148.17 10.4783 149.061 10.202 150.082 10.202H152.681V14.246H149.633C148.742 14.246 147.992 14.484 147.383 14.96C146.774 15.4353 146.316 16.1683 146.007 17.159C145.698 18.149 145.543 19.403 145.543 20.921V29.5H141.05ZM154.664 29.5V10.369H159.158V29.5H154.664ZM154.611 7.037V2.372H159.237V7.037H154.611ZM161.506 37.986V10.369H166V13.224C166.617 12.35 167.455 11.5783 168.514 10.909C169.573 10.2403 170.926 9.906 172.572 9.906C174.398 9.906 176.018 10.343 177.433 11.217C178.847 12.0917 179.959 13.2873 180.769 14.804C181.579 16.3213 181.984 18.0443 181.984 19.973C181.984 21.8843 181.579 23.5963 180.769 25.109C179.959 26.6223 178.847 27.8097 177.433 28.671C176.018 29.5323 174.394 29.963 172.559 29.963C171.076 29.963 169.779 29.6777 168.668 29.107C167.558 28.537 166.669 27.7417 166 26.721V37.986H161.506ZM171.675 26.047C172.798 26.047 173.793 25.7853 174.66 25.262C175.526 24.7387 176.204 24.0203 176.693 23.107C177.182 22.193 177.426 21.144 177.426 19.96C177.426 18.7587 177.182 17.6947 176.693 16.768C176.204 15.8413 175.526 15.1187 174.66 14.6C173.793 14.0813 172.798 13.822 171.675 13.822C170.56 13.822 169.571 14.0813 168.709 14.6C167.847 15.1187 167.172 15.837 166.683 16.755C166.194 17.673 165.949 18.7327 165.949 19.934C165.949 21.1353 166.194 22.193 166.683 23.107C167.172 24.0203 167.847 24.7387 168.709 25.262C169.571 25.7853 170.56 26.047 171.675 26.047ZM190.538 29.5C189.322 29.5 188.296 29.3543 187.461 29.063C186.626 28.7717 185.997 28.217 185.572 27.399C185.148 26.581 184.936 25.4053 184.936 23.872V14.143H181.645V10.369H184.936V5.395H189.43V10.369H194.472V14.143H189.43V23.268C189.43 23.9713 189.496 24.4947 189.629 24.838C189.762 25.1813 190.015 25.4063 190.388 25.513C190.761 25.6203 191.291 25.674 191.977 25.674H194.279V29.5H190.538Z" fill="var(--ink)"/><path d="M0.75 4.75L3.75 1.75V27.75L0.75 30.75V4.75ZM22 4.75L25 1.75V12.5L22 9.5V4.75ZM11.75 14.75L26 29H29.5L26.5 32H22L11.75 21.75V14.75ZM5 29H8.25L5.25 32H2L5 29Z" fill="var(--fL)" stroke="var(--fL)" stroke-width=".82"/><path d="M5.5 0H10L26.75 16.75V0H31.25V27.25H26.75L10 10.5V27.25H5.5V0Z" fill="var(--ink)"/>
+
+</svg></span>
+<div class="f">
+<div class="f c rel" style="width:44px;height:44px;justify-content:center;color:var(--muted);" data-component="Icon button" data-variant="Size=L, State=Rest"><span class="ic" style="width:20px;height:20px" data-icon="search">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 4h11v11H4zM15 15l5.5 5.5"/>
+</svg></span>
+</div>
+<div class="f c rel" style="width:44px;height:44px;justify-content:center;color:var(--muted);" data-component="Icon button" data-variant="Size=L, State=Rest"><span class="ic" style="width:20px;height:20px" data-icon="menu">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M3 6h18M3 12h18M3 18h18"/>
+</svg></span>
+</div>
+</div>
+</div>
+<div class="f c b" style="width:390px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--canvas)" data-component="Page menu">
+<div class="f c g10"><span class="ic" style="width:18px;height:18px" data-icon="list">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.00" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M8 6h13M8 12h13M8 18h13M3 6h1.5M3 12h1.5M3 18h1.5"/>
+</svg></span><span class="ctl nw" data-slot="Label">On this page</span>
+</div><span class="ic" style="width:18px;height:18px;color:var(--muted)" data-icon="chevron-down">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.00" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M5 9l7 7 7-7"/>
+</svg></span>
+</div>
+<div class="v rel" style="padding:24px 16px 64px;" data-name="Article">
+<div class="v g14" style="width:358px">
+<div class="f c g8" data-name="Breadcrumb"><span class="ctl m nw" style="font-weight:400">Concepts</span><span class="ic" style="width:14px;height:14px;color:var(--subtle)" data-icon="chevron-right">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.57" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 5l7 7-7 7"/>
+</svg></span><span class="ctl k nw" style="font-weight:500">Background processing</span>
+</div>
+<h1 class="title-p">Background jobs and crash recovery</h1>
+<p class="lead m" style="font-size:18px;line-height:27px">A job is a TypeScript function that a worker process runs from a queue. Delivery is at least once. If a worker dies, another worker runs the whole function again, including steps that already succeeded.</p>
+</div>
+<div style="width:358px;margin-top:28px">
+<div class="f w" style="border-top:1px solid var(--ink);border-bottom:1px solid var(--line)" data-name="Facts">
+<div class="v g2" style="width:50%;padding:14px 12px 16px 0px;"><span class="caption m">Delivery</span><span class="subhead">At least once</span>
+</div>
+<div class="v g2" style="width:50%;padding:14px 12px 16px 16px;border-left:1px solid var(--line)"><span class="caption m">Lease</span><span class="subhead">60 s</span><span class="caption m">Renewed every 20 s</span>
+</div>
+<div class="v g2" style="width:50%;border-top:1px solid var(--line);padding:14px 12px 16px 0px;"><span class="caption m">Retries</span><span class="subhead">3</span><span class="caption m">1 s apart</span>
+</div>
+<div class="v g2" style="width:50%;border-top:1px solid var(--line);padding:14px 12px 16px 16px;border-left:1px solid var(--line)"><span class="caption m">Timeout</span><span class="subhead">300 s</span><span class="caption m">Per attempt</span>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:36px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Processes and storage</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">Your service or web app calls <span class="mono">workers-api</span>. That process writes a message to the <span class="mono">jobs</span> queue and returns. The <span class="mono">workers</span> process claims the message and calls your function.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:20px">
+<div style="width:358px;flex:none">
+<p class="body">The queue, the run records and the idempotency keys share one Redis-compatible store. A run writes nothing to your database unless your code does.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-top:1px solid var(--ink)" data-name="Table, stacked">
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Your tables</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Location</span><span class="caption fx">SQLite or PostgreSQL</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">Kept</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">With <span class="mono">DataPath</span></span><span class="caption fx">Kept</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Queued job</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Location</span><span class="caption fx">Garnet or Redis</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">Lost</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">With <span class="mono">DataPath</span></span><span class="caption fx">Kept</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Run record</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Location</span><span class="caption fx">Garnet or Redis</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">Lost</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">With <span class="mono">DataPath</span></span><span class="caption fx">Kept</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Saga state</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Location</span><span class="caption fx">Garnet or Redis, or SQL tables with <span class="mono">NETSCRIPT_SAGA_STORE=prisma</span></span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">Lost, or kept in SQL</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">With <span class="mono">DataPath</span></span><span class="caption fx">Kept</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="f st" style="padding:16px 20px 18px 16px;gap:14px;background:var(--warnS);border-left:3px solid var(--warn)" data-component="Callout" data-variant="Tone=Warning"><span class="ic" style="width:20px;height:20px;color:var(--warn)" data-icon="warning">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M12 3.5L21.5 20h-19zM12 10v4.5M12 16.6v1.2"/>
+</svg></span>
+<div class="v g4 fx"><span class="minor" data-slot="Title">Local Garnet keeps its data in memory.</span>
+<p class="compact" data-slot="Text">We queued a job with no worker running and restarted Garnet. <span class="mono">workers-api</span> had returned <span class="mono">triggered: true</span>. The job did not run. Set <span class="mono">NetScript.Cache.garnet.DataPath</span> in <span class="mono">appsettings.json</span>, then run <span class="mono">netscript generate aspire</span>.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-left:2px solid var(--edge);padding:2px 0 2px 14px" data-name="Margin note">
+<p class="compact m">With <span class="mono">DataPath</span> set, we repeated the test and the job ran after the restart. Garnet flushes each write to disk before it responds, so writes take longer.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Delivery guarantees</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:22px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-top:1px solid var(--ink)" data-name="Table, stacked">
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Delivery</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">NetScript</span><span class="caption fx">At least once. After five deliveries without a result, the message goes to the queue’s dead letter list.</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Your code</span><span class="caption fx">Make each external effect safe to repeat.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Order</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">NetScript</span><span class="caption fx">Claims are first in, first out. A redelivered job goes to the back of the queue.</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Your code</span><span class="caption fx">Use a saga when step two needs step one.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Idempotency</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">NetScript</span><span class="caption fx">One key per message. After a success the worker refuses the same key for 24 hours.</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Your code</span><span class="caption fx">Send a business key to the payment provider or mail server.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Atomicity</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">NetScript</span><span class="caption fx">None between your effect and the queue.</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Your code</span><span class="caption fx">Use the command outbox to commit a job request with your database write.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Isolation</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">NetScript</span><span class="caption fx">Jobs in one worker share a process and an event loop.</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Your code</span><span class="caption fx">Move CPU-bound work to a task, which runs as a subprocess.</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">A crash during a job</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">The worker claims a message with a 60-second lease and renews the lease every 20 seconds. A dead worker stops renewing. One second after the lease expires, the queue offers the message to another worker.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="v g16" data-name="Figure">
+<div class="f c b g16 w"><span class="minor">Mail sent, worker killed</span>
+<div class="f c g10"><span class="caption m nw">Crash point</span>
+<div class="well f" style="padding:3px;gap:2px" data-name="Segmented"><i class="wl t"></i><i class="wl r"></i>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">1</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">2</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">3</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--ink);background:var(--plate);box-shadow:0 0 0 1px var(--control)" data-component="Segment" data-variant="State=On"><span class="ctl nw" data-slot="Label">4</span>
+</div>
+<div class="f c" style="height:34px;gap:6px;padding:0 14px;color:var(--muted);" data-component="Segment" data-variant="State=Off"><span class="ctl nw" data-slot="Label">5</span>
+</div>
+</div>
+</div>
+</div>
+<svg width="358" height="412" viewBox="0 0 358 412" style="display:block;overflow:visible" role="img" aria-label="Crash during a job, phone">
+<text x="50" y="16" text-anchor="start" fill="var(--ink)" style="font:500 13px 'Host Grotesk'">Queue</text>
+<text x="128.5" y="16" text-anchor="start" fill="var(--ink)" style="font:500 13px 'Host Grotesk'">Worker A</text>
+<text x="207" y="16" text-anchor="start" fill="var(--ink)" style="font:500 13px 'Host Grotesk'">Worker B</text>
+<text x="285.5" y="16" text-anchor="start" fill="var(--ink)" style="font:500 13px 'Host Grotesk'">Mail</text><path d="M44 46H358" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="50" text-anchor="start" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">0.06 s</text><path d="M44 150H358" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="154" text-anchor="start" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">0.13 s</text><path d="M44 252H358" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="256" text-anchor="start" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">61.3 s</text><path d="M44 288H358" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="292" text-anchor="start" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">61.44 s</text><path d="M44 398H358" fill="none" stroke="var(--line)" stroke-width="1"/>
+<text x="0" y="402" text-anchor="start" fill="var(--subtle)" style="font:400 12px 'Host Grotesk'">61.47 s</text><path d="M53 34V398L49 402V38Z" fill="var(--x_sideL2)"/><path d="M54 399H72L68 403H50Z" fill="var(--x_sideB2)"/>
+<rect x="54" y="34" width="18" height="364" fill="var(--ink)"/>
+<rect x="84.5" y="46.5" width="11" height="205" fill="var(--track)" stroke="var(--edge)"/>
+<rect x="84.5" y="288.5" width="11" height="109" fill="var(--track)" stroke="var(--edge)"/><path d="M80 252h20" fill="none" stroke="var(--err)" stroke-width="2"/>
+<text transform="translate(110 50) rotate(90)" fill="var(--muted)" style="font:400 12px 'Host Grotesk'">Lease, 60 s</text><path d="M131.5 46V150L127.5 154V50Z" fill="var(--x_sideL2)"/><path d="M132.5 151H166.5L162.5 155H128.5Z" fill="var(--x_sideB2)"/>
+<rect x="132.5" y="46" width="34" height="104" fill="var(--ink)"/><path d="M141.5 161l14 14m0 -14l-14 14" fill="none" stroke="var(--err)" stroke-width="3"/>
+<text x="130.5" y="195" text-anchor="start" fill="var(--err)" style="font:500 13px 'Host Grotesk'">Killed</text><path d="M210 288V398L206 402V292Z" fill="var(--x_sigL)"/><path d="M211 399H245L241 403H207Z" fill="var(--x_sigB)"/>
+<rect x="211" y="288" width="34" height="110" fill="var(--sig)"/><path d="M170.5 118H287.5" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 4"/><path d="M297.5 109l9 9l-9 9l-9 -9Z" fill="var(--ink)"/>
+<text x="285.5" y="144" text-anchor="start" fill="var(--ink)" style="font:500 12px 'Host Grotesk'">Request</text>
+<text x="285.5" y="160" text-anchor="start" fill="var(--muted)" style="font:400 12px 'Host Grotesk'">Sent</text><path d="M249 340H287.5" fill="none" stroke="var(--sig)" stroke-width="1.5" stroke-dasharray="2 4"/><path d="M297.5 331l9 9l-9 9l-9 -9Z" fill="var(--sig)"/>
+<text x="285.5" y="366" text-anchor="start" fill="var(--ink)" style="font:500 12px 'Host Grotesk'">Same key</text>
+<text x="285.5" y="382" text-anchor="start" fill="var(--muted)" style="font:400 12px 'Host Grotesk'">Not sent</text><path d="M40 225L358 213V223L40 235Z" fill="var(--canvas)"/><path d="M40 225L358 213M40 235L358 223" fill="none" stroke="var(--edge)" stroke-width="1"/>
+</svg>
+<p class="caption m" style="max-width:592px">Points 3 and 4 leave the same data in the queue. The first mail request appears only in the mail server’s log.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-top:1px solid var(--ink)" data-name="Table, stacked">
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">1. Before the queue write returns</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">The store holds</span><span class="caption fx">Unknown to the caller</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">After recovery</span><span class="caption fx">The caller gets an error or a timeout. The job may still run.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">2. While the job waits</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">The store holds</span><span class="caption fx">The message</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">After recovery</span><span class="caption fx">The next free worker claims it.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">3. During the handler</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">The store holds</span><span class="caption fx">The message, a lease and a run marked <span class="mono">running</span></span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">After recovery</span><span class="caption fx">The handler starts again from its first line.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">4. After an external effect</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">The store holds</span><span class="caption fx">The same as 3</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">After recovery</span><span class="caption fx">The handler repeats the effect.</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">5. After success is recorded</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">The store holds</span><span class="caption fx">The applied key</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">After recovery</span><span class="caption fx">The worker skips the handler and acknowledges the message.</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<p class="body">We killed a worker while its request to a mail server was open. The job ran again 61 seconds later and repeated the request. The first run record still says <span class="mono">running</span>, because no process was left to close it.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Idempotency keys</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">Give the receiving system a key it can recognise. The ID of the invitation works, because each invitation has one email.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="well v" data-name="Code block"><i class="wl t"></i><i class="wl r"></i>
+<div class="f c b" style="height:44px;padding:0 6px 0 16px;border-bottom:1px solid var(--line)">
+<div class="f c g10"><span class="ic" style="width:16px;height:16px;color:var(--muted)" data-icon="file-code">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M5 3h9l5 5v13H5zM14 3v5h5M10.5 12L8 14.5l2.5 2.5M13.5 12l2.5 2.5-2.5 2.5"/>
+</svg></span><span class="code-s nw">send-invitation.ts</span>
+</div>
+<div class="f c g10">
+<div class="f c rel" style="width:32px;height:32px;justify-content:center;color:var(--muted);" data-component="Icon button" data-variant="Size=S, State=Rest"><span class="ic" style="width:20px;height:20px" data-icon="copy">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/>
+</svg></span>
+</div>
+</div>
+</div>
+<div class="v" style="padding:14px 0 16px">
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:36px;flex:none;text-align:right;padding-right:12px;line-height:20px">1</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere"><span style="color:var(--kw)">const</span> response = <span style="color:var(--kw)">await</span> fetch(<span style="color:var(--st)">'http://localhost:8025/send'</span>, {</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:36px;flex:none;text-align:right;padding-right:12px;line-height:20px">2</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  method: <span style="color:var(--st)">'POST'</span>,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;background:var(--focusLine)"><i style="position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--sig)"></i><span class="tick s" style="width:36px;flex:none;text-align:right;padding-right:12px;line-height:20px">3</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  headers: { <span style="color:var(--st)">'Idempotency-Key'</span>: <span style="color:var(--st)">`invitation-${payload.id}`</span> },</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:36px;flex:none;text-align:right;padding-right:12px;line-height:20px">4</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  body: <span style="color:var(--ty)">JSON</span>.stringify({ to: payload.email, subject: <span style="color:var(--st)">'Join your team on Acme'</span> }),</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:36px;flex:none;text-align:right;padding-right:12px;line-height:20px">5</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  signal,</span>
+</div>
+<div class="f rel" style="padding:0 16px 0 0px;"><span class="tick s" style="width:36px;flex:none;text-align:right;padding-right:12px;line-height:20px">6</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">});</span>
+</div>
+</div>
+<div class="v" style="border-top:1px solid var(--line);padding:12px 16px 14px" data-name="Output"><span class="small m" style="padding-bottom:6px">Output</span><span class="code-s m" style="white-space:pre-wrap;overflow-wrap:anywhere">14:40:03.909 invitation-abc4aef2 sent</span><span class="code-s m" style="white-space:pre-wrap;overflow-wrap:anywhere">14:41:05.298 invitation-abc4aef2 repeat, not sent again</span>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<p class="caption m" style="margin-top:-8px">A test mail server’s log, with the key shortened. We killed the worker between the two requests.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:20px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-left:2px solid var(--edge);padding:2px 0 2px 14px" data-name="Margin note">
+<p class="compact m"><span class="mono">triggerJob</span> accepts no key, so two calls queue two runs. A webhook trigger passes its event ID as the key for the job it queues.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Retries and timeouts</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">The worker retries inside one delivery. It counts attempts in memory, so a crash resets the count. An attempt that times out is not retried.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:20px">
+<div style="width:358px;flex:none">
+<p class="body">After the last attempt the worker stores a dead letter with the payload, the error and the attempt count. Then it acknowledges the message. A payload that fails the job’s schema uses up the same retries, because the jobs API stops checking payloads after its first restart.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-top:1px solid var(--ink)" data-name="Table, stacked">
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Retries after the first attempt</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">3</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">retry.maxRetries</span> on the handler, 0 to 100</span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Wait between attempts</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">1,000 ms, fixed</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">retry.delayMs</span>, <span class="mono">retry.backoff</span></span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Longest wait</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">300,000 ms</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">retry.maxDelayMs</span></span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Timeout per attempt</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">300,000 ms</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">workers.jobs[].timeout</span> in <span class="mono">netscript.config.ts</span></span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Jobs at once in a worker</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">2 in a new project</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">WORKERS_CONCURRENCY</span></span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Memory of applied keys</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">24 hours</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">NETSCRIPT_WORKERS_IDEMPOTENCY_APPLIED_TTL_MS</span></span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Finished run records</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">3 days</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">retention.kvRetentionDays</span></span>
+</div>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Graceful stop</span>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Default</span><span class="caption fx">25,000 ms</span>
+</div>
+<div class="f g12"><span class="caption m" style="width:104px;flex:none">Option</span><span class="caption fx"><span class="mono">drainTimeoutMs</span></span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-left:2px solid var(--edge);padding:2px 0 2px 14px" data-name="Margin note">
+<p class="compact m">A job listed in <span class="mono">netscript.config.ts</span> without <span class="mono">timeout</span> gets 60,000 ms. An unlisted job gets 300,000 ms. Set the value when you add the entry.</p>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Worker shutdown</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">On <span class="mono">SIGTERM</span> the worker stops claiming messages and gives running jobs 19 seconds. It then aborts <span class="mono">context.signal</span>, allows 5 seconds for cleanup and returns unfinished messages to the queue. This handback does not use up a delivery. The whole process can take 35 seconds to exit. Kubernetes kills a pod after 30 by default, so raise <span class="mono">terminationGracePeriodSeconds</span>.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Sagas</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">A saga is a typed state object with one handler for each message type. The saga saves its state between messages. A replacement worker can read the reservation ID even if the original process stopped before payment finished.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:20px">
+<div style="width:358px;flex:none">
+<p class="body">NetScript writes the new state, the transition and the message key in one atomic operation. It sends timers and follow-up messages after that write.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="f st" style="padding:16px 20px 18px 16px;gap:14px;background:var(--warnS);border-left:3px solid var(--warn)" data-component="Callout" data-variant="Tone=Warning"><span class="ic" style="width:20px;height:20px;color:var(--warn)" data-icon="warning">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M12 3.5L21.5 20h-19zM12 10v4.5M12 16.6v1.2"/>
+</svg></span>
+<div class="v g4 fx"><span class="minor" data-slot="Title">A crash between those two steps loses the timer.</span>
+<p class="compact" data-slot="Text">In a test that stopped the saga there, the order stayed in <span class="mono">awaiting payment</span> with no 15-minute timer, and a second delivery with the same key did not create one. Add a scheduled trigger that finds orders past their payment deadline.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Limits</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<div class="v g10">
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">Deno KV rejects a queue payload above 65,536 bytes. Queue an ID and load the rest in the job.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">The jobs API accepts <span class="mono">priority</span>. The Redis and Garnet queue ignores it.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">NetScript stores <span class="mono">maxConcurrency</span> with the job and does not enforce it. Use <span class="mono">WORKERS_CONCURRENCY</span>.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx"><span class="mono">workers-api</span>, <span class="mono">sagas-api</span>, <span class="mono">triggers-api</span> and <span class="mono">streams</span> accept requests without a session. Keep them on a private network.</p>
+</div>
+<div class="f g14 st"><span class="f c" style="height:28px;width:8px;flex:none"><i style="width:6px;height:6px;background:var(--ink)"></i></span>
+<p class="body fx">No command or HTTP endpoint lists dead letters. Read them with <span class="mono">Worker.deadLetters.list()</span> and queue one again with <span class="mono">Worker.deadLetters.reprocess()</span>.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Operation</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">The <span class="mono">workers</span> process serves <span class="mono">/health</span>. It returns 503 until the job registry and the store are ready.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<div class="well v" style="padding:14px 16px 16px" data-name="Output"><i class="wl t"></i><i class="wl r"></i><span class="small m" style="padding-bottom:6px">Response</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">{</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"state"</span>: <span style="color:var(--st)">"ready"</span>,</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"registryReady"</span>: <span style="color:var(--nu)">true</span>,</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"dependencyReady"</span>: <span style="color:var(--nu)">true</span>,</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"restartCount"</span>: <span style="color:var(--nu)">0</span>,</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"lastFatalError"</span>: <span style="color:var(--nu)">null</span>,</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">  <span style="color:var(--ink)">"deadLetters"</span>: { <span style="color:var(--ink)">"available"</span>: <span style="color:var(--nu)">true</span>, <span style="color:var(--ink)">"depth"</span>: <span style="color:var(--nu)">0</span> }</span><span class="code-s" style="white-space:pre-wrap;overflow-wrap:anywhere">}</span>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:28px">
+<div style="width:358px;flex:none">
+<p class="body">Alert when <span class="mono">deadLetters.depth</span> rises above zero, and when a run stays <span class="mono">running</span> for longer than its timeout. A trace contains <span class="mono">queue.enqueue</span>, <span class="mono">queue.dequeue</span> and <span class="mono">job.execute</span> spans. The worker also reports <span class="mono">netscript.worker.jobs.failed</span> and <span class="mono">netscript.worker.job.duration</span>.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Cost</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:14px">
+<div style="width:358px;flex:none">
+<p class="body">Jobs add two processes, <span class="mono">workers-api</span> and <span class="mono">workers</span>, and a Redis-compatible store. The worker also needs the <span class="mono">streams</span> service and exits at startup without it. Each trigger is one HTTP call and one queue write.</p>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:48px">
+<div style="width:358px;flex:none">
+<div class="f c g14" data-name="Section heading">
+<h2 class="section">Alternatives</h2>
+</div>
+</div>
+</div>
+<div class="f st" style="gap:24px;margin-top:22px">
+<div style="width:358px;flex:none">
+<div class="v" style="border-top:1px solid var(--ink)" data-name="Table, stacked">
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">The caller needs the result</span><span class="compact m">A service operation</span>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Several steps, a deadline or an undo</span><span class="compact m">A saga</span>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">Python, .NET or CPU-bound work</span><span class="compact m">A task</span>
+</div>
+<div class="v g6" style="padding:14px 0 16px;border-bottom:1px solid var(--line)"><span class="nav">The job must commit with your database write</span><span class="compact m">The command outbox</span>
+</div>
+</div>
+</div>
+</div>
+<div style="width:358px;margin-top:72px">
+<div class="f v g24" data-name="Pager">
+<div class="f c rel" style="padding:16px 18px;gap:14px;background:var(--plate);border:1px solid var(--control);" data-component="Pager card" data-variant="State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i>
+<div class="v g2 fx"><span class="caption m" data-slot="Kicker">Guide</span><span class="minor" data-slot="Title">Run a background job</span>
+</div><span class="ic" style="width:20px;height:20px" data-icon="arrow-right">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/>
+</svg></span>
+</div>
+<div class="f c rel" style="padding:16px 18px;gap:14px;background:var(--plate);border:1px solid var(--control);" data-component="Pager card" data-variant="State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i>
+<div class="v g2 fx"><span class="caption m" data-slot="Kicker">Guide</span><span class="minor" data-slot="Title">Define a contract operation</span>
+</div><span class="ic" style="width:20px;height:20px" data-icon="arrow-right">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/>
+</svg></span>
+</div>
+<div class="f c rel" style="padding:16px 18px;gap:14px;background:var(--plate);border:1px solid var(--control);" data-component="Pager card" data-variant="State=Rest"><i class="sd sl Rest Quiet"></i><i class="sd sb Rest Quiet"></i>
+<div class="v g2 fx"><span class="caption m" data-slot="Kicker">Reference</span><span class="minor" data-slot="Title">Service client reference</span>
+</div><span class="ic" style="width:20px;height:20px" data-icon="arrow-right">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.80" stroke-linejoin="miter" stroke-miterlimit="8"><path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5"/>
+</svg></span>
+</div>
+</div>
+</div>
+</div>
+<div class="v g40" style="width:390px;border-top:1px solid var(--line);padding:40px 16px 32px" data-component="Footer" data-variant="Width=Phone">
+<div class="f v g40"><span class="ic" style="width:72px;height:72px" data-logo="">
+<svg width="72" height="72" viewBox="0 0 32 32" style="overflow:visible"><path d="M0.75 4.75L3.75 1.75V27.75L0.75 30.75V4.75ZM22 4.75L25 1.75V12.5L22 9.5V4.75ZM11.75 14.75L26 29H29.5L26.5 32H22L11.75 21.75V14.75ZM5 29H8.25L5.25 32H2L5 29Z" fill="var(--footSide)" stroke="var(--footLine)" stroke-width=".36"/><path d="M5.5 0H10L26.75 16.75V0H31.25V27.25H26.75L10 10.5V27.25H5.5V0Z" fill="var(--ink)"/>
+</svg></span>
+<div class="f fx w" style="justify-content:flex-end;gap:28px 24px">
+<div class="v g10" style="width:167px"><span class="ctl">Start</span><span class="caption m">Create a project</span><span class="caption m">Starters</span><span class="caption m">Upgrade</span>
+</div>
+<div class="v g10" style="width:167px"><span class="ctl">Guides</span><span class="caption m">Services</span><span class="caption m">Background jobs</span><span class="caption m">Sign-in</span><span class="caption m">Deployment</span>
+</div>
+<div class="v g10" style="width:167px"><span class="ctl">Reference</span><span class="caption m">CLI</span><span class="caption m">Packages</span><span class="caption m">Configuration</span><span class="caption m">Error codes</span>
+</div>
+<div class="v g10" style="width:167px"><span class="ctl">Project</span><span class="caption m">GitHub</span><span class="caption m">Release notes</span><span class="caption m">Benchmarks</span><span class="caption m">Security</span>
+</div>
+</div>
+</div>
+<div class="f c b g16 w"><span class="caption m">Apache-2.0</span>
+<div class="f g20"><span class="tick m">llms.txt</span><span class="tick m">index.md</span><span class="tick m">MCP</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<button class="theme-toggle" type="button" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Light or dark</button>
+</body>
+</html>

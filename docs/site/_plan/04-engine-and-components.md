@@ -1,5 +1,8 @@
 # Engine & Component Plan (Lume + Vento)
 
+> This plan covers the 0.0.x site. The site for 0.1.0 follows
+> [16. Building the new documentation site](./16-docs-engine-plan.md).
+
 ## The key finding: no migration needed — extend, don't replace
 
 The site **already uses Vento** for its layout (`_includes/layouts/base.vto`) and already runs Lume.
