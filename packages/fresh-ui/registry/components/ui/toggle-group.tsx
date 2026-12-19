@@ -13,6 +13,8 @@ import { Toggle } from './toggle.tsx';
 export interface ToggleGroupItem {
   value: string;
   label: ComponentChildren;
+  /** Number of entries behind this choice, after the label. */
+  count?: ComponentChildren;
   disabled?: boolean;
 }
 
@@ -75,6 +77,11 @@ export function ToggleGroup({
       }}
     >
       {item.label}
+      {item.count != null && (
+        <span class='ns-toggle-group__count' data-scope='toggle-group' data-part='count'>
+          {item.count}
+        </span>
+      )}
     </Toggle>
   ));
   return (

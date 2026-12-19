@@ -2136,7 +2136,10 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
     },
     {
       "name": "card",
@@ -2930,7 +2933,10 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
     },
     {
       "name": "spinner",
@@ -5292,7 +5298,10 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
     },
     {
       "name": "kbd",

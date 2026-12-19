@@ -7,24 +7,31 @@
 
 import type { HTMLInputTypeAttribute, InputHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
+import type { Renderable } from '../../lib/public-types.ts';
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   type?: HTMLInputTypeAttribute;
   class?: string;
   error?: boolean;
+  /** Decorative icon inside the field, before the text. */
+  iconStart?: Renderable;
+  /** Decorative icon inside the field, after the text. */
+  iconEnd?: Renderable;
   readonly [key: `data-${string}`]: string | number | boolean | undefined;
 };
 
+const present = (icon: Renderable): boolean => icon != null && icon !== false;
+
 /**
- * Renders a token-aware text input.
+ * Renders a token-aware text input. Only an input with an icon gets a wrapper.
  */
 export function Input(
-  { class: className, error = false, ...props }: InputProps,
+  { class: className, error = false, iconStart, iconEnd, ...props }: InputProps,
 ): VNode {
   const attributes: InputHTMLAttributes<HTMLInputElement> = props.type === undefined
     ? { ...props, type: 'text' }
     : props;
-  return (
+  const control = (
     <input
       {...attributes}
       class={cn('ns-input', className)}
@@ -37,5 +44,31 @@ export function Input(
         : 'placeholder'}
       data-size='md'
     />
+  );
+  if (!present(iconStart) && !present(iconEnd)) return control;
+  return (
+    <span class='ns-input-frame' data-part='frame' data-scope='input'>
+      {present(iconStart) && (
+        <span
+          aria-hidden='true'
+          class='ns-input-frame__icon'
+          data-part='icon-start'
+          data-scope='input'
+        >
+          {iconStart}
+        </span>
+      )}
+      {control}
+      {present(iconEnd) && (
+        <span
+          aria-hidden='true'
+          class='ns-input-frame__icon'
+          data-part='icon-end'
+          data-scope='input'
+        >
+          {iconEnd}
+        </span>
+      )}
+    </span>
   );
 }

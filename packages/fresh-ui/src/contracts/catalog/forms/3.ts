@@ -52,6 +52,15 @@ export const forms_3: readonly ComponentContract[] = [
       'description': {
         'kind': 'boolean',
       },
+      'textOn': {
+        'kind': 'text',
+        'description':
+          'Translated word for the on state, in data-on of the track. Drawn only by themes that write the state.',
+      },
+      'textOff': {
+        'kind': 'text',
+        'description': 'Translated word for the off state, in data-off of the track.',
+      },
     },
     'parts': [
       {
@@ -189,6 +198,15 @@ export const forms_3: readonly ComponentContract[] = [
       'control': {
         'kind': 'slot',
       },
+      'counter': {
+        'kind': 'slot',
+        'description': 'Length or limit of the value, at the end of the help text row.',
+      },
+      'legend': {
+        'kind': 'slot',
+        'description':
+          'FieldGroup: the visible name of the group, announced for every field in it.',
+      },
     },
     'parts': [
       {
@@ -200,8 +218,6 @@ export const forms_3: readonly ComponentContract[] = [
       },
       {
         'name': 'control',
-        'when': 'when the corresponding content or subcomponent is supplied',
-        'representation': 'native',
       },
       {
         'name': 'description',
@@ -220,12 +236,16 @@ export const forms_3: readonly ComponentContract[] = [
         'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
-        'name': 'legend',
+        'name': 'counter',
         'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
+        'name': 'legend',
+        'when': 'FieldGroup',
+      },
+      {
         'name': 'group',
-        'when': 'when the corresponding content or subcomponent is supplied',
+        'when': 'FieldGroup',
       },
       {
         'name': 'separator',
@@ -243,17 +263,15 @@ export const forms_3: readonly ComponentContract[] = [
           'vertical',
           'horizontal',
         ],
-        'plannedValues': [
-          'horizontal',
-        ],
       },
       'data-variant': {
         'values': [
           'legend',
           'label',
         ],
-        'plannedValues': [
-          'legend',
+        'parts': [
+          'root',
+          'group',
         ],
       },
       'data-state': {
@@ -275,6 +293,14 @@ export const forms_3: readonly ComponentContract[] = [
         'name': 'control',
         'part': 'control',
       },
+      {
+        'name': 'counter',
+        'part': 'counter',
+      },
+      {
+        'name': 'legend',
+        'part': 'legend',
+      },
     ],
     'apg': 'native label and form controls',
     'keyboard': [],
@@ -288,6 +314,7 @@ export const forms_3: readonly ComponentContract[] = [
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',
       'Field is the contract name; FormField is the compatible source API.',
+      'Label, control, message and counter are direct children of the root, so a theme can place each of them.',
     ],
   },
   {

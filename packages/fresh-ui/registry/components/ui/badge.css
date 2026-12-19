@@ -1,3 +1,4 @@
+/* Each variant names its tone once. The emphasis decides how the tone is used. */
 .ns-badge {
   display: inline-flex;
   align-items: center;
@@ -9,147 +10,117 @@
   text-transform: var(--ns-badge-case, uppercase);
   letter-spacing: calc(var(--ns-tracking-wide) * 2 / 3);
   padding: var(--ns-space-0-5) var(--ns-space-2);
+  color: var(--ns-tone-text);
+  background: var(--ns-tone-subtle);
+  border: var(--ns-border-width, 1px) solid var(--ns-tone-border);
   border-radius: var(--ns-radius-sm);
   white-space: nowrap;
   /* Stay as wide as the text in a stretching column or cell. */
   width: fit-content;
 }
 
-:where(.ns-badge)[data-variant='primary'] {
-  color: var(--ns-primary);
-  background: var(--ns-primary-subtle);
-  border: 1px solid var(--ns-primary-border);
+.ns-badge[data-emphasis='strong'] {
+  color: var(--ns-tone-fg);
+  background: var(--ns-tone);
+  border-color: transparent;
 }
 
-:where(.ns-badge)[data-variant='secondary'] {
-  color: var(--ns-secondary);
-  background: var(--ns-secondary-subtle);
-  border: 1px solid var(--ns-secondary-border);
+.ns-badge[data-emphasis='outline'] {
+  background: transparent;
 }
 
-:where(.ns-badge)[data-variant='success'] {
-  color: var(--ns-success);
-  background: var(--ns-success-subtle);
-  border: 1px solid var(--ns-success-border);
+.ns-badge[data-variant='primary'] {
+  --ns-tone: var(--ns-primary);
+  --ns-tone-fg: var(--ns-primary-fg);
+  --ns-tone-text: var(--ns-primary-text);
+  --ns-tone-subtle: var(--ns-primary-subtle);
+  --ns-tone-border: var(--ns-primary-border);
 }
 
-:where(.ns-badge)[data-variant='warning'] {
-  color: var(--ns-warning);
-  background: var(--ns-warning-subtle);
-  border: 1px solid var(--ns-warning-border);
+.ns-badge[data-variant='secondary'] {
+  --ns-tone: var(--ns-secondary);
+  --ns-tone-fg: var(--ns-secondary-fg);
+  --ns-tone-text: var(--ns-secondary-text);
+  --ns-tone-subtle: var(--ns-secondary-subtle);
+  --ns-tone-border: var(--ns-secondary-border);
 }
 
-:where(.ns-badge)[data-variant='destructive'] {
-  color: var(--ns-destructive-text);
-  background: var(--ns-destructive-subtle);
-  border: 1px solid var(--ns-destructive-border);
+.ns-badge[data-variant='success'] {
+  --ns-tone: var(--ns-success);
+  --ns-tone-fg: var(--ns-success-fg);
+  --ns-tone-text: var(--ns-success-text);
+  --ns-tone-subtle: var(--ns-success-subtle);
+  --ns-tone-border: var(--ns-success-border);
 }
 
-:where(.ns-badge)[data-variant='muted'] {
-  color: var(--ns-muted-fg);
-  background: color-mix(in srgb, var(--ns-muted) 18%, transparent);
-  border: 1px solid var(--ns-border);
+.ns-badge[data-variant='warning'] {
+  --ns-tone: var(--ns-warning);
+  --ns-tone-fg: var(--ns-warning-fg);
+  --ns-tone-text: var(--ns-warning-text);
+  --ns-tone-subtle: var(--ns-warning-subtle);
+  --ns-tone-border: var(--ns-warning-border);
 }
 
-/* New languages supply dedicated on-subtle text roles, separate from solid fills. */
-:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) :where(.ns-badge)[data-variant='primary'] {
-  color: var(--ns-primary-text);
-}
-:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) :where(.ns-badge)[data-variant='secondary'] {
-  color: var(--ns-secondary-text);
-}
-:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) :where(.ns-badge)[data-variant='success'] {
-  color: var(--ns-success-text);
-}
-:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) :where(.ns-badge)[data-variant='warning'] {
-  color: var(--ns-warning-text);
-}
-:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) :where(.ns-badge)[data-variant='destructive'] {
-  color: var(--ns-destructive-text);
+.ns-badge[data-variant='destructive'] {
+  --ns-tone: var(--ns-destructive);
+  --ns-tone-fg: var(--ns-destructive-fg);
+  --ns-tone-text: var(--ns-destructive-text);
+  --ns-tone-subtle: var(--ns-destructive-subtle);
+  --ns-tone-border: var(--ns-destructive-border);
 }
 
-/* Legacy themes without info roles retain their secondary palette for this additive tone. */
-:where(.ns-badge)[data-variant='info'] {
-  color: var(--ns-info-text, var(--ns-secondary-text));
-  background: var(--ns-info-subtle, var(--ns-secondary-subtle));
-  border: var(--ns-border-width, 1px) solid var(--ns-info-border, var(--ns-secondary-border));
+/* Themes without info roles show the secondary palette. */
+.ns-badge[data-variant='info'] {
+  --ns-tone: var(--ns-info, var(--ns-secondary));
+  --ns-tone-fg: var(--ns-info-fg, var(--ns-secondary-fg));
+  --ns-tone-text: var(--ns-info-text, var(--ns-secondary-text));
+  --ns-tone-subtle: var(--ns-info-subtle, var(--ns-secondary-subtle));
+  --ns-tone-border: var(--ns-info-border, var(--ns-secondary-border));
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-  & [data-scope='badge'][data-part='root'] {
-    font-size: var(--ns-text-label);
-    font-weight: var(--ns-weight-label);
-    line-height: var(--ns-leading-label);
-    letter-spacing: var(--ns-tracking-label);
-    text-transform: var(--ns-badge-case, none);
-    height: var(--ns-badge-height);
-    padding: 0 var(--ns-badge-padding-x);
-    border-radius: var(--ns-radius-badge);
-    border-width: var(--ns-border-width);
-  }
-
-  & [data-scope='badge'][data-part='root'][data-variant='primary'] {
-    color: var(--ns-primary-text);
-    background: var(--ns-primary-subtle);
-    border-color: var(--ns-primary-border);
-    border-style: solid;
-  }
-
-  & [data-scope='badge'][data-part='root'][data-variant='secondary'] {
-    color: var(--ns-secondary-text);
-    background: var(--ns-secondary-subtle);
-    border-color: var(--ns-secondary-border);
-    border-style: solid;
-  }
-
-  & [data-scope='badge'][data-part='root'][data-variant='info'] {
-    color: var(--ns-info-text);
-    background: var(--ns-info-subtle);
-    border-color: var(--ns-info-border);
-    border-style: solid;
-  }
-
-  & [data-scope='badge'][data-part='root'][data-variant='success'] {
-    color: var(--ns-success-text);
-    background: var(--ns-success-subtle);
-    border-color: var(--ns-success-border);
-    border-style: solid;
-  }
-
-  & [data-scope='badge'][data-part='root'][data-variant='warning'] {
-    color: var(--ns-warning-text);
-    background: var(--ns-warning-subtle);
-    border-color: var(--ns-warning-border);
-    border-style: solid;
-  }
-
-  & [data-scope='badge'][data-part='root'][data-variant='destructive'] {
-    color: var(--ns-destructive-text);
-    background: var(--ns-destructive-subtle);
-    border-color: var(--ns-destructive-border);
-    border-style: solid;
-  }
-
-  & [data-scope='badge'][data-part='root'][data-variant='muted'] {
-    background: var(--ns-muted);
-    color: var(--ns-muted-fg);
-    border-color: var(--ns-border);
-  }
+.ns-badge[data-variant='muted'] {
+  --ns-tone: var(--ns-inverse);
+  --ns-tone-fg: var(--ns-inverse-fg);
+  --ns-tone-text: var(--ns-muted-fg);
+  --ns-tone-subtle: color-mix(in srgb, var(--ns-muted) 18%, transparent);
+  --ns-tone-border: var(--ns-border);
 }
 
-/* The Utility status dot is decorative; legacy badge anatomy stays visually unchanged. */
+/* NS One writes a tinted badge in the tone itself. */
+:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark']) .ns-badge[data-emphasis='subtle']:is([data-variant='primary'], [data-variant='secondary'], [data-variant='success'], [data-variant='warning']) {
+  color: var(--ns-tone);
+}
+
+.ns-badge__icon {
+  display: inline-flex;
+  flex: none;
+  font-size: var(--ns-size-icon-sm, 14px);
+}
+
+/* Only Utility draws the status dot, and never next to an icon. */
 .ns-badge__dot {
   display: none;
 }
 
 :root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  & [data-scope='badge'][data-part='root'][data-variant] {
-    font-family: var(--ns-font-label);
+  & .ns-badge {
     gap: var(--ns-space-1-5);
+    height: var(--ns-badge-height);
+    padding: 0 var(--ns-badge-padding-x);
+    font-family: var(--ns-font-label);
+    font-size: var(--ns-text-label);
+    font-weight: var(--ns-weight-label);
+    line-height: var(--ns-leading-label);
+    letter-spacing: var(--ns-tracking-label);
+    text-transform: var(--ns-badge-case, none);
+    border-radius: var(--ns-radius-badge);
   }
 
-  & [data-scope='badge'][data-part='dot'] {
+  & .ns-badge[data-variant='muted'] {
+    --ns-tone-subtle: var(--ns-muted);
+  }
+
+  & .ns-badge__dot:not(.ns-badge__icon + *) {
     display: inline-block;
     flex: none;
     width: var(--ns-space-1-5);

@@ -18,6 +18,7 @@ export const overlayFixtures: readonly ContractRenderFixture[] = [
           'variant',
           'size',
           'media',
+          'summary',
           'children',
         ],
         parts: [
@@ -26,6 +27,7 @@ export const overlayFixtures: readonly ContractRenderFixture[] = [
           'header',
           'title',
           'description',
+          'summary',
           'body',
           'footer',
           'cancel',
@@ -39,6 +41,7 @@ export const overlayFixtures: readonly ContractRenderFixture[] = [
             title='Continue?'
             description='Confirm this change.'
             actionLabel='Continue'
+            summary='3 orders'
             variant={variant}
             size={size}
             media={media}

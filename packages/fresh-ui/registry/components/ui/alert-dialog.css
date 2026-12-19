@@ -53,6 +53,15 @@
   color: var(--ns-muted-fg);
   line-height: var(--ns-leading-small);
 }
+.ns-alert-dialog [data-part='summary'] {
+  margin-block-start: var(--ns-space-4);
+  padding: var(--ns-stack-gap);
+  border-radius: var(--ns-radius-control);
+  background: var(--ns-muted);
+  color: var(--ns-fg);
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
+}
 .ns-alert-dialog [data-part='body'] {
   margin-block-start: var(--ns-space-4);
 }

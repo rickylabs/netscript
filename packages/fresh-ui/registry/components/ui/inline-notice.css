@@ -4,6 +4,58 @@
   background: color-mix(in srgb, var(--ns-surface) 92%, transparent);
 }
 
+.ns-inline-notice__icon {
+  color: var(--ns-tone-text);
+  background: var(--ns-tone-subtle);
+}
+
+.ns-inline-notice[data-variant='neutral'] {
+  --ns-tone-text: var(--ns-muted-fg);
+  --ns-tone-subtle: var(--ns-muted);
+  --ns-tone-border: var(--ns-border);
+}
+
+.ns-inline-notice[data-variant='info'] {
+  --ns-tone-text: var(--ns-info-text);
+  --ns-tone-subtle: var(--ns-info-subtle);
+  --ns-tone-border: var(--ns-info-border);
+}
+
+.ns-inline-notice[data-variant='success'] {
+  --ns-tone-text: var(--ns-success-text);
+  --ns-tone-subtle: var(--ns-success-subtle);
+  --ns-tone-border: var(--ns-success-border);
+}
+
+.ns-inline-notice[data-variant='warning'] {
+  --ns-tone-text: var(--ns-warning-text);
+  --ns-tone-subtle: var(--ns-warning-subtle);
+  --ns-tone-border: var(--ns-warning-border);
+}
+
+.ns-inline-notice[data-variant='destructive'] {
+  --ns-tone-text: var(--ns-destructive-text);
+  --ns-tone-subtle: var(--ns-destructive-subtle);
+  --ns-tone-border: var(--ns-destructive-border);
+}
+
+/* NS One draws these icons in the tone itself, and information in the secondary tone. */
+:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark']) {
+  & .ns-inline-notice[data-variant='info'] {
+    --ns-tone-text: var(--ns-secondary);
+    --ns-tone-subtle: var(--ns-secondary-subtle);
+    --ns-tone-border: var(--ns-secondary-border);
+  }
+
+  & .ns-inline-notice[data-variant='success'] {
+    --ns-tone-text: var(--ns-success);
+  }
+
+  & .ns-inline-notice[data-variant='warning'] {
+    --ns-tone-text: var(--ns-warning);
+  }
+}
+
 /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
 :root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) [data-scope='inline-notice'][data-part='root'] {
   padding: var(--ns-stack-gap) var(--ns-control-padding-x);

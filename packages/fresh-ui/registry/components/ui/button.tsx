@@ -32,11 +32,11 @@ type FreshAnchorNavigationAttributes = LinkAttributes & {
 /**
  * Visual variants for the shared button primitive.
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
 /**
  * Size variants for the shared button primitive.
  */
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
+export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'icon';
 /**
  * Native button `type` values supported by the shared primitive.
  */

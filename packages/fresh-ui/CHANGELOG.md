@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add component slots that a theme can place and draw:
+  - `Badge`: `emphasis` (`subtle`, `strong`, `outline`) and `iconStart`.
+  - `Button`: the variant `link` and the size `xs`.
+  - `Input`: `iconStart` and `iconEnd`. Only an input with an icon gets a wrapper.
+  - `FormField`: `orientation`, `counter` and one element around the control. `FieldGroup` renders
+    related fields as a native `fieldset` with a legend.
+  - `InlineNotice`: the variant `neutral`, `actions`, `onClose` and `closeLabel`.
+  - `ToggleGroup`: `count` for each item. `Item`: `time`. `AlertDialog`: `summary`.
+  - `Switch`: `textOn` and `textOff`, translated words for themes that write the state on the track.
+- Draw the icons of `InlineNotice`, `FormField` errors and the `Item` chevron with `Icon`. They were
+  text characters.
+- Read the icon colors of `InlineNotice` from the text roles of its tone. The icon for information
+  was almost invisible in themes with a pale secondary color.
+- Give every `Badge` the border width of the theme. Only the `info` badge had it.
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,
   `minimal`, `geometric`, `sharp`).

@@ -15,6 +15,8 @@ export interface AlertDialogProps {
   triggerLabel: string;
   title: ComponentChildren;
   description: ComponentChildren;
+  /** Facts the decision depends on, such as a name, a count or an amount. */
+  summary?: ComponentChildren;
   children?: ComponentChildren;
   actionLabel: string;
   cancelLabel?: string;
@@ -38,6 +40,7 @@ export function AlertDialog(
     triggerLabel,
     title,
     description,
+    summary,
     children,
     actionLabel,
     cancelLabel = 'Cancel',
@@ -102,6 +105,9 @@ export function AlertDialog(
             {description}
           </Dialog.Description>
         </div>
+        {summary != null && summary !== false && (
+          <div data-scope='alert-dialog' data-part='summary'>{summary}</div>
+        )}
         {children && <div data-scope='alert-dialog' data-part='body'>{children}</div>}
         <div data-scope='alert-dialog' data-part='footer'>
           <Dialog.Close
