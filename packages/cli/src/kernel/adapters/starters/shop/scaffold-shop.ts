@@ -35,9 +35,9 @@ const SIGN_IN_PACKAGES = [
 ] as const;
 
 const SERVICE_BUTTON =
-  "{ true && <Button type='link' href={appRoutes.serviceExample.href()}>Open service ↗</Button>}";
+  "{ true && <Button type='link' href={appRoutes.serviceExample.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>Open service</Button>}";
 const PRODUCTS_BUTTON =
-  "<Button type='link' href={appRoutes.products.href()}>View products</Button>";
+  "<Button type='link' href={appRoutes.products.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>View products</Button>";
 
 /** Turn the ordinary scaffold into the shop starter. */
 export async function scaffoldShop(
@@ -99,15 +99,15 @@ export async function scaffoldShop(
 
   await write(
     `${app}/routes/admin/orders/index.tsx`,
-    pageTitle(orderVocabulary(
+    orderVocabulary(
       replaceOnce(
         replaceOnce(ordersPage, SERVICE_BUTTON, PRODUCTS_BUTTON),
         "'../(_components)/",
         "'../../(_components)/",
       ),
-    )),
+    ),
   );
-  await write(`${app}/routes/admin/settings.tsx`, pageTitle(settingsPage));
+  await write(`${app}/routes/admin/settings.tsx`, settingsPage);
   await write(`${app}/routes/admin/health.tsx`, systemHealthPage(healthPage));
   await patch(`${app}/routes/(_components)/health-view.tsx`, systemHealthLink);
   await patch(
@@ -350,13 +350,6 @@ function sellerActivity(source: string): string {
     ],
   ] as const;
   return edits.reduce((result, [before, after]) => replaceOnce(result, before, after), source);
-}
-
-/** Name the page first and then the project, as the other pages of the shop do. */
-function pageTitle(source: string): string {
-  const title = /title: '([^']+) — ([^']+)'/;
-  if (!title.test(source)) throw new Error('The shop starter expects a page with a title.');
-  return source.replace(title, "title: '$2 | $1'");
 }
 
 /** The overview shows the activity of one seller, and no order numbers of the others. */

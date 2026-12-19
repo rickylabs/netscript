@@ -2,5 +2,5 @@ import { defineSagaConfig } from '@netscript/plugin-sagas-core/config';
 
 /** Register the durable order workflow through the ordinary saga registry. */
 export const orderSagaConfig = defineSagaConfig('order-fulfilment', 'sagas/order-fulfilment/order-saga.ts')
-  .name('Order fulfilment').description('Order → demonstration payment → shipping.').tags('orders').build();
+  .name('Order fulfilment').description('Order, demonstration payment and shipping.').tags('orders').build();
 export default orderSagaConfig;

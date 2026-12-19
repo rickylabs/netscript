@@ -1,4 +1,5 @@
 /** The first page of the shop. */
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button } from '@app/components/ui/mod.ts';
 import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { loadNewProducts, storeHeader } from '@app/lib/storefront.ts';
@@ -51,7 +52,7 @@ function HomePage({ header, products, locale }: HomeProps) {
             <li key={category}>
               <a href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category })}`}>
                 {category}
-                <span aria-hidden='true'>→</span>
+                <Icon name='arrow-right' />
               </a>
             </li>
           ))}

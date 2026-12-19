@@ -7,7 +7,7 @@ export const telemetryPage = definePage()
   .withRoute(appRoutes.telemetryExample)
   .withTelemetry({ enabled: true, spanName: 'scaffold.examples.telemetry' })
   .withMeta(() => ({
-    title: '{{name}} — telemetry traces',
+    title: 'Telemetry traces | {{name}}',
     description: 'Live Aspire Dashboard trace explorer with E2E webhook trigger.',
   }))
   .withHandler('POST', async () => {

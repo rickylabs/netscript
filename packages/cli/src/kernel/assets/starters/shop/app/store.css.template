@@ -171,11 +171,15 @@
 }
 .store-categories a {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding-block: 1.125rem;
   border-bottom: 1px solid var(--ns-border);
   font-size: 1.25rem;
   letter-spacing: -.01em;
+}
+.store-categories svg {
+  flex: none;
 }
 
 /* Catalogue */
@@ -381,6 +385,8 @@
   text-align: center;
 }
 .store-quantity button {
+  display: grid;
+  place-items: center;
   height: 2.25rem;
   cursor: pointer;
 }
