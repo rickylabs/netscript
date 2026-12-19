@@ -321,7 +321,7 @@ export default function (): string {
   return `<div class="ns-bench-page">
     <p class="ns-bench-eyebrow">NETSCRIPT / PERFORMANCE</p>
     <h1>NetScript benchmarks</h1>
-    <p class="ns-lede">What NetScript does on real hardware limits, next to the frameworks you already know. <strong>0.0.12</strong> is the latest stable release. <strong>Next</strong> is the coming 0.1.0.</p>
+    <p class="ns-lede">What NetScript does on real hardware limits, next to the frameworks you already know. <strong>0.0.12</strong> is the latest stable release. <strong>Next</strong> is a prototype of the coming 0.1.0.</p>
 
     <div class="ns-bench-legend ns-bench-legend--hero">
       <span class="ns-bench-legend__item"><span class="ns-bench-swatch ns-bench-swatch--next"></span><strong>NetScript Next</strong> (upcoming 0.1.0 · Drizzle 1.0 + Hono 5 + oRPC v2 + Bun 1.5 AOT)</span>

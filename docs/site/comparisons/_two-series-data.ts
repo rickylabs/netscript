@@ -1157,7 +1157,7 @@ export const METHOD_ROWS: readonly (readonly [string, string])[] = [
   ['Load', '64 connections: 40% list, 35% detail, 10% create, 10% update, 5% delete.'],
   [
     'Versions',
-    'NetScript 0.0.12 was measured on 0.0.12-canary.7. NetScript Next combines the upgrades planned for 0.1.0.',
+    'NetScript 0.0.12 was measured on 0.0.12-canary.7. NetScript Next is a prototype with the upgrades planned for 0.1.0. The 0.1.0 preview on JSR does not have all of them yet.',
   ],
 ];
 
