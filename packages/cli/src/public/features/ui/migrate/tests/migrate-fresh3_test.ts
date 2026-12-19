@@ -3,6 +3,8 @@ import { join } from '@std/path';
 import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { createUiMigrateCommand } from '../migrate-ui-command.ts';
 import { createBuiltInAppCodemod, MigrateUiAppUseCase } from '../migrate-ui-variants-use-case.ts';
+import { migrateWorkspaceConfig } from '../codemods/fresh3-config.ts';
+import { JsonConfig } from '../codemods/json-config.ts';
 import { preact11Codemod } from '../codemods/preact11-codemod.ts';
 
 Deno.test('preact11 codemod rewrites JSX DOM types, useRef(), sidebar-shell role, and pins idempotently', () => {
@@ -143,7 +145,18 @@ Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and i
     await Deno.mkdir(join(app, 'routes'), { recursive: true });
     await Deno.writeTextFile(
       join(root, 'deno.json'),
-      JSON.stringify({ workspace: ['./apps/web'], exclude: ['**/_fresh/*'] }, null, 2) + '\n',
+      JSON.stringify(
+        {
+          workspace: ['./apps/web'],
+          exclude: ['**/_fresh/*'],
+          tasks: {
+            dev:
+              'deno task deps:closure && deno task deps:verify && deno run --allow-all apps/web/main.ts',
+          },
+        },
+        null,
+        2,
+      ) + '\n',
     );
     await Deno.writeTextFile(
       join(app, 'deno.json'),
@@ -181,6 +194,7 @@ Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and i
     };
 
     const dry = await runCli(['fresh3', '--project-root', root, '--app', 'web', '--dry-run']);
+    assert(dry.some((line) => line.startsWith('would migrate\t../../deno.json')));
     assert(dry.some((line) => line.startsWith('would migrate\troutes/index.tsx')));
     assert(dry.some((line) => line.startsWith('note\t') && line.includes('preact11')));
     assertStringIncludes(await Deno.readTextFile(join(app, 'utils.ts')), "from 'fresh'");
@@ -190,6 +204,8 @@ Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and i
     const appliedFresh = await runCli(['fresh3', '--project-root', root, '--app', 'web']);
     assert(appliedFresh.some((line) => line.startsWith('migrated\troutes/index.tsx')));
     assert(appliedFresh.some((line) => line.startsWith('migrated\t../../deno.json')));
+    const rootConfig = JSON.parse(await Deno.readTextFile(join(root, 'deno.json')));
+    assertEquals(rootConfig.tasks.dev, 'deno task --cwd apps/web dev');
 
     // Second apply is a strict no-op for both subcommands.
     const repeatPreact = await runCli(['preact11', '--project-root', root, '--app', 'web']);
@@ -199,6 +215,30 @@ Deno.test('ui:migrate CLI wires preact11 and fresh3 with --dry-run, apply, and i
   } finally {
     await Deno.remove(root, { recursive: true });
   }
+});
+
+Deno.test('fresh3 replaces only the generated root dev task', () => {
+  const migrate = (dev: string): string => {
+    const config = new JsonConfig(JSON.stringify({ tasks: { dev } }));
+    migrateWorkspaceConfig(config);
+    return JSON.parse(config.text).tasks.dev;
+  };
+  const load = 'deno run --allow-all apps/web/main.ts';
+  for (
+    const generated of [
+      load,
+      `deno task deps:verify && ${load}`,
+      `deno task deps:closure && deno task deps:verify && ${load}`,
+    ]
+  ) assertEquals(migrate(generated), 'deno task --cwd apps/web dev');
+  for (
+    const own of [
+      'deno task --cwd apps/web dev',
+      'deno run --allow-all services/api/main.ts',
+      'deno run --allow-all --watch apps/web/main.ts',
+      `${load} && echo done`,
+    ]
+  ) assertEquals(migrate(own), own);
 });
 
 Deno.test('fresh3 JSR-mode migration populates every emitted runtime and Fresh subpath import', () => {

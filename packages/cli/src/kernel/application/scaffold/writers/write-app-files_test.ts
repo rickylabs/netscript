@@ -20,7 +20,6 @@ import { emitSelectedBackendImports } from './write-app-files.ts';
 const APP_VARS = {
   name: 'test-project',
   appName: 'dashboard',
-  appPort: '8010',
   serviceName: 'team-members',
   modelName: 'TeamMember',
   serviceResourceRouteAlias: 'teamMembers: generatedRoutes.examples.teamMembers.$route,\n  ',

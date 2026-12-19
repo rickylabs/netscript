@@ -28,6 +28,16 @@ Deno.test('plain-text Vite Local banner signals startup through the output scan'
   await assertProbeAcceptsBanner('Local:   http://127.0.0.1:5173/');
 });
 
+Deno.test('a root task that prints an address and exits without a server fails the probe', async () => {
+  // The app itself would serve, so this also fails when the probe skips the root task.
+  const { success, output } = await runProbe(
+    SERVE,
+    "console.log('[demo] listening on http://localhost:5199');\n",
+  );
+  assertFalse(success);
+  assertStringIncludes(output, 'exited during startup/preflight; status=0');
+});
+
 Deno.test('slow dependency preflight does not consume the Fresh HTTP readiness budget', async () => {
   const probe = await loadProbeModule();
   const startup = Promise.withResolvers<void>();
@@ -113,45 +123,58 @@ async function loadProbeModule(): Promise<ProbeModule> {
   return await import('./probe-project-boundary-dev.ts') as unknown as ProbeModule;
 }
 
-async function assertProbeAcceptsBanner(banner: string): Promise<void> {
-  const projectRoot = await Deno.makeTempDir({ prefix: 'dev-probe-banner-' });
-  const appName = 'demo';
-  const appRoot = `${projectRoot}/apps/${appName}`;
-  await Deno.mkdir(appRoot, { recursive: true });
-  await Deno.writeTextFile(
-    `${appRoot}/deno.json`,
-    JSON.stringify({ tasks: { dev: 'deno run --allow-net ./dev.ts' } }),
-  );
-  await Deno.writeTextFile(
-    `${appRoot}/dev.ts`,
-    `await Deno.stdout.write(new TextEncoder().encode(${JSON.stringify(banner)}));
-const server = Deno.serve(
+const SERVE = `const server = Deno.serve(
   { hostname: '127.0.0.1', port: 5199, onListen() {} },
   () => new Response('ok'),
 );
 setTimeout(() => server.shutdown(), 750);
 await server.finished;
-`,
-  );
+`;
 
+async function assertProbeAcceptsBanner(banner: string): Promise<void> {
+  const { success, output } = await runProbe(
+    `await Deno.stdout.write(new TextEncoder().encode(${JSON.stringify(banner)}));\n${SERVE}`,
+  );
+  assert(success, `probe rejected ${JSON.stringify(banner)}; ${output}`);
+}
+
+/** Runs the probe in a project whose root `dev` task starts the app, or `root` when it is given. */
+async function runProbe(
+  app: string,
+  root?: string,
+): Promise<{ success: boolean; output: string }> {
+  const projectRoot = await Deno.makeTempDir({ prefix: 'dev-probe-' });
+  const appRoot = `${projectRoot}/apps/demo`;
   try {
+    await Deno.mkdir(appRoot, { recursive: true });
+    await Deno.writeTextFile(
+      `${projectRoot}/deno.json`,
+      JSON.stringify({
+        workspace: ['./apps/demo'],
+        tasks: { dev: root ? 'deno run ./root.ts' : 'deno task --cwd apps/demo dev' },
+      }),
+    );
+    await Deno.writeTextFile(
+      `${appRoot}/deno.json`,
+      JSON.stringify({ tasks: { dev: 'deno run --allow-net ./dev.ts' } }),
+    );
+    await Deno.writeTextFile(`${appRoot}/dev.ts`, app);
+    if (root) await Deno.writeTextFile(`${projectRoot}/root.ts`, root);
     const result = await new Deno.Command(Deno.execPath(), {
       args: [
         'run',
         '--allow-all',
         new URL('./probe-project-boundary-dev.ts', import.meta.url).pathname,
         projectRoot,
-        appName,
       ],
       stdout: 'piped',
       stderr: 'piped',
     }).output();
-    assert(
-      result.success,
-      `probe rejected ${JSON.stringify(banner)}; stdout=${
-        new TextDecoder().decode(result.stdout)
-      }; stderr=${new TextDecoder().decode(result.stderr)}`,
-    );
+    const decoder = new TextDecoder();
+    return {
+      success: result.success,
+      output: `stdout=${decoder.decode(result.stdout)}; stderr=${decoder.decode(result.stderr)}`,
+    };
   } finally {
     await Deno.remove(projectRoot, { recursive: true });
   }

@@ -11,7 +11,6 @@ import {
 const APP_VARS = {
   name: 'example',
   appName: 'dashboard',
-  appPort: '8000',
   serviceName: 'team-members',
   modelName: 'TeamMember',
   serviceResourceRouteAlias: 'teamMembers: generatedRoutes.examples.teamMembers.$route,\n  ',
