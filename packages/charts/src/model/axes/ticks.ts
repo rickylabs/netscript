@@ -1,0 +1,62 @@
+/** A label of an axis. */
+export interface Tick {
+  /** Stays the same for a value when the axis changes. */
+  readonly key: string;
+  /** The position in axis units. */
+  readonly at: number;
+  readonly text: string;
+  /** The width of the chart in pixels below which this label gives way. */
+  readonly room?: number;
+}
+
+/** The widths at which the stylesheet hides labels. */
+const STEP = 80;
+/** A label that needs a wider chart than this is left out. */
+const WIDEST = 1200;
+const CHARACTER = 7.6;
+const SPACE = 20;
+/** The value axis and the padding of the chart. */
+const BESIDE = 40;
+/** More labels than this do not fit into the widest chart. */
+const MOST = 12;
+const LONGEST = 14;
+
+/** Labels with level 0 stay longest. Half of the labels leave at a time, so the others stay. */
+export function levelOf(index: number): number {
+  return index % 8 === 0 ? 0 : index % 4 === 0 ? 1 : index % 2 === 0 ? 2 : 3;
+}
+
+/**
+ * Give each label the width that it needs. The server does not know the width of the chart, so the
+ * stylesheet hides the labels that have no room.
+ *
+ * @param wide A factor for labels that move and need more room.
+ */
+export function withRoom(
+  ticks: readonly Omit<Tick, 'room'>[],
+  levels: readonly number[],
+  wide: number = 1,
+): Tick[] {
+  const longest = ticks.reduce((length, tick) => Math.max(length, tick.text.length), 0);
+  const all = ticks.length * (longest * CHARACTER * wide + SPACE) + BESIDE;
+  return ticks.flatMap((tick, i) => {
+    if (!levels[i]) return [tick];
+    const need = all / 2 ** (3 - levels[i]);
+    if (need > WIDEST) return [];
+    // Phones are 320 to 340 pixels wide inside of their padding, so this range has one more step.
+    const room = need > 320 && need <= 340 ? 340 : Math.ceil(need / STEP) * STEP;
+    return [{ ...tick, room }];
+  });
+}
+
+/** The labels of an axis with names. Long names are shortened, and the table has all of them. */
+export function nameTicks(names: readonly string[], at: (index: number) => number): Tick[] {
+  const every = Math.ceil(names.length / MOST);
+  const ticks = names.flatMap((name, index) => {
+    if (index % every) return [];
+    const letters = [...name];
+    const text = letters.length > LONGEST ? letters.slice(0, LONGEST - 1).join('') + '…' : name;
+    return [{ key: name, at: at(index), text }];
+  });
+  return withRoom(ticks, ticks.map((_, index) => levelOf(index)));
+}

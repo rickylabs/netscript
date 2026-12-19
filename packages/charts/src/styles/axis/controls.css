@@ -1,0 +1,230 @@
+/* The legend, the button of a live chart and the table. */
+.ns-plot:where([data-chart='axes']) {
+  [data-part='legend'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 1rem;
+    margin-block-start: 0.25rem;
+  }
+  [data-part='key'] {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 1.75rem;
+    transition: opacity var(--quick);
+    user-select: none;
+
+    > input {
+      position: absolute;
+      inset: 0;
+      inline-size: 100%;
+      block-size: 100%;
+      margin: 0;
+      cursor: pointer;
+      opacity: 0;
+    }
+    &:has(:focus-visible) {
+      border-radius: 2px;
+      outline: var(--plot-ring);
+      outline-offset: 2px;
+    }
+    &:has(input:not(:checked)) {
+      text-decoration: line-through;
+      opacity: 0.7;
+
+      > [data-part='swatch'] {
+        background: none;
+        box-shadow: inset 0 0 0 1.5px var(--tone);
+      }
+    }
+  }
+  [data-kind='line'] > [data-part='swatch'] {
+    inline-size: 1rem;
+    block-size: 0;
+    border-block-start: 2px solid var(--tone);
+    border-radius: 0;
+    background: none;
+  }
+  [data-dash] > [data-part='swatch'] {
+    border-block-start-style: dashed;
+  }
+  [data-part='pause'] {
+    min-block-size: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--plot-grid);
+    border-radius: var(--plot-radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--plot-axis);
+    }
+  }
+  :is([data-part='pause'], [data-part='data'] > summary, [data-part='scroll']):focus-visible {
+    outline: var(--plot-ring);
+    outline-offset: 2px;
+  }
+
+  [data-part='data'] {
+    margin-block-start: 0.5rem;
+
+    > summary {
+      align-content: center;
+      inline-size: fit-content;
+      min-block-size: 2rem;
+      color: var(--plot-label);
+      cursor: pointer;
+    }
+    > [data-part='scroll'] {
+      max-block-size: 20rem;
+      margin-block-start: 0.25rem;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    table {
+      inline-size: 100%;
+      border-collapse: collapse;
+    }
+    :is(th, td) {
+      padding: 0.375rem 0.75rem 0.375rem 0;
+      border-block-end: 1px solid var(--plot-grid);
+      font-weight: 400;
+      text-align: end;
+      white-space: nowrap;
+    }
+    th:first-child {
+      text-align: start;
+    }
+    thead th {
+      position: sticky;
+      inset-block-start: 0;
+      background: var(--plot-surface);
+      font-weight: 500;
+    }
+    tbody tr {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 2rem;
+    }
+  }
+
+  @media (pointer: coarse) {
+    :is([data-part='key'], [data-part='pause'], [data-part='data'] > summary) {
+      min-inline-size: 2.75rem;
+      min-block-size: 2.75rem;
+    }
+  }
+
+  /* The browser plays the entrance, so it runs before the script arrives. */
+  @media (prefers-reduced-motion: no-preference) {
+    &:not([data-entered]) {
+      [data-part='bar'] {
+        animation: ns-plot-grow 0.62s var(--plot-spring) calc(var(--i, 0) * 12ms) backwards;
+      }
+      [data-part='series']:is([data-kind='line'], [data-kind='area'], [data-kind='between']) {
+        animation: ns-plot-reveal 0.9s cubic-bezier(0.3, 0, 0.1, 1) backwards;
+      }
+    }
+  }
+}
+@keyframes ns-plot-grow {
+  from {
+    --ns-plot-grow: 0;
+  }
+}
+/* From right to left, the edge that moves is the left one. */
+@keyframes ns-plot-reveal {
+  from {
+    clip-path: inset(
+      -20% calc((1 + var(--flow)) * 50%) -20% calc((1 - var(--flow)) * 50%)
+    );
+  }
+  to {
+    clip-path: inset(-20% 0);
+  }
+}
+
+/* A label names the width that it needs. The server does not know how wide the chart is. */
+@container ns-plot (inline-size < 1200px) {
+  [data-min='1200'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 1120px) {
+  [data-min='1120'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 1040px) {
+  [data-min='1040'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 960px) {
+  [data-min='960'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 880px) {
+  [data-min='880'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 800px) {
+  [data-min='800'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 720px) {
+  [data-min='720'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 640px) {
+  [data-min='640'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 560px) {
+  [data-min='560'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 480px) {
+  [data-min='480'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 400px) {
+  [data-min='400'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 340px) {
+  [data-min='340'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 320px) {
+  [data-min='320'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 240px) {
+  [data-min='240'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 160px) {
+  [data-min='160'] {
+    display: none;
+  }
+}
+@container ns-plot (inline-size < 80px) {
+  [data-min='80'] {
+    display: none;
+  }
+}

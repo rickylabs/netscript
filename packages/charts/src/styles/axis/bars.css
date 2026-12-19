@@ -1,0 +1,170 @@
+/* A bar stands in the middle of the step of its row. `--slot` moves it to its place in a group. */
+.ns-plot:where([data-chart='axes']) {
+  :is([data-part='bar'], [data-part='track'], [data-part='was'], [data-part='label'], [data-part='units']) {
+    --band: calc((var(--u1) - var(--u0)) * var(--kx) * 100%);
+    --wide: max(1px, min(var(--band) * var(--plot-bar) / var(--of, 1), 3rem));
+    position: absolute;
+    inset-inline-start: calc((var(--u0) - var(--x0)) * var(--kx) * 100% + var(--band) / 2);
+    inline-size: var(--wide);
+    translate: calc(var(--flow) * (var(--slot, 0) * 1.08 - 0.5) * 100%) 0;
+  }
+  [data-part='bar'] {
+    /* `--a` and `--b` are the curves of the spring. A bar holds its own distance and speed. */
+    --low: calc(
+      (var(--l) + var(--dl, 0) * var(--a, 0) + var(--vl, 0) * var(--b, 0)) * var(--ns-plot-grow)
+    );
+    --high: calc(
+      (var(--h) + var(--dh, 0) * var(--a, 0) + var(--vh, 0) * var(--b, 0)) * var(--ns-plot-grow)
+    );
+    --tall: max(
+      0px,
+      max(var(--low) - var(--high), var(--high) - var(--low)) * var(--ky) * 100% - var(--seam, 0px)
+    );
+    inset-block-end: calc((min(var(--low), var(--high)) - var(--y0)) * var(--ky) * 100%);
+    block-size: var(--tall);
+
+    &:not([data-top]) {
+      --seam: 2px;
+      --r: 0px;
+    }
+    &[data-on] {
+      --ink: var(--tone);
+    }
+    /* The part above a target. */
+    &[data-cut]::after {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto;
+      block-size: calc(var(--cut) * 100% - 1px);
+      border-radius: inherit;
+      background: var(--tone);
+      box-shadow: 0 1.5px var(--plot-surface);
+    }
+  }
+  &:is([data-state='inspecting'], [data-state='pinned'], [data-state='comparing']) [data-part='bar']:not([data-on]) {
+    --ink: color-mix(in oklab, var(--tone) var(--dim), var(--plot-surface));
+  }
+  [data-part='track'] {
+    inset-block: 0;
+    border-radius: var(--plot-radius);
+    background: var(--plot-track);
+  }
+  [data-part='was'] {
+    inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
+    inline-size: calc(var(--wide) + 2px);
+    block-size: 2px;
+    background: var(--plot-ink);
+    opacity: 0.62;
+    translate: calc(var(--flow) * -50%) 50%;
+
+    &[data-inside] {
+      background: var(--plot-surface);
+      opacity: 1;
+    }
+  }
+  [data-part='label'] {
+    inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100% + 3px);
+    inline-size: max-content;
+    font-weight: 550;
+  }
+
+  /* A thin stem with a round head. */
+  [data-shape='slim'] > [data-part='bar'] {
+    inset-inline-start: round(
+      calc((var(--u0) - var(--x0)) * var(--kx) * 100% + var(--band) / 2),
+      1px
+    );
+    inline-size: 2px;
+    border-radius: 0;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: 50%;
+      inline-size: 6px;
+      block-size: 6px;
+      border-radius: 50%;
+      background: inherit;
+      translate: calc(var(--flow) * -50%) -50%;
+    }
+  }
+  [data-shape='pill'] > :is([data-part='bar'], [data-part='track']) {
+    --wide: min(var(--band) * 0.7, 1.25rem);
+    --r: min(var(--plot-radius) * 99, 99px);
+    border-radius: var(--r);
+  }
+  [data-shape='pill'] > [data-part='bar']::before {
+    content: '';
+    position: absolute;
+    inset: 3px 3px auto;
+    aspect-ratio: 1;
+    border-radius: inherit;
+    background: var(--plot-surface);
+    opacity: 0.8;
+  }
+
+  /* Dots in columns of two. The box of a column is the ruler for its dots. */
+  [data-part='units'] {
+    --wide: var(--band);
+    --dot: radial-gradient(closest-side, #000 calc(100% - 1.4px), transparent calc(100% - 0.6px));
+    inset-block: 0;
+    container-type: size;
+
+    > b {
+      --z: round(down, min((100cqi - 3px) / 2, 100cqb / var(--most)), 0.5px);
+      position: absolute;
+      inset-block-end: 2px;
+      inset-inline-start: calc(50cqi - var(--z));
+      inline-size: calc(2 * var(--z));
+      block-size: calc(var(--full) * var(--z));
+      mask: var(--dot) 0 100% / var(--z) var(--z);
+
+      &:last-child {
+        inset-block-end: calc(2px + var(--full) * var(--z));
+        inline-size: calc(var(--left) * var(--z));
+        block-size: var(--z);
+      }
+    }
+    &[data-dim] > b {
+      --ink: color-mix(in oklab, var(--tone) var(--dim), var(--plot-surface));
+    }
+  }
+}
+
+@scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
+  /* A bar ends with a whole square in both directions. */
+  :scope .ns-plot [data-part='bar'] {
+    --wide: calc(
+      max(7.5px, round(down, min(var(--band) * 0.84 / var(--of, 1), 3rem), 7.5px)) - 1.5px
+    );
+    block-size: round(nearest, var(--tall), 7.5px);
+  }
+}
+@scope (
+  :is([data-chart-marks='squares'], [data-chart-marks='ticks'], [data-chart-marks='hatch'])
+) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-part='units'] > b {
+    mask:
+      repeating-linear-gradient(90deg, #000 0 calc(var(--z) - 1.8px), transparent 0 var(--z)),
+      repeating-linear-gradient(0deg, #000 0 calc(var(--z) - 1.8px), transparent 0 var(--z));
+    mask-composite: intersect;
+  }
+}
+@scope ([data-chart-marks]:not([data-chart-marks='solid'])) to (:scope [data-chart-marks]) {
+  :scope .ns-plot {
+    /* These fills let the surface through, so the line needs the ink also inside of a bar. */
+    [data-part='was'] {
+      background: var(--plot-ink);
+      opacity: 0.8;
+    }
+    [data-shape='slim'] > [data-part='bar'] {
+      background: var(--ink);
+      box-shadow: none;
+      mask: none;
+    }
+    [data-shape='pill'] > [data-part='bar']::before {
+      display: none;
+    }
+  }
+}

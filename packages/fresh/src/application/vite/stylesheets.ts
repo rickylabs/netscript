@@ -22,7 +22,8 @@ export function readStylesheetModule(code: string, id: string): string {
   const end = code.lastIndexOf('`');
   if (start < 0 || start === end || !/\bexport default \w+;/.test(code.slice(end))) {
     throw new Error(
-      `${id} is not a generated stylesheet module. It needs one template literal as default export.`,
+      `Cannot read the stylesheet in ${id}. The module needs one template literal as its default ` +
+        'export. Generate the module again, or install its package again.',
     );
   }
   return code.slice(start + 1, end).replace(/\\([\\`$])/g, '$1');

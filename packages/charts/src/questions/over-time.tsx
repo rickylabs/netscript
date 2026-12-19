@@ -1,0 +1,248 @@
+/**
+ * `OverTime` shows how a measure changes over time, in one of twelve forms.
+ *
+ * @example
+ * ```tsx
+ * import { OverTime } from '@netscript/charts/over-time';
+ *
+ * interface Day {
+ *   day: Date;
+ *   invitations: number;
+ * }
+ *
+ * export const Invitations = (props: { days: Day[] }) => (
+ *   <OverTime
+ *     title='Invitations'
+ *     data={props.days}
+ *     x='day'
+ *     y='invitations'
+ *     label='Sent'
+ *     goal={{ value: 40, label: 'Goal 40' }}
+ *     timeZone='Europe/Zurich'
+ *   />
+ * );
+ * ```
+ *
+ * @module
+ */
+import type { VNode } from 'preact';
+import { createChart } from '../axis/create-chart.ts';
+import { Between } from '../axis/marks/between.tsx';
+import { Brush } from '../axis/marks/brush.tsx';
+import { Groups } from '../axis/marks/groups.tsx';
+import { Strip } from '../axis/marks/strip.tsx';
+import type { ChartContent } from '../domain/content.ts';
+import type { GroupsProps } from '../domain/marks.ts';
+import type { FormOf } from '../domain/questions.ts';
+import type { ChartProps, RootProps } from '../domain/root.ts';
+import { type LooseRow, type NumberColumn, readColumn, readNumber } from '../domain/rows.ts';
+import { laterHalf } from '../model/rows.ts';
+import { useForm, useSharedSettings } from '../runtime/settings.ts';
+import '../styles/over-time.sheet.ts';
+
+/**
+ * A column with its name.
+ *
+ * @example
+ * ```ts
+ * import type { Measure } from '@netscript/charts/over-time';
+ *
+ * const before: Measure<{ monthBefore: number }> = { y: 'monthBefore', label: 'Month before' };
+ * ```
+ */
+export interface Measure<Row> {
+  /** The column with the values. */
+  readonly y: NumberColumn<Row>;
+  /** The name in the legend, the readout and the table. */
+  readonly label: string;
+}
+
+/**
+ * The properties of {@link OverTime}.
+ *
+ * @example
+ * ```ts
+ * import type { OverTimeProps } from '@netscript/charts/over-time';
+ *
+ * interface Day {
+ *   day: Date;
+ *   invitations: number;
+ * }
+ * const chart: OverTimeProps<Day> = {
+ *   title: 'Invitations',
+ *   data: [{ day: new Date('2026-05-12'), invitations: 12 }],
+ *   x: 'day',
+ *   y: 'invitations',
+ *   label: 'Sent',
+ *   form: 'bars',
+ * };
+ * ```
+ */
+export interface OverTimeProps<Row> extends
+  ChartProps,
+  Measure<Row>,
+  Pick<
+    RootProps<Row>,
+    | 'data'
+    | 'x'
+    | 'view'
+    | 'onView'
+    | 'live'
+    | 'link'
+    | 'scale'
+    | 'curve'
+    | 'rest'
+    | 'timeZone'
+  > {
+  /** The same measure one period earlier. */
+  readonly before?: Measure<Row>;
+  /** The value to reach. The forms `limit` and `level` read every value against it. */
+  readonly goal?: { readonly value: number; readonly label: string };
+  /** The same total in parts, for the form `stack`. */
+  readonly parts?: readonly Measure<Row>[];
+  /** A count under the chart, for the form `limit`. */
+  readonly count?: Measure<Row>;
+  /** Weeks, months or teams, for the form `weeks`. */
+  readonly groups?: GroupsProps<Row>;
+  /** The form of this chart. The theme chooses it otherwise. */
+  readonly form?: FormOf<'time'>;
+  /** More marks, drawn on top in every form. */
+  readonly children?: ChartContent;
+}
+
+const Chart = createChart<LooseRow>();
+
+/** A form can need more than the app has. The nearest form that fits applies then. */
+function usableForm(wish: FormOf<'time'>, props: OverTimeProps<LooseRow>): FormOf<'time'> {
+  if (wish === 'stack' && !props.parts?.length) return 'bars';
+  if (wish === 'weeks' && !props.groups) return 'bars';
+  if (wish === 'level' && !props.goal) return 'bars';
+  if (wish === 'limit' && !props.goal) return 'area';
+  return wish === 'diff' && !props.before ? 'area' : wish;
+}
+
+/** The marks of a form. */
+function marksOf(
+  form: FormOf<'time'>,
+  props: OverTimeProps<LooseRow>,
+  peak: 'peak' | undefined,
+): ChartContent {
+  const { y, label, before, goal, parts, groups } = props;
+  const measure = { y, label };
+  const past = before && <Chart.Line {...before} tone='quiet' dash />;
+  switch (form) {
+    case 'line':
+      return [<Chart.Line key='line' {...measure} />, past];
+    case 'pair':
+      return (
+        <>
+          <Chart.Area {...measure} tone={1} />
+          {before && <Chart.Area {...before} tone='quiet' />}
+        </>
+      );
+    case 'bars':
+      return <Chart.Bar {...measure} before={before} focus={peak} />;
+    case 'slim':
+      return (
+        <>
+          {before && <Chart.Line {...before} tone='quiet' />}
+          <Chart.Bar {...measure} tone={1} shape='slim' />
+        </>
+      );
+    case 'diff':
+      return before && (
+        <>
+          <Between<LooseRow> y={y} than={before.y} />
+          <Chart.Line {...before} tone='quiet' />
+          <Chart.Line {...measure} tone={1} />
+        </>
+      );
+    case 'stack':
+      return (
+        <Chart.Stack>
+          {parts?.map((part) => <Chart.Bar key={part.y} y={part.y} label={part.label} />)}
+        </Chart.Stack>
+      );
+    case 'weeks':
+      return (
+        <>
+          <Chart.Bar {...measure} before={before} focus='peak' />
+          {groups && <Groups<LooseRow> {...groups} />}
+        </>
+      );
+    case 'pills':
+      return <Chart.Bar {...measure} shape='pill' track focus='peak' />;
+    case 'limit':
+      return <Chart.Area {...measure} base={goal?.value} />;
+    case 'level':
+      return <Chart.Bar {...measure} split={goal?.value} focus='peak' />;
+    default:
+      return [<Chart.Area key='area' {...measure} />, past];
+  }
+}
+
+/** The chart without the type of its row. */
+function LooseOverTime(props: OverTimeProps<LooseRow>): VNode {
+  const { before: _before, parts: _parts, groups: _groups, goal, count, children, ...rest } = props;
+  const form = usableForm(useForm('time', props.form), props);
+  const { settings } = useSharedSettings();
+  const peak = settings?.highlight === 'peak' ? 'peak' : undefined;
+  const { y, x, data } = props;
+  const view = props.view ?? (form === 'brush' ? laterHalf(data, x) : undefined);
+  const over = (row: LooseRow) =>
+    goal !== undefined && (readNumber(readColumn(row, y)) ?? -Infinity) > goal.value;
+  return (
+    <Chart.Root
+      {...rest}
+      view={view}
+      form={form}
+      rest={props.rest ?? 'peak'}
+      zero={form !== 'limit'}
+    >
+      {marksOf(form, props, peak)}
+      {goal && <Chart.Rule y={goal.value} label={goal.label} />}
+      {children}
+      {form === 'limit' && count && <Strip<LooseRow> {...count} focus={over} />}
+      {form === 'brush' && <Brush<LooseRow> y={y} />}
+    </Chart.Root>
+  );
+}
+
+/**
+ * Show one measure over time. The theme chooses one of twelve forms, and the app keeps the same
+ * code.
+ *
+ * In a page, this is a complete chart with axes and a table of the values. In an island, a reader
+ * can also point at a value, pin it, compare two dates and hide a series.
+ *
+ * @example
+ * ```tsx
+ * import { OverTime } from '@netscript/charts/over-time';
+ *
+ * interface Day {
+ *   day: Date;
+ *   invitations: number;
+ *   monthBefore: number;
+ * }
+ *
+ * export const Invitations = (props: { days: Day[] }) => (
+ *   <OverTime
+ *     title='Invitations'
+ *     description='Sent each day'
+ *     data={props.days}
+ *     x='day'
+ *     y='invitations'
+ *     label='Sent'
+ *     before={{ y: 'monthBefore', label: 'Month before' }}
+ *   />
+ * );
+ * ```
+ *
+ * @param props The rows, the columns and the texts.
+ * @returns A figure with the chart.
+ */
+export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartContent {
+  // The type of the row only exists for TypeScript, which has checked the columns here.
+  const loose: object = props;
+  return <LooseOverTime {...loose as OverTimeProps<LooseRow>} />;
+}

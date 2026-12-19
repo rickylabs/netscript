@@ -1,0 +1,23 @@
+/** Round steps for a value axis. The ends are ticks too, so the axis always closes on a number. */
+export function valueTicks(low: number, high: number, count = 4): number[] {
+  if (!(high > low)) high = low + 1;
+  const raw = (high - low) / count;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const part = raw / power;
+  const step =
+    (part <= 1 ? 1 : part <= 2 ? 2 : part <= 2.5 && power >= 1 ? 2.5 : part <= 5 ? 5 : 10) *
+    power;
+  const ticks: number[] = [];
+  for (let i = Math.floor(low / step + 1e-9);; i++) {
+    // Sums of decimal fractions end in digits such as 0.30000000000000004.
+    ticks.push(Number((i * step).toPrecision(12)));
+    if (i * step >= high - step * 1e-9) return ticks;
+  }
+}
+
+/** Powers of ten that close a logarithmic axis. Equal values still get an axis with two ends. */
+export function logTicks(low: number, high: number): number[] {
+  const first = Math.floor(Math.log10(low));
+  const last = Math.max(first + 1, Math.ceil(Math.log10(high)));
+  return Array.from({ length: last - first + 1 }, (_, i) => 10 ** (first + i));
+}

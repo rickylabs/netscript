@@ -1,0 +1,127 @@
+import { levelOf } from './ticks.ts';
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const MONTH = 30.44 * DAY;
+
+/** What a step counts. Days and months have no fixed length on the clock of a time zone. */
+export type TimeUnit = 'time' | 'day' | 'month';
+
+/** A step of a time axis: its length, its unit and its size in this unit. */
+type TimeStep = readonly [length: number, unit: TimeUnit, size: number];
+
+const steps = (unit: TimeUnit, length: number, sizes: readonly number[]): TimeStep[] =>
+  sizes.map((size) => [size * length, unit, unit === 'time' ? size * length : size]);
+
+const STEPS: readonly TimeStep[] = [
+  ...steps('time', SECOND, [5, 10, 15, 30]),
+  ...steps('time', MINUTE, [1, 2, 5, 10, 15, 30]),
+  ...steps('time', HOUR, [1, 2, 3, 6, 12]),
+  ...steps('day', DAY, [1, 2, 7, 14]),
+  ...steps('month', MONTH, [1, 2, 3, 6, 12, 24, 60]),
+];
+
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+function clockOf(timeZone: string): Intl.DateTimeFormat {
+  let clock = clocks.get(timeZone);
+  if (!clock) {
+    clock = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+    clocks.set(timeZone, clock);
+  }
+  return clock;
+}
+
+/** Milliseconds that the wall clock of a zone is ahead of UTC at a moment. */
+function offsetAt(moment: number, timeZone: string): number {
+  const parts: Record<string, number> = {};
+  for (const { type, value } of clockOf(timeZone).formatToParts(moment)) {
+    parts[type] = Number(value);
+  }
+  const wall = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+    parts.second,
+  );
+  return wall - Math.floor(moment / SECOND) * SECOND;
+}
+
+/** The moment at which the wall clock of a zone shows a time. */
+function momentOf(wall: number, timeZone: string): number {
+  const guess = wall - offsetAt(wall, timeZone);
+  return wall - offsetAt(guess, timeZone);
+}
+
+const monthStart = (months: number): number =>
+  Date.UTC(Math.floor(months / 12), ((months % 12) + 12) % 12);
+
+/** One tick of a time axis. */
+export interface TimeTick {
+  readonly moment: number;
+  readonly unit: TimeUnit;
+  readonly step: number;
+  /** 0 stays longest when the room runs out. */
+  readonly level: number;
+  /** A month that starts a year. */
+  readonly newYear: boolean;
+}
+
+/** Steps from 20 hours count as days, because a day can have 23 hours. */
+export const countsDays = (step: number): boolean => step > 20 * HOUR;
+
+/** The start of the day, hour or minute in which a moment lies, on the wall clock of a zone. */
+export function startOf(moment: number, step: number, timeZone: string): number {
+  const size = countsDays(step) ? DAY : step;
+  const offset = offsetAt(moment, timeZone);
+  const wall = Math.floor((moment + offset) / size) * size;
+  return wall - offsetAt(wall - offset, timeZone);
+}
+
+/** Ticks on the wall clock of a zone. Midnight stays midnight when the clocks change. */
+export function timeTicks(low: number, high: number, timeZone: string, most = 12): TimeTick[] {
+  const [, unit, step] = STEPS.find(([length]) => (high - low) / length <= most) ??
+    STEPS[STEPS.length - 1];
+  const wall = low + offsetAt(low, timeZone);
+  const day = new Date(wall);
+  // Days count from a Monday, so weekly ticks stand on Mondays.
+  let index = unit === 'month'
+    ? Math.floor((day.getUTCFullYear() * 12 + day.getUTCMonth()) / step)
+    : unit === 'day'
+    ? Math.floor((wall / DAY + 3) / step)
+    : Math.floor(wall / step);
+  const ticks: TimeTick[] = [];
+  for (;; index++) {
+    const moment = momentOf(
+      unit === 'month'
+        ? monthStart(index * step)
+        : unit === 'day'
+        ? (index * step - 3) * DAY
+        : index * step,
+      timeZone,
+    );
+    if (moment > high) return ticks;
+    // The hour that a clock change skips has the moment of the next hour.
+    if (moment < low || moment === ticks.at(-1)?.moment) continue;
+    ticks.push({
+      moment,
+      unit,
+      step,
+      level: levelOf(index),
+      newYear: unit === 'month' && index * step % 12 === 0,
+    });
+  }
+}

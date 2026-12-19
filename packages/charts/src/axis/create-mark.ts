@@ -1,0 +1,171 @@
+import {
+  type ComponentChildren,
+  createElement,
+  Fragment,
+  type FunctionComponent,
+  isValidElement,
+  toChildArray,
+} from 'preact';
+import type { ChartContent, MarkStyle } from '../domain/content.ts';
+import type { ChartMessages } from '../domain/messages.ts';
+import type { Position } from '../domain/rows.ts';
+import type { ChartModel } from '../model/chart-model.ts';
+import type { ModelMark } from '../model/series.ts';
+import { variables } from '../runtime/style.ts';
+
+/**
+ * What a mark gets from its chart.
+ *
+ * @example
+ * ```tsx
+ * import { createMark, type MarkContext } from '@netscript/charts';
+ *
+ * const middle = (chart: MarkContext, from: Date, to: Date) => <i style={chart.range(from, to)} />;
+ * export const Holidays = createMark<{ from: Date; to: Date }>(
+ *   'holidays',
+ *   ({ chart, from, to }) => middle(chart, from, to),
+ * );
+ * ```
+ */
+export interface MarkContext {
+  /** Unique in the page. Start every id of the mark with it. */
+  readonly id: string;
+  /** The style for a position on the axes. Without `y`, the mark keeps its height. */
+  place(x: Position | undefined, y?: number): MarkStyle;
+  /** The style for a part of the horizontal axis. */
+  range(from: Position, to: Position): MarkStyle;
+}
+
+/** What the marks of the package get in addition. */
+export interface AxisContext extends MarkContext {
+  readonly model: ChartModel;
+  readonly messages: ChartMessages;
+  /** The row that a reader looks at, or the one that the chart shows before. -1 without one. */
+  readonly row: number;
+  /** Show another part of the axis. `moving` is true while a finger or a pointer is down. */
+  show(view: readonly [Position, Position], moving: boolean): void;
+}
+
+/**
+ * A mark that a chart can hold.
+ *
+ * @example
+ * ```tsx
+ * import { type ChartMark, createMark } from '@netscript/charts';
+ *
+ * export const Release: ChartMark<{ at: Date }> = createMark<{ at: Date }>(
+ *   'release',
+ *   ({ chart, at }) => <i class='release' style={chart.place(at)} />,
+ * );
+ * ```
+ */
+export type ChartMark<Props> = (props: Props) => ChartContent;
+
+/** How a chart reads and draws a mark. */
+interface MarkDefinition {
+  readonly kind: string;
+  /** `plot` draws over the grid, `below` gets a row under the axis. */
+  readonly slot?: 'plot' | 'below';
+  readonly draw?: (props: object, chart: AxisContext, key: number) => ComponentChildren;
+}
+
+const definitions = new WeakMap<object, MarkDefinition>();
+
+/** The result of a mark outside of a chart, where it has no axes. */
+export function outsideOfChart(name: string): never {
+  throw new Error(
+    `Put <${name}> directly inside of a chart, or make your component with createMark().`,
+  );
+}
+
+/**
+ * Tell the chart how to read and draw a component of the package.
+ *
+ * @param draw A component of its own, so it may use hooks. Series have none, the chart draws them.
+ */
+export function defineMark<Props extends object>(
+  mark: (props: Props) => ChartContent,
+  kind: string,
+  draw?: FunctionComponent<Props & { readonly chart: AxisContext }>,
+  slot: MarkDefinition['slot'] = 'plot',
+): void {
+  definitions.set(mark, {
+    kind,
+    slot,
+    draw: draw && ((props, chart, key) => createElement(draw, { ...props as Props, chart, key })),
+  });
+}
+
+/**
+ * Make a mark of an app. It follows every change of the axes without code of its own.
+ *
+ * @example
+ * ```tsx
+ * import { createMark } from '@netscript/charts';
+ *
+ * export const Release = createMark<{ at: Date; name: string }>(
+ *   'release',
+ *   ({ chart, at, name }) => <span class='release' style={chart.place(at)}>{name}</span>,
+ * );
+ * ```
+ *
+ * @param name The name in the message for a mark outside of a chart.
+ * @param draw Draws the mark. It is a component, so it may use hooks.
+ * @returns A component to put inside of a chart.
+ */
+export function createMark<Props extends object>(
+  name: string,
+  draw: (props: Props & { readonly chart: MarkContext }) => ChartContent,
+): ChartMark<Props> {
+  const Mark = (_props: Props): ChartContent => outsideOfChart(name);
+  defineMark(Mark, 'own', draw);
+  return Mark;
+}
+
+/** A mark inside of a chart. */
+export interface HeldMark extends ModelMark, Pick<MarkDefinition, 'slot' | 'draw'> {
+  readonly marks?: readonly HeldMark[];
+}
+
+/** Read the marks of a chart from its children. */
+export function heldMarks(children: ChartContent): HeldMark[] {
+  return toChildArray(children).flatMap((child): HeldMark[] => {
+    if (!isValidElement(child)) return [];
+    const { type } = child;
+    // Server code can be compiled to templates, which hold their children in `exprs`.
+    const props: object & { children?: ChartContent; exprs?: ChartContent } = child.props;
+    if (type === Fragment) return heldMarks(props.exprs ?? props.children);
+    const definition = typeof type === 'function' ? definitions.get(type) : undefined;
+    if (!definition) {
+      throw new Error('A chart holds marks. Make your component with createMark() to put it here.');
+    }
+    const { kind } = definition;
+    const marks = kind === 'stack' || kind === 'group' ? heldMarks(props.children) : undefined;
+    return [{ ...definition, props, marks }];
+  });
+}
+
+const START = 'calc((var(--u) - var(--x0)) * var(--kx) * 100%)';
+const WIDTH = 'calc((var(--u1) - var(--u0)) * var(--kx) * 100%)';
+const HEIGHT = 'calc((var(--v) - var(--y0)) * var(--ky) * 100%)';
+
+/** The two functions with which a mark finds its place. */
+export function places({ toX, toY }: ChartModel): Pick<MarkContext, 'place' | 'range'> {
+  return {
+    place(x, y): MarkStyle {
+      return {
+        position: 'absolute',
+        ...(x !== undefined && { ...variables({ '--u': toX(x) }), insetInlineStart: START }),
+        ...(y !== undefined && { ...variables({ '--v': toY(y) }), insetBlockEnd: HEIGHT }),
+      };
+    },
+    range(from, to): MarkStyle {
+      return {
+        position: 'absolute',
+        ...variables({ '--u0': toX(from), '--u1': toX(to) }),
+        insetInlineStart: START.replace('--u', '--u0'),
+        inlineSize: WIDTH,
+      };
+    },
+  };
+}

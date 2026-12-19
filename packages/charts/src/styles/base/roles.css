@@ -1,0 +1,145 @@
+/*
+ * The variables of a chart. A theme or an app sets `--ns-chart-*`, else the role of the theme
+ * applies. The rules below only read `--plot-*`, so a value on any element around a chart wins.
+ */
+/* 1, or -1 from right to left. Build tools replace `:dir()` with a list of languages. */
+[dir='ltr'] {
+  --ns-chart-flow: 1;
+}
+[dir='rtl'] {
+  --ns-chart-flow: -1;
+}
+
+.ns-plot {
+  --flow: var(--ns-chart-flow, 1);
+
+  --plot-surface: var(--ns-chart-surface, var(--ns-card, Canvas));
+  --plot-ink: var(--ns-chart-ink, var(--ns-card-fg, CanvasText));
+  --plot-label: var(--ns-chart-label, var(--ns-muted-fg, GrayText));
+  --plot-grid: var(--ns-chart-grid, color-mix(in oklab, currentColor 12%, transparent));
+  --plot-axis: var(--ns-chart-axis, color-mix(in oklab, currentColor 40%, transparent));
+  --plot-track: var(--ns-chart-track, color-mix(in oklab, currentColor 9%, transparent));
+  --plot-up: var(--ns-chart-up, var(--ns-success-text, currentColor));
+  --plot-down: var(--ns-chart-down, var(--ns-destructive-text, currentColor));
+  --plot-quiet: color-mix(in oklab, var(--plot-ink) 46%, var(--plot-surface));
+  --plot-1: var(--ns-chart-1, currentColor);
+  --plot-2: var(--ns-chart-2, currentColor);
+  --plot-3: var(--ns-chart-3, currentColor);
+  --plot-4: var(--ns-chart-4, currentColor);
+  --plot-5: var(--ns-chart-5, currentColor);
+  --plot-6: var(--ns-chart-6, currentColor);
+  --plot-7: var(--ns-chart-7, currentColor);
+  --plot-8: var(--ns-chart-8, currentColor);
+
+  --plot-text: var(--ns-chart-text, var(--ns-text-caption, 0.75rem));
+  --plot-title: var(--ns-chart-title, var(--ns-text-label, 0.875rem));
+  --plot-figure: var(--ns-chart-figure, var(--ns-text-kpi-sm, 1.25rem));
+  --plot-gap: var(--ns-chart-gap, var(--ns-space-3, 0.75rem));
+  --plot-height: var(--ns-chart-height, 15rem);
+  --plot-radius: var(--ns-chart-bar-radius, var(--ns-radius-sm, 4px));
+  --plot-bar: var(--ns-chart-bar, 0.72);
+  --plot-line: var(--ns-chart-line, 2px);
+  --plot-dash: var(--ns-chart-dash, 3 4);
+  --plot-spring: var(--ns-chart-spring, var(--ns-motion-easing-settle, ease-out));
+  --plot-ring: var(--ns-focus-ring-width, 2px) solid var(--ns-ring, currentColor);
+  --plot-halo: 4px var(--plot-surface);
+  --quick: 0.2s;
+  --settle: 0.28s;
+
+  container: ns-plot / inline-size;
+  display: block;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--plot-ink);
+  font-size: var(--plot-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+
+  [data-tone] {
+    --tone: var(--plot-1);
+  }
+  [data-tone='2'] {
+    --tone: var(--plot-2);
+  }
+  [data-tone='3'] {
+    --tone: var(--plot-3);
+  }
+  [data-tone='4'] {
+    --tone: var(--plot-4);
+  }
+  [data-tone='5'] {
+    --tone: var(--plot-5);
+  }
+  [data-tone='6'] {
+    --tone: var(--plot-6);
+  }
+  [data-tone='7'] {
+    --tone: var(--plot-7);
+  }
+  [data-tone='8'] {
+    --tone: var(--plot-8);
+  }
+  [data-tone='quiet'] {
+    --tone: var(--plot-quiet);
+  }
+
+  :is(i, em) {
+    font-style: normal;
+  }
+  b {
+    font-weight: 550;
+  }
+  p {
+    margin: 0;
+  }
+  svg {
+    display: block;
+    overflow: visible;
+  }
+}
+
+/* Text for screen readers. */
+.ns-plot .ns-plot-words {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-plot {
+    --quick: 0s;
+    --settle: 0s;
+  }
+}
+
+@media (forced-colors: active) {
+  .ns-plot {
+    --plot-surface: Canvas;
+    --plot-ink: CanvasText;
+    --plot-label: CanvasText;
+    --plot-grid: GrayText;
+    --plot-axis: CanvasText;
+    --plot-track: transparent;
+    --plot-up: CanvasText;
+    --plot-down: CanvasText;
+    --plot-quiet: GrayText;
+    --plot-1: CanvasText;
+    --plot-2: Highlight;
+    --plot-3: LinkText;
+    --plot-4: GrayText;
+    --plot-5: CanvasText;
+    --plot-6: Highlight;
+    --plot-7: LinkText;
+    --plot-8: GrayText;
+
+    :is([data-fill], [data-half], [data-part='track'], [data-part='area'], [data-part='dot'], [data-part='swatch'], [data-part='column']) {
+      forced-color-adjust: none;
+    }
+    [data-part='track'] {
+      box-shadow: inset 0 0 0 1px GrayText;
+    }
+  }
+}

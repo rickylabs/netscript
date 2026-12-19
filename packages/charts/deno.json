@@ -1,0 +1,38 @@
+{
+  "name": "@netscript/charts",
+  "version": "0.0.11",
+  "description": "Charts for NetScript apps: server-rendered, correct at every width, and styled by the theme.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./marks": "./src/axis/marks/mod.ts",
+    "./questions": "./src/domain/mod.ts",
+    "./over-time": "./src/questions/over-time.tsx",
+    "./spread": "./src/questions/spread.tsx"
+  },
+  "tasks": {
+    "styles:build": "deno run --allow-read=src/styles --allow-write=src/styles scripts/build-styles.ts",
+    "styles:check": "deno run --allow-read=src/styles scripts/build-styles.ts --check"
+  },
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1",
+    "@std/path": "jsr:@std/path@^1",
+    "preact": "catalog:"
+  },
+  "publish": {
+    "include": ["mod.ts", "src/**/*.ts", "src/**/*.tsx", "deno.json", "README.md"],
+    "exclude": ["scripts/**", "tests/**"]
+  },
+  "compilerOptions": {
+    "lib": ["dom", "dom.asynciterable", "dom.iterable", "deno.ns"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  },
+  "fmt": {
+    "useTabs": false,
+    "lineWidth": 100,
+    "indentWidth": 2,
+    "semiColons": true,
+    "singleQuote": true
+  }
+}
