@@ -502,7 +502,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: assets +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and set your own color. The preview shows order screens built from Fresh UI components. The first command creates the order starter in the theme you picked.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and set your own color. The preview shows Acme, a sample shop built from Fresh UI components. The first command creates the order starter in the theme you picked.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__main">${stage}${output}</div></div>` +
       `<p class="ns-builder-foot">The builder offers all ${presets.length} shipped themes: ${
         presets.map((p) => code(p.id)).join(', ')

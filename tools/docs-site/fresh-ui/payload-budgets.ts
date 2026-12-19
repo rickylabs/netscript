@@ -78,7 +78,9 @@ export const PAYLOAD_BUDGETS = {
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   previewJavaScript: { raw: 120_000, gzip: 38_600 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
-  finishedScreen: { raw: 40_000, gzip: 6_000 },
+  // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
+  //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
+  finishedScreen: { raw: 64_000, gzip: 6_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 
