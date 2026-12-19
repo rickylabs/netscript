@@ -30,12 +30,15 @@ export interface BrandOutcome {
   readonly message: string;
   /** The parts with a corrected shade, for the list below the message. */
   readonly shades: readonly BrandShade[];
-  /** The color that dark mode uses, in hex. */
+  /** The colors that buttons use in each mode, in hex. */
+  readonly light?: string;
   readonly dark?: string;
+  /** The field with text that is not a color. */
+  readonly invalid?: keyof BrandColors;
 }
 
 /** Characters of a CSS color. A shared link therefore cannot add shell syntax to the command. */
-const CSS_COLOR = /^[#\w.,%()/+ -]{1,64}$/;
+const CSS_COLOR = /^[#\w.,%()/+ -]{1,128}$/;
 
 /** Names of the corrected roles for a reader who does not know the tokens. */
 const ROLE_LABELS: Readonly<Record<string, string>> = {
@@ -47,12 +50,15 @@ const ROLE_LABELS: Readonly<Record<string, string>> = {
 
 /** Apply the colors to a theme stylesheet exactly as `netscript ui:theme` does. */
 export function applyBrand(existingCss: string, preset: string, colors: BrandColors): BrandOutcome {
-  const given = [colors.primary, colors.primaryDark].filter(Boolean);
-  if (!given.length || given.some((color) => !CSS_COLOR.test(color))) {
-    return { css: '', message: 'Enter a CSS color, for example #0b5fff.', shades: [] };
+  const unsafe = (['primary', 'primaryDark'] as const).find((key) =>
+    colors[key] && !CSS_COLOR.test(colors[key])
+  );
+  if (unsafe) {
+    const message = 'Enter a CSS color, for example #0b5fff.';
+    return { css: '', message, shades: [], invalid: unsafe };
   }
   try {
-    const { css, contrast, adjustments, darkPrimary } = generateBrandTheme({
+    const { css, contrast, adjustments, lightPrimary, darkPrimary } = generateBrandTheme({
       existingCss,
       preset,
       ...(colors.primary ? { primary: colors.primary } : {}),
@@ -65,6 +71,7 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
         label: `${ROLE_LABELS[role] ?? role}, ${scheme} mode`,
         color: applied,
       })),
+      light: lightPrimary,
       dark: darkPrimary,
     };
   } catch (error) {
@@ -73,6 +80,9 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
       css: '',
       message: message.replace('--primary-dark', 'dark').replace('--primary ', ''),
       shades: [],
+      ...(/^Invalid --primary/.test(message)
+        ? { invalid: message.startsWith('Invalid --primary-dark') ? 'primaryDark' : 'primary' }
+        : {}),
     };
   }
 }

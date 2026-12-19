@@ -313,9 +313,13 @@ export function builderPage(
         `<label class="ns-theme-card"><input type="radio" name="theme" value="${e(p.id)}"${
           p.id === DEFAULT_PRESET ? ' checked' : ''
         } data-code="${e(p.code)}" data-label="${e(label(p))}" data-language="${e(p.language)}"${
-          BUILDER_FACETS.map(({ key }) =>
-            ` data-${key}="${e(facetValue(p, key))}"`
-          ).join('')
+          p.swatch
+            ? ` data-primary="${e(p.swatch.light.primary)}" data-primary-dark="${
+              e(p.swatch.dark.primary)
+            }"`
+            : ''
+        }${
+          BUILDER_FACETS.map(({ key }) => ` data-${key}="${e(facetValue(p, key))}"`).join('')
         }>${thumb(p)}<span class="ns-theme-card__text"><strong>${e(label(p))}</strong><small>${
           e(p.accent)
         } · ${e(facetValue(p, 'density'))}</small></span></label>`
@@ -349,7 +353,9 @@ export function builderPage(
   ).join('');
 
   const colorField = (key: string, title: string, placeholder: string) =>
-    `<div class="ns-brand"><label for="ns-brand-${key}">${title}</label><div class="ns-brand__row"><input type="color" data-brand-swatch="${key}" aria-label="Choose: ${title}" value="#0b5fff"><input type="text" id="ns-brand-${key}" data-brand-color="${key}" maxlength="64" autocomplete="off" spellcheck="false" placeholder="${placeholder}"></div></div>`;
+    `<div class="ns-brand"><label for="ns-brand-${key}">${title}</label><div class="ns-brand__row"><input type="color" data-brand-swatch="${key}" aria-label="Choose: ${title}" value="${
+      e(preset.swatch?.[key === 'primary' ? 'light' : 'dark'].primary ?? '#000000')
+    }"><input type="text" id="ns-brand-${key}" data-brand-color="${key}" aria-describedby="ns-brand-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="${placeholder}"></div></div>`;
 
   const style = COMPONENT_STYLES[0];
   const panel =
@@ -367,10 +373,10 @@ export function builderPage(
       'Your color',
       'From the theme',
       colorField('primary', 'Primary color', '#0b5fff') +
-        colorField('primaryDark', 'Color in dark mode', 'Same color') +
-        '<p class="ns-pick__hint">Any CSS color works. Buttons use it as it is. The hover, focus and text colors follow from it, in light and dark.</p>' +
+        colorField('primaryDark', 'Color in dark mode', 'Automatic') +
+        '<p class="ns-pick__hint" id="ns-brand-hint">Enter a hex code, a color name or a value like oklch(55% 0.19 260). Buttons keep this color. Dark mode makes it lighter only if it is hard to see there, unless you set an own color.</p>' +
         '<button type="button" data-brand-reset hidden>Use the colors of the theme</button>' +
-        '<div class="ns-brand__result" role="status"><p data-brand-message></p><p data-brand-note hidden>Your color has too little contrast for these parts. They use the closest shade that passes.</p><ul data-brand-shades></ul></div>',
+        '<div class="ns-brand__result" role="status"><p data-brand-message></p><p data-brand-note hidden>With your color, these parts would have too little contrast. They use these shades instead.</p><ul data-brand-shades></ul></div>',
     ) +
     facetPickers +
     picker(

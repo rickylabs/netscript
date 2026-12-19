@@ -35,8 +35,8 @@ To extend the system, start here:
 
 These rules cover the built-in themes. A developer's own brand color has no Figma
 source, so `generateBrandTheme` corrects it in code: the color itself stays on the
-buttons, and a foreground that misses its minimum in `contrast-pairs.json` moves to
-the closest passing OKLCH lightness. `BrandThemeResult.adjustments` lists each move.
+buttons, and a role that misses the minimum of `checkTokensCssContrast` moves to the
+closest passing OKLCH lightness. `BrandThemeResult.adjustments` lists each move.
 `tests/tokens/brand-mixes.test.ts` applies random colors to every built-in theme and
 measures all registered pairs. `NETSCRIPT_THEME_MIXES` sets how many mixes it tries,
 and `NETSCRIPT_THEME_SEED` repeats a run.

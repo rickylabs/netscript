@@ -47,6 +47,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   /** The color fields: `primary` for both schemes, `primaryDark` for an own dark color. */
   const colorKeys = ['primary', 'primaryDark'] as const;
   const colorField = (key: string) => q<HTMLInputElement>(`[data-brand-color="${key}"]`);
+  const colorSwatch = (key: string) => q<HTMLInputElement>(`[data-brand-swatch="${key}"]`);
   const previewUrl = new URL(frame.src, location.href);
   const defaults = card(DEFAULT_PRESET).dataset;
   let theme = DEFAULT_PRESET;
@@ -120,7 +121,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (id !== renders) return;
     brandCss = css;
     accepted = css ? colors : noColors;
-    for (const key of colorKeys) colorField(key).value = colors[key];
+    for (const key of colorKeys) {
+      colorField(key).value = colors[key];
+      if (!given) colorSwatch(key).value = card(theme).dataset[key]!;
+    }
     q<HTMLElement>('[data-brand-reset]').hidden = !given;
   };
 
@@ -248,12 +252,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
 
   for (const key of colorKeys) {
-    const swatch = q<HTMLInputElement>(`[data-brand-swatch="${key}"]`);
     const recolor = (event: Event): void => {
       entered = { ...entered, [key]: (event.target as HTMLInputElement).value.trim() };
       update();
     };
-    swatch.addEventListener('input', recolor);
+    colorSwatch(key).addEventListener('input', recolor);
     colorField(key).addEventListener('change', recolor);
   }
   q('[data-brand-reset]').addEventListener('click', () => {

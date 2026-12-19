@@ -87,7 +87,7 @@ export interface CheckTokensCssContrastOptions {
   readonly preset?: string;
 }
 
-/** Input accepted by `generateBrandTheme` to rewrite brand knobs in `assets/tokens.css`. */
+/** Input accepted by `generateBrandTheme` to rewrite the brand settings in `assets/tokens.css`. */
 export interface BrandThemeInput {
   /** Existing contents of the application's `assets/tokens.css`. */
   readonly existingCss: string;

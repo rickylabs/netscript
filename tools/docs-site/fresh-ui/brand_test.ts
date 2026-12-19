@@ -36,7 +36,9 @@ Deno.test('the result names every part that uses a close shade, and stays silent
     'Links and text, light mode',
   ]);
   const own = applyBrand(css, 'cupertino', colors('#0848c4', '#5aa9ff'));
-  assertEquals([own.shades, own.dark], [[], '#5aa9ff']);
+  assertEquals([own.shades, own.light, own.dark], [[], '#0848c4', '#5aa9ff']);
+  // The swatches take hex, also for a color that is written in another way.
+  assertEquals(applyBrand(css, 'cupertino', colors('rebeccapurple')).light, '#663399');
   // Black would not show on a dark page, so the swatch for dark mode gets the light color.
   assertEquals(applyBrand(css, 'cupertino', colors('#000000')).dark, '#eeeeee');
   // The dark color works without a primary color.
@@ -54,14 +56,20 @@ Deno.test('text that is not an opaque color is refused before it reaches a comma
       '`echo`',
       "#0b5fff' ",
       '#0b5fff\necho',
-      'a'.repeat(65),
+      'a'.repeat(129),
     ]
   ) {
-    for (const given of [colors(input), colors('#0b5fff', input)]) {
+    for (
+      const [given, invalid] of [
+        [colors(input), 'primary'],
+        [colors('#0b5fff', input), 'primaryDark'],
+      ] as const
+    ) {
       assertEquals(applyBrand(css, 'studio-utility', given), {
         css: '',
         message: 'Enter a CSS color, for example #0b5fff.',
         shades: [],
+        invalid,
       }, input);
     }
   }

@@ -240,6 +240,9 @@ test('your colors match ui:theme, stay in the share link and list corrected shad
   const started = await page.locator('input[name="scheme"]:checked').getAttribute('value');
   const command = page.locator('[data-preset-command="ui:theme"]');
   const field = page.getByLabel('Primary color', { exact: true });
+  // The swatch next to a field shows the color of the buttons, also before a color is entered.
+  const swatch = page.getByLabel('Choose: Primary color');
+  const themeColor = await swatch.inputValue();
   await expect(command).toBeHidden();
   await page.locator('[data-pick="brand"] > summary').click();
   await field.fill('#0b5fff');
@@ -258,10 +261,11 @@ test('your colors match ui:theme, stay in the share link and list corrected shad
   await field.press('Enter');
   await expect(page.locator('[data-brand-message]')).toContainText('contrast pairs pass');
   await expect(page.locator('[data-brand-shades] li').first()).toContainText(
-    /^Focus ring, light mode#[0-9a-f]{6}$/,
+    /^Focus ring, light mode #[0-9a-f]{6}$/,
   );
   await expect.poll(primary).toEqual([255, 255, 0]);
   await expect(command).toContainText('ui:theme --primary "#ffff00"');
+  await expect(swatch).toHaveValue('#ffff00');
   // An own color for dark mode joins the command and the link.
   const darkField = page.getByLabel('Color in dark mode', { exact: true });
   await darkField.fill('#7c3aed');
@@ -284,6 +288,9 @@ test('your colors match ui:theme, stay in the share link and list corrected shad
   await field.fill('not-a-color');
   await field.press('Enter');
   await expect(page.locator('[data-brand-message]')).toContainText('Invalid color "not-a-color"');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(darkField).toHaveAttribute('aria-invalid', 'false');
+  await expect(swatch).toHaveValue(themeColor);
   await expect(command).toBeHidden();
   await expect.poll(primary).toEqual(original);
   // A shared link cannot place shell syntax in a command.

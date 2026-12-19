@@ -3,7 +3,8 @@ import { assertEquals } from '@std/assert';
 import { TOKEN_PRESETS } from '../../token-config.ts';
 import { type BrandThemeInput, generateBrandTheme } from '../../tokens.ts';
 import { resolveCssColorExpression, sourceOver } from '../../src/tokens/theme/color-math.ts';
-import { resolveCssSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
+import { resolveSegmentedSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
+import { segmentTokensCss } from '../../src/tokens/theme/generated-blocks.ts';
 import { BRAND_RADIUS_PRESETS } from '../../src/tokens/theme/theme-contract.ts';
 import contrastPairs from '../../tokens/contrast-pairs.json' with { type: 'json' };
 
@@ -34,9 +35,24 @@ async function themeCss(id: string): Promise<string> {
   return css;
 }
 
-/** Colors of one stylesheet as a browser without `oklch()` support computes them. */
-function colorsOf(css: string, preset: string, scheme: typeof SCHEMES[number]) {
-  const map = resolveCssSchemeTokens(css, preset)[scheme];
+/** Surfaces on which a badge can draw brand text over its brand tint. */
+const BADGE_SURFACES = ['bg', 'surface', 'surface-raised', 'card', 'card-bg', 'muted'];
+
+/**
+ * Colors of one stylesheet, either as a current browser computes them or as one without `oklch()`
+ * and `color-mix()`, which reads only the hex colors.
+ */
+function colorsOf(css: string, preset: string, scheme: typeof SCHEMES[number], hexOnly: boolean) {
+  const segmented = segmentTokensCss(css);
+  const map = resolveSegmentedSchemeTokens(
+    hexOnly
+      ? {
+        ...segmented,
+        generatedRules: segmented.generatedRules.filter((rule) => !rule.supportsLayer),
+      }
+      : segmented,
+    preset,
+  )[scheme];
   const known = new Map<string, Color | undefined>();
   return (role: string): Color | undefined => {
     if (!known.has(role)) {
@@ -93,9 +109,17 @@ Deno.test('random mixes of theme, brand color, corners and font pass every regis
     assertEquals(result.lightPrimary, primary, `The brand color changed: ${name}`);
     if (mix.primaryDark) assertEquals(result.darkPrimary, mix.primaryDark, name);
 
+    // Every theme alternates between the two kinds of browser.
+    const hexOnly = Math.floor(index / TOKEN_PRESETS.length) % 2 === 1;
     for (const scheme of SCHEMES) {
-      const before = colorsOf(existingCss, preset.id, scheme);
-      const after = colorsOf(result.css, preset.id, scheme);
+      const before = colorsOf(existingCss, preset.id, scheme, hexOnly);
+      const after = colorsOf(result.css, preset.id, scheme, hexOnly);
+      for (const surface of BADGE_SURFACES) {
+        const badge = ratioOf(after, 'primary-text', [surface, 'primary-subtle']);
+        if (badge && badge.ratio < 4.5) {
+          failures.push(`${badge.ratio.toFixed(2)} ${scheme} badge on ${surface} ${name}`);
+        }
+      }
       for (const pair of contrastPairs.pairs) {
         if ('exemption' in pair) continue;
         if (pair.presets && !pair.presets.includes(preset.id)) continue;

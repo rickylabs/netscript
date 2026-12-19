@@ -130,9 +130,32 @@ Deno.test('generateBrandTheme keeps every opaque brand color and corrects only t
   for (const { applied } of yellow.adjustments) assertStringIncludes(yellow.css, applied);
 
   // A color with enough contrast everywhere is used as it is.
-  const blue = generateBrandTheme({ existingCss: studioCss, primary: '#2563eb' });
+  const blue = generateBrandTheme({ existingCss: studioCss, primary: '#1d4ed8' });
   assertEquals(blue.adjustments.filter(({ scheme }) => scheme === 'light'), []);
   assertStringIncludes(blue.css, '--ns-ring: var(--ns-primary);');
+});
+
+Deno.test('generateBrandTheme reads every way to write an opaque color and names what it refuses', async () => {
+  const existingCss = await loadStudioCss();
+  const light = (primary: string) => generateBrandTheme({ existingCss, primary }).lightPrimary;
+  for (
+    const written of [
+      'rgb(102, 51, 153)',
+      'rgb(102, 51, 153, 1)',
+      'rgba(102, 51, 153, 1)',
+      'rgb(102 51 153 / 100%)',
+      'hsl(270, 50%, 40%, 1)',
+      'rebeccapurple',
+      '#639',
+      ' #663399FF ',
+    ]
+  ) assertEquals(light(written), '#663399', written);
+
+  assertThrows(() => light('rgb(1, 2, 3, 0.5)'), Error, 'the color must be opaque');
+  assertThrows(() => light('#66339980'), Error, 'the color must be opaque');
+  for (const refused of ['not-a-color', 'color-mix(in srgb, red, blue)', 'rgb(1, 2, 3, 4, 5)']) {
+    assertThrows(() => light(refused), Error, `Invalid --primary color "${refused}"`);
+  }
 });
 
 Deno.test('generateBrandTheme keeps the brand color in dark mode while it shows, or takes an own dark color', async () => {

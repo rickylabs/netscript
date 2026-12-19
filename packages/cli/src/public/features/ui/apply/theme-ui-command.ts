@@ -25,7 +25,7 @@ interface UiThemeCommandOptions {
   readonly json?: boolean;
 }
 
-/** Create the public `ui:theme` brand knob generator command. */
+/** Create the public `ui:theme` command, which writes the brand settings of an app. */
 export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const print = dependencies.print ?? outputText;
   return new Command()
@@ -33,10 +33,10 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     .description(
       'Set the brand color, corner radius and font in assets/tokens.css, with a WCAG AA contrast check',
     )
-    .option('--primary <color:string>', 'Brand color, any opaque CSS color (e.g. #2563eb)')
+    .option('--primary <color:string>', 'Brand color: hex, a color name, rgb(), hsl() or oklch(), opaque (e.g. #2563eb)')
     .option(
       '--primary-dark <color:string>',
-      'Brand color in dark mode (default: --primary, lighter if it does not show)',
+      'Brand color in dark mode (default: --primary, made lighter if it is hard to see there)',
     )
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option('--font <family:string>', 'Brand sans-serif font family or CSS stack')
@@ -112,7 +112,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       ];
       if (primaries.length > 0) print(`  primary: ${primaries.join(', ')}`);
       if (result.brand.adjustments.length > 0) {
-        print('  closest shades with enough contrast, used where the color itself does not pass:');
+        print('  other shades, because these roles would have too little contrast with this color:');
         for (const { scheme, role, requested, applied, minimum } of result.brand.adjustments) {
           print(`  - [${scheme}] --ns-${role}: ${applied} instead of ${requested} (${minimum}:1)`);
         }
@@ -124,7 +124,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       );
       if (result.brand.contrast.failures.length > 0) {
         print(
-          `  warning: ${result.brand.contrast.failures.length} conflict(s) from before this change remain in ${result.target}; \`netscript tokens check\` will fail until they are moved to \`netscript ui:theme --primary <color>\` (or a semantic override in \`tokens/semantic.tokens.json\` + \`netscript tokens build\`) or removed from ${result.target}:`,
+          `  warning: ${result.target} already had ${result.brand.contrast.failures.length} conflict(s) before this change, and \`netscript tokens check\` fails while they are there. Remove these lines. To keep the colors, set them with \`netscript ui:theme --primary <color>\`, or in \`tokens/semantic.tokens.json\` followed by \`netscript tokens build\`:`,
         );
         for (const failure of result.brand.contrast.failures) {
           print(

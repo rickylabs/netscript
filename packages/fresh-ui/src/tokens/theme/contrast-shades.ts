@@ -13,6 +13,8 @@ const LIGHTNESS_STEP = 0.005;
  * both must pass after rounding.
  */
 export const CONTRAST_MARGIN = 0.05;
+/** Contrast that rounding can take from a color over a translucent tint. */
+const ROUNDING_LOSS = 0.02;
 
 /** OKLCH coordinates with `0` in place of a missing hue. */
 export function oklchOf(color: Color): readonly [lightness: number, chroma: number, hue: number] {
@@ -38,7 +40,7 @@ export function closestShade(
   grounds: readonly Color[],
   minimum: number,
 ): Color | undefined {
-  if (leastContrast(color, grounds) >= minimum) return color;
+  if (leastContrast(color, grounds) >= minimum + ROUNDING_LOSS) return color;
   const [lightness, chroma, hue] = oklchOf(color);
   for (let distance = LIGHTNESS_STEP; distance < 1; distance += LIGHTNESS_STEP) {
     for (const next of [lightness - distance, lightness + distance]) {

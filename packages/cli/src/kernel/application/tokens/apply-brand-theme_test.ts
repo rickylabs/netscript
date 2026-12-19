@@ -195,9 +195,9 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   assertStringIncludes(warnOutput, 'warning:');
   assertStringIncludes(
     warnOutput,
-    '`netscript tokens check` will fail until they are moved to `netscript ui:theme --primary <color>`',
+    '`netscript tokens check` fails while they are there. Remove these lines. To keep the colors, set them with `netscript ui:theme --primary <color>`',
   );
-  assertStringIncludes(warnOutput, '`tokens/semantic.tokens.json` + `netscript tokens build`');
+  assertStringIncludes(warnOutput, '`tokens/semantic.tokens.json` followed by `netscript tokens build`');
   assertStringIncludes(warnOutput, checkBefore.report.failures[0].reason!);
 
   // P2-B decoy in app CSS behaves identically to a clean studio-utility app.

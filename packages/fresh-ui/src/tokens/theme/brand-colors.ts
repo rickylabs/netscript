@@ -155,11 +155,8 @@ export function deriveBrandColors(input: BrandSchemeInput): BrandSchemeColors {
 
   const subtle = mixWithTransparent(primary, tints.subtle);
   const accentSubtle = mixWithTransparent(primary, tints.accentSubtle);
-  const textGrounds = [
-    ...surfaces,
-    sourceOver(subtle, ground),
-    sourceOver(subtle, painted('card')),
-  ];
+  // A badge draws its text on a brand tint and can sit on every surface.
+  const textGrounds = [...surfaces, ...surfaces.map((surface) => sourceOver(subtle, surface))];
   const ring = closestShade(primary, surfaces, CONTROL_CONTRAST_MINIMUM) ?? primary;
   const text = closestShade(primary, textGrounds, TEXT_CONTRAST_MINIMUM) ?? primary;
   adjust('ring', primary, ring, CONTROL_CONTRAST_MINIMUM);

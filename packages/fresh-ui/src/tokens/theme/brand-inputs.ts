@@ -80,8 +80,11 @@ export function parseBrandColor(
     );
   }
   let parsed: Color;
+  let srgb: Color;
   try {
-    parsed = new Color(trimmed);
+    // Color.js reads a fourth value only in the older name of the same function.
+    parsed = new Color(trimmed.replace(/^rgb(?=\((?:[^,]*,){3})/i, 'rgba'));
+    srgb = toSrgb(parsed);
   } catch {
     throw new Error(
       `Invalid ${option} color "${raw}": could not parse as a CSS color (for example #2563eb or oklch(55% 0.19 260)).`,
@@ -92,7 +95,7 @@ export function parseBrandColor(
       `Invalid ${option} color "${raw}": the color must be opaque (alpha = 1) so button labels and focus rings remain legible.`,
     );
   }
-  return toSrgb(parsed);
+  return srgb;
 }
 
 /**
