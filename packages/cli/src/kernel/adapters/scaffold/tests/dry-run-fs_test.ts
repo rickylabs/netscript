@@ -187,6 +187,17 @@ describe('DryRunFileSystemAdapter', () => {
     assertEquals(await list('/project/plugins'), { 'new.ts': 'file' });
   });
 
+  it('readDir() rejects a path that the recording turned into a file', async () => {
+    await inner.writeFile('/project/plugins/old.ts', '');
+    await dryRun.writeFile('/project/notes', '');
+    await dryRun.copy('/template.ts', '/project/copied');
+    await dryRun.writeFile('/project/plugins', '');
+    for (const path of ['/project/notes', '/project/copied', '/project/plugins']) {
+      await assertRejects(() => dryRun.readDir(path), Deno.errors.NotADirectory);
+    }
+    assertEquals(await list('/project'), { copied: 'file', notes: 'file', plugins: 'file' });
+  });
+
   it('readDir() rejects a directory that neither side has', async () => {
     await assertRejects(() => dryRun.readDir('/nonexistent'), Error);
   });

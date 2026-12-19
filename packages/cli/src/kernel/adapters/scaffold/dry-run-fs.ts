@@ -151,17 +151,18 @@ export class DryRunFileSystemAdapter implements FileSystemPort {
    *
    * @param path - Absolute path to the directory.
    * @returns Array of directory entries.
-   * @throws If neither the inner adapter nor the recording has the directory.
+   * @throws If the path is a file, or neither the inner adapter nor the recording has it.
    */
   async readDir(path: string): Promise<DirEntry[]> {
     const recorded = new Map<string, DirEntry | undefined>();
     let created = false;
-    let removed = false;
+    let gone: 'NotFound' | 'NotADirectory' | undefined;
     for (const op of this.operations) {
-      if (op.type === 'remove' && containedPath(op.path, path) !== undefined) {
+      // A removal or a file at this path, or above it, ends the directory that was there.
+      if (op.type !== 'mkdir' && containedPath(op.path, path) !== undefined) {
         recorded.clear();
         created = false;
-        removed = true;
+        gone = op.type === 'remove' ? 'NotFound' : 'NotADirectory';
         continue;
       }
       const segments = containedPath(path, op.path);
@@ -176,8 +177,8 @@ export class DryRunFileSystemAdapter implements FileSystemPort {
       const isDirectory = rest.length > 0 || op.type === 'mkdir';
       recorded.set(name, { name, isFile: !isDirectory, isDirectory });
     }
-    if (removed && !created) throw new Deno.errors.NotFound(`readdir '${path}'`);
-    const onDisk = !removed && (!created || await this.#inner.exists(path))
+    if (gone && !created) throw new Deno.errors[gone](`readdir '${path}'`);
+    const onDisk = !gone && (!created || await this.#inner.exists(path))
       ? await this.#inner.readDir(path)
       : [];
     const entries = new Map(onDisk.map((entry) => [entry.name, entry]));
