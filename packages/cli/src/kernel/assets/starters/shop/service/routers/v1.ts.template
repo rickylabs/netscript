@@ -5,6 +5,7 @@ import { v1 } from '@{{projectName}}/contracts';
 import { type SignIn, signedInAccount, SignInError } from '../application/accounts.ts';
 import { CartError, type CheckoutUseCases } from '../application/checkout.ts';
 import { ProductError, type Products } from '../application/products.ts';
+import type { Reports } from '../application/reports.ts';
 import type { Shop } from '../application/shop.ts';
 import type { Storefront } from '../application/storefront.ts';
 import { CheckoutStepError } from '../domain/checkout.ts';
@@ -16,18 +17,20 @@ export interface ShopV1Dependencies {
   readonly checkout: CheckoutUseCases;
   readonly products: Products;
   readonly shop: Shop;
+  readonly reports: Reports;
   readonly signIn: SignIn;
 }
 
 /** The seller that the person works for. The contract lets only staff in. */
-function sellerOf({ principal }: ServiceHandlerContext): number {
+function employerOf({ principal }: ServiceHandlerContext) {
   const { seller } = signedInAccount(principal).account;
   if (!seller) throw new Error('This person does not work for a seller.');
-  return seller.id;
+  return seller;
 }
+const sellerOf = (context: ServiceHandlerContext): number => employerOf(context).id;
 
 export function createShopV1(
-  { storefront, checkout, products, shop, signIn }: ShopV1Dependencies,
+  { storefront, checkout, products, shop, reports, signIn }: ShopV1Dependencies,
 ) {
   const contract = v1.shop.$context<ServiceHandlerContext>();
 
@@ -152,6 +155,14 @@ export function createShopV1(
         if (!order) notFound({ errors, resourceId: input.id, message: 'Order not found' });
         return order;
       }),
+    },
+    reports: {
+      sales: contract.reports.sales.handler(({ input, context }) =>
+        reports.sales(employerOf(context), input.days)
+      ),
+      attention: contract.reports.attention.handler(({ context }) =>
+        reports.attention(employerOf(context))
+      ),
     },
     fulfilment: {
       advance: contract.fulfilment.advance.handler(async ({ input, errors }) => {

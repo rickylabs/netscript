@@ -1,0 +1,106 @@
+/** What the background services of the shop report: changes of orders, and jobs. */
+import { Badge, Item, Progress } from '@app/components/ui/mod.ts';
+import { scaffoldDate, scaffoldInitials, type ScaffoldCapability } from '@app/lib/scaffold-contract.ts';
+import { appRoutes } from '@app/router.ts';
+import { ReportSection } from './report-parts.tsx';
+
+interface PanelProps {
+  readonly capability: ScaffoldCapability;
+  readonly locale?: string;
+}
+
+/** Why a panel has no rows, and what to do about it. */
+function NoRows({ capability: { description, command } }: PanelProps) {
+  return (
+    <div class='workspace-live-capability'>
+      <p class='workspace-muted'>{description}</p>
+      {command && <code class='workspace-command'>{command}</code>}
+    </div>
+  );
+}
+
+/** The changes of orders from the activity stream of the seller. */
+export function ActivityPanel({ capability, locale }: PanelProps) {
+  return (
+    <ReportSection
+      title='Activity'
+      text={capability.items?.length ? capability.description : undefined}
+      data-capability={capability.id}
+      data-capability-state={capability.state}
+    >
+      {capability.items?.length
+        ? (
+          <ol class='workspace-activity'>
+            {capability.items.map(({ actor, verb, recordId, label, timestamp }, index) => (
+              <li key={index}>
+                <span class='workspace-avatar' aria-hidden='true'>
+                  {scaffoldInitials(actor ?? 'Anonymous')}
+                </span>
+                <div>
+                  <div>
+                    <strong>{actor}</strong> {verb}{' '}
+                    {recordId
+                      ? <a href={appRoutes.record.href({ path: { id: recordId } })}>{label}</a>
+                      : label}
+                  </div>
+                  {timestamp && (
+                    <time dateTime={timestamp}>{scaffoldDate(timestamp, locale, true)}</time>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )
+        : <NoRows capability={capability} />}
+    </ReportSection>
+  );
+}
+
+const JOB_TONES: Readonly<Record<string, 'success' | 'destructive' | 'info'>> = {
+  completed: 'success',
+  failed: 'destructive',
+  running: 'info',
+};
+
+/** The registered jobs, with the last run of each one. */
+export function JobsPanel({ capability, locale }: PanelProps) {
+  return (
+    <ReportSection
+      title='Background jobs'
+      text={capability.items?.length ? capability.description : undefined}
+      data-capability={capability.id}
+      data-capability-state={capability.state}
+    >
+      {capability.items?.length
+        ? (
+          <Item.Group separators>
+            {capability.items.map(({ label, state, progress, timestamp }) => (
+              <Item
+                key={label}
+                size='sm'
+                title={label}
+                description={timestamp
+                  ? (
+                    <>
+                      Last run on{' '}
+                      <time dateTime={timestamp}>{scaffoldDate(timestamp, locale, true)}</time>
+                    </>
+                  )
+                  : 'No run yet'}
+                actions={
+                  <Badge variant={JOB_TONES[state ?? ''] ?? 'muted'}>
+                    {state?.replaceAll('_', ' ') ?? 'waiting'}
+                  </Badge>
+                }
+              >
+                {state === 'running' && typeof progress === 'number' && (
+                  <Progress value={progress} label={`Progress of ${label}`} />
+                )}
+              </Item>
+            ))}
+          </Item.Group>
+        )
+        : <NoRows capability={capability} />}
+    </ReportSection>
+  );
+}

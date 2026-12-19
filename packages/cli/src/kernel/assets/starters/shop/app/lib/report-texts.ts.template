@@ -1,0 +1,122 @@
+/** The words and numbers around the figures of the back office. */
+import {
+  type Attention,
+  LOW_STOCK,
+  type OrderStatus,
+  type SalesReport,
+} from '../../../contracts/versions/v1/shop.contract.ts';
+import { scaffoldAmount } from './scaffold-contract.ts';
+
+/** The days of a report, such as "20 Nov – 19 Dec 2026". A day starts at midnight in UTC. */
+export const reportRange = ({ from, to }: SalesReport, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+    .formatRange(new Date(from), new Date(to));
+
+/** A number of a report, next to the same number of the period before it. */
+export interface Figure {
+  readonly label: string;
+  readonly value: string;
+  readonly detail: string;
+  readonly delta: 'up' | 'down' | 'none';
+}
+
+const NO_VALUE = 'None';
+
+/** The four numbers on top of a report. */
+export function reportFigures(report: SalesReport, locale?: string): Figure[] {
+  const { currency, days } = report;
+  const format = (options: Intl.NumberFormatOptions) =>
+    new Intl.NumberFormat(locale, { maximumFractionDigits: 1, ...options });
+  const money = (value: number) => scaffoldAmount(value, currency, locale);
+  const percent = (value: number) => format({ style: 'percent' }).format(value);
+  const signed = format({ style: 'percent', signDisplay: 'exceptZero' });
+  const points = format({ signDisplay: 'exceptZero' });
+
+  const figure = (
+    label: string,
+    { value, before }: { value: number | null; before: number | null },
+    show: (value: number) => string,
+    /** A change of a share is a number of points. Every other change is a percentage. */
+    unit: 'percent' | 'points' = 'percent',
+  ): Figure => {
+    if (value === null) {
+      return { label, value: NO_VALUE, detail: 'No paid order in this period', delta: 'none' };
+    }
+    if (before === null || (unit === 'percent' && before === 0)) {
+      return { label, value: show(value), detail: `None in the ${days} days before`, delta: 'none' };
+    }
+    const change = unit === 'points'
+      ? `${points.format((value - before) * 100)} points`
+      : signed.format((value - before) / before);
+    return {
+      label,
+      value: show(value),
+      detail: `${change}, ${show(before)} before`,
+      // More refunds are no success, so this number has no arrow.
+      delta: unit === 'points' || value === before ? 'none' : value > before ? 'up' : 'down',
+    };
+  };
+
+  return [
+    figure('Revenue', report.revenue, money),
+    figure('Orders', report.orders, (value) => format({}).format(value)),
+    figure('Average order', report.averageOrder, money),
+    figure('Refund rate', report.refundRate, percent, 'points'),
+  ];
+}
+
+/** Something that staff should look at, with the page where they can act. */
+export interface AttentionItem {
+  readonly id: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly target?: { readonly orders: OrderStatus } | { readonly product: number } | 'products';
+}
+
+const OPEN_ORDERS: Partial<Record<OrderStatus, readonly [one: string, many: string]>> = {
+  paid: ['order to ship', 'orders to ship'],
+  awaiting_payment: ['order waits for its payment', 'orders wait for their payment'],
+  pending: ['new order to start', 'new orders to start'],
+};
+
+export function attentionItems(
+  { currency, openOrders, lowStock, stoppedCheckouts }: Attention,
+  locale?: string,
+): AttentionItem[] {
+  const number = new Intl.NumberFormat(locale);
+  const date = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const counted = (count: number, [one, many]: readonly [string, string]) =>
+    `${number.format(count)} ${count === 1 ? one : many}`;
+  const more = lowStock.total - lowStock.variants.length;
+  return [
+    ...openOrders.map(({ status, orders, amount, oldest }) => ({
+      id: status,
+      title: counted(orders, OPEN_ORDERS[status] ?? ['open order', 'open orders']),
+      detail: `${scaffoldAmount(amount, currency, locale)}, the oldest from ${
+        date.format(new Date(oldest))
+      }`,
+      target: { orders: status },
+    })),
+    ...lowStock.variants.map(({ id, name, stock, productId, productName }) => ({
+      id: `variant-${id}`,
+      title: productName,
+      detail: `${name}: ${stock === 0 ? 'sold out' : `${number.format(stock)} left`}`,
+      target: { product: productId },
+    })),
+    ...(more > 0
+      ? [{
+        id: 'more-variants',
+        title: counted(more, ['more variant', 'more variants']),
+        detail: `${LOW_STOCK} units or fewer left`,
+        target: 'products' as const,
+      }]
+      : []),
+    ...(stoppedCheckouts.checkouts > 0
+      ? [{
+        id: 'stopped-checkouts',
+        title: counted(stoppedCheckouts.checkouts, ['checkout stopped', 'checkouts stopped']),
+        detail: `In the last ${stoppedCheckouts.days} days. No order was created.`,
+      }]
+      : []),
+  ];
+}
