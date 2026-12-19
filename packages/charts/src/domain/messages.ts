@@ -72,8 +72,26 @@ export interface ChartMessages {
   readonly lastBar: string;
 }
 
-/** The English texts. */
-export const ENGLISH: ChartMessages = {
+/** The texts that only a spread has. */
+export type SpreadMessages = Pick<
+  ChartMessages,
+  | 'median'
+  | 'inTheMiddle'
+  | 'half'
+  | 'mostValues'
+  | 'step'
+  | 'over'
+  | 'from'
+  | 'dotUnit'
+  | 'moreOver'
+  | 'lastBar'
+>;
+
+/** The texts of every chart with axes. */
+export type AxisMessages = Omit<ChartMessages, keyof SpreadMessages>;
+
+/** The English texts of every chart with axes. */
+export const ENGLISH: AxisMessages = {
   loading: 'Loading',
   empty: 'No data yet',
   unavailable: 'The data could not be loaded. Reload the page to try again.',
@@ -93,6 +111,10 @@ export const ENGLISH: ChartMessages = {
   changeOf: '{change} since {date}',
   firstValue: 'First value',
   lastValue: 'Last value',
+};
+
+/** The English texts of a spread. A page without one does not load them. */
+export const SPREAD_ENGLISH: SpreadMessages = {
   median: 'Median {value}',
   inTheMiddle: 'in the middle',
   half: 'Half: {from}–{to}',

@@ -1,5 +1,6 @@
-import { useEffect, useReducer, useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { Tick } from '../../model/axes/ticks.ts';
+import { useRedraw } from '../../runtime/use-redraw.ts';
 
 /** The time of the fade in the stylesheet, and a little more. */
 const FADE = 260;
@@ -12,17 +13,16 @@ export interface LeavingTick extends Tick {
 /** Keep labels that have left for the time of their fade. A new unit starts without old ones. */
 export function useLeaving(ticks: readonly Tick[], unit: string): readonly LeavingTick[] {
   const seen = useRef({ ticks, unit });
-  const [, redraw] = useReducer((count: number, _: void) => count + 1, 0);
-  if (seen.current.unit !== unit) seen.current = { ticks, unit };
-  const now = new Set(ticks.map((tick) => tick.key));
-  const gone = seen.current.ticks.filter((tick) => !now.has(tick.key));
+  const forget = () => {
+    seen.current = { ticks, unit };
+  };
+  if (seen.current.unit !== unit) forget();
+  const redraw = useRedraw();
+  const gone = seen.current.ticks.filter((tick) => !ticks.some(({ key }) => key === tick.key));
   useEffect(() => {
-    if (!gone.length) {
-      seen.current = { ticks, unit };
-      return;
-    }
+    if (!gone.length) return forget();
     const timer = setTimeout(() => {
-      seen.current = { ticks, unit };
+      forget();
       redraw();
     }, FADE);
     return () => clearTimeout(timer);

@@ -2,9 +2,8 @@ import type { ComponentChildren, RefObject, VNode } from 'preact';
 import type { ReadoutPoint } from '../../domain/root.ts';
 import type { LooseRow } from '../../domain/rows.ts';
 import type { ChartModel } from '../../model/chart-model.ts';
+import { stackSum } from '../../model/point.ts';
 import { topOf } from '../../model/reading.ts';
-import { leading } from '../../model/series.ts';
-import { inBrowser } from '../../runtime/environment.ts';
 import { rowStyle, variables } from '../../runtime/style.ts';
 import type { LeavingTick } from '../interaction/use-leaving.ts';
 import type { Reading } from '../interaction/use-reading.ts';
@@ -45,18 +44,14 @@ function Cross({ model, row, label }: {
   readonly row: number;
   readonly label: string;
 }): VNode {
-  const lead = leading(model.series);
-  const stack = model.series.filter((series) => series.stacked && !series.off);
-  const value = lead?.stacked
-    ? stack.reduce((sum, { values }) => sum + (values[row] ?? 0), 0)
-    : lead?.values[row];
+  const known = model.lead.some(({ values }) => values[row] !== null);
   return (
     <div
       data-part='cross'
       aria-hidden='true'
-      style={{ ...rowStyle(model, row), ...variables({ '--v': topOf(model, row) }) }}
+      style={rowStyle(model, row, { '--v': topOf(model, row) })}
     >
-      {value != null && <b>{model.short(value)}</b>}
+      {known && <b>{model.short(stackSum(model.lead, row))}</b>}
       <span>{label}</span>
     </div>
   );
@@ -72,10 +67,7 @@ export function Plot(props: PlotProps): VNode {
   return (
     <div
       data-part='plot'
-      onPointerMove={inBrowser(reading.move)}
-      onPointerDown={inBrowser(reading.down)}
-      onClick={inBrowser(reading.click)}
-      onPointerLeave={inBrowser(reading.leave)}
+      {...reading.pointer}
     >
       <div data-part='grid' aria-hidden='true'>
         {ticks.map(({ key, at, leaving }) => (
@@ -107,15 +99,20 @@ export function Plot(props: PlotProps): VNode {
           value={reading.row < 0 ? last : reading.row}
           aria-label={keys.name}
           aria-valuetext={keys.text}
-          onFocus={inBrowser(reading.focus)}
-          onInput={inBrowser((event) => reading.read(Number(event.currentTarget.value)))}
-          onBlur={inBrowser(reading.blur)}
-          onKeyDown={inBrowser(reading.key)}
+          {...reading.keys}
         />
       )}
     </div>
   );
 }
+
+/** The labels of one axis. The stylesheet hides the ones that have no room. */
+const labels = (ticks: readonly LeavingTick[], axis: '--u' | '--v') =>
+  ticks.map(({ key, at, text, room, leaving }) => (
+    <span key={key} data-leaving={leaving} data-min={room} style={variables({ [axis]: at })}>
+      {text}
+    </span>
+  ));
 
 interface FrameProps {
   readonly frame: RefObject<HTMLDivElement | null>;
@@ -132,18 +129,8 @@ export function Frame({ frame, model, blank, xTicks, yTicks, children }: FramePr
   const range = { '--x0': x[0], '--x1': x[1], '--y0': y[0], '--y1': y[1] };
   return (
     <div ref={frame} data-part='frame' aria-hidden={blank || undefined} style={variables(range)}>
-      <div data-part='axis-y' aria-hidden='true'>
-        {yTicks.map(({ key, at, text, leaving }) => (
-          <span key={key} data-leaving={leaving} style={variables({ '--v': at })}>{text}</span>
-        ))}
-      </div>
-      <div data-part='axis-x' aria-hidden='true'>
-        {xTicks.map(({ key, at, text, room, leaving }) => (
-          <span key={key} data-leaving={leaving} data-min={room} style={variables({ '--u': at })}>
-            {text}
-          </span>
-        ))}
-      </div>
+      <div data-part='axis-y' aria-hidden='true'>{labels(yTicks, '--v')}</div>
+      <div data-part='axis-x' aria-hidden='true'>{labels(xTicks, '--u')}</div>
       {children}
     </div>
   );

@@ -26,22 +26,21 @@ export function levelOf(index: number): number {
   return index % 8 === 0 ? 0 : index % 4 === 0 ? 1 : index % 2 === 0 ? 2 : 3;
 }
 
+/** A label before it has a width. Level 0 stays longest when the room runs out. */
+type Wish = Tick & { readonly level: number };
+
 /**
  * Give each label the width that it needs. The server does not know the width of the chart, so the
  * stylesheet hides the labels that have no room.
  *
  * @param wide A factor for labels that move and need more room.
  */
-export function withRoom(
-  ticks: readonly Omit<Tick, 'room'>[],
-  levels: readonly number[],
-  wide: number = 1,
-): Tick[] {
+export function withRoom(ticks: readonly Wish[], wide: number = 1): Tick[] {
   const longest = ticks.reduce((length, tick) => Math.max(length, tick.text.length), 0);
   const all = ticks.length * (longest * CHARACTER * wide + SPACE) + BESIDE;
-  return ticks.flatMap((tick, i) => {
-    if (!levels[i]) return [tick];
-    const need = all / 2 ** (3 - levels[i]);
+  return ticks.flatMap((tick) => {
+    if (!tick.level) return [tick];
+    const need = all / 2 ** (3 - tick.level);
     if (need > WIDEST) return [];
     // Phones are 320 to 340 pixels wide inside of their padding, so this range has one more step.
     const room = need > 320 && need <= 340 ? 340 : Math.ceil(need / STEP) * STEP;
@@ -52,11 +51,10 @@ export function withRoom(
 /** The labels of an axis with names. Long names are shortened, and the table has all of them. */
 export function nameTicks(names: readonly string[], at: (index: number) => number): Tick[] {
   const every = Math.ceil(names.length / MOST);
-  const ticks = names.flatMap((name, index) => {
+  return withRoom(names.flatMap((key, index) => {
     if (index % every) return [];
-    const letters = [...name];
-    const text = letters.length > LONGEST ? letters.slice(0, LONGEST - 1).join('') + '…' : name;
-    return [{ key: name, at: at(index), text }];
-  });
-  return withRoom(ticks, ticks.map((_, index) => levelOf(index)));
+    const letters = [...key];
+    const text = letters.length > LONGEST ? letters.slice(0, LONGEST - 1).join('') + '…' : key;
+    return [{ key, at: at(index), text, level: levelOf(index / every) }];
+  }));
 }

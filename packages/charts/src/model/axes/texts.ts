@@ -1,3 +1,4 @@
+import { readNumber } from '../../domain/rows.ts';
 import { countsDays, type TimeTick } from './time-ticks.ts';
 
 const MINUTE = 60_000;
@@ -33,9 +34,9 @@ export function numberTexts(locale: string, format: Intl.NumberFormatOptions): N
   const small = compact(3);
   return {
     full(value): string {
-      if (typeof value === 'number') return Number.isFinite(value) ? full.format(value) : DASH;
-      if (typeof value !== 'string' || !value.trim() || Number.isNaN(Number(value))) return DASH;
-      const digits = /^[^.eE]*\.(\d+)$/.exec(value)?.[1].length ?? 0;
+      if (readNumber(value) === null) return DASH;
+      const decimals = typeof value === 'string' && /^[^.eE]*\.(\d+)$/.exec(value);
+      const digits = decimals ? decimals[1].length : 0;
       const exact = fixed || digits <= minimumFractionDigits
         ? full
         : new Intl.NumberFormat(locale, {
@@ -73,10 +74,8 @@ export function changeText(
 
 /** Moments as text in the language and the time zone of a chart. */
 export interface TimeTexts {
-  /** The name of a row. */
-  row(moment: number): string;
-  /** The name of a row beside another one. The day is left out when both have the same. */
-  beside(moment: number, other: number): string;
+  /** The name of a row. Beside a moment of the same day, the time is enough. */
+  row(moment: number, beside?: number): string;
   /** The label of a tick. */
   tick(tick: TimeTick): string;
 }
@@ -89,42 +88,42 @@ export function timeTexts(
   span: number,
 ): TimeTexts {
   const formats = new Map<string, Intl.DateTimeFormat>();
-  const write = (moment: number, name: string, options: Intl.DateTimeFormatOptions) => {
-    let format = formats.get(name);
-    if (!format) {
-      format = new Intl.DateTimeFormat(locale, { timeZone, ...options });
-      formats.set(name, format);
-    }
+  const write = (moment: number, options: Intl.DateTimeFormatOptions) => {
+    const name = JSON.stringify(options);
+    const format = formats.get(name) ?? new Intl.DateTimeFormat(locale, { timeZone, ...options });
+    formats.set(name, format);
     return format.format(moment);
   };
-  const clock = (moment: number, seconds: boolean) =>
-    write(moment, seconds ? 'seconds' : 'minutes', {
+  const clock = (moment: number, length: number) =>
+    write(moment, {
       hour: '2-digit',
       minute: '2-digit',
-      second: seconds ? '2-digit' : undefined,
+      second: length < MINUTE ? '2-digit' : undefined,
       hourCycle: 'h23',
     });
-  const year = (moment: number) => write(moment, 'year', { year: 'numeric' });
+  const year = (moment: number) => write(moment, { year: 'numeric' });
   const day = (moment: number) => {
     if (step > 360 * DAY) return year(moment);
-    if (step > 27 * DAY) return write(moment, 'row', { month: 'short', year: 'numeric' });
-    return write(moment, 'row', {
+    if (step > 27 * DAY) return write(moment, { month: 'short', year: 'numeric' });
+    return write(moment, {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
       year: span > 360 * DAY ? 'numeric' : undefined,
     });
   };
-  const row = (moment: number) =>
-    countsDays(step) ? day(moment) : `${day(moment)}, ${clock(moment, step < MINUTE)}`;
+  const days = countsDays(step);
   return {
-    row,
-    beside: (moment, other) =>
-      !countsDays(step) && day(moment) === day(other) ? clock(moment, step < MINUTE) : row(moment),
+    row(moment, beside): string {
+      const date = day(moment);
+      if (days) return date;
+      const time = clock(moment, step);
+      return beside !== undefined && date === day(beside) ? time : `${date}, ${time}`;
+    },
     tick({ moment, unit, step: size, newYear }): string {
-      if (unit === 'time') return clock(moment, size < MINUTE);
-      if (unit === 'day') return write(moment, 'day', { day: 'numeric', month: 'short' });
-      return newYear ? year(moment) : write(moment, 'month', { month: 'short' });
+      if (unit === 'time') return clock(moment, size);
+      if (newYear) return year(moment);
+      return write(moment, { month: 'short', day: unit === 'day' ? 'numeric' : undefined });
     },
   };
 }

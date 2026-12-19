@@ -138,6 +138,6 @@ Deno.test('monthly rows have the names of their months', () => {
 Deno.test('the day is left out beside a moment of the same day', () => {
   const texts = timeTexts('en', 'UTC', HOUR, DAY);
   const noon = Date.parse('2026-05-12T12:00Z');
-  assertEquals(texts.beside(noon, noon + HOUR), '12:00');
-  assertEquals(texts.beside(noon, noon + DAY), 'Tue, May 12, 12:00');
+  assertEquals(texts.row(noon, noon + HOUR), '12:00');
+  assertEquals(texts.row(noon, noon + DAY), 'Tue, May 12, 12:00');
 });

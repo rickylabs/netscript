@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { ChartLink } from '../../domain/state.ts';
 import type { AxisRange, ChartModel } from '../../model/chart-model.ts';
 import { closestRow, rowOf } from '../../model/reading.ts';
+import { inBrowser } from '../../runtime/environment.ts';
 
 /** What a chart needs to follow a pointer, a finger and the keys. */
 export interface ReadingOptions {
@@ -26,14 +27,24 @@ export interface Reading {
   readonly pin: number;
   /** A reader points at a value or has pinned one. */
   readonly held: boolean;
-  readonly move: (event: TargetedPointerEvent<HTMLElement>) => void;
-  readonly down: (event: TargetedPointerEvent<HTMLElement>) => void;
-  readonly click: (event: TargetedMouseEvent<HTMLElement>) => void;
-  readonly leave: (event: TargetedPointerEvent<HTMLElement>) => void;
-  readonly focus: (event: { readonly currentTarget: HTMLElement }) => void;
-  readonly read: (row: number) => void;
-  readonly blur: () => void;
-  readonly key: (event: TargetedKeyboardEvent<HTMLElement>) => void;
+  /** The handlers of the plot for a pointer and a finger. */
+  readonly pointer?: PointerHandlers;
+  /** The handlers of the slider for the keys. */
+  readonly keys: KeyHandlers;
+}
+
+interface PointerHandlers {
+  onPointerMove(event: TargetedPointerEvent<HTMLElement>): void;
+  onPointerDown(event: TargetedPointerEvent<HTMLElement>): void;
+  onClick(event: TargetedMouseEvent<HTMLElement>): void;
+  onPointerLeave(event: TargetedPointerEvent<HTMLElement>): void;
+}
+
+interface KeyHandlers {
+  onFocus(event: { readonly currentTarget: HTMLElement }): void;
+  onInput(event: { readonly currentTarget: HTMLInputElement }): void;
+  onBlur(): void;
+  onKeyDown(event: TargetedKeyboardEvent<HTMLElement>): void;
 }
 
 /** Connect a chart with the state machine of its reader. */
@@ -43,15 +54,13 @@ export function useReading(options: ReadingOptions): Reading {
   const held = state.name !== 'idle';
   const pin = rowOf(model, 'pin' in state ? state.pin : undefined);
   const row = 'at' in state ? rowOf(model, state.at) : pin;
-  const last = model.shown[1];
-  const touch = useRef<{ readonly before: string } | undefined>(undefined);
+  const present = model.keys[row < 0 ? model.shown[1] : row];
+  const touch = useRef<{ readonly before: string | undefined } | undefined>(undefined);
 
   useEffect(() => {
     if (!held) return;
     const away = (event: PointerEvent) => {
-      const { target } = event;
-      if (target instanceof Node && root.current?.contains(target)) return;
-      link.send({ type: 'escape' });
+      if (!root.current?.contains(event.target as Node)) link.send({ type: 'escape' });
     };
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
@@ -59,15 +68,11 @@ export function useReading(options: ReadingOptions): Reading {
 
   // A pointer passes many rows, so the marks get an attribute and are not rendered again.
   useLayoutEffect(() => {
-    const marks = frame.current?.querySelector('[data-part="marks"]');
-    if (!marks) return;
-    for (const mark of marks.querySelectorAll('[data-on]')) mark.removeAttribute('data-on');
-    for (const read of new Set([row, pin])) {
-      if (read < 0) continue;
-      for (const mark of marks.querySelectorAll(`[data-row="${read}"]`)) {
-        mark.setAttribute('data-on', '');
-      }
-    }
+    const marks = frame.current?.querySelectorAll<HTMLElement>('[data-part="marks"] [data-row]');
+    marks?.forEach((mark) => {
+      const own = Number(mark.dataset.row);
+      mark.toggleAttribute('data-on', own === row || own === pin);
+    });
   }, [row, pin, model]);
 
   const send = (type: 'point' | 'press', key: string | undefined) => {
@@ -84,34 +89,36 @@ export function useReading(options: ReadingOptions): Reading {
     row,
     pin,
     held,
-    move: (event) => {
-      if (event.pointerType === 'mouse' || event.buttons) send('point', under(event));
-    },
-    down: (event) => {
-      const now = link.state;
-      touch.current = undefined;
-      if (event.pointerType === 'mouse') return;
-      touch.current = { before: 'at' in now ? now.at : 'pin' in now ? now.pin : '' };
-      send('point', under(event));
-    },
-    click: (event) => {
-      const key = under(event);
-      // The first tap reads a value, and the second one on the same value pins it.
-      if (!touch.current || key === touch.current.before) send('press', key);
-    },
-    leave: (event) => {
-      if (event.pointerType === 'mouse') link.send({ type: 'leave' });
-    },
-    focus: ({ currentTarget }) => {
-      if (currentTarget.matches(':focus-visible')) send('point', model.keys[row < 0 ? last : row]);
-    },
-    read: (next) => send('point', model.keys[next]),
-    blur: () => link.send({ type: 'leave' }),
-    key: (event) => {
-      if (event.key === 'Escape') link.send({ type: 'escape' });
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      event.preventDefault();
-      send('press', model.keys[row < 0 ? last : row]);
+    pointer: inBrowser({
+      onPointerMove(event) {
+        if (event.pointerType === 'mouse' || event.buttons) send('point', under(event));
+      },
+      onPointerDown(event) {
+        const touches = event.pointerType !== 'mouse';
+        touch.current = touches ? { before: model.keys[row] } : undefined;
+        if (touches) send('point', under(event));
+      },
+      onClick(event) {
+        const key = under(event);
+        // The first tap reads a value, and the second one on the same value pins it.
+        if (!touch.current || key === touch.current.before) send('press', key);
+      },
+      onPointerLeave(event) {
+        if (event.pointerType === 'mouse') link.send({ type: 'leave' });
+      },
+    }),
+    keys: {
+      onFocus({ currentTarget }) {
+        if (currentTarget.matches(':focus-visible')) send('point', present);
+      },
+      onInput: ({ currentTarget }) => send('point', model.keys[Number(currentTarget.value)]),
+      onBlur: () => link.send({ type: 'leave' }),
+      onKeyDown(event) {
+        if (event.key === 'Escape') link.send({ type: 'escape' });
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        send('press', present);
+      },
     },
   };
 }

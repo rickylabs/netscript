@@ -6,9 +6,8 @@ export function valueTicks(low: number, high: number, count = 4): number[] {
   const raw = (high - low) / count;
   const power = 10 ** Math.floor(Math.log10(raw));
   const part = raw / power;
-  const step =
-    (part <= 1 ? 1 : part <= 2 ? 2 : part <= 2.5 && power >= 1 ? 2.5 : part <= 5 ? 5 : 10) *
-    power;
+  // Steps of 0.25 would need two decimal places.
+  const step = ([1, 2, power < 1 ? 5 : 2.5, 5].find((size) => part <= size) ?? 10) * power;
   const ticks: number[] = [];
   for (let i = Math.floor(low / step + 1e-9);; i++) {
     // Sums of decimal fractions end in digits such as 0.30000000000000004.

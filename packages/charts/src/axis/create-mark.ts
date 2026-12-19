@@ -7,7 +7,7 @@ import {
   toChildArray,
 } from 'preact';
 import type { ChartContent, MarkStyle } from '../domain/content.ts';
-import type { ChartMessages } from '../domain/messages.ts';
+import type { AxisMessages } from '../domain/messages.ts';
 import type { Position } from '../domain/rows.ts';
 import type { ChartModel } from '../model/chart-model.ts';
 import type { ModelMark } from '../model/series.ts';
@@ -39,7 +39,7 @@ export interface MarkContext {
 /** What the marks of the package get in addition. */
 export interface AxisContext extends MarkContext {
   readonly model: ChartModel;
-  readonly messages: ChartMessages;
+  readonly messages: AxisMessages;
   /** The row that a reader looks at, or the one that the chart shows before. -1 without one. */
   readonly row: number;
   /** Show another part of the axis. `moving` is true while a finger or a pointer is down. */
@@ -71,30 +71,31 @@ interface MarkDefinition {
 
 const definitions = new WeakMap<object, MarkDefinition>();
 
-/** The result of a mark outside of a chart, where it has no axes. */
-export function outsideOfChart(name: string): never {
-  throw new Error(
-    `<${name}> stands outside of a chart. Put it directly inside of the Root of a chart, or make ` +
-      'the component around it with createMark().',
-  );
-}
-
 /**
- * Tell the chart how to read and draw a component of the package.
+ * Make a mark of the package.
  *
+ * @param name The name of the component. In small letters, it is the kind of the mark.
  * @param draw A component of its own, so it may use hooks. Series have none, the chart draws them.
+ * @returns A component that only a chart can hold, because it has no axes anywhere else.
  */
-export function defineMark<Props extends object>(
-  mark: (props: Props) => ChartContent,
-  kind: string,
+export function markOf<Props extends object>(
+  name: string,
   draw?: FunctionComponent<Props & { readonly chart: AxisContext }>,
   slot: MarkDefinition['slot'] = 'plot',
-): void {
-  definitions.set(mark, {
+  kind: string = name.toLowerCase(),
+): ChartMark<object> {
+  const Mark = (_props: object): ChartContent => {
+    throw new Error(
+      `<${name}> stands outside of a chart. Put it into the Root of a chart, or make the component ` +
+        'around it with createMark().',
+    );
+  };
+  definitions.set(Mark, {
     kind,
     slot,
     draw: draw && ((props, chart, key) => createElement(draw, { ...props as Props, chart, key })),
   });
+  return Mark;
 }
 
 /**
@@ -118,9 +119,7 @@ export function createMark<Props extends object>(
   name: string,
   draw: (props: Props & { readonly chart: MarkContext }) => ChartContent,
 ): ChartMark<Props> {
-  const Mark = (_props: Props): ChartContent => outsideOfChart(name);
-  defineMark(Mark, 'own', draw);
-  return Mark;
+  return markOf(name, draw, 'plot', 'own');
 }
 
 /** A mark inside of a chart. */
@@ -138,7 +137,7 @@ export function heldMarks(children: ChartContent): HeldMark[] {
     if (type === Fragment) return heldMarks(props.exprs ?? props.children);
     const definition = typeof type === 'function' ? definitions.get(type) : undefined;
     if (!definition) {
-      const name = typeof type === 'string' ? type : type.displayName || type.name || 'Component';
+      const name = typeof type === 'string' ? type : type.displayName || type.name;
       throw new Error(
         `<${name}> is not a mark, and a chart only holds marks. Make it with createMark(), or put ` +
           'it beside the chart.',
@@ -150,7 +149,7 @@ export function heldMarks(children: ChartContent): HeldMark[] {
   });
 }
 
-const START = 'calc((var(--u) - var(--x0)) * var(--kx) * 100%)';
+const start = (name: '--u' | '--u0') => `calc((var(${name}) - var(--x0)) * var(--kx) * 100%)`;
 const WIDTH = 'calc((var(--u1) - var(--u0)) * var(--kx) * 100%)';
 const HEIGHT = 'calc((var(--v) - var(--y0)) * var(--ky) * 100%)';
 
@@ -160,15 +159,16 @@ export function places({ toX, toY }: ChartModel): Pick<MarkContext, 'place' | 'r
     place(x, y): MarkStyle {
       return {
         position: 'absolute',
-        ...(x !== undefined && { ...variables({ '--u': toX(x) }), insetInlineStart: START }),
-        ...(y !== undefined && { ...variables({ '--v': toY(y) }), insetBlockEnd: HEIGHT }),
+        insetInlineStart: x === undefined ? x : start('--u'),
+        insetBlockEnd: y === undefined ? y : HEIGHT,
+        ...variables({ '--u': x === undefined ? x : toX(x), '--v': y === undefined ? y : toY(y) }),
       };
     },
     range(from, to): MarkStyle {
       return {
         position: 'absolute',
         ...variables({ '--u0': toX(from), '--u1': toX(to) }),
-        insetInlineStart: START.replace('--u', '--u0'),
+        insetInlineStart: start('--u0'),
         inlineSize: WIDTH,
       };
     },

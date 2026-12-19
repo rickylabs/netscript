@@ -1,6 +1,7 @@
-import type { ComponentChildren, VNode } from 'preact';
+import type { VNode } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
-import { type ChartMessages, fill } from '../../domain/messages.ts';
+import type { ChartContent } from '../../domain/content.ts';
+import { type AxisMessages, fill } from '../../domain/messages.ts';
 import type { ReadoutPoint } from '../../domain/root.ts';
 import type { LooseRow } from '../../domain/rows.ts';
 import type { ChartModel } from '../../model/chart-model.ts';
@@ -10,7 +11,7 @@ import { variables } from '../../runtime/style.ts';
 /** The values of a position, as the package shows them. */
 function Values({ point, messages }: {
   readonly point: ReadoutPoint<LooseRow>;
-  readonly messages: ChartMessages;
+  readonly messages: AxisMessages;
 }): VNode {
   const { label, rows, since, pinned } = point;
   return (
@@ -41,13 +42,13 @@ function Values({ point, messages }: {
 
 interface ReadoutProps {
   readonly model: ChartModel;
-  readonly messages: ChartMessages;
+  readonly messages: AxisMessages;
   readonly row: number;
   readonly point: ReadoutPoint<LooseRow> | undefined;
   /** A reader points at a value or has pinned one. */
   readonly held: boolean;
   /** The app draws the values itself. */
-  readonly custom?: (point: ReadoutPoint<LooseRow>) => ComponentChildren;
+  readonly custom?: (point: ReadoutPoint<LooseRow>) => ChartContent;
 }
 
 /** The box with the values beside the position that a reader looks at. */
@@ -58,7 +59,7 @@ export function Readout(
   useEffect(() => {
     const { current } = box;
     // The top layer lets the box leave the chart. Only anchor positioning can place it there.
-    if (!current || !('popover' in current) || !CSS.supports('position-area: top')) return;
+    if (!current || !CSS.supports('position-area: top')) return;
     current.popover = 'manual';
     current.togglePopover(held);
   }, [held]);

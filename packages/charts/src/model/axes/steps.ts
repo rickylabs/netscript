@@ -19,9 +19,11 @@ export interface AxisSteps {
 /** A single row has no distance to another one, so its unit decides. */
 function smallestStep(source: ChartRows, timeZone: string): number {
   const { kind, values } = source;
-  let step = Infinity;
-  for (let i = 1; i < values.length; i++) step = Math.min(step, values[i] - values[i - 1]);
-  if (Number.isFinite(step)) return step;
+  const step = values.reduce(
+    (least, value, i) => i ? Math.min(least, value - values[i - 1]) : least,
+    Infinity,
+  );
+  if (step < Infinity) return step;
   if (kind !== 'time' || !values.length) return 1;
   return startOf(values[0], DAY, timeZone) === values[0] ? DAY : HOUR;
 }
@@ -52,7 +54,7 @@ export function axisSteps(
   if (band && kind === 'time') {
     // A bar covers its whole day or hour, whatever moment of it the row names.
     const whole = values.map((value) => startOf(value, step, timeZone));
-    if (whole.every((start, i) => !i || start > whole[i - 1])) starts = whole;
+    if (new Set(whole).size === whole.length) starts = whole;
   }
   const ends = starts.map((start, i) => {
     const next = starts[i + 1];

@@ -11,8 +11,6 @@ export interface PathOptions {
   readonly curve: Curve;
   /** Closes the line at this value, so it can be filled. */
   readonly base?: number;
-  /** Decimal places of an axis unit. */
-  readonly digits?: number;
 }
 
 /**
@@ -24,10 +22,9 @@ export interface PathOptions {
 export function linePath(
   u: readonly number[],
   v: readonly (number | null)[],
-  { curve, base, digits = 4 }: PathOptions,
+  { curve, base }: PathOptions,
 ): string {
-  const unit = (value: number) => round(value * 1000, Math.max(0, digits - 2));
-  const floor = base === undefined ? undefined : unit(-base);
+  const floor = base === undefined ? undefined : text(-base * 1000);
   let path = '';
   for (let start = 0; start < v.length; start++) {
     if (v[start] == null) continue;
@@ -35,35 +32,29 @@ export function linePath(
     while (end + 1 < v.length && v[end + 1] != null) end++;
     const x = u.slice(start, end + 1).map((value) => value * 1000);
     const y = v.slice(start, end + 1).map((value) => -(value ?? 0) * 1000);
-    const at = (index: number) => `${unit(x[index] / 1000)} ${unit(y[index] / 1000)}`;
-    if (x.length === 1 && floor === undefined) {
-      // A point without neighbours is a line of almost no length with round ends.
-      path += `M${at(0)}h.01`;
-    } else {
-      path += floor === undefined
-        ? `M${at(0)}`
-        : `M${unit(x[0] / 1000)} ${floor}V${unit(y[0] / 1000)}`;
-      if (curve === 'smooth') path += smoothPath(x, y, unit);
-      else {
-        for (let i = 1; i < x.length; i++) {
-          path += curve === 'straight'
-            ? `L${at(i)}`
-            : `H${unit((x[i] + x[i - 1]) / 2000)}V${unit(y[i] / 1000)}H${unit(x[i] / 1000)}`;
-        }
+    const at = (index: number) => `${text(x[index])} ${text(y[index])}`;
+    if (floor !== undefined) path += `M${text(x[0])} ${floor}V${text(y[0])}`;
+    // A point without neighbours is a line of almost no length with round ends.
+    else path += `M${at(0)}${x.length === 1 ? 'h.01' : ''}`;
+    if (curve === 'smooth') path += smoothPath(x, y);
+    else {
+      for (let i = 1; i < x.length; i++) {
+        path += curve === 'straight'
+          ? `L${at(i)}`
+          : `H${text((x[i] + x[i - 1]) / 2)}V${text(y[i])}H${text(x[i])}`;
       }
-      if (floor !== undefined) path += `V${floor}Z`;
     }
+    if (floor !== undefined) path += `V${floor}Z`;
     start = end;
   }
   return path;
 }
 
+/** A part of a pixel less makes no difference at any size of a chart. */
+const text = (value: number): number => round(value, 2);
+
 /** A monotone cubic curve after Fritsch and Carlson. */
-function smoothPath(
-  x: readonly number[],
-  y: readonly number[],
-  unit: (value: number) => number,
-): string {
+function smoothPath(x: readonly number[], y: readonly number[]): string {
   const slopes = x.slice(1).map((value, i) => (y[i + 1] - y[i]) / (value - x[i]));
   const tangents = x.map((_, i) => {
     const before = slopes[i - 1] ?? slopes[i] ?? 0;
@@ -75,7 +66,6 @@ function smoothPath(
         3 * Math.min(Math.abs(before), Math.abs(after)),
       );
   });
-  const text = (value: number) => unit(value / 1000);
   let path = '';
   for (let i = 0; i < x.length - 1; i++) {
     const third = (x[i + 1] - x[i]) / 3;
@@ -102,20 +92,12 @@ export function reduceSeries(
   const size = v.length / sections;
   for (let section = 0; section < sections; section++) {
     const from = Math.floor(section * size);
-    const to = Math.min(v.length, Math.floor((section + 1) * size));
-    let low = -1;
-    let high = -1;
-    let gap = -1;
-    for (let i = from; i < to; i++) {
-      const value = v[i];
-      if (value == null) {
-        gap = i;
-        continue;
-      }
-      if (low < 0 || value < v[low]!) low = i;
-      if (high < 0 || value > v[high]!) high = i;
+    const part = v.slice(from, Math.floor((section + 1) * size));
+    const known = part.filter((value) => value !== null);
+    for (const value of [Math.min(...known), Math.max(...known), null]) {
+      const index = part.indexOf(value);
+      if (index >= 0) keep.add(from + index);
     }
-    for (const index of [low, high, gap]) if (index >= 0) keep.add(index);
   }
   return [...keep].sort((a, b) => a - b);
 }

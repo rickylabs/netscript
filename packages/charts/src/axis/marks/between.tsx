@@ -2,7 +2,7 @@ import type { VNode } from 'preact';
 import type { ChartContent } from '../../domain/content.ts';
 import type { BetweenProps } from '../../domain/marks.ts';
 import type { LooseRow } from '../../domain/rows.ts';
-import { type AxisContext, defineMark, outsideOfChart } from '../create-mark.ts';
+import { type AxisContext, markOf } from '../create-mark.ts';
 import { Shape } from './shape.tsx';
 import '../../styles/marks.sheet.ts';
 
@@ -62,9 +62,9 @@ function BetweenLines(
  * );
  * ```
  *
- * @param _props The columns of the two lines. The chart must also draw both lines.
+ * @param props The columns of the two lines. The chart must also draw both lines.
  */
-export function Between<Row>(_props: BetweenProps<Row>): ChartContent {
-  return outsideOfChart('Between');
-}
-defineMark<BetweenProps<LooseRow>>(Between, 'between', BetweenLines);
+export const Between: <Row>(props: BetweenProps<Row>) => ChartContent = /* @__PURE__ */ markOf(
+  'Between',
+  BetweenLines,
+);

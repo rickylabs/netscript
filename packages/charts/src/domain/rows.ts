@@ -78,3 +78,8 @@ export function readNumber(value: unknown): number | null {
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
+
+/** The number in a column, or null for a gap. */
+export function readAmount(row: LooseRow, column: string): number | null {
+  return readNumber(readColumn(row, column));
+}

@@ -1,23 +1,25 @@
 import type { RefObject, VNode } from 'preact';
-import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { fill } from '../domain/messages.ts';
-import type { ReadoutPoint, RootProps } from '../domain/root.ts';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ENGLISH, fill } from '../domain/messages.ts';
+import type { RootProps } from '../domain/root.ts';
 import type { LooseRow } from '../domain/rows.ts';
 import { createChartLink } from '../domain/state.ts';
 import type { AxisRange } from '../model/chart-model.ts';
 import { columnsOf, listedSeries, pointAt, pointText, totalOf } from '../model/point.ts';
+import { findProblems, problemText } from '../model/problems.ts';
 import { propsOf } from '../model/series.ts';
 import { useChartId } from '../runtime/chart-id.ts';
-import { inBrowser, useAwake, warnInDevelopment } from '../runtime/environment.ts';
+import { DEVELOPMENT, useAwake, warnInDevelopment } from '../runtime/environment.ts';
 import { useCurve, useMessages, useSharedSettings } from '../runtime/settings.ts';
+import { useRedraw } from '../runtime/use-redraw.ts';
 import { type AxisContext, type HeldMark, heldMarks, places } from './create-mark.ts';
 import { useLeaving } from './interaction/use-leaving.ts';
 import { useLiveWindow } from './interaction/use-live-window.ts';
-import { useModel, type View, viewKey } from './interaction/use-model.ts';
+import { useModel, type View } from './interaction/use-model.ts';
 import { useMotion } from './interaction/use-motion.ts';
 import { useReading } from './interaction/use-reading.ts';
 import { SeriesMark } from './marks/series.tsx';
-import { Heading, Status } from './parts/heading.tsx';
+import { Heading } from './parts/heading.tsx';
 import { Legend } from './parts/legend.tsx';
 import { Frame, Plot } from './parts/plot.tsx';
 import { Readout } from './parts/readout.tsx';
@@ -35,15 +37,18 @@ function useSameForm(
   form: string | undefined,
 ): void {
   useEffect(() => {
-    const served = root.current?.dataset.form;
-    if (!root.current || served === form) return;
-    warnInDevelopment(
-      title,
-      `The server drew the form "${served}", and the browser "${form}". Put <ChartProvider> around ` +
-        'every page, or set the property form of this chart.',
-    );
+    const { dataset } = root.current ?? {};
+    const served = dataset?.form;
+    if (!dataset || !form || served === form) return;
+    if (DEVELOPMENT) {
+      warnInDevelopment(
+        title,
+        `The server drew the form "${served}", and the browser "${form}". Put <ChartProvider> around ` +
+          'every page, or set the property form of this chart.',
+      );
+    }
     // The figure keeps working: from here on, it has the form of the browser.
-    if (form) root.current.dataset.form = form;
+    dataset.form = form;
   }, []);
 }
 
@@ -51,12 +56,12 @@ function useSameForm(
 export function Root(props: RootProps<LooseRow>): VNode {
   const { title, live } = props;
   const shared = useSharedSettings();
-  const messages = useMessages(props.messages);
+  const messages = useMessages(ENGLISH, props.messages);
   const curve = useCurve(props.curve);
   const locale = props.locale ?? shared.locale ?? 'en';
   const timeZone = props.timeZone ?? shared.timeZone;
-  const id = useChartId(title);
   const awake = useAwake();
+  const id = useChartId(title, awake);
   const root = useRef<HTMLElement>(null);
   useSameForm(root, title, props.form);
   const frame = useRef<HTMLDivElement>(null);
@@ -68,33 +73,33 @@ export function Root(props: RootProps<LooseRow>): VNode {
   // The app moves the view itself when it listens to changes.
   const [moved, setMoved] = useState<View>();
   const view = props.onView ? props.view : moved ?? props.view;
-  useEffect(() => setMoved(undefined), [viewKey(props.view)]);
+  useEffect(() => setMoved(undefined), [JSON.stringify(props.view)]);
 
   const marks = heldMarks(props.children);
   const model = useModel({ ...props, view, curve, locale, timeZone }, marks, hidden);
-  for (const problem of model.problems) warnInDevelopment(title, problem);
+  if (DEVELOPMENT) {
+    for (const problem of findProblems(props.data, props.x, marks)) {
+      warnInDevelopment(title, problemText(problem));
+    }
+  }
 
   const [own] = useState(createChartLink);
   const link = props.link ?? own;
-  const [, redraw] = useReducer((count: number, _: void) => count + 1, 0);
-  useEffect(() => link.listen(() => redraw()), [link]);
+  const redraw = useRedraw();
+  useEffect(() => link.listen(redraw), [link]);
   const reading = useReading({ root, frame, model, link, visible });
   const { row, pin, held } = reading;
 
-  const status = props.status ?? (model.empty ? 'empty' : 'ready');
-  const blank = status !== 'ready' && status !== 'partial';
-  const none = !model.rows.length;
-  const resting = !props.rest || none || model.empty
-    ? -1
-    : props.rest === 'peak'
-    ? model.peak
-    : model.shown[1];
+  const wish = props.status ?? 'ready';
+  const status = model.empty && wish === 'ready' ? 'empty' : wish;
+  const blank = model.empty || status !== 'ready' && status !== 'partial';
+  const resting = !props.rest || blank ? -1 : props.rest === 'peak' ? model.peak : model.shown[1];
   const read = row >= 0 ? row : resting;
   const point = read < 0 ? undefined : pointAt(model, messages, locale, read, pin);
 
   const total = useMemo(() => {
-    const wish = propsOf(marks, 'total').at(0);
-    return wish && totalOf(model, wish, locale);
+    const [mark] = propsOf(marks, 'total');
+    return mark && totalOf(model, mark, locale);
   }, [model]);
   const counts = total && props.figure === undefined && !blank;
   useMotion({
@@ -128,7 +133,7 @@ export function Root(props: RootProps<LooseRow>): VNode {
       )),
     [model, id],
   );
-  const listed = listedSeries(model);
+  const columns = columnsOf(listedSeries(model));
   const toggle = (key: string) =>
     setHidden((before) => {
       const next = new Set(before);
@@ -137,14 +142,18 @@ export function Root(props: RootProps<LooseRow>): VNode {
     });
   const xTicks = useLeaving(model.xTicks, model.units.name);
   const yTicks = useLeaving(model.yTicks, model.units.name);
-  const custom = marks.find((mark) => mark.kind === 'readout')?.props as
-    | { readonly children: (point: ReadoutPoint<LooseRow>) => VNode }
-    | undefined;
-  const heading = live !== undefined
-    ? messages.time
-    : model.kind === 'time'
-    ? messages.date
-    : messages.name;
+  const [custom] = propsOf(marks, 'readout');
+  const pause = live !== undefined && awake && !blank && (
+    <button
+      type='button'
+      data-part='pause'
+      aria-pressed={paused}
+      onClick={() => setPaused(!paused)}
+    >
+      {paused ? messages.resume : messages.pause}
+    </button>
+  );
+  const heading = live !== undefined ? 'time' : model.kind === 'time' ? 'date' : 'name';
 
   return (
     <figure
@@ -164,27 +173,14 @@ export function Root(props: RootProps<LooseRow>): VNode {
         id={id}
         title={title}
         description={props.description}
-        actions={(props.actions || live !== undefined && awake && !blank) && (
-          <>
-            {props.actions}
-            {live !== undefined && awake && !blank && (
-              <button
-                type='button'
-                data-part='pause'
-                aria-pressed={paused}
-                onClick={inBrowser(() => setPaused((before) => !before))}
-              >
-                {paused ? messages.resume : messages.pause}
-              </button>
-            )}
-          </>
-        )}
+        actions={props.actions}
+        pause={pause}
         figure={props.figure ?? (total && model.full(total.value))}
         change={props.figure === undefined ? total?.change : undefined}
         note={props.note ?? total?.label}
         blank={blank}
       />
-      <Legend series={listed} awake={awake} toggle={toggle} />
+      <Legend columns={columns} awake={awake} toggle={toggle} />
       <Frame frame={frame} model={model} blank={blank} xTicks={xTicks} yTicks={yTicks}>
         <Plot
           model={model}
@@ -192,7 +188,7 @@ export function Root(props: RootProps<LooseRow>): VNode {
           row={read}
           point={point}
           ticks={yTicks}
-          keys={awake && !none && !blank
+          keys={awake && !blank
             ? {
               name: fill(messages.values, { title }),
               text: point && row >= 0 ? pointText(point, messages) : model.label(model.shown[1]),
@@ -214,16 +210,20 @@ export function Root(props: RootProps<LooseRow>): VNode {
           />
         )}
       </Frame>
-      <Status status={status} messages={messages}>{props.message}</Status>
+      {status !== 'ready' && (
+        <div data-part='message' role={status === 'unavailable' ? 'alert' : 'status'}>
+          {props.message ?? messages[status]}
+        </div>
+      )}
       {props.footer && <div data-part='footer'>{props.footer}</div>}
-      {!none && !blank && (
+      {!blank && (
         <ValueTable
           id={id}
           model={model}
-          columns={columnsOf(model, listed)}
+          columns={columns}
           messages={messages}
           locale={locale}
-          heading={props.xLabel ?? heading}
+          heading={props.xLabel ?? messages[heading]}
           lazy={live !== undefined && awake}
         />
       )}

@@ -14,56 +14,47 @@ export function prefersStillness(): boolean {
 }
 
 /** Moves all tracks of a chart with one clock. */
-export class Motion {
+export interface Motion {
   /** The present values of the two shared curves. */
-  curves: Curves = REST;
-  moving: boolean = false;
-  #start = 0;
-  #frame = 0;
-  readonly #draw: (rest: boolean) => void;
-
-  /** @param draw Draws one frame. `rest` is true for the last one. */
-  constructor(draw: (rest: boolean) => void) {
-    this.#draw = draw;
-  }
-
+  curves: Curves;
+  moving: boolean;
   /** The present place of a track. */
-  at(track: Track): number {
-    return placeOf(track, this.curves);
-  }
-
+  at(track: Track): number;
   /** Send tracks to new ends. They share one clock, so all of them start again together. */
-  move(changes: readonly (readonly [track: Track, to: number])[]): void {
-    const now = performance.now();
-    const curves = this.moving ? curvesAt((now - this.#start) / 1000) : REST;
-    for (const [track, to] of changes) redirect(track, to, curves);
-    this.#start = now;
-    this.curves = curvesAt(0);
-    this.moving = true;
-    if (prefersStillness()) return this.finish();
-    this.#draw(false);
-    this.#frame ||= requestAnimationFrame(this.#step);
-  }
-
+  move(changes: readonly (readonly [track: Track, to: number])[]): void;
   /** Stop without another frame, because the chart is gone. */
-  stop(): void {
-    cancelAnimationFrame(this.#frame);
-    this.#frame = 0;
-  }
+  stop(): void;
+}
 
-  /** Go to the end at once. */
-  finish(): void {
-    this.stop();
-    this.curves = REST;
-    this.moving = false;
-    this.#draw(true);
-  }
-
-  #step = (now: number): void => {
-    const time = Math.max(0, now - this.#start) / 1000;
-    if (time > SETTLED) return this.finish();
-    this.curves = curvesAt(time);
-    this.#draw(false);
-    this.#frame = requestAnimationFrame(this.#step);
+/**
+ * Create the clock of a chart.
+ *
+ * @param draw Draws one frame. `rest` is true for the last one.
+ */
+export function createMotion(draw: (rest: boolean) => void): Motion {
+  let start = 0;
+  let frame = 0;
+  /** Draw the place at a time in seconds, or the end. */
+  const show = (time: number) => {
+    const rest = time > SETTLED;
+    motion.curves = rest ? REST : curvesAt(time);
+    motion.moving = !rest;
+    draw(rest);
+    frame = rest ? 0 : requestAnimationFrame((now) => show(Math.max(0, now - start) / 1000));
   };
+  const motion: Motion = {
+    curves: REST,
+    moving: false,
+    at: (track) => placeOf(track, motion.curves),
+    move(changes) {
+      const now = performance.now();
+      const curves = motion.moving ? curvesAt((now - start) / 1000) : REST;
+      for (const [track, to] of changes) redirect(track, to, curves);
+      start = now;
+      motion.stop();
+      show(prefersStillness() ? Infinity : 0);
+    },
+    stop: () => cancelAnimationFrame(frame),
+  };
+  return motion;
 }

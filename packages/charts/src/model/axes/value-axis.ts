@@ -1,4 +1,4 @@
-import { type LooseRow, readColumn, readNumber } from '../../domain/rows.ts';
+import { type LooseRow, readAmount } from '../../domain/rows.ts';
 import type { Series } from '../series.ts';
 import { logTicks, valueTicks } from './value-ticks.ts';
 
@@ -31,10 +31,10 @@ export function valueAxis(
     for (let i = first; i <= last; i++) {
       see(upper[i]);
       if (zero) see(lower[i]);
-      if (props.before) see(readNumber(readColumn(rows[i], props.before.y)));
+      if (props.before) see(readAmount(rows[i], props.before.y));
     }
   }
   contains.forEach(see);
-  if (low > high) return log ? logTicks(1, 10) : valueTicks(0, 1);
+  if (low > high) [low, high] = log ? [1, 10] : [0, 1];
   return log ? logTicks(low, high) : valueTicks(zero ? Math.min(0, low) : low, high);
 }

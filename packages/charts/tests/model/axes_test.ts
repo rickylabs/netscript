@@ -1,6 +1,6 @@
 import { assert, assertEquals } from '@std/assert';
 import { changeText, DASH, numberTexts } from '../../src/model/axes/texts.ts';
-import { nameTicks, withRoom } from '../../src/model/axes/ticks.ts';
+import { levelOf, nameTicks, withRoom } from '../../src/model/axes/ticks.ts';
 import { logTicks, valueTicks } from '../../src/model/axes/value-ticks.ts';
 import { BAR, days, LINE, mark, model } from './fixtures.ts';
 
@@ -51,9 +51,12 @@ Deno.test('a change has a sign, and none when there is nothing to compare', () =
 });
 
 Deno.test('labels give way one half at a time', () => {
-  const ticks = Array.from({ length: 12 }, (_, i) => ({ key: `${i}`, at: i, text: 'May 12' }));
-  const levels = ticks.map((_, i) => (i % 8 === 0 ? 0 : i % 4 === 0 ? 1 : i % 2 === 0 ? 2 : 3));
-  const placed = withRoom(ticks, levels);
+  const placed = withRoom(
+    Array.from(
+      { length: 12 },
+      (_, i) => ({ key: `${i}`, at: i, text: 'May 12', level: levelOf(i) }),
+    ),
+  );
   assertEquals(placed[0].room, undefined);
   assert(placed[4].room! < placed[2].room! && placed[2].room! < placed[1].room!);
 });

@@ -1,5 +1,5 @@
 import { Fragment, type VNode } from 'preact';
-import { type LooseRow, readColumn, readNumber } from '../../domain/rows.ts';
+import { type LooseRow, readAmount } from '../../domain/rows.ts';
 import type { ChartModel, Series } from '../../model/chart-model.ts';
 import { endsStack, highest } from '../../model/reading.ts';
 import { rowStyle, variables } from '../../runtime/style.ts';
@@ -11,9 +11,6 @@ function isStrong(model: ChartModel, { props: { focus } }: Series, row: number):
   return focus === 'last' ? row === model.shown[1] : focus(model.rows[row]);
 }
 
-/** The name under which a movement finds a bar. */
-export const barKey = (series: Series, rowKey: string): string => `${series.key} ${rowKey}`;
-
 /** Columns of two dots. The tallest column decides the size of a dot. */
 function Dots({ model, series, row, strong, unit, most }: {
   readonly model: ChartModel;
@@ -24,14 +21,11 @@ function Dots({ model, series, row, strong, unit, most }: {
   readonly most: number;
 }): VNode {
   const count = Math.round((series.values[row] ?? 0) / unit);
-  const style = {
-    ...rowStyle(model, row),
-    ...variables({
-      '--full': Math.floor(count / 2),
-      '--left': count % 2,
-      '--most': Math.max(1, Math.ceil(most / unit / 2)),
-    }),
-  };
+  const style = rowStyle(model, row, {
+    '--full': Math.floor(count / 2),
+    '--left': count % 2,
+    '--most': Math.max(1, Math.ceil(most / unit / 2)),
+  });
   return (
     <i data-part='units' data-row={row} data-dim={!strong || undefined} style={style}>
       <b data-fill='units' />
@@ -50,19 +44,16 @@ function Bar({ model, series, row, strong }: {
   const high = series.high[row] ?? low;
   const { split } = series.props;
   const level = split === undefined ? NaN : model.toY(split);
-  const style = {
-    ...rowStyle(model, row),
-    ...variables({
-      '--l': low,
-      '--h': high,
-      '--i': Math.max(0, row - model.shown[0]),
-      '--cut': (high - level) / (high - low || 1),
-    }),
-  };
+  const style = rowStyle(model, row, {
+    '--l': low,
+    '--h': high,
+    '--i': Math.max(0, row - model.shown[0]),
+    '--cut': (high - level) / (high - low || 1),
+  });
   return (
     <i
       data-part='bar'
-      data-bar={barKey(series, model.keys[row])}
+      data-bar={series.key}
       data-row={row}
       data-fill={high < low ? 'down' : 'up'}
       data-top={endsStack(model, series, row) || undefined}
@@ -81,13 +72,13 @@ function Earlier({ model, series, row, source }: {
   readonly source: LooseRow;
 }): VNode | null {
   const { before } = series.props;
-  const value = before ? readNumber(readColumn(source, before.y)) : null;
+  const value = before ? readAmount(source, before.y) : null;
   if (value === null || Number.isNaN(model.toY(value))) return null;
   return (
     <i
       data-part='was'
       data-inside={value < (series.values[row] ?? 0) || undefined}
-      style={{ ...rowStyle(model, row), ...variables({ '--v': model.toY(value) }) }}
+      style={rowStyle(model, row, { '--v': model.toY(value) })}
     />
   );
 }
@@ -122,10 +113,7 @@ export function Bars(
             {named && value !== null && (
               <span
                 data-part='label'
-                style={{
-                  ...rowStyle(model, row),
-                  ...variables({ '--v': series.high[row] ?? undefined }),
-                }}
+                style={rowStyle(model, row, { '--v': series.high[row] ?? undefined })}
               >
                 {model.short(value)}
               </span>

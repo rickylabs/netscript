@@ -1,9 +1,8 @@
 import type { VNode } from 'preact';
 import type { ChartContent } from '../../domain/content.ts';
 import type { GroupsProps } from '../../domain/marks.ts';
-import type { LooseRow } from '../../domain/rows.ts';
 import { variables } from '../../runtime/style.ts';
-import { type AxisContext, defineMark, outsideOfChart } from '../create-mark.ts';
+import { type AxisContext, markOf } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
 
 function GroupNames({ chart: { model, row } }: { readonly chart: AxisContext }): VNode {
@@ -48,9 +47,10 @@ function GroupNames({ chart: { model, row } }: { readonly chart: AxisContext }):
  * );
  * ```
  *
- * @param _props The group of a row, and what stands under it.
+ * @param props The group of a row, and what stands under it.
  */
-export function Groups<Row>(_props: GroupsProps<Row>): ChartContent {
-  return outsideOfChart('Groups');
-}
-defineMark<GroupsProps<LooseRow>>(Groups, 'groups', GroupNames, 'below');
+export const Groups: <Row>(props: GroupsProps<Row>) => ChartContent = /* @__PURE__ */ markOf(
+  'Groups',
+  GroupNames,
+  'below',
+);

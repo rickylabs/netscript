@@ -1,13 +1,13 @@
-import type { VNode } from 'preact';
+import type { TargetedPointerEvent, VNode } from 'preact';
 import { useRef } from 'preact/hooks';
 import type { ChartContent } from '../../domain/content.ts';
 import type { BrushProps } from '../../domain/marks.ts';
-import { type LooseRow, readColumn, readNumber } from '../../domain/rows.ts';
-import { linePath } from '../../model/path.ts';
+import { type LooseRow, readAmount } from '../../domain/rows.ts';
+import { linePath, reduceSeries } from '../../model/path.ts';
 import { highest } from '../../model/reading.ts';
 import { inBrowser, useAwake } from '../../runtime/environment.ts';
 import { variables } from '../../runtime/style.ts';
-import { type AxisContext, defineMark, outsideOfChart } from '../create-mark.ts';
+import { type AxisContext, markOf } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
 
 /** The highest value leaves a little room to the edge of the overview. */
@@ -28,11 +28,12 @@ function Overview(
   const starts = model.band ? model.from : model.at;
   const ends = model.band ? model.to : model.at;
   const at = (place: number) => (place - starts[0]) / (ends[end] - starts[0]);
-  const values = model.rows.map((row) => readNumber(readColumn(row, y)));
+  const values = model.rows.map((row) => readAmount(row, y));
   const top = highest(values, 1e-9);
+  const drawn = reduceSeries(values);
   const path = linePath(
-    model.at.map(at),
-    values.map((value) => value === null ? null : value / top * HEIGHT),
+    drawn.map((row) => at(model.at[row])),
+    drawn.map((row) => values[row] === null ? null : values[row] / top * HEIGHT),
     { curve: 'smooth', base: 0 },
   );
   const show = (from: number, to: number, moving = true) =>
@@ -45,8 +46,8 @@ function Overview(
       value={value}
       aria-label={name}
       aria-valuetext={model.label(value)}
-      onInput={inBrowser((event) => choose(Number(event.currentTarget.value)))}
-      onChange={inBrowser(() => show(first, last, false))}
+      onInput={(event) => choose(Number(event.currentTarget.value))}
+      onChange={() => show(first, last, false)}
     />
   );
   const drag = (event: PointerEvent) => {
@@ -70,17 +71,17 @@ function Overview(
       </svg>
       <i
         data-part='window'
-        onPointerDown={inBrowser((event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          held.current = { x: event.clientX, first, last };
-        })}
-        onPointerMove={inBrowser(drag)}
-        onPointerUp={inBrowser(() => {
-          held.current = undefined;
-          show(first, last, false);
-        })}
-        onPointerCancel={inBrowser(() => {
-          held.current = undefined;
+        {...inBrowser({
+          onPointerDown(event: TargetedPointerEvent<HTMLElement>) {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            held.current = { x: event.clientX, first, last };
+          },
+          onPointerMove: drag,
+          // This event follows the end of a movement and also its interruption.
+          onLostPointerCapture() {
+            held.current = undefined;
+            show(first, last, false);
+          },
         })}
       />
       {awake && slider(messages.firstValue, first, (row) => show(Math.min(row, last - 1), last))}
@@ -111,9 +112,10 @@ function Overview(
  * );
  * ```
  *
- * @param _props The column that the overview draws.
+ * @param props The column that the overview draws.
  */
-export function Brush<Row>(_props: BrushProps<Row>): ChartContent {
-  return outsideOfChart('Brush');
-}
-defineMark<BrushProps<LooseRow>>(Brush, 'brush', Overview, 'below');
+export const Brush: <Row>(props: BrushProps<Row>) => ChartContent = /* @__PURE__ */ markOf(
+  'Brush',
+  Overview,
+  'below',
+);

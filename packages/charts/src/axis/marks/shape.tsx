@@ -1,19 +1,7 @@
 import type { ComponentChildren, VNode } from 'preact';
 import { useMemo } from 'preact/hooks';
 import type { ChartModel, Series } from '../../model/chart-model.ts';
-import { linePath, reduceSeries } from '../../model/path.ts';
-
-const reduced = new WeakMap<Series, readonly number[]>();
-
-/** The rows that a line is drawn from. A movement reads them for each frame. */
-function drawnRows(series: Series): readonly number[] {
-  let rows = reduced.get(series);
-  if (!rows) {
-    rows = reduceSeries(series.high);
-    reduced.set(series, rows);
-  }
-  return rows;
-}
+import { linePath } from '../../model/path.ts';
 
 /**
  * The outline of a series as a path.
@@ -27,7 +15,7 @@ export function outline(
   base?: number,
   values: readonly (number | null)[] = series.high,
 ): string {
-  const rows = drawnRows(series);
+  const { drawn: rows } = series;
   const x = rows.map((row) => model.at[row]);
   const y = rows.map((row) => values[row]);
   if (series.props.open && y.length) {

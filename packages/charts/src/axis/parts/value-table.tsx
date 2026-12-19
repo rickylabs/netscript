@@ -1,6 +1,7 @@
 import type { VNode } from 'preact';
 import { useState } from 'preact/hooks';
-import { type ChartMessages, fill } from '../../domain/messages.ts';
+import { type AxisMessages, fill } from '../../domain/messages.ts';
+import { readColumn } from '../../domain/rows.ts';
 import { DASH } from '../../model/axes/texts.ts';
 import type { ChartModel } from '../../model/chart-model.ts';
 import type { Column } from '../../model/point.ts';
@@ -13,7 +14,7 @@ interface ValueTableProps {
   readonly id: string;
   readonly model: ChartModel;
   readonly columns: readonly Column[];
-  readonly messages: ChartMessages;
+  readonly messages: AxisMessages;
   readonly locale: string;
   /** The heading of the first column. */
   readonly heading: string;
@@ -28,8 +29,8 @@ export function ValueTable(
   const [open, setOpen] = useState(false);
   const [first, last] = model.shown;
   const total = last - first + 1;
-  const cell = (value: unknown) => {
-    const text = model.full(value);
+  const cell = (row: number, y: string) => {
+    const text = model.full(readColumn(model.rows[row], y));
     if (text !== DASH) return text;
     return (
       <>
@@ -58,7 +59,7 @@ export function ValueTable(
               .map((key, i) => (
                 <tr key={key}>
                   <th scope='row'>{model.label(first + i)}</th>
-                  {columns.map(({ key, source }) => <td key={key}>{cell(source[first + i])}</td>)}
+                  {columns.map(({ key, y }) => <td key={key}>{cell(first + i, y)}</td>)}
                 </tr>
               ))}
           </tbody>

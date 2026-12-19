@@ -18,15 +18,19 @@ export function useAwake(): boolean {
   return awake;
 }
 
-/** Vite sets `import.meta.env`. Other tools do not have it, and then nothing is reported. */
-const development = (import.meta as { readonly env?: { readonly DEV?: boolean } }).env?.DEV;
+/**
+ * Vite sets `import.meta.env`. Other tools do not have it, and then nothing is reported. A build for
+ * production leaves out the code and the texts behind this constant.
+ */
+export const DEVELOPMENT: boolean | undefined =
+  (import.meta as { readonly env?: { readonly DEV?: boolean } }).env?.DEV;
 
 const reported = new Set<string>();
 
 /** Tell a developer once about a problem. A build for production reports nothing. */
 export function warnInDevelopment(chart: string, problem: string): void {
   const text = `[@netscript/charts] "${chart}": ${problem}`;
-  if (!development || reported.has(text)) return;
+  if (!DEVELOPMENT || reported.has(text)) return;
   reported.add(text);
   // quality-allow: the browser console is the only place that a developer of an app sees.
   console.warn(text);

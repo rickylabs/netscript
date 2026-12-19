@@ -53,20 +53,18 @@ export function useLiveWindow({ frame, model, live, held, visible }: LiveWindowO
       element.style.setProperty('--x1', String(to));
       wake();
     };
+    // The browser itself stops the frames of a hidden tab.
     const wake = () => {
-      if (onScreen && !document.hidden) request ||= requestAnimationFrame(draw);
+      if (onScreen) request ||= requestAnimationFrame(draw);
     };
     const observer = new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting;
       wake();
     });
     observer.observe(element);
-    document.addEventListener('visibilitychange', wake);
-    wake();
     return () => {
       cancelAnimationFrame(request);
       observer.disconnect();
-      document.removeEventListener('visibilitychange', wake);
     };
   }, [live]);
 }

@@ -7,8 +7,10 @@ import type {
   StripProps,
   TotalProps,
 } from '../domain/marks.ts';
+import type { ChartContent } from '../domain/content.ts';
 import type { Curve } from '../domain/questions.ts';
-import { type LooseRow, readColumn, readNumber } from '../domain/rows.ts';
+import type { ReadoutPoint } from '../domain/root.ts';
+import { type LooseRow, readAmount } from '../domain/rows.ts';
 
 /** A mark as the model sees it: its kind and its properties. */
 export interface ModelMark {
@@ -24,6 +26,7 @@ interface MarkProps {
   readonly groups: GroupsProps<LooseRow>;
   readonly strip: StripProps<LooseRow>;
   readonly total: TotalProps<LooseRow>;
+  readonly readout: { readonly children: (point: ReadoutPoint<LooseRow>) => ChartContent };
 }
 
 /** The properties of all marks of one kind. */
@@ -82,8 +85,6 @@ export interface Series {
   readonly off: boolean;
   readonly curve?: Curve;
   readonly props: LayerProps;
-  /** The columns as they are, so the text of a decimal number keeps its digits. */
-  readonly source: readonly unknown[];
   readonly values: readonly (number | null)[];
   /** The lower and the upper edge. A missing value has no upper edge. */
   readonly low: readonly number[];
@@ -94,15 +95,15 @@ export interface Series {
 export interface SeriesOptions {
   readonly hidden: ReadonlySet<string>;
   readonly scale: 'linear' | 'log';
-  readonly problems: string[];
 }
 
 /** Read the values of all layers and put stacked ones on each other. */
 export function readSeries(
   rows: readonly LooseRow[],
   layers: readonly Layer[],
-  { hidden, scale, problems }: SeriesOptions,
+  { hidden, scale }: SeriesOptions,
 ): Series[] {
+  // Positive values stand on each other, and negative ones hang below each other.
   const above = new Map<ModelMark, number[]>();
   const below = new Map<ModelMark, number[]>();
   const keys = new Map<string, number>();
@@ -112,19 +113,7 @@ export function readSeries(
     keys.set(props.y, count);
     const key = count === 1 ? props.y : `${props.y} ${count}`;
     const off = hidden.has(key);
-    const source = rows.map((row) => readColumn(row, props.y) ?? null);
-    let unreadable = 0;
-    const values = source.map((value) => {
-      const number = readNumber(value);
-      if (number === null && value !== null) unreadable++;
-      return number;
-    });
-    if (unreadable) {
-      problems.push(
-        `Values that are not numbers in "${props.y}": ${unreadable}. They show as gaps. ` +
-          'Use null for a missing value.',
-      );
-    }
+    const values = rows.map((row) => readAmount(row, props.y));
     const low: number[] = [];
     const high = values.map((value, i) => {
       if (!stack) {
@@ -150,7 +139,6 @@ export function readSeries(
       off,
       curve: props.curve,
       props,
-      source,
       values,
       low,
       high,
@@ -158,8 +146,14 @@ export function readSeries(
   });
 }
 
-/** The series that a reader looks at first. */
-export function leading<Item extends Series>(series: readonly Item[]): Item | undefined {
-  return series.find((item) => !item.off && item.tone !== 'quiet') ??
-    series.find((item) => !item.off);
+/** The visible parts of a stack. */
+export function stackOf<Item extends Series>(series: readonly Item[]): Item[] {
+  return series.filter((item) => item.stacked && !item.off);
+}
+
+/** The series that a reader looks at first, with all parts of its stack. */
+export function leading<Item extends Series>(series: readonly Item[]): Item[] {
+  const shown = series.filter((item) => !item.off);
+  const first = shown.find((item) => item.tone !== 'quiet') ?? shown[0];
+  return first?.stacked ? stackOf(series) : shown.filter((item) => item === first);
 }

@@ -1,10 +1,10 @@
 import type { VNode } from 'preact';
 import type { ChartContent } from '../../domain/content.ts';
 import type { StripProps } from '../../domain/marks.ts';
-import { type LooseRow, readColumn, readNumber } from '../../domain/rows.ts';
+import { type LooseRow, readAmount } from '../../domain/rows.ts';
 import { highest } from '../../model/reading.ts';
-import { rowStyle, variables } from '../../runtime/style.ts';
-import { type AxisContext, defineMark, outsideOfChart } from '../create-mark.ts';
+import { rowStyle } from '../../runtime/style.ts';
+import { type AxisContext, markOf } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
 
 function StripBars(
@@ -13,7 +13,7 @@ function StripBars(
   },
 ): VNode {
   const [first, last] = model.shown;
-  const values = model.rows.map((row) => readNumber(readColumn(row, y)) ?? 0);
+  const values = model.rows.map((row) => readAmount(row, y) ?? 0);
   const top = highest(values, 1e-9);
   return (
     <div data-part='strip' data-tone='1' aria-hidden='true'>
@@ -28,7 +28,7 @@ function StripBars(
             data-fill='up'
             data-dim={focus && !focus(model.rows[row]) || undefined}
             data-on={row === read || undefined}
-            style={{ ...rowStyle(model, row), ...variables({ '--h': value / top }) }}
+            style={rowStyle(model, row, { '--h': value / top })}
           />
         );
       })}
@@ -59,9 +59,10 @@ function StripBars(
  * );
  * ```
  *
- * @param _props The column, its name and the bars that stay strong.
+ * @param props The column, its name and the bars that stay strong.
  */
-export function Strip<Row>(_props: StripProps<Row>): ChartContent {
-  return outsideOfChart('Strip');
-}
-defineMark<StripProps<LooseRow>>(Strip, 'strip', StripBars, 'below');
+export const Strip: <Row>(props: StripProps<Row>) => ChartContent = /* @__PURE__ */ markOf(
+  'Strip',
+  StripBars,
+  'below',
+);

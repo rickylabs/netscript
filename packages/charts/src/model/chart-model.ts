@@ -1,8 +1,9 @@
 import type { LooseRow, Position } from '../domain/rows.ts';
 import type { RootProps } from '../domain/root.ts';
 import { type Group, readGroups } from './groups.ts';
+import { reduceSeries } from './path.ts';
 import { readRows, toNumber } from './rows.ts';
-import { type Layer, layersOf, leading, type ModelMark, propsOf } from './series.ts';
+import { layersOf, leading, type ModelMark, propsOf } from './series.ts';
 import { readSeries, type Series as ReadSeries } from './series.ts';
 import { axisSteps } from './axes/steps.ts';
 import { numberTexts, timeTexts } from './axes/texts.ts';
@@ -34,6 +35,8 @@ export interface Series extends ReadSeries {
   readonly base: number;
   /** The fill ends at a value that the app chose. */
   readonly split: boolean;
+  /** The rows that a line is drawn from. A long series does not need all of them. */
+  readonly drawn: readonly number[];
 }
 
 /** A group in axis units. */
@@ -71,6 +74,8 @@ export interface ChartModel {
   /** A row covers a part of the axis, like a bar. */
   readonly band: boolean;
   readonly series: readonly Series[];
+  /** The series that a reader looks at first, or the visible parts of its stack. */
+  readonly lead: readonly Series[];
   readonly groups: readonly PlacedGroup[];
   /** The visible range of both axes. */
   readonly x: AxisRange;
@@ -79,12 +84,10 @@ export interface ChartModel {
   readonly shown: readonly [first: number, last: number];
   readonly xTicks: readonly Tick[];
   readonly yTicks: readonly Tick[];
-  /** The visible row with the highest value of the leading series. */
+  /** The visible row with the highest value. */
   readonly peak: number;
   /** No series has a value. */
   readonly empty: boolean;
-  /** What the chart cannot draw as it is, for a warning in development. */
-  readonly problems: readonly string[];
   /** From the start of one row to the end of another one. */
   view(first: number, last: number): readonly [Position, Position];
   toX(position: Position): number;
@@ -94,18 +97,6 @@ export interface ChartModel {
   label(row: number, beside?: number): string;
   full(value: unknown): string;
   short(value: number): string;
-}
-
-/** The range of the axis that shows, in the unit of the data. */
-function visibleRange(
-  from: number,
-  to: number,
-  view: AxisRange | undefined,
-  live: number | undefined,
-): AxisRange {
-  const [a, b] = view ?? [live === undefined ? from : to - live, to];
-  if (a === b || !Number.isFinite(a) || !Number.isFinite(b)) return [from, to];
-  return a < b ? [a, b] : [b, a];
 }
 
 /** The rows inside of a range. At least one row stays, so a chart never loses its shape. */
@@ -122,10 +113,6 @@ function visibleRows(
   return [first, last];
 }
 
-function hasBars(layers: readonly Layer[], marks: readonly ModelMark[]): boolean {
-  return layers.some(({ kind }) => kind === 'bar') || marks.some(({ kind }) => kind === 'strip');
-}
-
 /**
  * Compute a chart from its rows and marks.
  *
@@ -139,16 +126,15 @@ export function chartModel(
   kept?: AxisUnits,
 ): ChartModel {
   const { locale = 'en', timeZone = 'UTC', format = {}, scale = 'linear', live } = options;
-  const problems: string[] = [];
-  const source = readRows(options.data, options.x, problems);
+  const source = readRows(options.data, options.x);
   const { kind, rows, keys, values } = source;
   const time = kind === 'time';
   const layers = layersOf(marks);
-  const band = hasBars(layers, marks);
+  const band = [...layers, ...marks].some(({ kind }) => kind === 'bar' || kind === 'strip');
   const grouping = propsOf(marks, 'groups').at(0);
   const members = grouping && rows.map((row) => grouping.by(row));
   const { listed, starts, ends, step } = axisSteps(source, timeZone, band, members);
-  const read = readSeries(rows, layers, { hidden, scale, problems });
+  const read = readSeries(rows, layers, { hidden, scale });
 
   // ---- The horizontal axis ----
   const place = (position: Position): number => {
@@ -156,16 +142,16 @@ export function chartModel(
     return starts[keys.indexOf(String(kind === 'name' ? position : toNumber(position)))] ?? NaN;
   };
   const count = rows.length;
+  // A single point stands in the middle of its axis.
   const alone = !band && !listed && count === 1 ? step / 2 : 0;
   const left = (starts[0] ?? 0) - alone;
-  const right = (band || listed ? ends[count - 1] : starts[count - 1]) ?? left + 1;
-  const part = options.view;
-  const range = visibleRange(
-    left,
-    count ? right + alone : left + 1,
-    part && [place(part[0]), place(part[1]) + (listed ? 1 : 0)],
-    live,
-  );
+  const right = ((band || listed ? ends : starts)[count - 1] ?? left + 1) + alone;
+  const [start, stop] = (options.view ?? []).map(place).sort((a, b) => a - b);
+  const part = stop + (listed ? 1 : 0) - start;
+  // A view of one moment, or of names that the axis does not have, shows the whole axis.
+  const range: AxisRange = part > 0 && part < Infinity
+    ? [start, start + part]
+    : [live === undefined ? left : right - live, right];
   const shown = visibleRows(starts, ends, range, band);
 
   // ---- The vertical axis ----
@@ -182,7 +168,7 @@ export function chartModel(
   const name = `${listed ? 'rows' : kind} ${scale}`;
   let units = kept?.name === name
     ? kept
-    : { name, start: left, width: live ?? right + alone - left, height: Math.abs(top) || 1 };
+    : { name, start: left, width: live ?? right - left, height: Math.abs(top) || 1 };
   // A live chart runs for days. Small numbers near the window keep its drawing exact.
   if (live && Math.abs(left - units.start) > 50 * units.width) units = { ...units, start: left };
   const toU = (value: number) => (value - units.start) / units.width;
@@ -198,12 +184,13 @@ export function chartModel(
       high: item.high.map((value) => value === null ? null : toY(value)),
       base: split ? base : log ? floor : 0,
       split,
+      drawn: reduceSeries(item.high),
     };
   });
   const middle = (row: number) => toU(band || listed ? (starts[row] + ends[row]) / 2 : starts[row]);
 
   // ---- Texts ----
-  const numbers = numberTexts(locale, format);
+  const { full, short, labels } = numberTexts(locale, format);
   const along = new Intl.NumberFormat(locale, { maximumFractionDigits: 2, ...options.xFormat });
   const span = count ? values[count - 1] - values[0] : 0;
   const times = timeTexts(locale, timeZone, step, span);
@@ -211,9 +198,7 @@ export function chartModel(
     if (options.name) return options.name(rows[row]);
     if (kind === 'name') return keys[row];
     if (!time) return along.format(values[row]);
-    return beside === undefined
-      ? times.row(values[row])
-      : times.beside(values[row], values[beside]);
+    return times.row(values[row], beside === undefined ? undefined : values[beside]);
   };
   const xTicks = (): Tick[] => {
     if (members || !count) return [];
@@ -226,31 +211,29 @@ export function chartModel(
         // A tick in a bar chart names the bar, so it stands under the middle of it.
         const bar = band ? starts.indexOf(tick.moment) : -1;
         const at = bar < 0 ? toU(tick.moment) : middle(bar);
-        return { key: String(tick.moment), at, text: times.tick(tick) };
+        return { key: String(tick.moment), at, text: times.tick(tick), level: tick.level };
       });
       // The labels of a live chart move, so one of them may stand pulled in at an end.
-      return withRoom(texts, ticks.map((tick) => tick.level), live === undefined ? 1 : 1.3);
+      return withRoom(texts, live === undefined ? 1 : 1.3);
     }
     const ticks = valueTicks(from, to, 8).filter((value) => value >= from && value <= to);
-    return withRoom(
-      ticks.map((value) => ({ key: String(value), at: toU(value), text: along.format(value) })),
-      ticks.map((_, index) => levelOf(index)),
-    );
+    return withRoom(ticks.map((value, i) => (
+      { key: String(value), at: toU(value), text: along.format(value), level: levelOf(i) }
+    )));
   };
 
   // ---- The highest bar ----
   const lead = leading(series);
-  const stack = lead?.stacked ? series.filter((item) => item.stacked) : lead ? [lead] : [];
   let peak = Math.max(shown[0], 0);
   let highest = -Infinity;
   for (let row = shown[0]; row <= shown[1]; row++) {
-    for (const item of stack) {
-      const value = item.high[row];
-      if (value !== null && value > highest) [peak, highest] = [row, value];
+    for (const { high } of lead) {
+      const value = high[row] ?? -Infinity;
+      if (value > highest) [peak, highest] = [row, value];
     }
   }
 
-  const texts = numbers.labels(levels);
+  const texts = labels(levels);
   return {
     rows,
     keys,
@@ -261,6 +244,7 @@ export function chartModel(
     to: ends.map(toU),
     band,
     series,
+    lead,
     groups: (grouping && members ? readGroups(rows, members, grouping) : [])
       .map((group) => ({
         ...group,
@@ -274,7 +258,6 @@ export function chartModel(
     yTicks: levels.map((value, i) => ({ key: String(value), at: toY(value), text: texts[i] })),
     peak,
     empty: !series.some((item) => item.values.some((value) => value !== null)),
-    problems,
     view(first, last): readonly [Position, Position] {
       if (kind === 'name') return [keys[first], keys[last]];
       const end = band && !listed ? ends[last] : values[last];
@@ -283,7 +266,7 @@ export function chartModel(
     toX: (position) => toU(place(position) + (listed ? 0.5 : 0)),
     toY,
     label,
-    full: numbers.full,
-    short: numbers.short,
+    full,
+    short,
   };
 }

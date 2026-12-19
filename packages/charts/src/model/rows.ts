@@ -19,51 +19,30 @@ export function toNumber(position: unknown): number {
   return typeof position === 'number' ? position : NaN;
 }
 
-function axisKind(data: readonly LooseRow[], column: string): AxisKind {
+/** The first position decides what an axis counts. */
+export function axisKind(data: readonly LooseRow[], column: string): AxisKind {
   const first = data.map((row) => readColumn(row, column)).find((value) => value != null);
   return first instanceof Date ? 'time' : typeof first === 'string' ? 'name' : 'number';
 }
 
-/**
- * Put the rows into the order of the axis. The data of the app is not changed.
- *
- * @param problems Receives a text for each kind of row that the chart cannot draw as it is.
- */
-export function readRows(
-  data: readonly LooseRow[],
-  column: string,
-  problems: string[] = [],
-): ChartRows {
+/** The place of a position: a name, or a finite number. Other values have none. */
+export function placeOn(kind: AxisKind, position: unknown): number | string | undefined {
+  if (kind === 'name') return typeof position === 'string' ? position : undefined;
+  const place = toNumber(position);
+  return Number.isFinite(place) ? place : undefined;
+}
+
+/** Put the rows into the order of the axis. The data of the app is not changed. */
+export function readRows(data: readonly LooseRow[], column: string): ChartRows {
   const kind = axisKind(data, column);
   const found = new Map<number | string, LooseRow>();
-  let ordered = true;
-  let last = -Infinity;
-  let without = 0;
   for (const row of data) {
-    const value = readColumn(row, column);
-    const place = kind === 'name' ? value : toNumber(value);
-    if (typeof place === 'string') found.set(place, row);
-    else if (typeof place === 'number' && Number.isFinite(place)) {
-      ordered &&= place >= last;
-      last = place;
-      found.set(place, row);
-    } else without++;
-  }
-  const repeated = data.length - without - found.size;
-  if (without) {
-    problems.push(
-      `Rows without a position in "${column}": ${without}. The chart leaves them out. ` +
-        'Give each row a value in this column.',
-    );
-  }
-  if (repeated) {
-    problems.push(
-      `Positions that repeat in "${column}": ${repeated}. Only the last row of each one shows. ` +
-        'Add these rows up before you pass them.',
-    );
+    const place = placeOn(kind, readColumn(row, column));
+    // Of two rows with the same place, the later one applies.
+    if (place !== undefined) found.set(place, row);
   }
   const entries = [...found];
-  if (kind !== 'name' && !ordered) entries.sort(([a], [b]) => Number(a) - Number(b));
+  if (kind !== 'name') entries.sort(([a], [b]) => Number(a) - Number(b));
   return {
     kind,
     rows: entries.map(([, row]) => row),
@@ -77,9 +56,7 @@ export function laterHalf(
   data: readonly LooseRow[],
   column: string,
 ): readonly [Position, Position] | undefined {
-  const { kind, keys, values } = readRows(data, column);
-  if (!keys.length) return undefined;
-  const at = (index: number): Position =>
-    kind === 'name' ? keys[index] : kind === 'time' ? new Date(values[index]) : values[index];
-  return [at(Math.floor(keys.length / 2)), at(keys.length - 1)];
+  const { rows } = readRows(data, column);
+  const at = (row: number) => readColumn(rows[row], column) as Position;
+  return rows.length ? [at(Math.floor(rows.length / 2)), at(rows.length - 1)] : undefined;
 }

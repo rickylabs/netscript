@@ -1,14 +1,20 @@
-import { type ChartMessages, fill } from '../domain/messages.ts';
+import { type AxisMessages, fill } from '../domain/messages.ts';
 import type { ReadoutPoint, ReadoutRow } from '../domain/root.ts';
-import { type LooseRow, readColumn, readNumber } from '../domain/rows.ts';
+import { type LooseRow, readAmount, readColumn, readNumber } from '../domain/rows.ts';
 import { changeText, DASH } from './axes/texts.ts';
 import type { ChartModel, Series } from './chart-model.ts';
+import { stackOf } from './series.ts';
 
-/** A column of the table and the readout. */
+/** A column of the table, the readout and the legend. */
 export interface Column {
   readonly key: string;
   readonly label: string;
-  readonly source: readonly unknown[];
+  readonly tone: string;
+  readonly kind: Series['kind'];
+  /** The column of the data. */
+  readonly y: string;
+  /** Nothing for the earlier values at the bars of a series. */
+  readonly series?: Series;
 }
 
 /** The series that have a name, with the quiet ones at the end. */
@@ -19,21 +25,17 @@ export function listedSeries({ series }: ChartModel): readonly Series[] {
 }
 
 /** Everything that the drawing shows: the series, and the earlier values at their bars. */
-export function columnsOf({ rows }: ChartModel, series: readonly Series[]): readonly Column[] {
-  const earlier = series.flatMap(({ key, props: { before } }) =>
-    before
-      ? [{
-        key: `${key} before`,
-        label: before.label,
-        source: rows.map((row) => readColumn(row, before.y)),
-      }]
-      : []
-  );
-  return [...series, ...earlier];
+export function columnsOf(listed: readonly Series[]): readonly Column[] {
+  return [
+    ...listed.map((series) => ({ ...series, y: series.props.y, series })),
+    ...listed.flatMap(({ key, props: { before } }): Column[] =>
+      before ? [{ ...before, key: `${key} before`, tone: 'quiet', kind: 'line' }] : []
+    ),
+  ];
 }
 
 /** The sum of a stack at one row. */
-function stackSum(stack: readonly Series[], row: number): number {
+export function stackSum(stack: readonly Series[], row: number): number {
   return stack.reduce((sum, { values }) => sum + (values[row] ?? 0), 0);
 }
 
@@ -44,7 +46,7 @@ function stackSum(stack: readonly Series[], row: number): number {
  */
 export function pointAt(
   model: ChartModel,
-  messages: ChartMessages,
+  messages: AxisMessages,
   locale: string,
   row: number,
   pin: number,
@@ -52,21 +54,19 @@ export function pointAt(
   const since = pin >= 0 && pin !== row ? pin : undefined;
   const listed = listedSeries(model);
   // The first bar of a stack is at the bottom, so the last one comes first in a list.
-  const order = model.series.some((series) => series.stacked) ? [...listed].reverse() : listed;
-  const shown = order.filter((series) => !series.off);
-  const rows: ReadoutRow[] = shown.map(({ label, tone, kind, source, values }) => ({
-    label,
-    tone,
-    kind,
-    text: model.full(source[row]),
-    change: since === undefined ? undefined : changeText(values[since], values[row], locale),
-  }));
-  for (const { props: { before } } of shown) {
-    if (!before) continue;
-    const text = model.full(readColumn(model.rows[row], before.y));
-    rows.push({ label: before.label, tone: 'quiet', kind: 'line', text });
-  }
-  const stack = model.series.filter((series) => series.stacked && !series.off);
+  const order = model.series.some((series) => series.stacked) ? listed.toReversed() : listed;
+  const read = (at: number, y: string) => readColumn(model.rows[at], y);
+  const change = (before: unknown, now: unknown) =>
+    changeText(readNumber(before), readNumber(now), locale);
+  const rows: ReadoutRow[] = columnsOf(order.filter((series) => !series.off))
+    .map(({ label, tone, kind, y }) => ({
+      label,
+      tone,
+      kind,
+      text: model.full(read(row, y)),
+      change: since === undefined ? since : change(read(since, y), read(row, y)),
+    }));
+  const stack = stackOf(model.series);
   if (stack.length > 1) {
     const now = stackSum(stack, row);
     rows.push({
@@ -74,22 +74,20 @@ export function pointAt(
       tone: '',
       kind: '',
       text: model.full(now),
-      change: since === undefined ? undefined : changeText(stackSum(stack, since), now, locale),
+      change: since === undefined ? since : change(stackSum(stack, since), now),
     });
   }
   return {
     row: model.rows[row],
     label: model.label(row),
     pinned: pin >= 0,
-    since: since === undefined
-      ? undefined
-      : { row: model.rows[since], label: model.label(since, row) },
+    since: since === undefined ? since : { row: model.rows[since], label: model.label(since, row) },
     rows,
   };
 }
 
 /** The readout as a sentence for a screen reader. */
-export function pointText(point: ReadoutPoint<LooseRow>, messages: ChartMessages): string {
+export function pointText(point: ReadoutPoint<LooseRow>, messages: AxisMessages): string {
   const values = point.rows.map(({ label, text, change }) => {
     const value = `${label} ${text === DASH ? messages.missing : text}`;
     return change && point.since
@@ -114,7 +112,7 @@ export function totalOf(
   const from = of === 'last' ? last : first;
   const add = (values: readonly (number | null)[]) =>
     values.slice(from, last + 1).reduce<number>((sum, value) => sum + (value ?? 0), 0);
-  const column = (name: string) => model.rows.map((row) => readNumber(readColumn(row, name)));
+  const column = (name: string) => model.rows.map((row) => readAmount(row, name));
   const value = y === undefined
     ? model.series.filter((series) => !series.off)
       .reduce((sum, series) => sum + add(series.values), 0)

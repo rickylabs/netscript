@@ -1,5 +1,5 @@
 import type { GroupsProps } from '../domain/marks.ts';
-import { type LooseRow, readColumn, readNumber } from '../domain/rows.ts';
+import { type LooseRow, readAmount } from '../domain/rows.ts';
 
 /** Rows that stand together under one name. */
 export interface Group {
@@ -29,7 +29,7 @@ export function readGroups(
       short: short?.(part),
       total: total === undefined
         ? undefined
-        : part.reduce((sum, row) => sum + (readNumber(readColumn(row, total)) ?? 0), 0),
+        : part.reduce((sum, row) => sum + (readAmount(row, total) ?? 0), 0),
       first,
       last,
     });

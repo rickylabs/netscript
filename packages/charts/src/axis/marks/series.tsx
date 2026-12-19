@@ -18,8 +18,8 @@ function Outline({ model, series, id }: SeriesMarkProps): VNode {
     <>
       {kind === 'area' && (
         <Shape model={model} series={series} id={id} base={base} part='area'>
-          {split && <b data-half='over' style={level} />}
-          {split && <b data-half='below' style={level} />}
+          {split &&
+            ['over', 'below'].map((half) => <b key={half} data-half={half} style={level} />)}
           {middle && (
             <b
               data-part='middle'

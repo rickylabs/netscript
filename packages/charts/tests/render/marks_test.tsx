@@ -71,8 +71,8 @@ Deno.test('an error names the component and the next step', () => {
   assertThrows(
     () => html(<Chart.Line y='invitations' label='Sent' />),
     Error,
-    '<Line> stands outside of a chart. Put it directly inside of the Root of a chart, or make ' +
-      'the component around it with createMark().',
+    '<Line> stands outside of a chart. Put it into the Root of a chart, or make the component ' +
+      'around it with createMark().',
   );
   assertThrows(() => html(<Release />), Error, '<Release> stands outside of a chart.');
   assertThrows(

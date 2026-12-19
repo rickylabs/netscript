@@ -9,11 +9,11 @@ const MONTH = 30.44 * DAY;
 /** What a step counts. Days and months have no fixed length on the clock of a time zone. */
 export type TimeUnit = 'time' | 'day' | 'month';
 
-/** A step of a time axis: its length, its unit and its size in this unit. */
-type TimeStep = readonly [length: number, unit: TimeUnit, size: number];
+/** A step of a time axis: its length, its unit, and how many months it has. */
+type TimeStep = readonly [length: number, unit: TimeUnit, months?: number];
 
 const steps = (unit: TimeUnit, length: number, sizes: readonly number[]): TimeStep[] =>
-  sizes.map((size) => [size * length, unit, unit === 'time' ? size * length : size]);
+  sizes.map((size) => [size * length, unit, size]);
 
 const STEPS: readonly TimeStep[] = [
   ...steps('time', SECOND, [5, 10, 15, 30]),
@@ -22,6 +22,8 @@ const STEPS: readonly TimeStep[] = [
   ...steps('day', DAY, [1, 2, 7, 14]),
   ...steps('month', MONTH, [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200]),
 ];
+/** The first day of the clock was a Thursday. Weeks that start here start on a Monday. */
+const MONDAY = -3 * DAY;
 
 const clocks = new Map<string, Intl.DateTimeFormat>();
 
@@ -66,13 +68,11 @@ function momentOf(wall: number, timeZone: string): number {
   return wall - offsetAt(guess, timeZone);
 }
 
-const monthStart = (months: number): number =>
-  Date.UTC(Math.floor(months / 12), ((months % 12) + 12) % 12);
-
 /** One tick of a time axis. */
 export interface TimeTick {
   readonly moment: number;
   readonly unit: TimeUnit;
+  /** The distance to the next tick. Months have the length of an average one. */
   readonly step: number;
   /** 0 stays longest when the room runs out. */
   readonly level: number;
@@ -106,25 +106,22 @@ export function timeTicks(
   rows: number = 0,
 ): TimeTick[] {
   // A day can have 23 hours and a month 28 days, so a step may be a little longer than the rows.
-  const [, unit, step] =
+  const [length, unit, months = 1] =
     STEPS.find(([length]) => length > rows * 0.9 && (high - low) / length <= MOST) ??
       STEPS[STEPS.length - 1];
   const wall = low + offsetAt(low, timeZone);
   const day = new Date(wall);
-  // Days count from a Monday, so weekly ticks stand on Mondays.
-  let index = unit === 'month'
-    ? Math.floor((day.getUTCFullYear() * 12 + day.getUTCMonth()) / step)
-    : unit === 'day'
-    ? Math.floor((wall / DAY + 3) / step)
-    : Math.floor(wall / step);
+  // Months have no fixed length. They count from 2000, so steps of many years end on round ones.
+  const monthly = unit === 'month';
+  let index = Math.floor(
+    monthly
+      ? ((day.getUTCFullYear() - 2000) * 12 + day.getUTCMonth()) / months
+      : (wall - MONDAY) / length,
+  );
   const ticks: TimeTick[] = [];
   for (;; index++) {
     const moment = momentOf(
-      unit === 'month'
-        ? monthStart(index * step)
-        : unit === 'day'
-        ? (index * step - 3) * DAY
-        : index * step,
+      monthly ? Date.UTC(2000, index * months) : MONDAY + index * length,
       timeZone,
     );
     if (moment > high) {
@@ -136,9 +133,9 @@ export function timeTicks(
     ticks.push({
       moment,
       unit,
-      step,
+      step: length,
       level: levelOf(index),
-      newYear: unit === 'month' && index * step % 12 === 0,
+      newYear: monthly && index * months % 12 === 0,
     });
   }
 }

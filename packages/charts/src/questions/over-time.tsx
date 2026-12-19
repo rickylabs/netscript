@@ -33,9 +33,9 @@ import { Groups } from '../axis/marks/groups.tsx';
 import { Strip } from '../axis/marks/strip.tsx';
 import type { ChartContent } from '../domain/content.ts';
 import type { GroupsProps } from '../domain/marks.ts';
-import type { FormOf } from '../domain/questions.ts';
+import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps, RootProps } from '../domain/root.ts';
-import { type LooseRow, type NumberColumn, readColumn, readNumber } from '../domain/rows.ts';
+import { type LooseRow, type NumberColumn, readAmount } from '../domain/rows.ts';
 import { laterHalf } from '../model/rows.ts';
 import { useForm, useSharedSettings } from '../runtime/settings.ts';
 import '../styles/over-time.sheet.ts';
@@ -112,6 +112,22 @@ export interface OverTimeProps<Row> extends
 
 const Chart = createChart<LooseRow>();
 
+/** The compiler compares the list with the one of the package. */
+const FORMS: typeof CHART_QUESTIONS.time = [
+  'area',
+  'pair',
+  'line',
+  'bars',
+  'slim',
+  'diff',
+  'stack',
+  'brush',
+  'weeks',
+  'pills',
+  'limit',
+  'level',
+];
+
 /** A form can need more than the app has. The nearest form that fits applies then. */
 function usableForm(wish: FormOf<'time'>, props: OverTimeProps<LooseRow>): FormOf<'time'> {
   if (wish === 'stack' && !props.parts?.length) return 'bars';
@@ -127,12 +143,15 @@ function marksOf(
   props: OverTimeProps<LooseRow>,
   peak: 'peak' | undefined,
 ): ChartContent {
-  const { y, label, before, goal, parts, groups } = props;
+  const { y, label, before, goal, parts, groups, count } = props;
   const measure = { y, label };
-  const past = before && <Chart.Line {...before} tone='quiet' dash />;
+  const past = (dash?: boolean) =>
+    before && <Chart.Line key='past' {...before} tone='quiet' dash={dash} />;
+  const over = (row: LooseRow) =>
+    goal !== undefined && (readAmount(row, y) ?? -Infinity) > goal.value;
   switch (form) {
     case 'line':
-      return [<Chart.Line key='line' {...measure} />, past];
+      return [<Chart.Line key='line' {...measure} />, past(true)];
     case 'pair':
       return (
         <>
@@ -143,17 +162,12 @@ function marksOf(
     case 'bars':
       return <Chart.Bar {...measure} before={before} focus={peak} />;
     case 'slim':
-      return (
-        <>
-          {before && <Chart.Line {...before} tone='quiet' />}
-          <Chart.Bar {...measure} tone={1} shape='slim' />
-        </>
-      );
+      return [past(), <Chart.Bar key='bar' {...measure} tone={1} shape='slim' />];
     case 'diff':
       return before && (
         <>
           <Between<LooseRow> y={y} than={before.y} />
-          <Chart.Line {...before} tone='quiet' />
+          {past()}
           <Chart.Line {...measure} tone={1} />
         </>
       );
@@ -173,28 +187,33 @@ function marksOf(
     case 'pills':
       return <Chart.Bar {...measure} shape='pill' track focus='peak' />;
     case 'limit':
-      return <Chart.Area {...measure} base={goal?.value} />;
+      return (
+        <>
+          <Chart.Area {...measure} base={goal?.value} />
+          {count && <Strip<LooseRow> {...count} focus={over} />}
+        </>
+      );
     case 'level':
       return <Chart.Bar {...measure} split={goal?.value} focus='peak' />;
     default:
-      return [<Chart.Area key='area' {...measure} />, past];
+      return [
+        <Chart.Area key='area' {...measure} />,
+        past(true),
+        form === 'brush' && <Brush<LooseRow> key='brush' y={y} />,
+      ];
   }
 }
 
 /** The chart without the type of its row. */
 function LooseOverTime(props: OverTimeProps<LooseRow>): VNode {
-  const { before: _before, parts: _parts, groups: _groups, goal, count, children, ...rest } = props;
-  const form = usableForm(useForm('time', props.form), props);
+  const { x, data, goal, children } = props;
+  const form = usableForm(useForm('time', FORMS, props.form), props);
   const { settings } = useSharedSettings();
   const peak = settings?.highlight === 'peak' ? 'peak' : undefined;
-  const { y, x, data } = props;
-  const view = props.view ?? (form === 'brush' ? laterHalf(data, x) : undefined);
-  const over = (row: LooseRow) =>
-    goal !== undefined && (readNumber(readColumn(row, y)) ?? -Infinity) > goal.value;
   return (
     <Chart.Root
-      {...rest}
-      view={view}
+      {...props}
+      view={props.view ?? (form === 'brush' ? laterHalf(data, x) : undefined)}
       form={form}
       rest={props.rest ?? 'peak'}
       zero={form !== 'limit'}
@@ -202,8 +221,6 @@ function LooseOverTime(props: OverTimeProps<LooseRow>): VNode {
       {marksOf(form, props, peak)}
       {goal && <Chart.Rule y={goal.value} label={goal.label} />}
       {children}
-      {form === 'limit' && count && <Strip<LooseRow> {...count} focus={over} />}
-      {form === 'brush' && <Brush<LooseRow> y={y} />}
     </Chart.Root>
   );
 }

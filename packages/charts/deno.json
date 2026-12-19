@@ -13,6 +13,7 @@
   "tasks": {
     "styles:build": "deno run --allow-read=src/styles --allow-write=src/styles scripts/build-styles.ts",
     "styles:check": "deno run --allow-read=src/styles scripts/build-styles.ts --check",
+    "size:check": "deno run --allow-all scripts/check-size.ts",
     "test": "deno test --allow-read=. --allow-env tests/"
   },
   "imports": {

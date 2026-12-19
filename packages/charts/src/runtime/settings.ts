@@ -1,11 +1,11 @@
 import { type Context, createContext } from 'preact';
 import { useContext, useMemo } from 'preact/hooks';
-import { type ChartMessages, ENGLISH } from '../domain/messages.ts';
+import type { ChartMessages } from '../domain/messages.ts';
 import {
-  CHART_QUESTIONS,
-  CHART_SETTINGS,
+  type CHART_SETTINGS,
   type ChartQuestion,
   type ChartSettings,
+  type Curve,
   firstKnown,
   type FormOf,
 } from '../domain/questions.ts';
@@ -56,21 +56,32 @@ export function useSharedSettings(): SharedSettings {
 }
 
 /** The texts of a chart: its own ones, the ones of the app, then English. */
-export function useMessages(own?: Partial<ChartMessages>): ChartMessages {
+export function useMessages<Texts extends object>(
+  english: Texts,
+  own?: Partial<ChartMessages>,
+): Texts {
   const { messages } = useSharedSettings();
-  return useMemo(() => ({ ...ENGLISH, ...messages, ...own }), [messages, own]);
+  return useMemo(() => Object.assign({}, english, messages, own), [messages, own]);
 }
 
-/** The form of a chart: its own one, the one of the theme, then the first of the question. */
+/**
+ * The form of a chart: its own one, the one of the theme, then the first of the question.
+ *
+ * @param forms The forms of the question. The component has them, so a page does not load the forms
+ * of other questions.
+ */
 export function useForm<Question extends ChartQuestion>(
   question: Question,
+  forms: readonly FormOf<Question>[],
   own: string | undefined,
 ): FormOf<Question> {
-  const forms: readonly FormOf<Question>[] = CHART_QUESTIONS[question];
   return firstKnown(forms, own, useSharedSettings().settings?.forms?.[question]);
 }
 
+/** The compiler compares the list with the one of the package. */
+const CURVES: typeof CHART_SETTINGS.curve = ['smooth', 'straight', 'step'];
+
 /** A setting that changes the HTML: the one of the chart, then the one of the theme. */
-export function useCurve(own?: string): (typeof CHART_SETTINGS.curve)[number] {
-  return firstKnown(CHART_SETTINGS.curve, own, useSharedSettings().settings?.curve);
+export function useCurve(own?: string): Curve {
+  return firstKnown(CURVES, own, useSharedSettings().settings?.curve);
 }

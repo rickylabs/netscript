@@ -29,7 +29,8 @@ export function RuleLine(
 export function NoteText(
   { chart: { model }, x, children }: NoteProps & { readonly chart: AxisContext },
 ): VNode | null {
+  const u = model.toX(x);
   // A position that the axis does not have.
-  if (Number.isNaN(model.toX(x))) return null;
-  return <div data-part='note' style={variables({ '--u': model.toX(x) })}>{children}</div>;
+  if (Number.isNaN(u)) return null;
+  return <div data-part='note' style={variables({ '--u': u })}>{children}</div>;
 }

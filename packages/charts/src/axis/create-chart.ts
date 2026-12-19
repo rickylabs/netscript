@@ -11,7 +11,7 @@ import type {
 import type { ReadoutPoint, RootProps } from '../domain/root.ts';
 import type { LooseRow } from '../domain/rows.ts';
 import { type ChartLink, createChartLink } from '../domain/state.ts';
-import { type ChartMark, defineMark, outsideOfChart } from './create-mark.ts';
+import { type ChartMark, markOf } from './create-mark.ts';
 import { NoteText, RuleLine } from './marks/lines.tsx';
 import { Root } from './root.tsx';
 
@@ -54,57 +54,18 @@ export interface ChartParts<Row> {
   }>;
 }
 
-function Area(_props: AreaProps<LooseRow>): ChartContent {
-  return outsideOfChart('Area');
-}
-function Line(_props: LineProps<LooseRow>): ChartContent {
-  return outsideOfChart('Line');
-}
-function Bar(_props: BarProps<LooseRow>): ChartContent {
-  return outsideOfChart('Bar');
-}
-function Stack(_props: { readonly children: ChartContent }): ChartContent {
-  return outsideOfChart('Stack');
-}
-function Group(_props: { readonly children: ChartContent }): ChartContent {
-  return outsideOfChart('Group');
-}
-function Rule(_props: RuleProps): ChartContent {
-  return outsideOfChart('Rule');
-}
-function Note(_props: NoteProps): ChartContent {
-  return outsideOfChart('Note');
-}
-function Total(_props: TotalProps<LooseRow>): ChartContent {
-  return outsideOfChart('Total');
-}
-function Readout(
-  _props: { readonly children: (point: ReadoutPoint<LooseRow>) => ChartContent },
-): ChartContent {
-  return outsideOfChart('Readout');
-}
-defineMark(Area, 'area');
-defineMark(Line, 'line');
-defineMark(Bar, 'bar');
-defineMark(Stack, 'stack');
-defineMark(Group, 'group');
-defineMark(Rule, 'rule', RuleLine);
-defineMark(Note, 'note', NoteText);
-defineMark(Total, 'total');
-defineMark(Readout, 'readout');
-
 // The type of a row only exists for TypeScript, so every chart has the same parts.
 const parts: object = {
   Root,
-  Area,
-  Line,
-  Bar,
-  Stack,
-  Group,
-  Rule,
-  Note,
-  Total,
-  Readout,
+  Area: markOf('Area'),
+  Line: markOf('Line'),
+  Bar: markOf('Bar'),
+  Stack: markOf('Stack'),
+  Group: markOf('Group'),
+  Rule: markOf('Rule', RuleLine),
+  Note: markOf('Note', NoteText),
+  Total: markOf('Total'),
+  Readout: markOf('Readout'),
 } satisfies ChartParts<LooseRow>;
 
 /**

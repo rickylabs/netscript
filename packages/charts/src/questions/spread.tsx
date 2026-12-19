@@ -20,8 +20,8 @@
 import { createChart } from '../axis/create-chart.ts';
 import { createMark } from '../axis/create-mark.ts';
 import type { ChartContent } from '../domain/content.ts';
-import { type ChartMessages, fill } from '../domain/messages.ts';
-import type { FormOf } from '../domain/questions.ts';
+import { fill, SPREAD_ENGLISH, type SpreadMessages } from '../domain/messages.ts';
+import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps } from '../domain/root.ts';
 import { numberTexts } from '../model/axes/texts.ts';
 import { type Bin, quantile } from '../model/bins.ts';
@@ -61,6 +61,9 @@ interface Step extends Bin {
 
 const Chart = createChart<Step>();
 
+/** The compiler compares the list with the one of the package. */
+const FORMS: typeof CHART_QUESTIONS.spread = ['bars', 'dots', 'curve', 'bands', 'mirror'];
+
 /** 10, 25, 50, 75 and 90 percent of the values lie below these numbers. */
 type Parts = readonly [number, number, number, number, number];
 const PARTS = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
@@ -99,7 +102,7 @@ function dotUnit(data: readonly Bin[]): number {
 function explanation(
   form: FormOf<'spread'>,
   { data, label }: SpreadProps,
-  messages: ChartMessages,
+  messages: SpreadMessages,
   full: (value: number) => string,
 ): string | undefined {
   if (form === 'dots') return fill(messages.dotUnit, { count: full(dotUnit(data)), label });
@@ -132,8 +135,8 @@ function explanation(
  */
 export function Spread(props: SpreadProps): ChartContent {
   const { data, label, format, figure, note, footer, form: own, ...rest } = props;
-  const form = useForm('spread', own);
-  const messages = useMessages(props.messages);
+  const form = useForm('spread', FORMS, own);
+  const messages = useMessages(SPREAD_ENGLISH, props.messages);
   const shared = useSharedSettings();
   const width = data.length ? data[0].to - data[0].from : 1;
   const step = Number.isFinite(width) ? width : 1;

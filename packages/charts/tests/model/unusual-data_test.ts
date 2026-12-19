@@ -1,7 +1,12 @@
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from '@std/assert';
+import { findProblems, problemText } from '../../src/model/problems.ts';
 import { pointAt } from '../../src/model/point.ts';
 import { ENGLISH } from '../../src/domain/messages.ts';
-import { BAR, days, LINE, mark, model } from './fixtures.ts';
+import { BAR, days, LINE, mark, model, rowsOf } from './fixtures.ts';
+
+/** What a developer reads about the rows. */
+const problemsOf = (rows: readonly object[]) =>
+  findProblems(rowsOf(rows), 'day', [LINE]).map(problemText);
 
 Deno.test('rows in another order are sorted, and the data of the app stays as it is', () => {
   const rows = days('2026-05-12', [1, 2, 3]).reverse();
@@ -9,14 +14,15 @@ Deno.test('rows in another order are sorted, and the data of the app stays as it
   const chart = model(rows);
   assertEquals(chart.series[0].values, [1, 2, 3]);
   assertEquals(rows, before);
-  assertEquals(chart.problems, []);
+  assertEquals(problemsOf(rows), []);
 });
 
 Deno.test('of two rows with the same position, the later one applies with a warning', () => {
   const [first, second] = days('2026-05-12', [1, 2]);
-  const chart = model([first, second, { ...first, invitations: 9 }]);
+  const rows = [first, second, { ...first, invitations: 9 }];
+  const chart = model(rows);
   assertEquals(chart.series[0].values, [9, 2]);
-  assertEquals(chart.problems, [
+  assertEquals(problemsOf(rows), [
     'Positions that repeat in "day": 1. Only the last row of each one shows. Add these rows up ' +
     'before you pass them.',
   ]);
@@ -28,13 +34,14 @@ Deno.test('names keep the order of the app', () => {
 });
 
 Deno.test('a row without a position is left out with a warning', () => {
-  const chart = model([
+  const rows = [
     ...days('2026-05-12', [1, 2]),
     { day: null, invitations: 3 },
     { day: new Date(NaN), invitations: 4 },
-  ]);
+  ];
+  const chart = model(rows);
   assertEquals(chart.series[0].values, [1, 2]);
-  assertEquals(chart.problems, [
+  assertEquals(problemsOf(rows), [
     'Rows without a position in "day": 2. The chart leaves them out. Give each row a value in ' +
     'this column.',
   ]);
@@ -62,11 +69,12 @@ Deno.test('a chart without a value or without a row is empty', () => {
   assert(model([]).empty);
   assert(model(days('2026-05-12', [null, undefined, null])).empty);
   assertEquals(model([]).shown, [0, -1]);
-  assertEquals(model([]).problems, []);
+  assertEquals(problemsOf([]), []);
 });
 
 Deno.test('a value that is not a number is a gap with a warning', () => {
-  const chart = model(days('2026-05-12', [1, NaN, Infinity, 'many', '', '4.50', null]));
+  const rows = days('2026-05-12', [1, NaN, Infinity, 'many', '', '4.50', null]);
+  const chart = model(rows);
   assertEquals(chart.series[0].values, [1, null, null, null, null, 4.5, null]);
   assertEquals(chart.series[0].high.map((value) => value === null), [
     false,
@@ -77,7 +85,7 @@ Deno.test('a value that is not a number is a gap with a warning', () => {
     false,
     true,
   ]);
-  assertEquals(chart.problems, [
+  assertEquals(problemsOf(rows), [
     'Values that are not numbers in "invitations": 4. They show as gaps. Use null for a missing ' +
     'value.',
   ]);
