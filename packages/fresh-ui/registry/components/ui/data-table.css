@@ -73,13 +73,13 @@
   overflow-wrap: anywhere;
 }
 .ns-data-grid__header-cell {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-2xs);
   font-weight: var(--ns-weight-label, 500);
   color: var(--ns-muted-fg);
 }
 .ns-data-grid__cell-num {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   font-variant-numeric: tabular-nums;
 }
 .ns-data-grid__cell[data-variant='num'] {
@@ -208,7 +208,7 @@
   .ns-data-grid__cell-label:not(:empty) {
     display: inline-block;
     margin-inline-end: var(--ns-space-2);
-    font-family: var(--ns-font-mono);
+    font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
     font-size: var(--ns-text-2xs);
     color: var(--ns-muted-fg);
   }
@@ -255,12 +255,11 @@
   }
 
   & [data-scope='data-table'][data-part='header-cell'] {
-    font-family: var(--ns-font-mono);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
     letter-spacing: var(--ns-tracking-label);
-    color: var(--ns-muted-fg);
+    text-transform: var(--ns-label-case);
   }
 
   & [data-scope='data-table'][data-part='head'] {
@@ -294,9 +293,6 @@
   /* Small owned labels need contextual ink on the selected surface and its hover tint. */
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']) > .ns-data-grid__cell > .ns-data-grid__cell-label {
     color: color-mix(in srgb, var(--ns-muted-fg) 80%, var(--ns-fg));
-  }
-  & [data-scope='data-table'][data-part='header-cell'] {
-    text-transform: uppercase;
   }
   & [data-scope='data-table'][data-part='selection'] > input {
     accent-color: var(--ns-marker);

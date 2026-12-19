@@ -10283,6 +10283,14 @@
           "$type": "dimension",
           "$value": "{primitive.v0517}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{primitive.v0546}"
@@ -10473,6 +10481,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       },
       "dark": {
@@ -20756,6 +20772,14 @@
           "$type": "dimension",
           "$value": "{primitive.v0517}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{primitive.v0546}"
@@ -20954,6 +20978,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       }
     }
@@ -33893,6 +33925,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -34143,6 +34183,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -47078,6 +47126,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -47336,6 +47392,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -60275,6 +60339,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -60525,6 +60597,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -73460,6 +73540,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -73718,6 +73806,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -86657,6 +86753,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -86907,6 +87011,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -99842,6 +99954,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -100100,6 +100220,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -113039,6 +113167,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -113289,6 +113425,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -126224,6 +126368,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -126482,6 +126634,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -139421,6 +139581,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -139671,6 +139839,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -152606,6 +152782,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -152864,6 +153048,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -165803,6 +165995,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -166053,6 +166253,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -178988,6 +179196,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -179246,6 +179462,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -192185,6 +192409,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -192435,6 +192667,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       },
       "dark": {
@@ -205370,6 +205610,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -205628,6 +205876,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       }
     }
@@ -218567,6 +218823,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -218817,6 +219081,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -231752,6 +232024,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -232010,6 +232290,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -244949,6 +245237,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -245199,6 +245495,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       },
       "dark": {
@@ -258134,6 +258438,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -258392,6 +258704,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       }
     }
@@ -271331,6 +271651,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -271581,6 +271909,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -284516,6 +284852,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -284774,6 +285118,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -297713,6 +298065,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -297963,6 +298323,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -310898,6 +311266,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -311156,6 +311532,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -324095,6 +324479,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -324345,6 +324737,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -337280,6 +337680,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -337538,6 +337946,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -350477,6 +350893,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -350727,6 +351151,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -363662,6 +364094,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -363920,6 +364360,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -376859,6 +377307,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -377109,6 +377565,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -390044,6 +390508,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -390302,6 +390774,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -403241,6 +403721,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -403491,6 +403979,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -416426,6 +416922,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -416684,6 +417188,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -429623,6 +430135,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -429873,6 +430393,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -442808,6 +443336,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -443066,6 +443602,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -456005,6 +456549,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -456255,6 +456807,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -469190,6 +469750,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -469448,6 +470016,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -482387,6 +482963,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -482637,6 +483221,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -495572,6 +496164,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -495830,6 +496430,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -508769,6 +509377,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -509019,6 +509635,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       },
       "dark": {
@@ -521954,6 +522578,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -522212,6 +522844,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       }
     }
@@ -535151,6 +535791,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -535401,6 +536049,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -548336,6 +548992,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -548594,6 +549258,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }
@@ -561533,6 +562205,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -561783,6 +562463,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       },
       "dark": {
@@ -574718,6 +575406,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -574976,6 +575672,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       }
     }
@@ -587915,6 +588619,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -588165,6 +588877,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       },
       "dark": {
@@ -601100,6 +601820,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{primitive.v0527}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{primitive.v0545}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -601358,6 +602086,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1348}"
         }
       }
     }
@@ -614297,6 +615033,14 @@
           "$type": "dimension",
           "$value": "{context.light.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.light.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.light.radius-control}"
@@ -614547,6 +615291,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       },
       "dark": {
@@ -627482,6 +628234,14 @@
           "$type": "dimension",
           "$value": "{context.dark.text-display}"
         },
+        "tracking-wide": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
+        "label-tracking": {
+          "$type": "dimension",
+          "$value": "{context.dark.tracking-label}"
+        },
         "radius-sm": {
           "$type": "dimension",
           "$value": "{context.dark.radius-control}"
@@ -627740,6 +628500,14 @@
               }
             }
           }
+        },
+        "label-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
+        },
+        "badge-case": {
+          "$type": "number",
+          "$value": "{primitive.v1349}"
         }
       }
     }

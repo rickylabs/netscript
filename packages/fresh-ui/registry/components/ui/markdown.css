@@ -87,7 +87,7 @@
 }
 .ns-markdown ol > li::marker {
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   font-size: var(--ns-text-caption);
 }
 .ns-markdown li {
@@ -163,7 +163,7 @@
 }
 .ns-markdown th {
   border-bottom-color: var(--ns-studio-table-head-rule, var(--ns-border));
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-caption);
   font-weight: var(--ns-weight-caption);
 }

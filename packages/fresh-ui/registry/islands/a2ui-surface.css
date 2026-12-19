@@ -20,7 +20,7 @@
 .ns-a2ui-surface__skeleton-line[data-line='title'] { width: 44%; height: 1rem; }
 .ns-a2ui-surface__skeleton-line[data-line='body'] { width: 88%; }
 .ns-a2ui-surface__skeleton-line[data-line='short'] { width: 62%; }
-.ns-a2ui-surface__skeleton-label { font-family: var(--ns-font-mono); font-size: var(--ns-text-caption, var(--ns-text-xs)); color: var(--ns-muted-fg); }
+.ns-a2ui-surface__skeleton-label { font-family: var(--ns-font-eyebrow, var(--ns-font-mono)); font-size: var(--ns-text-caption, var(--ns-text-xs)); color: var(--ns-muted-fg); }
 @keyframes ns-a2ui-skeleton-pulse { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
 .ns-a2ui-surface__error { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ns-space-3); padding: var(--ns-space-3); border: var(--ns-border-width, 1px) solid var(--ns-destructive-border); border-radius: var(--ns-radius-control, var(--ns-radius-md)); background: var(--ns-destructive-subtle); color: var(--ns-destructive-text, var(--ns-fg)); }
 .ns-a2ui-surface__error-icon { display: inline-flex; flex-shrink: 0; margin-top: 0.125rem; }
@@ -42,19 +42,20 @@
 .ns-a2ui-datetime,
 .ns-a2ui-slider { display: grid; gap: var(--ns-space-1-5); min-width: 0; width: 100%; }
 .ns-a2ui-slider__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ns-space-2); }
-.ns-a2ui-slider__value { font-family: var(--ns-font-mono); font-size: var(--ns-text-caption, var(--ns-text-xs)); font-variant-numeric: tabular-nums; }
+.ns-a2ui-slider__value { font-family: var(--ns-font-data, var(--ns-font-mono)); font-size: var(--ns-text-caption, var(--ns-text-xs)); font-variant-numeric: tabular-nums; }
 .ns-a2ui-slider__input { width: 100%; accent-color: var(--ns-marker, var(--ns-primary)); }
 .ns-a2ui-datetime .ns-input { width: 100%; }
 .ns-a2ui-choice-picker { display: grid; gap: var(--ns-space-2); margin: 0; padding: 0; border: 0; }
 .ns-a2ui-choice-picker__option { display: inline-flex; align-items: center; gap: var(--ns-space-2); font-size: var(--ns-text-body, var(--ns-text-sm)); cursor: pointer; }
 .ns-a2ui-checks { margin: 0; padding: 0; list-style: none; font-size: var(--ns-text-caption, var(--ns-text-xs)); color: var(--ns-destructive-text, var(--ns-destructive)); }
 .ns-a2ui-button-wrap { display: inline-flex; flex-direction: column; gap: var(--ns-space-1); }
-.ns-chart { display: grid; gap: var(--ns-space-2); padding: var(--ns-card-padding, var(--ns-space-4)); border: var(--ns-border-width, 1px) solid var(--ns-card-border, var(--ns-border)); border-radius: var(--ns-radius-card, var(--ns-radius-md)); background: var(--ns-card-bg, var(--ns-surface-raised)); }
+.ns-chart { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr) auto; gap: var(--ns-space-2); padding: var(--ns-card-padding, var(--ns-space-4)); border: var(--ns-border-width, 1px) solid var(--ns-card-border, var(--ns-border)); border-radius: var(--ns-radius-card, var(--ns-radius-md)); background: var(--ns-card-bg, var(--ns-surface-raised)); }
+.ns-chart > * { grid-column: 1 / -1; }
 .ns-chart__title { font-size: var(--ns-text-strong, var(--ns-text-sm)); font-weight: var(--ns-weight-strong, 600); }
 .ns-chart__description { margin: 0; font-size: var(--ns-text-caption, var(--ns-text-xs)); color: var(--ns-muted-fg); }
-.ns-chart__row { display: grid; grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr) auto; align-items: center; gap: var(--ns-space-2-5, 0.625rem); font-size: var(--ns-text-caption, var(--ns-text-xs)); }
-.ns-chart__label { color: var(--ns-muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-chart__row { display: grid; grid-template-columns: subgrid; align-items: center; gap: var(--ns-space-2-5, 0.625rem); font-size: var(--ns-text-caption, var(--ns-text-xs)); }
+.ns-chart__label { min-width: 5rem; color: var(--ns-muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ns-chart__track { display: block; height: 0.5rem; border-radius: var(--ns-radius-control, var(--ns-radius-sm)); background: var(--ns-material-track, var(--ns-muted)); overflow: hidden; }
 .ns-chart__bar { display: block; height: 100%; border-radius: inherit; background: var(--ns-chart-1, var(--ns-primary)); }
-.ns-chart__value { font-family: var(--ns-font-mono); font-variant-numeric: tabular-nums; }
+.ns-chart__value { font-family: var(--ns-font-data, var(--ns-font-mono)); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .ns-a2ui-surface__skeleton-line { animation: none; } }

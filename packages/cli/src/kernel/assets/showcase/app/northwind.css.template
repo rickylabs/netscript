@@ -1,6 +1,6 @@
 .northwind-table-scroll { overflow-x: auto; }
 .northwind-table { width: 100%; border-collapse: collapse; text-align: left; }
-.northwind-table th { padding: .75rem 1rem; font-size: .6875rem; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--ns-muted-fg); border-bottom: 1px solid var(--ns-border); }
+.northwind-table th { padding: .75rem 1rem; font-size: .6875rem; font-weight: 500; letter-spacing: var(--ns-label-tracking, .06em); text-transform: var(--ns-label-case, uppercase); color: var(--ns-muted-fg); border-bottom: 1px solid var(--ns-border); }
 .northwind-table td { padding: 1rem; border-bottom: 1px solid var(--ns-border); vertical-align: middle; font-size: .875rem; }
 .northwind-table td:last-child, .northwind-table th:last-child { text-align: right; white-space: nowrap; }
 .northwind-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; align-items: center; }
@@ -17,7 +17,7 @@
   .northwind-table td { display: flex; flex-direction: column; align-items: flex-start; gap: .375rem; min-width: 0; padding: 0; border: 0; }
   .northwind-table td:first-child { grid-column: 1 / -1; }
   .northwind-table td:first-child strong { font-size: 1rem; }
-  .northwind-table td[data-label]::before { content: attr(data-label); font: 10px var(--ns-font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ns-muted-fg); }
+  .northwind-table td[data-label]::before { content: attr(data-label); font: 10px var(--ns-font-eyebrow, var(--ns-font-mono)); text-transform: var(--ns-label-case, uppercase); letter-spacing: var(--ns-label-tracking, .06em); color: var(--ns-muted-fg); }
   .northwind-table td:last-child { align-items: flex-start; text-align: left; }
   .northwind-table .workspace-owner { min-width: 0; }
   .northwind-table .workspace-record-description { overflow-wrap: anywhere; }

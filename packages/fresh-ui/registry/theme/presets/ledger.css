@@ -1295,7 +1295,7 @@
   --ns-leading-relaxed: 1.7;
   --ns-tracking-tight: -0.02em;
   --ns-tracking-normal: 0;
-  --ns-tracking-wide: 0.12em;
+  --ns-tracking-wide: var(--ns-tracking-label);
   --ns-space-0: 0;
   --ns-space-1: 0.25rem;
   --ns-space-2: 0.5rem;
@@ -1328,7 +1328,7 @@
   --ns-topbar-h: 3.5rem;
   --ns-shell-content: 67.5rem;
   --ns-label-size: 0.6875rem;
-  --ns-label-tracking: 0.06em;
+  --ns-label-tracking: var(--ns-tracking-label);
   --ns-radius-sm: var(--ns-radius-control);
   --ns-radius-md: var(--ns-radius-input);
   --ns-radius-lg: var(--ns-radius-card);
@@ -1463,6 +1463,8 @@
   --ns-chart-diverging-6: #6096d3;
   --ns-chart-diverging-3: #d5aa99;
   --ns-chart-diverging-5: #99b5d5;
+  --ns-label-case: none;
+  --ns-badge-case: none;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -2516,7 +2518,7 @@
   --ns-leading-relaxed: 1.7;
   --ns-tracking-tight: -0.02em;
   --ns-tracking-normal: 0;
-  --ns-tracking-wide: 0.12em;
+  --ns-tracking-wide: var(--ns-tracking-label);
   --ns-space-0: 0;
   --ns-space-1: 0.25rem;
   --ns-space-2: 0.5rem;
@@ -2549,7 +2551,7 @@
   --ns-topbar-h: 3.5rem;
   --ns-shell-content: 67.5rem;
   --ns-label-size: 0.6875rem;
-  --ns-label-tracking: 0.06em;
+  --ns-label-tracking: var(--ns-tracking-label);
   --ns-radius-sm: var(--ns-radius-control);
   --ns-radius-md: var(--ns-radius-input);
   --ns-radius-lg: var(--ns-radius-card);
@@ -2684,6 +2686,8 @@
   --ns-chart-diverging-6: #427bb8;
   --ns-chart-diverging-3: #754c3b;
   --ns-chart-diverging-5: #405a77;
+  --ns-label-case: none;
+  --ns-badge-case: none;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -3130,6 +3134,8 @@
   --ns-chart-diverging-6: #6095d0;
   --ns-chart-diverging-3: #d4a793;
   --ns-chart-diverging-5: #99b2cf;
+  --ns-label-case: uppercase;
+  --ns-badge-case: uppercase;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -3576,6 +3582,8 @@
   --ns-chart-diverging-6: #4079b4;
   --ns-chart-diverging-3: #724834;
   --ns-chart-diverging-5: #3d5670;
+  --ns-label-case: uppercase;
+  --ns-badge-case: uppercase;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);

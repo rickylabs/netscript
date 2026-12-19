@@ -2,12 +2,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ns-space-1);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 0.67rem;
   font-weight: 500;
   line-height: 1.2;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  text-transform: var(--ns-badge-case, uppercase);
+  letter-spacing: calc(var(--ns-tracking-wide) * 2 / 3);
   padding: var(--ns-space-0-5) var(--ns-space-2);
   border-radius: var(--ns-radius-sm);
   white-space: nowrap;
@@ -79,7 +79,6 @@
 :root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='badge'][data-part='root'] {
-    font-family: var(--ns-font-mono);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
@@ -88,7 +87,6 @@
     padding: 0 var(--ns-badge-padding-x);
     border-radius: var(--ns-radius-badge);
     border-width: var(--ns-border-width);
-    text-transform: none;
   }
 
   & [data-scope='badge'][data-part='root'][data-variant='primary'] {

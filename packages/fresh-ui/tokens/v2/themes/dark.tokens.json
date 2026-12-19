@@ -15537,6 +15537,32 @@
           ]
         }
       }
+    },
+    "label-case": {
+      "$type": "number",
+      "$value": "{context.dark.label-case}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-label-case",
+          "category": [
+            "semantic",
+            "label-case"
+          ]
+        }
+      }
+    },
+    "badge-case": {
+      "$type": "number",
+      "$value": "{context.dark.badge-case}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-badge-case",
+          "category": [
+            "semantic",
+            "badge-case"
+          ]
+        }
+      }
     }
   }
 }

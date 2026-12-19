@@ -45,7 +45,7 @@
     color: var(--ns-destructive-fg);
     padding-inline: var(--ns-space-1);
     border-radius: var(--ns-radius-full);
-    font: var(--ns-text-2xs)/16px var(--ns-font-mono);
+    font: var(--ns-text-2xs)/16px var(--ns-font-eyebrow, var(--ns-font-mono));
   }
   & [data-part='dot'] {
     height: 8px;
@@ -165,7 +165,7 @@
   }
   & h3 {
     font: var(--ns-text-caption)/1 var(--ns-font-sans);
-    text-transform: uppercase;
+    text-transform: var(--ns-label-case, uppercase);
     color: var(--ns-muted-fg);
   }
 }
@@ -256,7 +256,7 @@
     overflow: hidden;
   }
   & [data-part='channel-badge'] {
-    font-family: var(--ns-font-mono);
+    font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   }
   & [data-part='quick-actions'] {
     display: flex;

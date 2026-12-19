@@ -78,6 +78,24 @@ dark, `data-density` for the preset density, and Studio `data-flavor`.
 `data-density` reports the preset's effective geometry; it is not a separate
 density toggle that overrides that preset.
 
+## Text case roles
+
+Two code-owned roles decide whether short labels are written in capitals:
+
+| Role | Value | Use |
+| --- | --- | --- |
+| `label-case` | `uppercase` in NS One, Studio Utility, Brutal and Pixel, otherwise `none` | Eyebrows, column heads, group labels |
+| `badge-case` | `uppercase` in NS One, Brutal, Pixel, Signal, Studio Signal and Terminal, otherwise `none` | Badges and status words |
+
+Component CSS reads them through `text-transform: var(--ns-label-case, uppercase)`
+and never writes `uppercase` itself. In a preset with `label-case: none`,
+`tracking-wide` and `label-tracking` follow `tracking-label`, because wide
+tracking belongs to capitals. Labels take their font from `font-eyebrow`;
+`font-mono` is for code, keys, ids and paths.
+
+DTCG 2025.10 has no text case type. The token is a number, 1 for capitals and 0
+for the written case, and `$extensions.netscript.css` holds the CSS keyword.
+
 ## Motion roles
 
 Motion is code-owned: Figma has no motion collection. The four speed pairs

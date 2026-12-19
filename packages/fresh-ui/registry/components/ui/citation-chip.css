@@ -15,7 +15,7 @@
   border-radius: var(--ns-radius-sm);
   background: var(--ns-primary-subtle);
   color: var(--ns-primary);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-3xs);
   font-weight: 600;
   line-height: 1;
@@ -52,7 +52,6 @@
     border-color: transparent;
     background: var(--ns-muted);
     color: var(--ns-muted-fg);
-    font-family: var(--ns-font-mono);
     font-size: var(--ns-text-caption);
     line-height: var(--ns-leading-caption);
     font-weight: var(--ns-weight-caption);

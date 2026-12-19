@@ -23,7 +23,7 @@
   line-height: var(--ns-leading-label);
   font-weight: var(--ns-weight-label);
   letter-spacing: var(--ns-tracking-wide);
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
   list-style: none;
   cursor: pointer;
 }

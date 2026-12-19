@@ -282,7 +282,7 @@
   align-items: center;
   gap: var(--ns-space-2);
   min-width: 0;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-sm);
   font-weight: 500;
   color: inherit;
@@ -335,7 +335,7 @@
   display: flex;
   align-items: center;
   gap: var(--ns-space-1-5);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 0.72rem;
   line-height: 1;
   font-weight: 500;
@@ -470,7 +470,7 @@
   padding: var(--ns-space-1-5) var(--ns-space-3);
 }
 .ns-dashboard__sidebar-env-label {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 0.625rem;
   font-weight: 500;
   letter-spacing: 0.04em;
@@ -495,11 +495,11 @@
 .ns-dashboard__nav-group-label {
   display: block;
   padding: var(--ns-space-3) var(--ns-space-3) var(--ns-space-1-5);
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: 0.625rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
+  text-transform: var(--ns-label-case, uppercase);
+  letter-spacing: calc(var(--ns-tracking-wide) * 4 / 3);
   color: var(--ns-muted-fg);
 }
 summary.ns-dashboard__nav-group-label {
@@ -568,7 +568,7 @@ summary.ns-dashboard__nav-group-label {
   opacity: var(--ns-deco-marker);
 }
 .ns-dashboard__nav-count {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
 }
 .ns-dashboard__nav-chevron {
@@ -1074,7 +1074,6 @@ summary.ns-dashboard__nav-group-label {
   }
 
   & [data-scope='sidebar'][data-part='nav-group-label'] {
-    font-family: var(--ns-font-eyebrow);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-eyebrow);
     line-height: var(--ns-leading-label);
@@ -1252,9 +1251,6 @@ summary.ns-dashboard__nav-group-label {
   & [data-scope='tabs'][data-part='trigger']:hover:not(:disabled) {
     background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
       transparent);
-  }
-  & [data-scope='sidebar'][data-part='nav-group-label'] {
-    text-transform: uppercase;
   }
 }
 

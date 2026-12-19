@@ -694,10 +694,6 @@
         "$type": "dimension",
         "$value": "{primitive.v0526}"
       },
-      "tracking-wide": {
-        "$type": "dimension",
-        "$value": "{primitive.v0527}"
-      },
       "space-0": {
         "$type": "dimension",
         "$value": "{primitive.v0526}"
@@ -825,10 +821,6 @@
       "label-size": {
         "$type": "dimension",
         "$value": "{primitive.v0519}"
-      },
-      "label-tracking": {
-        "$type": "dimension",
-        "$value": "{primitive.v0545}"
       },
       "radius-full": {
         "$type": "dimension",
@@ -2125,10 +2117,6 @@
         "$type": "dimension",
         "$value": "{primitive.v0526}"
       },
-      "tracking-wide": {
-        "$type": "dimension",
-        "$value": "{primitive.v0527}"
-      },
       "space-0": {
         "$type": "dimension",
         "$value": "{primitive.v0526}"
@@ -2256,10 +2244,6 @@
       "label-size": {
         "$type": "dimension",
         "$value": "{primitive.v0519}"
-      },
-      "label-tracking": {
-        "$type": "dimension",
-        "$value": "{primitive.v0545}"
       },
       "radius-full": {
         "$type": "dimension",
@@ -18390,6 +18374,32 @@
           "category": [
             "semantic",
             "chart-diverging-5"
+          ]
+        }
+      }
+    },
+    "label-case": {
+      "$type": "number",
+      "$value": "{context.light.label-case}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-label-case",
+          "category": [
+            "semantic",
+            "label-case"
+          ]
+        }
+      }
+    },
+    "badge-case": {
+      "$type": "number",
+      "$value": "{context.light.badge-case}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-badge-case",
+          "category": [
+            "semantic",
+            "badge-case"
           ]
         }
       }

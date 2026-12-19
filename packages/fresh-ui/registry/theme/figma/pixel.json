@@ -316,6 +316,16 @@
       }
     },
     {
+      "name": "badge-case",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-badge-case)",
+      "values": {
+        "Light": 1,
+        "Dark": 1
+      }
+    },
+    {
       "name": "badge-height",
       "type": "FLOAT",
       "scopes": [],
@@ -5363,6 +5373,16 @@
       "values": {
         "Light": 20,
         "Dark": 20
+      }
+    },
+    {
+      "name": "label-case",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-label-case)",
+      "values": {
+        "Light": 1,
+        "Dark": 1
       }
     },
     {

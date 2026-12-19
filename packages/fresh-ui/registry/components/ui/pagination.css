@@ -102,7 +102,7 @@
   line-height: var(--ns-leading-label, var(--ns-leading-caption));
   font-weight: var(--ns-weight-eyebrow, 400);
   letter-spacing: var(--ns-tracking-label, var(--ns-label-tracking));
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case, uppercase);
   color: var(--ns-muted-fg);
 }
 .ns-pagination__title {

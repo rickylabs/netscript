@@ -30,7 +30,7 @@
 }
 
 .ns-message__model {
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-eyebrow, var(--ns-font-mono));
   font-size: var(--ns-text-2xs);
   color: var(--ns-muted-fg);
 }
@@ -281,8 +281,6 @@
 
   & [data-scope='msg-action'][data-part='root']:hover:not(:disabled) {
     background: var(--ns-muted);
-    box-shadow: none;
-    transform: none;
     opacity: 1;
   }
 

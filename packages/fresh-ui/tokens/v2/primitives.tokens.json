@@ -17698,6 +17698,26 @@
           ]
         }
       }
+    },
+    "v1348": {
+      "$type": "number",
+      "$value": 1,
+      "$description": "Text case of small labels and badges: 1 is uppercase, 0 keeps the written case.",
+      "$extensions": {
+        "netscript": {
+          "css": "uppercase"
+        }
+      }
+    },
+    "v1349": {
+      "$type": "number",
+      "$value": 0,
+      "$description": "Text case of small labels and badges: 1 is uppercase, 0 keeps the written case.",
+      "$extensions": {
+        "netscript": {
+          "css": "none"
+        }
+      }
     }
   }
 }

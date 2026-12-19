@@ -2,7 +2,7 @@
 .ns-trace > [data-part='list'] { list-style: none; margin: 0; padding: 0; }
 .ns-trace__header { display: flex; justify-content: space-between; gap: var(--ns-control-gap); margin-block-end: var(--ns-space-2); }
 .ns-trace [data-part='title'] { min-inline-size: 0; font-weight: var(--ns-weight-strong); overflow-wrap: anywhere; }
-.ns-trace [data-part='duration'] { margin-inline-start: auto; flex: none; color: var(--ns-muted-fg); font-family: var(--ns-font-mono); font-size: var(--ns-text-caption); font-weight: normal; }
+.ns-trace [data-part='duration'] { margin-inline-start: auto; flex: none; color: var(--ns-muted-fg); font-family: var(--ns-font-data, var(--ns-font-mono)); font-size: var(--ns-text-caption); font-weight: normal; }
 .ns-trace__line { position: relative; min-inline-size: 0; padding-block-end: var(--ns-space-2); list-style: none; }
 .ns-trace__summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-control-gap); min-block-size: 20px; line-height: var(--ns-leading-small); }
 summary.ns-trace__summary { cursor: pointer; list-style: none; }

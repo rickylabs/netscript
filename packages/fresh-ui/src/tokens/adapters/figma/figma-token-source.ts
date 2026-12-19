@@ -14,7 +14,7 @@ import {
 } from '../../domain/token-presets.ts';
 import { figmaPrimitive, legacyPrimitive } from '../token-values.ts';
 import { applyLegacyGaps } from '../../domain/legacy-role-aliases.ts';
-import { addChartRoles, addMotionRoles } from './code-owned-role-tokens.ts';
+import { addChartRoles, addLabelRoles, addMotionRoles } from './code-owned-role-tokens.ts';
 import { nameMigrations } from '../../assets/metadata.generated.ts';
 
 /** The pre-S1 manifest is evidence and the value source for NS One. */
@@ -291,7 +291,7 @@ export function importFigmaTokens(
     }
     presets[preset.id] = { context: contexts };
   }
-  // Code-owned motion and dataviz roles run after every Figma value, so their few new
+  // Code-owned motion, dataviz and label roles run after every Figma value, so their few new
   // primitives append after Figma's and never renumber them.
   const sink = { lift, role };
   for (const preset of TOKEN_PRESETS) {
@@ -300,6 +300,7 @@ export function importFigmaTokens(
       const values = contexts[scheme] as TokenDocument;
       addMotionRoles(values, sink);
       addChartRoles(values, scheme, preset, sink);
+      addLabelRoles(values, scheme, preset, sink);
     }
   }
   const schemes = { light: {}, dark: {} } as Record<'light' | 'dark', TokenDocument>;

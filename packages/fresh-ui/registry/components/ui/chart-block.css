@@ -10,21 +10,26 @@
   color: var(--ns-muted-fg);
 }
 
-/* Horizontal bars */
+/* Horizontal bars; the longest label sets the column. */
 .ns-chart {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr) auto;
   gap: var(--ns-space-2);
+}
+
+.ns-chart > * {
+  grid-column: 1 / -1;
 }
 
 .ns-chart__row {
   display: grid;
-  grid-template-columns: minmax(5rem, 0.3fr) minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: var(--ns-space-2);
 }
 
 .ns-chart__label {
+  min-width: 5rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -49,7 +54,7 @@
 
 .ns-chart__value {
   text-align: end;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   font-size: var(--ns-text-2xs);
   color: var(--ns-fg);
 }
@@ -73,7 +78,7 @@
   flex-direction: column;
   justify-content: space-between;
   text-align: end;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   font-size: var(--ns-text-3xs);
   color: var(--ns-muted-fg);
 }
@@ -115,7 +120,7 @@
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-family: var(--ns-font-mono);
+  font-family: var(--ns-font-data, var(--ns-font-mono));
   font-size: var(--ns-text-3xs);
   color: var(--ns-fg);
 }
