@@ -1,0 +1,33 @@
+name: Deploy guide container
+# Builds and starts the exact Dockerfile from the deploy guide.
+# It installs the CLI from JSR, so dispatch it with a new version after each release.
+on:
+  pull_request:
+    paths:
+      - 'docs/site/orchestration-runtime/how-to/deploy.md'
+      - '.llm/tools/docs/check-deploy-container.ts'
+      - '.github/workflows/deploy-container.yml'
+  workflow_dispatch:
+    inputs:
+      cli_version:
+        description: Published @netscript/cli and @netscript/service version
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: deploy-container-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  deploy-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - name: Build, start and stop the documented image
+        env:
+          CLI_VERSION: ${{ inputs.cli_version || '0.0.12-canary.7' }}
+        run: deno run -A .llm/tools/docs/check-deploy-container.ts --cli-version "$CLI_VERSION"
