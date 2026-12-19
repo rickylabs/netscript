@@ -14,6 +14,7 @@ import {
   CHART_SEQUENTIAL_WEIGHTS,
   chartSequentialAnchor,
   CODE_OWNED_MOTION_ROLES,
+  MONOSPACE_NUMBER_PRESETS,
   UPPERCASE_BADGE_PRESETS,
   UPPERCASE_LABEL_PRESETS,
 } from './code-owned-roles.ts';
@@ -40,6 +41,19 @@ export function addMotionRoles(values: TokenDocument, sink: CodeOwnedRoleSink): 
     values[motion.name] = tokenAlias(sink.lift(literal), literal.$type);
     sink.role(motion.name, literal, ['motion', motion.name]);
   }
+}
+
+/** Add the font role of counts, record ids and durations to one preset context. */
+export function addNumberFontRole(
+  values: TokenDocument,
+  scheme: 'light' | 'dark',
+  preset: TokenPreset,
+  sink: CodeOwnedRoleSink,
+): void {
+  const source = MONOSPACE_NUMBER_PRESETS.has(preset.id) ? 'font-mono' : 'font-data';
+  const token = tokenAlias(`context.${scheme}.${source}`, 'fontFamily');
+  values['font-number'] = token;
+  sink.role('font-number', token, ['semantic', 'font-number']);
 }
 
 /**

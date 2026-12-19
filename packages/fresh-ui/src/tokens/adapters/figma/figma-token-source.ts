@@ -14,7 +14,12 @@ import {
 } from '../../domain/token-presets.ts';
 import { figmaPrimitive, legacyPrimitive } from '../token-values.ts';
 import { applyLegacyGaps } from '../../domain/legacy-role-aliases.ts';
-import { addChartRoles, addLabelRoles, addMotionRoles } from './code-owned-role-tokens.ts';
+import {
+  addChartRoles,
+  addLabelRoles,
+  addMotionRoles,
+  addNumberFontRole,
+} from './code-owned-role-tokens.ts';
 import { nameMigrations } from '../../assets/metadata.generated.ts';
 
 /** The pre-S1 manifest is evidence and the value source for NS One. */
@@ -301,6 +306,7 @@ export function importFigmaTokens(
       addMotionRoles(values, sink);
       addChartRoles(values, scheme, preset, sink);
       addLabelRoles(values, scheme, preset, sink);
+      addNumberFontRole(values, scheme, preset, sink);
     }
   }
   const schemes = { light: {}, dark: {} } as Record<'light' | 'dark', TokenDocument>;

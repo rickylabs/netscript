@@ -4526,6 +4526,16 @@
       }
     },
     {
+      "name": "font-number",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-font-number)",
+      "values": {
+        "Light": "Geist Mono",
+        "Dark": "Geist Mono"
+      }
+    },
+    {
       "name": "font-sans",
       "type": "STRING",
       "scopes": [],

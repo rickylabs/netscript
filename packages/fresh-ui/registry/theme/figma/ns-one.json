@@ -4526,6 +4526,16 @@
       }
     },
     {
+      "name": "font-number",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-font-number)",
+      "values": {
+        "Light": "DM Mono, ui-monospace, Cascadia Code, Fira Code, monospace",
+        "Dark": "DM Mono, ui-monospace, Cascadia Code, Fira Code, monospace"
+      }
+    },
+    {
       "name": "font-sans",
       "type": "STRING",
       "scopes": [],

@@ -10489,6 +10489,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -20986,6 +20990,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -34191,6 +34199,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-mono}"
         }
       },
       "dark": {
@@ -47400,6 +47412,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-mono}"
         }
       }
     }
@@ -60605,6 +60621,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -73814,6 +73834,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -87019,6 +87043,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -100228,6 +100256,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -113433,6 +113465,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -126642,6 +126678,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -139847,6 +139887,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -153056,6 +153100,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -166261,6 +166309,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -179470,6 +179522,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -192675,6 +192731,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -205884,6 +205944,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -219089,6 +219153,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -232298,6 +232366,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -245503,6 +245575,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -258712,6 +258788,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -271917,6 +271997,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -285126,6 +285210,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -298331,6 +298419,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -311540,6 +311632,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -324745,6 +324841,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -337954,6 +338054,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -351159,6 +351263,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -364368,6 +364476,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -377573,6 +377685,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -390782,6 +390898,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -403987,6 +404107,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -417196,6 +417320,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -430401,6 +430529,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -443610,6 +443742,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -456815,6 +456951,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -470024,6 +470164,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -483229,6 +483373,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -496438,6 +496586,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -509643,6 +509795,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -522852,6 +523008,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -536057,6 +536217,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -549266,6 +549430,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -562471,6 +562639,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -575680,6 +575852,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -588885,6 +589061,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -602094,6 +602274,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1348}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }
@@ -615299,6 +615483,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.light.font-data}"
         }
       },
       "dark": {
@@ -628508,6 +628696,10 @@
         "badge-case": {
           "$type": "number",
           "$value": "{primitive.v1349}"
+        },
+        "font-number": {
+          "$type": "fontFamily",
+          "$value": "{context.dark.font-data}"
         }
       }
     }

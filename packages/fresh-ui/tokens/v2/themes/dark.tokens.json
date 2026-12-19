@@ -15563,6 +15563,19 @@
           ]
         }
       }
+    },
+    "font-number": {
+      "$type": "fontFamily",
+      "$value": "{context.dark.font-number}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-font-number",
+          "category": [
+            "semantic",
+            "font-number"
+          ]
+        }
+      }
     }
   }
 }

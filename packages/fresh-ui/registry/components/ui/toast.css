@@ -11,11 +11,17 @@
   color: var(--ns-card-fg);
   box-shadow:
     var(--ns-shadow-lg),
-    var(--ns-shadow-control-x, 4px) var(--ns-shadow-control-y, 4px) 0
-      color-mix(in srgb, var(--ns-border-strong) 70%, transparent),
+    4px 4px 0 color-mix(in srgb, var(--ns-border-strong) 70%, transparent),
     0 0 0 1px color-mix(in srgb, var(--ns-fg) 3%, transparent) inset;
   overflow: hidden;
   pointer-events: auto;
+}
+
+/* Other themes raise the toast with their own shadow. */
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-toast {
+  box-shadow:
+    var(--ns-shadow-lg),
+    0 0 0 1px color-mix(in srgb, var(--ns-fg) 3%, transparent) inset;
 }
 
 :where(.ns-toast)[data-type='success'] {

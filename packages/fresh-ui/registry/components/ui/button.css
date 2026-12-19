@@ -178,8 +178,7 @@
 :where(.ns-btn):is([data-size='icon'], [data-icon='true']) {
   padding: var(--ns-space-2);
   aspect-ratio: 1;
-  /* The visually-hidden label span is still a flex item; without this the
-     inherited gap pushes the glyph ~4px off center. */
+  /* The hidden label is a flex item; a gap would move the icon. */
   gap: 0;
 }
 

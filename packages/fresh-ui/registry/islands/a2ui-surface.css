@@ -42,7 +42,7 @@
 .ns-a2ui-datetime,
 .ns-a2ui-slider { display: grid; gap: var(--ns-space-1-5); min-width: 0; width: 100%; }
 .ns-a2ui-slider__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ns-space-2); }
-.ns-a2ui-slider__value { font-family: var(--ns-font-data, var(--ns-font-mono)); font-size: var(--ns-text-caption, var(--ns-text-xs)); font-variant-numeric: tabular-nums; }
+.ns-a2ui-slider__value { font-family: var(--ns-font-number, var(--ns-font-mono)); font-size: var(--ns-text-caption, var(--ns-text-xs)); font-variant-numeric: tabular-nums; }
 .ns-a2ui-slider__input { width: 100%; accent-color: var(--ns-marker, var(--ns-primary)); }
 .ns-a2ui-datetime .ns-input { width: 100%; }
 .ns-a2ui-choice-picker { display: grid; gap: var(--ns-space-2); margin: 0; padding: 0; border: 0; }
@@ -57,5 +57,5 @@
 .ns-chart__label { min-width: 5rem; color: var(--ns-muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ns-chart__track { display: block; height: 0.5rem; border-radius: var(--ns-radius-control, var(--ns-radius-sm)); background: var(--ns-material-track, var(--ns-muted)); overflow: hidden; }
 .ns-chart__bar { display: block; height: 100%; border-radius: inherit; background: var(--ns-chart-1, var(--ns-primary)); }
-.ns-chart__value { font-family: var(--ns-font-data, var(--ns-font-mono)); font-variant-numeric: tabular-nums; }
+.ns-chart__value { font-family: var(--ns-font-number, var(--ns-font-mono)); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .ns-a2ui-surface__skeleton-line { animation: none; } }

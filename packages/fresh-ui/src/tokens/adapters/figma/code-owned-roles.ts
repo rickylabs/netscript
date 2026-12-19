@@ -107,6 +107,12 @@ export const UPPERCASE_BADGE_PRESETS: ReadonlySet<string> = new Set([
   'terminal',
 ]);
 
+/**
+ * Presets that set counts, record ids and durations in their monospace font, next to figures in
+ * `font-data` of another family. Every other preset uses `font-data` for both.
+ */
+export const MONOSPACE_NUMBER_PRESETS: ReadonlySet<string> = new Set(['studio-utility']);
+
 /** One categorical slot: shared ramp hue, its light step and its dark step. */
 export type ChartRampSlot = readonly [hue: string, light: number, dark: number];
 

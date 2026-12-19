@@ -78,7 +78,7 @@ dark, `data-density` for the preset density, and Studio `data-flavor`.
 `data-density` reports the preset's effective geometry; it is not a separate
 density toggle that overrides that preset.
 
-## Text case roles
+## Text case and number font roles
 
 Two code-owned roles decide whether short labels are written in capitals:
 
@@ -90,8 +90,12 @@ Two code-owned roles decide whether short labels are written in capitals:
 Component CSS reads them through `text-transform: var(--ns-label-case, uppercase)`
 and never writes `uppercase` itself. In a preset with `label-case: none`,
 `tracking-wide` and `label-tracking` follow `tracking-label`, because wide
-tracking belongs to capitals. Labels take their font from `font-eyebrow` and
-figures from `font-data`; `font-mono` is for code, keys, ids and paths.
+tracking belongs to capitals.
+
+Labels take their font from `font-eyebrow`. Counts, record ids and durations take
+it from the code-owned role `font-number`: the monospace font in Studio Utility,
+`font-data` in every other preset. `font-mono` is for code, keys, hashes,
+addresses and paths.
 
 A theme that sets capitals on a few captions only, such as Cupertino and Liquid,
 keeps `none` here. Its component style draws those captions.

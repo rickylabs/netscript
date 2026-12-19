@@ -79,7 +79,7 @@
   color: var(--ns-muted-fg);
 }
 .ns-data-grid__cell-num {
-  font-family: var(--ns-font-data, var(--ns-font-mono));
+  font-family: var(--ns-font-number, var(--ns-font-mono));
   font-variant-numeric: tabular-nums;
 }
 .ns-data-grid__cell[data-variant='num'] {

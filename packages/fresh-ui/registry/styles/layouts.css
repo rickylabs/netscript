@@ -568,7 +568,7 @@ summary.ns-dashboard__nav-group-label {
   opacity: var(--ns-deco-marker);
 }
 .ns-dashboard__nav-count {
-  font-family: var(--ns-font-data, var(--ns-font-mono));
+  font-family: var(--ns-font-number, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
 }
 .ns-dashboard__nav-chevron {

@@ -4526,6 +4526,16 @@
       }
     },
     {
+      "name": "font-number",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-font-number)",
+      "values": {
+        "Light": "Instrument Sans",
+        "Dark": "Instrument Sans"
+      }
+    },
+    {
       "name": "font-sans",
       "type": "STRING",
       "scopes": [],

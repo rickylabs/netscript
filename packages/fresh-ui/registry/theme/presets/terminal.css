@@ -1465,6 +1465,7 @@
   --ns-chart-diverging-5: #9bb6d5;
   --ns-label-case: none;
   --ns-badge-case: uppercase;
+  --ns-font-number: var(--ns-font-data);
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -2688,6 +2689,7 @@
   --ns-chart-diverging-5: #364f6b;
   --ns-label-case: none;
   --ns-badge-case: uppercase;
+  --ns-font-number: var(--ns-font-data);
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -3136,6 +3138,7 @@
   --ns-chart-diverging-5: #99b2cf;
   --ns-label-case: uppercase;
   --ns-badge-case: uppercase;
+  --ns-font-number: var(--ns-font-data);
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -3584,6 +3587,7 @@
   --ns-chart-diverging-5: #3d5670;
   --ns-label-case: uppercase;
   --ns-badge-case: uppercase;
+  --ns-font-number: var(--ns-font-data);
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
