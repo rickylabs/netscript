@@ -38,6 +38,7 @@ gates. Its own archetype-specific gates are `F-DEPLOY-*` (see below).
 | F-17 Abstract-derived co-location lint | required | required | required | required | required | required | required |
 | F-18 Sub-barrel lint              | required | required | required | required | required | required | required |
 | F-19 Scoped source gate runners   | required | required | required | required | required | required | required |
+| F-21 Public copy check            | required | required | required | required | required | required | required |
 
 ## Archetype-specific Gates
 

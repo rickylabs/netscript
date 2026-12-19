@@ -21,6 +21,12 @@ All paths are under `.llm/tools/fitness/`.
 | `check-doctrine.ts`        | Mechanical doctrine evaluator — axioms A1..A14 + anti-patterns AP-1..AP-30 at the granularity that can be checked mechanically; findings tagged `A##`/`AP-##`/`F-DOCT-##`. Takes `--root <pkg>` (defaults to repo-wide with no root).      | per-root anti-pattern coverage (`--root <pkg>`); this is the script `deno task arch:check` runs |
 | `audit-jsr-package.ts`     | Single-package JSR + doctrine audit; internal gates F-1 (folder vocabulary), F-2 (file-count caps), F-3 (no `I`-prefix), F-4 (no helpers/utils dumping ground), F-5 (`mod.ts` present), F-6 (`deno.json` JSR-valid), F-7 (publish dry-run clean); also docs/surface/slow-types/tests sections. | per-package JSR + doctrine readiness (`--root <pkg>`) |
 
+F-21, the public copy check, has its script next to the other documentation tools:
+`.llm/tools/docs/check-copy.ts`, run as `deno task docs:copy`. It compares the READMEs, `docs/site`
+and `docs/presentation` with `.llm/tools/docs/copy-baseline.json`. It is not part of `arch:check`; CI
+runs it as the gate `docs-copy`. Use it as evidence for AP-27, together with a manual review of the
+claims.
+
 ## `deno task arch:check`
 
 `deno task arch:check` runs `check-doctrine.ts --root <pkg>` over each owned package/plugin root in

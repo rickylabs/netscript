@@ -10,6 +10,11 @@
   "exclude": [
     ".llm/tmp/"
   ],
+  "test": {
+    "exclude": [
+      "docs/site/_plan/samples/diagrams/"
+    ]
+  },
   "unstable": [
     "kv",
     "temporal",
@@ -78,6 +83,7 @@
     "design:sync": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env tools/design-sync/mod.ts",
     "docs:links": "deno run --no-lock --allow-read .llm/tools/validation/check-internal-doc-links.ts --pretty",
     "docs:exports-drift": "deno run --no-lock --allow-read --allow-run=deno .llm/tools/docs/check-exports-drift.ts",
+    "docs:copy": "deno run --no-lock --allow-read --allow-write=.llm/tools/docs/copy-baseline.json .llm/tools/docs/check-copy.ts",
     "docs:accuracy": "deno run --no-lock --allow-read --allow-env --allow-run=deno .llm/tools/docs/check-accuracy-and-discoverability.ts",
     "docs:jsdoc-examples": "deno run --allow-read --allow-write --allow-run .llm/tools/docs/check-jsdoc-examples.ts",
     "docs:jsdoc-examples:test": "deno test --allow-read --allow-write --allow-run .llm/tools/docs/jsdoc-example-policy_test.ts .llm/tools/docs/jsdoc-example-compiler_test.ts .llm/tools/gates/jsdoc-example-workflow_test.ts",
@@ -86,7 +92,7 @@
     "docs:snippets:test": "deno test --allow-read --allow-write --allow-run --allow-env .llm/tools/docs/snippet-extractor_test.ts .llm/tools/docs/snippet-compiler_test.ts .llm/tools/docs/snippet-process_test.ts .llm/tools/docs/pages-workflow_test.ts .llm/tools/docs/official-saga-publisher-sample-sync_test.ts",
     "docs:snippets:negative": "deno run --allow-read --allow-write --allow-run --allow-env .llm/tools/docs/check-snippets.ts --negative",
     "docs:contract-derivation": "deno test --no-lock --allow-read --allow-write --allow-run .llm/tools/docs/check-docs-contract-derivation_test.ts && deno run --no-lock --allow-read --allow-write --allow-run .llm/tools/docs/check-docs-contract-derivation.ts",
-    "docs:maintenance": "deno task docs:links && deno task docs:accuracy && deno task docs:contract-derivation && deno task maint:check-claude",
+    "docs:maintenance": "deno task docs:links && deno task docs:copy && deno task docs:accuracy && deno task docs:contract-derivation && deno task maint:check-claude",
     "gen:assets-barrel": "deno task gen:design-skill && deno task --cwd packages/fresh-ui registry:embed && deno run --no-lock --allow-read --allow-write --allow-run=deno .llm/tools/generate-cli-assets-barrel.ts",
     "gen:child-health-docs": "deno run --no-lock --allow-read --allow-write --allow-run=deno .llm/tools/docs/generate-child-health-docs.ts",
     "check:child-health-docs": "deno task gen:child-health-docs --check",

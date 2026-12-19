@@ -123,6 +123,7 @@ export const GATE_CATALOG = {
   'docs-source-format': ['deno', 'task', 'check:source-format'],
   'docs-source-format-test': ['deno', 'task', 'test:source-format'],
   'docs-tagline': ['deno', 'task', 'docs:tagline:check'],
+  'docs-copy': ['deno', 'task', 'docs:copy'],
   'docs-accuracy': ['deno', 'task', 'docs:accuracy'],
   'jsdoc-example-compile': ['deno', 'task', 'docs:jsdoc-examples'],
   'readme-fences': ['deno', 'task', 'docs:readme-fences'],
