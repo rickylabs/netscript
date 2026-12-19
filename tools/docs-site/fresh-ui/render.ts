@@ -14,6 +14,7 @@ import {
   type PresetSwatch,
   PREVIEW_ROOT,
   SCREENS,
+  SCREENS_URL,
 } from './catalog.ts';
 
 export interface ReferencePage {
@@ -301,8 +302,7 @@ export function builderPage(
   const cli = `deno run -A --minimum-dependency-age=0 jsr:@netscript/cli${
     options.release ? '@' + options.release : ''
   }`;
-  const previewSrc =
-    `${PREVIEW_ROOT}preview/?component=${DEFAULT_SCREEN}&amp;theme=${DEFAULT_PRESET}`;
+  const previewSrc = `${SCREENS_URL}?component=${DEFAULT_SCREEN}&amp;theme=${DEFAULT_PRESET}`;
 
   const themeCards = PRESET_GROUPS.map(({ id, label: legend }) => {
     const cards = presets.filter((p) => (p.group ?? presetGroup(p.id, p.language)) === id);

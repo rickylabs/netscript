@@ -3,6 +3,10 @@ html { background: var(--ns-bg); color: var(--ns-fg); font-family: var(--ns-font
 :root[data-scheme='light'] { color-scheme: light; }
 :root[data-scheme='dark'] { color-scheme: dark; }
 body { margin: 0; padding: var(--ns-space-4); }
+/* The finished screen shows at once in the default theme. For another look it waits until that look
+   is there, at most three seconds. */
+:root[data-preview-wait] [data-finished] { animation: preview-wait 3s; }
+@keyframes preview-wait { from, to { visibility: hidden; } }
 button, input, textarea, select { font: inherit; }
 h1, h2, p { margin-top: 0; }
 h1 { font-family: var(--ns-font-heading); font-size: var(--ns-text-title); font-weight: 500; letter-spacing: var(--ns-tracking-tight); }
