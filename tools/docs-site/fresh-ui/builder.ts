@@ -113,7 +113,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const checkColor = async (id: number): Promise<void> => {
     const colors = entered;
     const given = hasColor(colors);
-    const message = q('[data-brand-message]');
+    const message = q<HTMLElement>('[data-brand-message]');
     let css = '';
     let settings: ThemeSettings = {};
     try {
@@ -128,8 +128,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
           .filter(([, value]) => /^#[\da-f]{6}$/i.test(value)),
       );
       if (id === renders) {
-        message.textContent =
-          'Your color could not be checked, so the preview does not show it. Reload this page to try again.';
+        message.textContent = message.dataset.failed!;
         panel?.showLabel(root, colors);
       }
     }
@@ -339,10 +338,8 @@ if (typeof document !== 'undefined') {
   const frame = document.querySelector<HTMLIFrameElement>('[data-component-preview]');
   if (root && frame) {
     builder(root, frame).catch(() => {
-      const status = document.querySelector('[data-builder-status]');
-      if (status) {
-        status.textContent = 'The builder could not start. Reload this page to try again.';
-      }
+      const status = root.querySelector<HTMLElement>('[data-builder-status]')!;
+      status.textContent = status.dataset.failed!;
     });
   } else if (frame) reference(frame);
 }

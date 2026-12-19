@@ -376,7 +376,7 @@ export function builderPage(
         colorField('primaryDark', 'Color in dark mode', 'Automatic') +
         '<p class="ns-pick__hint" id="ns-brand-hint">Enter a hex code, a color name or a value like oklch(55% 0.19 260). Buttons keep this color. Dark mode makes it lighter only if it is hard to see there, unless you set one for it.</p>' +
         '<button type="button" data-brand-reset hidden>Use the colors of the theme</button>' +
-        '<div class="ns-brand__result" role="status"><p id="ns-brand-message" data-brand-message></p><p data-brand-note hidden>With your color, these parts would have too little contrast. They use these shades instead.</p><ul data-brand-shades></ul></div>',
+        '<div class="ns-brand__result" role="status"><p id="ns-brand-message" data-brand-message data-failed="Your color could not be checked, so the preview does not show it. Reload this page to try again."></p><p data-brand-note hidden>With your color, these parts would have too little contrast. They use these shades instead.</p><ul data-brand-shades></ul></div>',
     ) +
     facetPickers +
     picker(
@@ -491,7 +491,7 @@ export function builderPage(
     '<p class="ns-out-note" data-icon-note hidden>Wrap your layout in <code data-icon-provider>&lt;IconProvider iconSet={ICON_SETS.lucide}&gt;</code> from <code>@netscript/fresh-ui/primitives</code> to render the chosen glyphs.</p>' +
     '</div></div>' +
     '<form class="ns-import" data-preset-import><label for="ns-preset-import">Open a theme code or shared link</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_… or https://…?preset=ns2_…" /><button type="submit">Open code</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
-    '<p role="status" class="ns-builder__status" data-builder-status></p>' +
+    '<p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again."></p>' +
     '<noscript><p>Enable JavaScript to change the preview and make another theme code. The code above is Studio Utility.</p></noscript>' +
     '</section>';
 
