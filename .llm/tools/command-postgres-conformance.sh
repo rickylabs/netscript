@@ -24,6 +24,13 @@ fixture="$repo_root/packages/database/tests/fixtures/command-store"
 psql_cmd=("$provider_bin/psql" -X -h "$COMMAND_POSTGRES_SOCKET" -d postgres -v ON_ERROR_STOP=1)
 "${psql_cmd[@]}" -f "$fixture/migration.sql" > "$provider_run/migrate.log"
 
+# Trace ownership uses the Prisma version the CLI scaffolds and reads only the project table.
+evidence="$provider_run/prisma-attribution.log"
+COMMAND_POSTGRES_EVIDENCE="$evidence" \
+  deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
+    --allow-all packages/cli/src/kernel/templates/database/prisma-attribution-postgres_test.ts
+cat "$evidence"
+
 # Each generated client writes its own inner test log. Keep the runs sequential
 # because they share tables, and show inner failures before cleanup removes them.
 run_generated_suite() {

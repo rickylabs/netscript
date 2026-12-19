@@ -245,7 +245,7 @@ Deno.test('rejects invalid prerelease targetVersion fail-closed', async () => {
 Deno.test('real checked-in repository workflows match offline bump plan with zero drift', async () => {
   const repoRoot = join(dirname(fromFileUrl(import.meta.url)), '../../..');
   const report = await planOrApplyAspireBump({ repoRoot, apply: false, offline: true });
-  assertEquals(report.targetVersion, '17.0.0');
+  assertEquals(report.targetVersion, '17.0.2');
   assertEquals(report.changedFiles, []);
 });
 
