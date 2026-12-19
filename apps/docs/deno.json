@@ -1,0 +1,28 @@
+{
+  "tasks": {
+    "dev": "deno run -A tasks/dev.ts",
+    "build": "deno run -A tasks/build.ts",
+    "check": "deno check --unstable-kv main.ts client.ts vite.config.ts routes components content tasks tests",
+    "lint": "deno lint",
+    "fmt:check": "deno fmt --check",
+    "test": "deno test --allow-read --allow-write --allow-env tests",
+    "check:links": "DOCS_SITE_BASE_URL=https://rickylabs.github.io/netscript/next/preview/ deno run --allow-read --allow-env=DOCS_SITE_BASE_URL ../../.llm/tools/docs/check-internal-links.ts dist",
+    "verify": "deno task check && deno task lint && deno task fmt:check && deno task test && deno task build && deno task check:links"
+  },
+  "imports": {
+    "@registry/": "../../packages/fresh-ui/registry/",
+    "@preact/signals": "catalog:",
+    "mdast": "npm:@types/mdast@^4.0.4",
+    "mdast-util-from-markdown": "npm:mdast-util-from-markdown@^2.1.0",
+    "mdast-util-gfm": "npm:mdast-util-gfm@^3.1.0",
+    "micromark-extension-gfm": "npm:micromark-extension-gfm@^3.0.0",
+    "preact": "catalog:",
+    "vite": "catalog:",
+    "yaml": "jsr:@eemeli/yaml@^2.9.0"
+  },
+  "compilerOptions": {
+    "lib": ["dom", "dom.asynciterable", "dom.iterable", "deno.ns", "deno.unstable"],
+    "jsx": "precompile",
+    "jsxImportSource": "preact"
+  }
+}

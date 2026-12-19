@@ -201,6 +201,8 @@ jobs:
         if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
         working-directory: apps/docs
         timeout-minutes: 10
+        env:
+          DOCS_PREVIEW: '1'
         run: deno task verify
       - name: Assemble multi-channel Pages artifact
         if: env.RUN == 'true' && github.event_name != 'pull_request'
