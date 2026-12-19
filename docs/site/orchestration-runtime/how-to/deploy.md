@@ -233,7 +233,7 @@ Pick based on whether your target understands Aspire:
   }
 ] }) }}
 
-`aspire/apphost.mts` is a generated native Deno TypeScript AppHost (Aspire SDK `17.0.0`,
+`aspire/apphost.mts` is a generated native Deno TypeScript AppHost (Aspire SDK `17.0.2`,
 `Aspire.Hosting.JavaScript` for first-party `addDenoApp` / `withDeno*` hosting, plus your configured
 database integration such as `Aspire.Hosting.PostgreSQL`), enrolled as `"./aspire"` in the root
 Deno workspace via `aspire/deno.json`. `netscript.config.ts` records the same path under

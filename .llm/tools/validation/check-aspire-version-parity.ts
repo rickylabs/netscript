@@ -3,8 +3,9 @@
  *
  * Phase 1 enforces scaffold constants, CI, and root config (requiring every
  * locked pin to be present and rejecting unauthorized 13.x / 17.x tokens).
- * Phase 2 enforces the complete non-archival Aspire 17.0.0 contract across the
- * tracked repository surface.
+ * Phase 2 enforces the complete non-archival Aspire contract across the tracked
+ * repository surface. Recorded evidence keeps the version it was captured at
+ * (17.0.0), while public docs may only name the current pins.
  */
 import { SCAFFOLD_VERSIONS } from '../../../packages/cli/src/kernel/constants/scaffold/scaffold-versions.ts';
 import type { capabilities } from '../../../tools/docs-site/capabilities.ts';
@@ -75,12 +76,19 @@ const VERSION_LITERAL_PATTERN =
   /(?<![0-9A-Za-z.])(?:13|17)\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?![0-9A-Za-z-]|\.[0-9A-Za-z])/g;
 const SEVENTEEN_LITERAL_PATTERN =
   /(?<![0-9A-Za-z.])17\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?![0-9A-Za-z-]|\.[0-9A-Za-z])/g;
-const ALLOWED_ASPIRE_17_VERSIONS: readonly string[] = [
+const CURRENT_ASPIRE_17_VERSIONS: readonly string[] = [
+  '17.0.2',
+  '17.0.2-preview.1.26615.6',
+  '17.0.2-v1',
+];
+const RECORDED_ASPIRE_17_VERSIONS: readonly string[] = [
   '17.0.0',
   '17.0.0-preview.1.26567.5',
   '17.0.0-v1',
 ];
-const ASPIRE_CONTEXT_LINE = /\baspire\b|Aspire\.Hosting|ASPIRE_SDK|ASPIRE_CLI|17\.0\.0-preview/i;
+/** The one public page that explains the step from the recorded version to the current pin. */
+const ASPIRE_UPGRADE_GUIDE = 'docs/site/orchestration-runtime/how-to/upgrade-aspire-17.md';
+const ASPIRE_CONTEXT_LINE = /\baspire\b|Aspire\.Hosting|ASPIRE_SDK|ASPIRE_CLI|17\.0\.\d-preview/i;
 
 export const EXACT_ASPIRE_VERSION_TOKEN_MATCH = (
   candidate: string,
@@ -89,32 +97,32 @@ export const EXACT_ASPIRE_VERSION_TOKEN_MATCH = (
 
 export const PHASE_ONE_EXACT_VERSIONS: Readonly<Record<string, PhaseOnePinPolicy>> = {
   'packages/cli/src/kernel/constants/scaffold/scaffold-versions.ts': {
-    allowed: ['17.0.0'],
-    required: ['17.0.0'],
+    allowed: ['17.0.2'],
+    required: ['17.0.2'],
   },
   'packages/cli/src/kernel/constants/scaffold/scaffold-aspire.ts': {
-    allowed: ['17.0.0', '17.0.0-preview.1.26567.5'],
-    required: ['17.0.0', '17.0.0-preview.1.26567.5'],
+    allowed: ['17.0.2', '17.0.2-preview.1.26615.6'],
+    required: ['17.0.2', '17.0.2-preview.1.26615.6'],
   },
   '.github/toolchain.env': {
-    allowed: ['17.0.0'],
-    required: ['17.0.0'],
+    allowed: ['17.0.2'],
+    required: ['17.0.2'],
   },
   '.github/scripts/aspire-nuget-cache-policy.test.ts': {
-    allowed: ['17.0.0', '17.0.0-v1'],
-    required: ['17.0.0', '17.0.0-v1'],
+    allowed: ['17.0.2', '17.0.2-v1'],
+    required: ['17.0.2', '17.0.2-v1'],
   },
   '.github/workflows/e2e-cli.yml': {
-    allowed: ['17.0.0', '17.0.0-v1'],
-    required: ['17.0.0', '17.0.0-v1'],
+    allowed: ['17.0.2', '17.0.2-v1'],
+    required: ['17.0.2', '17.0.2-v1'],
   },
   '.github/workflows/e2e-cli-prod.yml': {
-    allowed: ['17.0.0', '17.0.0-v1'],
-    required: ['17.0.0', '17.0.0-v1'],
+    allowed: ['17.0.2', '17.0.2-v1'],
+    required: ['17.0.2', '17.0.2-v1'],
   },
   '.github/workflows/e2e-cli-prod-local.yml': {
-    allowed: ['17.0.0', '17.0.0-v1'],
-    required: ['17.0.0', '17.0.0-v1'],
+    allowed: ['17.0.2', '17.0.2-v1'],
+    required: ['17.0.2', '17.0.2-v1'],
   },
 };
 
@@ -204,13 +212,25 @@ function normalizeContextualSeventeenToken(token: string): string {
   return FIXTURE_FILENAME_SUFFIX.test(token) ? '17.0.0' : token;
 }
 
-function unexpectedContextualSeventeenVersions(source: string): string[] {
+function allowedSeventeenVersions(row: ManifestRow): readonly string[] {
+  // Comparison pages record the versions a benchmark ran with, so they keep them.
+  const currentOnly = row.path.startsWith('docs/site/') && row.path !== ASPIRE_UPGRADE_GUIDE &&
+    !row.path.startsWith('docs/site/comparisons/');
+  return currentOnly
+    ? CURRENT_ASPIRE_17_VERSIONS
+    : [...CURRENT_ASPIRE_17_VERSIONS, ...RECORDED_ASPIRE_17_VERSIONS];
+}
+
+function unexpectedContextualSeventeenVersions(
+  source: string,
+  allowed: readonly string[],
+): string[] {
   const found = new Set<string>();
   for (const line of source.split(/\r?\n/)) {
     if (!ASPIRE_CONTEXT_LINE.test(line)) continue;
     for (const match of line.matchAll(SEVENTEEN_LITERAL_PATTERN)) {
       const normalized = normalizeContextualSeventeenToken(match[0]);
-      if (!ALLOWED_ASPIRE_17_VERSIONS.includes(normalized)) {
+      if (!allowed.includes(normalized)) {
         found.add(match[0]);
       }
     }
@@ -323,10 +343,9 @@ export async function evaluateAspireVersionParity(
 
     if (row.class === 'validation-test-fixture') {
       if (options.phase === 2) {
-        const hasExpectedVersion = containsExactAspireVersionToken(
-          source,
-          PHASE_TWO_COMPAT_VERSION,
-        );
+        const hasExpectedVersion =
+          containsExactAspireVersionToken(source, PHASE_TWO_COMPAT_VERSION) ||
+          containsExactAspireVersionToken(source, SCAFFOLD_VERSIONS.ASPIRE_SDK);
         findings.push(parityFinding(
           row,
           hasExpectedVersion ? 'info' : 'fail',
@@ -352,7 +371,7 @@ export async function evaluateAspireVersionParity(
     const exactMismatches = unexpectedPhaseOneVersions(row.path, source);
     const contextualSeventeenMismatches = row.path in PHASE_ONE_EXACT_VERSIONS
       ? []
-      : unexpectedContextualSeventeenVersions(source);
+      : unexpectedContextualSeventeenVersions(source, allowedSeventeenVersions(row));
     const matches = [
       ...new Set([
         ...staleMatches(source, row.class),

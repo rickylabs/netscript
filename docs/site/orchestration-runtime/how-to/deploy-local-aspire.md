@@ -46,9 +46,9 @@ ls aspire/apphost.mts aspire/aspire.config.json aspire/deno.json
 `appHost.path: "apphost.mts"`, while `aspire/deno.json` enrolls `./aspire` in your root Deno
 workspace so the AppHost executes natively under Deno and registers services, plugins, background
 processors, and apps through `builder.addDenoApp(...)` and `withDeno*` helpers. The default
-scaffold pins the Aspire SDK to <code>17.0.0</code>, the PostgreSQL and JavaScript hosting
-integrations to <code>17.0.0</code>, and the Browsers integration to
-<code>17.0.0-preview.1.26567.5</code>. Keep the Aspire CLI and the AppHost SDK
+scaffold pins the Aspire SDK to <code>17.0.2</code>, the PostgreSQL and JavaScript hosting
+integrations to <code>17.0.2</code>, and the Browsers integration to
+<code>17.0.2-preview.1.26615.6</code>. Keep the Aspire CLI and the AppHost SDK
 on the same release train. If you installed the Aspire CLI through npm
 (`npm install -g @microsoft/aspire-cli`), `aspire update --self` detects the installation method
 and tells you to run `npm install -g @microsoft/aspire-cli@latest`.
@@ -150,7 +150,7 @@ describes the boundary between framework and scaffold spans.
 | `aspire start` doesn't boot | Docker isn't running. | Start Docker, or use the `--no-aspire` path with your own infrastructure. |
 | Commands fail on the first run | Wrong directory. `aspire restore` and `aspire start` run inside `aspire/`; `netscript db` commands run from the workspace root. | Run each command from its directory. |
 | Boot is blocked | A stale earlier run holds a dashboard, OTLP or service port. | Find it in the dashboard resource list or your process table and free it. |
-| `aspire restore` fails | An Aspire SDK or `aspire/deno.json` mismatch in `aspire/` (or an unmigrated legacy `aspire/package.json` workspace). | Run `aspire doctor --non-interactive --nologo`, check that the Aspire CLI matches SDK `17.0.0`, and follow [Upgrade to Aspire 17](/orchestration-runtime/how-to/upgrade-aspire-17/) if migrating an older workspace. |
+| `aspire restore` fails | An Aspire SDK or `aspire/deno.json` mismatch in `aspire/` (or an unmigrated legacy `aspire/package.json` workspace). | Run `aspire doctor --non-interactive --nologo`, check that the Aspire CLI matches SDK `17.0.2`, and follow [Upgrade to Aspire 17](/orchestration-runtime/how-to/upgrade-aspire-17/) if migrating an older workspace. |
 | Everything is healthy but services never become ready | The Docker daemon runs on another machine. | See [the remote Docker daemon section](#services-never-become-ready-a-remote-docker-daemon). |
 
 A background processor that isn't explicitly disabled has its declared service and plugin
