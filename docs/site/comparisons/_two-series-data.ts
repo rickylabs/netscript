@@ -1378,12 +1378,12 @@ export const GENERATIONAL_DUMBBELL_ROWS: readonly DumbbellRow[] = [
     delta: '-86%',
   },
   {
-    label: 'CPU time per request',
-    nextValue: 2.04,
-    stableValue: 4.49,
-    nextDisplay: '2.04 ms',
-    stableDisplay: '4.49 ms',
-    delta: '-55%',
+    label: 'CPU time per request, database included',
+    nextValue: 1.07,
+    stableValue: 2.58,
+    nextDisplay: '1.07 ms',
+    stableDisplay: '2.58 ms',
+    delta: '-59%',
   },
   {
     label: 'Container image',
