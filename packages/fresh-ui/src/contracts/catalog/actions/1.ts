@@ -142,9 +142,6 @@ export const actions_1: readonly ComponentContract[] = [
           'destructive',
           'link',
         ],
-        'plannedValues': [
-          'link',
-        ],
       },
       'data-size': {
         'values': [
@@ -153,9 +150,6 @@ export const actions_1: readonly ComponentContract[] = [
           'md',
           'lg',
           'icon',
-        ],
-        'plannedValues': [
-          'xs',
         ],
       },
       'data-state': {

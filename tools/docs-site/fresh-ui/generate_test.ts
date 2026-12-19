@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertThrows } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { ICON_SETS } from '@netscript/fresh-ui/primitives';
 import {
   documentedItems,
@@ -9,12 +9,14 @@ import {
 } from './generate.ts';
 import { assertBuilderCoverage, assertCatalogFresh } from './check.ts';
 import { implementationProps, typeText } from './read-props.ts';
-import { builderCode, supportedPreset } from './preset.ts';
+import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import { readChoice, writeChoice } from './preset.ts';
 import { BUILDER_FACETS, builderPage, facetValue, referencePages } from './render.ts';
 import { THEME_FONTS, themeFonts } from './theme-fonts.ts';
 import {
   decodeUiPreset,
   encodeUiPreset,
+  uiPresetUrl,
 } from '../../../packages/cli/src/kernel/domain/ui/ui-preset.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
 import {
@@ -86,25 +88,46 @@ Deno.test('freshness rejects a changed source digest and a newly added registry 
   );
 });
 
-Deno.test('builder accepts CLI codes and built-in icon sets, and rejects unshipped choices', () => {
+Deno.test('builder reads theme codes, links, earlier codes and theme ids, and rejects unshipped choices', async () => {
   const themes = ['studio-utility', 'studio-cloud'];
-  assertEquals(
-    supportedPreset(
-      encodeUiPreset({ version: 1, theme: 'studio-utility', style: 'style-utility' }),
-      themes,
-    ),
-    { theme: 'studio-utility', iconLibrary: 'lucide' },
-  );
-  assertEquals(supportedPreset('studio-cloud', themes), {
-    theme: 'studio-cloud',
-    iconLibrary: 'lucide',
-  });
   for (const { id } of ICON_LIBRARIES) {
-    const code = builderCode({ theme: 'studio-cloud', iconLibrary: id });
-    assertEquals(supportedPreset(code, themes), { theme: 'studio-cloud', iconLibrary: id });
-    // The default icon set is implied, so plain theme codes stay stable.
-    assertEquals(decodeUiPreset(code).iconLibrary, id === 'lucide' ? undefined : id);
+    const theme = 'studio-cloud';
+    // The default icon set is implied, so a plain theme has one code.
+    const settings = id === 'lucide' ? {} : { icons: id };
+    const code = formatThemeCode({ theme, settings });
+    // The page shows the part of components.json that the command writes.
+    const own = { primary: '#0f7a5a', icons: id };
+    const { code: ownCode, config } = writeChoice(theme, own);
+    assertEquals(ownCode, formatThemeCode({ theme, settings: own }));
+    const record = JSON.parse(`{"style": "style-utility"${config}}`);
+    assertEquals(record.settings, { primary: '#0f7a5a' });
+    assertEquals(record.iconLibrary ?? 'lucide', id);
+    assertEquals(await readChoice(code, themes), { theme, settings, complete: true });
+    const earlier = encodeUiPreset({
+      version: 1,
+      theme,
+      style: 'style-utility',
+      iconLibrary: id,
+    });
+    assertEquals(await readChoice(earlier, themes), { theme, settings, complete: false });
   }
+  const own = { theme: 'studio-utility', settings: { primary: '#0b5fff', icons: 'sharp' } };
+  for (const version of ['2', '1'] as const) {
+    const link = uiPresetUrl(
+      version === '2' ? { version: 2, ...own } : { version: 1, theme: own.theme },
+    );
+    assertEquals(
+      await readChoice(link, themes),
+      version === '2'
+        ? { ...own, complete: true }
+        : { theme: own.theme, settings: {}, complete: false },
+    );
+  }
+  assertEquals(await readChoice('studio-cloud', themes), {
+    theme: 'studio-cloud',
+    settings: {},
+    complete: false,
+  });
   for (
     const choice of [
       { version: 1 as const, theme: 'unknown' },
@@ -114,9 +137,11 @@ Deno.test('builder accepts CLI codes and built-in icon sets, and rejects unshipp
       { version: 1 as const, theme: 'studio-utility', iconLibrary: 'fake-icons' },
     ]
   ) {
-    assertThrows(() => supportedPreset(encodeUiPreset(choice), themes));
+    await assertRejects(() => readChoice(encodeUiPreset(choice), themes), Error);
   }
-  assertThrows(() => supportedPreset('ns1_broken', themes));
+  for (const input of ['ns1_broken', 'ns2_unknown', 'ns3_x', 'https://example.com/', '']) {
+    await assertRejects(() => readChoice(input, themes), Error);
+  }
 });
 
 Deno.test('every registered theme and flavor is a selectable, renderable builder choice', async () => {
@@ -153,7 +178,7 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
     )?.[0];
     assert(card, `${preset.id} card`);
     assert(card.includes(`data-code="${preset.code}"`), `${preset.id} code`);
-    assertEquals(decodeUiPreset(preset.code).theme, preset.id);
+    assertEquals(decodeUiPreset(preset.code), { version: 2, theme: preset.id, settings: {} });
     for (const { key } of BUILDER_FACETS) {
       const value = facetValue(preset, key);
       assert(value, `${preset.id} ${key}`);
@@ -286,6 +311,15 @@ Deno.test('native deno doc provides actual optional props and closed union types
       }],
     }),
     '"small" | "large"',
+  );
+  const list = { kind: 'array', value: { kind: 'keyword', repr: 'string', value: 'string' } };
+  assertEquals(
+    typeText({ kind: 'typeOperator', value: { operator: 'readonly', tsType: list } }),
+    'readonly string[]',
+  );
+  assertEquals(
+    typeText({ kind: 'array', value: { kind: 'parenthesized', value: list } }),
+    '(string[])[]',
   );
 });
 

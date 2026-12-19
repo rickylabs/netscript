@@ -1,7 +1,10 @@
 // netscript-workers-resource: {"kind":"job","id":"fulfil-order","enabled":true,"entrypoint":"workers/jobs/fulfil-order.ts","topic":"default","maxRetries":3,"timeout":60000,"tags":["orders","fulfilment"]}
 import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
 import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
-import { createServiceClient } from '@netscript/sdk/client';
+import {
+  createInternalCredentialSdkClientContribution,
+  createServiceClient,
+} from '@netscript/sdk/client';
 import { type Order, type OrderStep, ShopContractV1 } from '../../contracts/versions/v1/shop.contract.ts';
 import { z } from 'zod';
 
@@ -28,8 +31,13 @@ export interface FulfilmentPorts {
 
 /** Takes an order from payment to shipping. A repeated run continues where the last one stopped. */
 export function createFulfilOrderJob(ports: FulfilmentPorts = {
-  fulfilment:
-    createServiceClient({ contract: ShopContractV1, serviceName: 'shop', routerName: 'shop' }).fulfilment,
+  fulfilment: createServiceClient({
+    contract: ShopContractV1,
+    serviceName: 'shop',
+    routerName: 'shop',
+    // The shop accepts fulfilment steps only from the jobs of this installation.
+    contributions: [createInternalCredentialSdkClientContribution({ service: 'shop' })] as const,
+  }).fulfilment,
   sagas: createServiceClient({ contract: sagasContract, serviceName: 'sagas-api', routerName: 'sagas' }),
 }) {
   return defineJobHandler(payload, async (job) => {

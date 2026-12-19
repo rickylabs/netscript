@@ -96,10 +96,7 @@ export const feedback_2: readonly ComponentContract[] = [
           'Transient hover, focus and pressed behavior also uses native CSS pseudo-classes.',
       },
     },
-    'booleans': [
-      'label',
-      'value',
-    ],
+    'booleans': [],
     'slots': [],
     'apg': 'native progressbar',
     'keyboard': [],

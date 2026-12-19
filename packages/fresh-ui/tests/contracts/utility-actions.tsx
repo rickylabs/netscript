@@ -4,7 +4,7 @@ import { Toggle } from '../../registry/components/ui/toggle.tsx';
 import { ToggleGroup } from '../../registry/components/ui/toggle-group.tsx';
 import type { ContractKeyboardFixture, ContractRenderFixture } from './style-provider.ts';
 
-const items = [{ value: 'all', label: 'All' }, { value: 'open', label: 'Open' }, {
+const items = [{ value: 'all', label: 'All', count: 12 }, { value: 'open', label: 'Open' }, {
   value: 'closed',
   label: 'Closed',
   disabled: true,
@@ -52,7 +52,7 @@ export const actionFixtures: readonly ContractRenderFixture[] = [
       component: 'toggle-group',
       scenario: `${variant}/${orientation}`,
       props: ['label', 'items', 'variant', 'orientation', 'defaultValue'],
-      parts: variant === 'segmented' ? ['track'] : [],
+      parts: variant === 'segmented' ? ['track', 'count'] : ['count'],
       attributes: ['data-size', 'data-variant', 'data-orientation', 'data-type'],
       render: () => (
         <ToggleGroup

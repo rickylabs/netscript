@@ -50,6 +50,14 @@ export const CustomerSchema = z.object({
   country: z.string(),
 });
 
+/** A person who is signed in. Only staff has a seller. */
+export const AccountSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  seller: z.object({ id, name: z.string() }).nullable(),
+});
+
 export const OrderSchema = z.object({
   id,
   reference: z.string(),
@@ -98,10 +106,23 @@ export type OrderStep = z.infer<typeof OrderStepSchema>;
 export type Product = z.infer<typeof ProductSchema>;
 export type Customer = z.infer<typeof CustomerSchema>;
 export type Order = z.infer<typeof OrderSchema>;
+export type Account = z.infer<typeof AccountSchema>;
 export type OrderDetail = z.infer<typeof OrderDetailSchema>;
 export type OrderListInput = z.infer<typeof OrderListInputSchema>;
 
+export const EmailSchema = z.email().max(254).toLowerCase();
+export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
+
+/** Everybody can call it. */
 const open = { access: { authentication: 'none' } } as const;
+/** A person who is signed in can call it. */
+const signedIn = { access: { authentication: 'required' } } as const;
+/** A person who works for a seller can call it. The answer contains data of that seller only. */
+const staff = {
+  access: { authentication: 'required', authorization: { roles: ['staff'] } },
+} as const;
+/** Only a background job of this installation can call it. */
+const internal = { access: { authentication: 'required', audience: 'internal' } } as const;
 
 export const ShopContractV1 = {
   health: {
@@ -113,24 +134,36 @@ export const ShopContractV1 = {
       uptime: z.number().int().nonnegative().optional(),
     })),
   },
+  account: {
+    /** Send a code by email. A new address gets an account with the first sign-in. */
+    requestCode: baseContract.route({ method: 'POST', path: '/shop/account/code' }).meta(open)
+      .input(z.object({ email: EmailSchema })).output(z.object({ expiresInMinutes: count })),
+    signIn: baseContract.route({ method: 'POST', path: '/shop/account/session' }).meta(open)
+      .input(z.object({ email: EmailSchema, code: SignInCodeSchema }))
+      .output(z.object({ accessToken: z.string(), expiresAt: z.iso.datetime() })),
+    signOut: baseContract.route({ method: 'DELETE', path: '/shop/account/session' }).meta(signedIn)
+      .output(z.object({ signedOut: z.literal(true) })),
+    get: baseContract.route({ method: 'GET', path: '/shop/account' }).meta(signedIn)
+      .output(AccountSchema),
+  },
   products: {
-    list: baseContract.route({ method: 'GET', path: '/shop/products' }).meta(open)
+    list: baseContract.route({ method: 'GET', path: '/shop/products' }).meta(staff)
       .output(z.array(ProductSchema)),
   },
   customers: {
-    list: baseContract.route({ method: 'GET', path: '/shop/customers' }).meta(open)
+    list: baseContract.route({ method: 'GET', path: '/shop/customers' }).meta(staff)
       .output(z.array(CustomerSchema.extend({ orderCount: count }))),
   },
   orders: {
-    list: baseContract.route({ method: 'GET', path: '/shop/orders' }).meta(open)
+    list: baseContract.route({ method: 'GET', path: '/shop/orders' }).meta(staff)
       .input(OrderListInputSchema)
       .output(z.object({ data: z.array(OrderSchema), total: count })),
-    get: baseContract.route({ method: 'GET', path: '/shop/orders/{id}' }).meta(open)
+    get: baseContract.route({ method: 'GET', path: '/shop/orders/{id}' }).meta(staff)
       .input(z.object({ id })).output(OrderDetailSchema),
   },
   fulfilment: {
     advance: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/fulfilment' })
-      .meta(open)
+      .meta(internal)
       .input(z.object({ id, step: OrderStepSchema }))
       .output(OrderSchema),
   },

@@ -1,5 +1,5 @@
 import Color from 'npm:colorjs.io@0.5.2';
-import { toSrgb } from './color-math.ts';
+import { hexOf, toSrgb } from './color-math.ts';
 import type { BrandRadiusPreset } from './theme-contract.ts';
 
 /** Corner-radius token presets for `netscript ui:theme --radius`. */
@@ -86,7 +86,10 @@ function modernColorFunction(color: string): string {
   return `${space}(${[...channels, ...alpha.map((value) => `/ ${value}`)].join(' ')})`;
 }
 
-/** Parse and validate an opaque concrete `--primary` or `--primary-dark` CSS color into sRGB. */
+/**
+ * Parse and validate an opaque concrete `--primary` or `--primary-dark` CSS color into sRGB. The
+ * result has the precision of a hex code, so a theme code gives the same stylesheet.
+ */
 export function parseBrandColor(
   raw: string,
   option: '--primary' | '--primary-dark' = '--primary',
@@ -104,7 +107,7 @@ export function parseBrandColor(
   let srgb: Color;
   try {
     parsed = new Color(modernColorFunction(trimmed));
-    srgb = toSrgb(parsed);
+    srgb = new Color(hexOf(toSrgb(parsed)));
   } catch {
     throw new Error(
       `Invalid ${option} color "${raw}": could not parse as a CSS color (for example #2563eb or oklch(55% 0.19 260)).`,

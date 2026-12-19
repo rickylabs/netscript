@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Add component slots that a theme can place and draw:
+  - `Badge`: `emphasis` (`subtle`, `strong`, `outline`) and `iconStart`.
+  - `Button`: the variant `link` and the size `xs`.
+  - `Input`: `iconStart` and `iconEnd`. Only an input with an icon gets a wrapper.
+  - `FormField`: `orientation`, `counter` and one element around the control. `FieldGroup` renders
+    related fields as a native `fieldset` with a legend.
+  - `InlineNotice`: the variant `neutral`, `actions`, `onClose` and `closeLabel`. `icon={false}` hides
+    the icon.
+  - `ToggleGroup`: `count` for each item. `Item`: `time`. `AlertDialog`: `summary`.
+  - `Switch`: `textOn` and `textOff`, translated words for themes that write the state on the track.
+- Draw the icons of `InlineNotice`, `FormField` errors and the `Item` chevron with `Icon`. They were
+  text characters.
+- Read the icon colors of `InlineNotice` from the text roles of its tone. The icon for information
+  was almost invisible in themes with a pale secondary color.
+- Give every `Badge` and `InlineNotice` the border width of the theme. Only the `info` badge had it.
+- Wrap the control of `FormField` in `.ns-field__control`. An application style that selects the
+  control as a direct child of `.ns-field` needs `.ns-field__control >` instead.
+- Give the messages of `FormField` the ids `<name>-description`, `<name>-error` and
+  `<name>-counter`, for `aria-describedby` of the control.
 - `generateBrandTheme` and `ui:theme` accept every opaque color that is written as a value: hex, a
   color name, `rgb()`, `hsl()`, `oklch()`. Buttons keep the exact color in light mode. Where a role
   needs more contrast, such as link text or the focus ring, the closest passing shade is used, and
@@ -14,6 +33,11 @@
 - A brand color now also reaches `brand`, the marker, the switch knob, the solid accent hover, and
   the selected, tab and navigation tints of themes that draw them in their own brand hue. Chart,
   status and gray tokens keep the values of the theme.
+- Add theme codes to `@netscript/fresh-ui/token-config`: `parseThemeCode` and `formatThemeCode` read
+  and write one readable word for a theme and the settings that differ from it, for example
+  `ns2_studio-cloud.primary-0f7a5a.icons-sharp`. `THEME_SETTINGS` lists the settings.
+- `generateBrandTheme` without a setting returns the stylesheet of the theme, without the brand
+  block. It threw an error before.
 
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,

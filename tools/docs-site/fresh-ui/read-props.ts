@@ -21,6 +21,10 @@ export function typeText(value: unknown): string {
     return value.value.map(typeText).join(value.kind === 'intersection' ? ' & ' : ' | ');
   }
   if (value.kind === 'array') return `${typeText(value.value)}[]`;
+  if (value.kind === 'parenthesized') return `(${typeText(value.value)})`;
+  if (value.kind === 'typeOperator' && record(value.value)) {
+    return `${value.value.operator} ${typeText(value.value.tsType)}`;
+  }
   if (value.kind === 'typeLiteral' && record(value.value)) {
     const props = Array.isArray(value.value.properties) ? value.value.properties : [];
     return `{ ${

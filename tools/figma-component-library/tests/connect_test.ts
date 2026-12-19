@@ -115,7 +115,7 @@ Deno.test('generated Button Code Connect HTML passes the Fresh UI contract scope
   const bundle = generateLibrary(sources, { items: ['button'] });
   const button = bundle.components[0];
   assertEquals(button.contract.name, 'button');
-  // Shipped defaults lead the native variant order; planned `xs` and `link` never do.
+  // The defaults lead the native variant order, not the first value of each axis.
   assertEquals(Object.fromEntries(button.axes.map((axis) => [axis.property, axis.default])), {
     'data-size': 'md',
     'data-state': 'rest',
@@ -140,11 +140,8 @@ Deno.test('generated Button Code Connect HTML passes the Fresh UI contract scope
       '// shipped defaults (native default variant): data-size=md, data-state=rest, data-variant=primary',
     ),
   );
-  assert(
-    source.includes(
-      '// planned design-only values (not shipped in code): data-size=xs, data-variant=link',
-    ),
-  );
+  // Every design value of the button ships, so nothing is marked as design-only.
+  assert(!source.includes('planned design-only values (not shipped in code): data-'));
   const fixture = {
     component: 'button',
     scenario: 'code-connect primary/md/rest',
@@ -159,33 +156,21 @@ Deno.test('generated Button Code Connect HTML passes the Fresh UI contract scope
   assert(
     renderViolations(button.contract, fixture, unscoped).includes('missing component scope button'),
   );
-  const planned = evaluateTemplate(source, {
+  const link = evaluateTemplate(source, {
     'data-size': 'xs',
     'data-state': 'rest',
     'data-variant': 'link',
   });
-  assertEquals(renderViolations(button.contract, fixture, planned.example), []);
-  assert(
-    planned.example.includes(
-      '<!-- planned design-only value: data-size="xs" is not shipped; shipped default is "md" -->',
-    ),
-  );
-  assert(
-    planned.example.includes(
-      '<!-- planned design-only value: data-variant="link" is not shipped; shipped default is "primary" -->',
-    ),
-  );
+  assertEquals(renderViolations(button.contract, fixture, link.example), []);
+  assert(link.example.includes('data-size="xs"') && link.example.includes('data-variant="link"'));
+  assert(!link.example.includes('planned design-only'));
   const mappings = JSON.parse(files['mappings.json']);
   assertEquals(mappings.mappings[0].defaults, {
     'data-size': 'md',
     'data-state': 'rest',
     'data-variant': 'primary',
   });
-  assertEquals(mappings.mappings[0].plannedDesignValues, {
-    'data-size': ['xs'],
-    'data-variant': ['link'],
-  });
-  assert(source.includes('"plannedDesignValues":{"data-size":["xs"],"data-variant":["link"]}'));
+  assertEquals(mappings.mappings[0].plannedDesignValues, {});
 });
 
 Deno.test('receipt coverage rejects unverified file keys, stale hashes and missing, unknown, duplicate or mismatched references', async () => {

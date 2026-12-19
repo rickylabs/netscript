@@ -1,0 +1,154 @@
+/**
+ * The theme code: a theme and the settings that differ from it, in one readable word.
+ *
+ * `ns2_studio-cloud.primary-0f7a5a.icons-sharp` is the Studio Cloud theme with an own brand color
+ * and another icon set. The theme builder, the commands and an application read and write the same
+ * code, so one table describes every setting.
+ *
+ * @module
+ */
+import { TOKEN_PRESETS } from '../domain/token-presets.ts';
+
+/** First characters of a theme code. */
+export const THEME_CODE_PREFIX = 'ns2_';
+
+/** Most characters that a theme code can have. */
+export const THEME_CODE_MAX_LENGTH = 1_200;
+
+/** Settings of an application that differ from its theme. Each name is the same in the code. */
+export interface ThemeSettings {
+  /** Brand color, as a hex code with six digits. */
+  readonly primary?: string;
+  /** Brand color in dark mode, as a hex code with six digits. */
+  readonly 'primary-dark'?: string;
+  /** Icon set. */
+  readonly icons?: string;
+}
+
+/** Name of one setting. */
+export type ThemeSettingName = keyof ThemeSettings;
+
+/** A theme and the settings that differ from it. */
+export interface ThemeChoice {
+  /** Theme id, for example `studio-cloud`. */
+  readonly theme: string;
+  /** The settings that differ from the theme. */
+  readonly settings: ThemeSettings;
+}
+
+/** What one setting accepts. */
+export interface ThemeSettingRule {
+  /** The name in the code and in {@link ThemeSettings}. */
+  readonly name: ThemeSettingName;
+  /** The values to choose from. A setting without values takes a color. */
+  readonly values?: readonly string[];
+  /** The value of every theme. A code does not write it. */
+  readonly initial?: string;
+}
+
+const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> = {
+  primary: {},
+  'primary-dark': {},
+  icons: { values: ['lucide', 'sharp', 'geometric', 'minimal'], initial: 'lucide' },
+};
+
+/** Every setting of a theme code, in the order in which a code lists them. */
+export const THEME_SETTINGS: readonly ThemeSettingRule[] = (Object.keys(
+  RULES,
+) as ThemeSettingName[]).map((name) => ({ name, ...RULES[name] }));
+
+/** A theme code that cannot be read. The message names the part and what it can be. */
+export class ThemeCodeError extends Error {
+  /** Error name, for callers that cannot use `instanceof`. */
+  override readonly name = 'ThemeCodeError';
+}
+
+/** The setting whose name starts the part. The longest name wins: `primary-dark` over `primary`. */
+function ruleOf(part: string): ThemeSettingRule | undefined {
+  return THEME_SETTINGS.filter(({ name }) => part.startsWith(`${name}-`))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+}
+
+function expected({ values }: ThemeSettingRule): string {
+  return values ? `one of ${values.join(', ')}` : 'a color with six hex digits, for example 0f7a5a';
+}
+
+function readValue(rule: ThemeSettingRule, value: string): string {
+  if (rule.values ? rule.values.includes(value) : /^[0-9a-f]{6}$/.test(value)) {
+    return rule.values ? value : `#${value}`;
+  }
+  throw new ThemeCodeError(
+    `"${value}" is not a value of "${rule.name}". It takes ${expected(rule)}.`,
+  );
+}
+
+/**
+ * Read a theme code. The settings can have any order.
+ *
+ * Throws a {@link ThemeCodeError} for an unknown theme, setting or value. Nothing is skipped,
+ * because the application would then look different from the code without a message.
+ */
+export function parseThemeCode(code: string): ThemeChoice {
+  if (code.length > THEME_CODE_MAX_LENGTH) {
+    throw new ThemeCodeError(`A theme code has at most ${THEME_CODE_MAX_LENGTH} characters.`);
+  }
+  if (!/^ns2_[a-z0-9-]+(?:\.[a-z0-9_-]+)*$/.test(code)) {
+    throw new ThemeCodeError(
+      `A theme code starts with ${THEME_CODE_PREFIX} and a theme, followed by settings such as ".primary-0f7a5a". It has only small letters, digits, ".", "-" and "_".`,
+    );
+  }
+  const [theme, ...parts] = code.slice(THEME_CODE_PREFIX.length).split('.');
+  if (!TOKEN_PRESETS.some(({ id }) => id === theme)) {
+    throw new ThemeCodeError(
+      `There is no theme "${theme}". Themes: ${TOKEN_PRESETS.map(({ id }) => id).join(', ')}.`,
+    );
+  }
+  const found = new Map<ThemeSettingName, string>();
+  for (const part of parts) {
+    const rule = ruleOf(part);
+    if (!rule) {
+      const known = THEME_SETTINGS.find(({ name }) => name === part);
+      if (known) {
+        throw new ThemeCodeError(`"${part}" has no value. It takes ${expected(known)}.`);
+      }
+      throw new ThemeCodeError(
+        `There is no setting "${part}". Settings: ${
+          THEME_SETTINGS.map(({ name }) => name).join(', ')
+        }. A code from a newer NetScript needs that version.`,
+      );
+    }
+    if (found.has(rule.name)) {
+      throw new ThemeCodeError(`The setting "${rule.name}" is in the code twice.`);
+    }
+    found.set(rule.name, readValue(rule, part.slice(rule.name.length + 1)));
+  }
+  return {
+    theme,
+    settings: Object.fromEntries(
+      THEME_SETTINGS.flatMap(({ name, initial }) => {
+        const value = found.get(name);
+        return value === undefined || value === initial ? [] : [[name, value]];
+      }),
+    ),
+  };
+}
+
+/**
+ * Write a theme code. Equal choices give equal codes: the order is fixed, and a value that every
+ * theme has is left out. Throws a {@link ThemeCodeError} for a choice that a code cannot hold.
+ */
+export function formatThemeCode({ theme, settings }: ThemeChoice): string {
+  const unknown = Object.entries(settings).find(([name, value]) =>
+    value !== undefined && !Object.hasOwn(RULES, name)
+  );
+  if (unknown) throw new ThemeCodeError(`A theme code cannot hold "${unknown[0]}".`);
+  const parts = THEME_SETTINGS.flatMap(({ name, initial }) => {
+    const value = settings[name];
+    return value === undefined || value === initial
+      ? []
+      : [`${name}-${value.toLowerCase().replace(/^#/, '')}`];
+  });
+  const code = THEME_CODE_PREFIX + [theme, ...parts].join('.');
+  parseThemeCode(code);
+  return code;
+}

@@ -1,40 +1,40 @@
-/** Shop service: products, customers, orders and fulfilment. */
+/** Shop service: accounts, products, customers, orders and fulfilment. */
 import { env } from 'node:process';
-import { createServicePreset } from '@netscript/service';
+import {
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+  loadInstallationSecret,
+} from '@netscript/service/auth';
 import { db } from '@database';
+import { createMail } from './adapters/mail.ts';
 import { createPrismaShopStore } from './adapters/prisma-shop-store.ts';
 import { createRecordActivityPublisher } from './adapters/record-activity.ts';
+import { createSignIn } from './adapters/sign-in.ts';
 import { createShop } from './application/shop.ts';
-import { createRouter } from './router.ts';
+import { createShopService } from './service.ts';
 
 const database = await db.getClient();
-
-/** The shop has one seller, which the setup task creates. */
-async function currentSeller(): Promise<number> {
-  const seller = await database.seller.findFirst({ orderBy: { id: 'asc' }, select: { id: true } });
-  if (!seller) throw new Error('The shop has no seller. Run `deno task setup`.');
-  return seller.id;
-}
-
-const shop = createShop({
-  store: createPrismaShopStore(database),
-  currentSeller,
-  activity: createRecordActivityPublisher(),
+// Aspire creates the secret of this installation. Every private key of the shop comes from it.
+const secret = await loadInstallationSecret();
+const mail = createMail(env);
+const { signIn, authenticator } = await createSignIn({
+  database,
+  mail,
+  shopName: '{{projectName}}',
+  key: (purpose) => deriveInternalCredential(secret, `shop/${purpose}`),
 });
 
 export const routerName = 'shop';
-export const serviceBuilder = createServicePreset(createRouter(shop), {
-  auth: {
-    public: true,
-    reason: 'The sample has no accounts yet. Add authentication before you publish it.',
-  },
-  name: 'shop',
-  version: '1.0.0',
+export const serviceBuilder = createShopService({
+  shop: createShop({
+    store: createPrismaShopStore(database),
+    activity: createRecordActivityPublisher(),
+  }),
+  signIn,
+  mail,
+  authenticators: [createInternalCredentialAuthenticator({ secret, service: 'shop' }), authenticator],
   port: parseInt(env.PORT || '{{servicePort}}'),
-  db: database,
-  openapi: { title: 'Shop API', description: 'Products, customers, orders and fulfilment' },
-  debug: true,
-  bodyLimit: { maxBytes: 1024 * 1024 },
+  database: db,
 });
 
 // When the app hosts the service, the app starts it. Only this entrypoint opens a port.

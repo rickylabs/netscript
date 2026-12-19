@@ -43,7 +43,10 @@ export function createUiInitCommand(
       '--theme <name:string>',
       'Theme registry item (Studio Utility for new apps; custom registries use their own default)',
     )
-    .option('--preset <code:string>', 'Preset code, share URL, or token preset id')
+    .option(
+      '--preset <code:string>',
+      'Theme code (ns2_…), share URL, theme/preset JSON URL, or token preset id',
+    )
     .option('--force', 'Overwrite existing copied UI files', { default: false })
     .action(async (options: UiInitCommandInput): Promise<void> => {
       const projectRoot = await requireUiAppRoot(

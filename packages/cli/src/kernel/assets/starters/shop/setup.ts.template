@@ -12,7 +12,7 @@ const run = async (...args: string[]) => {
 };
 
 for (const [kind, refs] of [
-  ['streams', ''], ['workers', 'streams,sagas-api'], ['sagas', 'streams'], ['triggers', 'workers-api,streams'], ['ai', ''], ['auth', ''],
+  ['streams', ''], ['workers', 'streams,sagas-api'], ['sagas', 'streams'], ['triggers', 'workers-api,streams'], ['ai', ''],
 ] as const) {
   let installed = false;
   for (const directory of [`plugins/${kind}`, kind]) {

@@ -1,8 +1,8 @@
 import { Head } from '@netscript/fresh-runtime/runtime';
-import { define } from '../utils.ts';
-import { readAssistant } from '../lib/assistant.ts';
-import AssistantChat from '../islands/AssistantChat.tsx';
-import type { ChatPageData } from '../../../ai/assistant/contracts.ts';
+import { define } from '../../utils.ts';
+import { readAssistant } from '../../lib/assistant.ts';
+import AssistantChat from '../../islands/AssistantChat.tsx';
+import type { ChatPageData } from '../../../../ai/assistant/contracts.ts';
 
 export const handler = define.handlers({
   GET: async (ctx) => {
@@ -58,15 +58,14 @@ export function AssistantPage({ data }: { data: ChatPageData }) {
                       Set its provider credential in the server environment:{' '}
                       <code>ANTHROPIC_API_KEY</code> or <code>OPENAI_API_KEY</code>.
                     </li>
-                    <li>Restart {{appName}} and sign in to your workspace.</li>
+                    <li>Restart {{appName}}.</li>
                   </ol>
                   <p class='assistant__note'>
                     Credentials stay on your server. Order tools read live data; no sample answers
                     are generated.
                   </p>
                   <div class='assistant__actions'>
-                    <a href='/settings'>Workspace settings</a>
-                    <a href='/sign-in'>Sign in</a>
+                    <a href='/admin/settings'>Workspace settings</a>
                   </div>
                 </>
               )
@@ -76,7 +75,7 @@ export function AssistantPage({ data }: { data: ChatPageData }) {
                   Continue to sign in <span aria-hidden='true'>→</span>
                 </a>
               )
-              : <a class='assistant__primary' href='/ai'>Try again</a>}
+              : <a class='assistant__primary' href='/admin/ai'>Try again</a>}
             <div class='assistant__examples'>
               <span>Explore when connected</span>
               <p>“Which orders are awaiting payment?”</p>

@@ -706,6 +706,10 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `MCP_UI_STYLE_VARIABLE_KEYS` | const array | Exact 76 standard MCP Apps (`2026-01-26`) CSS variable keys mapped from NetScript DTCG semantic roles. |
 | `resolveMcpUiHostStyles` | function | Resolves all 76 concrete MCP Apps CSS variables for a Fresh-UI preset and scheme (`light` or `dark`), accepting an optional custom `McpUiHostStylesBundle`. |
 | `McpUiStyleVariableKey` / `McpUiStyleVariables` / `McpUiPresetStyles` / `McpUiHostStylesBundle` / `McpUiResolvedHostStyles` | type / interfaces | Typed contracts for the 76-key `mcp-ui-styles.json` bundle and resolved host context styles. |
+| `parseThemeCode` / `formatThemeCode` | functions | Read and write a theme code such as `ns2_studio-cloud.primary-0f7a5a`: a preset id and the settings that differ from it. Equal choices give equal codes. Exported from `token-config`. |
+| `THEME_SETTINGS` / `ThemeSettingRule` / `ThemeSettingName` | const array / interface / type | Every setting of a theme code in its order, with the values to choose from and the value that a code leaves out. Exported from `token-config`. |
+| `ThemeChoice` / `ThemeSettings` / `ThemeCodeError` | interfaces / class | A preset id with its settings, and the error for a code that cannot be read. Its message names the part and lists the values. Exported from `token-config`. |
+| `THEME_CODE_PREFIX` / `THEME_CODE_MAX_LENGTH` | consts | The first characters and the longest length of a theme code. Exported from `token-config`. |
 | `TOKEN_PRESETS` | const array | The registered language presets and their fixed Figma modes, density and optional Studio flavor. |
 | `TOKEN_SCHEMES` | const tuple | Supported scheme contexts: light and dark. |
 | `TOKEN_DENSITIES` | const tuple | Supported density contexts: comfortable and compact. |
@@ -731,6 +735,7 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `assertTokensCssContrast` | function | Throws a diagnostic naming every failing pair when a CSS contrast report falls below WCAG AA thresholds or reports unverifiable constructs. |
 | `CheckTokensCssContrastOptions` / `CssTokenContrastReport` / `CssContrastMeasurement` / `CssContrastFailure` / `CssTokenScheme` | interfaces / type | Optional preset override, result summary, per-pair measurement, failure detail, and scheme (`light` or `dark`) contracts for CSS token contrast checks. |
 | `generateBrandTheme` | function | Rewrites only the brand settings (primary color, dark-mode primary color, radius scale, and sans font stack) in `assets/tokens.css`. Buttons keep the given color, and dark mode lightens it only when it would be hard to see; tints, borders, hovers, accent, and ring follow from it. Where the color fails the static Light and Dark WCAG AA contrast check, the closest passing shade is used and reported. A pass does not guarantee rendered contrast. |
+| `stripBrandThemeBlock` | function | Returns the stylesheet without the block that `ui:theme` writes. Throws when only one of the two markers of the block is there. |
 | `BRAND_RADIUS_PRESETS` / `BrandRadiusPreset` | const tuple / type | Supported brand corner-radius scales: `sharp`, `default`, and `soft`. Also exported from `token-config` without the compiler. |
 | `BrandThemeInput` / `BrandThemeResult` | interfaces | Input options and validated output (rewritten CSS, changed token names, resolved Light and Dark primary colors, color adjustments, and contrast report) for `generateBrandTheme`. |
 | `BrandColorAdjustment` | interface | One color that `generateBrandTheme` moved to reach its contrast minimum: scheme, role, requested color, applied color, and minimum ratio. |
