@@ -1248,6 +1248,10 @@ summary.ns-dashboard__nav-group-label {
     margin-inline-end: var(--ns-space-2);
     background: var(--ns-marker);
   }
+  /* The square above marks the current page. The dot of the component would be a second mark. */
+  & [data-scope='sidebar'][data-part='marker'] {
+    display: none;
+  }
   & [data-scope='tabs'][data-part='trigger']:hover:not(:disabled) {
     background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
       transparent);
