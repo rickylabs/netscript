@@ -16,8 +16,9 @@ target-milestone: Design System
 twelve components for questions such as "how does it change over time" and "which is first", four
 components for special plots, and marks to compose other charts. The server sends a finished chart
 as HTML, which is correct at every width before a script runs. A theme chooses the form, the axes
-and the fills of all charts in one place. The package depends only on Preact and replaces `chart`,
-`chart-block` and `donut` in the `@netscript/fresh-ui` registry.
+and the fills of all charts in one place. The package brings its own stylesheets, depends only on
+Preact at runtime, and replaces `chart`, `chart-block` and `donut` in the `@netscript/fresh-ui`
+registry.
 
 ## Motivation
 
@@ -46,11 +47,11 @@ that no app can use.
 ### Add charts to an app
 
 ```bash
-netscript ui:add @netscript/charts/over-time
+deno add jsr:@netscript/charts
 ```
 
-The command adds `@netscript/charts` to the imports of the app and copies its stylesheets into
-`assets/`. An app created by `netscript init` already has both.
+An app created by `netscript init` already has the package. There is no stylesheet to import. The
+NetScript Vite plugin adds the styles of the charts that the app uses to its CSS.
 
 ### Answer a question
 
@@ -86,14 +87,14 @@ export function Invitations({ days }: { days: Day[] }) {
 `y='team'` and `y='invitation'` are type errors: the first column holds text, and the second does
 not exist.
 
-In a page, this is a complete chart with axes, a legend and a table of the values. In an island,
-readers can also point at a value, pin it, compare two dates and hide a series. The code of the
-chart is the same in both places.
+In a page, this is a complete chart with axes and a table of the values. In an island, readers can
+also point at a value, pin it, compare two dates and hide a series. The code of the chart is the
+same in both places.
 
 | Component  | Question                                  | Forms, the first one is the default                                                       |
 | ---------- | ----------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `OverTime` | How does it change over time?             | `area` `pair` `line` `bars` `slim` `diff` `stack` `brush` `weeks` `pills` `limit` `level` |
-| `Trend`    | Up or down? A small chart beside a number | `line` `bars` `area` `ruler` `meter` `none`                                               |
+| `Trend`    | Up or down? A small chart beside a number | `fit` `line` `bars` `area` `ruler` `meter` `none`                                         |
 | `Share`    | What is it made of?                       | `ring` `arc` `bar` `thin` `blocks` `waffle` `columns` `bubbles` `map`                     |
 | `Goal`     | How close is the goal?                    | `arc` `ring` `bar` `ruler` `waffle` `dial` `figure` `pace`                                |
 | `Hours`    | When does it happen?                      | `cells` `dots` `waves` `profile` `sheet` `clock`                                          |
@@ -105,11 +106,13 @@ chart is the same in both places.
 | `Compare`  | What changed between two moments?         | `range` `pairs` `bars` `columns` `waterfall` `slope` `change`                             |
 | `Rows`     | What is each row made of?                 | `stack` `share` `steps`                                                                   |
 
-`Scatter`, `Radar`, `Flow` and `Swarm` have one form each.
+`fit` takes the form that the component around the chart suggests, or `line`. `Scatter`, `Radar`,
+`Flow` and `Swarm` have one form each.
 
 ### Let the theme choose the form
 
-`ui:theme` writes the chart settings of the app to a file. The layout gives them to every chart:
+`ui:theme` writes the chart settings of the app to a file. The app shell gives them to every chart,
+together with the language and the time zone of the reader:
 
 ```tsx
 // lib/theme/charts.ts
@@ -126,15 +129,34 @@ export const charts = {
 
 ```tsx
 // routes/_app.tsx
-<ChartProvider settings={charts}>
+<ChartProvider settings={charts} locale='de-CH' timeZone='Europe/Zurich'>
   <Component />
 </ChartProvider>;
 ```
 
-A chart uses the first form that it finds in this order: the `form` property, the settings of the
-theme, the form that fits the data, the default of its question. A form can need more than the app
-has. `weeks` needs `groups`, for example, and without them `OverTime` draws `bars`. An unknown name
-falls through to the next step, so a code from a newer theme builder still gives a working page.
+A chart uses the first form that it finds in this order: its `form` property, the settings of the
+theme, the form that fits the data, the first form of its question. A form can need more than the
+app has. `weeks` needs `groups`, for example, and without them `OverTime` draws `bars`. An unknown
+name falls through to the next step, so a code from a newer theme builder still gives a working
+page.
+
+### Change the look of charts
+
+Set a variable for all charts, or write a rule. The styles of the package are in the cascade layer
+`ns-chart`, so a rule of the app wins without a longer selector:
+
+```css
+:root {
+  --ns-chart-bar-radius: 0;
+  --ns-chart-height: 12rem;
+}
+.ns-plot [data-part='title'] {
+  text-transform: uppercase;
+}
+```
+
+The four settings that only CSS reads also work on any element. `<section data-chart-marks='hatch'>`
+changes the fill of the charts inside it.
 
 ### Compose a chart
 
@@ -185,22 +207,22 @@ of the axes without code of its own.
 
 ### Package
 
-`packages/charts` is an Archetype 4 package (Public DSL / Builder), like `packages/fresh-ui`. Its
-only runtime dependency is `preact`. `./registry` and `./a2ui` also import types and the catalog
-compiler from `@netscript/fresh-ui`. The dependency has one direction: `@netscript/fresh-ui` never
-imports the package.
+`packages/charts` is an Archetype 4 package (Public DSL / Builder), like `packages/fresh-ui`. It
+differs from the archetype in one point: `createChart` returns typed components, and Preact builds
+the definition from them. Its only runtime dependency is `preact`. `./a2ui` also imports the types
+and the catalog functions of `@netscript/fresh-ui`. The code of `@netscript/fresh-ui` does not
+import the package.
 
 ```text
 packages/charts/
-  mod.ts  deno.json  README.md  contracts.json
+  mod.ts  deno.json  README.md
   src/domain/       questions, settings, row types, state machine
   src/model/        rows to axis units, ticks, paths, tiles, spring
   src/axis/         root, marks, readout, legend, table
-  src/questions/    up to twelve files, one for each question
+  src/questions/    one file for each question
   src/plots/        scatter, radar, flow, swarm
-  src/registry/     registry pack and its generated content
-  src/a2ui/         catalog entries
-  styles/           base.css, axis.css and one file for each component
+  src/styles/       CSS sources and the modules generated from them
+  src/a2ui/         catalog entries and renderers
   tests/
 ```
 
@@ -210,29 +232,54 @@ packages/charts/
 | `./marks`                                                                    | `Between`, `Groups`, `Strip`, `Brush`                                        | Yes            |
 | `./over-time`, `./trend`, `./share` and one subpath for each other component | The component and its property types                                         | Yes            |
 | `./questions`                                                                | `CHART_QUESTIONS`, `CHART_SETTINGS`, `FormOf`, the state machine             | No             |
-| `./registry`                                                                 | `CHART_REGISTRY_PACK`                                                        | No             |
-| `./a2ui`                                                                     | Catalog and renderers for the question components                            | Yes            |
+| `./a2ui`                                                                     | Catalog entries and renderers for the components                             | Yes            |
 
 The root export does not contain the sixteen components. An import of one of them never loads
-another one, also in tools that do not remove unused code. `./questions` is data without Preact.
-`THEME_SETTINGS` of the theme builder, the CLI and the tests read their lists from it.
+another one, also in tools that do not remove unused code. `./questions` is data without Preact. The
+theme builder, the CLI and the tests read their lists from it.
 
-### Code and stylesheets
+### Properties
 
-| Part                                     | Delivery                                                     | Reason                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Components, marks, state machine, scales | Package import                                               | A correction to reading, keyboard or time zones reaches an app with the version |
-| Stylesheets                              | Registry pack, copied by `ui:add` and renewed by `ui:update` | An app and a theme edit CSS, as with every other component                      |
+Every component except `Trend` accepts `title`, `description`, `figure`, `note`, `actions`,
+`footer`, `status`, `message`, `locale`, `format` and `messages`. `title` is required.
 
-This changes the entry for `@netscript/charts` in `docs/design-system/ARCHITECTURE.md`. The package
-ships layers L0 and L1, and its pack ships the stylesheets of L3. Dashboard blocks that contain
-charts stay in L4. The CLI registers the pack and loads it when an item names it. The budget
-`chartsCss` moves from `packages/fresh-ui` to the package.
+| Component         | Required                                | Optional                                                                                                                   |
+| ----------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `OverTime`        | `data` `x` `y` `label`                  | `before` `goal` `parts` `count` `groups` `view` `onView` `live` `link` `scale` `curve` `rest` `timeZone` `form` `children` |
+| `Trend`           | `values`                                | `before` `suggest` `part` `was` `label` `tone` `curve` `form`                                                              |
+| `Share`           | `data` `name` `value`                   | `unit` `total` `href` `form`                                                                                               |
+| `Goal`            | `value` `goal`                          | `max` `pace` `form`                                                                                                        |
+| `Hours`, `Cohort` | `data` `row` `column` `value`           | `values` `every` `from` `form`                                                                                             |
+| `Days`            | `data` `day` `value`                    | `focus` `href` `timeZone` `form`                                                                                           |
+| `Funnel`          | `data` `name` `value`                   | `href` `form`                                                                                                              |
+| `Ranking`         | `data` `name` `value`                   | `before` `history` `sure` `keys` `labels` `focus` `replay` `href` `form`                                                   |
+| `Spread`          | `data` `label`                          | `form`                                                                                                                     |
+| `Compare`         | `data` `name` `value` `before`          | `labels` `href` `form`                                                                                                     |
+| `Rows`            | `data` `name` `parts`                   | `shown` `max` `ticks` `scale` `focus` `href` `form`                                                                        |
+| `Scatter`         | `data` `name` `x` `y` `xLabel` `yLabel` | `scale` `sign` `focus` `ratios` `href`                                                                                     |
+| `Radar`           | `measures` `series`                     |                                                                                                                            |
+| `Flow`            | `links`                                 | `tone`                                                                                                                     |
+| `Swarm`           | `groups`                                | `max`                                                                                                                      |
 
-The positions of marks are computed in CSS, so a stylesheet and the package must fit. `base.css`
-sets `--ns-chart-contract: 1`. In development, the chart compares this number with its own and
-writes the `ui:update` command to the console when they differ. The number changes only when an
-existing stylesheet would draw a wrong value.
+A property that reads a row takes the name of a column. Charts without a value axis also accept a
+function, such as `value={(row) => row.paid - row.refunded}`. Marks on axes accept only a name,
+because the name identifies a series while the chart changes.
+
+### Stylesheets
+
+JSR packages cannot import CSS. The package therefore holds each stylesheet as a generated module
+whose name ends in `.sheet.ts` and whose default export is the CSS as text. A chart imports the
+module of its own styles. `createNetScriptVitePlugin` replaces such a module of a `@netscript/`
+package with an import of real CSS, in the client and in the server build. Vite then bundles, splits
+and caches it like the CSS of the app, and no CSS text stays in the script.
+
+The positions of marks are computed in CSS, so styles and components must have the same version.
+This is the reason to ship them together. Copied stylesheets, as `@netscript/fresh-ui` has them,
+would keep an old version after an update of the package.
+
+The root of a chart has the class `ns-plot` and `data-scope='plot'`. The registry component
+`chart-block` uses the class `ns-chart`, and `chart` uses `data-scope='chart'`. An app can have both
+during a migration.
 
 ### Scales in CSS
 
@@ -256,17 +303,32 @@ queries.
 
 - `x` names a column with `Date`, `number` or `string`. A string is a category in the order of the
   rows.
-- Every other column holds `number` or a decimal number as text, such as `'1049.90'`. Text keeps its
-  exact digits in the readout and in the table.
+- Every other column holds `number` or a decimal number as text, such as `'1049.90'`. A single value
+  keeps its exact digits in the readout and in the table. Sums and changes are computed as `number`.
+  An app that needs an exact total passes it as `figure`.
 - `null` is a gap. The line stops, and the readout shows a dash. A missing value is never zero.
 - `timeZone` decides where a day, a week or a month starts, also on the two days of a clock change.
-- `scale='log'` accepts positive values. Other values are gaps.
 - `view` shows a part of the axis. Rows outside of it stay in the model, so a zoom needs no request.
 - `format` takes `Intl.NumberFormatOptions`, and `locale` sets the language of numbers and dates.
 
-A series with more than 1,200 rows is drawn from fewer points. It is reduced to the minimum and the
-maximum of each of 600 sections, so peaks stay. The table shows 500 rows and says how many there
-are. The app can offer the complete data as a file in `footer`.
+| Data                                                      | Result                                                           |
+| --------------------------------------------------------- | ---------------------------------------------------------------- |
+| Rows in another order than time                           | The chart sorts a copy                                           |
+| Two rows with the same position                           | The later row applies, with a warning in development             |
+| One row                                                   | One point or bar in the middle, with its label                   |
+| Every value is zero                                       | The baseline, with an axis from 0 to 1                           |
+| Every value is `null`, or no row                          | The state `empty`                                                |
+| `NaN`, `Infinity`, text that is not a number              | A gap, with a warning in development                             |
+| Zero or a negative value with `scale='log'`               | A gap. It does not change the ends of the axis                   |
+| A negative part in `Share`, `Funnel` or a stack of `Rows` | No area. The text shows the value, with a warning in development |
+| An hour that a clock change repeats                       | Both hours, each at its own position                             |
+| An unknown time zone                                      | The `RangeError` of `Intl`                                       |
+| The same name twice in `Ranking`                          | Two rows                                                         |
+
+A series with more than 1,200 rows is drawn from the minimum and the maximum of each of 600
+sections, so peaks stay. The table shows the first 500 rows of the visible part and says how many
+there are. The app can offer the complete data as a file in `footer`. `Scatter` draws every point
+and warns in development above 2,000.
 
 ### States of the data
 
@@ -278,17 +340,20 @@ shows an old number. Without `status`, a chart with no rows is `empty`.
 
 One machine holds the state for pointer, touch and keyboard:
 
-| State        | Point at a value              | Press                                       | Leave    | Escape |
-| ------------ | ----------------------------- | ------------------------------------------- | -------- | ------ |
-| `idle`       | `inspecting`                  | `pinned`                                    | `idle`   | `idle` |
-| `inspecting` | `inspecting`                  | `pinned`                                    | `idle`   | `idle` |
-| `pinned`     | `comparing`, on another value | `pinned`, or `inspecting` on the same value | `pinned` | `idle` |
-| `comparing`  | `comparing`                   | `pinned`                                    | `pinned` | `idle` |
+| State        | Point at the pinned value | Point at another value | Press                                         | Leave    | Escape |
+| ------------ | ------------------------- | ---------------------- | --------------------------------------------- | -------- | ------ |
+| `idle`       |                           | `inspecting`           | `pinned`                                      | `idle`   | `idle` |
+| `inspecting` |                           | `inspecting`           | `pinned`                                      | `idle`   | `idle` |
+| `pinned`     | `pinned`                  | `comparing`            | `pinned`, or `inspecting` on the pinned value | `pinned` | `idle` |
+| `comparing`  | `pinned`                  | `comparing`            | `pinned`, or `inspecting` on the pinned value | `pinned` | `idle` |
 
 The state holds values of the axis and no pixels. A chart can therefore change its width, range or
 data while a value is pinned, and linked charts with other rows find the same moment.
 `@netscript/charts/questions` exports the transition function. It has no access to the document, so
 tests cover the whole table.
+
+Fresh stops a page whose component has an event handler outside of an island. The chart adds its
+handlers only in the browser, so the same component works in both places.
 
 ### Movement
 
@@ -300,13 +365,21 @@ the result at once, and a live chart moves once each second.
 ### Accessibility
 
 - A chart is a `figure` named by its title. The table in `details` holds the values of every series.
-- Arrow keys, Home and End move through the values by a transparent range input, whose value text
-  has the date, the series and the numbers. Enter pins a value and Escape releases it.
+- Arrow keys, Home and End move through the values of an axis by a transparent range input. Its
+  value text has the date, the series and the numbers. Enter pins a value and Escape releases it.
+- Charts without a value axis have no pointer state. They write each value as text: in the drawing,
+  in a list, in a real table, or for `Radar`, `Flow` and `Swarm` in a text that only screen readers
+  get.
 - The legend consists of checkboxes. A series differs from another one by its label and, for lines,
   by a dash or its end label, never by colour alone.
 - Targets are at least 44 by 44 px with a coarse pointer.
 - Positions use logical properties, and time runs from right to left in right-to-left text.
 - With `forced-colors`, marks use system colours and keep their outlines.
+
+`messages` replaces the texts of the package, such as "Loading", "Values as a table", "Pause" and
+"No data yet". A text can have a placeholder, such as `{date}` in "Change since {date}". The
+defaults are English. `ChartProvider` accepts the texts for all charts, so an app sets them once for
+each language.
 
 ### Settings of a theme
 
@@ -322,13 +395,22 @@ the result at once, and a live chart moves once each second.
 
 `ChartProvider` renders an element with `display: contents` and the attributes `data-chart-marks`,
 `data-chart-axis`, `data-chart-grid` and `data-chart-readout`. The stylesheets read them, so a style
-of a theme can select them too. The nearest provider applies. The rules use `@scope` with the next
-provider as their limit.
+of a theme can select them too. For each attribute, the nearest element that has it applies. Each
+one has its own `@scope` rules with the next element that has the same attribute as their limit, and
+the default is outside of `@scope`.
 
-Preact context does not cross from a page into the script of an island. `ChartProvider` therefore
-also writes `forms`, `curve` and `highlight` as JSON into the page. A chart in an island reads the
-context first and then the JSON of the outermost provider, so the server and the browser choose the
-same form.
+`forms`, `curve` and `highlight` change the HTML, so a chart needs them while it renders. Preact
+context does not cross from a page into the script of an island. `ChartProvider` therefore writes
+these three settings, `locale`, `timeZone` and `messages` as JSON in front of its children. A chart
+in an island reads the context of the island first, then this JSON. This gives two rules:
+
+- A page has one `ChartProvider`, in the app shell. It stays in the document during partial
+  navigation.
+- A chart that needs another form gets it by `form`, or by a second `ChartProvider` inside the same
+  island.
+
+In development, a chart compares its form with the HTML of the server after hydration and names the
+cause in the console when they differ.
 
 Colours, type and spacing come from the roles of the theme. The stylesheet reads `--ns-*` roles for
 its defaults, and a theme can set a `--ns-chart-*` variable to change only the charts:
@@ -350,21 +432,48 @@ The sequential and diverging ramps that exist in every theme colour `Hours`, `Da
 The drawing needs container queries, `:has()`, `subgrid`, `color-mix()` and registered custom
 properties. All current browsers have them since 2024. Two newer features have a replacement:
 
-| Feature            | Without it                                                                       |
-| ------------------ | -------------------------------------------------------------------------------- |
-| Anchor positioning | The readout stands inside the plot and changes sides at the middle               |
-| `@scope`           | Marks, axis, grid and readout have their defaults, forms and colours still apply |
+| Feature            | Without it                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------- |
+| Anchor positioning | The readout stands inside the plot and changes sides at the middle                          |
+| `@scope`           | Marks, axis, grid and readout have their defaults. Forms, variables and colours still apply |
 
 Without a script, every chart is complete except for pointing, pinning, zooming, hiding a series and
-live movement. Without styles, the title, the number and the table remain.
+live movement. Without styles, the title, the number and the values remain.
+
+### Security
+
+- Positions are numbers in `style` attributes. An app with a content security policy needs
+  `style-src-attr 'unsafe-inline'`. Scripts and stylesheets can stay strict, because the package
+  adds neither inline. No text from the data goes into a `style` attribute.
+- The JSON of `ChartProvider` is in a `script` element of the type `application/json`, which
+  browsers do not run. Every `<` in it is written as `\u003c`, so a text cannot close the element.
+- `href` accepts relative addresses, `http:`, `https:`, `mailto:` and `tel:`. A row with another
+  address shows its name as text.
+- The ids of clip paths consist of the id of the chart and a counter. Names of columns are not part
+  of them.
 
 ### Generated interfaces
 
-`contracts.json` describes the sixteen components in the format of `@netscript/fresh-ui/contracts`.
-`./a2ui` compiles the catalog from it and provides the renderers. `composeA2uiCatalogs` joins this
-catalog with the one of Fresh UI. Columns are names, so a chart from an agent is plain JSON. For the
-`x` column of `OverTime`, the renderer turns ISO 8601 text into dates. Properties that take a
-function are not in the catalog.
+`./a2ui` contains a JSON Schema and a renderer for each component. The contract format of
+`@netscript/fresh-ui/contracts` has no types for rows, columns and ranges, so the entries are
+written beside the components and a test compares them with the property types. An app passes this
+catalog and the one of Fresh UI to `composeA2uiCatalogs`, which returns the list of catalogs for the
+surface.
+
+Columns are names, so a chart from an agent is plain JSON. Properties that take a function, and
+`href`, are not in the catalog. The renderer turns ISO 8601 text into dates for `x` of `OverTime`,
+`day` of `Days`, and `view`. A date without a time is the start of that day in `timeZone`. Text that
+is not a date is a gap.
+
+### Changes in other packages
+
+| Package                              | Change                                                                                                                                                                                                                             |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@netscript/fresh`                   | `createNetScriptVitePlugin` turns `.sheet.ts` modules of `@netscript/` packages into CSS                                                                                                                                           |
+| `@netscript/fresh-ui`                | The registry item `message` draws its chart block with `Ranking` and lists `@netscript/charts` among its package dependencies. `chart`, `chart-block` and `donut` leave the registry. The budget `chartsCss` leaves `componentCss` |
+| `@netscript/cli`                     | `init` adds the package and the provider. `ui:theme` writes the chart settings. New: `ui:migrate charts`                                                                                                                           |
+| Theme builder                        | Its list of settings reads `@netscript/charts/questions`                                                                                                                                                                           |
+| `docs/design-system/ARCHITECTURE.md` | `@netscript/charts` is an imported package with the layers L0 to L2 of charts, and not a pack of copied components. Dashboard blocks that contain charts stay in L4                                                                |
 
 ### Size and speed
 
@@ -381,23 +490,28 @@ compressed with gzip, without Preact:
 
 A page that uses no island sends no script for its charts.
 
+A new app with `OverTime` and `Share` in a page and `OverTime` in an island was built with the
+plugin described above. Its CSS had the styles of these two components, and the island kept the form
+of the theme after hydration.
+
 Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows and 99 ms for
 100,000 rows. The HTML had 54 KB, 50 KB and 50 KB.
 
 ### Checks
 
-| Check                                                                               | Covers                                                             |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series | Unit tests without a browser                                       |
-| A wrong column or a text column for numbers                                         | Compile tests                                                      |
-| No cut or overlapping text from 290 to 1,240 px, with five sets of settings         | Chromium, Firefox, WebKit                                          |
-| Every form in light, dark, right to left, forced colours and each state             | Chromium, with pictures                                            |
-| Pointer, touch, keyboard, legend, zoom, linked charts, reduced motion               | Chromium, Firefox, WebKit                                          |
-| HTML of the server and the first render in an island are equal                      | Chromium, with and without settings                                |
-| The page without a script and without anchor positioning                            | Chromium                                                           |
-| Axe with no finding                                                                 | Chromium                                                           |
-| Script time for each frame of two live charts                                       | Chromium, against a limit that the first run on the CI runner sets |
-| Sizes in the table above                                                            | Build                                                              |
+| Check                                                                                                                                                           | Covers                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series                                                                             | Unit tests without a browser                                       |
+| A wrong column or a text column for numbers                                                                                                                     | Compile tests                                                      |
+| No cut or overlapping text from 290 to 1,240 px, with five sets of settings                                                                                     | Chromium, Firefox, WebKit                                          |
+| Every form in light, dark, right to left, forced colours and each state                                                                                         | Chromium, with pictures                                            |
+| Pointer, touch, keyboard, legend, zoom, linked charts, reduced motion                                                                                           | Chromium, Firefox, WebKit                                          |
+| A new app with a chart in a page and in an island: styles, equal HTML before and after hydration, partial navigation, strict policy for scripts and stylesheets | Scaffold suite and Chromium                                        |
+| Each row of the table of unusual data                                                                                                                           | Unit tests                                                         |
+| The page without a script and without anchor positioning                                                                                                        | Chromium                                                           |
+| Axe with no finding                                                                                                                                             | Chromium                                                           |
+| Script time for each frame of two live charts                                                                                                                   | Chromium, against a limit that the first run on the CI runner sets |
+| Sizes in the table above                                                                                                                                        | Build                                                              |
 
 ## Drawbacks
 
@@ -408,8 +522,8 @@ Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows
 - 79 forms need pictures in five sets of settings. A theme author sees the result of a setting only
   on the shared screens.
 - The browser computes the style of each mark. A chart with several thousand visible elements is
-  slower than one on a canvas. `OverTime` reduces its points for this reason, and `Scatter` is
-  limited to 2,000 points.
+  slower than one on a canvas. `OverTime` reduces its points for this reason. `Scatter` is made for
+  up to 2,000.
 
 ## Rationale and alternatives
 
@@ -424,9 +538,11 @@ changes them with CSS.
 in the browser. Chart.js draws on a canvas, which has no text for screen readers and no styles from
 the theme.
 
-**Copied components only.** The design system plans `@netscript/charts` as a pack of copied
-components. An app would then own about 1,400 lines of scale and interaction code, and a correction
-would have to be merged into each app. Only the stylesheets are copied for this reason.
+**Copied components or stylesheets.** The design system plans `@netscript/charts` as a pack of
+copied components. An app would then own about 1,400 lines of scale and interaction code, and a
+correction would have to be merged into each app. Copied stylesheets have the same problem, because
+the scales are in CSS, and `ui:update` skips a file that the app has edited. Variables, attributes
+and the cascade layer give an app the same freedom without a copy.
 
 **Extending the three registry components.** Their point type has no time and no numbers on the
 horizontal axis. A new type breaks their users in the same way as a new component.
@@ -438,18 +554,19 @@ charts.
 
 The package is new. These items change in `@netscript/fresh-ui`:
 
-| Today                                       | After                                                                                        |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `chart` with `type='area'` or `'line'`      | `OverTime`, with a column for each series                                                    |
-| `chart-block` with `variant='bar'`          | `Ranking`                                                                                    |
-| `chart-block` with `variant='column'`       | `OverTime` for dates, `Compare` for names                                                    |
-| `donut`                                     | `Share`                                                                                      |
-| `message` with chart, donut and line blocks | Draws the same blocks with `Ranking`, `Share` and `OverTime`. The format of the blocks stays |
+| Today                                        | After                                                          |
+| -------------------------------------------- | -------------------------------------------------------------- |
+| `chart` with `type='area'` or `'line'`       | `OverTime`, with a column for each series                      |
+| `chart-block` with `variant='bar'`           | `Ranking`                                                      |
+| `chart-block` with `variant='column'`        | `OverTime` with `form='bars'`. `x` can be a date or a name     |
+| `donut`                                      | `Share`                                                        |
+| The chart block of `message`                 | The same block, drawn with `Ranking`                           |
+| Blocks `donut` and `line` of the chat parser | The same format. The guide maps them to `Share` and `OverTime` |
 
-An app keeps the files that it has copied, and they continue to work. The three items leave the
-registry in the release that adds the package. `ui:add chart` then names the replacement.
-`ui:migrate charts` adds the package, changes the imports, and lists each place where the data needs
-a decision. The release notes show the table above with code.
+An app keeps the files that it has copied, and they continue to work beside the package. The three
+items leave the registry in the release that adds the package. `ui:add chart` then names the
+replacement. `ui:migrate charts` adds the package, changes the imports, and lists each place where
+the data needs a decision. The release notes show the table above with code.
 
 ## Prior art
 
@@ -474,4 +591,4 @@ a decision. The release notes show the table above with code.
 - A canvas layer for marks with more than 2,000 points, behind the same mark names.
 - An image of a chart for an email or a report, drawn on the server.
 - Maps, and a card that compares several totals.
-- A command that copies the source of one component into the app, for a team that wants to own it.
+- The same stylesheet modules for other packages that bring components.
