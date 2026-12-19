@@ -13,7 +13,14 @@ interface Texts {
       readonly days: number;
     },
     locale: string,
-  ): { label: string; value: string; detail: string; delta: string }[];
+  ): {
+    label: string;
+    value: string;
+    change?: string;
+    detail: string;
+    delta: string;
+    deltaTone?: string;
+  }[];
   attentionItems(
     attention: Record<string, unknown>,
     locale: string,
@@ -31,12 +38,34 @@ Deno.test('the figures of a report say what changed', async () => {
     averageOrder: { value: 12_50, before: null },
     refundRate: { value: 0.091, before: 0.044 },
   }, 'en');
-  assertEquals(figures.map(({ label, value, detail, delta }) => [label, value, detail, delta]), [
-    ['Revenue', '$110.00', '+10%, $100.00 before', 'up'],
-    ['Orders', '9', '-25%, 12 before', 'down'],
-    ['Average order', '$12.50', 'None in the 30 days before', 'none'],
-    // An arrow would show more refunds as a success.
-    ['Refund rate', '9.1%', '+4.7 points, 4.4% before', 'none'],
+  assertEquals(
+    figures.map(({ label, value, change, detail }) => [label, value, change, detail]),
+    [
+      ['Revenue', '$110.00', '+10%', 'from $100.00'],
+      ['Orders', '9', '-25%', 'from 12'],
+      ['Average order', '$12.50', undefined, 'None in the 30 days before'],
+      ['Refund rate', '9.1%', '+4.7 points', 'from 4.4%'],
+    ],
+  );
+  // More refunds are no success, so this arrow has its own tone.
+  assertEquals(figures.map(({ delta, deltaTone }) => [delta, deltaTone]), [
+    ['up', undefined],
+    ['down', undefined],
+    ['none', undefined],
+    ['up', 'destructive'],
+  ]);
+  const small = reportFigures({
+    ...report,
+    revenue: { value: 10_000_01, before: 10_000_00 },
+    orders: { value: 4, before: 4 },
+    averageOrder: { value: 9_999_99, before: 10_000_00 },
+    refundRate: { value: 0.05, before: 0.04 },
+  }, 'en');
+  assertEquals(small.map(({ change, delta }) => [change, delta]), [
+    ['0%', 'none'],
+    ['0%', 'none'],
+    ['0%', 'none'],
+    ['+1 point', 'up'],
   ]);
   const nothing = { value: 0, before: 0 };
   const unknown = { value: null, before: null };

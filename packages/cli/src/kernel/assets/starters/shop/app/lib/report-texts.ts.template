@@ -16,11 +16,19 @@ export const reportRange = ({ from, to }: SalesReport, locale?: string): string 
 export interface Figure {
   readonly label: string;
   readonly value: string;
+  readonly change?: string;
   readonly detail: string;
   readonly delta: 'up' | 'down' | 'none';
+  readonly deltaTone?: 'success' | 'destructive';
 }
 
 const NO_VALUE = 'None';
+
+/** More refunds are no success. An arrow that points up shows a success if nothing else is set. */
+const lessIsBetter = (figure: Figure): Figure =>
+  figure.delta === 'none'
+    ? figure
+    : { ...figure, deltaTone: figure.delta === 'up' ? 'destructive' : 'success' };
 
 /** The four numbers on top of a report. */
 export function reportFigures(report: SalesReport, locale?: string): Figure[] {
@@ -45,23 +53,21 @@ export function reportFigures(report: SalesReport, locale?: string): Figure[] {
     if (before === null || (unit === 'percent' && before === 0)) {
       return { label, value: show(value), detail: `None in the ${days} days before`, delta: 'none' };
     }
+    // The arrow follows the number on the page, so "0%" has none.
+    const difference = unit === 'points' ? value - before : (value - before) / before;
+    const shown = Math.round(difference * 1000);
     const change = unit === 'points'
-      ? `${points.format((value - before) * 100)} points`
-      : signed.format((value - before) / before);
-    return {
-      label,
-      value: show(value),
-      detail: `${change}, ${show(before)} before`,
-      // More refunds are no success, so this number has no arrow.
-      delta: unit === 'points' || value === before ? 'none' : value > before ? 'up' : 'down',
-    };
+      ? `${points.format(shown / 10)} ${Math.abs(shown) === 10 ? 'point' : 'points'}`
+      : signed.format(shown / 1000);
+    const delta = shown === 0 ? 'none' : shown > 0 ? 'up' : 'down';
+    return { label, value: show(value), change, detail: `from ${show(before)}`, delta };
   };
 
   return [
     figure('Revenue', report.revenue, money),
     figure('Orders', report.orders, (value) => format({}).format(value)),
     figure('Average order', report.averageOrder, money),
-    figure('Refund rate', report.refundRate, percent, 'points'),
+    lessIsBetter(figure('Refund rate', report.refundRate, percent, 'points')),
   ];
 }
 

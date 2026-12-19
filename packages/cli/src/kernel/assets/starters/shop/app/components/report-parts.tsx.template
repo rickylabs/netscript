@@ -27,9 +27,7 @@ export function ReportPeriod({ address, days }: { address: string; days: ReportD
 export function ReportFigures({ figures }: { figures: readonly Figure[] }) {
   return (
     <StatsGrid class='workspace-stats'>
-      {figures.map(({ label, value, detail, delta }) => (
-        <StatsGrid.Card key={label} label={label} value={value} detail={detail} delta={delta} />
-      ))}
+      {figures.map((figure) => <StatsGrid.Card key={figure.label} {...figure} />)}
     </StatsGrid>
   );
 }
