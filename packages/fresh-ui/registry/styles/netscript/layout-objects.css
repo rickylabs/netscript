@@ -35,14 +35,18 @@
   border-block-end-color: var(--ns-fg);
 }
 
+[data-scope='tabs'][data-part='trigger'][data-state='active']::before {
+  content: none;
+}
+
 [data-scope='tabs'][data-part='trigger']:focus-visible {
   outline: var(--ns-focus-ring-width) solid var(--ns-ring);
   outline-offset: var(--ns-focus-ring-offset);
 }
 
 [data-scope='tabs'][data-part='trigger']:disabled {
+  opacity: 1;
   color: var(--ns-state-disabled-fg);
-  cursor: not-allowed;
 }
 
 /* A finger gets 44px, also on a short word. */

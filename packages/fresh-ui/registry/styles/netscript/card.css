@@ -18,11 +18,16 @@
   padding: var(--ns-space-4) var(--ns-card-padding) var(--ns-card-padding);
 }
 
+.ns-card__header {
+  border-block-end: var(--ns-border-width) solid var(--ns-border);
+}
+
 .ns-card__header:last-child {
   border-block-end: 0;
 }
 
 .ns-card__footer {
+  border-block-start: var(--ns-border-width) solid var(--ns-border);
   background: var(--ns-card-footer);
 }
 
