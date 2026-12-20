@@ -434,7 +434,8 @@ Deno.test('a role belongs to the grays of a theme by its name and its color', ()
   const slate = new Color('oklch', [0.6, 0.04, 260]);
   const blue = new Color('oklch', [0.55, 0.2, 258]);
   const family = grayFamilyOf((role) => role === 'border' ? slate : undefined);
-  const gray = (role: string, color = slate): boolean => isGrayRole(role, color, family, [blue]);
+  const gray = (role: string, color = slate): boolean =>
+    isGrayRole(role, color, family, [blue], () => undefined);
   for (
     const role of ['bg', 'card', 'muted-fg', 'border', 'studio-table-head', 'tactile-text-strong']
   ) {
@@ -457,11 +458,61 @@ Deno.test('a role belongs to the grays of a theme by its name and its color', ()
   }
   // A strong color is no gray, whatever its name is, and a tint of the brand stays with the brand.
   assertEquals(gray('card', blue), false);
-  assertEquals(gray('selected'), false);
-  assertEquals(['slate-7', 'ns-red-12', 'chart-3', 'card'].map(isRampStep), [
+  // Blue on a blue-gray theme: a quiet track is one of the grays, and what is selected is not.
+  const tint = new Color('oklch', [0.6, 0.06, 260]);
+  assertEquals(gray('tabs-track', tint), true);
+  assertEquals(gray('selected', tint), false);
+  assertEquals(gray('selected'), true);
+  assertEquals(['slate-7', 'ns-red-12', 'chart-3', 'kpi-bg-1', 'card'].map(isRampStep), [
     true,
     true,
+    false,
     false,
     false,
   ]);
+});
+
+Deno.test('key figures follow the gray of a theme, unless each has a color of its own', async () => {
+  const styles = await loadAllPresetCss();
+  for (const [preset, follows] of [['studio-cloud', true], ['studio-playful', false]] as const) {
+    const { changedTokens } = generateBrandTheme({
+      existingCss: styles.get(preset)!,
+      preset,
+      gray: 'olive',
+    });
+    for (const tile of [1, 2, 3, 4]) {
+      assertEquals(changedTokens.includes(`--ns-kpi-bg-${tile}`), follows, `${preset} ${tile}`);
+    }
+  }
+});
+
+Deno.test('dark surfaces stay quiet in every hue', async () => {
+  const css = (await loadAllPresetCss()).get('studio-utility')!;
+  for (let hue = 0; hue < 360; hue += 15) {
+    for (const [tint, most] of [['medium', 0.2], ['high', 0.42]] as const) {
+      const tokens = resolveCssSchemeTokens(
+        generateBrandTheme({ existingCss: css, gray: `hue-${hue}`, tint, ground: 'soft' }).css,
+        'studio-utility',
+      );
+      const [lightness, chroma] = oklchOf(tokenColor(tokens, 'dark', 'bg')!);
+      // The strongest color that sRGB has at this lightness and hue.
+      let full = 0.4;
+      while (!new Color('oklch', [lightness, full, hue]).inGamut('srgb')) full -= 0.001;
+      assertEquals(chroma / full < most, true, `${tint} hue ${hue}: ${(chroma / full).toFixed(2)}`);
+    }
+  }
+});
+
+Deno.test('a quiet track of a blue-gray theme takes the new gray, with and without an own brand color', async () => {
+  const existingCss = (await loadAllPresetCss()).get('studio-cloud')!;
+  const track = (settings: { gray?: string; primary?: string }): number => {
+    const css = generateBrandTheme({ existingCss, preset: 'studio-cloud', ...settings }).css;
+    const [, , hue] = oklchOf(
+      tokenColor(resolveCssSchemeTokens(css, 'studio-cloud'), 'light', 'tabs-track')!,
+    );
+    return Math.round(hue / 10) * 10;
+  };
+  assertEquals(track({ gray: 'slate' }), 260);
+  assertEquals(track({ gray: 'slate', primary: '#7c3aed' }), 260);
+  assertEquals(track({ primary: '#7c3aed' }), 290);
 });

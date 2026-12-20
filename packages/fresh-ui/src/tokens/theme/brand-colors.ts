@@ -74,6 +74,8 @@ export interface BrandSchemeInput {
   readonly themeColor: (role: string) => Color | undefined;
   /** Whether a theme role is a reference that already ends at the primary or accent color. */
   readonly followsPrimary: (role: string) => boolean;
+  /** Whether the gray of the theme already decided about a role. */
+  readonly isGray: (role: string) => boolean;
 }
 
 /** Declarations and corrections of one scheme. Keys are complete custom property names. */
@@ -218,7 +220,8 @@ export function deriveBrandColors(input: BrandSchemeInput): BrandSchemeColors {
   const sources = BRAND_SOURCES.flatMap((role) => themeColor(role) ?? []);
   for (const role of TINTED_ROLES) {
     const tint = themeColor(role);
-    const next = tint && !input.followsPrimary(role) && retint(tint, sources, primary);
+    const follows = input.followsPrimary(role) || input.isGray(role);
+    const next = tint && !follows && retint(tint, sources, primary);
     if (next) base[`--ns-${role}`] = hexAlphaOf(next);
   }
 

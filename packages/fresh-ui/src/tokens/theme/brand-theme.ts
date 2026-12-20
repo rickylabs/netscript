@@ -348,6 +348,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         exact: scheme === 'light' || ownDark !== undefined,
         themeColor: hasSurfaceChange ? colorReader(current(), scheme) : themeColor,
         followsPrimary: (role) => followsPrimary(scheme, role),
+        isGray: (role) => gray !== undefined && `--ns-${role}` in layer.base,
       });
       // The brand decides about its roles alone, so a shade of the gray step goes away.
       for (const prop of Object.keys(brand.base)) delete layer.oklch[prop];

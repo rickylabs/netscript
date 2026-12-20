@@ -15,7 +15,8 @@ import type {
   ThemeTintLevel,
 } from './theme-contract.ts';
 
-const GRAY_FAMILIES: Readonly<Record<ThemeGrayName, GrayFamily>> = {
+/** Hue and chroma of the named grays. */
+export const GRAY_FAMILIES: Readonly<Record<ThemeGrayName, GrayFamily>> = {
   neutral: { hue: 0, chroma: 0 },
   slate: { hue: 262, chroma: 0.018 },
   zinc: { hue: 286, chroma: 0.012 },
@@ -27,7 +28,7 @@ const GRAY_FAMILIES: Readonly<Record<ThemeGrayName, GrayFamily>> = {
   rose: { hue: 15, chroma: 0.02 },
 };
 /** Chroma of a gray that the developer gives as a hue. */
-const OWN_HUE_CHROMA = 0.02;
+export const OWN_HUE_CHROMA = 0.02;
 
 /** Factor on the chroma of the gray family. */
 const TINT_STRENGTH: Readonly<Record<ThemeTintLevel, number>> = { low: 0.5, medium: 1, high: 2.2 };
@@ -98,6 +99,21 @@ const GLASS_SLOTS: ReadonlySet<GroundSlot> = new Set(['page', 'card', 'surface',
 const PAGE_SURFACE = /(?:^|-)(?:nav|topbar|sidebar|canvas)(?:-|$)/;
 /** Largest lightness distance to the page or a card at which a gray counts as a surface. */
 const SURFACE_RANGE = 0.2;
+
+/** Share of the possible chroma that a dark surface takes with a medium tint. */
+const DARK_SHARE = 0.17;
+
+/** The largest chroma that sRGB has for a lightness and a hue. */
+function largestChroma(lightness: number, hue: number): number {
+  let [inside, outside] = [0, 0.4];
+  for (let step = 0; step < 12; step++) {
+    const chroma = (inside + outside) / 2;
+    if (new Color('oklch', [lightness, chroma, hue]).inGamut('srgb', { epsilon: 0 })) {
+      inside = chroma;
+    } else outside = chroma;
+  }
+  return inside;
+}
 
 /** The translucent color that looks like `surface` when it lies on `page`. */
 function glass(surface: Color, page: Color, alpha: number): Color {
@@ -176,7 +192,13 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
   const surfaceChroma = (lightness: number): number => {
     const full = strength * family.chroma * 1.111;
     const most = family.chroma > 0 ? Math.max(0.065, family.chroma * 1.6) : 0;
-    return Math.min(most, scheme === 'dark' ? full * 1.15 : full * (0.35 + (1 - lightness) * 4));
+    if (scheme === 'light') return Math.min(most, full * (0.35 + (1 - lightness) * 4));
+    // A dark blue takes much more color than a dark green or red. With the same share of what is
+    // possible every hue looks equally quiet. The own gray of a theme keeps its color.
+    const share = gray === undefined
+      ? 1
+      : strength * DARK_SHARE * largestChroma(lightness, family.hue);
+    return Math.min(most, full * 1.15, share);
   };
 
   const shade = (lightness: number, chroma: number, hue: number): Color =>
@@ -195,7 +217,7 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
       reference && !isRampStep(reference) &&
       !(slots && slot && SLOT_OF_ROLE.get(reference) !== slot)
     ) continue;
-    if (!slot && !isGrayRole(role, color, own, brand)) continue;
+    if (!slot && !isGrayRole(role, color, own, brand, themeColor)) continue;
 
     const [lightness, chroma, hue] = oklchOf(color);
     const place = placed(role, lightness, alpha);
