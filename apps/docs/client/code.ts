@@ -266,6 +266,8 @@ const nameOf = (event: Event) =>
 document.addEventListener('pointerover', (event) => {
   if (event.pointerType === 'touch') return;
   const name = nameOf(event);
+  // A card that the reader works in stays. It can move away from the pointer when it grows.
+  if (name && open?.view.contains(document.activeElement)) return;
   if (name) {
     clearTimeout(timer);
     if (open?.name !== name && !PHONE.matches) {

@@ -117,6 +117,10 @@ test('code: a long type opens in its card', async ({ page }) => {
   // Both end with the same bracket.
   expect(full.at(-1)).toBe(short.at(-1));
   expect(full.length).toBeGreaterThan(short.length * 2);
+  // The card grew, so the pointer can be on another name now.
+  await nameIn(block, 'members').dispatchEvent('pointerover', { pointerType: 'mouse' });
+  await page.waitForTimeout(400);
+  expect(await type()).toBe(full);
   await card.getByRole('button', { name: 'Copy' }).click();
   await expect(card.getByRole('status')).toHaveText('Copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(full);
