@@ -90,15 +90,14 @@ export async function stageUiPresetTokens(input: {
       ) + '\n',
     );
   }
-  const settings = wanted && Object.keys(wanted).length > 0
-    ? (await writeBrandTheme(root, config, wanted, {
-      fs: plan.fs,
-      tokenEngine: deps.tokenEngine,
-    })).settings
-    : wanted;
+  const brand = wanted && Object.keys(wanted).length > 0
+    ? await writeBrandTheme(root, config, wanted, { fs: plan.fs, tokenEngine: deps.tokenEngine })
+    : undefined;
+  const settings = brand?.settings ?? wanted;
   const earlier = wholeTheme ? Object.keys(own.settings ?? {}) : [];
   const warnings = [
     ...(result.warnings ?? []),
+    ...(brand?.warnings ?? []),
     ...(!input.settings && earlier.length > 0
       ? [
         `Kept the settings of the app: ${

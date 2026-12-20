@@ -90,7 +90,9 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
     expect(before).toContain(`.primary-${own.slice(1)}`);
   }
   // With every part locked, shuffle says why nothing changes.
-  for (const name of ['theme', 'primary-dark', 'gray', 'tint', 'ground', 'icons']) {
+  const others = ['primary-dark', 'gray', 'tint', 'ground'];
+  const fonts = ['body', 'heading', 'label-font', 'number-font'];
+  for (const name of ['theme', ...others, ...fonts, 'icons']) {
     await openRow(page, name);
     await row(page, name).hover();
     await page.locator(`[data-lock="${name}"]`).click();
@@ -225,6 +227,13 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   }
   await find.fill('colour');
   await expect(row(page, 'primary')).toBeVisible();
+  // A font is found by its name, in every row that can have it.
+  await find.fill('newsreader');
+  const newsreader = (name: string) =>
+    page.locator(`label:has(> input[name="${name}"][value="newsreader"])`);
+  for (const name of ['body', 'heading']) await expect(newsreader(name)).toBeVisible();
+  await expect(page.locator('label:has(> input[name="body"][value="inter"])')).toBeHidden();
+  await expect(page.locator('[data-group="color"]')).toBeHidden();
   await find.fill('zebra');
   await expect(result).toHaveText('No setting matches "zebra".');
   await find.press('Escape');
@@ -457,9 +466,17 @@ test('the choices over the preview open their settings', async ({ page }, info) 
   await expect(page.locator('label:has(> input[value="studio-cloud"])')).toBeInViewport();
   await pick(page, 'theme', 'studio-cloud');
   await expect(link).toHaveAccessibleName('Theme Studio Cloud');
+  // Its small picture is the one of the chosen theme, and the name stays on one line.
+  const picture = (root: ReturnType<typeof page.locator>) =>
+    root.locator('.ns-thumb').evaluate((node) => node.outerHTML);
+  expect(await picture(link)).toBe(
+    await picture(page.locator('label:has(> input[value="studio-cloud"])')),
+  );
+  expect((await link.boundingBox())!.height).toBeLessThan(56);
   for (
     const [name, start, end] of [
       ['color', 'Color: Theme default', 'Color: #7c3aed'],
+      ['fonts', 'Fonts: Theme default', 'Fonts: Inter'],
       ['icons', 'Icons: Lucide', 'Icons: Sharp'],
     ]
   ) {
@@ -476,6 +493,7 @@ test('the choices over the preview open their settings', async ({ page }, info) 
       })
     ).toBe(true);
     if (name === 'color') await pick(page, 'primary', '#7c3aed');
+    else if (name === 'fonts') await pick(page, 'pair', '0');
     else await pick(page, 'icons', 'sharp');
     await expect(choice).toHaveAccessibleName(end);
   }
@@ -773,4 +791,170 @@ test('a locked tint keeps the strength that its row shows', async ({ page }) => 
   await pick(page, 'theme', 'studio-signal');
   await expect(code(page)).toHaveValue('ns2_studio-signal.gray-slate');
   await expect(row(page, 'tint').locator('[data-current="tint"]')).toHaveText('Medium');
+});
+
+/** The family of an element in the preview, and whether a loaded file has its weight. */
+const font = (root: ReturnType<typeof preview>, selector: string) =>
+  root.locator(selector).filter({ visible: true }).first().evaluate(async (node) => {
+    await document.fonts.ready;
+    const { fontFamily, fontWeight } = getComputedStyle(node);
+    const family = fontFamily.split(',')[0].replaceAll('"', '');
+    const loaded = [...document.fonts].some((face) => {
+      const [least, most = least] = face.weight.split(' ').map(Number);
+      return face.family.replaceAll('"', '') === family && face.status === 'loaded' &&
+        least <= Number(fontWeight) && Number(fontWeight) <= most;
+    });
+    return `${family} ${loaded ? 'loaded' : 'missing'}`;
+  });
+
+test('a font pair changes the preview, the code and the page of its own', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await expect(preview(page)).toHaveCSS('font-synthesis-weight', 'auto');
+  // The samples of the names load with the list, not with the page.
+  expect(requests.filter((url) => url.endsWith('/catalog/names.css'))).toEqual([]);
+  await openRow(page, 'pair');
+  await expect.poll(() => requests.filter((url) => url.endsWith('/catalog/names.css')).length)
+    .toBe(1);
+  await pick(page, 'pair', '2');
+  const fonts = 'ns2_studio-cloud.body-hanken-grotesk.heading-newsreader';
+  await expect(code(page)).toHaveValue(fonts);
+  await expect(row(page, 'pair').locator('[data-current="pair"]')).toHaveText(
+    'Newsreader, Hanken Grotesk',
+  );
+  await expect(page.locator('[data-group-values="fonts"]').first()).toHaveText(
+    'Newsreader, Hanken Grotesk',
+  );
+  await expect.poll(() => font(preview(page), 'h1')).toBe('Newsreader loaded');
+  await expect.poll(() => font(preview(page), 'p')).toBe('Hanken Grotesk loaded');
+
+  await expect(preview(page)).toHaveCSS('font-synthesis-weight', 'none');
+
+  // One other font is the own choice of the reader, and the row can go back to the theme.
+  await pick(page, 'body', 'inter');
+  await expect(row(page, 'pair').locator('[data-current="pair"]')).toHaveText(
+    'Custom combination',
+  );
+  await expect.poll(() => font(preview(page), 'p')).toBe('Inter loaded');
+  await expect(row(page, 'body')).toContainText('Theme default: Figtree.');
+  await row(page, 'body').hover();
+  await page.getByRole('button', { name: 'Text font: back to the theme' }).click();
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.heading-newsreader');
+  await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().click();
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.body-inter.heading-newsreader');
+
+  // The shared link opens the same fonts, and so does the page without the builder.
+  const full = await page.locator('[data-full-page]').getAttribute('href');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(page.locator('input[name="heading"]:checked')).toHaveValue('newsreader');
+  await expect.poll(() => font(preview(page), 'h1')).toBe('Newsreader loaded');
+  await page.goto(full!);
+  await expect.poll(() => font(page.locator('html'), 'h1')).toBe('Newsreader loaded');
+  await expect.poll(() => font(page.locator('html'), 'p')).toBe('Inter loaded');
+});
+
+test('a single-weight heading keeps the inherited fonts and their app weights', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'body');
+  for (const name of ['dm-mono', 'fragment-mono', 'instrument-serif']) {
+    await expect(page.locator(`input[name="body"][value="${name}"]`)).toHaveCount(0);
+  }
+  await pick(page, 'heading', 'instrument-serif');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.heading-instrument-serif');
+  await expect(page.locator('[data-group-values="fonts"]').first()).toHaveText('Instrument Serif');
+  const root = preview(page);
+  await expect(root).toHaveCSS('font-synthesis-weight', 'none');
+  const families = () =>
+    root.evaluate((node) =>
+      [...node.ownerDocument.fonts].map((face) => [face.family.replaceAll('"', ''), face.weight])
+    );
+  await expect.poll(families).toEqual(expect.arrayContaining([
+    ['Instrument Serif', '400'],
+    ['Figtree', '300 800'],
+    ['Geist Mono', '300 800'],
+  ]));
+  await expect.poll(() =>
+    root.locator('h1').first().evaluate(async (node) => {
+      await document.fonts.ready;
+      return getComputedStyle(node).fontFamily.includes('Instrument Serif') &&
+        [...document.fonts].some((face) =>
+          face.family.includes('Instrument Serif') && face.status === 'loaded'
+        );
+    })
+  ).toBe(true);
+  await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().click();
+  await expect(root).toHaveCSS('font-synthesis-weight', 'auto');
+  await expect.poll(families).not.toContainEqual(['Figtree', '300 800']);
+});
+
+test('a locked font goes along into another theme', async ({ page }) => {
+  await pick(page, 'theme', 'studio-atelier');
+  await openRow(page, 'heading');
+  await row(page, 'heading').hover();
+  await page.getByRole('button', { name: 'Lock: Heading font', exact: true }).click();
+  await pick(page, 'theme', 'studio-signal');
+  await expect(code(page)).toHaveValue('ns2_studio-signal.heading-newsreader');
+});
+
+test('a lock on a font that follows the text font keeps the one that shows', async ({ page }) => {
+  await pick(page, 'body', 'inter');
+  // Studio Utility has one font for text and headings, so the headings are in Inter too.
+  await expect(page.locator('[data-font-chip="heading"]')).toHaveAttribute('data-font', 'inter');
+  await openRow(page, 'heading');
+  await row(page, 'heading').hover();
+  await page.getByRole('button', { name: 'Lock: Heading font', exact: true }).click();
+  await pick(page, 'theme', 'studio-atelier');
+  await expect(code(page)).toHaveValue('ns2_studio-atelier.body-inter.heading-inter');
+  await expect.poll(() => font(preview(page), 'h1')).toBe('Inter loaded');
+});
+
+test('on a phone the arrow keys keep the chosen font in view', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('390'), 'A desktop has no bar over the settings.');
+  await openRow(page, 'body');
+  await page.locator('input[name="body"]').first().focus();
+  const hidden: string[] = [];
+  for (let step = 0; step < 24; step++) {
+    await page.keyboard.press(step < 18 ? 'ArrowDown' : 'ArrowUp');
+    hidden.push(
+      await page.evaluate(() => {
+        const box = document.activeElement!.closest('label')!.getBoundingClientRect();
+        const bar = document.querySelector('.ns-builder__bar')!.getBoundingClientRect();
+        const list = document.activeElement!.closest('.ns-fonts')!.getBoundingClientRect();
+        const shown = document.querySelector<HTMLElement>('.ns-builder__window')!;
+        const end = shown.getBoundingClientRect().bottom -
+          parseFloat(getComputedStyle(shown, '::after').insetBlockEnd);
+        const inside = box.top >= Math.max(end, list.top) - 1 &&
+          box.bottom <= Math.min(bar.top, list.bottom) + 1;
+        return inside ? '' : (document.activeElement as HTMLInputElement).value;
+      }),
+    );
+  }
+  expect(hidden.filter(Boolean)).toEqual([]);
+});
+
+test('the name of a chosen font has room on a small phone', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('390'), 'A desktop has room.');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await pick(page, 'heading', 'playfair-display');
+  const name = row(page, 'heading').locator('[data-current="heading"]');
+  await expect(name).toHaveText('Playfair Display');
+  const { wide, high, lost } = await name.evaluate((node) => ({
+    wide: node.clientWidth,
+    high: node.getBoundingClientRect().height,
+    lost: node.scrollWidth - node.clientWidth,
+  }));
+  expect(wide).toBeGreaterThan(90);
+  expect(high).toBeLessThan(30);
+  expect(lost).toBeLessThanOrEqual(0);
+});
+
+test('a font that does not load leaves the text readable', async ({ page }) => {
+  await page.route('**/catalog/fredoka.css', (route) => route.abort());
+  await pick(page, 'heading', 'fredoka');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.heading-fredoka');
+  await expect(preview(page).locator('h1').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.locator('[data-builder-status]')).not.toContainText('did not load');
 });

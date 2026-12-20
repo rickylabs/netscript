@@ -89,11 +89,15 @@ export async function resolveRecordedAppPreset(
     try {
       parsed = JSON.parse(await fs.readFile(presetContained.path));
     } catch {
-      throw new Error(`Invalid generated ${presetRelPath}`);
+      throw new Error(
+        `Invalid generated ${presetRelPath}. Run netscript tokens build --preset <id> to rebuild it.`,
+      );
     }
     const id = (parsed as { readonly id?: unknown } | null)?.id;
     if (typeof id !== 'string' || !id.trim()) {
-      throw new Error(`Invalid generated ${presetRelPath}`);
+      throw new Error(
+        `Invalid generated ${presetRelPath}. Run netscript tokens build --preset <id> to rebuild it.`,
+      );
     }
     generatedPreset = id;
   }
