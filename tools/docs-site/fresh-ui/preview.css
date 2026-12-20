@@ -116,6 +116,15 @@ body:has(.shop-app) { padding: 0; }
 .shop-states :is(th, td) { padding: var(--ns-space-2); text-align: start; }
 .shop-states th { color: var(--ns-muted-fg); font-weight: var(--ns-weight-label); white-space: nowrap; }
 .shop-detail { align-items: start; }
+.shop-detail .ns-alert + .ns-card { margin-block-start: var(--ns-space-4); }
+.shop-shipping { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-4); }
+.shop-note { grid-column: 1 / -1; }
+.shop-detail form { container-type: inline-size; }
+@container (width < 32rem) {
+  .shop-shipping { grid-template-columns: minmax(0, 1fr); }
+}
+.shop-detail form .shop-buttons { justify-content: end; }
+.shop-detail form [role='status'] { margin-inline-end: auto; }
 .shop-detail .ns-card + .ns-card { margin-block-start: var(--ns-space-4); }
 /* A closed dialog and a closed menu stand open on the page, with the markup of the component. */
 .shop-stage { display: grid; place-items: center; align-content: center; gap: var(--ns-space-4); padding: var(--ns-space-4); border-radius: var(--ns-radius-card); background: var(--ns-overlay); }

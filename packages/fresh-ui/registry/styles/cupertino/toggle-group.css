@@ -14,7 +14,11 @@
   & .ns-toggle[data-selected='true'] {
     font-weight: var(--ns-weight-strong);
     background: var(--ns-material-fill-strong);
-    box-shadow: var(--ns-shadow-sm);
+    box-shadow: var(--ns-shadow-md), inset 0 0 0 1px var(--ns-border-strong);
+
+    & .ns-toggle-group__count {
+      opacity: 1;
+    }
   }
 }
 
@@ -47,10 +51,7 @@
     & .ns-toggle[data-selected='true'] {
       background: var(--ns-primary);
       color: var(--ns-primary-fg);
-
-      & .ns-toggle-group__count {
-        opacity: 1;
-      }
+      box-shadow: none;
     }
 
     & .ns-toggle:last-child:nth-child(odd) {

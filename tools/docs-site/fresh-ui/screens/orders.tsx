@@ -8,6 +8,7 @@ import { PageHeader } from '@app/components/ui/page-header.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
 import { FIGURES, ORDER_COUNTS, ORDER_STATUS, ORDERS, type OrderStatus } from './shop.ts';
 import { Figures } from './figures.tsx';
+import { OrderEditor } from './order-editor.tsx';
 import { OrderTable, Pages, screenHref, ShopShell } from './shell.tsx';
 
 const FILTERS = [
@@ -25,6 +26,7 @@ const FILTERS = [
 
 function Orders() {
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(new Set<string>());
   const toggle = (id: string) =>
     setSelected((previous) => {
@@ -33,7 +35,17 @@ function Orders() {
       else next.add(id);
       return next;
     });
-  const rows = filter === 'all' ? ORDERS : ORDERS.filter((order) => order.status === filter);
+  const query = search.trim().toLowerCase();
+  const rows = ORDERS.filter((row) =>
+    (filter === 'all' || row.status === filter) &&
+    `${row.id} ${row.customer}`.toLowerCase().includes(query)
+  );
+  const edited = selected.size === 1 ? rows.find((row) => selected.has(row.id)) : undefined;
+  const show = (status: string) => {
+    setSearch('');
+    setFilter(status);
+    document.getElementById('order-search')?.focus();
+  };
   const { total, count } = FILTERS.find((entry) => entry.value === filter)!;
   return (
     <ShopShell active='orders'>
@@ -62,11 +74,21 @@ function Orders() {
             <div class='shop-filters'>
               <Input
                 type='search'
+                id='order-search'
+                value={search}
+                onInput={(e) => setSearch(e.currentTarget.value)}
                 aria-label='Find an order'
                 placeholder='Order or customer'
                 iconStart={<Icon name='search' />}
               />
-              <Button variant='outline' icon={<Icon name='filter' size={16} />}>Filter</Button>
+              <Button
+                variant='outline'
+                icon={<Icon name='filter' size={16} />}
+                onClick={() => show('all')}
+                disabled={!search && filter === 'all'}
+              >
+                Reset
+              </Button>
             </div>
           </Card.Header>
           <OrderTable
@@ -92,15 +114,35 @@ function Orders() {
             }}
           />
           <Card.Footer>
-            {selected.size > 0 && (
-              <Button
-                size='sm'
-                variant='ghost'
-                onClick={() => setSelected(new Set())}
-              >
-                Clear selection ({selected.size})
-              </Button>
-            )}
+            <div class='shop-buttons'>
+              <span role='status' class='shop-sub'>
+                {selected.size === 0
+                  ? 'Select an order to edit it.'
+                  : selected.size > 1
+                  ? 'Select just one order to edit it.'
+                  : edited
+                  ? `Editing ${edited.id}`
+                  : 'The filters hide the selected order.'}
+              </span>
+              {selected.size === 1 && !edited && (
+                <Button
+                  size='sm'
+                  variant='outline'
+                  onClick={() => show('all')}
+                >
+                  Show selected order
+                </Button>
+              )}
+              {selected.size > 0 && (
+                <Button
+                  size='sm'
+                  variant='ghost'
+                  onClick={() => setSelected(new Set())}
+                >
+                  Clear selection ({selected.size})
+                </Button>
+              )}
+            </div>
             <Pages
               label='Order pages'
               meta={`${rows.length} of ${count}`}
@@ -109,6 +151,7 @@ function Orders() {
             />
           </Card.Footer>
         </Card>
+        <OrderEditor order={edited} reviewPayments={() => show('awaiting')} />
       </div>
     </ShopShell>
   );

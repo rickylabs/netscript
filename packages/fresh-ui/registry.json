@@ -4003,11 +4003,23 @@
       "description": "A floating sidebar, tinted search and grouped controls for dashboards.",
       "files": [
         {
+          "path": "packages/fresh-ui/registry/styles/cupertino/alert.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
           "type": "registry:style"
         },
         {
@@ -4027,6 +4039,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css",
           "type": "registry:style"
         }
@@ -4034,12 +4050,16 @@
       "meta": {
         "components": {},
         "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/cupertino/alert.css",
           "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "chart-block": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
+          "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
           "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/cupertino/search.css",
           "stats-grid": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
           "toggle-group": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css"
         }
       }
@@ -4051,11 +4071,19 @@
       "description": "A navigation rail, connected filters and rounded groups of table rows.",
       "files": [
         {
+          "path": "packages/fresh-ui/registry/styles/tonal/alert.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/tonal/avatar.css",
           "type": "registry:style"
         },
         {
           "path": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/form-field.css",
           "type": "registry:style"
         },
         {
@@ -4075,6 +4103,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/tonal/toggle-group.css",
           "type": "registry:style"
         }
@@ -4082,12 +4114,15 @@
       "meta": {
         "components": {},
         "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/tonal/alert.css",
           "avatar": "packages/fresh-ui/registry/styles/tonal/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "form-field": "packages/fresh-ui/registry/styles/tonal/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
           "responsive-table": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/tonal/search.css",
           "stats-grid": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
           "toggle-group": "packages/fresh-ui/registry/styles/tonal/toggle-group.css"
         }
       }

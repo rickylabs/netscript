@@ -15,6 +15,8 @@ test('changing the preset replaces its component sheets and keeps the selected o
   const order = frame.getByRole('checkbox', { name: 'Select SO-10482' });
   await order.press('Space');
   await expect(order).toBeChecked();
+  const note = frame.getByRole('textbox', { name: 'Internal note' });
+  await note.fill('Leave with the concierge.');
   for (const theme of ['cupertino', 'tonal', 'studio-utility']) {
     await pick(page, 'theme', theme);
     await expect(root).toHaveAttribute('data-preset', theme);
@@ -24,16 +26,68 @@ test('changing the preset replaces its component sheets and keeps the selected o
     await expect(layers).toHaveCount(1);
     await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));
     await expect(order).toBeChecked();
+    await expect(note).toHaveValue('Leave with the concierge.');
     await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(1);
     expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
   await frame.getByRole('button', { name: 'Clear selection (1)' }).press('Enter');
   await expect(order).not.toBeChecked();
   await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(0);
+  await expect(frame.getByRole('form', { name: 'Edit order SO-10482' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
 for (const theme of ['cupertino', 'tonal']) {
+  test(`${theme} edits only one visible order and keeps each draft with its order`, async ({ page }) => {
+    await page.goto(`assets/fresh-ui/preview/?component=orders&theme=${theme}`);
+    await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+    const editor = page.getByRole('form', { name: /^Edit order / });
+    const select = (id: string) => page.getByRole('checkbox', { name: `Select ${id}` });
+    const note = editor.getByRole('textbox', { name: 'Internal note' });
+    const search = page.getByRole('searchbox', { name: 'Find an order' });
+    await expect(editor).toHaveCount(0);
+    await select('SO-10480').check();
+    await expect(editor).toHaveAccessibleName('Edit order SO-10480');
+    await expect(page.getByRole('link', { name: 'SO-10480' })).toHaveAttribute(
+      'href',
+      '?component=order',
+    );
+    await note.fill('Use the side entrance.');
+    await select('SO-10482').check();
+    await expect(editor).toHaveCount(0);
+    await search.fill('Maya');
+    await expect(editor).toHaveCount(0);
+    await select('SO-10482').uncheck();
+    await expect(editor).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show selected order' }).click();
+    await expect(note).toHaveValue('Use the side entrance.');
+    const discount = editor.getByRole('textbox', { name: 'Discount code' });
+    const save = editor.getByRole('button', { name: 'Save changes' });
+    await save.click();
+    await expect(discount).toBeFocused();
+    await expect(discount).toHaveAccessibleDescription(/expired/);
+    await discount.clear();
+    await save.click();
+    await expect(editor.getByRole('status')).toHaveText('Saved in this preview.');
+    await note.fill('Wrong address');
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    await expect(note).toHaveValue('Use the side entrance.');
+    await page.getByRole('button', { name: 'Review orders' }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(search).toBeFocused();
+    await page.getByRole('button', { name: 'Clear selection (1)' }).click();
+    await select('SO-10481').check();
+    await expect(editor).toHaveAccessibleName('Edit order SO-10481');
+    await expect(note).toHaveValue('');
+    await search.fill('No matching customer');
+    await expect(editor).toHaveCount(0);
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    await expect(editor).toHaveAccessibleName('Edit order SO-10481');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  });
+
   test(
     `${theme} keeps keyboard focus below the sticky bar on the way back to filters`,
     async ({ page }, info) => {
@@ -45,7 +99,6 @@ for (const theme of ['cupertino', 'tonal']) {
         await page.evaluate(() => document.fonts.ready);
         await page.getByRole('checkbox', { name: 'Select SO-10480' }).check();
         const search = page.getByRole('searchbox', { name: 'Find an order' });
-        const filter = page.getByRole('button', { name: 'Filter', exact: true });
         const bar = page.locator('.ns-dashboard__topbar');
         for (let i = 0; i < 10; i++) {
           await page.keyboard.press('Shift+Tab');
@@ -54,10 +107,7 @@ for (const theme of ['cupertino', 'tonal']) {
           expect(top).toBeGreaterThanOrEqual(
             await bar.evaluate((el) => el.getBoundingClientRect().bottom),
           );
-          if (await filter.evaluate((el) => el === document.activeElement)) {
-            await page.keyboard.press('Shift+Tab');
-            break;
-          }
+          if (await search.evaluate((el) => el === document.activeElement)) break;
         }
         await expect(search).toBeFocused();
         expect(await search.evaluate((el) => el.getBoundingClientRect().top))
@@ -87,10 +137,15 @@ for (const theme of ['cupertino', 'tonal']) {
       );
       await expect(page.locator('.ns-chart').first()).toHaveCSS('padding', '0px');
       if (tonal) {
-        const heights = await page.locator('.ns-stats-grid__card').evaluateAll((cards) =>
-          cards.map((card) => card.getBoundingClientRect().height)
+        const cards = await page.locator('.ns-stats-grid__card').evaluateAll((cards) =>
+          cards.map((card) => card.getBoundingClientRect().toJSON())
         );
-        expect(heights[0]).toBeGreaterThan(heights[1]);
+        if (info.project.use.viewport!.width === 390) {
+          expect(cards[0].width).toBeGreaterThan(3 * cards[1].width);
+          expect(cards[1].top).toBe(cards[3].top);
+        } else {
+          expect(cards[0].height).toBeGreaterThan(cards[1].height);
+        }
       }
       const trends = page.locator(
         '.ns-stats-grid__sparkline[inert][aria-hidden=true] .ns-plot[data-form=trend]',
@@ -135,6 +190,11 @@ for (const theme of ['cupertino', 'tonal']) {
       await expect(row).toHaveCount(1);
       await expect(row.locator('.ns-badge__dot')).toBeVisible({ visible: !tonal });
       await expect(row.locator('.ns-badge__icon')).toBeVisible({ visible: tonal });
+      const toolbar = page.locator('.shop-tools');
+      await expect(toolbar.locator('[data-selected=true] .ns-toggle-group__count')).toHaveCSS(
+        'opacity',
+        '1',
+      );
       const actual = await row.evaluate((element, tonal) => {
         const cell = element.querySelector('td')!;
         const box = getComputedStyle(element).display === 'grid' ? element : cell;
@@ -162,11 +222,6 @@ for (const theme of ['cupertino', 'tonal']) {
       expect(actual.filters).toEqual([]);
       if (narrow) {
         expect(actual.height).toBeLessThan(180);
-        const toolbar = page.locator('.shop-tools');
-        await expect(toolbar.locator('[data-selected=true] .ns-toggle-group__count')).toHaveCSS(
-          'opacity',
-          '1',
-        );
         const last = await toolbar.locator('.ns-toggle').last().boundingBox();
         const filters = await toolbar.locator('.shop-filters').boundingBox();
         expect(Math.abs(last!.x + last!.width - filters!.x - filters!.width)).toBeLessThan(2);

@@ -1,3 +1,7 @@
+.ns-badge[data-emphasis='subtle'][data-variant='muted'] {
+  --ns-tone: var(--ns-muted-fg);
+}
+
 /* An app can let the style choose a status dot over the supplied icon. */
 .ns-badge[data-emphasis='subtle'] {
   gap: var(--ns-space-1-5);

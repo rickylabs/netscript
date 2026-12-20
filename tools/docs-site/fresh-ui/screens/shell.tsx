@@ -222,7 +222,7 @@ export function OrderTable({ rows, caption, selection }: {
 }) {
   return (
     <ResponsiveTable
-      class={selection && 'shop-orders'}
+      class='shop-orders'
       caption={caption}
       captionHidden
       rows={rows}

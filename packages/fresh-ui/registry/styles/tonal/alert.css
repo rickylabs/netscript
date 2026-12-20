@@ -1,0 +1,14 @@
+.ns-alert[data-variant='warning'][data-emphasis='subtle'] {
+  --ns-alert-fill: var(--ns-card-bg);
+  --ns-alert-text: var(--ns-fg);
+  --ns-alert-border: transparent;
+  & > .ns-alert__icon {
+    display: grid;
+    place-items: center;
+    width: var(--ns-space-10);
+    height: var(--ns-space-10);
+    border-radius: var(--ns-radius-full);
+    color: var(--ns-warning-text);
+    background: var(--ns-warning-subtle);
+  }
+}

@@ -3,7 +3,9 @@
 ## Unreleased
 
 - Choosing Cupertino or Tonal in the builder or with `ui:apply` gives the sidebar, search, avatars,
-  badges, tables, summaries and segmented controls the shapes of that theme. Switch to a theme
+  badges, tables, summaries, grouped fields, switches and alerts the shapes of that theme.
+  The Orders preview keeps edits for each selected order while you try different themes.
+  Switch to a theme
   without its own component style to restore the shared rules.
 - `ResponsiveTable` accepts `isRowSelected(row, index)`. It marks the rows an app selects.
   The app supplies a labeled checkbox or another control in a cell.
