@@ -16,7 +16,7 @@ const orderRowsSchema = z.array(
 );
 const recordsSchema = z.object({
   state: z.literal('ready'),
-  total: z.literal(40),
+  total: z.literal(482),
   rows: z.array(
     z.object({ id: z.string(), reference: z.string().regex(/^SO-/), status: z.string() }),
   ).min(2),
@@ -121,7 +121,7 @@ export async function probeShowcase(
   const staff = await probeAccess(base);
   const records = await eventually(
     async () => recordsSchema.parse(await staff.json('/admin/orders')),
-    (value) => value.total === 40,
+    (value) => value.total === 482,
     'Seeded orders did not render',
   );
   assert(
@@ -139,6 +139,11 @@ export async function probeShowcase(
       `${path}: saved catalogue content did not render`,
     );
   }
+  const overview = await staff.html('/admin?days=90');
+  for (const text of ['Refund rate', 'Needs attention', 'Best sellers', 'Background jobs']) {
+    assert(overview.includes(text), `The overview does not show "${text}"`);
+  }
+  assert(!overview.includes('not available'), 'The figures of the overview are not available');
   const assistant = await staff.html('/admin/ai');
   const credentialPresent = [
     'ANTHROPIC_API_KEY',

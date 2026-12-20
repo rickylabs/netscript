@@ -16,6 +16,7 @@ async function renderShop(files: Readonly<Record<string, string>>): Promise<Rend
   for (const [template, path] of Object.entries(files)) {
     const source = renderTemplate(await Deno.readTextFile(join(starter, `${template}.template`)), {
       projectName: 'my-shop',
+      serviceName: 'shop',
       authProvider: 'sqlite',
     });
     const target = join(root, path);
@@ -59,5 +60,6 @@ export const renderService = (files: readonly string[]): Promise<RenderedShop> =
 export const renderApp = (files: readonly string[]): Promise<RenderedShop> =>
   renderShop({
     ...CONTRACT,
+    '../../app/lib/scaffold-contract.ts': 'apps/web/lib/scaffold-contract.ts',
     ...Object.fromEntries(files.map((file) => [`app/${file}`, `apps/web/${file}`])),
   });
