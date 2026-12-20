@@ -123,6 +123,43 @@ test('product-list/fits-a-phone', async ({ page }) => {
   expect(starts[0]).toBeLessThan(page.viewportSize()!.width / 2);
 });
 
+test('long values stay inside a narrow column', async ({ page }) => {
+  const column = page.getByRole('region', { name: 'Narrow parts' });
+  // A range, not the boxes: text that leaves its own box counts too.
+  const outside = await column.evaluate((root) => {
+    const edge = root.getBoundingClientRect().right + 1;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const found: string[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement!.closest('.sr-only, .ns-pagination__label')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (range.getBoundingClientRect().right > edge) found.push(node.textContent!);
+    }
+    return found;
+  });
+  expect(outside).toEqual([]);
+  expect(await column.evaluate((root) => root.scrollWidth - root.clientWidth)).toBe(0);
+  const name = (await column.locator('.ns-product-card [data-part="name"]').boundingBox())!;
+  expect(name.width).toBeGreaterThan(100);
+  // The label of a narrow row ends before its value.
+  const label = await column.locator('.ns-responsive-table__cell').evaluate((cell) =>
+    parseFloat(getComputedStyle(cell, '::before').inlineSize)
+  );
+  expect(label).toBeLessThanOrEqual(272 / 2);
+});
+
+test('icon-button/keeps-the-end-of-a-group', async ({ page }) => {
+  const group = page.getByRole('group', { name: 'Share' });
+  const corners = await group.getByRole('button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const style = getComputedStyle(button);
+      return [style.borderStartStartRadius, style.borderEndEndRadius];
+    })
+  );
+  expect(corners).toEqual([['6px', '0px'], ['0px', '6px']]);
+});
+
 for (const [name, label] of [['icon-button', 'Open xs'], ['quantity', 'Add one: Desk lamp']]) {
   test(`${name}/reacts-on-the-size-of-a-finger @touch`, async ({ page }) => {
     const button = page.getByRole('button', { name: label });
@@ -135,6 +172,16 @@ for (const [name, label] of [['icon-button', 'Open xs'], ['quantity', 'Add one: 
     expect(hit).toBe(label);
   });
 }
+
+test('quantity/the-first-button-reacts-beside-its-edge @touch', async ({ page }) => {
+  const label = 'Remove one: Oak stool';
+  const box = (await page.getByRole('button', { name: label }).boundingBox())!;
+  const hit = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.getAttribute('aria-label'),
+    [box.x - 3, box.y + box.height / 2],
+  );
+  expect(hit).toBe(label);
+});
 
 test('shop parts have no accessibility findings', async ({ page }) => {
   const results = await new AxeBuilder({ page }).analyze();

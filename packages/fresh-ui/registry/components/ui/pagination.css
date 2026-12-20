@@ -24,6 +24,7 @@
 
 .ns-pagination [data-part='actions'] {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ns-control-gap);
 }

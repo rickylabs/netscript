@@ -43,7 +43,8 @@ export function Price({
 }: PriceProps): VNode {
   const format = new Intl.NumberFormat(locale, { style: 'currency', currency });
   const unit = 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2);
-  const range = to !== undefined && to !== amount;
+  // An end that is no number would throw.
+  const range = to !== undefined && to !== amount && !Number.isNaN(to - amount);
   const text = range ? format.formatRange(amount / unit, to / unit) : format.format(amount / unit);
   return (
     <span

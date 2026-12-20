@@ -13,7 +13,8 @@
   without `layout` does not change.
 - `IconButton`: `size` sets the same heights as the other controls, and each size reacts on at least
   44 px with touch. `done` shows a check and announces `doneLabel` after an action such as copying.
-  `useDone` ends this state after two seconds.
+  `useDone` ends this state after two seconds. `data-size` is the size now, it was always `icon`
+  before. `data-icon` marks a button that shows an icon alone.
 - `Button` has the corners of its theme at every size, except in NS One. Small and large buttons had
   fixed ones. An icon alone in a button has the icon size of the theme and stands in the middle.
 - `Button`: the variants `ghost` and `outline` show hover and press with the strengths of their theme.

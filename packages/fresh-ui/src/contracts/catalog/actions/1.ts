@@ -269,7 +269,8 @@ export const actions_1: readonly ComponentContract[] = [
       },
       'done': {
         'kind': 'boolean',
-        'description': 'The action has finished: the check replaces the icon.',
+        'description':
+          'The action has finished: the check replaces the icon. While `loading` is set, the button shows the work instead.',
       },
       'doneLabel': {
         'kind': 'text',
@@ -341,6 +342,7 @@ export const actions_1: readonly ComponentContract[] = [
       },
     },
     'booleans': [
+      'done',
       'loading',
     ],
     'slots': [

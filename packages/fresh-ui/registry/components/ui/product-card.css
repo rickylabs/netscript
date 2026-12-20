@@ -14,7 +14,7 @@
 }
 .ns-product-card__body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(60%);
   gap: var(--ns-space-1) var(--ns-space-4);
 }
 .ns-product-card [data-part='name'] {

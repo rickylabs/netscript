@@ -143,11 +143,11 @@
 }
 
 /* Without a fill of their own, both show hover and press with the strengths of the theme. */
-:where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):hover {
+:where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):where(:not(:disabled, [aria-disabled='true'])):hover {
   background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity, 4) * 1%),
     transparent);
 }
-:where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):active {
+:where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):where(:not(:disabled, [aria-disabled='true'])):active {
   background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-pressed-opacity, 8) * 1%),
     transparent);
 }

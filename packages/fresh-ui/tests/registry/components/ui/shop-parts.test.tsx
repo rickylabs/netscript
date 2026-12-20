@@ -33,6 +33,7 @@ Deno.test('a price follows the language and the smallest unit of its currency', 
   assertEquals(price({ to: 39900 }), '$229.00 – $399.00');
   assertEquals(price({ to: 22900 }), '$229.00', 'a range without a span is one price');
   assertEquals(price({ amount: 0 }), '$0.00');
+  assertEquals(price({ to: NaN }), '$229.00', 'an end that is no number does not break the page');
 });
 
 Deno.test('a product is one link with its picture, name, price and detail', () => {

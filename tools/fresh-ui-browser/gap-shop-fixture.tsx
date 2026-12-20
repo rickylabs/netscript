@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks';
 import { Icon } from '../../packages/fresh-ui/primitives.tsx';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
+import { ButtonGroup } from '../../packages/fresh-ui/registry/components/ui/button-group.tsx';
 import { Card } from '../../packages/fresh-ui/registry/components/ui/card.tsx';
+import { Facts } from '../../packages/fresh-ui/registry/components/ui/facts.tsx';
 import { FilterForm } from '../../packages/fresh-ui/registry/components/ui/filter-form.tsx';
 import {
   IconButton,
@@ -9,6 +11,8 @@ import {
 } from '../../packages/fresh-ui/registry/components/ui/icon-button.tsx';
 import { Input } from '../../packages/fresh-ui/registry/components/ui/input.tsx';
 import { Pagination } from '../../packages/fresh-ui/registry/components/ui/pagination.tsx';
+import { Price } from '../../packages/fresh-ui/registry/components/ui/price.tsx';
+import { ProductCard } from '../../packages/fresh-ui/registry/components/ui/product-card.tsx';
 import { Quantity } from '../../packages/fresh-ui/registry/components/ui/quantity.tsx';
 import { ResponsiveTable } from '../../packages/fresh-ui/registry/components/ui/responsive-table.tsx';
 
@@ -34,6 +38,20 @@ function CopyButton() {
   );
 }
 
+const pages = (label: string) => (
+  <Pagination aria-label={label}>
+    <Pagination.Actions>
+      <Pagination.Link type='previous' disabled />
+      <Pagination.Link href='#1' current>1</Pagination.Link>
+      <Pagination.Link href='#2'>2</Pagination.Link>
+      <Pagination.Link href='#3'>3</Pagination.Link>
+      <Pagination.Ellipsis />
+      <Pagination.Link href='#455'>455</Pagination.Link>
+      <Pagination.Link type='next' href='#2' />
+    </Pagination.Actions>
+  </Pagination>
+);
+
 function ProductList() {
   return (
     <Card>
@@ -48,19 +66,37 @@ function ProductList() {
         ]}
       />
       <Card.Footer>
-        <Pagination aria-label='Pages of products'>
-          <Pagination.Actions>
-            <Pagination.Link type='previous' disabled />
-            <Pagination.Link href='#1' current>1</Pagination.Link>
-            <Pagination.Link href='#2'>2</Pagination.Link>
-            <Pagination.Link href='#3'>3</Pagination.Link>
-            <Pagination.Ellipsis />
-            <Pagination.Link href='#455'>455</Pagination.Link>
-            <Pagination.Link type='next' href='#2' />
-          </Pagination.Actions>
-        </Pagination>
+        {pages('Pages of products')}
       </Card.Footer>
     </Card>
+  );
+}
+
+/** Long values in a column of 17rem, the room of a card at 320 px. */
+function NarrowParts() {
+  const word = 'Donaudampfschifffahrtsgesellschaft';
+  return (
+    <section aria-label='Narrow parts' style={{ inlineSize: '17rem' }}>
+      <ProductCard
+        href='#narrow'
+        name={word}
+        price={<Price amount={22900000} to={99990000} currency='KWD' />}
+      />
+      <Facts>
+        <Facts.Row label={word}>{word}</Facts.Row>
+      </Facts>
+      <ResponsiveTable
+        caption='Long labels'
+        rows={[word]}
+        getRowKey={(name) => name}
+        columns={[{ key: 'name', label: word, cell: (name) => name }]}
+      />
+      {pages('Pages in a narrow column')}
+      <ButtonGroup aria-label='Share' style={{ '--ns-radius-control': '6px' }}>
+        <Button type='button' variant='outline'>Open</Button>
+        <IconButton variant='outline' label='Copy link' icon={<Icon name='copy' />} done={false} />
+      </ButtonGroup>
+    </section>
   );
 }
 
@@ -106,6 +142,7 @@ export function ShopParts() {
         ))}
       </section>
       <ProductList />
+      <NarrowParts />
     </main>
   );
 }

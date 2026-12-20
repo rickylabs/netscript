@@ -239,7 +239,7 @@ function FilterFormChip(
       <Icon name='x' size={12} />
     </Badge>
   );
-  return href
+  return href !== undefined
     ? <a {...shared} href={href}>{badge}</a>
     : <button {...shared} type='button' onClick={onRemove}>{badge}</button>;
 }

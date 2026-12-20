@@ -69,7 +69,7 @@ export function Quantity({
   const input = useRef<HTMLInputElement>(null);
   const [current, setCurrent] = useState(value);
   const [given, setGiven] = useState(value);
-  if (value !== given) {
+  if (!Object.is(value, given)) {
     setGiven(value);
     setCurrent(value);
   }
