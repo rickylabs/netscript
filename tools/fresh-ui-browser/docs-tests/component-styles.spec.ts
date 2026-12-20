@@ -457,9 +457,16 @@ test(
     const select = editor.getByRole('combobox', { name: 'Shipping method' });
     const edge = await select.evaluate((el) => getComputedStyle(el).borderLeftColor);
     await expect(select).toHaveCSS('border-bottom-color', edge);
-    await expect(editor.locator('.shop-editor-status')).toContainText(
-      'Shipped',
-    );
+    const status = editor.locator('.shop-editor-status');
+    await expect(status).toContainText('Shipped');
+    const heading = (await editor.getByRole('heading', { name: 'Order SO-10480' }).boundingBox())!;
+    const badge = (await status.locator('.ns-badge').boundingBox())!;
+    const price = (await status.locator('strong').boundingBox())!;
+    const subtitle = (await editor.locator('.ns-card__description').boundingBox())!;
+    expect(Math.abs(heading.x - subtitle.x)).toBeLessThan(1);
+    expect(badge.x).toBeGreaterThan(heading.x + heading.width);
+    expect(Math.abs(badge.y + badge.height / 2 - heading.y - heading.height / 2)).toBeLessThan(1);
+    expect(price.x + price.width).toBeCloseTo(subtitle.x + subtitle.width, 0);
     const warning = await page.locator('.ns-alert[data-variant=warning]')
       .boundingBox();
     const summary = await page.locator('.ns-stats-grid').boundingBox();
@@ -539,4 +546,12 @@ test('Fluent uses the chart palette and disabled accent brush', async ({ page })
     await brush('--ns-fluent-accent-disabled'),
   );
   await expect(disabled.first()).toHaveCSS('opacity', '1');
+  const print = page.getByRole('button', { name: 'Print', exact: true }).and(
+    page.locator(':disabled'),
+  );
+  await expect(print.first()).toHaveCSS(
+    'background-color',
+    await brush('--ns-fluent-control-disabled'),
+  );
+  await expect(print.first()).toHaveCSS('color', await brush('--ns-fluent-text-disabled'));
 });

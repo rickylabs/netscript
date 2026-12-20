@@ -136,7 +136,7 @@ html:not([data-component-style='style-fluent']) .shop-editor-status,
 html[data-component-style='style-fluent'] .shop-editor-total { display: none; }
 html[data-component-style='style-fluent'] .ns-card__header:has(> .shop-editor-status) {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row wrap;
   align-items: center;
   gap: var(--ns-space-2);
 
