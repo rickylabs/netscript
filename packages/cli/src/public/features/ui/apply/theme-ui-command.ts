@@ -185,7 +185,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       for (const warning of result.warnings) print(warning);
       const mode = result.dryRun ? '[dry-run] Would update' : 'Updated';
       const summary = result.brandChanged
-        ? Object.keys(result.settings).length > 0
+        ? result.brand.changedTokens.length > 0
           ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
           : `${mode} ${result.target} to the values of the theme.`
         : `No brand token changes needed in ${result.target}.`;

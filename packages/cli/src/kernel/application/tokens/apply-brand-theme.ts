@@ -196,7 +196,10 @@ export async function writeBrandTheme(
   const preset = await resolveRecordedAppPreset(root, fs, project, config.aliases.assets);
   const existingCss = await fs.readFile(path);
   if (preserveCss) {
-    const { checkTokensCssContrast } = await import('@netscript/fresh-ui/tokens');
+    const options = preset ? { preset } : undefined;
+    const contrast = tokenEngine?.checkCssContrast
+      ? await tokenEngine.checkCssContrast(existingCss, options)
+      : (await import('@netscript/fresh-ui/tokens')).checkTokensCssContrast(existingCss, options);
     return {
       target,
       changed: false,
@@ -206,7 +209,7 @@ export async function writeBrandTheme(
         css: existingCss,
         changedTokens: [],
         adjustments: [],
-        contrast: checkTokensCssContrast(existingCss),
+        contrast,
       },
     };
   }

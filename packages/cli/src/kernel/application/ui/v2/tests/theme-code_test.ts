@@ -455,6 +455,10 @@ Deno.test('a theme code, ui:theme and ui:apply share one runtime module and one 
       forms: { time: 'line', share: 'thin' },
     },
   });
+  await run('--reset', '--chart', 'marks=ticks');
+  assert(messages.includes('Updated assets/tokens.css to the values of the theme.'));
+  assert(!messages.some((message) => message.includes('Updated 0 brand tokens')));
+  assertEquals(await runtime(), { icons: 'lucide', charts: { marks: 'ticks' } });
   await run('--reset');
   assertEquals(await runtime(), defaults);
   await apply('ns2_tonal.chart-curve-step.chart-highlight-peak.chart-ranking-table');

@@ -825,13 +825,17 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   await expect(root).toHaveAttribute('data-preview-live', 'true');
   expect(scripts.length).toBeGreaterThan(0);
   await expect(trends).toHaveCount(4);
+  // OverTime adds its keyboard control and readout only once the chart is interactive.
+  await expect(screen.locator('[data-chart=axes] input[data-part=keys]')).toHaveCount(1);
+  await expect(screen.locator('[data-chart=axes] [data-part=readout]')).toHaveCount(1);
   expect(
     await screen.evaluate((node, before) => ({
       kept: before.elements.every((el) => node.contains(el)),
       sameText: node.textContent === before.text,
-      added: node.querySelectorAll('*').length - before.elements.length,
+      added: Array.from(node.querySelectorAll('*')).filter((el) => !before.elements.includes(el))
+        .map((el) => el.getAttribute('data-part')),
     }), finished),
-  ).toEqual({ kept: true, sameText: true, added: 0 });
+  ).toEqual({ kept: true, sameText: true, added: ['keys', 'readout'] });
   await finished.dispose();
   await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
 
