@@ -436,6 +436,7 @@ test(
     const root = page.locator('html');
     await expect(root).toHaveAttribute('data-preview-ready', 'orders');
     await expect(root).toHaveAttribute('data-component-style', 'style-fluent');
+    await expect(page.locator('.ns-page-header__intro')).toHaveCSS('gap', '4px');
     await page.evaluate(() => document.fonts.ready);
     const choice = page.getByRole('checkbox', { name: 'Select SO-10480' });
     await choice.press('Space');
