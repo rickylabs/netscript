@@ -606,12 +606,12 @@
           "$value": {
             "colorSpace": "oklch",
             "components": [
-              0.464271,
-              0.122994,
-              248.587158
+              0.468653,
+              0.081224,
+              212.265346
             ],
             "alpha": 1,
-            "hex": "#085c9a"
+            "hex": "#026675"
           }
         },
         "code-syntax-string": {
@@ -1119,6 +1119,45 @@
             ],
             "alpha": 0,
             "hex": "#000000"
+          }
+        },
+        "code-syntax-function": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              0.469141,
+              0.162394,
+              257.781417
+            ],
+            "alpha": 1,
+            "hex": "#0d56b3"
+          }
+        },
+        "code-syntax-property": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              0.47417,
+              0.146952,
+              9.249306
+            ],
+            "alpha": 1,
+            "hex": "#9c2d4a"
+          }
+        },
+        "code-syntax-tag": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              0.513228,
+              0.171333,
+              33.842762
+            ],
+            "alpha": 1,
+            "hex": "#b43214"
           }
         }
       },
@@ -1726,12 +1765,12 @@
           "$value": {
             "colorSpace": "oklch",
             "components": [
-              0.815207,
-              0.093447,
-              257.079391
+              0.829862,
+              0.107969,
+              202.747164
             ],
             "alpha": 1,
-            "hex": "#9cc5ff"
+            "hex": "#64dce6"
           }
         },
         "code-syntax-string": {
@@ -1778,12 +1817,12 @@
           "$value": {
             "colorSpace": "oklch",
             "components": [
-              0.837042,
-              0.014167,
-              258.349496
+              0.798186,
+              0.019686,
+              255.5528
             ],
             "alpha": 1,
-            "hex": "#c4cad3"
+            "hex": "#b5beca"
           }
         },
         "plot-bar": {
@@ -2239,6 +2278,45 @@
             ],
             "alpha": 0,
             "hex": "#000000"
+          }
+        },
+        "code-syntax-function": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              0.793547,
+              0.105754,
+              242.186707
+            ],
+            "alpha": 1,
+            "hex": "#7cc4fa"
+          }
+        },
+        "code-syntax-property": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              0.800957,
+              0.10277,
+              2.599135
+            ],
+            "alpha": 1,
+            "hex": "#f6a2b8"
+          }
+        },
+        "code-syntax-tag": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              0.777729,
+              0.131964,
+              34.285832
+            ],
+            "alpha": 1,
+            "hex": "#ff967d"
           }
         }
       },
@@ -3087,7 +3165,7 @@
       },
       "code-syntax-function": {
         "$type": "color",
-        "$value": "{context.light.fg}"
+        "$value": "{primitive.netscript.light.code-syntax-function}"
       },
       "card-fg": {
         "$type": "color",
@@ -4184,6 +4262,14 @@
       "shadow-xl": {
         "$type": "shadow",
         "$value": "{primitive.netscript.size.layer-shadow}"
+      },
+      "code-syntax-property": {
+        "$type": "color",
+        "$value": "{primitive.netscript.light.code-syntax-property}"
+      },
+      "code-syntax-tag": {
+        "$type": "color",
+        "$value": "{primitive.netscript.light.code-syntax-tag}"
       }
     },
     "dark": {
@@ -4533,7 +4619,7 @@
       },
       "code-syntax-function": {
         "$type": "color",
-        "$value": "{context.dark.fg}"
+        "$value": "{primitive.netscript.dark.code-syntax-function}"
       },
       "card-fg": {
         "$type": "color",
@@ -5630,6 +5716,14 @@
       "shadow-xl": {
         "$type": "shadow",
         "$value": "{primitive.netscript.size.layer-shadow}"
+      },
+      "code-syntax-property": {
+        "$type": "color",
+        "$value": "{primitive.netscript.dark.code-syntax-property}"
+      },
+      "code-syntax-tag": {
+        "$type": "color",
+        "$value": "{primitive.netscript.dark.code-syntax-tag}"
       }
     }
   }

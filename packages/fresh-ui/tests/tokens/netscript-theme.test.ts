@@ -38,7 +38,7 @@ const contexts = await netscriptContexts();
 
 Deno.test('the theme has every color of the approved design, in light and in dark', () => {
   const colors: readonly { token: string; light: string; dark: string }[] = design;
-  assertEquals(colors.length, 91);
+  assertEquals(colors.length, 93);
   for (const { scheme, tokens } of contexts) {
     for (const color of colors) {
       const name = (EXISTING[color.token] ?? color.token).slice('--ns-'.length);

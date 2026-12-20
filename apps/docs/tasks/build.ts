@@ -7,7 +7,7 @@
  */
 import { generate } from '../../../tools/docs-site/fresh-ui/generate.ts';
 import { componentPages } from '../reference/components.ts';
-import { benchmarkStyles } from './benchmark-styles.ts';
+import { pageSheets } from './benchmark-styles.ts';
 import { themeBuilder, writePreviews } from './fresh-ui.ts';
 import { REPO_ROOT, sourceAddress } from './options.ts';
 import { buildSearch } from './search.ts';
@@ -18,14 +18,7 @@ import { withReference } from '../reference/site.ts';
 import { assertUses, generatedPages, readRecords, writeAgentFiles } from './agent-files.ts';
 import { APP_ROOT, readWrittenSite, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
-import {
-  assertPageWeight,
-  gzipSize,
-  HOME_LIMITS,
-  kilobytes,
-  PAGE_LIMITS,
-  weighPage,
-} from './page-weight.ts';
+import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
 const DIST_DIR = join(APP_ROOT, 'dist');
@@ -59,7 +52,7 @@ for (const key of keys) {
   if (key === 'create') continue;
   const page = join(key, 'index.html');
   const weight = await weighPage(DIST_DIR, page, site.baseUrl);
-  assertPageWeight(page, weight, key === '' ? HOME_LIMITS : PAGE_LIMITS);
+  assertPageWeight(page, weight);
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     heaviest[part] = Math.max(heaviest[part], weight[part]);
   }
@@ -81,7 +74,7 @@ console.log(
 
 /** Request each page with its types from the built server, and write the answers. */
 async function savePages(keys: readonly string[]): Promise<void> {
-  const styles = await benchmarkStyles(DIST_DIR, new URL(site.baseUrl).pathname);
+  const styles = await pageSheets(DIST_DIR, new URL(site.baseUrl).pathname);
   const origin = `http://127.0.0.1:${freePort()}`;
   const server = new Deno.Command(Deno.execPath(), {
     args: ['run', '-A', '--unstable-no-legacy-abort', './server/index.mjs'],
@@ -103,7 +96,7 @@ async function savePages(keys: readonly string[]): Promise<void> {
       await Deno.mkdir(dirname(file), { recursive: true });
       await Deno.writeTextFile(
         file,
-        path.endsWith('.html') ? styles(body, path === join('benchmarks', 'index.html')) : body,
+        path.endsWith('.html') ? styles(body, path) : body,
       );
     };
     for (const key of keys) await save(pageAddress(site.baseUrl, key), join(key, 'index.html'));

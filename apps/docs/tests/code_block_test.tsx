@@ -65,7 +65,8 @@ Deno.test('the HTML has every file and every version, so a reader needs no scrip
 });
 
 Deno.test('numbers and prompts are no text, and a changed line says what it is', () => {
-  const file = blockWith('status: ');
+  const file = blockWith('members.contract.ts');
+  assertStringIncludes(textIn(file), 'status: 409');
   assertStringIncludes(file, 'data-number="1"');
   assertStringIncludes(file, 'aria-label="Wrap lines"');
   assertStringIncludes(file, 'style="--indent:2"');
