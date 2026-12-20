@@ -42,6 +42,20 @@ export {
   type ThemeTintLevel,
 } from './src/tokens/theme/theme-contract.ts';
 export {
+  type CatalogFont,
+  catalogFontImportUrl,
+  closestFontWeight,
+  findCatalogFont,
+  findCatalogFontByFamily,
+  FONT_CATALOG,
+  FONT_KINDS,
+  type FontKind,
+  formatCatalogFontStack,
+  loadedFontWeights,
+  TEXT_FONT_IDS,
+  THEME_FONT_IDS,
+} from './src/tokens/theme/font-catalog.ts';
+export {
   formatThemeCode,
   parseThemeCode,
   THEME_CODE_MAX_LENGTH,

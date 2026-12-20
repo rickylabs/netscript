@@ -37,7 +37,7 @@ export async function readAppThemeCode(root: string, fs: FileSystemPort): Promis
   }
   const { radius, font, ...brand } = settings ?? {};
   if (radius) notes.push(`A code cannot hold the corner radius yet: ${radius}.`);
-  if (font) notes.push(`A code cannot hold the font yet: ${font}.`);
+  if (font) notes.push(`A code cannot hold a custom font stack: ${font}.`);
   const icons = THEME_SETTINGS.find(({ name }) => name === 'icons')?.values?.includes(iconLibrary);
   if (!icons) notes.push(`A code cannot hold the icon set "${iconLibrary}".`);
   return {

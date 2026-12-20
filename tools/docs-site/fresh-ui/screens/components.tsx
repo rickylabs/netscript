@@ -88,7 +88,6 @@ function CustomerForm() {
           name='email'
           defaultValue='elena.garcia'
           error
-          aria-invalid='true'
           aria-describedby='email-error'
           iconStart={<Icon name='mail' />}
         />
@@ -564,7 +563,7 @@ function Returns() {
 function States() {
   const states = [
     { label: 'Normal' },
-    { label: 'Error', error: true, 'aria-invalid': true },
+    { label: 'Error', error: true },
     { label: 'Disabled', disabled: true },
   ];
   return (

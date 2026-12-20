@@ -1,11 +1,16 @@
 /**
  * A reader's own colors in the theme builder, from the function behind `netscript ui:theme`.
  *
- * The builder and the preview import this module with the first own color, gray or page, or with the
- * list of color pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
+ * The builder and the preview import this module with the first own color, gray, page or font, or with
+ * the list of color pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
  *
  * @module
  */
+import {
+  catalogFontImportUrl,
+  FONT_CATALOG,
+  loadedFontWeights,
+} from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import { parseBrandColor } from '../../../packages/fresh-ui/src/tokens/theme/brand-inputs.ts';
 import { hexOf } from '../../../packages/fresh-ui/src/tokens/theme/color-math.ts';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
@@ -18,6 +23,11 @@ import {
   type CssContrastMeasurement,
   type CssTokenScheme,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
+
+// Match the compiler's import list without sending a request to the font provider.
+const localFonts = new Map(
+  FONT_CATALOG.map((font) => [catalogFontImportUrl(font, loadedFontWeights(font)), font.id]),
+);
 
 /** One part of the interface in the reader's color. */
 export interface BrandPart {
@@ -34,6 +44,8 @@ export interface BrandPart {
 export interface BrandOutcome {
   /** The override block that `ui:theme` appends to `assets/tokens.css`, or an empty string. */
   readonly css: string;
+  /** Local equivalents of all app font imports, including inherited families. */
+  readonly fontIds?: readonly string[];
   /** Why the colors cannot be used, or an empty string. */
   readonly message: string;
   /** The parts with the reader's color. A mode that keeps the colors of the theme has none. */
@@ -111,7 +123,7 @@ function brandParts(
 export function applyBrand(
   existingCss: string,
   preset: string,
-  { primary, 'primary-dark': primaryDark, gray, tint, ground }: ThemeSettings,
+  { icons: _icons, primary, 'primary-dark': primaryDark, ...others }: ThemeSettings,
 ): BrandOutcome {
   const unchanged = (): BrandOutcome => ({
     css: '',
@@ -120,7 +132,9 @@ export function applyBrand(
     pairs: checkTokensCssContrast(existingCss, { preset }).results,
     settings: {},
   });
-  const given = Object.entries({ primary, primaryDark, gray, tint, ground })
+  // The function has other names for settings of two words.
+  const { 'label-font': labelFont, 'number-font': numberFont, ...same } = others;
+  const given = Object.entries({ primary, primaryDark, ...same, labelFont, numberFont })
     .filter(([, value]) => value);
   if (!given.length) return unchanged();
   try {
@@ -128,6 +142,7 @@ export function applyBrand(
     const { css, contrast, lightPrimary, darkPrimary } = result;
     return {
       css: css.slice(css.indexOf(BRAND_THEME_START_MARKER)),
+      fontIds: result.fontImports?.map((address) => localFonts.get(address)!),
       message: '',
       parts: {
         light: brandParts('light', lightPrimary, result),
@@ -139,9 +154,7 @@ export function applyBrand(
       settings: {
         ...(primary && { primary: lightPrimary }),
         ...(primaryDark && { 'primary-dark': darkPrimary }),
-        ...(gray && { gray }),
-        ...(tint && { tint }),
-        ...(ground && { ground }),
+        ...Object.fromEntries(Object.entries(others).filter(([, value]) => value)),
       },
     };
   } catch (error) {
