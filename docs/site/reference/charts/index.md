@@ -152,7 +152,7 @@ charts need a `ChartScope` with the same settings.
 
 Write the type of the row in front of the properties, as in `<Brush<Day> y='invitations' />`. Without
 it, the compiler cannot check the column. The totals of `Groups` and the measure of `Strip` are in
-the table below the chart too.
+the table below the chart too. The name and the total of a group cover its rows in view.
 
 ## Forms and the state machine
 

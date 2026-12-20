@@ -342,6 +342,12 @@ text:
   beside them, takes at most 45 percent of the plot and shortens a long name. In a narrower chart,
   it stands above the plot, in the place of the legend. A container query chooses the place. The
   legend and the table have every name in full.
+- The readout has every digit of a number. The change of a long number goes below it, and a number
+  that is wider than the card goes on in the next line. While a reader compares two positions, a
+  narrow chart needs more lines above its plot. It counts the characters of its texts and keeps this
+  height free.
+- The ticks of an axis of numbers are never closer to each other than the rows, and the text of a
+  tick names its exact place. Steps that are 1 wide have whole numbers.
 - The name or the total of a group that has no room is left out and never cut. The table has both.
 
 ### Data
@@ -374,6 +380,11 @@ text:
 | An hour that a clock change repeats                       | Both hours, each at its own position                             |
 | An unknown time zone                                      | The `RangeError` of `Intl`                                       |
 | The same name twice in `Ranking`                          | Two rows                                                         |
+| A value between two gaps                                  | A dot of 6 px, in a line and in an area                          |
+| `units` with a count that is not a multiple of it         | The last dot is cut to the part that is left, a third or more    |
+| `units` with a negative value                             | Bars, with a warning in development                              |
+| A group without any value                                 | No sum in the chart, and a dash in the table                     |
+| A group that is partly in view                            | Its name, its place and its sum come from the rows in view       |
 
 A bar is never wider than its part of the axis. The gap between two bars closes before a bar gets
 thinner than 1 px. With 150 visible rows or more, a chart with bars warns in development that a line
@@ -567,10 +578,10 @@ with esbuild, and each of them is measured again when its component enters the p
 
 | Import                                                                                                        | Script        | Limit in CI                |
 | ------------------------------------------------------------------------------------------------------------- | ------------- | -------------------------- |
-| `createChart`                                                                                                 | 14.7 KB       | 15 KB                      |
-| `./over-time`                                                                                                 | 16.6 KB       | 17 KB                      |
-| `./spread`                                                                                                    | 15.9 KB       | 16.5 KB                    |
-| The stylesheets of these three                                                                                | 9.7 KB        | 21 KB, for all stylesheets |
+| `createChart`                                                                                                 | 15.0 KB       | 15.5 KB                    |
+| `./over-time`                                                                                                 | 17.0 KB       | 17 KB                      |
+| `./spread`                                                                                                    | 16.2 KB       | 16.5 KB                    |
+| The stylesheets of these three                                                                                | 9.9 KB        | 21 KB, for all stylesheets |
 | `./share`, `./goal`, `./trend`, `./funnel`, `./rows`, `./compare` and the other components without axis marks | 1.7 to 3.8 KB | 4.5 KB each                |
 | Every component                                                                                               | 24.1 KB       | 28 KB                      |
 | Every stylesheet                                                                                              | 18.4 KB       | 21 KB                      |
@@ -593,7 +604,7 @@ Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows
 | State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series                                                                                                                                                                 | Unit tests without a browser                                                  |
 | A wrong column or a text column for numbers                                                                                                                                                                                                         | Compile tests                                                                 |
 | No cut or overlapping text from 290 to 1,240 px, with five sets of settings                                                                                                                                                                         | Chromium, Firefox, WebKit                                                     |
-| The readout beside its points and inside the chart, in every form at 290, 390, 480 and 1,240 px                                                                                                                                                     | Chromium, Firefox, WebKit                                                     |
+| The readout beside its points and inside the chart, its texts inside the card, in every form at 290, 390, 480 and 1,240 px                                                                                                                          | Chromium, Firefox, WebKit                                                     |
 | The colours of marks and legend on paper, light and dark                                                                                                                                                                                            | Chromium, Firefox, WebKit                                                     |
 | No text on data in any form at 20 widths, left to right and right to left                                                                                                                                                                           | Chromium, Firefox, WebKit                                                     |
 | Every form in light, dark, right to left, forced colours and each state                                                                                                                                                                             | Chromium, with pictures                                                       |
@@ -622,7 +633,7 @@ Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows
 **TanStack Charts.** It has a good model of marks, and five ideas of this design come from it:
 stable keys, a window that rolls with time, a cursor shared by value, pinning, and the minimum and
 maximum of long series. The library, its Preact adapter and the tooltip have 33.9 KB compressed,
-against 16.6 KB for `OverTime`. It computes the layout in script for a given width, so the HTML of
+against 17.0 KB for `OverTime`. It computes the layout in script for a given width, so the HTML of
 the server fits one width only. Its options are an object. Here, marks are JSX children, and a theme
 changes them with CSS.
 

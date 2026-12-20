@@ -223,7 +223,8 @@ bar, also when the bars have different widths. Between two bars, it reads the ne
 
 The readout never covers the position that it describes. In a chart from 480 px wide, it stands
 beside the position and shortens a long name. In a narrower chart, it stands above the plot, in the
-place of the legend. The legend and the table have every name in full.
+place of the legend. The legend and the table have every name in full. The readout has every digit
+of a number, and the change of a long number stands below it.
 
 The readout and the text for screen readers contain the same values. The table below the chart has
 everything that the chart draws, also the total of each stack, the totals of `Groups` and the
@@ -236,12 +237,18 @@ measure of `Strip`.
 - The other columns hold a `number`, a decimal number as text such as `'1049.90'`, or `null`. Text
   keeps its digits in the readout and the table. Sums and changes are computed as `number`.
 - `null` is a gap: the line stops, a bar is left out, and the readout shows a dash. `NaN`,
-  `Infinity` and other text are gaps too, with a warning in development.
+  `Infinity` and other text are gaps too, with a warning in development. A value between two gaps is
+  a dot.
 - `timeZone` decides where a day, a week and a month start. The default is `UTC`.
 - A name that `Intl` does not know as a time zone throws its `RangeError`.
 - When two rows have the same position, the last one applies, with a warning in development.
 - `xTo` of `Root` names a column with the end of each row. Bars then have the width of their part of
   the axis.
+- `units` of `Bar` draws dots in place of bars. When a count is not a multiple of `units`, the last
+  dot is cut to the part that is left. A series with a negative value has bars, with a warning in
+  development.
+- The name and the total of a group in `Groups` cover its rows in view. A group without any value has
+  no total, and a dash in the table.
 - `scale='log'` leaves out zero and negative values. A stack always has a linear scale, because its
   parts add up, with a warning in development.
 
@@ -255,14 +262,14 @@ in all of them. A chart without a value is `empty`.
 
 ### Limits
 
-| Limit                                             | Value                                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------- |
-| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it          |
-| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts           |
-| Visible rows with bars                            | Any number, with a warning in development from 150 on               |
-| Names and totals of `Groups` without enough room  | The chart leaves them out, and the table has them                   |
-| Steps that `bin` returns                          | 1,000, and one last step for all higher values                      |
-| Script in the browser, compressed, without Preact | 15 KB for `createChart`, 17 KB for `OverTime`, 16.5 KB for `Spread` |
+| Limit                                             | Value                                                                 |
+| ------------------------------------------------- | --------------------------------------------------------------------- |
+| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it            |
+| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts             |
+| Visible rows with bars                            | Any number, with a warning in development from 150 on                 |
+| Names and totals of `Groups` without enough room  | The chart leaves them out, and the table has them                     |
+| Steps that `bin` returns                          | 1,000, and one last step for all higher values                        |
+| Script in the browser, compressed, without Preact | 15.5 KB for `createChart`, 17 KB for `OverTime`, 16.5 KB for `Spread` |
 
 ## Styles
 
