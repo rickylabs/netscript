@@ -156,10 +156,10 @@ export function closestFontWeight(target: number, available: readonly number[]):
   if (available.length === 0) {
     throw new Error('Cannot choose a font weight from an empty weight list.');
   }
-  let best = available[0];
+  let best = available[0]!;
   let bestDiff = Math.abs(target - best);
   for (let index = 1; index < available.length; index++) {
-    const candidate = available[index];
+    const candidate = available[index]!;
     const diff = Math.abs(target - candidate);
     if (diff < bestDiff || (diff === bestDiff && candidate < best)) {
       best = candidate;

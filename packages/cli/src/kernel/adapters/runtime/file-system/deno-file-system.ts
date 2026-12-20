@@ -76,7 +76,7 @@ export class DenoFileSystem implements FileSystemPort {
   /** Get file or directory metadata. */
   async stat(path: string): Promise<FileInfo> {
     const info = await Deno.stat(path);
-    return { isFile: info.isFile, isDirectory: info.isDirectory };
+    return { isFile: info.isFile, isDirectory: info.isDirectory, size: info.size };
   }
 
   /** Create a directory and all parent directories. */

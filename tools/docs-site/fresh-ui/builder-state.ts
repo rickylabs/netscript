@@ -1,5 +1,5 @@
 /**
- * What the theme builder remembers: the chosen look, undo and redo, locks, shuffle and search.
+ * What the theme builder remembers: the chosen look, undo and redo, locks and shuffle.
  *
  * Pure functions without the page, so another page can use them as they are.
  *
@@ -182,43 +182,4 @@ export function shuffle(
     next = withSetting(next, 'icons', pick(choices.icons, icons));
   }
   return next;
-}
-
-/** One setting with the words that find it, and its values with theirs. */
-export interface Findable {
-  readonly name: string;
-  readonly words: string;
-  readonly values?: readonly { readonly value: string; readonly words: string }[];
-}
-
-const wordsOf = (text: string): string[] =>
-  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-    .replaceAll('colour', 'color').replaceAll('grey', 'gray')
-    // A font without serifs is not an answer to "serif".
-    .replace(/sans[\s-]+serif/g, 'sans')
-    .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-/**
- * Find settings and values by the beginning of words. Returns each setting that matches, with the
- * values to show: all of them when the setting itself matches, else only the matching ones.
- */
-export function findSettings(
-  query: string,
-  entries: readonly Findable[],
-): Map<string, ReadonlySet<string> | 'all'> {
-  const wanted = wordsOf(query);
-  const matches = (text: string): boolean => {
-    const words = wordsOf(text);
-    return wanted.every((start) => words.some((word) => word.startsWith(start)));
-  };
-  const found = new Map<string, ReadonlySet<string> | 'all'>();
-  if (!wanted.length) return found;
-  for (const { name, words, values = [] } of entries) {
-    if (matches(words)) found.set(name, 'all');
-    else {
-      const some = values.filter((entry) => matches(`${words} ${entry.words}`));
-      if (some.length) found.set(name, new Set(some.map(({ value }) => value)));
-    }
-  }
-  return found;
 }

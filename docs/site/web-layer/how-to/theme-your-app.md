@@ -213,6 +213,43 @@ The icon set is recorded in `components.json`. To draw it, wrap your layout in
 `netscript ui:preset url <code>` prints a link that opens a code in the theme builder, and
 `ui:preset decode <code>` prints its choices as JSON. Codes that start with `ns1_` still work.
 
+## Edit a theme as JSON
+
+In the [theme builder](/create/), choose **Download JSON** to save your theme. Choose **Import**
+to open a local file or paste its contents. A document holds a version, a built-in theme ID and
+the settings you changed. An empty settings object restores the original theme.
+
+```json
+{
+  "version": 2,
+  "theme": "studio-cloud",
+  "settings": {
+    "primary": "#0f7a5a",
+    "icons": "sharp"
+  }
+}
+```
+
+Run `netscript ui:preset list` to get all the starting documents. Run `netscript ui:preset list --schema`
+to get the JSON Schema for your editor. The following commands start from Studio Cloud, preview the edits and apply them to your app.
+
+```sh
+netscript ui:preset build studio-cloud --settings '{"primary":"#0f7a5a","icons":"sharp"}' > theme.json
+netscript ui:preset build theme.json --preview
+netscript ui:preset build theme.json --code
+netscript ui:apply --preset theme.json
+```
+
+The preview link opens the JSON in your browser. The browser keeps the document in the URL
+fragment and reads local files without uploading them. Anyone with the link can see the choices.
+If the link also has a `?preset=` code, the JSON in `#theme=` takes precedence.
+To edit an existing code, use it in place of `studio-cloud`. Overrides keep the other settings.
+Remove a setting from the file to inherit it from the theme.
+
+With MCP, call `list_themes` and pass one of the returned documents as `base` to `build_theme`.
+Set `settings` to the overrides you want. The result includes the edited `document`, its
+`code` and a `previewUrl`. The tools leave files in your project unchanged.
+
 ## Fine-tune a preset
 
 An override reassigns a semantic role to another token of the same type. Create

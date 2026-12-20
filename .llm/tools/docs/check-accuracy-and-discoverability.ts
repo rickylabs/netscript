@@ -147,8 +147,8 @@ export const COMMAND_REFERENCE_PATHS: readonly string[] = [
   'docs/site/cli-reference.md',
 ];
 
-/** Ratified command paths; includes `tokens check`, `ui:theme`, `ui:preset read`, `ui:migrate`, `plugin resource`, and single-service `compile`. */
-export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 119;
+/** Ratified command paths; includes `tokens check`, `ui:theme`, `ui:preset read`, `ui:preset list`, `ui:preset build`, `ui:migrate`, `plugin resource`, and single-service `compile`. */
+export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 121;
 /** Ratified UI preset flags are checked against the live tree as well as the reference prose. */
 export const RATIFIED_UI_PRESET_OPTIONS = [
   { command: 'init', flag: '--preset' },

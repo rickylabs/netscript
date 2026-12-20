@@ -12,6 +12,14 @@ import {
   THEME_CODE_PREFIX,
   type ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  buildTheme,
+  readThemeFragment,
+  readThemeJson,
+  THEME_JSON_LIMIT,
+  themePreviewFragment,
+  writeThemeJson,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-document.ts';
 import { tokenPreset } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_STYLE } from './catalog.ts';
 
@@ -24,6 +32,8 @@ export interface BuilderChoice {
    * they stay. `settings` then has only what the input names, also when it is the default.
    */
   readonly complete: boolean;
+  /** JSON stays in the fragment as the reader edits the theme. */
+  readonly json?: boolean;
 }
 
 /** A choice with own settings: its code, and what `ui:apply` records in `components.json`. */
@@ -41,10 +51,24 @@ export function writeChoice(
 
 /** Read a code, a shared link or a theme id. Rejects choices that the CLI cannot reproduce. */
 export async function readChoice(
-  input: string,
+  input: string | File,
   themes: readonly string[],
 ): Promise<BuilderChoice> {
-  const code = /^https?:/i.test(input) && URL.parse(input)?.searchParams.get('preset') || input;
+  if (typeof input !== 'string') {
+    if (input.size > THEME_JSON_LIMIT) throw new Error('Choose a theme file of at most 16 KiB.');
+    const { theme, settings } = readThemeJson(await input.text());
+    return { theme, settings, complete: true, json: true };
+  }
+  const url = /^https?:/i.test(input) ? URL.parse(input) : null;
+  if (url?.username || url?.password) throw new Error('UI preset URLs cannot contain credentials');
+  const fragment = url?.hash ?? input;
+  if (fragment.startsWith('#theme=') || input.trimStart().startsWith('{')) {
+    const { theme, settings } = fragment.startsWith('#theme=')
+      ? readThemeFragment(fragment)
+      : readThemeJson(input);
+    return { theme, settings, complete: true, json: true };
+  }
+  const code = url?.searchParams.get('preset') || input;
   if (code.startsWith(THEME_CODE_PREFIX)) return { ...parseThemeCode(code), complete: true };
   const { decodeUiPreset } = await import(
     '../../../packages/cli/src/kernel/domain/ui/ui-preset.ts'
@@ -61,4 +85,20 @@ export async function readChoice(
   // Writing the code checks the icon set.
   formatThemeCode({ theme, settings: { icons } });
   return { theme, settings: icons ? { icons } : {}, complete: false };
+}
+
+/** Keep a local preview link in sync with the exact code shown in the builder. */
+export function previewHash(code: string): string {
+  return themePreviewFragment(buildTheme(code));
+}
+
+/** Export a single JSON document without contacting a service. */
+export function downloadTheme(code: string): void {
+  const documentTheme = buildTheme(code);
+  const file = new Blob([writeThemeJson(documentTheme)], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.download = documentTheme.theme + '.json';
+  link.href = URL.createObjectURL(file);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

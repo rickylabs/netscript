@@ -147,7 +147,7 @@ export function parseThemeCode(code: string): ThemeChoice {
       `A theme code starts with ${THEME_CODE_PREFIX} and a theme, followed by settings such as ".primary-0f7a5a". It has only small letters, digits, ".", "-" and "_".`,
     );
   }
-  const [theme, ...parts] = code.slice(THEME_CODE_PREFIX.length).split('.');
+  const [theme = '', ...parts] = code.slice(THEME_CODE_PREFIX.length).split('.');
   checkTheme(theme);
   const found = new Map<ThemeSettingName, string>();
   for (const part of parts) {
