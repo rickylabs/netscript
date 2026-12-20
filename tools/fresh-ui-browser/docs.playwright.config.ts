@@ -32,11 +32,24 @@ export default defineConfig({
       use: { colorScheme, viewport: { width, height: 900 } },
     }))
   ),
-  webServer: process.env.DOCS_BROWSER_BASE_URL ? undefined : {
-    command: `deno run --allow-read --allow-net ../docs-site/serve.ts --port ${port}`,
-    url: baseURL,
-    reuseExistingServer: false,
-    timeout: 30_000,
-    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
-  },
+  webServer: process.env.DOCS_BROWSER_BASE_URL ? undefined : [
+    {
+      command: `deno run --allow-read --allow-net ../docs-site/serve.ts --port ${port}`,
+      url: baseURL,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
+    },
+    {
+      // `docs-tests/documentation.spec.ts` reads the site of `apps/docs` on the next port.
+      command: 'deno task --cwd ../../apps/docs build && ' +
+        `deno run --allow-read --allow-net ../docs-site/serve.ts --port ${port + 1} ` +
+        '--root ../../apps/docs/dist --base /netscript/next/preview/',
+      url: `http://127.0.0.1:${port + 1}/netscript/next/preview/`,
+      env: { DOCS_PREVIEW: '1' },
+      reuseExistingServer: false,
+      timeout: 180_000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
+    },
+  ],
 });

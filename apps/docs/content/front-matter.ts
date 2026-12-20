@@ -18,6 +18,8 @@ export interface FrontMatter {
     | 'tutorial'
     | 'overview'
     | 'guide'
+    | 'reference'
+    | 'command'
     | 'concept'
     | 'decision'
     | 'utility';
@@ -67,14 +69,27 @@ const TOUCHES = {
   ).min(1, 'Name at least one file.'),
 };
 
-const FrontMatterSchema: z.ZodType<FrontMatter> = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('guide'), ...COMMON, ...TOUCHES }),
-  z.strictObject({ type: z.literal('tutorial'), ...COMMON, ...TOUCHES }),
-  z.strictObject({
-    type: z.enum(['home', 'start', 'overview', 'concept', 'decision', 'utility']),
-    ...COMMON,
-  }),
-], 'Use "home", "start", "tutorial", "overview", "guide", "concept", "decision" or "utility".');
+const FrontMatterSchema: z.ZodType<FrontMatter> = z.discriminatedUnion(
+  'type',
+  [
+    z.strictObject({ type: z.literal('guide'), ...COMMON, ...TOUCHES }),
+    z.strictObject({ type: z.literal('tutorial'), ...COMMON, ...TOUCHES }),
+    z.strictObject({
+      type: z.enum([
+        'home',
+        'start',
+        'overview',
+        'reference',
+        'command',
+        'concept',
+        'decision',
+        'utility',
+      ]),
+      ...COMMON,
+    }),
+  ],
+  'Use "home", "start", "tutorial", "overview", "guide", "reference", "command", "concept", "decision" or "utility".',
+);
 
 const FENCE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 

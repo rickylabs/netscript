@@ -69,6 +69,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/netscript/badge.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/netscript/button.css",
           "type": "registry:style"
         },
@@ -137,6 +141,7 @@
         "components": {},
         "netscriptStyleSheets": {
           "alert-dialog": "packages/fresh-ui/registry/styles/netscript/alert-dialog.css",
+          "badge": "packages/fresh-ui/registry/styles/netscript/badge.css",
           "button": "packages/fresh-ui/registry/styles/netscript/button.css",
           "button-group": "packages/fresh-ui/registry/styles/netscript/button-group.css",
           "card": "packages/fresh-ui/registry/styles/netscript/card.css",

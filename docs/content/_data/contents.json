@@ -1,0 +1,24 @@
+{
+  "sections": [
+    { "title": "Start", "groups": [] },
+    { "title": "Learn", "groups": [] },
+    {
+      "title": "Guides",
+      "groups": [
+        {
+          "title": "Services and contracts",
+          "pages": ["guides/apis/define-a-contract", "guides/apis/handle-a-missing-record"]
+        },
+        { "title": "Components and themes", "pages": ["guides/ui/change-the-theme"] }
+      ]
+    },
+    { "title": "Concepts", "groups": [] },
+    {
+      "title": "Reference",
+      "groups": [
+        { "title": "CLI", "pages": ["reference/cli/service-add"] },
+        { "title": "@netscript/sdk", "pages": ["reference/sdk/client"] }
+      ]
+    }
+  ]
+}

@@ -268,11 +268,11 @@
   --ns-table-row-rule-width: 1px;
   --ns-tabs-gap: 22px;
   --ns-tabs-idle-stroke: 0px;
-  --ns-tabs-item-pad: 0px;
+  --ns-tabs-item-pad: 2px;
   --ns-tabs-item-radius: 0px;
   --ns-tabs-pad: 0px;
   --ns-tabs-radius: 0px;
-  --ns-tabs-sel-bottom: 0px;
+  --ns-tabs-sel-bottom: 2px;
   --ns-tabs-sel-box: 0px;
   --ns-topbar-radius: 0px;
   --ns-topbar-rule-width: 1px;
