@@ -4,6 +4,34 @@
 
 - The registry and `ui:list --json` describe what each component, style and theme does. Copied files
   with a description in the header use the same wording.
+- Cards, tables and tabs get their shape from the theme. Frame, distance, row height, lines, stripes,
+  rounded rows and the form of the chosen tab come from the roles `--ns-card-*`, `--ns-table-*` and
+  `--ns-tabs-*`. Before, only Studio Utility used them and the other themes shared one shape. Cards
+  and tables of NS One do not change.
+- A card is one surface without lines between title, content and buttons. The Studio themes keep a
+  quiet line between them and a footer with its own ground.
+- Studio Utility: rows of `ResponsiveTable` and `DataGrid` are 44 px high, and the lines between them
+  go from edge to edge.
+- `Tabs` has a style in every theme, also in NS One. It had one in Studio Utility only.
+- `ToggleGroup`: in a narrow place a joined row scrolls sideways, separate buttons wrap, and a count
+  stays beside its label. The count of an idle choice has enough contrast to read. The items of a
+  vertical group have one width and start on one line.
+- `DataGrid`: the header of a number column stands above its numbers. The header cell has the
+  `data-variant` of its column.
+- A row of `DataGrid` and `ResponsiveTable` shows hover in every theme. In seven themes the pointer
+  changed nothing.
+- `Button`: the variants `secondary` and `destructive` take the hover colors of their theme. Under the
+  pointer, a secondary button lost its fill and its border, and a destructive button turned pale red
+  with white text. NS One does not change.
+- `ResponsiveTable` and the A2UI `Table` keep columns at every width with `layout='row'`. The default
+  `auto` layout turns rows into labeled cards when the table gets narrow. Existing A2UI tables with
+  `layout='stacked'` keep that responsive behavior.
+- Rows and chosen tabs stay visible with forced colors, and the lines between rows are printed.
+- The title of a card without a description stands in the middle of its action.
+- Liquid and macOS 27: the window has another ground than its cards and its sidebar. The cards were
+  hard to see.
+- The examples of `MessageScroller`, `Resizable` and `ScrollArea` give the height with a unit,
+  `style={{ height: '320px' }}`. Preact 11 ignores a plain number, so the area had no height limit.
 - Add four parts for lists and records: `ProductCard` (picture, name and price in one link), `Price`
   (an amount, a lowest amount or a range in the format of a language), `Quantity` (a number with one
   button less and one more) and `Facts` (labels with their values in rows).
