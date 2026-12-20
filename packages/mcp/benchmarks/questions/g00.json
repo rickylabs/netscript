@@ -1,0 +1,122 @@
+[
+  {
+    "id": "g00-q01",
+    "group": 0,
+    "question": "How do I create a new workspace configured for Postgres and bring up the local services for the first time?",
+    "api": "same",
+    "pages": {
+      "old": ["quickstart", "tutorials/storefront/01-scaffold", "cli-reference"],
+      "new": ["start/create-a-project"]
+    },
+    "facts": ["netscript init", "--db postgres", "aspire:start"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q02",
+    "group": 0,
+    "question": "My first local startup timed out while preparing containers. Which wrapper task allows longer startup time and which environment variable raises the limit?",
+    "api": "same",
+    "pages": {
+      "old": ["quickstart"],
+      "new": ["start/create-a-project"]
+    },
+    "facts": ["A task was canceled", "ASPIRE_CLI_START_TIMEOUT", "deno task aspire:start"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q03",
+    "group": 0,
+    "question": "How do I apply a built-in visual theme across every page in my web app without editing each component?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "web-layer/how-to/theme-your-app",
+        "web-layer/how-to/customize-fresh-ui",
+        "cli-reference",
+        "reference/cli/commands"
+      ],
+      "new": ["guides/ui/change-the-theme"]
+    },
+    "facts": ["ui:apply", "--preset", "tokens.css"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q04",
+    "group": 0,
+    "question": "How do I run work outside an HTTP request so a crash does not drop it and repeated deliveries do not duplicate side effects?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/workers"],
+      "new": ["guides/jobs/run-a-job"]
+    },
+    "facts": [
+      "defineJobHandler",
+      ["idempotencyKey", "Idempotency-Key", "idempotency key"],
+      "createSuccessResult",
+      ["at-least-once", "at least once", "run twice", "runs twice"],
+      ["outside the request", "request-serving", "HTTP request"]
+    ],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g00-q05",
+    "group": 0,
+    "question": "Which workflow state survives a process restart and what is lost if it is kept only in memory?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/durability-model"],
+      "new": ["concepts/durability"]
+    },
+    "facts": [
+      ["saga state", "durable store", "persisted state", "checkpoint"],
+      ["in-memory", "in memory", "process memory"],
+      ["lost", "does not survive"],
+      ["Redis", "PostgreSQL", "Postgres", "Deno KV", "prisma"]
+    ],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q06",
+    "group": 0,
+    "question": "How do I declare an API operation with input and output validation so the server and client share the same type?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/add-a-service", "explanation/contracts"],
+      "new": ["guides/apis/define-a-contract"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g00-q07",
+    "group": 0,
+    "question": "How do I distinguish a declared not-found error from a transport failure when calling a service?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/handle-sdk-errors", "services-sdk/sdk"],
+      "new": ["guides/apis/handle-a-missing-record"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g00-q08",
+    "group": 0,
+    "question": "Where can I check throughput and latency benchmark numbers across CPU counts for NetScript?",
+    "api": "same",
+    "pages": {
+      "old": ["comparisons/benchmarks"],
+      "new": ["compare"]
+    },
+    "facts": ["p99", ["vCPU", "vCPUs", "CPUs"], ["req/s", "requests per second", "requests/s"]],
+    "removed": [],
+    "compile": false
+  }
+]

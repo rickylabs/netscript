@@ -1,0 +1,130 @@
+[
+  {
+    "id": "g11-q01",
+    "group": 11,
+    "question": "How do I connect a new backend service to a web page with end-to-end TypeScript types?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/live-dashboard/02-contract-to-service", "tutorials/live-dashboard/04-definePage-QueryIsland"],
+      "new": ["learn/members/01"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q02",
+    "group": 11,
+    "question": "How do I submit an invitation form and dispatch a background email job from the service?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/workspace/04-provision-job", "tutorials/eis-chat/03-deliver-worker"],
+      "new": ["learn/members/02"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q03",
+    "group": 11,
+    "question": "How do I add sign-in and restrict a member action to administrators in a full-stack app?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/workspace/02-auth", "tutorials/workspace/05-route-authz"],
+      "new": ["learn/members/03"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q04",
+    "group": 11,
+    "question": "How do I publish live activity events from a service and subscribe to them from a browser page without polling?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "tutorials/live-dashboard/05-live-stream",
+        "durable-workflows/streams",
+        "reference/streams",
+        "reference/plugin-streams-core"
+      ],
+      "new": ["learn/members/04"]
+    },
+    "facts": ["defineStreamSchema", "upsert", ["EventSource", "createNetScriptStreamEventSourceV1", "useLiveQuery"]],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q05",
+    "group": 11,
+    "question": "How do I compose a server-cached service query with a page loader and hydrated browser island?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "tutorials/live-dashboard/03-sdk-cache-first-query",
+        "tutorials/live-dashboard/04-definePage-QueryIsland",
+        "tutorials/storefront/06-storefront-ui",
+        "web-layer/query",
+        "web-layer/query-bridge"
+      ],
+      "new": ["learn/members/01"]
+    },
+    "facts": ["QueryIsland", "clientKey", ["loader", "withLayer"]],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q06",
+    "group": 11,
+    "question": "How do I coordinate a checkout or invitation workflow and run a compensating action when a later step fails?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "tutorials/storefront/04-checkout-saga",
+        "durable-workflows/sagas",
+        "comparisons/backend",
+        "explanation/durability-model",
+        "glossary",
+        "reference/sagas",
+        "reference/plugin-sagas-core"
+      ],
+      "new": ["learn/members/02"]
+    },
+    "facts": ["defineSaga", ["sagaCompensate", ".compensate("]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g11-q07",
+    "group": 11,
+    "question": "How do I add a new persisted entity to the schema and return its records from a service endpoint?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/workspace/03-workspace-data", "tutorials/storefront/02-catalog-service"],
+      "new": ["learn/members/01"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q08",
+    "group": 11,
+    "question": "How do I combine an import job handler with a scheduled trigger that enqueues it on a cadence?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "tutorials/erp-sync/02-import-job",
+        "tutorials/erp-sync/04-queue-and-cron",
+        "tutorials/erp-sync",
+        "durable-workflows/how-to/bound-stream-retention"
+      ],
+      "new": ["learn/members/02"]
+    },
+    "facts": ["defineJobHandler", "defineScheduledTrigger", "enqueueJob", "cron"],
+    "removed": [],
+    "compile": false
+  }
+]

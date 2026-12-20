@@ -391,6 +391,8 @@
   min-height: 100dvh;
   background: var(--ns-bg);
   color: var(--ns-fg);
+  /* A theme with a wide margin keeps less of it on a small screen. */
+  --ns-page-gutter: min(var(--ns-page-padding-x), max(1.5rem, 5vw));
   /* A top bar with round corners floats inside the frame of the theme. */
   --ns-topbar-inset: min(var(--ns-frame-inset, 0px), var(--ns-topbar-radius, 0px) * 99);
   --ns-topbar-shadow: 0 var(--ns-topbar-shadow-y, 0px) var(--ns-topbar-shadow-blur, 0px)
@@ -656,7 +658,7 @@ summary.ns-dashboard__nav-group-label {
   gap: var(--ns-space-3);
   min-height: var(--ns-topbar-height);
   margin: var(--ns-topbar-inset) var(--ns-topbar-inset) 0;
-  padding-inline: max(var(--ns-space-3), var(--ns-page-padding-x) - var(--ns-topbar-inset));
+  padding-inline: max(var(--ns-space-3), var(--ns-page-gutter) - var(--ns-topbar-inset));
   background: var(--ns-topbar-bg);
   border-bottom: var(--ns-topbar-rule-width, var(--ns-border-width)) solid var(--ns-topbar-rule);
   border-radius: var(--ns-topbar-radius, 0px);
@@ -687,7 +689,7 @@ summary.ns-dashboard__nav-group-label {
   margin-inline: auto;
   min-width: 0;
   min-height: 0;
-  padding: var(--ns-page-padding-y) var(--ns-page-padding-x);
+  padding: var(--ns-page-padding-y) var(--ns-page-gutter);
 }
 .ns-dashboard__rail {
   min-width: 0;
@@ -854,7 +856,7 @@ summary.ns-dashboard__nav-group-label {
   }
   .ns-dashboard__mobile-rail {
     display: block;
-    padding-inline: var(--ns-page-padding-x);
+    padding-inline: var(--ns-page-gutter);
   }
   .ns-dashboard[data-layout='chat'] .ns-dashboard__main {
     overflow: hidden;
@@ -1173,7 +1175,7 @@ summary.ns-dashboard__nav-group-label {
     height: auto;
     flex-wrap: wrap;
     padding-block: var(--ns-space-2);
-    padding-inline: var(--ns-page-padding-x);
+    padding-inline: var(--ns-page-gutter);
     gap: var(--ns-inline-gap);
   }
 
@@ -1267,7 +1269,7 @@ summary.ns-dashboard__nav-group-label {
   }
 
   & [data-scope='app-shell'][data-part='content'] {
-    padding: var(--ns-page-padding-y) var(--ns-page-padding-x);
+    padding: var(--ns-page-padding-y) var(--ns-page-gutter);
   }
 
   & [data-scope='breadcrumb'][data-part='list'] {

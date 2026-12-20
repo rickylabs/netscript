@@ -13,6 +13,11 @@ export class Problems {
     this.#found.push({ file, line, message });
   }
 
+  /** All problems recorded so far in order. */
+  all(): readonly Problem[] {
+    return this.#found;
+  }
+
   /** Stop the build when the pass that just ended found an error. */
   stopIfAny(): void {
     if (this.#found.length === 0) return;
