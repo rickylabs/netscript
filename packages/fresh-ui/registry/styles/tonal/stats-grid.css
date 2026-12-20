@@ -85,7 +85,8 @@
     grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
   }
 
-  @container (width < 36rem) {
+  /* The card body is itself a container. Keep the whole row on one phone breakpoint. */
+  @media (width < 36rem) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: stretch;
     gap: var(--ns-space-2);

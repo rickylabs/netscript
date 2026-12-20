@@ -33,6 +33,10 @@
     background: var(--ns-success);
     border-color: var(--ns-success);
   }
+  & .ns-switch:not(:checked) + .ns-switch__track {
+    background: var(--ns-muted-fg);
+    & .ns-switch__thumb { background: var(--ns-switch-thumb); }
+  }
   & .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea):not(:disabled) {
     background: transparent;
     border-color: transparent;
@@ -47,7 +51,7 @@
       grid-template-columns: 36% minmax(0, 1fr);
       & > .ns-label { grid-column: 1; margin: 0; }
       & > .ns-field__control { grid-column: 2; }
-      & > .ns-field__error-row { grid-column: 1 / -1; }
+      & > :is(.ns-field__error-row, .ns-help-text) { grid-column: 1 / -1; }
       & > .ns-field__counter { grid-column: 2; }
     }
   }

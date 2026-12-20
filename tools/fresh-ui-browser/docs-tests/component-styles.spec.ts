@@ -145,6 +145,10 @@ for (const theme of ['cupertino', 'tonal']) {
           expect(cards[1].top).toBe(cards[3].top);
         } else {
           expect(cards[0].height).toBeGreaterThan(cards[1].height);
+          await expect(page.locator('.ns-stats-grid__header').nth(1)).toHaveCSS(
+            'flex-direction',
+            'row',
+          );
         }
       }
       const trends = page.locator(
