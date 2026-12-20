@@ -43,7 +43,7 @@ function ChatView({ open, name, form, locale }: ChatProps) {
         title={chat.title}
         actions={
           <Button type='link' size='sm' variant='outline' href={appRoutes.editChat.href({ path })}>
-            Edit
+            Manage chat
           </Button>
         }
       />

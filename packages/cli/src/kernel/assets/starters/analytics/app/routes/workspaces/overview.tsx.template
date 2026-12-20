@@ -1,5 +1,6 @@
 /** The report of one site: its figures, pages, sources and visitors. */
 import { EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import TrafficCharts from '@app/islands/TrafficCharts.tsx';
 import { localeOf, rangeText } from '@app/lib/format.ts';
 import { overviewFigures, overviewLists } from '@app/lib/report-texts.ts';
 import { loadOverview, reportDaysOf } from '@app/lib/reports.ts';
@@ -38,8 +39,16 @@ function OverviewView({ workspace, site, days, report, locale }: OverviewProps) 
         ? (
           <>
             <ReportFigures figures={overviewFigures(data, locale)} />
+            <TrafficCharts
+              key={site.id}
+              series={data.series}
+              granularity={data.granularity}
+              devices={data.devices}
+              to={data.to}
+              locale={locale}
+            />
             <div class='report-lists'>
-              {overviewLists(data, locale).map((list) => <RankedList key={list.title} {...list} />)}
+              {overviewLists(data, locale).map((list) => <RankedList key={list.title} locale={locale} {...list} />)}
             </div>
             <p class='report-note'>
               The change compares with the same length of time before. A person who comes on two

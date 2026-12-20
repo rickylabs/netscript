@@ -87,7 +87,7 @@
   grid-template: 'head' 'keys' 'main' 'foot' 'data' / minmax(0, 1fr);
 
   /* The table of a complete chart. */
-  &:is([data-chart='axes'], [data-chart='scatter'])::after {
+  &:is([data-chart='axes'], [data-table])::after {
     content: '';
     grid-area: data;
     block-size: calc(var(--control) + 0.5rem);

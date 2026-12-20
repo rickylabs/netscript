@@ -86,11 +86,17 @@ function SingleFile({ file, choices }: { file: CodeFile; choices?: Choices }): V
       {file.name && (
         <Head name={file.name} kind={file.kind}>
           {choices && <CommandChoices choices={choices} />}
+          <WrapButton />
           <CopyButton />
         </Head>
       )}
       <Lines name={file.name} lines={file.lines} />
-      {!file.name && <CopyButton />}
+      {!file.name && (
+        <>
+          <WrapButton />
+          <CopyButton />
+        </>
+      )}
     </>
   );
 }
@@ -122,6 +128,7 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </div>
       {files.map((file, index) => (
@@ -155,6 +162,7 @@ function Changes(
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </Head>
       <Lines name={file.name} lines={file.lines} signs />
@@ -173,6 +181,7 @@ function Cases({ name, cases }: { name?: string; cases: readonly ExampleCase[] }
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </Head>
       {cases.map(({ label, lines, error }, index) => (
@@ -243,10 +252,12 @@ const SIGNS = {
 function Line({ line, sign }: { line: CodeLine; sign?: boolean }): VNode {
   const { tokens, number, focus, change, prompt, id } = line;
   const [mark, label] = change ? SIGNS[change] : ['', ''];
+  const indent = /^ */.exec(tokens[0]?.[0] ?? '')![0].length;
   return (
     <span
       class='code-block__line'
       id={id}
+      style={indent ? `--indent:${indent}` : undefined}
       data-number={number}
       data-prompt={prompt}
       data-focus={focus}
@@ -344,9 +355,40 @@ function LastCheck({ day, version }: { day: string; version: string }): VNode {
   );
 }
 
+export function WrapButton(): VNode {
+  return (
+    <button
+      type='button'
+      class='code-block__action code-block__wrap'
+      aria-label='Wrap lines'
+      title='Wrap lines'
+      aria-pressed='false'
+    >
+      <svg
+        width='20'
+        height='20'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='1.8'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+        aria-hidden='true'
+      >
+        <path d='M3 6h18M3 12h15a3 3 0 1 1 0 6h-4M16 15l-3 3 3 3M3 18h6' />
+      </svg>
+    </button>
+  );
+}
+
 export function CopyButton(): VNode {
   return (
-    <button type='button' class='code-block__copy' aria-label='Copy code' title='Copy code'>
+    <button
+      type='button'
+      class='code-block__action code-block__copy'
+      aria-label='Copy code'
+      title='Copy code'
+    >
       <Glyph name='copy' size={20} />
       <Glyph name='check' size={20} />
     </button>

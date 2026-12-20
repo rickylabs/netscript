@@ -22,7 +22,7 @@ export function reportFigures(report: SalesReport, locale?: string): Figure[] {
   return [
     figure('Revenue', report.revenue, { ...texts, show: money }),
     figure('Orders', report.orders, { ...texts, show: (value) => number.format(value) }),
-    figure('Average order', report.averageOrder, { ...texts, show: money }),
+    figure('Average paid order', report.averageOrder, { ...texts, show: money }),
     figure('Refund rate', report.refundRate, {
       ...texts,
       show: (value) => percent.format(value),
@@ -42,8 +42,8 @@ export interface AttentionItem {
 
 const OPEN_ORDERS: Partial<Record<OrderStatus, readonly [one: string, many: string]>> = {
   paid: ['order to ship', 'orders to ship'],
-  awaiting_payment: ['order waits for its payment', 'orders wait for their payment'],
-  pending: ['new order to start', 'new orders to start'],
+  awaiting_payment: ['order awaiting payment', 'orders awaiting payment'],
+  pending: ['pending order', 'pending orders'],
 };
 
 export function attentionItems(

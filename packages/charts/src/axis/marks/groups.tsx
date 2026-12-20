@@ -8,9 +8,6 @@ import { variables } from '../../runtime/style.ts';
 import { type AxisContext, markOf, type TableContext } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
 
-/** The last index of some rows. */
-const lastOf = (rows: readonly number[]): number => rows[rows.length - 1];
-
 function GroupNames(
   { chart: { model }, ...props }: GroupsProps<LooseRow> & { readonly chart: AxisContext },
 ): VNode {
@@ -20,7 +17,7 @@ function GroupNames(
         <span
           key={key}
           data-row={rows.join(' ')}
-          style={variables({ '--u0': model.from[rows[0]], '--u1': model.to[lastOf(rows)] })}
+          style={variables({ '--u0': model.from[rows[0]], '--u1': model.to[rows.at(-1)!] })}
         >
           {/* Without a sum, the name keeps its line. */}
           {total !== undefined && <b>{total !== null && <bdi>{model.short(total)}</bdi>}</b>}
@@ -51,7 +48,7 @@ function groupRows(
     readGroups(model, props).map(({ key, label, total, rows }) => {
       const sum = total !== undefined && cell(total);
       return [
-        sum ? lastOf(rows) : rows[0] - 1,
+        sum ? rows.at(-1)! : rows[0] - 1,
         <tr key={key} data-part='sum'>
           <th scope='row'>
             <bdi>{sum ? fill(messages.totalOf, { name: label }) : label}</bdi>

@@ -107,6 +107,36 @@ export type RowName<Row> = NameColumn<Row> | ((row: Row) => string);
 export type RowAmount<Row> = NumberColumn<Row> | ((row: Row) => Amount | null | undefined);
 
 /**
+ * The columns of a row that hold a day.
+ *
+ * @example
+ * ```ts
+ * import type { DayColumn } from '@netscript/charts';
+ *
+ * interface Visit {
+ *   at: Date;
+ *   members: number;
+ * }
+ * const column: DayColumn<Visit> = 'at';
+ * ```
+ */
+export type DayColumn<Row> =
+  & { [Key in keyof Row]-?: Row[Key] extends Date ? Key : never }[keyof Row]
+  & string;
+
+/**
+ * Where `Days` finds the day of a row: a column, or a function.
+ *
+ * @example
+ * ```ts
+ * import type { RowDay } from '@netscript/charts';
+ *
+ * const day: RowDay<{ date: string }> = (row) => new Date(row.date);
+ * ```
+ */
+export type RowDay<Row> = DayColumn<Row> | ((row: Row) => Date);
+
+/**
  * A row inside the package. The types of the components have checked the columns before, so here
  * every name is a column. A value can still be anything, because rows often come from a network.
  */

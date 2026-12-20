@@ -59,8 +59,10 @@ looks for checkouts that stopped every five minutes, and the job completes or un
    `NETSCRIPT_VITE_HOST`. A production build needs an SMTP server.
 
 Overview shows the revenue, the orders, the average order and the refund rate of the last
-7, 30 or 90 days, and compares them with the same number of days before. It also shows the
-latest orders, what needs attention, the best sellers, the activity and the background jobs.
+7, 30 or 90 days. Switch between revenue and orders to compare each day with the previous
+period. At 90 days each point covers five days. Revenue counts paid and shipped orders. The order count includes all states.
+Below the charts, you can see the latest orders, what needs attention, the best sellers,
+the activity and the background jobs.
 The list of jobs covers the whole shop, not one seller. Orders supports search, status
 filters, sorting and CSV export. Products and customers have a search too.
 

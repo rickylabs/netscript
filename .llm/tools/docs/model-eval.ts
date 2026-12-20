@@ -10,7 +10,7 @@ import { createMcpServer } from '../../../packages/mcp/src/application/runner/mc
 import { commandReader, type Reader } from './reader.ts';
 import { gradeAnswer } from './grade-answer.ts';
 
-interface Options {
+export interface Options {
   corpusFromSnapshot: typeof corpusFromSnapshot;
   factMatches: typeof factMatches;
   old?: FrozenDocsSnapshot;
@@ -21,6 +21,8 @@ interface Options {
   yes?: boolean;
   countsOnly?: boolean;
   sample?: boolean;
+  /** With `sample`: show one stored answer in this many. The default is 5. */
+  every?: number;
 }
 interface Run {
   model: string;
@@ -33,9 +35,18 @@ interface Run {
   answer?: string;
 }
 const names = ['list_docs', 'search_docs', 'get_doc', 'find_guidance'];
-type Side = 'old' | 'new';
+export type Side = 'old' | 'new';
 
-async function digest(value: unknown) {
+/** One stored answer of the reader. */
+export interface StoredAnswer {
+  side: Side;
+  id: string;
+  question: string;
+  run: number;
+  answer: string;
+}
+
+export async function digest(value: unknown): Promise<string> {
   const bytes = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(JSON.stringify(value)),
@@ -43,7 +54,16 @@ async function digest(value: unknown) {
   return new Uint8Array(bytes).toHex();
 }
 
-async function docsTools(snapshot: FrozenDocsSnapshot, build: typeof corpusFromSnapshot) {
+/** The four documentation tools, served from one set of pages. */
+export interface DocsTools {
+  tools: { name: string; inputSchema: unknown; description: string }[];
+  call(name: string, args: Record<string, unknown>): Promise<unknown>;
+}
+
+export async function docsTools(
+  snapshot: FrozenDocsSnapshot,
+  build: typeof corpusFromSnapshot,
+): Promise<DocsTools> {
   const server = createMcpServer({
     probe: { probe: () => Promise.resolve({ reachable: true, message: 'offline' }) },
     flows: createDocsFlows(build(snapshot, false)),
@@ -76,7 +96,7 @@ async function docsTools(snapshot: FrozenDocsSnapshot, build: typeof corpusFromS
 
 async function complete(
   reader: Reader,
-  docs: Awaited<ReturnType<typeof docsTools>>,
+  docs: DocsTools,
   question: string,
   path: string,
   state: Run,
@@ -193,12 +213,12 @@ export async function modelEval(
   }
   if (o.dryRun) return plan;
   if (o.sample) {
-    const samples: { side: Side; id: string; question: string; run: number; answer: string }[] = [];
+    const samples: StoredAnswer[] = [];
     let storedCount = 0;
     for (const { side, q, state, run } of jobs) {
       if (state?.answer === undefined) continue;
       storedCount++;
-      if (storedCount % 5 === 1) {
+      if ((storedCount - 1) % (o.every ?? 5) === 0) {
         samples.push({ side, id: q.id, question: q.question, run, answer: state.answer });
       }
     }
@@ -208,7 +228,7 @@ export async function modelEval(
     throw new Error(pending + ' model runs remain. Pass --yes to start them.');
   }
   await Deno.mkdir(o.dir, { recursive: true, mode: 0o700 });
-  const servers: Partial<Record<Side, Awaited<ReturnType<typeof docsTools>>>> = {};
+  const servers: Partial<Record<Side, DocsTools>> = {};
   const marks: Mark[] = [];
   for (const { path, side, q, state, run } of jobs) {
     const record = state ??

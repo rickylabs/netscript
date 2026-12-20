@@ -32,16 +32,25 @@ export async function openNavigation(
       ? { count: <ApprovalCount count={approvals} /> }
       : {}),
   });
-  return [
-    { label: '{{projectName}}', items: visibleNavigation().map(page) },
-    {
-      label: 'Latest chats',
-      items: chats.map((chat) => ({
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const groups = Object.groupBy(chats, ({ updatedAt }) => {
+    if (updatedAt.startsWith(day)) return 'Today';
+    return now - Date.parse(updatedAt) < 7 * 86_400_000 ? 'Past week' : 'Earlier';
+  });
+  const navigation: NavigationGroup[] = [{ label: 'Workspace', items: visibleNavigation().map(page) }];
+  for (const label of ['Today', 'Past week', 'Earlier'] as const) {
+    const recent = groups[label];
+    if (!recent) continue;
+    navigation.push({
+      label,
+      items: recent.map((chat) => ({
         href: chatAddress(chat),
         label: chat.title,
         match: 'prefix',
         icon: CHAT,
       })),
-    },
-  ];
+    });
+  }
+  return navigation;
 }

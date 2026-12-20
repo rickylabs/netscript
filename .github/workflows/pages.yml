@@ -210,6 +210,15 @@ jobs:
         env:
           DOCS_PREVIEW: '1'
         run: deno task verify
+      # docs-checks.yml reads these files in a separate run. Nothing in them is executed.
+      - name: Keep the built pages for the private checks
+        if: env.RUN == 'true' && github.event_name == 'pull_request' && hashFiles('apps/docs/deno.json') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: docs-built-pages
+          path: apps/docs/dist/
+          if-no-files-found: error
+          retention-days: 3
       - name: Assemble multi-channel Pages artifact
         if: env.RUN == 'true' && github.event_name != 'pull_request'
         run: >-
