@@ -5,6 +5,27 @@ import { fileURLToPath } from 'node:url';
 /** Two worktrees can run these tests at the same time on two ports. */
 const port = Number(process.env.CHARTS_PORT ?? '4191');
 const pages = fileURLToPath(new URL(`./test-results/charts-pages-${port}`, import.meta.url));
+const selectedBrowser = process.env.CHARTS_BROWSER;
+const allProjects = [
+  { name: 'chromium', use: { browserName: 'chromium' as const } },
+  // Firefox has no emulation of a phone. The rules of axe do not depend on the browser.
+  {
+    name: 'firefox',
+    use: { browserName: 'firefox' as const },
+    grepInvert: /axe finds|with a finger/,
+  },
+  // WebKit needs more time for a page with 400 bars in several charts.
+  {
+    name: 'webkit',
+    use: { browserName: 'webkit' as const },
+    grepInvert: /axe finds/,
+    timeout: 120_000,
+  },
+];
+const projects = selectedBrowser
+  ? allProjects.filter((project) => project.name === selectedBrowser)
+  : allProjects;
+if (!projects.length) throw new Error(`Unknown CHARTS_BROWSER: ${selectedBrowser}`);
 
 /** The charts of `packages/charts`, with the stylesheet that Vite writes for an app. */
 export default defineConfig({
@@ -22,13 +43,7 @@ export default defineConfig({
     timezoneId: 'UTC',
     trace: 'retain-on-failure',
   },
-  projects: [
-    { name: 'chromium', use: { browserName: 'chromium' } },
-    // Firefox has no emulation of a phone. The rules of axe do not depend on the browser.
-    { name: 'firefox', use: { browserName: 'firefox' }, grepInvert: /axe finds|with a finger/ },
-    // WebKit needs more time for a page with 400 bars in several charts.
-    { name: 'webkit', use: { browserName: 'webkit' }, grepInvert: /axe finds/, timeout: 120_000 },
-  ],
+  projects,
   webServer: {
     command: `deno run --allow-all tests/browser/build.ts '${pages}' && ` +
       `deno run --allow-read --allow-env --allow-net=127.0.0.1 tests/browser/server.tsx '${pages}' ${port}`,

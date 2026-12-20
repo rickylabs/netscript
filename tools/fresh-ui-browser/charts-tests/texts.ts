@@ -8,7 +8,11 @@ export function crowdedTexts(page: Page, widths: readonly number[]): Promise<str
   return page.evaluate((widths) => {
     const EDGE = 1;
     const SHORTENED = '[data-form=map] [data-part=part], [data-part=bump] [data-part=name], ' +
-      '[data-part=centre] > bdi, [data-part=points] > [data-part=name], [data-form=table]';
+      '[data-part=centre] > bdi, [data-part=points] > [data-part=name], [data-form=table]' +
+      ', [data-part=slope] [data-part=name], [data-part=field] > div > [data-part=name], ' +
+      '[data-part=node] bdi';
+    // A region with more than its width scrolls, and the keyboard reaches it.
+    const SCROLLS = '[data-part=scroll], [data-form=strip] [data-part=days]';
     const found: string[] = [];
     const main = document.querySelector('main')!;
     for (const width of widths) {
@@ -34,7 +38,10 @@ export function crowdedTexts(page: Page, widths: readonly number[]): Promise<str
           const unseen = getComputedStyle(parent).webkitTextFillColor === 'rgba(0, 0, 0, 0)';
           if (parent.closest(SHORTENED) || unseen) continue;
           for (const box of range.getClientRects()) {
-            if (box.left < outer.left - EDGE || box.right > outer.right + EDGE) {
+            if (
+              !parent.closest(SCROLLS) &&
+              (box.left < outer.left - EDGE || box.right > outer.right + EDGE)
+            ) {
               say(`"${text}" leaves the chart`);
             }
             boxes.push({ text, box });

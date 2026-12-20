@@ -94,7 +94,7 @@
   max-width: 11ch;
   font-size: clamp(2.5rem, 5vw, 4.5rem);
   font-weight: 500;
-  letter-spacing: -.045em;
+  letter-spacing: -.028em;
   line-height: 1;
   text-wrap: balance;
 }

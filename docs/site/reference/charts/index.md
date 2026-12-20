@@ -32,7 +32,15 @@ export default defineConfig({
 | `@netscript/charts/goal` | `./src/questions/goal.tsx` | [`Goal`](#goal): a value against its goal |
 | `@netscript/charts/ranking` | `./src/questions/ranking.tsx` | [`Ranking`](#ranking): the rows of a list against each other |
 | `@netscript/charts/funnel` | `./src/questions/funnel.tsx` | [`Funnel`](#funnel): how many stay at each step |
+| `@netscript/charts/hours` | `./src/questions/hours.tsx` | [`Hours`](#hours): when something happens |
+| `@netscript/charts/cohort` | `./src/questions/cohort.tsx` | [`Cohort`](#cohort): who comes back |
+| `@netscript/charts/days` | `./src/questions/days.tsx` | [`Days`](#days): a value for each day |
+| `@netscript/charts/compare` | `./src/questions/compare.tsx` | [`Compare`](#compare): two moments of each row |
+| `@netscript/charts/rows` | `./src/questions/rows.tsx` | [`Rows`](#rows): the parts of each row |
 | `@netscript/charts/scatter` | `./src/plots/scatter.tsx` | [`Scatter`](#scatter): two measures of many things |
+| `@netscript/charts/radar` | `./src/plots/radar.tsx` | [`Radar`](#radar): a profile on several measures |
+| `@netscript/charts/flow` | `./src/plots/flow.tsx` | [`Flow`](#flow): the ways between names |
+| `@netscript/charts/swarm` | `./src/plots/swarm.tsx` | [`Swarm`](#swarm): every single value |
 | `@netscript/charts/marks` | `./src/axis/marks/mod.ts` | [Extra marks](#extra-marks) for a composed chart |
 | `@netscript/charts/questions` | `./src/domain/mod.ts` | [Forms, settings and the state machine](#forms-and-the-state-machine), without Preact |
 
@@ -144,6 +152,59 @@ It stands only in an island.
 Every step has its value and the part that stayed from the step before. `lost` also shows how many
 left.
 
+## Hours
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Hours` | function | Draws a value for each hour of several days in one of six forms |
+| `HoursProps` | interface | The rows, the names of the days and hours, the value, the names along the edge and the lightest color |
+
+An hour that occurs twice on one day has two columns next to each other, because the clocks can
+change. `sheet` adds totals by hour and by day and highlights the unique peak cell. `clock` lists
+the highest values beside the rings. `values` writes the numbers into `cells` and `dots`.
+
+## Cohort
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Cohort` | function | Shows how much of each group comes back in each period, in one of six forms |
+| `CohortProps` | interface | The rows, the names of the groups and periods, the value and the lightest color |
+
+A period without a value is an empty place. `values={false}` leaves the numbers out of `cells` and
+`dots`, and the table below the chart has them then.
+
+## Days
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Days` | function | Draws a value for each day as a calendar or as one strip |
+| `DaysProps` | interface | The rows, the column with the day, the days that stand out, the links and the time zone |
+
+`timeZone` decides on which day a date falls. The chart shows up to 371 days and ends at the last one.
+A day without a row is a missing value.
+
+## Compare
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Compare` | function | Draws two moments of each row in one of seven forms |
+| `CompareProps` | interface | The rows, the two values with their names, and the links |
+
+`waterfall` starts with the sum of the earlier values and ends with the sum of the later ones. A row
+without one of its two values has no step there. In a narrow chart, the bars of `columns` and
+`waterfall` are horizontal.
+
+## Rows
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Rows` | function | Divides the bar of each row into parts in one of three forms |
+| `RowsProps` | interface | The rows, their parts, the shown number, the end of the scale, the ticks, the colors and the links |
+| `RowPart` | interface | The value of a part with its name |
+
+`stack` and `share` add the parts up. In `steps`, each value is the end of its part, such as p50, p90
+and p99, and this form can have a logarithmic scale.
+
 ## Scatter
 
 | Symbol | Kind | Description |
@@ -180,6 +241,39 @@ The chart draws every point. With more than 2,000 it warns in development, becau
 element of the page. A name stands beside its point as long as it has room. In an island, the
 pointer, a finger and the arrow keys read the others. The table has the first 500 rows.
 
+## Radar
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Radar` | function | Compares the profiles of a few things on three or more measures |
+| `RadarProps` | interface | The names of the measures and the series |
+| `RadarSeries` | interface | The name, the values from 0 to 1, their texts and the color |
+
+Divide each value by the highest one of its measure. When the chart is narrow or has more than eight
+measures, numbers stand at the corners, and a table below the drawing has the names and the values.
+
+## Flow
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Flow` | function | Draws the ways from each name to the next ones as bands |
+| `FlowProps` | interface | The links and the color of each name |
+| `FlowLink` | interface | A way with its start, its end and its value |
+
+A band is as wide as its value. A link that leads back to a name before it has no band, with a warning
+in development.
+
+## Swarm
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `Swarm` | function | Draws a dot for every value of one or more groups |
+| `SwarmProps` | interface | The groups and the end of the scale |
+| `SwarmGroup` | interface | The name, the values and the color |
+
+A line marks the median of each group. Above 2,000 values, the console has a warning in development.
+[`Spread`](#spread) counts them in steps.
+
 ## Compose a chart
 
 | Symbol | Kind | Description |
@@ -204,6 +298,8 @@ pointer, a finger and the arrow keys read the others. The table has the first 50
 | `PositionColumn` | type | The columns of a row that can be the horizontal axis |
 | `NumberColumn` | type | The columns of a row that hold numbers. `./marks` exports the type too |
 | `NameColumn` | type | The columns of a row that hold a name |
+| `DayColumn` | type | The columns of a row that hold a `Date` |
+| `RowDay` | type | A column with dates, or a function that returns the day of a row |
 | `RowName` | type | A column with names, or a function that returns the name of a row |
 | `RowAmount` | type | A column with numbers, or a function that returns the value of a row |
 | `useChartLink` | function | Connects charts in an island, so that they mark the same position |
@@ -265,5 +361,3 @@ the table below the chart too. The name and the total of a group cover its rows 
 | `ChartState` | type | `idle`, `inspecting`, `pinned` or `comparing` |
 | `ChartEvent` | type | `point`, `press`, `leave` or `escape` |
 | `nextChartState` | function | The next state for an event. It reads nothing from the document |
-
-`CHART_QUESTIONS` also lists questions whose component does not exist yet.

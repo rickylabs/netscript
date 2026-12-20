@@ -173,6 +173,7 @@ function EventsView(
             {report?.state === 'ready'
               ? (
                 <RankedList
+                  locale={locale}
                   {...eventList(
                     report.data,
                     (event) => `${address}?${new URLSearchParams({ event })}`,

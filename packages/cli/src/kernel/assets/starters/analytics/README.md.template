@@ -30,8 +30,9 @@ PostgreSQL, which Aspire then provides. Running the seed again keeps the existin
    account. Enter the code on the sign-in page. Only the development server has this inbox. It
    closes when you open that server to your network with `NETSCRIPT_VITE_HOST`.
 4. Select a site. Its report shows visitors, page views, the bounce rate and the time per visit, and
-   compares them with the same number of days before. Below are the pages, sources, countries,
-   devices and browsers with the highest numbers.
+   compares them with the same number of days before. Switch between visitors, page views and
+   visits. Choose **Today** to see each hour in UTC. Open **Share and change** under a list to see
+   how much each row contributed and how it changed.
 
 Each site has more pages in the sidebar:
 

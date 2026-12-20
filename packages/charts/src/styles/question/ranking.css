@@ -1,62 +1,5 @@
 /* The rows of a list against each other. */
 .ns-plot[data-chart='ranking'] {
-  [data-part='rows'] {
-    display: grid;
-    grid-template-columns: fit-content(38%) minmax(0, 1fr) auto;
-    column-gap: 0.875rem;
-
-    > li {
-      position: relative;
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
-      align-items: center;
-      box-sizing: border-box;
-      min-block-size: 2.25rem;
-      padding-block: 0.25rem;
-      transition: opacity var(--quick);
-    }
-    :is(b, em) {
-      text-align: end;
-    }
-  }
-  [data-focus] {
-    font-weight: 600;
-  }
-  :is([data-way='up'], [data-way='down']) {
-    color: var(--plot-up);
-  }
-  [data-way='down'] {
-    color: var(--plot-down);
-  }
-  [data-part='lane'] {
-    position: relative;
-    block-size: 1.125rem;
-
-    > :is([data-part='reach'], [data-part='sure']) {
-      position: absolute;
-      inset-block: 0;
-      inset-inline-start: calc(var(--from) * 100%);
-      inline-size: max(2px, var(--q) * 100% * var(--ns-plot-grow));
-    }
-    /* A bar below zero grows back from the line of zero. */
-    > [data-fill='start'] {
-      inset-inline-start: calc((var(--from) + var(--q) * (1 - var(--ns-plot-grow))) * 100%);
-    }
-    > [data-part='sure'] {
-      border-radius: 0;
-    }
-    > [data-part='reach']:has(+ [data-part='sure']) {
-      --ink: color-mix(in oklab, var(--tone) var(--dim, 42%), var(--plot-surface));
-    }
-    > [data-part='gap'] {
-      position: absolute;
-      inset-block-start: 50%;
-      inset-inline: 0;
-      border-block-start: 1.5px dotted var(--plot-axis);
-    }
-  }
-
   &[data-form='line'] [data-part='rows'] {
     grid-template-columns: minmax(0, 1fr) auto;
 
@@ -77,34 +20,6 @@
         border-radius: inherit;
         mask: none;
       }
-    }
-  }
-  &[data-form='range'] [data-part='lane'] {
-    margin-inline: 0.3125rem;
-
-    &::before {
-      content: '';
-      position: absolute;
-      inset-block-start: 50%;
-      inset-inline: 0;
-      border-block-start: 1px solid var(--plot-grid);
-    }
-    > [data-part='reach'] {
-      inset-block: calc(50% - 1px) auto;
-      inline-size: calc(var(--q) * 100% * var(--ns-plot-grow));
-      block-size: 2px;
-      background: var(--tone);
-      box-shadow: none;
-      mask: none;
-    }
-    > [data-part='was'] {
-      position: absolute;
-      inset-block: calc(50% - 0.375rem) auto;
-      inset-inline-start: calc(var(--x) * 100%);
-      inline-size: 2px;
-      block-size: 0.75rem;
-      background: var(--plot-label);
-      translate: calc(var(--flow) * -50%) 0;
     }
   }
   &[data-form='trends'] [data-part='rows'] {
