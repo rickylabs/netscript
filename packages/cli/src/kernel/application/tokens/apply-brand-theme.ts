@@ -194,6 +194,30 @@ export async function writeBrandTheme(
       `Missing ${presetTarget}, which holds the addresses of the fonts. Run \`netscript tokens build\` first.`,
     );
   }
+  const warnings: string[] = [];
+  if (brand.fontImports) {
+    const source = async (file: string) => {
+      const { path } = await project.resolve(file);
+      return await fs.exists(path)
+        ? (await fs.readFile(path)).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
+        : '';
+    };
+    const loader = `${config.aliases.lib}/theme.ts`;
+    const code = await source(loader);
+    if (!/\.fontImports\b/.test(code)) {
+      warnings.push(
+        /\bfontImports:\s*themeFontImports\(configured\.id\)/.test(code)
+          ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
+          : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`,
+      );
+    }
+    const design = 'routes/(design)/design/(_shared)/theme.ts';
+    if (/\bfontImports:\s*themeFontImports\(id\)/.test(await source(design))) {
+      warnings.push(
+        `The design preview still uses the preset fonts. In ${design}, use id === configured.id ? configured.fontImports : themeFontImports(id) for fontImports.`,
+      );
+    }
+  }
   const cssChanged = brand.css !== existingCss;
   if (cssChanged) await fs.writeFile(path, brand.css);
 
@@ -207,22 +231,10 @@ export async function writeBrandTheme(
       await fs.writeFile(presetPath, `${JSON.stringify(next, null, 2)}\n`);
     }
   }
-  const loader = `${config.aliases.lib}/theme.ts`;
-  const { path: loaderPath } = await project.resolve(loader);
-  const loaderCode = await fs.exists(loaderPath)
-    ? (await fs.readFile(loaderPath)).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
-    : '';
-  // The loader of a new app and an own loader read the addresses. The one of an older app does not.
-  const loadsFonts = !brand.fontImports || /\.fontImports\b/.test(loaderCode);
-
   return {
     target,
     changed: cssChanged || presetChanged,
-    warnings: loadsFonts ? [] : [
-      /\bfontImports:\s*themeFontImports\(configured\.id\)/.test(loaderCode)
-        ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
-        : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`,
-    ],
+    warnings,
     settings: {
       ...(wanted.primary ? { primary: brand.lightPrimary } : {}),
       ...(wanted['primary-dark'] ? { 'primary-dark': brand.darkPrimary } : {}),

@@ -1,6 +1,7 @@
 import {
   BRAND_RADIUS_PRESETS,
   isThemeGray,
+  TEXT_FONT_IDS,
   THEME_FONT_IDS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
@@ -74,7 +75,10 @@ export const UiThemeSettingsSchema = z.object({
   ).optional(),
   tint: z.enum(THEME_TINT_LEVELS).optional(),
   ground: z.enum(THEME_GROUND_PRESETS).optional(),
-  body: catalogFontId.optional(),
+  body: z.string().refine(
+    (value) => TEXT_FONT_IDS.includes(value),
+    `Expected one of ${TEXT_FONT_IDS.join(', ')}`,
+  ).optional(),
   heading: catalogFontId.optional(),
   'label-font': catalogFontId.optional(),
   'number-font': catalogFontId.optional(),

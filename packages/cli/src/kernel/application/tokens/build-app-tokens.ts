@@ -1,9 +1,4 @@
-import { join } from '@std/path';
-import {
-  TOKEN_ASSET_DIR,
-  TOKEN_OVERRIDE_FILE,
-  TOKEN_PRESET_FILE,
-} from '../../domain/tokens/token-config.ts';
+import { TOKEN_OVERRIDE_FILE, TOKEN_PRESET_FILE } from '../../domain/tokens/token-config.ts';
 import {
   type AppTokenDependencies,
   assertTokenApp,
@@ -11,6 +6,7 @@ import {
   readTokenConfig,
   readTokenOverride,
   readTokenSources,
+  resolveRecordedAppPreset,
   tokenOutputFile,
 } from './token-files.ts';
 
@@ -64,14 +60,8 @@ export async function buildAppTokens(
   await assertTokenApp(input.root, fs, project);
   const config = await readTokenConfig(input.root, fs, project);
   const defaults = await tokenEngine.defaults();
-  let preset = input.preset ?? config?.preset;
-  const presetPath = (await project.resolve(join(TOKEN_ASSET_DIR, TOKEN_PRESET_FILE))).path;
-  if (!preset && await fs.exists(presetPath)) {
-    const existing = JSON.parse(await fs.readFile(presetPath));
-    if (typeof existing?.id !== 'string') throw new Error('Invalid generated theme-preset.json');
-    preset = existing.id;
-  }
-  preset ??= defaults.preset;
+  const preset = input.preset ?? config?.preset ??
+    await resolveRecordedAppPreset(input.root, fs, project) ?? defaults.preset;
   if (!defaults.presets.includes(preset)) throw new Error(`Unknown token preset: ${preset}`);
   let overridePath = input.override ?? config?.override;
   if (!overridePath && !config) {
