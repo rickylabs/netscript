@@ -86,6 +86,59 @@ export function textOf(tokens: readonly Token[]): string {
   return tokens.map(([text]) => text).join('');
 }
 
+const BRACE_LANGUAGE_MAP: Readonly<Record<string, string>> = {
+  ts: 'typescript',
+  tsx: 'typescript',
+  typescript: 'typescript',
+  js: 'typescript',
+  jsx: 'typescript',
+  javascript: 'typescript',
+  json: 'json',
+  css: 'css',
+};
+
+const SKIP_BRACE_CLASSES = new Set([
+  'hljs-string',
+  'hljs-comment',
+  'hljs-quote',
+  'hljs-doctag',
+  'hljs-regexp',
+]);
+
+/**
+ * Extract structural `{` and `}` characters per line using language-aware tokenization over the
+ * full code block, ignoring strings, comments, and regex literals while keeping template `${...}`
+ * interpolation expressions active. Returns `undefined` for languages without brace validation.
+ */
+export function structuralBracesByLine(source: string, language: string): string[] | undefined {
+  const mapped = BRACE_LANGUAGE_MAP[language.toLowerCase()];
+  if (!mapped) return undefined;
+  const { value } = hljs.highlight(source, { language: mapped, ignoreIllegals: true });
+  const lines: string[] = [''];
+  const skip: boolean[] = [false];
+  for (const [piece, opened] of value.matchAll(/<span class="([^"]*)">|<\/span>|[^<]+/g)) {
+    if (opened !== undefined) {
+      const classes = opened.split(' ');
+      if (classes.includes('hljs-subst')) skip.push(false);
+      else if (classes.some((name) => SKIP_BRACE_CLASSES.has(name))) skip.push(true);
+      else skip.push(skip.at(-1)!);
+    } else if (piece === '</span>') {
+      skip.pop();
+    } else {
+      const text = piece.replace(/&(?:amp|lt|gt|quot|#x27);/g, (entity) => ENTITIES[entity]);
+      const hidden = skip.at(-1)!;
+      for (const [index, part] of text.split('\n').entries()) {
+        if (index > 0) lines.push('');
+        if (!hidden) {
+          const braces = part.replace(/[^{}]/g, '');
+          if (braces) lines[lines.length - 1] += braces;
+        }
+      }
+    }
+  }
+  return lines;
+}
+
 function addToken(line: Token[], text: string, syntax: Syntax | ''): void {
   const last = line.at(-1);
   const isSame = last && (last[1] ?? '') === syntax;

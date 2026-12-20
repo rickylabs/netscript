@@ -53,7 +53,7 @@ export function markRange(
 
 /**
  * Read the line numbers of a `focus` note, such as "line 4", "lines 4 to 9" or "lines 1, 3 and 7".
- * Returns `undefined` when the note has another form.
+ * Returns `undefined` when the note has another form or contains a reversed range.
  */
 export function readFocus(note: string): ReadonlySet<number> | undefined {
   const list = /^lines? (\d+(?: to \d+)?(?:(?:, | and )\d+(?: to \d+)?)*)$/.exec(note)?.[1];
@@ -61,16 +61,54 @@ export function readFocus(note: string): ReadonlySet<number> | undefined {
   const lines = new Set<number>();
   for (const part of list.split(/, | and /)) {
     const [first, last = first] = part.split(' to ').map(Number);
+    if (first > last) return undefined;
     for (let line = first; line <= last; line++) lines.add(line);
   }
   return lines;
 }
 
+/**
+ * For each line of a shell block, whether an unescaped trailing `\` immediately before the newline
+ * continues the command onto the next line (outside comments and single-quoted strings).
+ */
+export function shellContinuations(lines: readonly string[]): boolean[] {
+  let quote: "'" | '"' | undefined;
+  return lines.map((line) => {
+    let continues = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quote === "'") {
+        if (ch === "'") quote = undefined;
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '\\') {
+          if (i + 1 === line.length) continues = true;
+          else i++;
+        } else if (ch === '"') {
+          quote = undefined;
+        }
+        continue;
+      }
+      if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) break;
+      if (ch === '\\') {
+        if (i + 1 === line.length) continues = true;
+        else i++;
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+      }
+    }
+    return continues;
+  });
+}
+
 /** Give each line of a terminal its prompt. A line after `\` continues the command. */
 export function readCommands(lines: readonly Token[][]): CodeLine[] {
+  const raw = lines.map(textOf);
+  const continued = shellContinuations(raw);
   return lines.map((tokens, index) => {
-    const continues = index > 0 && textOf(lines[index - 1]).endsWith('\\');
-    const isCommand = /^[^\s#]/.test(textOf(tokens));
+    const continues = index > 0 && continued[index - 1];
+    const isCommand = /^[^\s#]/.test(raw[index]);
     return { tokens, prompt: isCommand && !continues ? '$' : ' ' };
   });
 }

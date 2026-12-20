@@ -15,8 +15,15 @@ import {
   oneLine,
   type Snippet,
 } from './checker.ts';
-import { colourLines, compareLines, markRange, readCommands, readFocus } from './lines.ts';
-import { textOf } from './highlight.ts';
+import {
+  colourLines,
+  compareLines,
+  markRange,
+  readCommands,
+  readFocus,
+  shellContinuations,
+} from './lines.ts';
+import { structuralBracesByLine, textOf } from './highlight.ts';
 import type { CodeBlock, CodeFile, CodeLine, ExampleCase, TypeCard } from './model.ts';
 
 /** The type check of a build. Without it, the pages have coloured code and no types. */
@@ -45,7 +52,6 @@ interface Sample {
 }
 
 const SHELLS = new Set(['bash', 'sh', 'console']);
-const BRACE_LANGS = new Set(['ts', 'tsx', 'js', 'jsx', 'json', 'jsonc', 'css', 'cs', 'csharp']);
 
 /**
  * Prepare the code blocks of every page: colours, types, file tabs, changes and error examples.
@@ -314,11 +320,26 @@ function readLines(
   isShell: boolean,
   { problems }: CodeContext,
 ): ReadonlySet<number> {
+  if (pointAt !== undefined) {
+    if (!pointAt.trim()) {
+      problems.add(
+        page.file,
+        lineOf(node),
+        'The note "point at:" needs a non-empty target.',
+      );
+    } else if (note === undefined) {
+      problems.add(
+        page.file,
+        lineOf(node),
+        `The note "point at: ${pointAt}" requires a "focus:" note on the same code block.`,
+      );
+    }
+  }
   if (note === undefined) return new Set();
   const focus = readFocus(note);
   const lines = node.value.split('\n');
   const count = lines.length;
-  if (!focus || ![...focus].every((line) => line >= 1 && line <= count)) {
+  if (!focus || focus.size === 0 || ![...focus].every((line) => line >= 1 && line <= count)) {
     problems.add(
       page.file,
       lineOf(node),
@@ -327,7 +348,7 @@ function readLines(
     );
     return new Set();
   }
-  if (pointAt && ![...focus].some((line) => lines[line - 1].includes(pointAt))) {
+  if (pointAt?.trim() && ![...focus].some((line) => lines[line - 1].includes(pointAt))) {
     const found = lines.findIndex((line) => line.includes(pointAt)) + 1;
     const hint = found > 0
       ? ` It appears on line ${found}.`
@@ -340,30 +361,29 @@ function readLines(
   }
   // Check each contiguous focused span for split shell continuations or shifted brace blocks.
   const sorted = [...focus].sort((a, b) => a - b);
+  const continued = isShell ? shellContinuations(lines) : undefined;
+  const braces = isShell ? undefined : structuralBracesByLine(node.value, node.lang ?? '');
   for (let start = 0; start < sorted.length;) {
     let end = start;
     while (end + 1 < sorted.length && sorted[end + 1] === sorted[end] + 1) end++;
     const first = sorted[start];
     const last = sorted[end];
-    if (isShell) {
-      if (first > 1 && lines[first - 2].trimEnd().endsWith('\\')) {
+    if (continued) {
+      if (first > 1 && continued[first - 2]) {
         problems.add(
           page.file,
           lineOf(node),
           `The note "focus: ${note}" starts mid-command on line ${first} after a line continuation.`,
         );
       }
-      if (lines[last - 1].trimEnd().endsWith('\\')) {
+      if (continued[last - 1]) {
         problems.add(
           page.file,
           lineOf(node),
           `The note "focus: ${note}" ends on line ${last} with a trailing "\\". Include the continued lines.`,
         );
       }
-    } else if (
-      BRACE_LANGS.has((node.lang ?? '').toLowerCase()) &&
-      !hasBalancedBraces(lines.slice(first - 1, last))
-    ) {
+    } else if (braces && !hasBalancedBraces(braces, first, last)) {
       problems.add(
         page.file,
         lineOf(node),
@@ -375,37 +395,11 @@ function readLines(
   return focus;
 }
 
-/** True when `{` and `}` stay balanced across a focused code span (ignoring strings and comments). */
-function hasBalancedBraces(lines: readonly string[]): boolean {
+/** True when structural `{` and `}` stay balanced across lines `first..last` (1-based). */
+function hasBalancedBraces(bracesByLine: readonly string[], first: number, last: number): boolean {
   let depth = 0;
-  let quote: '"' | "'" | '`' | undefined;
-  let blockComment = false;
-  for (const line of lines) {
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      const next = line[i + 1];
-      if (blockComment) {
-        if (ch === '*' && next === '/') {
-          blockComment = false;
-          i++;
-        }
-        continue;
-      }
-      if (quote) {
-        if (ch === '\\') i++;
-        else if (ch === quote) quote = undefined;
-        continue;
-      }
-      if (ch === '/' && next === '/') break;
-      if (ch === '/' && next === '*') {
-        blockComment = true;
-        i++;
-        continue;
-      }
-      if (ch === '"' || ch === "'" || ch === '`') {
-        quote = ch;
-        continue;
-      }
+  for (let line = first; line <= last; line++) {
+    for (const ch of bracesByLine[line - 1] ?? '') {
       if (ch === '{') depth++;
       else if (ch === '}') {
         depth--;
