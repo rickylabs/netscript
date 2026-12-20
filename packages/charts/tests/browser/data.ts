@@ -155,3 +155,110 @@ export function many(count: number): Benchmark[] {
     };
   });
 }
+
+// Browsers disagree about the last digits of a sine.
+const noise = (row: number, seed: number) =>
+  Math.round((Math.abs(Math.sin((row + 1) * seed) * 43758.5453) % 1) * 1e6) / 1e6;
+
+/** The sign-ins of one hour of a week. */
+export interface Hour {
+  readonly day: string;
+  readonly hour: string;
+  readonly signIns: number | null;
+}
+
+/** A week with its busiest hour on Tuesday morning. */
+export const week: readonly Hour[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+  .flatMap((day, row) =>
+    Array.from({ length: 24 }, (_, hour) => {
+      const morning = Math.exp(-(((hour - 9) / 2.4) ** 2));
+      const afternoon = 0.7 * Math.exp(-(((hour - 15) / 3) ** 2));
+      const signIns =
+        (row > 4 ? 24 : 120) * (morning + afternoon) * (0.75 + 0.4 * noise(row, 3.7)) +
+        9 * noise(row * 24 + hour, 12.9);
+      return {
+        day,
+        hour: `${String(hour).padStart(2, '0')}:00`,
+        signIns: row === 1 && hour === 9 ? 164 : Math.round(signIns),
+      };
+    })
+  );
+
+/** How many members of a group are active in a week after its start. */
+export interface Return {
+  readonly start: string;
+  readonly week: string;
+  readonly active: number | null;
+}
+
+/** Newer groups have fewer weeks. */
+export const returns: readonly Return[] = ['4 May', '11 May', '18 May', '25 May', '1 Jun', '8 Jun']
+  .flatMap((start, row) =>
+    Array.from({ length: 7 - row }, (_, i) => ({
+      start,
+      week: i ? `Week ${i}` : 'Start',
+      active: Math.round(100 * (i ? (0.5 + 0.05 * row) * 0.88 ** i + 0.12 : 1)) / 100,
+    }))
+  );
+
+/** The sign-ins of a day. */
+export interface SignIns {
+  readonly day: Date;
+  readonly signIns: number | null;
+}
+
+/** Days from 1 June 2026. Two of them are missing. */
+export function signIns(count: number): SignIns[] {
+  return Array.from({ length: count }, (_, row) => ({
+    day: new Date(Date.UTC(2026, 5, 1 + row)),
+    signIns: Math.round(420 * (row % 7 > 4 ? 0.3 : 1) * (0.6 + 0.5 * noise(row, 5.3))),
+  })).filter((_, row) => row !== 10 && row !== 11);
+}
+
+/** The members of a plan, by how they pay. */
+export interface Plan {
+  readonly plan: string;
+  readonly yearly: number | null;
+  readonly monthly: number | null;
+  readonly trial: number | null;
+}
+
+export const plans: readonly Plan[] = [
+  { plan: 'Company', yearly: 210, monthly: 64, trial: 18 },
+  { plan: 'Team', yearly: 148, monthly: 131, trial: 42 },
+  { plan: 'Public administration', yearly: 96, monthly: 12, trial: 5 },
+  { plan: 'School', yearly: 61, monthly: 38, trial: 27 },
+  { plan: 'Personal', yearly: 14, monthly: 72, trial: 55 },
+];
+
+/** How long a route needs for half, for 90 and for 99 of 100 requests. */
+export interface Route {
+  readonly route: string;
+  readonly p50: number | null;
+  readonly p90: number | null;
+  readonly p99: number | null;
+}
+
+export const routes: readonly Route[] = [
+  { route: '/members', p50: 12, p90: 38, p99: 180 },
+  { route: '/invitations', p50: 18, p90: 44, p99: 96 },
+  { route: '/reports/:id', p50: 64, p90: 210, p99: 1400 },
+  { route: '/search', p50: 31, p90: 90, p99: 260 },
+];
+
+/** What happens to the invitations of a month. */
+export const ways = [
+  { from: 'Sent', to: 'Opened', value: 820 },
+  { from: 'Sent', to: 'Not opened', value: 180 },
+  { from: 'Opened', to: 'Joined', value: 610 },
+  { from: 'Opened', to: 'Declined', value: 150 },
+  { from: 'Opened', to: 'No answer', value: 60 },
+] as const;
+
+/** Durations in milliseconds, with a few slow ones. */
+export function durations(count: number, middle: number, seed: number): number[] {
+  return Array.from({ length: count }, (_, row) => {
+    const [a, b] = [noise(row, seed), noise(row, seed * 3.1)];
+    return Math.round(middle * (0.6 + 0.5 * (a + b)) + (a > 0.94 ? middle * 1.4 * b : 0));
+  });
+}

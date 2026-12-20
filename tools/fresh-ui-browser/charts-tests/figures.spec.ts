@@ -3,8 +3,20 @@ import { expect, test } from '@playwright/test';
 import { chart, openCharts, SETTINGS } from './support.ts';
 import { crowdedTexts } from './texts.ts';
 
-/** The pages in `packages/charts/tests/browser/figures.tsx`. */
+/** The pages in `figures.tsx` and `more-figures.tsx` of `packages/charts/tests/browser`. */
 const PAGES = [
+  'hours',
+  'cohort',
+  'days',
+  'compare',
+  'rows',
+  'plots',
+  'long rows',
+  'hard rows',
+  'zero rows',
+  'many rows',
+  'row states',
+  'no rows',
   'trend',
   'share',
   'goal',
@@ -102,9 +114,16 @@ test.describe('without movement', () => {
   });
 
   test('a chart keeps its height in every state', async ({ page }) => {
-    await openCharts(page, { page: 'figure states' });
-    for (const width of [390, 1240]) {
+    for (
+      const [name, width] of [
+        ['figure states', 390],
+        ['figure states', 1240],
+        ['row states', 390],
+        ['row states', 1240],
+      ] as const
+    ) {
       await page.setViewportSize({ width, height: 900 });
+      await openCharts(page, { page: name });
       const heights = await page.locator('figure.ns-plot').evaluateAll((figures) => {
         const found: Record<string, number[]> = {};
         for (const figure of figures as HTMLElement[]) {
@@ -112,7 +131,7 @@ test.describe('without movement', () => {
         }
         return found;
       });
-      expect(Object.keys(heights)).toHaveLength(5);
+      expect(Object.keys(heights)).toHaveLength(name === 'row states' ? 8 : 5);
       for (const [question, list] of Object.entries(heights)) {
         expect(list).toHaveLength(5);
         expect(Math.max(...list) - Math.min(...list), `${question}: ${list}`).toBeLessThan(1);
@@ -257,7 +276,22 @@ test('pointing at a row quiets the other parts', async ({ page }) => {
 
 test('forced colours keep the marks apart from the page', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
-  for (const name of ['share', 'goal', 'ranking', 'funnel', 'scatter', 'trend']) {
+  for (
+    const name of [
+      'share',
+      'goal',
+      'ranking',
+      'funnel',
+      'scatter',
+      'trend',
+      'hours',
+      'cohort',
+      'days',
+      'compare',
+      'rows',
+      'plots',
+    ]
+  ) {
     await openCharts(page, { page: name });
     const lost = await page.evaluate(() => {
       const probe = document.body.appendChild(document.createElement('i'));
@@ -268,11 +302,59 @@ test('forced colours keep the marks apart from the page', async ({ page }) => {
         '[data-part=point], [data-part=items] [data-part=swatch]';
       return [...document.querySelectorAll(marks)].filter((mark) => {
         const { backgroundColor, backgroundImage } = getComputedStyle(mark);
-        return mark.checkVisibility() && backgroundColor === canvas && backgroundImage === 'none';
+        // The best day of a strip has the other way round: a light mark on a dark field.
+        return mark.checkVisibility() && !mark.closest('[data-form=strip] [data-peak]') && backgroundColor === canvas && backgroundImage === 'none';
       }).length;
     });
     expect(lost, name).toBe(0);
   }
+});
+
+test('the numbers on the colours of a scale are easy to read', async ({ page }) => {
+  for (const theme of ['light', 'dark'] as const) {
+    for (const forcedColors of ['none', 'active'] as const) {
+      await page.emulateMedia({ forcedColors, colorScheme: theme, reducedMotion: 'reduce' });
+      for (const name of ['days', 'hours', 'cohort']) {
+        await openCharts(page, { page: name, theme });
+        const result = await page.evaluate(() => {
+          const canvas = document.createElement('canvas').getContext('2d', {
+            willReadFrequently: true,
+          })!;
+          // The canvas turns every way to write a colour into red, green and blue.
+          const light = (color: string) => {
+            canvas.fillStyle = color;
+            canvas.fillRect(0, 0, 1, 1);
+            const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3)
+              .map((part) => part / 255)
+              .map((part) => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          };
+          const cells = [...document.querySelectorAll('[data-tint]:not(path)')];
+          const ratios = cells.map((cell) => {
+            const { color, backgroundColor } = getComputedStyle(cell);
+            const [high, low] = [light(color), light(backgroundColor)].sort((a, b) => b - a);
+            return (high + 0.05) / (low + 0.05);
+          });
+          return { cells: cells.length, least: Math.min(...ratios) };
+        });
+        expect(result.cells, name).toBeGreaterThan(20);
+        expect(result.least, `${name}, ${theme}, ${forcedColors}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+});
+
+test('the keyboard reaches what scrolls and the links of the days', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await openCharts(page, { page: 'hours' });
+  const region = page.getByRole('region', { name: 'By hour, sheet' });
+  await region.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await openCharts(page, { page: 'days' });
+  const day = chart(page, 'By day, month').locator('a').first();
+  await expect(day).toHaveAccessibleName(/^Monday,? 1 June 2026$/);
+  await expect(day).toHaveAttribute('href', '/reports/2026-06-01');
 });
 
 test.describe('without a script', () => {
@@ -289,6 +371,11 @@ test.describe('without a script', () => {
     await expect(scatter.locator('[data-part=point]')).toHaveCount(10);
     await scatter.locator('summary').click();
     await expect(scatter.locator('tbody tr')).toHaveCount(10);
+    await expect(chart(page, 'Sign-ins by day').locator('a')).toHaveCount(28);
+    const hours = chart(page, 'Sign-ins by hour');
+    await hours.locator('summary').click();
+    await expect(hours.locator('[data-part=data] tbody tr')).toHaveCount(8);
+    await expect(chart(page, 'What happens to invitations').locator('ul > li')).toHaveCount(5);
     await openCharts(page, { page: 'scatter' }, false);
     const manyScatter = chart(page, 'Many');
     await manyScatter.locator('[data-part=data] > summary').click();
@@ -309,6 +396,21 @@ test('data that a chart cannot draw gives a warning in development', async ({ pa
   const all = warnings.join('\n');
   expect(all).toContain('"Two with one name, units": Values below zero in value: 1.');
   expect(all).not.toContain('"Two with one name, bars"');
+  await openCharts(page, { page: 'hard rows', development: '' });
+  await expect.poll(() => warnings.join('\n')).toContain('"A circle": Links that lead back');
+  const rows = warnings.join('\n');
+  for (
+    const text of [
+      '"By hour, dots": Values below zero in value: 1.',
+      '"By day, month": Rows with the same day in Europe/Zurich: 2.',
+      '"Moments, waterfall": Rows without one of their two values: 2.',
+      '"Parts, stack": Values below zero in parts: 1.',
+      '"Gaps": Values below 0 or above 1: 2.',
+      '"Few values": Values that are not numbers: 1.',
+    ]
+  ) {
+    expect(rows).toContain(text);
+  }
   await openCharts(page, { page: 'scatter', development: '' });
   await expect.poll(() => warnings.join('\n')).toContain('"Without a place": Values that are not');
 });

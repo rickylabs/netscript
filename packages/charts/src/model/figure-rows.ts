@@ -61,3 +61,33 @@ export function sharesOf(values: readonly (number | null)[]): number[] {
   const sum = sumOf(areas);
   return areas.map((area) => sum ? area / sum : 0);
 }
+
+/** The sum of the values, or null when none of them is known. */
+export function totalOf(values: readonly (number | null)[]): number | null {
+  return values.some((value) => value !== null) ? sumOf(values) : null;
+}
+
+/** The lowest and the highest known value. Two zeros without any. */
+export function rangeOf(values: readonly (number | null)[]): readonly [low: number, high: number] {
+  let low = Infinity;
+  let high = -Infinity;
+  // A spread of a very long list into `Math.max` would exceed the arguments of a call.
+  for (const value of values) {
+    if (value === null || !Number.isFinite(value)) continue;
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  return low > high ? [0, 0] : [low, high];
+}
+
+/** Where a value lies between two others, from 0 to 1. */
+export function between(value: number, low: number, high: number): number {
+  // The distance between the two largest numbers is no finite number, and a quarter of it is.
+  const part = (value / 4 - low / 4) / (high / 4 - low / 4);
+  return Number.isFinite(part) ? within(part) : 0;
+}
+
+/** The length of the longest text. */
+export function longestOf(texts: readonly string[]): number {
+  return texts.reduce((most, { length }) => Math.max(most, length), 0);
+}

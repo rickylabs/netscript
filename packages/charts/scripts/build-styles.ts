@@ -34,7 +34,7 @@ export const SHEETS: Readonly<Record<string, Sheet>> = {
   },
   marks: { layer: 'axis', parts: ['marks/marks.css'] },
   // What the charts without a time axis share. Their own sheets lie in the layer above it.
-  figure: { layer: 'axis', parts: ['figure/figure.css', 'figure/shapes.css'] },
+  figure: { layer: 'axis', parts: ['figure/figure.css', 'figure/lanes.css', 'figure/shapes.css'] },
   'over-time': { layer: 'question', parts: ['question/over-time.css'] },
   spread: { layer: 'question', parts: ['question/spread.css'] },
   trend: { layer: 'question', parts: ['question/trend.css'] },
@@ -43,6 +43,15 @@ export const SHEETS: Readonly<Record<string, Sheet>> = {
   ranking: { layer: 'question', parts: ['question/ranking.css', 'question/ranking-table.css'] },
   funnel: { layer: 'question', parts: ['question/funnel.css'] },
   scatter: { layer: 'question', parts: ['question/scatter.css'] },
+  matrix: { layer: 'question', parts: ['question/matrix.css'] },
+  hours: { layer: 'question', parts: ['question/hours.css'] },
+  cohort: { layer: 'question', parts: ['question/cohort.css'] },
+  days: { layer: 'question', parts: ['question/days.css'] },
+  compare: { layer: 'question', parts: ['question/compare.css'] },
+  rows: { layer: 'question', parts: ['question/rows.css'] },
+  radar: { layer: 'question', parts: ['question/radar.css'] },
+  flow: { layer: 'question', parts: ['question/flow.css'] },
+  swarm: { layer: 'question', parts: ['question/swarm.css'] },
 };
 
 /** Remove the comments and the space that a browser does not need. */

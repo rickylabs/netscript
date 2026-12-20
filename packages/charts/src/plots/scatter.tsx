@@ -34,7 +34,7 @@ import { fill, SCATTER_ENGLISH, type ScatterMessages } from '../domain/messages.
 import type { ChartProps } from '../domain/root.ts';
 import type { RowAmount, RowName as NameOfRow } from '../domain/rows.ts';
 import { ChartFigure, RowName } from '../figure/chart-figure.tsx';
-import { DASH } from '../model/axes/number-texts.ts';
+import { ValueDetails, ValueRows } from '../figure/value-rows.tsx';
 import { closestPoint, crossLabels, crossScale } from '../model/cross.ts';
 import { unreadableText } from '../model/figure-problems.ts';
 import { readFigureRows, readValues } from '../model/figure-rows.ts';
@@ -391,80 +391,49 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
       </div>
     );
   };
-  const cell = (value: unknown): VNode => {
-    const text = texts.full(value);
-    if (text !== DASH) return <bdi>{text}</bdi>;
-    return (
-      <>
-        <span aria-hidden='true'>{DASH}</span>
-        <span class='ns-plot-words'>{messages.missing}</span>
-      </>
-    );
-  };
   /** The values of every point, with the links that the keyboard reaches. */
-  const rowsTable = (from: number, to: number): VNode => (
-    <table>
-      <thead>
-        <tr>
-          {[messages.name, xLabel, yLabel].map((head, i) => (
-            <th key={i} scope='col'>
-              <bdi>{head}</bdi>
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {data.slice(from, to).map((row, offset) => {
-          const i = from + offset;
-          return (
-            <tr key={keys[i]}>
-              <th scope='row'>
-                <RowName href={href?.(row)}>{names[i]}</RowName>
-              </th>
-              <td>{cell(rawX[i])}</td>
-              <td>{cell(rawY[i])}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+  const rowsTable = (from: number): VNode => (
+    <ValueRows
+      heads={[messages.name, xLabel, yLabel]}
+      missing={messages.missing}
+      rows={data.slice(from, from + MOST_ROWS).map((row, offset) => ({
+        key: keys[from + offset],
+        name: <RowName href={href?.(row)}>{names[from + offset]}</RowName>,
+        cells: [rawX, rawY].map((raw) => texts.full(raw[from + offset])),
+      }))}
+    />
   );
   const table = (id: string): VNode => (
-    <details data-part='data'>
-      <summary>
-        <bdi>{messages.table}</bdi>
-      </summary>
-      <div data-part='scroll' tabIndex={0} role='region' aria-labelledby={`${id}t`}>
-        {rowsTable(0, MOST_ROWS)}
-        {data.length > MOST_ROWS && (
-          <>
-            <p>
-              <bdi>
-                {fill(messages.pointLimit, {
-                  shown: texts.count(MOST_ROWS),
-                  total: texts.count(data.length),
-                })}
-              </bdi>
-            </p>
-            {Array.from(
-              { length: Math.ceil((data.length - MOST_ROWS) / MOST_ROWS) },
-              (_, chunk) => {
-                const from = (chunk + 1) * MOST_ROWS;
-                const to = Math.min(data.length, from + MOST_ROWS);
-                return (
-                  <details key={from} data-part='more'>
-                    <summary>
-                      <bdi>{`${texts.count(from + 1)}–${texts.count(to)}`}</bdi>
-                    </summary>
-                    {rowsTable(from, to)}
-                  </details>
-                );
-              },
-            )}
-          </>
-        )}
-      </div>
-    </details>
+    <ValueDetails id={id} label={messages.table}>
+      {rowsTable(0)}
+      {data.length > MOST_ROWS && (
+        <>
+          <p>
+            <bdi>
+              {fill(messages.pointLimit, {
+                shown: texts.count(MOST_ROWS),
+                total: texts.count(data.length),
+              })}
+            </bdi>
+          </p>
+          {Array.from(
+            { length: Math.ceil((data.length - MOST_ROWS) / MOST_ROWS) },
+            (_, chunk) => {
+              const from = (chunk + 1) * MOST_ROWS;
+              const to = Math.min(data.length, from + MOST_ROWS);
+              return (
+                <details key={from} data-part='more'>
+                  <summary>
+                    <bdi>{`${texts.count(from + 1)}–${texts.count(to)}`}</bdi>
+                  </summary>
+                  {rowsTable(from)}
+                </details>
+              );
+            },
+          )}
+        </>
+      )}
+    </ValueDetails>
   );
   return (
     <ChartFigure

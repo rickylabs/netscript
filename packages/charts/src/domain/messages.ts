@@ -82,9 +82,9 @@ export interface ChartMessages {
   readonly soFar: string;
   /** Name of the line that reaches a goal in equal steps. */
   readonly evenPace: string;
-  /** Name of the earlier one of two moments in a ranking. */
+  /** Name of the earlier one of two moments. */
   readonly before: string;
-  /** Name of the later one of two moments in a ranking. */
+  /** Name of the later one of two moments. */
   readonly now: string;
   /** Column of a ranking with the change between two moments. */
   readonly change: string;
@@ -92,6 +92,22 @@ export interface ChartMessages {
   readonly all: string;
   /** Below the table of a scatter plot. Placeholders: `{shown}` and `{total}`. */
   readonly pointLimit: string;
+  /** Heading of the sums of the columns in `Hours`. */
+  readonly byColumn: string;
+  /** Heading of the sums of the rows in `Hours`. */
+  readonly byRow: string;
+  /** Heading of the highest values in `Hours`. */
+  readonly busiest: string;
+  /** Which row of `Hours` is which ring of a clock. Placeholders: `{first}` and `{last}`. */
+  readonly rings: string;
+  /** Column of the table with the measures of `Radar`. */
+  readonly measure: string;
+  /** One band of `Flow`, read aloud. Placeholders: `{from}`, `{to}` and `{value}`. */
+  readonly link: string;
+  /**
+   * One group of `Swarm`, read aloud. Placeholders: `{count}`, `{low}`, `{high}` and `{median}`.
+   */
+  readonly group: string;
 }
 
 /** The texts that only a spread has. */
@@ -127,6 +143,14 @@ export type ScatterMessages = Pick<
   'name' | 'table' | 'missing' | 'values' | 'pointLimit'
 >;
 
+/** The texts of the table below a drawing. */
+export type TableMessages = Pick<ChartMessages, 'name' | 'table' | 'missing'>;
+
+/** The texts that only `Hours` has. */
+export type HoursMessages =
+  & TableMessages
+  & Pick<ChartMessages, 'total' | 'byColumn' | 'byRow' | 'busiest' | 'rings'>;
+
 /** The texts of every chart with axes. */
 export type AxisMessages = Omit<
   ChartMessages,
@@ -134,6 +158,13 @@ export type AxisMessages = Omit<
   | keyof GoalMessages
   | Exclude<keyof RankingMessages, 'name'>
   | 'pointLimit'
+  | 'byColumn'
+  | 'byRow'
+  | 'busiest'
+  | 'rings'
+  | 'measure'
+  | 'link'
+  | 'group'
 >;
 
 /** The English texts of the states. A chart without an axis loads no other text of one with axes. */
@@ -188,20 +219,77 @@ export const GOAL_ENGLISH: GoalMessages = {
   evenPace: 'Even pace',
 };
 
+// A build only leaves out an object that nobody uses when it has no spread.
+const NAME = 'Name';
+const TOTAL = 'Total';
+const TABLE = 'Values as a table';
+const MISSING = 'no value';
+
+/** The English names of two moments. */
+export const COMPARE_ENGLISH: Pick<ChartMessages, 'before' | 'now'> = {
+  before: 'Before',
+  now: 'Now',
+};
+
 /** The English texts of a ranking. */
 export const RANKING_ENGLISH: RankingMessages = {
-  name: 'Name',
+  name: NAME,
   before: 'Before',
   now: 'Now',
   change: 'Change',
   all: 'All {count}',
 };
 
+/** The English texts of the table below a drawing. */
+export const TABLE_ENGLISH: TableMessages = {
+  name: NAME,
+  table: TABLE,
+  missing: MISSING,
+};
+
+/** The English texts of `Rows`. */
+export const ROWS_ENGLISH: TableMessages & Pick<ChartMessages, 'total'> = {
+  name: NAME,
+  table: TABLE,
+  missing: MISSING,
+  total: TOTAL,
+};
+
+/** The English texts of `Radar`. */
+export const RADAR_ENGLISH: Pick<ChartMessages, 'measure' | 'missing'> = {
+  measure: 'Measure',
+  missing: MISSING,
+};
+
+/** The English texts of `Flow`. */
+export const FLOW_ENGLISH: Pick<ChartMessages, 'link' | 'missing'> = {
+  link: '{from} to {to}: {value}',
+  missing: MISSING,
+};
+
+/** The English texts of `Swarm`. */
+export const SWARM_ENGLISH: Pick<ChartMessages, 'median' | 'group'> = {
+  median: 'Median',
+  group: '{count} values from {low} to {high}, median {median}',
+};
+
+/** The English texts of `Hours`. */
+export const HOURS_ENGLISH: HoursMessages = {
+  name: NAME,
+  table: TABLE,
+  missing: MISSING,
+  total: TOTAL,
+  byColumn: 'By hour',
+  byRow: 'By day',
+  busiest: 'Busiest',
+  rings: '{first} inside, {last} outside',
+};
+
 /** The English texts of a scatter plot. */
 export const SCATTER_ENGLISH: ScatterMessages = {
-  name: 'Name',
-  table: 'Values as a table',
-  missing: 'no value',
+  name: NAME,
+  table: TABLE,
+  missing: MISSING,
   values: '{title}, values',
   pointLimit: 'The first {shown} of {total} rows',
 };
