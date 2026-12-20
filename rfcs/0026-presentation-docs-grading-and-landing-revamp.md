@@ -321,7 +321,7 @@ pages:
 | --- | --- | --- |
 | Right page | `find_guidance` gets the question. The expected page is in the first three results | No |
 | Other words | 28 more wordings of these questions: typing errors, terms of other frameworks, error messages and vague requests. The expected page is in the first three results | No |
-| Useful results | The share of tokens in the `find_guidance` response that comes from an expected page | No |
+| Useful results | The share of tokens in the recommendations of `find_guidance` that comes from an expected page | No |
 | First response | The answer facts are complete in the `find_guidance` response itself | No |
 | Links | The `related` list of the response names the page that the reader needs before or after the answer | No |
 | Answer in reach | `get_doc` reads the results in order. The answer facts are complete after two calls. Tokens are counted | No |
@@ -362,9 +362,10 @@ them are held out:
 | Not available | 12 | How do I use MongoDB as the main database? | The answer says that NetScript does not have it, and names no invented API |
 
 Decisions get points: the statements found, divided by the statements in the list. If the person and the
-model disagree on more than one statement in ten, the lists are corrected and all answers are marked
-again. The first full run sets the goals for hard questions, cost, links and the first response. Until
-then the report shows them without a limit.
+model disagree on more than one statement in ten, the lists are corrected once and all answers are
+marked again. If they still disagree, a person marks all answers. A corrected list needs the approval of
+the maintainer, like a question. The first full run sets the goals for hard questions, cost, links and
+the first response. Until then the report shows them without a limit.
 
 **With and without docs.** A model may know an answer from its training. The 14 tasks therefore also run
 without the docs tools. The difference is what the pages add.
@@ -378,8 +379,10 @@ without the docs tools. The difference is what the pages add.
 | Before step 11 | Everything, with the old and the new pages. The tasks also run without docs |
 | Before each release | Everything, with the new pages. The old pages run again only when the answering model changes |
 
-The run before step 11 needs about 1,370 model runs and 120 markings. The run before a release needs
-about 730 model runs and 60 markings.
+The run before step 11 needs at most about 1,370 model runs and 120 markings: 504 for the 168 questions
+on the new pages, 378 for the 126 of them that are not marked `changed` on the old pages, 360 for the
+hard questions on both and 126 for the tasks. Hard questions marked `changed` skip the old pages, which
+lowers the number. The run before a release needs about 730 model runs and 60 markings.
 
 **People.** These measures need no large study:
 

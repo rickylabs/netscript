@@ -452,8 +452,8 @@ them on the baseline build, so both sides are counted the same way. Six walks ar
 **Second part: the full benchmark.** It is ready before the report of group 1 and holds up no page. The
 RFC has the measures, the goals and the moments at which each part runs.
 
-`packages/mcp/benchmarks/questions/extra/g07.json` adds two wordings and two sets of links to questions
-of the group. The files of the questions stay as they are:
+Each group has a file such as `packages/mcp/benchmarks/questions/extra/g07.json`. It adds two wordings and
+two sets of links to questions of the group. The files of the questions stay as they are:
 
 ```ts
 interface ExtraChecks {
@@ -465,9 +465,10 @@ interface ExtraChecks {
 }
 ```
 
-`links` is compared with the list `related` in the response of `find_guidance`. It has up to 8 entries with
-the relation `prerequisite`, `next` or `related`. "Useful results" counts the tokens of the recommendations
-from a page in `pages` and divides them by the tokens of all recommendations.
+`links` is compared with the list `related` in the response of `find_guidance`. It has up to 8 entries with the
+relation `prerequisite`, `next` or `related`. Only links that start on a page in `pages` count. "Useful results"
+counts the tokens of the recommendations from a page in `pages` and divides them by the tokens of all
+recommendations.
 
 `packages/mcp/benchmarks/questions/hard.json` has 40 of the 60 hard questions. The other 20 are the secret
 `DOCS_HELD_OUT_HARD`, because both sets together can exceed the 48 KB of one secret:
@@ -499,12 +500,13 @@ A folder under `faults/` has the files that differ from the example project and 
 recorded output. A script creates the project, triggers the fault and compares the output, so a fault
 that a release has repaired is noticed.
 
-For a feature that does not exist, `find_guidance` also has to return the confidence `low`.
+For a feature that does not exist, `find_guidance` also has to return the confidence `low`, or a page that
+says in its first three results that NetScript does not have the feature.
 
-`docs_judge` is a second new role in `harness.config.json`, from another vendor than `docs_reader`. It gets
-the question, the answer and the statements, in random order and without the name of the set. It returns
-the numbers of the statements that the answer contains. `docs:agent-eval --sample` prints one answer in
-five for a person, without the marks of the model.
+`docs_judge` is a second new role in `harness.config.json`, from another vendor than `docs_reader`. It gets the
+question, the answer and the statements, without the name of the set. The order of the answers and statements is
+random, and the report stores the seed. The role returns the numbers of the statements that the answer contains.
+`docs:agent-eval --sample` prints one answer in five for a person, without the marks of the model.
 
 The response of every run is stored with its model, date, tokens, tool calls and minutes. The results of
 the old pages are kept and run again only when `docs_reader` changes.
@@ -513,11 +515,11 @@ Eight more tasks, with the same limits as the first six:
 
 | Task | Group | The agent has to | A hidden test checks |
 | --- | ---: | --- | --- |
-| T7 | 10 | Add a service and the plugin `triggers` with the CLI, without editing a generated file | `netscript plugin doctor` ends with 0, the service answers 200, generated files are unchanged after `netscript generate plugins` |
-| T8 | 3 | Give the project its own theme with a blue brand colour and change one component | Text has 4.5 : 1 in light and dark, and the change survives `netscript ui:apply` |
+| T7 | 10 | Add a service and the plugin `triggers` with the CLI, without editing a generated file | `netscript plugin doctor` ends with 0, `/health` of the service answers 200, generated files are unchanged after `netscript generate plugins`. The packages are in the cache of the copy |
+| T8 | 3 | Give the project its own theme with a blue brand colour and change one component | Text has 4.5 : 1 in light and dark. The changed component is still there after `netscript ui:apply` with the same theme and `--only theme,font` |
 | T9 | 6 | Add a form that changes the name of a member and keeps the input after an error | A wrong value returns the input and the message, also without JavaScript. A right value is stored |
 | T10 | 5 | Give an agent the tool `find_member` | A recorded model calls it and gets the member. A wrong address returns an error that the model can read |
-| T11 | 4 | Run the service without Aspire and stop it without losing a request | It answers on `PORT`. A request that is open at `SIGTERM` still gets its response, and the process ends with 0 |
+| T11 | 4 | Run the service without Aspire and close its own connection to a mail server when it stops | It answers on `PORT`. At `SIGTERM` an open request still gets its response, the connection closes after it, and the process ends with 0 |
 | T12 | 4 | Find out why a request takes two seconds | The answer names the slow call in the trace, and the request takes less than 300 ms after the repair |
 | T13 | 13 | Repair a project with a job that is not registered, a missing environment variable and an old import | Type check, tests and `netscript plugin doctor` pass, and the three files are the only ones changed |
 | T14 | 13 | Upgrade a project of the release before | Type check passes, the data is still there, and no removed API name is left |
