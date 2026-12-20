@@ -13,7 +13,7 @@ export function ReportPeriod({ address, days }: { address: string; days: ReportD
         <Button
           key={length}
           type='link'
-          variant={length === days ? 'secondary' : 'outline'}
+          variant='outline'
           aria-current={length === days ? 'page' : undefined}
           href={`${address}?days=${length}`}
         >

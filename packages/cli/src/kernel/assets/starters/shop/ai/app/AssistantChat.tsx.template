@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { type StreamChunk, StreamProcessor } from '@tanstack/ai/client';
 import { durableStreamConnection } from '@durable-streams/tanstack-ai-transport';
 import { stream } from '@durable-streams/client';
@@ -182,7 +183,7 @@ function Conversation({ thread, onSent }: { thread: ChatThread; onSent: () => vo
                     onClick={() => void send(text)}
                   >
                     {text}
-                    <span aria-hidden='true'>↗</span>
+                    <Icon name='arrow-up-right' />
                   </button>
                 ))}
               </div>
@@ -254,7 +255,7 @@ export default function AssistantChat(
           disabled={creating}
           onClick={() => void create()}
         >
-          {creating ? 'Starting…' : '+ New conversation'}
+          {creating ? 'Starting…' : 'Start a conversation'}
         </button>
         <p class='assistant__eyebrow'>YOUR CONVERSATIONS</p>
         <nav>
@@ -279,7 +280,6 @@ export default function AssistantChat(
           ? <Conversation key={selected.id} thread={selected} onSent={() => void refresh()} />
           : (
             <div class='assistant__welcome'>
-              <div class='assistant__mark' aria-hidden='true'>✳</div>
               <h2>Start with a question.</h2>
               <p>
                 Your order assistant is connected. Start a private conversation about your orders.
@@ -290,7 +290,7 @@ export default function AssistantChat(
                 disabled={creating}
                 onClick={() => void create()}
               >
-                Start a conversation →
+                Start a conversation
               </button>
             </div>
           )}
