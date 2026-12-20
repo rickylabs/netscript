@@ -28,7 +28,7 @@ export interface Receipts {
 export const next = 'netscript-next', stable = 'netscript-stable';
 export const modes: string[] = ['Full application', 'Database only'],
   cpus: number[] = [1, 2, 4],
-  groups: string[] = ['All', 'TypeScript', 'Compiled', 'PHP, Python, Ruby'];
+  groups: string[] = ['All', 'TypeScript', 'Compiled', 'PHP, Python, Ruby, Elixir'];
 export const operations: string[] = ['List', 'Get', 'Create', 'Update', 'Delete'];
 export const components: string[] = ['Application', 'PostgreSQL', 'Redis', 'OpenTelemetry'];
 export const support: Record<string, string> = {
@@ -53,13 +53,17 @@ export const fmt = (value: number, digits?: number): string =>
     minimumFractionDigits: digits,
     maximumFractionDigits: digits ?? 3,
   });
-export const ordinal = (n: number): string => n + (['th', 'st', 'nd', 'rd'][n] ?? 'th');
+export function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return n + 'th';
+  return n + (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+}
 export function family(id: string): number {
   if (
     ['express-prisma', 'nestjs', 'nextjs', 'fastify-prisma', 'adonis', next, stable].includes(id)
   ) return 1;
   if (
-    ['go-gin-gorm', 'dotnet-minimal', 'spring', 'axum-seaorm', 'ktor', 'quarkus', 'phoenix']
+    ['go-gin-gorm', 'dotnet-minimal', 'spring', 'axum-seaorm', 'ktor', 'quarkus']
       .includes(id)
   ) return 2;
   return 3;
@@ -82,7 +86,7 @@ export function query(s: Selection): string {
 }
 export const measures: string[] = [
   'Requests per second',
-  'Requests per second, p99 under 100 ms',
+  'Requests per second, p99 ≤ 100 ms',
   'p50 latency',
   'p99 latency',
   'CPU time per request',
@@ -124,7 +128,7 @@ export function comparison(data: Receipts, state: Selection): Model {
   const warm = data.cells['batteries.2'];
   const cold = [mode, full ? 'raw' : 'batteries'].flatMap((m) =>
     [next, stable].map((id) => ({
-      name: (id === next ? 'ns-next' : 'ns-stable') + ' · ' + modes[+(m === 'raw')],
+      name: (id === next ? 'ns-next' : 'ns-stable') + ', ' + modes[+(m === 'raw')],
       values: data.cold[id + '.' + m],
       tone: id === next ? 1 as const : 2 as const,
     }))

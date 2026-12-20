@@ -21,6 +21,58 @@ async function fits(page: Page, width: number) {
     expect(boxes[2].right).toBeLessThan(width);
   }
 }
+test('sticky controls cover panel shadows and comparison values clear the bars', async ({ page }) => {
+  const phone = page.viewportSize()!.width < 768;
+  await page.goto('benchmarks/');
+  await expect(page.locator('.dashboard[data-ready]')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const duel = page.locator('.duel');
+  for (const width of phone ? [390, 320] : [1024, 1440]) {
+    await page.setViewportSize({ width, height: 960 });
+    await duel.evaluate((panel) => scrollTo(0, panel.getBoundingClientRect().top + scrollY + 40));
+    const bounds = await duel.evaluate((panel) => {
+      const controls = document.querySelector('.controls')!.getBoundingClientRect();
+      const box = panel.getBoundingClientRect();
+      const root = document.documentElement;
+      return {
+        top: controls.top,
+        left: controls.left,
+        right: controls.right,
+        panelTop: box.top,
+        shadowLeft: box.left - 5,
+        panelRight: box.right,
+        overflow: root.scrollWidth - root.clientWidth,
+      };
+    });
+    expect(bounds.top).toBe(0);
+    expect(bounds.panelTop).toBeLessThan(0);
+    expect(bounds.left).toBeLessThanOrEqual(bounds.shadowLeft);
+    expect(bounds.right).toBeGreaterThanOrEqual(bounds.panelRight);
+    expect(bounds.overflow).toBe(0);
+    const pairs = duel.locator('.pair');
+    await expect(pairs).toHaveCount(8);
+    const overlaps = await pairs.evaluateAll((rows) =>
+      rows.filter((row) => {
+        const [left, firstBar, , secondBar, right] = Array.from(row.children);
+        return left.scrollWidth > left.clientWidth || right.scrollWidth > right.clientWidth ||
+          left.getBoundingClientRect().right > firstBar.getBoundingClientRect().left ||
+          right.getBoundingClientRect().left < secondBar.getBoundingClientRect().right;
+      }).map((row) => row.textContent)
+    );
+    expect(overlaps).toEqual([]);
+  }
+});
+
+test('traffic replays at normal and quarter speed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('benchmarks/');
+  const lane = page.locator('.hero .playing [data-part=lane]').first();
+  await page.getByRole('button', { name: 'Replay', exact: true }).click();
+  await expect(lane).toHaveCSS('animation-duration', '1s');
+  await page.getByRole('button', { name: 'Replay at ¼ speed' }).click();
+  await expect(lane).toHaveCSS('animation-duration', '4s');
+});
+
 test('the dashboard fits the viewport and exposes the measured values', async ({ page }, info) => {
   const phone = page.viewportSize()!.width < 768;
   await page.goto('benchmarks/');
@@ -101,7 +153,18 @@ test('one selection drives charts, browser history, filters and share links', as
   await expect(page.locator('[data-form=ring] [data-part=centre]')).toContainText('PostgreSQL');
   await page.getByRole('button', { name: '50 req/s' }).click();
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await page.getByRole('button', { name: 'p99.9' }).click();
+  const percentile = page.getByRole('group', { name: 'Percentile' });
+  const list = page.locator('.heat tbody tr').filter({ hasText: 'NetScript-next' }).locator('td')
+    .first();
+  await expect(percentile.getByRole('button', { name: 'p99' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(list).toHaveText('25');
+  await percentile.getByRole('button', { name: 'p95' }).click();
+  await expect(list).toHaveText('14');
+  await percentile.getByRole('button', { name: 'p50' }).click();
+  await expect(list).toHaveText('9.1');
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(page.locator('[data-chart=rows][data-form=share]')).toBeVisible();
   if (phone) await page.getByRole('button', { name: 'Filters' }).click();

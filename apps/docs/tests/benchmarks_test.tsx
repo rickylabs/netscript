@@ -8,6 +8,7 @@ import {
   fromUrl,
   groups,
   next,
+  ordinal,
   query,
   stable,
 } from '../content/benchmark-model.ts';
@@ -25,6 +26,13 @@ import {
 } from '../tasks/benchmark-styles-policy.ts';
 import { gzipSize } from '../tasks/page-weight.ts';
 import { read } from './read-site.ts';
+
+Deno.test('benchmark ranks use English ordinal suffixes', () => {
+  assertEquals(
+    [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 111].map(ordinal),
+    ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '111th'],
+  );
+});
 
 Deno.test('benchmark receipts fit the budget and supply all charts and both copies', async () => {
   const root = new URL('../../../docs/', import.meta.url);
@@ -252,6 +260,7 @@ Deno.test('home page benchmark prose and drawing stay synced with the benchmark 
 });
 
 Deno.test('every shareable comparison uses one workload, budget and eligible rival', () => {
+  assertEquals(groups[family('phoenix')], 'PHP, Python, Ruby, Elixir');
   for (const cpu of cpus) {
     for (const mode of ['batteries', 'raw']) {
       for (const group of groups.keys()) {

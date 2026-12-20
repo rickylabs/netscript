@@ -294,7 +294,7 @@ interface ChartProps {
   select: (id: string) => void;
 }
 function Hero({ m }: { m: Model }) {
-  const [speed, replay] = useState(0);
+  const [play, replay] = useState({ id: 0, duration: 1000 });
   const { cells, stacks, cold, context, vs, label } = m,
     ns = cells[next],
     st = cells[stable],
@@ -314,19 +314,19 @@ function Hero({ m }: { m: Model }) {
         kind='hero'
         tools={
           <div class='replay'>
-            {[1, 2].map((n) => (
+            {[1000, 4000].map((duration) => (
               <button
                 type='button'
-                onClick={() => replay((Math.floor(speed / 10) + 1) * 10 + n)}
+                onClick={() => replay({ id: play.id + 1, duration })}
               >
-                {n === 1 ? '↺  Replay' : 'Replay at 2× speed'}
+                {duration === 1000 ? 'Replay' : 'Replay at ¼ speed'}
               </button>
             ))}
           </div>
         }
         table={[
           ['Stack', 'Requests/s', 'Slowest run'],
-          ...stacks.map((s) => [s.name, s.rps, s.runs ? Math.min(...s.runs) : '—']),
+          ...stacks.map((s) => [s.name, s.rps, s.runs ? Math.min(...s.runs) : 'no repeat run']),
         ]}
       >
         <div class='overview'>
@@ -341,18 +341,20 @@ function Hero({ m }: { m: Model }) {
           </div>
           <div>
             <p>
-              ■　One square <span class='wideUnit'>{unitSize}</span>
+              <span aria-hidden='true'>■</span>One square <span class='wideUnit'>{unitSize}</span>
               <span class='narrowUnit'>{unitSize * 2}</span> requests
             </p>
-            <p>▪　Faint squares　 above the slowest run</p>
+            <p>
+              <span aria-hidden='true'>▪</span>Faint squares above the slowest run
+            </p>
           </div>
           <big>1.00 s</big>
         </div>
         <div
-          key={speed}
-          class={speed ? 'playing' : ''}
+          key={play.id}
+          class={play.id ? 'playing' : ''}
           style={{
-            '--duration': speed % 10 === 2 ? '.5s' : '1s',
+            '--duration': play.duration + 'ms',
             '--step': 100 * unitSize * 4 / stacks[0].rps + '%',
           }}
         >
@@ -371,7 +373,7 @@ function Hero({ m }: { m: Model }) {
         {kpis.map(([title, v, other, unit], i) => (
           <Panel
             title={title}
-            note={'ns-next and ns-stable' + (i === 1 ? ' · 1 vCPU' : '')}
+            note={'ns-next and ns-stable' + (i === 1 ? ', 1 vCPU' : '')}
             table={v && other
               ? [['Stack', unit], [label(next), v], [label(stable), other]]
               : undefined}
@@ -401,7 +403,7 @@ function Hero({ m }: { m: Model }) {
                     )
                     : [ns, st].map((s, j) => (
                       <div class='mini' data-metric={i} data-tone={j + 1}>
-                        {j ? 'ns-stable' : 'ns-next'} · {fmt(j ? other : v, i === 3 ? 2 : 0)}
+                        {j ? 'ns-stable' : 'ns-next'}, {fmt(j ? other : v, i === 3 ? 2 : 0)}
                         {i === 2 ? ' to ' + fmt(s.peak) : ''} {unit}
                         <div>
                           {(i === 3
@@ -420,17 +422,22 @@ function Hero({ m }: { m: Model }) {
                         </div>
                       </div>
                     ))}
-                  <small>
+                  <small class='key'>
                     {[
-                      'p50 ' + fmt(ns.p[0]) + ' ms　 p99.9 ' + fmt(ns.p[4]) + ' ms',
-                      'Fastest ' + cold[0].values[0] + ' ms　 Slowest ' + cold[0].values.at(-1) +
-                      ' ms',
-                      'Peak ' + ns.peak + ' MiB　 ' + fmt(ns.rps / ns.peak, 0) + ' req/s per MiB',
+                      ['p50 ' + fmt(ns.p[0]) + ' ms', 'p99.9 ' + fmt(ns.p[4]) + ' ms'],
+                      [
+                        'Fastest ' + cold[0].values[0] + ' ms',
+                        'Slowest ' + cold[0].values.at(-1) + ' ms',
+                      ],
+                      ['Peak ' + ns.peak + ' MiB', fmt(ns.rps / ns.peak, 0) + ' req/s per MiB'],
                       ns.cpu
-                        ? 'Application ' + fmt(ns.cpu[0] * 100 / v, 0) + '%　 PostgreSQL ' +
-                          fmt(ns.cpu[1] * 100 / v, 0) + '%'
-                        : '',
-                    ][i]}
+                        ? [
+                          'Application ' + fmt(ns.cpu[0] * 100 / v, 0) + '%',
+                          'PostgreSQL ' +
+                          fmt(ns.cpu[1] * 100 / v, 0) + '%',
+                        ]
+                        : [],
+                    ][i].map((value) => <span key={value}>{value}</span>)}
                   </small>
                 </>
               )
@@ -539,7 +546,7 @@ function Latency({ m, select }: ChartProps) {
             <>
               <div>
                 <p>
-                  <big>{fmt(ns.slo!)}</big> requests per second with p99 under 100 ms
+                  <big>{fmt(ns.slo!)}</big> requests per second with p99 ≤ 100 ms
                 </p>
                 <div class='key'>
                   {picks.map((id) => (
@@ -565,7 +572,7 @@ function Latency({ m, select }: ChartProps) {
                     data={ramp(stacks)}
                     curve='straight'
                     scale='log'
-                    goal={{ value: 100, label: '100 ms' }}
+                    goal={{ value: 100, label: 'p99 limit, 100 ms' }}
                   >
                     {stacks.filter((s) => s.id !== next).map((s) => (
                       <Ramp.Line y={s.id} label={s.name} tone={tone(s) ?? 'quiet'} />
@@ -602,7 +609,11 @@ function Start({ m }: { m: Model }) {
           ...(warmValues ?? warm[next].warm!).map((
             v,
             i,
-          ) => [(i + 1) * 15, warm[next].warm![i] ?? '—', warmValues ? v : '—']),
+          ) => [
+            (i + 1) * 15,
+            warm[next].warm![i] ?? 'not measured',
+            warmValues ? v : 'not measured',
+          ]),
         ]}
       >
         <p>
@@ -672,7 +683,11 @@ function Costs({ m, select }: ChartProps) {
           }
           table={[['Stack', xLabel, 'Requests/s'], ...points.map((s) => [s.name, x(s), s.rps])]}
         >
-          <p>■ TypeScript　 ◆ Compiled　 ● PHP, Python, Ruby</p>
+          <p class='key'>
+            <span>■ {groups[1]}</span>
+            <span>◆ {groups[2]}</span>
+            <span>● {groups[3]}</span>
+          </p>
           <div
             onClick={(e) => {
               const dot = part('[data-part=point]', e);
@@ -824,10 +839,11 @@ function Costs({ m, select }: ChartProps) {
   );
 }
 function Operations({ m }: { m: Model }) {
-  const [percent, setPercent] = useState(1), [cache, setCache] = useState(0);
+  const [percent, setPercent] = useState(2), [cache, setCache] = useState(0);
   const { cells, stacks, vs, picks, full, context } = m, tone = focus(vs);
   const counts = cacheLinks(cells[picks[cache]]);
-  const heatIndex = [0, 3, 4][percent];
+  const heatPercentiles = [0, 2, 3];
+  const heatIndex = heatPercentiles[percent];
   const heat = full ? stacks.map((s) => s.L![0]!.slice(1).map((v) => v[heatIndex])) : [];
   const hot = Math.max(...heat.flat());
   return (
@@ -838,7 +854,7 @@ function Operations({ m }: { m: Model }) {
         tools={full && (
           <Switch
             label='Percentile'
-            options={['p50', 'p99', 'p99.9']}
+            options={heatPercentiles.map((i) => percentiles[i])}
             current={percent}
             change={setPercent}
           />

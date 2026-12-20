@@ -4,6 +4,7 @@ import {
   fmt,
   measures,
   type Model,
+  modes,
   next,
   ordinal,
   type Receipts,
@@ -140,21 +141,21 @@ export function Duel({ m, select }: { m: Model; select: Select }): VNode {
         </p>
         {rows.map(({ i, x, y, delta, win }) => (
           <div key={i} class='pair' data-change={!!change} data-win={win}>
-            <span
+            <span>{change ? (delta < 0 ? fmt(delta, 1) + '%' : '') : show(x, i)}</span>
+            <i
+              aria-hidden='true'
               style={{
                 '--amount': (change ? Math.max(0, -delta) / range : x / Math.max(x, y)) * 100 + '%',
               }}
-            >
-              {change ? (delta < 0 ? fmt(delta, 1) + '%' : '') : show(x, i)}
-            </span>
+            />
             <span>{measures[i]}</span>
-            <span
+            <i
+              aria-hidden='true'
               style={{
                 '--amount': (change ? Math.max(0, delta / range) : y / Math.max(x, y)) * 100 + '%',
               }}
-            >
-              {change ? (delta >= 0 ? '+' + fmt(delta, 1) + '%' : '') : show(y, i)}
-            </span>
+            />
+            <span>{change ? (delta >= 0 ? '+' + fmt(delta, 1) + '%' : '') : show(y, i)}</span>
           </div>
         ))}
       </Panel>
@@ -174,7 +175,7 @@ export function Duel({ m, select }: { m: Model; select: Select }): VNode {
           measures={metrics.map(({ i }) =>
             [
               'Requests/s',
-              'p99 < 100 ms',
+              'p99 ≤ 100 ms',
               'p50',
               'p99',
               'CPU time',
@@ -204,7 +205,11 @@ export function Scaling({ m, select, cpu }: { m: Model; select: Select; cpu: num
   const order = [...scaled].sort((a, b) => b.history[2] - a.history[2]);
   return (
     <div class='grid five'>
-      <Panel title='Rank at each CPU budget' note='Requests per second' table={table}>
+      <Panel
+        title='Rank at each CPU budget'
+        note={'Requests per second, ' + modes[+!m.full].toLowerCase()}
+        table={table}
+      >
         <p>
           <big>{ordinal(scaled.findIndex((s) => s.id === next) + 1)}</big> of {scaled.length}{' '}
           stacks at {cpu} vCPU
@@ -324,7 +329,7 @@ export function Web({ data, select, vs }: { data: Receipts; select: Select; vs: 
           form='dial'
         />
         <div class='dial-label'>
-          <span>0</span>of 100<span>100</span>
+          <span aria-hidden='true'>0</span>of 100<span aria-hidden='true'>100</span>
         </div>
       </Panel>
     </div>
@@ -379,7 +384,7 @@ export function Runtimes({ data }: { data: Receipts }): VNode {
                 key={row.name}
                 data-active={i === at || undefined}
                 style={{ '--value': points[i][j] + '%' }}
-                title={row.name + ' · ' + table[i + 1][j + 1]}
+                title={row.name + ', ' + table[i + 1][j + 1]}
                 onClick={() => set(i)}
               />
             ))}

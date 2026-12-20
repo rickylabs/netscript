@@ -15,7 +15,8 @@
 }
 body {
   margin: 0 auto;
-  padding: 0 24px 64px;
+  --gutter: 24px;
+  padding: 0 var(--gutter) 64px;
   max-width: 1440px;
   background: var(--ns-bg);
   color: var(--ns-fg);
@@ -87,7 +88,8 @@ article > .intro p {
   top: 0;
   z-index: 10;
   background: var(--ns-bg);
-  padding: 12px 0 16px;
+  padding: 12px var(--gutter) 16px;
+  margin-inline: calc(-1 * var(--gutter));
   border-bottom: 1px solid var(--ns-border);
   margin-bottom: 28px;
 }
@@ -395,6 +397,9 @@ li:hover {
 .overview div + div p {
   font-size: 14px;
 }
+.overview p [aria-hidden] {
+  margin-right: 10px;
+}
 .overview > big {
   margin-top: auto;
   color: var(--mute);
@@ -476,27 +481,31 @@ li:hover {
 }
 .pair {
   display: grid;
-  grid-template-columns: 1fr 28% 1fr;
+  grid-template-columns: 9ch 1fr 28% 1fr 9ch;
   align-items: center;
   text-align: center;
   min-height: 46px;
 }
-.pair span {
-  padding: 4px 9px;
-}
 .pair span:first-child {
-  background: linear-gradient(to left,var(--hot) var(--amount),var(--well) 0);
   text-align: left;
 }
 .pair span:last-child {
-  background: linear-gradient(to right,var(--blue) var(--amount),var(--well) 0);
   text-align: right;
 }
-.pair span:not(:nth-child(2)) {
-  text-shadow: 0 0 3px var(--well),0 0 3px var(--well);
+.pair span:nth-child(3) {
+  padding: 4px 9px;
 }
-.pair[data-win=true] span:last-child,
-.pair[data-win=false] span:first-child {
+.pair i {
+  height: 24px;
+}
+.pair i:first-of-type {
+  background: linear-gradient(to left,var(--hot) var(--amount),var(--well) 0);
+}
+.pair i:last-of-type {
+  background: linear-gradient(to right,var(--blue) var(--amount),var(--well) 0);
+}
+.pair[data-win=true] i:last-of-type,
+.pair[data-win=false] i:first-of-type {
   --blue: color-mix(in srgb,var(--ns-chart-3) 45%,var(--well));
   --hot: color-mix(in srgb,var(--ns-brand) 45%,var(--well));
 }
@@ -626,7 +635,7 @@ li:hover {
   cursor: pointer;
 }
 .load [data-part=rule]:after {
-  content: '100 ms';
+  content: 'p99 limit, 100 ms';
   background: var(--ns-fg);
   color: var(--ns-bg);
 }
@@ -987,7 +996,8 @@ footer h2 {
 }
 @media (max-width:850px) {
   body {
-    padding: 0 16px 32px;
+    --gutter: 16px;
+    padding-bottom: 32px;
   }
   .intro,
   .four,
@@ -1012,7 +1022,7 @@ footer h2 {
     width: 110px;
   }
   .controls {
-    padding: 10px 0;
+    padding-block: 10px;
   }
   .filters:not([data-open=true]),
   .bottom span {
@@ -1069,11 +1079,11 @@ footer h2 {
     width: 146px;
   }
   .pair {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 9ch 1fr 1fr 9ch;
     margin-top: 16px;
   }
-  .pair span:nth-child(2) {
-    grid-area: 1/1/2/3;
+  .pair span:nth-child(3) {
+    grid-area: 1/1/2/-1;
   }
   .overview div big {
     font-size: 62px;

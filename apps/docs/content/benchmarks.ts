@@ -49,7 +49,7 @@ export function benchmarkSource(source: string): string {
           (s) => [
             s.name,
             s.rps,
-            s.runs ? Math.min(...s.runs) : '—',
+            s.runs ? Math.min(...s.runs) : 'no repeat run',
             s.p[3],
             s.idle,
             s.peak,
@@ -90,7 +90,7 @@ export function benchmarkSource(source: string): string {
         ...stacks.flatMap((s) => s.load!.map(([rate, , p]) => [s.name, rate, p])),
       ]),
       figure('Highest rate under the limit', [
-        ['Stack', 'Requests/s below 100 ms'],
+        ['Stack', 'Requests/s at p99 ≤ 100 ms'],
         ...stacks.map((s) => [s.name, s.slo!]),
       ]),
     ],
