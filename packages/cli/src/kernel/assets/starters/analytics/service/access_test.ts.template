@@ -697,3 +697,14 @@ Deno.test('the country comes only from the header of the web app', async () => {
   await call('POST', '/analytics/collect', undefined, body, { 'x-visitor-country': 'ch' });
   assertEquals(enqueued.map(({ country }) => country), [null, 'CH']);
 });
+
+Deno.test('nobody learns from the answer to an event if a site exists', async () => {
+  const { call, enqueued } = createFixture();
+  const send = (site: string, url: string) =>
+    call('POST', '/analytics/collect', undefined, { site, id: crypto.randomUUID(), url });
+  const counted = await send('site_acme_public', 'https://acme.example/');
+  assertEquals([counted.status, counted.body], [200, { received: true }]);
+  assertEquals(await send('site_acme_public', 'https://other.example/'), counted);
+  assertEquals(await send('site_unknown', 'https://acme.example/'), counted);
+  assertEquals(enqueued.length, 1);
+});

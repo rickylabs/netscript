@@ -45,11 +45,23 @@ function visitorOf({ headers, ip = '' }: Request & { ip?: string }): Record<stri
 /** A browser asks before it sends JSON to another address. */
 export const allowCollect = (): Response => answer(204);
 
+/** The body of a request, or undefined at the limit. The rest of a large body is not read. */
+async function readText(request: Request): Promise<string | undefined> {
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for await (const part of request.body ?? []) {
+    size += part.byteLength;
+    if (size > MAX_BYTES) return undefined;
+    text += decoder.decode(part, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 /** Pass an event on. A website gets no reason when its event does not count. */
 export async function collect(request: Request): Promise<Response> {
-  if (Number(request.headers.get('content-length')) > MAX_BYTES) return answer(413);
-  const text = await request.text();
-  if (text.length > MAX_BYTES) return answer(413);
+  const text = await readText(request);
+  if (text === undefined) return answer(413);
   let event;
   try {
     event = CollectInputSchema.parse(JSON.parse(text));

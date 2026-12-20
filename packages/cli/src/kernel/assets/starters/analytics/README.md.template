@@ -124,8 +124,8 @@ have no page yet.
 4. Set the header `x-forwarded-for` in the proxy in front of the web app, and replace a value that a
    visitor has sent. The service uses the first address in it to tell visitors apart.
 5. Set `ANALYTICS_COUNTRY_HEADER` in the environment of the web app to the header in which your proxy
-   sends the country of a visitor as a code with two letters, such as `cf-ipcountry`. Without it, the
-   country is unknown.
+   sends the country of a visitor as a code with two letters, such as `cf-ipcountry`. The proxy must
+   replace a value that a visitor has sent. Without this setting, the country is unknown.
 6. Add a limit for each visitor in front of `/api/collect`. Everybody can send events, because
    websites do it without a sign-in.
 7. Give the service and the workers the same private key file in

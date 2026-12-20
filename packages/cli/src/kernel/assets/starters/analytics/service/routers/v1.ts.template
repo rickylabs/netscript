@@ -98,9 +98,10 @@ export function createAnalyticsV1(
 
   return {
     health,
-    collect: contract.collect.handler(async ({ input, context }) => ({
-      accepted: await intake.collect(input, context.sender),
-    })),
+    collect: contract.collect.handler(async ({ input, context }) => {
+      await intake.collect(input, context.sender);
+      return { received: true };
+    }),
     account: {
       requestCode: contract.account.requestCode.handler(({ input, errors }) =>
         signIn.requestCode(input.email).catch((error) => explain(error, errors))

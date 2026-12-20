@@ -77,7 +77,7 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
     asked.status === 204 && asked.headers.get('access-control-allow-origin') === '*',
     'A browser may not send events from another address',
   );
-  const send = async (body: string) => {
+  const send = async (body: BodyInit) => {
     const response = await fetch(collect, {
       method: 'POST',
       headers: {
@@ -102,6 +102,9 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
     assert(await send(JSON.stringify({ site: key, id, url })) === 202, `${url} was refused`);
   }
   assert(await send('{') === 400, 'The endpoint accepted a broken event');
+  // A stream has no length in its header, and each of these characters has four bytes.
+  const large = new Blob(['𝌆'.repeat(10_000)]).stream();
+  assert(await send(large) === 413, 'The endpoint accepted a large body');
 
   const started = Date.now();
   const report = await eventually(

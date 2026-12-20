@@ -375,10 +375,10 @@ export const AnalyticsContractV1 = {
       }),
     ),
   },
-  /** Take an event of a website. It is not accepted from a robot, an unknown site or another host. */
+  /** Take an event of a website. The answer is the same when the event does not count. */
   collect: baseContract.route({ method: 'POST', path: '/analytics/collect' }).meta(open)
     .input(CollectInputSchema)
-    .output(z.object({ accepted: z.boolean() })),
+    .output(z.object({ received: z.literal(true) })),
   account: {
     /** Send a code by email. A new address gets an account with the first sign-in. */
     requestCode: baseContract.route({ method: 'POST', path: '/analytics/account/code' }).meta(open)

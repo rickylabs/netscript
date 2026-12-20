@@ -1,5 +1,6 @@
 import { PageHeader } from '@app/components/ui/mod.ts';
-import { openWorkspace, type SiteForm, submitSite } from '@app/lib/workspaces.ts';
+import { redirect } from '@app/lib/calls.ts';
+import { openWorkspace, type SiteForm, submitSite, workspaceAddress } from '@app/lib/workspaces.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { SiteFields } from '../../../(_components)/site-form.tsx';
@@ -23,7 +24,10 @@ export const newSitePage = definePage().withRoute(appRoutes.newSite)
     loader: (ctx) => ({ form: (ctx.data as { form?: SiteForm }).form }),
   })
   .withLayout((slots) => slots.site())
-  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('GET', (ctx) => {
+    const { workspace } = openWorkspace(ctx.state);
+    return workspace.role === 'owner' ? { data: {} } : redirect(workspaceAddress(workspace));
+  })
   .withHandler('POST', async (ctx) => {
     const form = await submitSite(ctx.req, openWorkspace(ctx.state).workspace);
     return form instanceof Response ? form : { data: { form } };
