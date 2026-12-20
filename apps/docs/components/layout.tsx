@@ -30,6 +30,17 @@ export interface LayoutProps {
 
 /** Header, contents list and footer around the content of a page. */
 export function Layout({ site, page, children }: LayoutProps): VNode {
+  if (page?.key === 'benchmarks') {
+    return (
+      <>
+        <main id='main-content' data-pagefind-body='' tabIndex={-1}>{children}</main>
+        <footer>
+          <a href={pageAddress(site.baseUrl, '')}>NetScript docs</a>
+          <ContentsList site={site} page={page} />
+        </footer>
+      </>
+    );
+  }
   return (
     <IconProvider iconSet={NETSCRIPT_ICONS}>
       <a href='#main-content' class='docs-skip'>Skip to content</a>
@@ -100,19 +111,18 @@ interface Row {
 /** The text of a page with its notes and, in the preview, the current pages that it replaces. */
 export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
   if (page.frontMatter.type === 'home') return <HomePage page={page} />;
+  if (page.key === 'benchmarks') return <Benchmark page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
   const rows = readRows(page.blocks);
   const assets = collectFigureAssets(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
-  const benchmarks = page.key === 'benchmarks';
   const taken = placed.filter(({ notes, wide }) => notes.length > 0 || wide);
   const nextTaken = (line: number) => taken.find((row) => row.line > line)?.line ?? rows.length + 2;
   return (
     <article
       class='docs-article'
       data-reference-hub={page.key === 'reference' || undefined}
-      data-benchmarks={benchmarks || undefined}
     >
       {assets.diagramWidths.length > 0 && (
         <style>
@@ -145,7 +155,7 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
       {/* A column as high as the rows beside it, so that the list inside can stay in view. */}
       <div
         class='docs-article__sections'
-        style={benchmarks ? undefined : { gridRow: `1 / ${nextTaken(1)}` }}
+        style={{ gridRow: `1 / ${nextTaken(1)}` }}
       >
         <PageSections page={page} />
       </div>
@@ -157,7 +167,7 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
             data-version-source={row.blocks[0].notes['version-source']}
             data-space={space}
             data-wide={wide || undefined}
-            style={benchmarks ? undefined : { gridRow: line }}
+            style={{ gridRow: line }}
           >
             {row.blocks[0].preview && (
               <iframe
@@ -282,7 +292,6 @@ function RowContent(
   { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
 ): VNode {
   const [{ role, nodes, notes, part }, output] = blocks;
-  if (role === 'figure' && notes.benchmark) return <Benchmark block={blocks[0]} />;
   if (CODE_ROLES.has(role)) {
     return (
       <CodeBlock

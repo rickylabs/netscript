@@ -7,7 +7,7 @@ import {
   shouldStripBenchmarkSelector,
   shouldStripHomeSelector,
 } from './benchmark-styles-policy.ts';
-import { FILE_TREE } from './page-styles.ts';
+import { FILE_TREE, shorten } from './page-styles.ts';
 import { readValueNames, removeUnusedValues } from './styles.ts';
 
 const THEME = new URL(
@@ -27,8 +27,11 @@ export async function pageSheets(
     files.map(async ({ name }) => ({ name, css: await Deno.readTextFile(join(dir, name)) })),
   );
   const chartSheets = sheets.filter((sheet) => sheet.css.includes('@layer ns-chart.'));
-  const charts = chartSheets.find((sheet) => !sheet.name.startsWith('fresh-island__')) ??
-    chartSheets[0];
+  const charts =
+    chartSheets.find((sheet) =>
+      sheet.name !== 'benchmarks.css' && !sheet.name.startsWith('fresh-island__')
+    ) ??
+      chartSheets[0];
   const docs = sheets.find((sheet) => sheet.css.includes('.docs-article'));
   if (!charts || !docs) throw new Error('Missing benchmark styles');
   // Keep scheme-aware chart palette tokens from the theme preset on the benchmark page without
@@ -41,7 +44,7 @@ export async function pageSheets(
           postcssPlugin: 'docs:benchmark-theme-tokens',
           Rule(rule) {
             rule.walkDecls((decl) => {
-              if (!decl.prop.startsWith('--ns-chart-')) decl.remove();
+              if (!decl.prop.startsWith('--ns-')) decl.remove();
             });
             if (rule.nodes.length === 0) rule.remove();
           },
@@ -79,13 +82,42 @@ export async function pageSheets(
       },
     }, 'build');
   }
+  // The dashboard replaces the article shell and the default chart cards. Keep the
+  // package geometry for plots and axes. The page supplies its own rows and legends.
+  const geometry = await preprocessCSS(
+    charts.css,
+    join(dir, 'geometry.css'),
+    await resolveConfig({
+      configFile: false,
+      css: {
+        postcss: {
+          plugins: [{
+            postcssPlugin: 'docs:plot-geometry',
+            Rule(rule) {
+              const plot = /data-chart=["']?(?:scatter|radar|flow|swarm)["']?\]/.test(
+                rule.selector,
+              );
+              const axes = /data-chart=["']?axes["']?\]/.test(rule.selector) &&
+                !/data-part=(?:bar|brush|column|cross|cursor|groups|marked|readout|strip|pin|over|label|units)|data-half|data-split|data-min|data-kind=bar/
+                  .test(rule.selector);
+              if (!plot && !axes) rule.remove();
+            },
+            AtRule(rule) {
+              if (rule.name === 'property' || rule.name === 'keyframes') rule.remove();
+            },
+          }],
+        },
+      },
+    }, 'build'),
+  );
+  const fonts = docs.css.match(/@font-face\s*\{[^}]+\}/g)?.join('') ?? '';
   const layout = await Deno.readTextFile(new URL('../assets/benchmarks.css', import.meta.url));
   const result = await preprocessCSS(
-    docs.css + themeTokens.code + charts.css + layout,
+    fonts + themeTokens.code + geometry.code + layout,
     join(dir, 'benchmarks.css'),
     await sheetConfig('benchmark'),
   );
-  const output = removeUnusedValues(result.code);
+  const output = shorten(removeUnusedValues(result.code));
   await Deno.writeTextFile(join(dir, 'benchmarks.css'), output);
   const home = await preprocessCSS(docs.css, join(dir, 'home.css'), await sheetConfig('home'));
   const readers = await readValueNames(

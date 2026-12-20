@@ -1,3 +1,16 @@
+import { receipts as data } from '../content/benchmarks.ts';
+import {
+  cacheLinks,
+  comparison,
+  cpus,
+  defaults,
+  family,
+  fromUrl,
+  groups,
+  next,
+  query,
+  stable,
+} from '../content/benchmark-model.ts';
 import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import { renderToString } from 'preact-render-to-string';
 import { PageContent } from '../components/layout.tsx';
@@ -25,22 +38,34 @@ Deno.test('benchmark receipts fit the budget and supply all charts and both copi
   assertBenchmarkHtml(html);
   const copy = writeCopy(page, site.baseUrl);
   assertEquals(compareCopy(html, copy, site.baseUrl + 'benchmarks/'), []);
-  assertEquals(html.match(/data-status="ready"/g)?.length, 26);
-  assertEquals(html.match(/<table\b/g)?.length, 27);
-  assertEquals(html.match(/<summary>/g)?.length, 26);
-  assertEquals(html.match(/data-chart="scatter"/g)?.length, 2);
-  assertEquals(html.match(/data-chart="share"/g)?.length, 2);
-  assertEquals(html.match(/data-chart="ranking"/g)?.length, 22);
-  assertEquals(receipts.runtimes.length, 5);
-  assertStringIncludes(copy, '| Bun, compiled | 1069 |');
-  assertStringIncludes(copy, '| Deno | 1007 |');
+  assertEquals(html.match(/data-status="ready"/g)?.length, 15);
+  assertEquals(html.match(/<summary aria-label="Table for/g)?.length, 24);
+  for (
+    const chart of [
+      'axes',
+      'ranking',
+      'rows',
+      'share',
+      'radar',
+      'compare',
+      'swarm',
+      'flow',
+      'scatter',
+      'goal',
+    ]
+  ) assertStringIncludes(html, 'data-chart="' + chart + '"');
+  assertStringIncludes(
+    copy,
+    '| Bun, compiled | 1,069 | 30.1 ms | 4 MiB | 32.1 MiB | 511 ms | 153 MB |',
+  );
+  for (const n of ['7,777', '4,616', '7,813']) assertStringIncludes(copy, n);
   assert(!/NaN|undefined/.test(copy + html));
   for (const key of ['netscript-next', 'netscript-stable']) {
     const { version } = receipts.series[key];
     for (const output of [html, copy]) {
       assertStringIncludes(output, version);
       assertStringIncludes(output, receipts.labels[key]);
-      assertStringIncludes(output, String(receipts.cells['batteries.1'][key].rps));
+      assertStringIncludes(output, receipts.cells['batteries.2'][key].rps.toLocaleString('en-US'));
       assertStringIncludes(output, 'Stampede protection');
       assert(!output.includes('[charts '));
     }
@@ -68,7 +93,7 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
   );
   assertEquals(
     shouldStripBenchmarkSelector(
-      '.ns-plot[data-chart=share]:is([data-form=bar],[data-form=thin],[data-form=blocks]) [data-part=whole]',
+      '.ns-plot[data-chart=share]:is([data-form=ring],[data-form=thin],[data-form=blocks]) [data-part=whole]',
     ),
     false,
   );
@@ -98,10 +123,13 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
   );
   assertEquals(shouldStripBenchmarkSelector('.docs-diagram'), true);
   assertEquals(shouldStripBenchmarkSelector('.code-block :is(pre, code)'), true);
-  assertEquals(shouldStripBenchmarkSelector('.ns-plot [data-shape]'), true);
-  assertEquals(shouldStripBenchmarkSelector('.ns-plot [data-shape=arc]'), true);
+  assertEquals(shouldStripBenchmarkSelector('.ns-plot [data-shape]'), false);
+  assertEquals(shouldStripBenchmarkSelector('.ns-plot [data-shape=arc]'), false);
   assertEquals(shouldStripBenchmarkSelector('.ns-plot[data-chart=trend]'), true);
-  assertEquals(shouldStripBenchmarkSelector('.ns-plot:is([data-form=ring],[data-form=arc])'), true);
+  assertEquals(
+    shouldStripBenchmarkSelector('.ns-plot:is([data-form=ring],[data-form=arc])'),
+    false,
+  );
   assertEquals(shouldStripBenchmarkSelector('.ns-plot[data-status=loading]'), true);
 
   assertEquals(
@@ -132,7 +160,7 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
 
   // HTML drift guards (including trend, status, alternate attribute quoting, bare data-shape)
   assertBenchmarkHtml(
-    '<figure class="ns-plot ns-cardinal ns-card:active" data-chart="share" data-form="bar" data-status="ready"></figure>',
+    '<figure class="ns-plot ns-cardinal ns-card:active" data-chart="share" data-form="ring" data-status="ready"></figure>',
   );
   assertThrows(
     () => assertBenchmarkHtml('<span data-chart="trend" data-form="bars"></span>'),
@@ -150,7 +178,7 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
     'data-shape',
   );
   assertThrows(
-    () => assertBenchmarkHtml("<i data-shape = 'arc'></i>"),
+    () => assertBenchmarkHtml("<i data-shape = 'other'></i>"),
     Error,
     'data-shape',
   );
@@ -170,9 +198,9 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
     '.docs-diagram',
   );
   assertThrows(
-    () => assertBenchmarkHtml("<figure data-form='ring' data-status='ready'></figure>"),
+    () => assertBenchmarkHtml("<figure data-form='map' data-status='ready'></figure>"),
     Error,
-    'data-form="ring"',
+    'data-form="map"',
   );
 });
 
@@ -221,4 +249,34 @@ Deno.test('home page benchmark prose and drawing stay synced with the benchmark 
   assertEquals(drawingMap.get('Spring Boot'), four['spring'].rps);
   assertEquals(drawingMap.get('NestJS'), four['nestjs'].rps);
   assertEquals(drawingMap.get('Next.js'), four['nextjs'].rps);
+});
+
+Deno.test('every shareable comparison uses one workload, budget and eligible rival', () => {
+  for (const cpu of cpus) {
+    for (const mode of ['batteries', 'raw']) {
+      for (const group of groups.keys()) {
+        const state = { cpu, group, mode, vs: 'unknown' };
+        const m = comparison(data, state);
+        assert(m.rivals.includes(m.vs));
+        assert(m.ids.includes(next) && m.ids.includes(stable));
+        assertEquals(m.metrics.length, mode === 'raw' ? 5 : 8);
+        for (const vs of m.rivals) {
+          assert(!group || family(vs) === group);
+          const chosen = { ...state, vs };
+          assertEquals(fromUrl(new URLSearchParams(query(chosen))), chosen);
+          assertEquals(comparison(data, chosen).vs, vs);
+          assertEquals(cacheLinks(m.cells[vs]), []);
+        }
+        for (const stack of m.scaled) {
+          assertEquals(stack.history[cpus.indexOf(cpu)], stack.rps);
+        }
+      }
+    }
+  }
+  assertEquals(fromUrl(new URLSearchParams('cpu=8&mode=invalid&group=other')), defaults);
+  const m = comparison(data, defaults);
+  const links = cacheLinks(m.cells[next]);
+  assertEquals(links[0].value + links[1].value, 92387);
+  assertEquals(links[2].value, 63087);
+  assertEquals(m.rank(next, 0), 3);
 });

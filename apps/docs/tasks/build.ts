@@ -43,6 +43,16 @@ for (const key of keys) {
   const page = join(key, 'index.html');
   const weight = await weighPage(DIST_DIR, page, site.baseUrl);
   assertPageWeight(page, weight);
+  if (key === 'benchmarks') {
+    const data = await gzipSize(
+      await Deno.readFile(join(REPO_ROOT, 'docs/site/_plan/samples/benchmark-page/data.json')),
+    );
+    if (data > 20 * 1024) throw new Error('Benchmark data exceeds 20 KB with gzip.');
+    console.log(
+      `Benchmarks (gzip bytes) scripts ${weight.scripts}, styles ${weight.styles}, data ${data}`,
+    );
+    continue;
+  }
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     heaviest[part] = Math.max(heaviest[part], weight[part]);
   }
@@ -56,7 +66,7 @@ const styles = await measure(DIST_DIR, /\.css$/);
 console.log(
   `Built ${keys.length} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
     `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}\n` +
-    `  The most that one page loads: ${kilobytes(heaviest.scripts)} of scripts and ` +
+    `  The most that one regular page loads: ${kilobytes(heaviest.scripts)} of scripts and ` +
     `${kilobytes(heaviest.styles)} of styles with gzip, ${
       kilobytes(heaviest.fonts)
     } of fonts\n${agentFiles}`,
