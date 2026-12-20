@@ -1,11 +1,11 @@
 ---
 layout: layouts/base.vto
-title: Host workers and streams services
+title: Host workers, sagas, triggers and streams
 templateEngine: [vento, md]
 order: 120
 ---
 
-# Host workers and streams services
+# Host workers, sagas, triggers and streams
 
 Use the singular `@netscript/plugin-workers/service` and `@netscript/plugin-streams/service`
 entrypoints when your host owns authentication, CORS or listener configuration. Imports are inert;
@@ -38,8 +38,16 @@ under `NetScript.Plugins` in `appsettings.json`. For example, add
 at startup. A blank reason stops startup. Remove the setting to require authentication again.
 
 For a custom host, import `startSagasService` from `@netscript/plugin-sagas/service` or
-`createTriggersService` from `@netscript/plugin-triggers/service` and pass `auth` in the options.
-The saga factory returns the running service. Call `.serve()` on the trigger builder.
+`startTriggersService` from `@netscript/plugin-triggers/service` and pass `auth` in the options.
+Both factories return a running service. If you use the synchronous `createTriggersService`
+builder from `./services` in a project with auth, pass the policy explicitly.
+
+Outside Aspire, supply `NETSCRIPT_PROJECT_ROOT`, `NETSCRIPT_INSTALLATION_SECRET_FILE` and
+`services__auth__http__0` to the APIs. Grant read access to the project settings, the auth
+module and the secret file. Give trusted callers the comma-separated API names in
+`NETSCRIPT_PLUGIN_API_AUTH` and discovery endpoints for those APIs. For example, use
+`services__streams__https__0` for a remote streams service. A stream proxy, administrator or
+custom CLI client needs its own authorization header.
 
 ## Start workers with the host context
 
@@ -141,8 +149,8 @@ opt-in.
 For an installation service identity, compose `createInternalCredentialAuthenticator` into the host
 policy with `service: 'workers'` and the provisioned installation-secret handle. Preserve an
 existing session/credential authenticator through `createCompositeAuthenticator` when needed. The
-host policy selects this adoption; the factory never installs an SDK credential contribution
-automatically.
+default discovery client uses the registration from Aspire. For a custom host, supply the
+contribution explicitly.
 
 Another backend uses the normal workers service reference and the existing SDK contribution:
 

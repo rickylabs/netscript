@@ -69,10 +69,17 @@ async function generatedCarrier(
       ...EMPTY_CONFIG,
       Services: { orders: { ...MINIMAL_SERVICE, HealthCheckPath: false } },
       Plugins: {
-        ...(guard ? {
-          auth: {...PLUGIN_WITH_REFS, ServiceReferences:[],PluginReferences:[]},
-          streams: {...PLUGIN_WITH_REFS, ServiceReferences:[],PluginReferences:[], ApiPublicReason:'Public test feed'},
-        } : {}),
+        ...(guard
+          ? {
+            auth: { ...PLUGIN_WITH_REFS, ServiceReferences: [], PluginReferences: [] },
+            streams: {
+              ...PLUGIN_WITH_REFS,
+              ServiceReferences: [],
+              PluginReferences: [],
+              ApiPublicReason: 'Public test feed',
+            },
+          }
+          : {}),
         'workers-api': {
           ...PLUGIN_WITH_REFS,
           ServiceReferences: [],
@@ -180,10 +187,24 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
         resource.environment.NETSCRIPT_INSTALLATION_SECRET_FILE,
         secretFile,
       );
-      assert(resource.permissions.includes(`--allow-read=./config,${secretFile}`));
       assert(
-        resource.permissions.includes(
-          '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE,NETSCRIPT_PLUGIN_API_AUTH',
+        resource.permissions.some((value) =>
+          value.startsWith(`--allow-read=./config,${secretFile}`)
+        ),
+      );
+      if (resource.name === 'workers-api' || resource.name === 'streams') {
+        assert(
+          resource.permissions.some((value) =>
+            value.includes('appsettings.json') && value.includes('service.ts')
+          ),
+        );
+        assert(resource.permissions.some((value) => value.includes('services__auth__http__0')));
+      }
+      assert(
+        resource.permissions.some((value) =>
+          value.startsWith(
+            '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE,NETSCRIPT_PLUGIN_API_AUTH',
+          )
         ),
       );
       assert(!JSON.stringify(resource).includes(parameters[0].value));
@@ -399,7 +420,10 @@ Deno.test('AppHost wires the verifier and advertises only guarded plugin APIs to
   generatedCarrier((resources) => {
     for (const resource of resources) {
       assertEquals(resource.environment.NETSCRIPT_PLUGIN_API_AUTH, 'workers-api');
-      assertEquals(resource.environment.services__auth__http__0, resource.name === 'workers-api' ? 'http://localhost:1' : undefined);
+      assertEquals(
+        resource.environment.services__auth__http__0,
+        resource.name === 'workers-api' ? 'http://localhost:1' : undefined,
+      );
     }
     return Promise.resolve();
-  },true));
+  }, true));

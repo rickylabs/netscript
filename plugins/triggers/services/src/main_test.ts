@@ -16,7 +16,7 @@
  * @module
  */
 
-import { assertEquals, assertExists } from '@std/assert';
+import { assertEquals, assertExists, assertRejects } from '@std/assert';
 import type { RunningService } from '@netscript/service';
 import {
   HmacSha256WebhookVerifier,
@@ -586,6 +586,8 @@ Deno.test('guarded triggers require a session for management and verify webhook 
     (await app.request('/api/v1/triggers/webhooks/inbound/test', { method: 'POST' })).status,
     401,
   );
+  assertEquals((await app.request('/api/v1/webhooks/inbound')).status, 401);
+  assertEquals((await app.request('/api/v1/webhooks/', { method: 'POST' })).status, 401);
   const url = '/api/v1/webhooks/inbound';
   const body = '{}';
   assertEquals((await app.request(url, { method: 'POST', body })).status, 401);
@@ -609,4 +611,9 @@ Deno.test('guarded triggers require a session for management and verify webhook 
     })).status,
     202,
   );
+});
+
+Deno.test('the trigger factory validates auth before reading the port or opening a listener', async () => {
+  const { startTriggersService } = await import('../mod.ts');
+  await assertRejects(() => startTriggersService({} as never), TypeError);
 });

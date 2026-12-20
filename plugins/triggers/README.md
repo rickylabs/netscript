@@ -168,6 +168,7 @@ console.log(triggersPlugin.name); // "@netscript/plugin-triggers"
 | `./cli`      | The trigger command group (`list`, `add-webhook`, `fire`, `events`, …)                                                    |
 | `./runtime`  | The processor runtime (`createRuntimeTriggerProcessor`) with KV-backed event store, idempotency, and dead-letter adapters |
 | `./public`   | The typed trigger surface hosts re-export                                                                                 |
+| `./service` | Start the API with `startTriggersService` and a host-supplied authentication policy. |
 | `./services` | The Triggers API service composition (`triggers-api`, Aspire-allocated port)                                              |
 | `./streams`  | Durable-stream factory for trigger entities                                                                               |
 | `./aspire`   | The trigger Aspire contribution for the AppHost                                                                           |

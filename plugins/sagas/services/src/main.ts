@@ -19,7 +19,7 @@ import '@netscript/kv/redis';
 
 import type { PluginServiceContext } from '@netscript/plugin/sdk';
 import type { RunningService } from '@netscript/service';
-import type { ServeOptions } from '@netscript/service';
+import type { CorsOptions, ServeOptions } from '@netscript/service';
 import { assertServiceAuthPolicy, type ServiceAuthPolicy } from '@netscript/service/auth';
 import { createPluginService, resolvePluginApiAuth } from '@netscript/plugin/service';
 import { resolveSagaInstanceQuery } from './instance-query.ts';
@@ -64,6 +64,7 @@ export default async function createSagasService(
 export async function startSagasService(ctx: PluginServiceContext, options: {
   readonly auth: ServiceAuthPolicy;
   readonly serve?: ServeOptions;
+  readonly cors?: CorsOptions;
   readonly requestLevel?: 'debug' | 'info';
   readonly responseLevel?: 'debug' | 'info';
 }): Promise<RunningService> {
@@ -74,7 +75,11 @@ export async function startSagasService(ctx: PluginServiceContext, options: {
   }
   const port = Number.parseInt(portValue, 10);
   const query = await resolveSagaInstanceQuery({
-    env: { ...Deno.env.toObject(), ...ctx.env },
+    env: {
+      NETSCRIPT_SAGA_PROJECTION: ctx.env.NETSCRIPT_SAGA_PROJECTION ??
+        Deno.env.get('NETSCRIPT_SAGA_PROJECTION'),
+      NETSCRIPT_SAGA_STORE: ctx.env.NETSCRIPT_SAGA_STORE ?? Deno.env.get('NETSCRIPT_SAGA_STORE'),
+    },
     appsettings: await loadSagaBackendSettings(
       ctx.env.NETSCRIPT_PROJECT_ROOT ?? Deno.env.get('NETSCRIPT_PROJECT_ROOT') ?? Deno.cwd(),
       serviceAppsettings(ctx),
@@ -85,6 +90,7 @@ export async function startSagasService(ctx: PluginServiceContext, options: {
 
   const service = await createPluginService(router, {
     auth: options.auth,
+    cors: options.cors,
     logger: {
       requestLevel: options.requestLevel ?? 'debug',
       responseLevel: options.responseLevel ?? 'debug',

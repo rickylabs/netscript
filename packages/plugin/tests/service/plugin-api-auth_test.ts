@@ -65,3 +65,21 @@ export const browserAuthenticator = {
     }
   });
 }
+
+Deno.test('an unmanaged development API stays quiet and contradictory auth discovery fails closed', async () => {
+  const warnings: string[] = [];
+  const host = {
+    env: {},
+    warn: (message: string) => warnings.push(message),
+    appsettings: { NetScript: { Plugins: {} } },
+  };
+  await resolvePluginApiAuth('streams', host);
+  assertEquals(warnings, []);
+  for (
+    const env of [{ NETSCRIPT_PLUGIN_API_AUTH: 'streams' }, {
+      services__auth__http__0: 'http://localhost:8100',
+    }] as Record<string, string>[]
+  ) {
+    await assertRejects(() => resolvePluginApiAuth('streams', { ...host, env }), Error, 'disagree');
+  }
+});

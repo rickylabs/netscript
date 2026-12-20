@@ -73,4 +73,8 @@ export type {
   ServiceRouteMethod,
   ServiceRouter,
 } from '@netscript/service';
-export { type PluginApiHost, resolvePluginApiAuth } from './presentation/plugin-api-auth.ts';
+export {
+  type PluginApiHost,
+  requirePublicPluginApi,
+  resolvePluginApiAuth,
+} from './presentation/plugin-api-auth.ts';

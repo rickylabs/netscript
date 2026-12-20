@@ -35,18 +35,39 @@ export interface PluginApiHost {
   readonly warn?: (message: string) => void;
 }
 
-/**
- * Require an active session or a credential for this API when the project enables auth.
- * Missing project files, invalid settings and missing verifiers fail startup in a managed project.
- * @param resource Discovery name from NetScript.Plugins.
- * @param host Project settings and startup dependencies.
- * @returns The access policy for createPluginService.
- */
-export async function resolvePluginApiAuth(
-  resource: string,
-  host: PluginApiHost = {},
-): Promise<ServiceAuthPolicy> {
-  const env = host.env ?? Deno.env.toObject();
+function pluginEnvironment(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (
+    const key of [
+      'NETSCRIPT_PLUGIN_SERVICE_BOOTSTRAP_MODULE',
+      'NETSCRIPT_PROJECT_ROOT',
+      'NETSCRIPT_PLUGIN_API_AUTH',
+      'NETSCRIPT_INSTALLATION_SECRET_FILE',
+      'services__auth__http__0',
+      'services__auth__https__0',
+      'DENO_ENV',
+      'NODE_ENV',
+      'ASPIRE_ENVIRONMENT',
+      'DOTNET_ENVIRONMENT',
+    ]
+  ) {
+    try {
+      const value = Deno.env.get(key);
+      if (value !== undefined) env[key] = value;
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotCapable)) throw error;
+      // Never fall back to the current directory when a managed root might be hidden.
+      if (
+        key === 'NETSCRIPT_PLUGIN_SERVICE_BOOTSTRAP_MODULE' ||
+        key === 'NETSCRIPT_PROJECT_ROOT' || key === 'NETSCRIPT_PLUGIN_API_AUTH'
+      ) throw error;
+    }
+  }
+  return env;
+}
+
+function readPluginPolicy(resource: string, host: PluginApiHost) {
+  const env = host.env ?? pluginEnvironment();
   const bootstrap = env.NETSCRIPT_PLUGIN_SERVICE_BOOTSTRAP_MODULE;
   const root = host.projectRoot ?? env.NETSCRIPT_PROJECT_ROOT;
   const file = root || !bootstrap
@@ -56,7 +77,7 @@ export async function resolvePluginApiAuth(
   let settings = host.appsettings;
   if (settings === undefined) {
     try {
-      settings = JSON.parse(await Deno.readTextFile(file));
+      settings = JSON.parse(Deno.readTextFileSync(file));
     } catch (error) {
       if (
         !(error instanceof Deno.errors.NotFound) || root || bootstrap ||
@@ -72,7 +93,7 @@ export async function resolvePluginApiAuth(
   const reason = plugins?.[resource]?.ApiPublicReason;
   if (reason) {
     warn(`[${resource}] The API is public. ${reason}`);
-    return { public: true, reason };
+    return { publicPolicy: { public: true, reason }, env, file } as const;
   }
   if (!plugins?.auth || plugins.auth.Enabled === false) {
     if (
@@ -88,9 +109,39 @@ export async function resolvePluginApiAuth(
         (value) => value?.toLowerCase() === 'production',
       )
     ) warn(`[${resource}] ${message}`);
-    return { public: true, reason: message };
+    return { publicPolicy: { public: true, reason: message }, env, file } as const;
   }
 
+  return { publicPolicy: undefined, env, file };
+}
+
+/**
+ * Resolve the public policy for a synchronous legacy builder. Guarded projects must
+ * supply an explicit policy or use the asynchronous service entrypoint.
+ * @param resource Discovery name from NetScript.Plugins.
+ * @returns The public policy only when project configuration allows anonymous access.
+ */
+export function requirePublicPluginApi(resource: string): ServiceAuthPolicy {
+  const { publicPolicy } = readPluginPolicy(resource, {});
+  if (!publicPolicy) {
+    throw new Error('Pass an explicit auth policy or start the managed plugin service.');
+  }
+  return publicPolicy;
+}
+
+/**
+ * Require an active session or a credential for this API when the project enables auth.
+ * Missing project files, invalid settings and missing verifiers fail startup in a managed project.
+ * @param resource Discovery name from NetScript.Plugins.
+ * @param host Project settings and startup dependencies.
+ * @returns The access policy for createPluginService.
+ */
+export async function resolvePluginApiAuth(
+  resource: string,
+  host: PluginApiHost = {},
+): Promise<ServiceAuthPolicy> {
+  const { publicPolicy, file, env } = readPluginPolicy(resource, host);
+  if (publicPolicy) return publicPolicy;
   const secret = await loadInstallationSecret({ path: env.NETSCRIPT_INSTALLATION_SECRET_FILE });
   const session: AuthenticatorPort = host.session ??
     (await import(new URL('./auth/service.ts', file).href)).browserAuthenticator;
