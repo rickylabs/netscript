@@ -4802,6 +4802,7 @@
           "npm:mdast-util-from-markdown@^2.1.0",
           "npm:mdast-util-gfm@^3.1.0",
           "npm:micromark-extension-gfm@3",
+          "npm:preact-render-to-string@^6.8.3",
           "npm:preact@^11.2.0",
           "npm:vite@8.4.1"
         ]
@@ -4866,6 +4867,15 @@
             "npm:@orpc/server@^1.17.3"
           ]
         }
+      },
+      "packages/charts": {
+        "dependencies": [
+          "jsr:@std/assert@1",
+          "jsr:@std/path@1",
+          "npm:preact-render-to-string@^6.8.3",
+          "npm:preact@^11.2.0",
+          "npm:vite@8.4.1"
+        ]
       },
       "packages/cli": {
         "dependencies": [
@@ -4994,6 +5004,7 @@
           "jsr:@netscript/telemetry@0.0.12",
           "jsr:@std/assert@1",
           "jsr:@std/http@1",
+          "jsr:@std/jsonc@1",
           "jsr:@std/path@1",
           "jsr:@std/text@1",
           "npm:@durable-streams/client@0.2.7",

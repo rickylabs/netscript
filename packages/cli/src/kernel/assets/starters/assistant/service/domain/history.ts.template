@@ -1,0 +1,152 @@
+/**
+ * Build model messages, system prompt decisions, and enforce the 60,000-character budget per call.
+ *
+ * `createExchangeHistoryStrategy` keeps leading system messages and the entire current exchange
+ * (including tool calls and tool results), dropping complete earlier exchanges oldest-first until
+ * the total character count fits. If the system prompt and current exchange alone exceed the
+ * limit, it throws so the model is not called and the turn fails with `too-long`.
+ */
+import {
+  type HistoryAction,
+  type HistoryTurn,
+  MAX_HISTORY_CHARS,
+  MAX_HISTORY_TURNS,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+
+export interface ExchangeMessage {
+  readonly role: string;
+  readonly content: unknown;
+  readonly toolCalls?: readonly { readonly name: string; readonly arguments: string }[];
+}
+
+export interface ModelTurnMessage {
+  readonly role: 'user' | 'assistant';
+  readonly content: string;
+}
+
+function formatActionOutcome(action: HistoryAction): string {
+  if (action.status === 'done') {
+    const detail = action.resultText ? ` (${action.resultText})` : '';
+    return `[Action approved: ${action.title}${detail}]`;
+  }
+  if (action.status === 'refused') return `[Action refused: ${action.title}]`;
+  if (action.status === 'expired') return `[Action expired: ${action.title}]`;
+  return `[Action pending approval: ${action.title}]`;
+}
+
+function summarizeAssistantTurn(turn: HistoryTurn): string {
+  const segments: string[] = [];
+  for (const part of turn.parts) {
+    if (part.type === 'text' && part.text.trim()) segments.push(part.text.trim());
+  }
+  for (const action of turn.actions) {
+    segments.push(formatActionOutcome(action));
+  }
+  return segments.join('\n\n').trim();
+}
+
+/** Measure the character size of one model message including any tool calls. */
+export function messageChars(message: ExchangeMessage): number {
+  let total = typeof message.content === 'string'
+    ? message.content.length
+    : JSON.stringify(message.content ?? '').length;
+  if (message.toolCalls) {
+    for (const call of message.toolCalls) {
+      total += call.name.length + call.arguments.length;
+    }
+  }
+  return total;
+}
+
+/** Append decisions about turns outside the history window to the system prompt. */
+export function buildSystemPrompt(
+  basePrompt: string,
+  recentDecisions: readonly HistoryAction[] = [],
+): string {
+  if (recentDecisions.length === 0) return basePrompt;
+  return `${basePrompt}\n\nRecent decisions:\n${
+    recentDecisions.map(formatActionOutcome).join('\n')
+  }`;
+}
+
+/**
+ * History strategy for `createAgentLoop`.
+ *
+ * Preserves leading system messages and the whole current exchange (from the last `user` message
+ * onward, including any assistant tool calls and tool results), and drops complete earlier
+ * exchanges oldest-first until the remaining messages plus `systemChars` fit within `maxChars`.
+ * Throws when the system prompt and current exchange alone exceed `maxChars`.
+ */
+export function createExchangeHistoryStrategy(
+  options: { readonly maxChars?: number; readonly systemChars?: number } = {},
+): { apply<M extends ExchangeMessage>(messages: readonly M[]): readonly M[] } {
+  const maxChars = options.maxChars ?? MAX_HISTORY_CHARS;
+  const systemChars = options.systemChars ?? 0;
+
+  return {
+    apply<M extends ExchangeMessage>(messages: readonly M[]): readonly M[] {
+      let split = 0;
+      while (split < messages.length && messages[split]?.role === 'system') split += 1;
+      const system = messages.slice(0, split);
+      const rest = messages.slice(split);
+      if (rest.length === 0) {
+        const size = systemChars + system.reduce((sum, msg) => sum + messageChars(msg), 0);
+        if (size > maxChars) throw new Error('Context length exceeds maximum characters.');
+        return system;
+      }
+
+      // Group messages into complete exchanges starting at each user message.
+      const exchanges: M[][] = [];
+      for (const message of rest) {
+        if (message.role === 'user' || exchanges.length === 0) {
+          exchanges.push([message]);
+        } else {
+          exchanges[exchanges.length - 1]!.push(message);
+        }
+      }
+
+      const current = exchanges.pop()!;
+      let used = systemChars +
+        system.reduce((sum, msg) => sum + messageChars(msg), 0) +
+        current.reduce((sum, msg) => sum + messageChars(msg), 0);
+      if (used > maxChars) {
+        throw new Error('Context length exceeds maximum characters.');
+      }
+
+      const keptEarlier: M[][] = [];
+      for (let index = exchanges.length - 1; index >= 0; index--) {
+        const exchange = exchanges[index]!;
+        const size = exchange.reduce((sum, msg) => sum + messageChars(msg), 0);
+        if (used + size > maxChars) break;
+        used += size;
+        keptEarlier.push(exchange);
+      }
+      keptEarlier.reverse();
+
+      return [...system, ...keptEarlier.flat(), ...current];
+    },
+  };
+}
+
+/**
+ * Convert prior thread turns and the current user message into model messages.
+ * Character budgeting is enforced once per model call by `createExchangeHistoryStrategy`.
+ */
+export function buildModelMessages(
+  history: readonly HistoryTurn[],
+  currentMessage: string,
+  options: { readonly maxTurns?: number } = {},
+): ModelTurnMessage[] {
+  const maxTurns = options.maxTurns ?? MAX_HISTORY_TURNS;
+  const recent = history.slice(-maxTurns);
+  const messages: ModelTurnMessage[] = [];
+
+  for (const turn of recent) {
+    messages.push({ role: 'user', content: turn.userMessage });
+    const reply = summarizeAssistantTurn(turn);
+    if (reply) messages.push({ role: 'assistant', content: reply });
+  }
+
+  messages.push({ role: 'user', content: currentMessage });
+  return messages;
+}

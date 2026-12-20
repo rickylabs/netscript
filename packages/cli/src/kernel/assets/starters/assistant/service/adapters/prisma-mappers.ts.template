@@ -1,0 +1,226 @@
+/** Map Prisma database rows to validated contract types. */
+import { z } from 'zod';
+import {
+  type Action,
+  ActionStatusSchema,
+  ActionToolNameSchema,
+  AnswerPartsSchema,
+  type Note,
+  type NoteSummary,
+  type Task,
+  type TaskSchedule,
+  TaskScheduleSchema,
+  type ThreadSummary,
+  type Turn,
+  TurnErrorReasonSchema,
+  TurnKindSchema,
+  TurnStatusSchema,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+
+const RecordSchema = z.record(z.string(), z.unknown());
+
+export function isPrismaError(error: unknown, code: string): boolean {
+  return error instanceof Error && 'code' in error && error.code === code;
+}
+
+export function toThreadSummary(row: {
+  readonly id: string;
+  readonly title: string;
+  readonly busyTurnId: string | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}): ThreadSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    busy: row.busyTurnId !== null,
+    busyTurnId: row.busyTurnId,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function toTurn(row: {
+  readonly id: string;
+  readonly threadId: string;
+  readonly kind: string;
+  readonly status: string;
+  readonly model: string;
+  readonly userMessage: string;
+  readonly partsText: string;
+  readonly errorReason: string | null;
+  readonly attempt: number;
+  readonly stopRequested: boolean;
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+  readonly durationMs: number;
+  readonly taskId: string | null;
+  readonly createdAt: Date;
+  readonly finishedAt: Date | null;
+}): Turn {
+  return {
+    id: row.id,
+    threadId: row.threadId,
+    kind: TurnKindSchema.parse(row.kind),
+    status: TurnStatusSchema.parse(row.status),
+    model: row.model,
+    userMessage: row.userMessage,
+    parts: AnswerPartsSchema.parse(JSON.parse(row.partsText)),
+    errorReason: row.errorReason ? TurnErrorReasonSchema.parse(row.errorReason) : null,
+    attempt: row.attempt,
+    stopRequested: row.stopRequested,
+    tokensIn: row.tokensIn,
+    tokensOut: row.tokensOut,
+    durationMs: row.durationMs,
+    taskId: row.taskId,
+    createdAt: row.createdAt.toISOString(),
+    finishedAt: row.finishedAt ? row.finishedAt.toISOString() : null,
+  };
+}
+
+export function toAction(
+  row: {
+    readonly id: string;
+    readonly threadId: string;
+    readonly turnId: string;
+    readonly toolCallId: string;
+    readonly toolName: string;
+    readonly title: string;
+    readonly inputText: string;
+    readonly status: string;
+    readonly resultText: string | null;
+    readonly targetId: string | null;
+    readonly expiresAt: Date;
+    readonly decidedAt: Date | null;
+    readonly createdAt: Date;
+  },
+  now: Date,
+): Action {
+  const parsedStatus = ActionStatusSchema.parse(row.status);
+  const status = parsedStatus === 'pending' && row.expiresAt.getTime() <= now.getTime()
+    ? 'expired'
+    : parsedStatus;
+  return {
+    id: row.id,
+    threadId: row.threadId,
+    turnId: row.turnId,
+    toolCallId: row.toolCallId,
+    toolName: ActionToolNameSchema.parse(row.toolName),
+    title: row.title,
+    input: RecordSchema.parse(JSON.parse(row.inputText)),
+    status,
+    resultText: row.resultText,
+    targetId: row.targetId,
+    expiresAt: row.expiresAt.toISOString(),
+    decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function toNoteSummary(row: {
+  readonly id: string;
+  readonly title: string;
+  readonly version: number;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}): NoteSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    version: row.version,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function toNote(row: {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+  readonly version: number;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}): Note {
+  return {
+    ...toNoteSummary(row),
+    body: row.body,
+  };
+}
+
+export function scheduleFromRow(row: {
+  readonly scheduleKind: string;
+  readonly timeOfDay: string;
+  readonly dayOfWeek: number | null;
+  readonly runDate: string | null;
+  readonly timezone: string;
+}): TaskSchedule {
+  if (row.scheduleKind === 'once') {
+    return TaskScheduleSchema.parse({
+      kind: 'once',
+      runDate: row.runDate,
+      timeOfDay: row.timeOfDay,
+      timezone: row.timezone,
+    });
+  }
+  if (row.scheduleKind === 'weekly') {
+    return TaskScheduleSchema.parse({
+      kind: 'weekly',
+      dayOfWeek: row.dayOfWeek,
+      timeOfDay: row.timeOfDay,
+      timezone: row.timezone,
+    });
+  }
+  return TaskScheduleSchema.parse({
+    kind: 'daily',
+    timeOfDay: row.timeOfDay,
+    timezone: row.timezone,
+  });
+}
+
+export function scheduleToColumns(schedule: TaskSchedule): {
+  readonly scheduleKind: string;
+  readonly timeOfDay: string;
+  readonly dayOfWeek: number | null;
+  readonly runDate: string | null;
+  readonly timezone: string;
+} {
+  return {
+    scheduleKind: schedule.kind,
+    timeOfDay: schedule.timeOfDay,
+    dayOfWeek: schedule.kind === 'weekly' ? schedule.dayOfWeek : null,
+    runDate: schedule.kind === 'once' ? schedule.runDate : null,
+    timezone: schedule.timezone,
+  };
+}
+
+export function toTask(row: {
+  readonly id: string;
+  readonly threadId: string;
+  readonly title: string;
+  readonly message: string;
+  readonly model: string;
+  readonly scheduleKind: string;
+  readonly timeOfDay: string;
+  readonly dayOfWeek: number | null;
+  readonly runDate: string | null;
+  readonly timezone: string;
+  readonly paused: boolean;
+  readonly nextRunAt: Date | null;
+  readonly lastRunAt: Date | null;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+}): Task {
+  return {
+    id: row.id,
+    threadId: row.threadId,
+    title: row.title,
+    message: row.message,
+    model: row.model,
+    schedule: scheduleFromRow(row),
+    paused: row.paused,
+    nextRunAt: row.nextRunAt ? row.nextRunAt.toISOString() : null,
+    lastRunAt: row.lastRunAt ? row.lastRunAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}

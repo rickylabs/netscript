@@ -14,6 +14,7 @@ import type { InitOptions } from '../../../kernel/domain/scaffold/scaffold-optio
 import {
   ANALYTICS_STARTER,
   applyStarter,
+  ASSISTANT_STARTER,
   SHOP_STARTER,
 } from '../../../kernel/domain/scaffold/starters.ts';
 
@@ -97,6 +98,7 @@ Deno.test('the registry resolves current and earlier starter names', () => {
   assertEquals(starters.require('shop'), SHOP_STARTER);
   assertEquals(starters.require('showcase'), SHOP_STARTER);
   assertEquals(starters.require('analytics'), ANALYTICS_STARTER);
+  assertEquals(starters.require('assistant'), ASSISTANT_STARTER);
   assertEquals(starters.get('northwind'), undefined);
   const names = starters.entries().flatMap(([key, { id, aliases }]) => {
     assertEquals(key, id);
@@ -113,7 +115,7 @@ Deno.test('init --list-starters prints the registry without creating a project',
   assertStringIncludes(text, `Shop: ${SHOP_STARTER.description}`);
   assertEquals(JSON.parse(json), {
     command: 'init',
-    starters: [SHOP_STARTER, ANALYTICS_STARTER].map((
+    starters: [SHOP_STARTER, ASSISTANT_STARTER, ANALYTICS_STARTER].map((
       { id, aliases, name, description, databases },
     ) => ({ id, aliases, name, description, databases })),
   });
@@ -330,9 +332,64 @@ Deno.test('init creates the complete analytics app for both databases', async ()
   }
 });
 
+Deno.test('init creates the complete assistant app for both databases', async () => {
+  const parent = join(repository, '.llm/tmp', `starter-${crypto.randomUUID()}`);
+  try {
+    await Promise.all(['sqlite', 'postgres'].map((engine) => {
+      const args = ['--from', 'assistant', '--app-name', 'portal', '--db', engine];
+      return netscript(
+        'netscript-dev.ts',
+        engine,
+        ...args,
+        ...['--path', parent, '--ci', '--yes', '--no-git'],
+      );
+    }));
+    const read = (path: string) => Deno.readTextFile(join(parent, path));
+    for (const [engine, provider] of [['sqlite', 'sqlite'], ['postgres', 'postgresql']]) {
+      const source = `${engine}/services/assistant/src/adapters`;
+      assertStringIncludes(await read(`${source}/sign-in.ts`), `provider: '${provider}'`);
+      // SQLite ignores the case of a search by itself.
+      const search = await read(`${source}/prisma-notes.ts`);
+      assertEquals(search.includes("mode: 'insensitive'"), engine === 'postgres');
+      const schema = await read(`${engine}/database/${engine}/schema/schema.prisma`);
+      for (const model of ['Thread', 'Turn', 'Action', 'Note', 'Task', 'AuthUser']) {
+        assertEquals(schema.split(`model ${model} {`).length, 2, `One model ${model} is expected`);
+      }
+    }
+
+    // Every page of a chat, a note or a task is behind the middleware that asks for a sign-in.
+    assertEquals(await routesOutside('(signed-in)', join(parent, 'sqlite/apps/portal/routes')), [
+      '_app.tsx',
+      '_layout.tsx',
+      'health.tsx',
+      'inbox.tsx',
+      'index.ts',
+      'sign-in.tsx',
+      'sign-out.ts',
+    ]);
+    assertStringIncludes(await read('sqlite/README.md'), 'Run `deno task setup`');
+    assertStringIncludes(await read('sqlite/apps/portal/vite.config.ts'), "?? '127.0.0.1';");
+
+    // The setup puts the background files at the same place in the project.
+    const setup = await read('sqlite/starter/setup.ts');
+    const resources = join(parent, 'sqlite/starter/resources');
+    for await (const { path } of walk(resources, { includeDirs: false })) {
+      assertStringIncludes(setup, `'${relative(resources, path).replaceAll('\\', '/')}'`);
+    }
+    await testService(join(parent, 'sqlite/services/assistant'));
+  } finally {
+    await Deno.remove(parent, { recursive: true }).catch(() => {});
+  }
+});
+
 Deno.test('a dry run plans the example service and the starter and writes nothing', async () => {
   const parent = join(repository, '.llm/tmp', `dry-run-${crypto.randomUUID()}`);
-  const choices = [['--service', '--db', 'sqlite'], ['--from', 'shop'], ['--from', 'analytics']];
+  const choices = [
+    ['--service', '--db', 'sqlite'],
+    ['--from', 'shop'],
+    ['--from', 'assistant'],
+    ['--from', 'analytics'],
+  ];
   const plans = choices.map(async (flags, i) => {
     const args = [...flags, '--path', parent, '--yes', '--dry-run', '--json'];
     const plan = JSON.parse(await netscript('netscript.ts', `planned-${i}`, ...args));

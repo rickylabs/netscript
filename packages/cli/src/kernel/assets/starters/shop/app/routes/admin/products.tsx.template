@@ -9,7 +9,8 @@ import {
   LOW_STOCK,
   type Product,
 } from '../../../../../contracts/versions/v1/shop.contract.ts';
-import { AdminListPages, ListSearch } from '../../(_components)/list-controls.tsx';
+import { AdminListPages } from '../../(_components)/list-controls.tsx';
+import { ListSearch } from '../../(_components)/list-search.tsx';
 
 function ProductName({ product }: { product: Product }) {
   return (

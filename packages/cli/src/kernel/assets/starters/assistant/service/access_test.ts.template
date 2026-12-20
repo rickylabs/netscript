@@ -1,0 +1,637 @@
+/** Who may call what. The table names every procedure, and the test fails when one is missing. */
+import { assert, assertEquals } from '@std/assert';
+import {
+  type Action,
+  AssistantContractV1,
+  type Note,
+  type Task,
+  type ThreadDetail,
+  type ThreadSummary,
+  type Turn,
+} from '../../../contracts/versions/v1/assistant.contract.ts';
+import {
+  type AuthenticatorPort,
+  createInstallationSecret,
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+} from '@netscript/service/auth';
+import type { Mail } from './adapters/mail.ts';
+import { type AccountIdentity, accountPrincipal } from './application/accounts.ts';
+import { type ActionStore, createActions } from './application/actions.ts';
+import { createNotes, type NoteStore } from './application/notes.ts';
+import { SignInError } from './application/sign-in.ts';
+import { createTasks, type TaskStore } from './application/tasks.ts';
+import { createThreads, type ThreadStore } from './application/threads.ts';
+import { createTurns, type ModelCatalog, type TurnStore } from './application/turns.ts';
+import { createUsage, type UsageStore } from './application/usage.ts';
+import { createAssistantService } from './service.ts';
+
+const NOW = new Date('2026-03-10T10:00:00.000Z');
+const secret = await createInstallationSecret(crypto.getRandomValues(new Uint8Array(32)));
+const internalToken = await deriveInternalCredential(secret, 'assistant');
+
+const THREAD_ID = '00000000-0000-4000-8000-000000000010';
+const TURN_ID = '00000000-0000-4000-8000-000000000020';
+const ACTION_ID = '00000000-0000-4000-8000-000000000030';
+const NOTE_ID = '00000000-0000-4000-8000-000000000040';
+const TASK_ID = '00000000-0000-4000-8000-000000000050';
+
+const USERS: Record<string, AccountIdentity> = {
+  owner: { id: 'u-owner', name: 'Nora Lind', email: 'owner@example.com' },
+  other: { id: 'u-other', name: 'Sam Rivera', email: 'sam@example.com' },
+};
+
+const sessions: AuthenticatorPort = {
+  authenticate(request) {
+    const token = request.header('authorization')?.replace('Bearer ', '') ?? '';
+    const identity = USERS[token];
+    return identity
+      ? { ok: true, principal: accountPrincipal(identity, `session-${token}`) }
+      : { ok: false, reason: 'session_missing' };
+  },
+};
+
+function discoverContractProcedures(node: unknown, prefix: string[] = []): string[] {
+  if (typeof node !== 'object' || node === null) return [];
+  if ('~orpc' in node) return [prefix.join('.')];
+  const found: string[] = [];
+  for (const [key, value] of Object.entries(node)) {
+    found.push(...discoverContractProcedures(value, [...prefix, key]));
+  }
+  return found;
+}
+
+function createFixture(options: { readonly mode?: Mail['mode'] } = {}) {
+  const ended: string[] = [];
+  const enqueued: string[] = [];
+  const ownerId = USERS.owner!.id;
+
+  const modelCatalog: ModelCatalog = {
+    list: () => [{ id: 'local:test', name: 'Local test model', provider: 'local' }],
+    isAvailable: (id) => id === 'local:test',
+    defaultModel: () => ({ id: 'local:test', name: 'Local test model', provider: 'local' }),
+  };
+
+  const baseThread: ThreadSummary = {
+    id: THREAD_ID,
+    title: 'Launch plan',
+    busy: false,
+    busyTurnId: null,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const baseTurn: Turn = {
+    id: TURN_ID,
+    threadId: THREAD_ID,
+    kind: 'user',
+    status: 'done',
+    model: 'local:test',
+    userMessage: 'Summarize launch tasks',
+    parts: [{ type: 'text', text: 'All milestones are on track.' }],
+    errorReason: null,
+    attempt: 1,
+    stopRequested: false,
+    tokensIn: 50,
+    tokensOut: 40,
+    durationMs: 250,
+    taskId: null,
+    createdAt: NOW.toISOString(),
+    finishedAt: NOW.toISOString(),
+  };
+
+  const baseAction: Action = {
+    id: ACTION_ID,
+    threadId: THREAD_ID,
+    turnId: TURN_ID,
+    toolCallId: 'call-1',
+    toolName: 'save_note',
+    title: 'Save note: Launch notes',
+    input: { title: 'Launch notes', body: 'Checklist' },
+    status: 'pending',
+    resultText: null,
+    targetId: null,
+    expiresAt: new Date(NOW.getTime() + 7 * 86_400_000).toISOString(),
+    decidedAt: null,
+    createdAt: NOW.toISOString(),
+  };
+
+  const baseNote: Note = {
+    id: NOTE_ID,
+    title: 'Launch notes',
+    body: '# Launch\nInitial draft',
+    version: 1,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const baseTask: Task = {
+    id: TASK_ID,
+    threadId: THREAD_ID,
+    title: 'Daily brief',
+    message: 'Summarize updates',
+    model: 'local:test',
+    schedule: { kind: 'daily', timeOfDay: '09:00', timezone: 'UTC' },
+    paused: false,
+    nextRunAt: '2026-03-11T09:00:00.000Z',
+    lastRunAt: null,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const threadStore: ThreadStore = {
+    list: (userId) =>
+      Promise.resolve({ rows: userId === ownerId ? [baseThread] : [], hasMore: false }),
+    get: (userId, threadId): Promise<ThreadDetail | null> =>
+      Promise.resolve(
+        userId === ownerId && threadId === THREAD_ID
+          ? { ...baseThread, turns: [baseTurn], actions: [baseAction] }
+          : null,
+      ),
+    rename: (userId, threadId, title) =>
+      Promise.resolve(
+        userId === ownerId && threadId === THREAD_ID ? { ...baseThread, title } : null,
+      ),
+    remove: (userId, threadId) =>
+      Promise.resolve(
+        userId === ownerId && threadId === THREAD_ID
+          ? { ok: true }
+          : { ok: false, reason: 'not-found' },
+      ),
+  };
+
+  const turnStore: TurnStore = {
+    get: (userId, turnId) =>
+      Promise.resolve(userId === ownerId && turnId === TURN_ID ? baseTurn : null),
+    createTurn: (input) => {
+      if (input.threadId && (input.userId !== ownerId || input.threadId !== THREAD_ID)) {
+        return Promise.resolve({ ok: false, reason: 'not-found' });
+      }
+      const turnId = crypto.randomUUID();
+      const threadId = input.threadId ?? crypto.randomUUID();
+      return Promise.resolve({
+        ok: true,
+        thread: {
+          ...baseThread,
+          id: threadId,
+          title: input.title ?? baseThread.title,
+          busy: true,
+          busyTurnId: turnId,
+        },
+        turn: {
+          ...baseTurn,
+          id: turnId,
+          threadId,
+          kind: input.kind,
+          status: 'queued',
+          userMessage: input.userMessage,
+          parts: [],
+          attempt: 0,
+          finishedAt: null,
+        },
+      });
+    },
+    failUnstarted: () =>
+      Promise.resolve({ ...baseTurn, status: 'failed', errorReason: 'interrupted' }),
+    findForRetry: (userId, turnId) =>
+      Promise.resolve(
+        userId === ownerId && turnId === TURN_ID
+          ? { threadId: THREAD_ID, userMessage: baseTurn.userMessage, model: baseTurn.model }
+          : null,
+      ),
+    stop: (userId, turnId) =>
+      Promise.resolve(
+        userId === ownerId && turnId === TURN_ID ? { ...baseTurn, status: 'stopped' } : null,
+      ),
+    claim: (turnId) =>
+      Promise.resolve(
+        turnId === TURN_ID
+          ? {
+            claimed: true,
+            turnId: TURN_ID,
+            threadId: THREAD_ID,
+            model: 'local:test',
+            attempt: 1,
+            message: baseTurn.userMessage,
+            history: [],
+            recentDecisions: [],
+          }
+          : { claimed: false, status: null },
+      ),
+    renew: () => Promise.resolve({ active: true, stopped: false }),
+    finish: () => Promise.resolve({ finished: true }),
+    expire: () => Promise.resolve({ expired: 0 }),
+  };
+
+  const actionStore: ActionStore = {
+    listPending: (userId) => Promise.resolve(userId === ownerId ? [baseAction] : []),
+    propose: () => Promise.resolve({ ok: true, action: baseAction }),
+    decide: (userId, actionId, decision) =>
+      Promise.resolve(
+        userId === ownerId && actionId === ACTION_ID
+          ? {
+            ok: true,
+            action: {
+              ...baseAction,
+              status: decision === 'approve' ? 'done' : 'refused',
+              decidedAt: NOW.toISOString(),
+            },
+          }
+          : { ok: false, reason: 'not-found' },
+      ),
+  };
+
+  const noteStore: NoteStore = {
+    list: (userId) =>
+      Promise.resolve({ rows: userId === ownerId ? [baseNote] : [], hasMore: false }),
+    get: (userId, noteId) =>
+      Promise.resolve(userId === ownerId && noteId === NOTE_ID ? baseNote : null),
+    save: (userId, input) => {
+      if (input.id && (userId !== ownerId || input.id !== NOTE_ID)) {
+        return Promise.resolve({ ok: false, reason: 'not-found' });
+      }
+      return Promise.resolve({
+        ok: true,
+        note: {
+          ...baseNote,
+          title: input.title,
+          body: input.body,
+          version: (input.version ?? 0) + 1,
+        },
+      });
+    },
+    remove: (userId, noteId) => Promise.resolve(userId === ownerId && noteId === NOTE_ID),
+    searchForTurn: (turnId) => Promise.resolve(turnId === TURN_ID ? [baseNote] : null),
+    readForTurn: (turnId, noteId) =>
+      Promise.resolve(turnId === TURN_ID && noteId === NOTE_ID ? baseNote : null),
+  };
+
+  const taskStore: TaskStore = {
+    list: (userId) => Promise.resolve(userId === ownerId ? [baseTask] : []),
+    get: (userId, taskId) =>
+      Promise.resolve(userId === ownerId && taskId === TASK_ID ? baseTask : null),
+    create: (userId, input) =>
+      Promise.resolve(
+        input.threadId && (userId !== ownerId || input.threadId !== THREAD_ID)
+          ? null
+          : { ...baseTask, title: input.title, message: input.message },
+      ),
+    update: (userId, input) =>
+      Promise.resolve(
+        userId === ownerId && input.taskId === TASK_ID && input.threadId === THREAD_ID
+          ? { ok: true, task: { ...baseTask, title: input.title } }
+          : { ok: false, reason: 'task-not-found' },
+      ),
+    remove: (userId, taskId) => Promise.resolve(userId === ownerId && taskId === TASK_ID),
+    listForTurn: (turnId) => Promise.resolve(turnId === TURN_ID ? [baseTask] : null),
+    listDueIds: () => Promise.resolve([]),
+    claimDueTask: () => Promise.resolve({ status: 'skipped' }),
+  };
+
+  const usageStore: UsageStore = {
+    usageRows: () => Promise.resolve([]),
+  };
+
+  const turns = createTurns({
+    store: turnStore,
+    queue: {
+      enqueue: (id) => {
+        enqueued.push(id);
+        return Promise.resolve();
+      },
+    },
+    models: modelCatalog,
+    dailyLimit: 200_000,
+    now: () => NOW,
+  });
+
+  const app = createAssistantService({
+    threads: createThreads(threadStore, () => NOW),
+    turns,
+    actions: createActions(actionStore, modelCatalog, () => NOW),
+    notes: createNotes(noteStore, () => NOW),
+    tasks: createTasks({
+      store: taskStore,
+      turns,
+      models: modelCatalog,
+      dailyLimit: 200_000,
+      now: () => NOW,
+    }),
+    models: modelCatalog,
+    usage: createUsage(usageStore, 200_000, () => NOW),
+    signIn: {
+      requestCode: () =>
+        Promise.reject(
+          new SignInError('too-many-tries', 'Wait.', { retryAfter: 90, limit: 5 }),
+        ),
+      signIn: () => Promise.reject(new SignInError('wrong-code', 'The code is wrong.')),
+      signOut: (session) => Promise.resolve(void ended.push(session)),
+    },
+    mail: { mode: options.mode ?? 'smtp', inbox: [] },
+    authenticators: [
+      createInternalCredentialAuthenticator({ secret, service: 'assistant' }),
+      sessions,
+    ],
+    port: 0,
+  }).build();
+
+  const call = async (
+    method: string,
+    path: string,
+    token?: string,
+    body?: unknown,
+  ) => {
+    const response = await app.request(`http://localhost/api${path}`, {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+
+  return { call, ended, enqueued, app };
+}
+
+interface AccessEntry {
+  readonly method: string;
+  readonly path: string;
+  readonly body?: unknown;
+  /** Expected status codes for: anonymous, another person, the owner, an internal background job. */
+  readonly expected: {
+    readonly anonymous: number;
+    readonly other: number;
+    readonly owner: number;
+    readonly internal: number;
+  };
+}
+
+const ACCESS_TABLE: Record<string, AccessEntry> = {
+  'health.check': {
+    method: 'GET',
+    path: '/assistant/health',
+    expected: { anonymous: 200, other: 200, owner: 200, internal: 200 },
+  },
+  'account.requestCode': {
+    method: 'POST',
+    path: '/assistant/account/code',
+    body: { email: 'new@example.com' },
+    expected: { anonymous: 429, other: 429, owner: 429, internal: 429 },
+  },
+  'account.signIn': {
+    method: 'POST',
+    path: '/assistant/account/session',
+    body: { email: 'new@example.com', code: '123456' },
+    expected: { anonymous: 422, other: 422, owner: 422, internal: 422 },
+  },
+  'account.signOut': {
+    method: 'DELETE',
+    path: '/assistant/account/session',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+  'account.get': {
+    method: 'GET',
+    path: '/assistant/account',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+  'threads.list': {
+    method: 'GET',
+    path: '/assistant/threads',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+  'threads.get': {
+    method: 'GET',
+    path: `/assistant/threads/${THREAD_ID}`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'threads.rename': {
+    method: 'PUT',
+    path: `/assistant/threads/${THREAD_ID}`,
+    body: { title: 'Updated launch plan' },
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'threads.remove': {
+    method: 'DELETE',
+    path: `/assistant/threads/${THREAD_ID}`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'turns.get': {
+    method: 'GET',
+    path: `/assistant/turns/${TURN_ID}`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'turns.send': {
+    method: 'POST',
+    path: '/assistant/turns',
+    body: { threadId: THREAD_ID, message: 'Check notes' },
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'turns.stop': {
+    method: 'POST',
+    path: `/assistant/turns/${TURN_ID}/stop`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'turns.retry': {
+    method: 'POST',
+    path: `/assistant/turns/${TURN_ID}/retry`,
+    body: {},
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'turns.claim': {
+    method: 'POST',
+    path: `/assistant/internal/turns/${TURN_ID}/claim`,
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'turns.renew': {
+    method: 'POST',
+    path: `/assistant/internal/turns/${TURN_ID}/renew`,
+    body: { attempt: 1 },
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'turns.finish': {
+    method: 'POST',
+    path: `/assistant/internal/turns/${TURN_ID}/finish`,
+    body: {
+      attempt: 1,
+      status: 'done',
+      parts: [{ type: 'text', text: 'Done.' }],
+      errorReason: null,
+      tokensIn: 10,
+      tokensOut: 5,
+      durationMs: 100,
+    },
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'turns.expire': {
+    method: 'POST',
+    path: '/assistant/internal/turns/expire',
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'actions.list': {
+    method: 'GET',
+    path: '/assistant/actions',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+  'actions.decide': {
+    method: 'POST',
+    path: `/assistant/actions/${ACTION_ID}/decide`,
+    body: { decision: 'approve' },
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'actions.propose': {
+    method: 'POST',
+    path: '/assistant/internal/actions',
+    body: {
+      turnId: TURN_ID,
+      attempt: 1,
+      toolCallId: 'call-1',
+      toolName: 'save_note',
+      title: 'Save note',
+      input: { title: 'Note', body: 'Body' },
+    },
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'notes.list': {
+    method: 'GET',
+    path: '/assistant/notes',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+  'notes.get': {
+    method: 'GET',
+    path: `/assistant/notes/${NOTE_ID}`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'notes.save': {
+    method: 'POST',
+    path: '/assistant/notes',
+    body: { id: NOTE_ID, version: 1, title: 'Updated', body: 'Body' },
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'notes.remove': {
+    method: 'DELETE',
+    path: `/assistant/notes/${NOTE_ID}`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'notes.search': {
+    method: 'POST',
+    path: '/assistant/internal/notes/search',
+    body: { turnId: TURN_ID, query: 'launch' },
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'notes.read': {
+    method: 'POST',
+    path: '/assistant/internal/notes/read',
+    body: { turnId: TURN_ID, noteId: NOTE_ID },
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'tasks.list': {
+    method: 'GET',
+    path: '/assistant/tasks',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+  'tasks.get': {
+    method: 'GET',
+    path: `/assistant/tasks/${TASK_ID}`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'tasks.create': {
+    method: 'POST',
+    path: '/assistant/tasks',
+    body: {
+      title: 'Weekly check',
+      message: 'Review notes',
+      threadId: THREAD_ID,
+      schedule: { kind: 'daily', timeOfDay: '09:00', timezone: 'UTC' },
+    },
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'tasks.update': {
+    method: 'PUT',
+    path: `/assistant/tasks/${TASK_ID}`,
+    body: {
+      title: 'Updated daily brief',
+      message: 'Summarize updates',
+      threadId: THREAD_ID,
+      schedule: { kind: 'daily', timeOfDay: '10:00', timezone: 'UTC' },
+      paused: false,
+    },
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'tasks.remove': {
+    method: 'DELETE',
+    path: `/assistant/tasks/${TASK_ID}`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'tasks.start': {
+    method: 'POST',
+    path: `/assistant/tasks/${TASK_ID}/start`,
+    expected: { anonymous: 401, other: 404, owner: 200, internal: 403 },
+  },
+  'tasks.startDue': {
+    method: 'POST',
+    path: '/assistant/internal/tasks/start-due',
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'tasks.listForTurn': {
+    method: 'POST',
+    path: '/assistant/internal/tasks/for-turn',
+    body: { turnId: TURN_ID },
+    expected: { anonymous: 401, other: 403, owner: 403, internal: 200 },
+  },
+  'models.list': {
+    method: 'GET',
+    path: '/assistant/models',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+  'usage.get': {
+    method: 'GET',
+    path: '/assistant/usage?days=7',
+    expected: { anonymous: 401, other: 200, owner: 200, internal: 403 },
+  },
+};
+
+Deno.test('every procedure answers each kind of caller as the table says', async () => {
+  const discovered = discoverContractProcedures(AssistantContractV1).sort();
+  const listed = Object.keys(ACCESS_TABLE).sort();
+  assertEquals(listed, discovered, 'A procedure has no row in the access table.');
+
+  const callers: readonly (readonly [keyof AccessEntry['expected'], string | undefined])[] = [
+    ['anonymous', undefined],
+    ['other', 'other'],
+    ['owner', 'owner'],
+    ['internal', internalToken],
+  ];
+
+  for (const [procedure, entry] of Object.entries(ACCESS_TABLE)) {
+    for (const [callerName, token] of callers) {
+      const { call } = createFixture();
+      const { status } = await call(entry.method, entry.path, token, entry.body);
+      assertEquals(
+        status,
+        entry.expected[callerName],
+        `${procedure} as ${callerName}: expected ${entry.expected[callerName]}, got ${status}`,
+      );
+    }
+  }
+});
+
+Deno.test('an oversized body is rejected and the local inbox only answers locally', async () => {
+  const { call, app } = createFixture({ mode: 'inbox' });
+  const huge = await call('POST', '/assistant/notes', 'owner', {
+    title: 'Big',
+    body: 'x'.repeat(300_000),
+  });
+  assertEquals(huge.status, 413);
+
+  const here = { remoteAddr: { transport: 'tcp' as const, hostname: '127.0.0.1', port: 5000 } };
+  const inbox = await app.request('http://localhost/inbox', {}, here);
+  assertEquals(inbox.status, 200);
+  const smtp = await createFixture({ mode: 'smtp' }).app.request(
+    'http://localhost/inbox',
+    {},
+    here,
+  );
+  assert(smtp.status !== 200);
+});

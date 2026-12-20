@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from '@std/assert';
+import { DEFAULT_STARTER_REGISTRY } from '../../../kernel/application/registries/starter-registry.ts';
 import type { InitPipelineContext } from '../../../kernel/application/scaffold/context.ts';
 import { validateOptions } from '../../../kernel/application/scaffold/validate-init.ts';
 import { SHOP_STARTER } from '../../../kernel/domain/scaffold/starters.ts';
@@ -20,10 +21,11 @@ Deno.test('init --from rejects unknown starters before writing', async () => {
     prompt: noopPrompt,
   });
 
+  const names = DEFAULT_STARTER_REGISTRY.entries().map(([id]) => id);
   await assertRejects(
     () => command.parse(['--from', 'api-only']),
     Error,
-    'Unknown starter "api-only". Available starters: shop, analytics.',
+    `Unknown starter "api-only". Available starters: ${names.join(', ')}.`,
   );
 });
 

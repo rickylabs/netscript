@@ -1,0 +1,66 @@
+/** The notes of a person, and the form that changes one. Server only. */
+import type { Note } from '../../../contracts/versions/v1/assistant.contract.ts';
+import { appRoutes } from '../router.ts';
+import { assistantClient } from './assistant.ts';
+import { explain, problem, read, redirect, refuseForeign } from './calls.ts';
+import { type FormState, refused, textOf } from './forms.ts';
+import { listInput } from './lists.ts';
+
+export const noteAddress = ({ id }: Pick<Note, 'id'>): string =>
+  appRoutes.note.href({ path: { note: id } });
+
+export function loadNotes(request: Request) {
+  const { client, context } = assistantClient(request);
+  return read('Notes', () => client.notes.list(listInput(request), { context }));
+}
+
+export function loadNote(request: Request, noteId: string) {
+  const { client, context } = assistantClient(request);
+  return read('Note', () => client.notes.get({ noteId }, { context }));
+}
+
+/** `version` is the one that the person has opened. The service refuses to replace a newer one. */
+export type NoteForm = FormState<'title' | 'body' | 'version'>;
+
+export const noteForm = ({ title, body, version }: Note): NoteForm => ({
+  values: { title, body, version: String(version) },
+  errors: {},
+});
+
+/** Save a note or delete it. Without an identifier, the form creates one. */
+export async function submitNote(request: Request, id?: string): Promise<Response | NoteForm> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = assistantClient(request);
+  if (id && form.has('remove')) {
+    try {
+      await client.notes.remove({ noteId: id }, { context });
+      return redirect(appRoutes.notes.href());
+    } catch (error) {
+      return { values: {}, errors: {}, problem: explain(error) };
+    }
+  }
+  const values = {
+    title: textOf(form, 'title'),
+    body: String(form.get('body') ?? ''),
+    version: textOf(form, 'version'),
+  };
+  if (!values.title) return { values, errors: { title: 'Enter a title.' } };
+  try {
+    const version = id ? Number(values.version) : undefined;
+    const note = await client.notes.save({ ...values, id, version }, { context });
+    return redirect(noteAddress(note));
+  } catch (error) {
+    if (!id || problem(error, 'status') !== 409) return refused(values, error);
+    const current = await loadNote(request, id);
+    if (current.state !== 'ready') return { values, errors: {}, problem: explain(error) };
+    // The next "Save" replaces the version that the person knows about now.
+    return {
+      values: { ...values, version: String(current.data.version) },
+      errors: {},
+      problem: 'This note has changed since you opened it. Your text is still here. ' +
+        'Save it to replace the other text, or open the note to see that text.',
+    };
+  }
+}

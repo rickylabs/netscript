@@ -81,13 +81,11 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['router.ts', TEMPLATE_KEYS.analyticsRouter],
   ['static/collect.js', TEMPLATE_KEYS.analyticsCollectScript],
   ['assets/analytics.css', TEMPLATE_KEYS.analyticsCss],
-  ['islands/WorkspaceCommands.tsx', TEMPLATE_KEYS.analyticsCommands],
   ['islands/CodeSample.tsx', TEMPLATE_KEYS.analyticsCodeSample],
   ['islands/LiveReport.tsx', TEMPLATE_KEYS.analyticsLiveReport],
   ['lib/account.ts', TEMPLATE_KEYS.analyticsAccount],
   ['lib/analytics.ts', TEMPLATE_KEYS.analyticsClient],
   ['lib/collect.ts', TEMPLATE_KEYS.analyticsCollect],
-  ['lib/forms.ts', TEMPLATE_KEYS.analyticsForms],
   ['lib/funnels.ts', TEMPLATE_KEYS.analyticsFunnelCalls],
   ['lib/members.ts', TEMPLATE_KEYS.analyticsMemberCalls],
   ['lib/reports.ts', TEMPLATE_KEYS.analyticsReportCalls],
@@ -95,7 +93,6 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
   ['lib/workspaces.ts', TEMPLATE_KEYS.analyticsWorkspaceCalls],
   ['lib/workspace-navigation.ts', TEMPLATE_KEYS.analyticsWorkspaceNavigation],
   ['routes/_layout.tsx', TEMPLATE_KEYS.analyticsLayout],
-  ['routes/index.ts', TEMPLATE_KEYS.analyticsHomeRoute],
   ['routes/api/collect.ts', TEMPLATE_KEYS.analyticsCollectRoute],
   ['routes/(_components)/funnel-form.tsx', TEMPLATE_KEYS.analyticsFunnelForm],
   ['routes/(_components)/ranked-list.tsx', TEMPLATE_KEYS.analyticsRankedList],
@@ -122,36 +119,3 @@ const appFiles: readonly (readonly [string, TemplateKey])[] = [
     [`routes/workspaces/[workspace]/sites/[site]/${path}`, template] as const
   ),
 ];
-
-/** Parts of the ordinary scaffold that the analytics starter does not use. */
-export function unusedFiles(app: string): readonly string[] {
-  return [
-    ...[
-      'adapters/prisma-site-repository.ts',
-      'adapters/record-activity.ts',
-      'application/site.ts',
-      'domain/record-activity.ts',
-      'domain/site.ts',
-      'domain/site_test.ts',
-    ].map((path) => `services/analytics/src/${path}`),
-    ...[
-      'WEB-LAYER.md',
-      'islands/RecordTable.tsx',
-      'islands/SettingsForm.tsx',
-      'lib/scaffold-capabilities.ts',
-      'lib/scaffold-contract.ts',
-      'lib/scaffold-overview.ts',
-      'lib/scaffold-plugin-capabilities.ts',
-      'lib/scaffold-projections.ts',
-      'lib/scaffold-records.ts',
-      'routes/(_components)',
-      'routes/(_shared)',
-      'routes/dashboard.tsx',
-      'routes/examples',
-      'routes/index.tsx',
-      'routes/partials',
-      'routes/records',
-      'routes/settings.tsx',
-    ].map((path) => `apps/${app}/${path}`),
-  ];
-}

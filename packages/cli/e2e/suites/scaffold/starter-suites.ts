@@ -26,8 +26,8 @@ interface StarterSuite {
   readonly gates: Readonly<
     Record<'init' | 'setup' | 'check' | 'build' | 'start' | 'walkthrough', GateId>
   >;
-  /** Further gates after the walk through the app. */
-  readonly more?: SuiteDefinition['gates'];
+  /** Test the seed before the running app or the walk can change it. */
+  readonly database?: GateId;
 }
 
 /** Follow the documented steps of a starter without any extra wiring. */
@@ -86,6 +86,7 @@ function createStarterSuite(suite: StarterSuite, overrides: Partial<RunOptions>)
         (context) => context.project.projectRoot,
       ),
       ...createGeneratedAppCheckGates(),
+      ...(suite.database ? databaseGates(suite.database, suite.starter, overrides) : []),
       commandGate(
         gates.start,
         'Start the documented Aspire runtime',
@@ -102,7 +103,6 @@ function createStarterSuite(suite: StarterSuite, overrides: Partial<RunOptions>)
         generatedAppName(context),
         context.project.projectName,
       ]),
-      ...suite.more ?? [],
       ...createCleanupGates(),
     ],
   };
@@ -127,6 +127,47 @@ export const createShowcaseSuite = (overrides: Partial<RunOptions> = {}): SuiteD
     },
   }, overrides);
 
+/** This gate copies the file of the database, so it runs only with SQLite. */
+const databaseGates = (
+  gate: GateId,
+  starter: StarterId,
+  overrides: Partial<RunOptions>,
+): SuiteDefinition['gates'] =>
+  (overrides.database ?? 'sqlite') !== 'sqlite' ? [] : [
+    commandGate(
+      gate,
+      'Change the same data at the same time on a copy of the database',
+      GATE_PHASE.DATABASE,
+      (context) => [
+        'deno',
+        'run',
+        '-A',
+        `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/showcase/probe-database.ts`,
+        context.project.projectRoot,
+        starter,
+      ],
+    ),
+  ];
+
+export const createAssistantSuite = (overrides: Partial<RunOptions> = {}): SuiteDefinition =>
+  createStarterSuite({
+    id: SCAFFOLD.ASSISTANT,
+    title: SCAFFOLD_TITLE.ASSISTANT,
+    description: 'Documented init and setup, live answers, approvals, notes, tasks and access.',
+    starter: 'assistant',
+    probe: 'showcase/probe-assistant.ts',
+    walkthrough: 'Ask the test model, approve its change and run a planned task',
+    gates: {
+      init: GATE.ASSISTANT_INIT,
+      setup: GATE.ASSISTANT_SETUP,
+      check: GATE.ASSISTANT_CHECK,
+      build: GATE.ASSISTANT_BUILD,
+      start: GATE.ASSISTANT_START,
+      walkthrough: GATE.ASSISTANT_WALKTHROUGH,
+    },
+    database: GATE.ASSISTANT_DATABASE,
+  }, overrides);
+
 export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): SuiteDefinition =>
   createStarterSuite({
     id: SCAFFOLD.ANALYTICS,
@@ -143,20 +184,5 @@ export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): Suite
       start: GATE.ANALYTICS_START,
       walkthrough: GATE.ANALYTICS_WALKTHROUGH,
     },
-    // This gate copies the file of the database, so it runs only with SQLite.
-    more: (overrides.database ?? 'sqlite') !== 'sqlite' ? [] : [
-      commandGate(
-        GATE.ANALYTICS_DATABASE,
-        'Change the same data at the same time on a copy of the database',
-        GATE_PHASE.BEHAVIOR,
-        (context) => [
-          'deno',
-          'run',
-          '-A',
-          `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/showcase/probe-database.ts`,
-          context.project.projectRoot,
-          'analytics',
-        ],
-      ),
-    ],
+    database: GATE.ANALYTICS_DATABASE,
   }, overrides);

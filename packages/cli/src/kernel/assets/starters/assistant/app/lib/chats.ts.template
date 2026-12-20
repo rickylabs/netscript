@@ -1,0 +1,184 @@
+/** The chats of a person, and the forms that change them. Server only. */
+import type {
+  Action,
+  ModelInfo,
+  ThreadDetail,
+  ThreadSummary,
+  Turn,
+} from '../../../contracts/versions/v1/assistant.contract.ts';
+import { appRoutes } from '../router.ts';
+import { assistantClient } from './assistant.ts';
+import { explain, isInvalid, isNotFound, read, redirect, refuseForeign } from './calls.ts';
+import { type FormState, refused, textOf } from './forms.ts';
+import { listInput } from './lists.ts';
+
+/** The address of a chat. It opens at the end, where the latest answer is. */
+export const chatAddress = ({ id }: Pick<ThreadSummary, 'id'>): string =>
+  `${appRoutes.chat.href({ path: { thread: id } })}#latest`;
+
+export async function loadModels(request: Request): Promise<readonly ModelInfo[]> {
+  const { client, context } = assistantClient(request);
+  // Without this list the service takes its first model.
+  const models = await read('Models', () => client.models.list(undefined, { context }));
+  return models.state === 'ready' ? models.data.data : [];
+}
+
+export function loadChat(request: Request, threadId: string) {
+  const { client, context } = assistantClient(request);
+  return read('Chat', async (): Promise<OpenChat> => {
+    const [chat, models] = await Promise.all([
+      client.threads.get({ threadId }, { context }),
+      loadModels(request),
+    ]);
+    return { chat, models };
+  });
+}
+
+export interface OpenChat {
+  readonly chat: ThreadDetail;
+  readonly models: readonly ModelInfo[];
+}
+
+/** One turn of a chat, with the number of proposals that wait for a decision. */
+export interface OpenTurn extends OpenChat {
+  readonly turn: Turn;
+  readonly approvals: number | undefined;
+}
+
+export async function loadTurn(
+  request: Request,
+  threadId: string,
+  target: { turnId: string } | { actionId: string },
+) {
+  const [open, approvals] = await Promise.all([
+    loadChat(request, threadId),
+    loadApprovals(request),
+  ]);
+  if (open.state !== 'ready') return open;
+  const turnId = 'turnId' in target
+    ? target.turnId
+    : open.data.chat.actions.find(({ id }) => id === target.actionId)?.turnId;
+  const turn = open.data.chat.turns.find(({ id }) => id === turnId);
+  if (!turn) return { state: 'missing' as const };
+  const count = approvals.state === 'ready' ? approvals.data.data.length : undefined;
+  return { state: 'ready' as const, data: { ...open.data, turn, approvals: count } };
+}
+
+export function loadChats(request: Request) {
+  const { client, context } = assistantClient(request);
+  return read('Chats', () => client.threads.list(listInput(request), { context }));
+}
+
+/** The latest chats and the number of open approvals, for the navigation of every page. */
+export async function loadNavigation(request: Request) {
+  const { client, context } = assistantClient(request);
+  const [chats, approvals] = await Promise.all([
+    read('Latest chats', () => client.threads.list({ limit: 8 }, { context })),
+    read('Approvals', () => client.actions.list(undefined, { context })),
+  ]);
+  return {
+    chats: chats.state === 'ready' ? chats.data.data : [],
+    approvals: approvals.state === 'ready' ? approvals.data.data.length : 0,
+  };
+}
+
+export function loadApprovals(request: Request) {
+  const { client, context } = assistantClient(request);
+  return read('Approvals', () => client.actions.list(undefined, { context }));
+}
+
+export type ChatForm = FormState<'message' | 'model'>;
+
+/** What a form of a chat did: a new answer is on its way, or a proposal is decided. */
+export type ChatChange =
+  | { readonly kind: 'answering'; readonly turn: Turn }
+  | { readonly kind: 'decided'; readonly action: Action }
+  | { readonly kind: 'refused'; readonly form: ChatForm; readonly actionId?: string };
+
+/** Send a message, try an answer again, or decide about a proposal. */
+export async function changeChat(
+  request: Request,
+  threadId?: string,
+): Promise<Response | ChatChange> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = assistantClient(request);
+  const decision = (['approve', 'refuse'] as const).find((name) => form.has(name));
+  if (decision) {
+    const actionId = textOf(form, decision);
+    try {
+      const action = await client.actions.decide({ actionId, decision }, { context });
+      return { kind: 'decided', action };
+    } catch (error) {
+      return {
+        kind: 'refused',
+        actionId,
+        form: { values: {}, errors: {}, problem: explain(error) },
+      };
+    }
+  }
+  const values = { message: String(form.get('message') ?? ''), model: textOf(form, 'model') };
+  if (!form.has('retry') && !values.message.trim()) {
+    const problem = 'Write a message first.';
+    return { kind: 'refused', form: { values, errors: {}, problem } };
+  }
+  const model = values.model || undefined;
+  try {
+    const { turn } = form.has('retry')
+      ? await client.turns.retry({ turnId: textOf(form, 'retry') }, { context })
+      : await client.turns.send({ threadId, message: values.message, model }, { context });
+    return { kind: 'answering', turn };
+  } catch (error) {
+    const state = refused<'message' | 'model'>(values, error);
+    const problem = state.problem ?? state.errors.message ?? state.errors.model;
+    return { kind: 'refused', form: { ...state, problem } };
+  }
+}
+
+/** Rename a chat, or delete it with everything in it. */
+export async function editChat(
+  request: Request,
+  threadId: string,
+): Promise<Response | FormState<'title'>> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = assistantClient(request);
+  if (form.has('remove')) {
+    try {
+      await client.threads.remove({ threadId }, { context });
+      return redirect(appRoutes.chats.href());
+    } catch (error) {
+      return { values: {}, errors: {}, problem: explain(error) };
+    }
+  }
+  const values = { title: textOf(form, 'title') };
+  if (!values.title) return { values, errors: { title: 'Enter a title.' } };
+  try {
+    await client.threads.rename({ threadId, ...values }, { context });
+    return redirect(chatAddress({ id: threadId }));
+  } catch (error) {
+    return refused(values, error);
+  }
+}
+
+/** Stop an answer. The worker saves the text so far. */
+export async function stopTurn(
+  request: Request,
+  threadId: string,
+  turnId: string,
+): Promise<Response> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const { client, context } = assistantClient(request);
+  try {
+    const turn = await client.turns.get({ turnId }, { context });
+    if (turn.threadId !== threadId) return new Response(null, { status: 404 });
+    await client.turns.stop({ turnId }, { context });
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    if (isNotFound(error) || isInvalid(error)) return new Response(null, { status: 404 });
+    return new Response(explain(error), { status: 503 });
+  }
+}

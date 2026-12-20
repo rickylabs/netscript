@@ -61,27 +61,13 @@ async function main(args: string[]): Promise<void> {
     console.log(`${block.sourcePath}:${block.openingLine} — ${block.exemptionReason}`);
   }
 
-  // Check docs/content/ as a second root when running the default repository snippet check.
+  // A block of docs/content/ is often an excerpt of a file in the example project, so it does not
+  // compile alone. This task reads the fences and checks the CLI examples. Rule R1 of `docs:grade`
+  // compiles the blocks.
   if (negativeCase === undefined && explicitSiteRoot === undefined) {
     const contentRoot = join(repositoryRoot, 'docs/content');
-    let hasContent = false;
-    try {
-      hasContent = (await Deno.stat(contentRoot)).isDirectory;
-    } catch {
-      hasContent = false;
-    }
-    if (hasContent) {
-      const contentAnalysis = await analyzeSnippetSite(contentRoot, { enforceCoverage: false });
-      if (!args.includes('--extract-only') && contentAnalysis.census.checked > 0) {
-        const contentResult = await compileSnippetAnalysis(contentAnalysis, repositoryRoot);
-        if (contentResult.code !== 0) {
-          console.error(`docs/content ${formatSnippetCensus(contentAnalysis.census, 'FAIL')}`);
-          console.error(contentResult.diagnostics.trimEnd());
-          Deno.exit(contentResult.code);
-        }
-      }
-      console.log(`docs/content ${formatSnippetCensus(contentAnalysis.census)}`);
-    }
+    const { census } = await analyzeSnippetSite(contentRoot, { enforceCoverage: false });
+    console.log(`docs/content: ${census.scanned} blocks read, ${census.tsLike} TypeScript blocks.`);
   }
 }
 
