@@ -305,9 +305,9 @@ Deno.test('init --preset applies a code with fonts, writes exact fontImports, an
     await fs.readFile('/workspace/apps/with-fonts/assets/theme-preset.json'),
   );
   assertEquals(presetWithFonts.fontImports, [
-    'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap',
-    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap',
-    'https://fonts.googleapis.com/css2?family=Newsreader:wght@700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Newsreader:wght@300;400;500;600;700;800&display=swap',
   ]);
 
   // An app created without own fonts has the exact same theme-preset.json (no fontImports field).

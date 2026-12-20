@@ -86,7 +86,8 @@ export const PAYLOAD_BUDGETS = {
   //   browser-measured 36,233 raw / 14,371 gzip.
   // + Rows for a font pair and four fonts. The names in their own fonts are a stylesheet that loads
   //   when the group opens: browser-measured 38,473 raw / 15,202 gzip.
-  builderJavaScript: { raw: 38_700, gzip: 15_300 },
+  // + The corrections of its review: browser-measured 38,676 raw / 15,316 gzip.
+  builderJavaScript: { raw: 38_900, gzip: 15_400 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   previewJavaScript: { raw: 120_000, gzip: 38_600 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
