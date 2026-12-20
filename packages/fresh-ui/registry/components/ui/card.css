@@ -90,6 +90,10 @@
 }
 .ns-card__action {
   grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+.ns-card__header:has(> .ns-card__description) > .ns-card__action {
   grid-row: 1 / span 2;
   align-self: start;
 }

@@ -14,6 +14,9 @@
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  /* As tall as a line of the label, so the box stands at its middle. */
+  min-block-size: calc(var(--ns-text-sm) * 1.4);
 }
 
 .ns-choice__body {
@@ -55,6 +58,14 @@
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & :is([data-scope='checkbox'], [data-scope='switch'])[data-part='root'][data-disabled='true'] {
     opacity: calc(var(--ns-state-disabled-opacity) / 100);
+  }
+
+  & .ns-choice {
+    gap: var(--ns-space-2);
+  }
+
+  & .ns-choice__control {
+    min-block-size: var(--ns-leading-body);
   }
 
   & :is([data-scope='checkbox'], [data-scope='switch'])[data-part='label'] {

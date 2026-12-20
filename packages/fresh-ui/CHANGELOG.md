@@ -20,6 +20,56 @@
   component wins over them. Figures in a joined `StatsGrid` keep their distance to the frame,
   `ButtonGroup` with the size `sm` or `lg` changes the height of its buttons, and a `Card` with the
   variant `rule` has no tint behind its footer.
+- `ResponsiveTable` follows the width of its container instead of the screen. In a narrow column it
+  shows rows with labels, and a table of medium width no longer loses its last column. Inside a `Card`
+  it draws no second frame, and its text starts in line with the title. In Studio Utility the lines
+  between the rows start there, and the text stands one cell padding inside. The text of a column
+  heading stays on one line, so a cell can wrap instead. `captionHidden` keeps the caption for screen
+  readers only.
+- `Stepper` writes the titles below the steps when its container is narrow, and a step keeps the width
+  of the longest word in its title.
+- `Calendar` uses the width of its container up to 22rem, the days of a range join, and the number of
+  today is heavier.
+- `Slider` writes its value above the track. It covered the next element before. The track has more
+  contrast with the page.
+- Show the chosen state in dark Studio themes: the dot of `RadioGroup`, the thumb and range of
+  `Slider`, the chosen days of `Calendar` and the steps of `Stepper` had almost the color of the page.
+  In the other themes, a chosen radio button has the fill of a chosen checkbox.
+- `Badge`: `dot={false}` removes the status dot for a plain count. Studio Utility draws the dot as a
+  square.
+- Every `Button` has the look of Studio Utility, also when another component uses it as its part. The
+  buttons of `AlertDialog` and the trigger of a menu had smaller text.
+- Parts of `AlertDialog`, `RadioGroup` and `Stepper` no longer change a component inside them, such as
+  a checkbox in the dialog.
+- The body of a `RadioGroup` option fills its row, so a price can stand at the end.
+- The box of `Checkbox` and the track of `Switch` stand at the middle of the first line of the label.
+- `Progress` with the variant `secondary` stands out from its track in light and dark themes.
+- The separators of `Item.Group` stay straight when the items have round corners.
+- The figure of `StatsGrid.Card` becomes smaller in a narrow card. It broke inside the number. Four
+  cards that do not fit in one row stand two and two, and the arrow of a change stands beside it in
+  an application with Tailwind. In Studio Utility a card has more space above and below its text.
+- A top bar with round corners floats inside the frame of its theme, as in Studio Cloud. It touched the
+  edge of the window, so the page showed in its corners. With navigation in the top bar, the bar is one
+  surface behind the navigation and the search.
+- The current page in the navigation has the background `--ns-nav-active` of its theme. Only the style
+  of Studio Utility used this color before, and there it is transparent. The rows of the sidebar keep a
+  distance to its edges, and the name of the app stands in line with their labels. `ns-one` and pages
+  without a theme do not change.
+- `ButtonGroup` marks the chosen button with the color of a selection: set `aria-current` on a link or
+  `aria-pressed` on a button. The button keeps this color under the pointer.
+- The title of a page header becomes smaller on a phone, so a long word fits.
+- `Avatar` has the corners of its theme. It was a circle in every theme except Studio Utility.
+- A small icon button is square at the size `sm` in Studio Utility, also the one that opens the sidebar.
+- The corner of `Checkbox` follows the theme. In Studio Cloud the box was a circle, like a radio
+  button.
+- `CommandPalette`: `icon` of an item accepts a drawn icon.
+- The sidebar of Studio Utility keeps the place of the mark in every item, so the name of the current
+  page stands in line with the others. The rows are lower on a desktop screen. The icon sidebar draws
+  a frame around the current page.
+- `Badge` in Studio Utility has the monospace font of the small headings, and its `outline` has the
+  color of the text.
+- `Card.Action` next to a title without a description adds no height.
+- A link in the actions of `Alert` and `InlineNotice` starts in line with the text.
 - Format every stylesheet of the registry. `deno fmt` in an application no longer changes a copied
   component, so the copy does not count as edited.
 - Add component slots that a theme can place and draw:

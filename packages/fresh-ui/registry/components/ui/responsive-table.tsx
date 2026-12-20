@@ -22,6 +22,8 @@ export interface ResponsiveTableProps<Row>
   rows: readonly Row[];
   getRowKey: (row: Row, index: number) => string | number;
   caption?: Renderable;
+  /** Keep the caption as the name of the table for screen readers, without showing it. */
+  captionHidden?: boolean;
   emptyState?: Renderable;
   summary?: Renderable;
   class?: string;
@@ -37,6 +39,7 @@ export function ResponsiveTable<Row>(
     rows,
     getRowKey,
     caption,
+    captionHidden = false,
     emptyState = 'No records to display.',
     summary,
     class: className,
@@ -58,6 +61,7 @@ export function ResponsiveTable<Row>(
               class='ns-responsive-table__caption'
               data-part='caption'
               data-scope='table'
+              data-hidden={captionHidden ? 'true' : undefined}
             >
               {caption}
             </caption>

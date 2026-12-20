@@ -32,7 +32,7 @@
 }
 
 :where(.ns-progress)[data-variant='secondary'] .ns-progress__bar {
-  background: var(--ns-secondary);
+  background: var(--ns-secondary-text);
 }
 
 :where(.ns-progress)[data-variant='success'] .ns-progress__bar {

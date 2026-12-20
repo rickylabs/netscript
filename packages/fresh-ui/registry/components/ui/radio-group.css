@@ -1,10 +1,14 @@
 .ns-radio-group {
+  --ns-radio-ring: var(--ns-primary);
+  --ns-radio-fill: var(--ns-primary);
+  --ns-radio-dot: var(--ns-primary-fg);
   border: 0;
   margin: 0;
   padding: 0;
   color: var(--ns-fg);
 }
-.ns-radio-group legend {
+.ns-radio-group > legend {
+  padding: 0;
   margin-block-end: var(--ns-space-2);
   font-size: var(--ns-text-strong);
   font-weight: var(--ns-weight-strong);
@@ -14,7 +18,7 @@
   flex-direction: column;
   gap: var(--ns-space-2);
 }
-.ns-radio-group[data-orientation='horizontal'] .ns-radio-group__options {
+.ns-radio-group[data-orientation='horizontal'] > .ns-radio-group__options {
   flex-direction: row;
   flex-wrap: wrap;
 }
@@ -30,7 +34,7 @@
   position: relative;
   flex: none;
 }
-.ns-radio-group input {
+.ns-radio-group__control > input {
   appearance: none;
   inline-size: var(--ns-space-4);
   block-size: var(--ns-space-4);
@@ -40,43 +44,53 @@
   margin: 0;
   cursor: inherit;
 }
-.ns-radio-group [data-part='indicator'] {
+.ns-radio-group__control > [data-part='indicator'] {
   position: absolute;
   pointer-events: none;
   inline-size: var(--ns-space-2);
   block-size: var(--ns-space-2);
   border-radius: 50%;
-  background: var(--ns-primary);
+  background: var(--ns-radio-dot);
   visibility: hidden;
 }
-.ns-radio-group input:checked {
-  border-color: var(--ns-primary);
+.ns-radio-group__control > input:checked {
+  background: var(--ns-radio-fill);
+  border-color: var(--ns-radio-ring);
 }
-.ns-radio-group input:checked + [data-part='indicator'] {
+.ns-radio-group__control > input:checked + [data-part='indicator'] {
   visibility: visible;
 }
-.ns-radio-group input:focus-visible,
-.ns-radio-group input[data-state='focus'] {
+.ns-radio-group__control > input:focus-visible,
+.ns-radio-group__control > input[data-state='focus'] {
   outline: 2px solid var(--ns-ring);
   outline-offset: 2px;
 }
-.ns-radio-group [data-part='body'] {
+.ns-radio-group__option > [data-part='body'] {
+  flex: 1 1 auto;
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
   gap: var(--ns-space-1);
 }
-.ns-radio-group [data-part='label'] {
+.ns-radio-group__option > [data-part='body'] > [data-part='label'] {
   font-size: var(--ns-text-strong);
   font-weight: var(--ns-weight-strong);
 }
-.ns-radio-group [data-part='description'] {
+.ns-radio-group__option > [data-part='body'] > [data-part='description'] {
   font-size: var(--ns-text-small);
   color: var(--ns-muted-fg);
 }
-.ns-radio-group__option:has(input:disabled) {
+.ns-radio-group__option:has(> .ns-radio-group__control > input:disabled) {
   opacity: 0.38;
   cursor: not-allowed;
 }
-.ns-radio-group[data-state='invalid'] input {
+.ns-radio-group[data-state='invalid'] .ns-radio-group__control > input {
   border-color: var(--ns-destructive);
+}
+
+/* Studio draws a dot in a ring. Its primary fill can be as dark as the page. */
+:root:where([data-theme='studio'], [data-theme='studio-utility']) .ns-radio-group {
+  --ns-radio-ring: var(--ns-primary-stroke);
+  --ns-radio-fill: var(--ns-card);
+  --ns-radio-dot: var(--ns-primary-text);
 }

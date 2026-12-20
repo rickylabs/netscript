@@ -142,6 +142,22 @@ export const compositeFixtures: readonly ContractRenderFixture[] = [
     parts: ['caption', 'head', 'body', 'row', 'cell', 'summary'],
   },
   {
+    component: 'table',
+    props: ['captionHidden'],
+    scenario: 'caption for screen readers only',
+    render: () => (
+      <ResponsiveTable
+        columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
+        rows={['Ada']}
+        getRowKey={(name) => name}
+        caption='People'
+        captionHidden
+      />
+    ),
+    parts: ['caption'],
+    attributes: ['data-hidden'],
+  },
+  {
     component: 'data-table',
     props: [],
     scenario: 'sections',

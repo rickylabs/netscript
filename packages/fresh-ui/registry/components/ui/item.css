@@ -77,8 +77,16 @@
   outline: 2px solid var(--ns-ring);
   outline-offset: 2px;
 }
+/* A line of its own, so it stays straight where the item has round corners. */
 .ns-item-group[data-separators='true'] > .ns-item + .ns-item {
-  border-block-start-color: var(--ns-border);
+  position: relative;
+}
+.ns-item-group[data-separators='true'] > .ns-item + .ns-item::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(-1 * var(--ns-border-width));
+  border-block-start: var(--ns-border-width) solid var(--ns-border);
 }
 
 .ns-item [data-part='title'] a {

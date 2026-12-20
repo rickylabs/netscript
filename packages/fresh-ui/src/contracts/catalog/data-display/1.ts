@@ -160,6 +160,11 @@ export const data_display_1: readonly ComponentContract[] = [
         'kind': 'slot',
         'description': 'Decorative icon before the label, hidden from screen readers.',
       },
+      'dot': {
+        'kind': 'boolean',
+        'default': true,
+        'description': 'False removes the status dot, for example for a plain count.',
+      },
       'remove': {
         'kind': 'boolean',
       },
@@ -171,7 +176,7 @@ export const data_display_1: readonly ComponentContract[] = [
       {
         'name': 'dot',
         'when':
-          'always present; each theme decides whether to draw it, and an icon takes its place',
+          'unless dot is false; each theme decides whether to draw it, and an icon takes its place',
       },
       {
         'name': 'icon',
@@ -206,6 +211,7 @@ export const data_display_1: readonly ComponentContract[] = [
       },
     },
     'booleans': [
+      'dot',
       'remove',
     ],
     'slots': [
