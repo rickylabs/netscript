@@ -20,7 +20,7 @@ Move an operation from the web process to an HTTP service without changing the t
 
 <!-- role: meta -->
 
-[Service placement](/explore/?path=service-placement)
+[Service placement](/explore/?view=system&scenario=service-placement&scale=path&path=service-placement)
 
 <!-- role: section -->
 

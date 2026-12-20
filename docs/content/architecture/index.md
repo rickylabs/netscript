@@ -19,7 +19,7 @@ decides where it runs.
 
 <!-- role: meta -->
 
-[System map](/explore/?scale=map)
+[System map](/explore/?view=system&scenario=service-placement&scale=map&path=service-placement)
 
 <!-- role: section -->
 
@@ -44,6 +44,7 @@ Contracts → Packages → Plugins → Host & Runtime. Each layer can depend on 
 Follow a change from the file you edit to the process that runs it.
 
 <!-- role: body -->
+<!-- layout: index -->
 
 1. [Services and contracts](/architecture/services-and-contracts/) Contract
 2. [Plugins and generated code](/architecture/plugins-and-generated-code/) Manifest

@@ -21,7 +21,7 @@ page again.
 
 <!-- role: meta -->
 
-[Fresh page](/explore/?scale=network&node=fresh)
+[Fresh page](/explore/?view=system&scenario=service-placement&scale=network&node=fresh&path=service-placement)
 
 <!-- role: section -->
 
@@ -53,9 +53,10 @@ export const orderPage = definePage()
 
 <!-- role: body -->
 
-Keep the initial query in the page loader. Use `QueryIsland` for a live SDK query and `defer` for
-work that can finish after the first response. A form can replace a named partial.
-`@netscript/fresh-runtime` exposes the `./nitro` adapter for server deployments.
+Keep the initial query in the page loader. Use `QueryIsland` for a live SDK query. For work that can
+finish after the first response, import `DeferPage`, `Deferred` and `DeferComponent` from
+`@netscript/fresh/defer`. A form can replace a named partial. `@netscript/fresh-runtime` exposes the
+`./nitro` adapter for server deployments.
 
 <!-- role: figure -->
 <!-- drawing: render-flow -->
@@ -87,15 +88,17 @@ netscript deploy desktop release serve --help
 
 <!-- role: body -->
 
-Copy individual files from `@netscript/fresh-ui` into your project. Of 166 registry items, 117 are
-UI items, with 105 components and 12 blocks. The five style packs are `style-cupertino`,
-`style-tonal`, `style-fluent`, `style-liquid` and `style-utility`.
+`@netscript/fresh-ui` supplies 105 components, 12 blocks and 24 built-in presets. Copy individual
+files into your project. Built-in style packs include `style-utility`, `style-cupertino`,
+`style-tonal`, `style-fluent`, `style-liquid`, `style-bloom` and `style-brutal`.
 
 <!-- role: body -->
 
-[Choose a theme](/create/) from 24 presets excluding the seed. Exchange themes with `ns2_` codes.
-Use `netscript tokens` to import or export DTCG guest tokens and
-[change the theme](/guides/ui/change-the-theme/) in your application.
+[Choose a theme](/create/) and share it with an `ns2_` code. Run `netscript tokens init` to create
+the DTCG sources and `netscript tokens build` to generate CSS, including `guest-tokens.css`. Use
+`netscript tokens check` to check contrast after you
+[change the theme](/guides/ui/change-the-theme/). Run `netscript tokens clean` to remove generated
+files.
 
 <!-- role: section -->
 
@@ -105,7 +108,13 @@ Use `netscript tokens` to import or export DTCG guest tokens and
 
 Register `createNetScriptVitePlugin()` in the app. `@netscript/charts` supplies 16 server-rendered
 components. Twelve question components cover 80 question forms and four plot components take
-explicit data. `ChartProvider` exposes 24 settings. Use `./a2ui` for charts in generated interfaces.
+explicit data. Use `@netscript/charts/a2ui` for charts in generated interfaces.
+
+<!-- role: body -->
+
+`ChartProvider` applies the settings in `ChartSettings`. Six of its seven fields correspond to the
+six groups in `CHART_SETTINGS`, with 24 selectable values across the groups. The seventh field,
+`forms`, selects the chart form for each question.
 
 <!-- role: next -->
 

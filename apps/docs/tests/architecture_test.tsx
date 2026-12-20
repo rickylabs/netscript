@@ -1,9 +1,10 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { renderToString } from 'preact-render-to-string';
 import { Layout, PageContent } from '../components/layout.tsx';
-import { visit } from '../content/page.ts';
+import { parseBody, visit } from '../content/page.ts';
 import { writeCopy } from '../content/copies.ts';
 import { readSite } from '../content/site.ts';
+import { partsOf } from '../tasks/page-styles.ts';
 import { siteOptions } from '../tasks/options.ts';
 import { FRONT_MATTER, read } from './read-site.ts';
 
@@ -13,6 +14,27 @@ Deno.test('Architecture ships in reading order with seven figures and matching M
     g.pages
   );
   assertEquals(chapters.length, 8);
+  for (const page of site.pages) {
+    assertEquals(
+      partsOf(page).includes('architecture'),
+      chapters.some((c) => c.key === page.key),
+      page.key,
+    );
+  }
+  const manifest = await Deno.readTextFile(
+    new URL('../../../.llm/tools/validation/fixtures/aspire-surface-manifest.tsv', import.meta.url),
+  );
+  for (
+    const file of [
+      'apps/docs/components/drawings/architecture.tsx',
+      ...chapters.map(({ key }) =>
+        'docs/content/' + (key === 'architecture' ? key + '/index' : key) + '.md'
+      ),
+    ]
+  ) {
+    const source = await Deno.readTextFile(new URL('../../../' + file, import.meta.url));
+    if (/\bAspire\b/.test(source)) assertStringIncludes(manifest, file + '\t');
+  }
   const numbers: string[] = [];
   for (const [i, { key }] of chapters.entries()) {
     const page = site.pages.find((p) => p.key === key);
@@ -25,7 +47,15 @@ Deno.test('Architecture ships in reading order with seven figures and matching M
       </Layout>,
     );
     const base = new URL(site.baseUrl).pathname;
-    assertStringIncludes(html, `href="${base}explore/?`);
+    for (
+      const [pageKey, flow] of [['architecture', 'layers'], [
+        'architecture/identity-and-notifications',
+        'identity-flow',
+      ], ['architecture/web-and-desktop', 'render-flow']]
+    ) {
+      if (pageKey === key) assertStringIncludes(html, `data-figure="${flow}"`);
+    }
+    assertStringIncludes(html, `href="${base}explore/?view=system&amp;scenario=`);
     const next = chapters[i + 1]?.key ?? 'benchmarks';
     assertStringIncludes(
       html.split('class="chapter-next"')[1].split('</nav>')[0],
@@ -35,6 +65,7 @@ Deno.test('Architecture ships in reading order with seven figures and matching M
     if (next === 'benchmarks') {
       for (
         const time of [
+          '02eb0bad',
           '20:38:30.542 UTC',
           '64.92 ms',
           '+19.09 ms',
@@ -46,7 +77,13 @@ Deno.test('Architecture ships in reading order with seven figures and matching M
     }
     const copy = writeCopy(page, site.baseUrl);
     assertStringIncludes(copy, new URL(next + '/', site.baseUrl).href);
-    assertStringIncludes(copy, new URL('explore/', site.baseUrl).href + '?');
+    const links: string[] = [];
+    visit(parseBody(copy).children, (node) => {
+      if (node.type === 'link' && node.url.includes('/explore/')) links.push(node.url);
+    });
+    const chapterPath = page.blocks.find((block) => block.role === 'meta')!.nodes[0];
+    assert(chapterPath.type === 'paragraph' && chapterPath.children[0].type === 'link');
+    assertEquals(links, [new URL(chapterPath.children[0].url, site.baseUrl).href]);
   }
   assertEquals(numbers.sort(), [
     'FIG 01',

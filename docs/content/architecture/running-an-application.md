@@ -19,7 +19,7 @@ requests that cross those processes.
 
 <!-- role: meta -->
 
-[Request trace](/explore/?scale=network&node=telemetry)
+[Request trace](/explore/?view=system&scenario=service-placement&scale=network&node=telemetry&path=service-placement)
 
 <!-- role: section -->
 
@@ -29,7 +29,7 @@ requests that cross those processes.
 
 Use the AppHost with `@netscript/aspire` for local orchestration and service discovery. Pass
 `--no-aspire` when scaffolding a project that manages its own processes. For agents and CI, start
-the AppHost detached from the Aspire directory.
+Aspire detached from the AppHost directory.
 
 <!-- role: code -->
 <!-- file: Terminal -->
@@ -55,8 +55,8 @@ Local Deno trace `02eb0bad` started at 20:38:30.542 UTC and ran for 64.92 ms.
 
 <!-- role: body -->
 
-Use `@netscript/telemetry` to connect HTTP, oRPC and database spans. Match the trace ID in
-`@netscript/logger` output to the request before investigating a slow child span.
+Use `@netscript/telemetry` to connect HTTP, oRPC and database spans. Filter `@netscript/logger`
+output by `requestId` to find the log entries for one request.
 
 <!-- role: section -->
 
@@ -80,15 +80,8 @@ readiness and recent restarts in DevTools before routing traffic to a child.
 <!-- role: body -->
 
 `createRuntimeHost({ drains })` shares one shutdown budget across four phases. The default is 30
-seconds in total. The service stops accepting work first so workers can finish before the queue and
-database close.
-
-<!-- role: code -->
-<!-- file: Shutdown order -->
-
-```text
-service  →  workers  →  queue  →  database
-```
+seconds in total. The service stops accepting work first. Once the workers finish, the host closes
+the queue and then the database.
 
 <!-- role: section -->
 

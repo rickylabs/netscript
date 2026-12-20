@@ -118,10 +118,15 @@ export function ContentsList({ site, page }: FrameProps): VNode | null {
         ))}
         {place.section.title === 'Architecture' && (
           <div class='chapter-links'>
-            <a href={pageAddress(site.baseUrl, 'guides/apis/define-a-contract')}>
-              Define a contract ↗
+            <a href={pageAddress(site.baseUrl, 'guides')}>
+              Guide index →
             </a>
-            <a href={pageAddress(site.baseUrl, 'explore')}>System explorer ↗</a>
+            <a
+              href={pageAddress(site.baseUrl, 'explore') +
+                '?view=system&scenario=service-placement&scale=map&path=service-placement'}
+            >
+              System explorer ↗
+            </a>
           </div>
         )}
       </div>

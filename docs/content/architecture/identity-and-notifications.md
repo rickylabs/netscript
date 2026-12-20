@@ -20,7 +20,7 @@ notification.
 
 <!-- role: meta -->
 
-[Directory access](/explore/?path=auth-directory)
+[Directory access](/explore/?view=system&scenario=auth-directory&scale=path&path=auth-directory)
 
 <!-- role: section -->
 
@@ -99,8 +99,9 @@ notifications through `@netscript/push-webpush`.
 
 <!-- role: body -->
 
-Follow a delivery attempt in the DevTools console. Compare the provider result with the subscription
-state in the MCP App Inspector before retrying.
+Use signed delivery webhooks to receive status updates from providers. Follow a delivery attempt in
+the DevTools console. Compare the provider result with the subscription state in the MCP App
+Inspector before retrying.
 
 <!-- role: next -->
 

@@ -20,7 +20,7 @@ starts.
 
 <!-- role: meta -->
 
-[Plugin contributions](/explore/?path=plugin-contributions)
+[Plugin contributions](/explore/?view=system&scenario=plugin-contributions&scale=path&path=plugin-contributions)
 
 <!-- role: section -->
 
@@ -43,13 +43,19 @@ The host loads the registry after the validator checks contribution names.
 
 <!-- role: body -->
 
-`definePlugin()` returns a `PluginBuilder` with 13 contribution methods whose names start with
-`with`. The validator groups contributions along 12 core axes in `CONTRIBUTION_AXES`. The
-`PluginContributions` type has 14 fields. For example, `withDoctor` registers checks under
-`cli.doctorChecks`.
+The composition validator groups contributions by the 14 keys of `PluginContributions`.
+`CONTRIBUTION_IDENTITY_RULES` defines how to identify conflicts for each key. For example, two
+services conflict when they share a name. The separate `isContributionAxis` check accepts the 12
+names in `CONTRIBUTION_AXES`.
+
+<!-- role: body -->
+
+`definePlugin()` returns a `PluginBuilder` with 13 contribution methods. Its `withDoctor` method
+sets `contributions.doctor` to a module path. To declare CLI checks, set
+`contributions.cli.doctorChecks` directly in the manifest.
 
 <!-- role: code -->
-<!-- file: plugins/billing/manifest.ts -->
+<!-- file: plugins/billing/mod.ts -->
 
 ```ts
 import { definePlugin } from '@netscript/plugin';
@@ -78,14 +84,14 @@ and the first owner. Rename one service before generating the registry again.
 <!-- role: code -->
 <!-- file: Composition diagnostic -->
 
-```text
+```json
 {
-  code: 'duplicate-contribution',
-  plugin: '@example/b',
-  axis: 'services',
-  identity: 'api',
-  conflictsWith: '@example/a',
-  message: 'Plugin "@example/b" declares "services" identity "api" but plugin "@example/a" already owns it on the root-owned axis.'
+  "code": "duplicate-contribution",
+  "plugin": "@example/b",
+  "axis": "services",
+  "identity": "api",
+  "conflictsWith": "@example/a",
+  "message": "Plugin \"@example/b\" declares \"services\" identity \"api\" but plugin \"@example/a\" already owns it on the root-owned axis."
 }
 ```
 

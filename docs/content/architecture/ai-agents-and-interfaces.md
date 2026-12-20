@@ -20,7 +20,7 @@ decision and the model’s reply.
 
 <!-- role: meta -->
 
-[Durable AI chat](/explore/?path=durable-ai-chat)
+[Durable AI chat](/explore/?view=system&scenario=durable-ai-chat&scale=path&path=durable-ai-chat)
 
 <!-- role: section -->
 
@@ -64,7 +64,7 @@ takes over. A previous writer can no longer append to that session.
 <!-- role: figure -->
 <!-- drawing: chat-resume -->
 
-Replay from the saved offset. Reject appends from the old writer.
+Reject appends from the old writer.
 
 <!-- role: section -->
 

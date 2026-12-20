@@ -20,7 +20,7 @@ from an offset.
 
 <!-- role: meta -->
 
-[Polyglot task](/explore/?path=polyglot-task)
+[Polyglot task](/explore/?view=system&scenario=polyglot-task&scale=path&path=polyglot-task)
 
 <!-- role: section -->
 
@@ -31,13 +31,14 @@ from an offset.
 Use `defineTask` in `@netscript/plugin-workers-core` when a
 [background job](/guides/jobs/run-a-job/) needs a subprocess. `MultiRuntimeTaskExecutor` selects one
 of seven built-in adapters, `deno`, `python`, `dotnet`, `shell`, `powershell`, `cmd` or
-`executable`. Use `executable` for a compiled Go, Rust or C++ program. Register a custom
-`TaskRuntimeAdapter` for another runtime.
+`executable`. Use `executable` for a compiled Go, Rust or C++ program. For a custom runtime, import
+`TaskRuntimeAdapter` from `@netscript/plugin-workers-core/abstracts` or
+`@netscript/plugin-workers-core/executor`.
 
 <!-- role: figure -->
 <!-- drawing: polyglot-task -->
 
-Send diagnostics to stderr. Write the result on the last line of stdout.
+Send diagnostics to stderr.
 
 <!-- role: body -->
 
@@ -58,8 +59,8 @@ the queue and run store.
 <!-- role: body -->
 
 Use `plugins/sagas` when a failure should resume at a recorded step. A saga persists timers and
-compensation steps. The `./agent` entry point of `@netscript/plugin-sagas-core` handles
-`agent-action` sagas.
+compensation steps. The `@netscript/plugin-sagas-core/agent` entry point is reserved for AI agent
+sagas. Use `defineAgent` to name and define the saga.
 
 <!-- role: section -->
 
@@ -74,8 +75,8 @@ replay only the events the stream still retains.
 <!-- role: body -->
 
 An Expo client can resume at a saved offset with `@netscript/sdk/streams/consumer`. Use
-`./collections` and `./react` under the same streams entry point to update TanStack DB collections
-and render live rows.
+`@netscript/sdk/streams/collections` to update TanStack DB collections and
+`@netscript/sdk/streams/react` to render live rows.
 
 <!-- role: section -->
 
@@ -104,15 +105,8 @@ enqueue a worker delivery job.
 <!-- role: body -->
 
 `@netscript/kv` exposes `./kvdex` for collections, `./singleflight` to share a pending lookup,
-`./quota` for usage limits and `./redis` for Redis. Choose a `@netscript/queue` provider
-independently.
-
-<!-- role: code -->
-<!-- file: Queue providers -->
-
-```text
-deno-kv     redis     amqp     postgres
-```
+`./quota` for usage limits and `./redis` for Redis. Choose the queue provider independently.
+`@netscript/queue` accepts `deno-kv`, `redis`, `rabbitmq` or `postgres`.
 
 <!-- role: section -->
 

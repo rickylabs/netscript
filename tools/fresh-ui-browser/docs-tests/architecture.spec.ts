@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 /// <reference lib="dom.iterable" />
+import { expectAccessible, expectSquareCorners } from './documentation-checks.ts';
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -34,34 +35,72 @@ for (const chapter of chapters) {
       'data-scheme',
       info.project.use.colorScheme!,
     );
-    await expect(page.locator('.system-path a')).toHaveAttribute(
-      'href',
-      /\/explore\/\?(path|scale)=/,
-    );
+    const href = await page.locator('.system-path a').getAttribute('href');
+    const target = new URL(href!, site);
+    expect(target.pathname).toBe(new URL('explore/', site).pathname);
+    expect(target.searchParams.get('view')).toBe('system');
+    expect(target.searchParams.get('scenario')).toMatch(/^[a-z-]+$/);
+    expect(['path', 'map', 'network']).toContain(target.searchParams.get('scale'));
+    expect(target.searchParams.get('scenario')).toBe(target.searchParams.get('path'));
     await expect(page.locator('.docs-article h1')).toBeVisible();
-    if (width === 1440) {
-      await page.setViewportSize({ width: 768, height: 900 });
+    for (const size of width === 390 ? [320, 390] : [768, 1024, 1200, 1440]) {
+      await page.setViewportSize({ width: size, height: 900 });
+      await expectSquareCorners(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        768,
+        size,
       );
-      await page.setViewportSize({ width, height: 900 });
+    }
+    await expectAccessible(page);
+    const folder = process.env.DOCS_ARCHITECTURE_SCREENSHOTS;
+    if (folder) {
+      const name = chapter.split('/')[1] ?? 'overview';
+      await page.screenshot({
+        path: `${folder}/${name}-${info.project.use.colorScheme}-${width}.png`,
+        fullPage: true,
+      });
+    }
+    const code = page.locator('.code-block').first();
+    if (await code.count()) {
+      const wrap = code.getByRole('button', { name: 'Wrap lines' });
+      const line = code.locator('.code-block__line').first();
+      await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+      await expect(line).toHaveCSS('white-space', 'pre-wrap');
+      await wrap.click();
+      await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+      await expect(line).toHaveCSS('white-space', 'pre');
+      await wrap.click();
+      await expect(line).toHaveCSS('white-space', 'pre-wrap');
+    }
+    const figures = page.locator('.architecture-diagram svg:visible');
+    const count = await figures.count();
+    expect(count).toBeGreaterThan(0);
+    await expect(page.locator('.architecture-diagram rect:not([rx="0"])')).toHaveCount(0);
+    if (width === 1440) {
+      for (const element of ['.docs-contents .docs-raised', '.chapter-next .ns-card']) {
+        const plate = page.locator('.docs-columns ' + element);
+        await expect(plate).toHaveCSS('width', '3px', { pseudo: 'before' });
+        await expect(plate).toHaveCSS('height', '3px', { pseudo: 'after' });
+      }
+    }
+    const runtime = page.locator('.task-runtimes [data-active]');
+    if (await runtime.count()) {
+      await expect(runtime).toHaveText('python');
+      await expect(runtime).toHaveCSS('width', '3px', { pseudo: 'before' });
+      if (width === 1440) {
+        const chips = await page.locator('.task-runtimes span').evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect().toJSON())
+        );
+        expect(chips).toHaveLength(7);
+        for (const i of [0, 1, 2]) expect(chips[i].left).toEqual(chips[i + 4].left);
+        expect(chips[1].left - chips[0].right).toBeGreaterThan(6);
+        expect(chips[5].top - chips[1].bottom).toBeGreaterThan(6);
+      }
     }
     const failures = await page.evaluate(() => {
       const errors: string[] = [];
       if (document.documentElement.scrollWidth > innerWidth) errors.push('page overflow');
       for (const el of document.querySelectorAll('body *')) {
         if (!el.getClientRects().length) continue;
-        const style = getComputedStyle(el);
-        const borders = [
-          style.borderLeftWidth,
-          style.borderTopWidth,
-          style.borderRightWidth,
-          style.borderBottomWidth,
-        ].map(parseFloat);
-        if (
-          parseFloat(style.borderRadius) > 0 && Math.max(...borders) > 1 &&
-          new Set(borders).size > 1
-        ) errors.push('border: ' + el.outerHTML.slice(0, 90));
         if (
           el.matches('.task-runtimes span, .docs-row, .code-block pre') &&
           el.scrollWidth > el.clientWidth + 1
@@ -128,9 +167,32 @@ for (const chapter of chapters) {
       expect(bytes, kind).toBeGreaterThan(0);
       expect(bytes, kind).toBeLessThanOrEqual(kb * 1024);
     }
+    await page.emulateMedia({ forcedColors: 'active' });
+    await expect(figures).toHaveCount(count);
+    await expectAccessible(page);
+    if (await runtime.count()) await expect(runtime).toHaveCSS('outline-style', 'solid');
+    await page.emulateMedia({ forcedColors: 'none', media: 'print' });
+    await expect(figures).toHaveCount(count);
+    for (const block of await page.locator('.docs-figure, .docs-body ol').all()) {
+      await expect(block).toHaveCSS('break-inside', 'avoid');
+    }
+    if (await runtime.count()) await expect(runtime).toHaveCSS('outline-style', 'solid');
+    await page.emulateMedia({ media: 'screen' });
     if (width === 390) {
       await page.locator('[data-sheet=sections]').click();
       await expect(page.locator('#sections a')).toHaveCount(8);
+      await expectSquareCorners(page);
     }
+    // Check the selection after hydration as well as the href in the static chapter.
+    await page.goto(target.href);
+    await expect(page.locator('.explorer[data-hydrated]')).toBeVisible();
+    await expect(page.getByLabel('Scenario', { exact: true })).toHaveValue(
+      target.searchParams.get('scenario')!,
+    );
+    const scale = page.getByRole('group', { name: 'Scale', exact: true });
+    const mode = target.searchParams.get('scale');
+    await expect(scale.locator('[aria-pressed=true]')).toHaveText(
+      mode === 'map' ? 'System map' : mode === 'network' ? 'Network graph' : 'Focused path',
+    );
   });
 }

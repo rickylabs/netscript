@@ -5,7 +5,8 @@
  * another layout needs no change to a page.
  */
 import { Icon, IconProvider } from '@netscript/fresh-ui/primitives';
-import { NETSCRIPT_ICONS } from '@registry/lib/netscript-icons.ts';
+import { Card } from '@registry/components/ui/card.tsx';
+import { NETSCRIPT_ICONS, NETSCRIPT_MARKS } from '@registry/lib/netscript-icons.ts';
 import type { Code } from 'mdast';
 import type { ComponentChildren, VNode } from 'preact';
 import { findGroup } from '../content/contents.ts';
@@ -13,7 +14,7 @@ import { pageAddress } from '../content/links.ts';
 import type { Block, Page } from '../content/page.ts';
 import type { Role } from '../content/roles.ts';
 import type { Site } from '../content/site.ts';
-import { CodeBlock } from './code/block.tsx';
+import { CodeBlock, WrapLines } from './code/block.tsx';
 import { ProjectFiles } from './file-tree.tsx';
 import { ContentsList, Footer, Header, PageBar, PageSections, Sections } from './frame.tsx';
 import { Markdown } from './markdown.tsx';
@@ -197,13 +198,13 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
       >
         <PageSections page={page} />
         {link?.type === 'link' && (
-          <div class='system-path'>
+          <Card class='system-path'>
             <span>System path</span>
             <strong>
               <Markdown nodes={link.children} />
             </strong>
-            <a href={link.url}>Open in System explorer →</a>
-          </div>
+            <a href={link.url}>Open in System explorer ↗</a>
+          </Card>
         )}
       </div>
       {placed.map(({ space, notes, wide, line, ...row }, index) => (
@@ -228,11 +229,13 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
             {chapter && row.blocks[0].role === 'next'
               ? (
                 <nav class='chapter-next' aria-label='Next'>
-                  <span>Next</span>
-                  <Markdown nodes={row.blocks[0].nodes} />
+                  <Card interactive>
+                    <span>Next</span>
+                    <Markdown nodes={row.blocks[0].nodes} />
+                  </Card>
                 </nav>
               )
-              : <RowContent {...row} />}
+              : <RowContent {...row} chapter={chapter} />}
           </div>
           {notes.length > 0 && (
             <div
@@ -344,16 +347,18 @@ function codeOf({ nodes: [node] }: Block): Code {
 }
 
 function RowContent(
-  { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
+  { blocks, above, step, chapter }: Pick<Row, 'blocks' | 'above' | 'step'> & { chapter: boolean },
 ): VNode {
   const [{ role, nodes, notes, part }, output] = blocks;
   if (CODE_ROLES.has(role)) {
     return (
-      <CodeBlock
-        node={codeOf(blocks[0])}
-        output={output && codeOf(output)}
-        choices={part && 'choices' in part ? part.choices : undefined}
-      />
+      <WrapLines.Provider value={chapter}>
+        <CodeBlock
+          node={codeOf(blocks[0])}
+          output={output && codeOf(output)}
+          choices={part && 'choices' in part ? part.choices : undefined}
+        />
+      </WrapLines.Provider>
     );
   }
   if (part && 'recovery' in part) {
@@ -371,6 +376,30 @@ function RowContent(
         <FigureDrawing drawing={part.drawing} />
         <Markdown nodes={nodes} />
       </>
+    );
+  }
+  if (chapter && notes.layout === 'index' && nodes[0].type === 'list' && nodes[0].ordered) {
+    const marks = [
+      'contracts',
+      'plugins',
+      'jobs',
+      'agents',
+      'auth',
+      'desktop',
+      'telemetry',
+    ] as const;
+    return (
+      <ol class='chapter-map'>
+        {nodes[0].children.map(({ children: [line] }, i) => {
+          if (line.type !== 'paragraph') throw new Error('Expected a chapter link and label');
+          return (
+            <li key={i}>
+              <Icon iconSet={NETSCRIPT_MARKS} name={marks[i]} size={26} />
+              <Markdown nodes={line.children} />
+            </li>
+          );
+        })}
+      </ol>
     );
   }
   if (part && 'tree' in part) return <ProjectFiles tree={part.tree} />;
