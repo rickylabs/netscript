@@ -393,12 +393,14 @@ async function copy(button: HTMLElement): Promise<void> {
   const view = button.closest<HTMLElement>('.code-card, .code-sheet');
   const block = button.closest<HTMLElement>('.code-block')!;
   const text = view ? view.querySelector('pre')!.textContent.trimEnd() : textOf(block);
-  let answer = block.querySelector('.code-block__answer');
+  // A sheet makes the page behind it silent, so it has the answer itself.
+  const place = view ?? block;
+  let answer = place.querySelector(':scope > .code-block__answer');
   if (!answer) {
     answer = document.createElement('span');
     answer.className = 'code-block__answer';
     answer.setAttribute('role', 'status');
-    block.append(answer);
+    place.append(answer);
   }
   try {
     await navigator.clipboard.writeText(text);

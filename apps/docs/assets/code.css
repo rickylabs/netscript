@@ -146,6 +146,20 @@
   font: 400 var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-sans);
 }
 
+/* Below the buttons of the block. */
+.code-block:has(> .code-block__tabs, [aria-pressed]) > .code-block__answer {
+  inset-block-start: 52px;
+  inset-inline-end: 12px;
+}
+
+:is(.code-card, .code-sheet) > .code-block__answer:not(:empty) {
+  display: block;
+  position: static;
+  max-inline-size: none;
+  padding: 0 16px 14px;
+  background: none;
+}
+
 /* Files of one example */
 
 .code-block__tabs {
@@ -761,6 +775,10 @@
     order: 1;
     margin-block-start: 6px;
     padding-inline-end: 0;
+  }
+
+  .code-block:not([data-type='files']) > .code-block__answer {
+    inset-block-start: 102px;
   }
 
   .code-block__copy::after {
