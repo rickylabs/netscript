@@ -894,6 +894,7 @@ test('a font pair changes the preview, the code and the page of its own', async 
   page.on('request', (request) => requests.push(request.url()));
   await pick(page, 'theme', 'studio-cloud');
   await expect(preview(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  await expect(preview(page)).toHaveCSS('font-synthesis-weight', 'auto');
   // The samples of the names load with the list, not with the page.
   expect(requests.filter((url) => url.endsWith('/catalog/names.css'))).toEqual([]);
   await openRow(page, 'pair');
@@ -910,6 +911,8 @@ test('a font pair changes the preview, the code and the page of its own', async 
   );
   await expect.poll(() => font(preview(page), 'h1')).toBe('Newsreader loaded');
   await expect.poll(() => font(preview(page), 'p')).toBe('Hanken Grotesk loaded');
+
+  await expect(preview(page)).toHaveCSS('font-synthesis-weight', 'none');
 
   // One other font is the own choice of the reader, and the row can go back to the theme.
   await pick(page, 'body', 'inter');

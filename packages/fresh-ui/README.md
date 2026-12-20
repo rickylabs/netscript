@@ -586,7 +586,7 @@ Install message-scroller or questionnaire with ui:add and import the copied
 component from `@app/components/ui/`. MessageScroller requires a nonblank label and a
 finite height, or a parent with a constrained flex/grid track:
 
-    <MessageScroller label='Conversation' style={{ height: 320 }}>
+    <MessageScroller label='Conversation' style={{ height: '320px' }}>
       <MessageScroller.Item>
         <p>Caller-owned message content.</p>
         <a href='/sources'>Read sources</a>

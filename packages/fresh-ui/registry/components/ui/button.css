@@ -120,6 +120,11 @@
   border-color: color-mix(in srgb, var(--ns-secondary) 30%, transparent);
 }
 
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) :where(.ns-btn)[data-variant='secondary']:hover {
+  background: var(--ns-secondary-hover);
+  border-color: var(--ns-secondary-border);
+}
+
 /* Ghost — minimal, surface-only hover */
 :where(.ns-btn)[data-variant='ghost'] {
   background: transparent;
@@ -161,7 +166,7 @@
 }
 
 :where(.ns-btn)[data-variant='destructive']:hover {
-  background: var(--ns-red-6);
+  background: var(--ns-destructive-hover);
 }
 
 /* Link: text with an underline, as tall as the other buttons so it lines up with them. */

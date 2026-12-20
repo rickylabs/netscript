@@ -39,7 +39,7 @@ function Scrollers() {
           id='primary-scroller'
           label='Conversation'
           followEnd={follow}
-          style={{ height }}
+          style={{ height: `${height}px` }}
         >
           <Marker variant='separator' label='Conversation restored' />
           {Array.from({ length: count }, (_, index) => (
@@ -68,7 +68,7 @@ function Scrollers() {
         id='secondary-scroller'
         label='Independent conversation'
         followEnd={false}
-        style={{ height: 200 }}
+        style={{ height: '200px' }}
       >
         {Array.from({ length: 12 }, (_, index) => (
           <MessageScroller.Item key={index}>

@@ -24,7 +24,7 @@ export interface ScrollAreaProps
  * Render a consistently tabbable native viewport, including before content overflows.
  * @example
  * ```tsx
- * <ScrollArea label='Recent activity' style={{ height: 200 }}>Activity</ScrollArea>
+ * <ScrollArea label='Recent activity' style={{ height: '200px' }}>Activity</ScrollArea>
  * ```
  */
 export function ScrollArea(

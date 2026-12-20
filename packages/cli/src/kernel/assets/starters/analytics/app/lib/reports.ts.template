@@ -19,6 +19,23 @@ export function loadOverview(
   return read('Report', () => client.reports.overview({ workspaceId, siteId, days }, { context }));
 }
 
+export function loadLive(request: Request, workspaceId: number, siteId: number) {
+  const { client, context } = analyticsClient(request);
+  return read('Live report', () => client.reports.live({ workspaceId, siteId }, { context }));
+}
+
+/** The own events that the address asks for: one name or all, and the ones before a place in the list. */
+export function loadEvents(request: Request, workspaceId: number, siteId: number) {
+  const { searchParams } = new URL(request.url);
+  const name = searchParams.get('event') || undefined;
+  const cursor = searchParams.get('before') || undefined;
+  const { client, context } = analyticsClient(request);
+  return read(
+    'Events',
+    () => client.events.list({ workspaceId, siteId, name, cursor }, { context }),
+  );
+}
+
 export function loadSiteFigures(request: Request, workspaceId: number) {
   const { client, context } = analyticsClient(request);
   return read('Figures', () => client.reports.sites({ workspaceId }, { context }));
