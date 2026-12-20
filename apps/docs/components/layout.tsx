@@ -17,7 +17,9 @@ import { CodeBlock } from './code/block.tsx';
 import { ProjectFiles } from './file-tree.tsx';
 import { ContentsList, Footer, Header, PageBar, PageSections } from './frame.tsx';
 import { Markdown } from './markdown.tsx';
-import { CalloutBox, Recoveries, RelatedPages } from './parts.tsx';
+import { FigureDrawing } from './drawings/mod.tsx';
+import { HomePage } from './home.tsx';
+import { CalloutBox, FactStrip, Recoveries, RelatedPages } from './parts.tsx';
 
 export interface LayoutProps {
   readonly site: Site;
@@ -37,7 +39,7 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
         </aside>
       )}
       <Header site={site} page={page} />
-      {page && <PageBar page={page} />}
+      {page && page.frontMatter.type !== 'home' && <PageBar page={page} />}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
         <main data-pagefind-body='' id='main-content' tabIndex={-1}>{children}</main>
@@ -70,6 +72,7 @@ const KINDS: Readonly<Record<Role, Kind>> = {
   figure: 'text',
   caption: 'text',
   callout: 'object',
+  facts: 'object',
   'margin-note': 'note',
   recovery: 'object',
   next: 'object',
@@ -85,7 +88,7 @@ interface Row {
   readonly above: Role | undefined;
   readonly space: Space;
   readonly notes: readonly Block[];
-  /** A table with many columns takes the place of the notes too. */
+  /** A table with many columns, or a drawing, takes the place of the notes too. */
   readonly wide: boolean;
   /** The number of a step. */
   readonly step?: number;
@@ -93,6 +96,7 @@ interface Row {
 
 /** The text of a page with its notes and, in the preview, the current pages that it replaces. */
 export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
+  if (page.frontMatter.type === 'home') return <HomePage page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
   const rows = readRows(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
@@ -153,14 +157,14 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
     const hasEarlyNote = rows.length === 1 && blocks[index + 1]?.role === 'margin-note';
     if (kind === 'head') continue;
     if (kind === 'note') last?.notes.push(block);
-    else if (last?.notes.length === 0 && !hasEarlyNote && belongsTo(last.blocks[0], block)) {
+    else if (last?.notes.length === 0 && !hasEarlyNote && belongsTo(last.blocks, block)) {
       last.blocks.push(block);
     } else {
       const above = last?.blocks[0].role;
       rows.push({
         blocks: [block],
         above,
-        space: spaceAbove(block.role, above),
+        space: spaceAbove(block, above),
         notes: [],
         step: block.role === 'step' ? ++steps : undefined,
       });
@@ -168,25 +172,29 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
   }
   return rows.map((row) => ({
     ...row,
-    wide: row.notes.length === 0 && columnsOf(row.blocks[0]) > 3,
+    wide: row.notes.length === 0 &&
+      (columnsOf(row.blocks[0]) > 3 || 'drawing' in (row.blocks[0].part ?? {})),
   }));
 }
 
 const CODE_ROLES: ReadonlySet<Role> = new Set(['code', 'result']);
 const HEADING_ROLES: ReadonlySet<Role | undefined> = new Set(['section', 'step', 'subsection']);
 
-function belongsTo(first: Block, block: Block): boolean {
+function belongsTo([first, output]: readonly Block[], block: Block): boolean {
   if (first.role === 'recovery') return block.role === 'recovery';
-  return first.role === 'code' && block.role === 'result' && codeOf(block).lang === 'text';
+  // The box of a command has one output. Another one, such as a log, gets its own box.
+  return first.role === 'code' && !output && block.role === 'result' &&
+    codeOf(block).lang === 'text';
 }
 
-function spaceAbove(role: Role, above: Role | undefined): Space {
+function spaceAbove({ role, part }: Block, above: Role | undefined): Space {
+  const isDrawing = part !== undefined && 'drawing' in part;
   if (!above) return 'head';
   if (role === 'section' || role === 'step') return 'section';
   if (role === 'next') return 'end';
   // The box of a code block already has a space at its end.
   if (role === 'caption' && CODE_ROLES.has(above)) return 'text';
-  const isText = KINDS[role] === 'text';
+  const isText = KINDS[role] === 'text' && !isDrawing;
   if (KINDS[above] === 'heading') return isText ? 'heading' : 'heading-object';
   return isText && KINDS[above] === 'text' ? 'text' : 'object';
 }
@@ -203,9 +211,15 @@ function codeOf({ nodes: [node] }: Block): Code {
 function RowContent(
   { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
 ): VNode {
-  const [{ role, nodes, part }, output] = blocks;
+  const [{ role, nodes, notes, part }, output] = blocks;
   if (CODE_ROLES.has(role)) {
-    return <CodeBlock node={codeOf(blocks[0])} output={output && codeOf(output)} />;
+    return (
+      <CodeBlock
+        node={codeOf(blocks[0])}
+        output={output && codeOf(output)}
+        choices={part && 'choices' in part ? part.choices : undefined}
+      />
+    );
   }
   if (part && 'recovery' in part) {
     const recoveries = blocks.flatMap(({ part }) =>
@@ -214,11 +228,21 @@ function RowContent(
     return <Recoveries recoveries={recoveries} label={!HEADING_ROLES.has(above)} />;
   }
   if (part && 'callout' in part) return <CalloutBox callout={part.callout} />;
+  if (part && 'facts' in part) return <FactStrip facts={part.facts} />;
+  if (part && 'drawing' in part) {
+    return (
+      <>
+        {notes.title && <p class='docs-figure__title'>{notes.title}</p>}
+        <FigureDrawing drawing={part.drawing} />
+        <Markdown nodes={nodes} />
+      </>
+    );
+  }
   if (part && 'tree' in part) return <ProjectFiles tree={part.tree} />;
   if (part && 'related' in part) return <RelatedPages pages={part.related} />;
   return (
     <>
-      {step && <span class='docs-step__number'>{step}</span>}
+      {step && <span class='docs-step__number docs-raised'>{step}</span>}
       <Markdown nodes={nodes} />
     </>
   );
@@ -253,27 +277,5 @@ function Replaces({ site, page }: { site: Site; page: Page }): VNode {
         ))}
       </ul>
     </section>
-  );
-}
-
-/** The start page while the docs home has no text: every page with its task. */
-export function PageList({ site }: { site: Site }): VNode {
-  return (
-    <article class='docs-article'>
-      <header>
-        <div class='docs-title'>
-          <h1>NetScript documentation</h1>
-        </div>
-      </header>
-      <ul class='docs-page-list'>
-        {site.pages.map((page) => (
-          <li key={page.key}>
-            <a href={pageAddress(site.baseUrl, page.key)}>{page.frontMatter.title}</a>
-            <br />
-            {page.frontMatter.task}
-          </li>
-        ))}
-      </ul>
-    </article>
   );
 }

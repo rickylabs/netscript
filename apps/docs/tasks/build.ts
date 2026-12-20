@@ -12,7 +12,14 @@ import { pageAddress, typesAddress } from '../content/links.ts';
 import { writeAgentFiles } from './agent-files.ts';
 import { APP_ROOT, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
-import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
+import {
+  assertPageWeight,
+  gzipSize,
+  HOME_LIMITS,
+  kilobytes,
+  PAGE_LIMITS,
+  weighPage,
+} from './page-weight.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
 const DIST_DIR = join(APP_ROOT, 'dist');
@@ -26,16 +33,18 @@ await (await createBuilder({ root: APP_ROOT })).buildApp();
 
 await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
 await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
-// The start page exists without a home page. It then lists the pages.
-const keys = new Set(['', ...site.pages.map((page) => page.key)]);
-await savePages([...keys]);
+const keys = site.pages.map((page) => page.key);
+await savePages(keys);
 await buildSearch(site, DIST_DIR);
 
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
   const page = join(key, 'index.html');
   const weight = await weighPage(DIST_DIR, page, site.baseUrl);
-  assertPageWeight(page, weight);
+  assertPageWeight(page, weight, key === '' ? HOME_LIMITS : PAGE_LIMITS);
+  console.log(
+    `${page}: ${kilobytes(weight.scripts)} of scripts, ${kilobytes(weight.styles)} of styles`,
+  );
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     heaviest[part] = Math.max(heaviest[part], weight[part]);
   }
@@ -47,7 +56,7 @@ const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
 const styles = await measure(DIST_DIR, /\.css$/);
 console.log(
-  `Built ${keys.size} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
+  `Built ${keys.length} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
     `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}\n` +
     `  The most that one page loads: ${kilobytes(heaviest.scripts)} of scripts and ` +
     `${kilobytes(heaviest.styles)} of styles with gzip, ${

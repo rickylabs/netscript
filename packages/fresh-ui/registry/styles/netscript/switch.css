@@ -47,7 +47,8 @@
   background: var(--ns-state-disabled-container);
 }
 
-.ns-switch:disabled:not(:checked) + .ns-switch__track .ns-switch__thumb {
+.ns-switch:disabled:not(:checked) + .ns-switch__track .ns-switch__thumb,
+.ns-switch:disabled:checked + .ns-switch__track .ns-switch__thumb {
   background: var(--ns-depth-faint);
 }
 
