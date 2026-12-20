@@ -50,7 +50,9 @@ for (const address of PAGES) {
     await expect(page.locator(DRAWINGS)).toHaveCount(drawings);
     await page.emulateMedia({ forcedColors: 'none', media: 'print' });
     await expect(page.locator('h1')).toBeVisible();
-    for (const list of await page.locator('[role=tablist], [data-choice], .code-block__copy').all()) {
+    for (
+      const list of await page.locator('[role=tablist], [data-choice], .code-block__copy').all()
+    ) {
       await expect(list).toBeHidden();
     }
   });
@@ -87,49 +89,52 @@ test('documentation home: the arrow keys move between the tabs', async ({ page }
   await expect(page.locator('#answer-panel-409')).toBeVisible();
 });
 
-test('documentation home: a theme changes the picture, the command and the address', async ({ page, context }, info) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await visit(page);
-  const scheme = info.project.use.colorScheme;
-  const picture = page.locator('[data-theme-picture]');
-  expect(await command(page)).not.toContain('--preset');
-  await expect(picture).toHaveAttribute('src', new RegExp(`studio-utility-${scheme}-wide`));
+test(
+  'documentation home: a theme changes the picture, the command and the address',
+  async ({ page, context }, info) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await visit(page);
+    const scheme = info.project.use.colorScheme;
+    const picture = page.locator('[data-theme-picture]');
+    expect(await command(page)).not.toContain('--preset');
+    await expect(picture).toHaveAttribute('src', new RegExp(`studio-utility-${scheme}-wide`));
 
-  if (isPhone(page)) await page.locator('.home-picker select').selectOption('cupertino');
-  else {
-    await page.getByRole('radio', { name: 'Studio Utility' }).focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('radio', { name: 'Cupertino' })).toBeChecked();
-  }
-  await expect(picture).toHaveAttribute('src', new RegExp(`cupertino-${scheme}-wide`));
-  await expect(picture).toHaveAttribute('alt', new RegExp(`Cupertino, ${scheme}$`));
-  await expect(page).toHaveURL(/\?theme=cupertino$/);
-  expect(await command(page)).toContain('init my-app --preset cupertino');
+    if (isPhone(page)) await page.locator('.home-picker select').selectOption('cupertino');
+    else {
+      await page.getByRole('radio', { name: 'Studio Utility' }).focus();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('radio', { name: 'Cupertino' })).toBeChecked();
+    }
+    await expect(picture).toHaveAttribute('src', new RegExp(`cupertino-${scheme}-wide`));
+    await expect(picture).toHaveAttribute('alt', new RegExp(`Cupertino, ${scheme}$`));
+    await expect(page).toHaveURL(/\?theme=cupertino$/);
+    expect(await command(page)).toContain('init my-app --preset cupertino');
 
-  await page.locator('.home-hero').getByLabel('Start from').selectOption('shop');
-  expect(await command(page)).toContain('init my-app --from shop --preset cupertino');
-  await page.locator('.home-hero').getByRole('button', { name: 'Copy code' }).click();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied.replace(/\s*\\\n\s*/g, ' ')).toMatch(
-    /^deno run -A jsr:@netscript\/cli@\S+ init my-app --from shop --preset cupertino\ncd my-app\n/,
-  );
+    await page.locator('.home-hero').getByLabel('Start from').selectOption('shop');
+    expect(await command(page)).toContain('init my-app --from shop --preset cupertino');
+    await page.locator('.home-hero').getByRole('button', { name: 'Copy code' }).click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied.replace(/\s*\\\n\s*/g, ' ')).toMatch(
+      /^deno run -A jsr:@netscript\/cli@\S+ init my-app --from shop --preset cupertino\ncd my-app\n/,
+    );
 
-  const other = scheme === 'dark' ? 'Light' : 'Dark';
-  await page.getByRole('radio', { name: other }).last().check();
-  await expect(picture).toHaveAttribute('src', new RegExp(`cupertino-${other.toLowerCase()}-`));
-  await page.reload();
-  await expect(picture).toHaveAttribute('src', new RegExp(`cupertino-${other.toLowerCase()}-`));
-  expect(await command(page)).toContain('--from shop --preset cupertino');
-  await picture.scrollIntoViewIfNeeded();
-  await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
-    .toBeGreaterThan(0);
+    const other = scheme === 'dark' ? 'Light' : 'Dark';
+    await page.getByRole('radio', { name: other }).last().check();
+    await expect(picture).toHaveAttribute('src', new RegExp(`cupertino-${other.toLowerCase()}-`));
+    await page.reload();
+    await expect(picture).toHaveAttribute('src', new RegExp(`cupertino-${other.toLowerCase()}-`));
+    expect(await command(page)).toContain('--from shop --preset cupertino');
+    await picture.scrollIntoViewIfNeeded();
+    await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
 
-  // The default needs no option.
-  await page.locator('.home-hero').getByLabel('Theme').selectOption('studio-utility');
-  expect(await command(page)).not.toContain('--preset');
-  await expect(page).not.toHaveURL(/theme=/);
-});
+    // The default needs no option.
+    await page.locator('.home-hero').getByLabel('Theme').selectOption('studio-utility');
+    expect(await command(page)).not.toContain('--preset');
+    await expect(page).not.toHaveURL(/theme=/);
+  },
+);
 
 test('documentation home: an address with unknown choices shows the default', async ({ page }) => {
   await visit(page, '?theme=none&from=%3Cb%3E&scheme=red');
@@ -163,9 +168,13 @@ test('documentation home: the pages are complete without a script', async ({ bro
   try {
     const page = await context.newPage();
     await page.goto('');
-    for (const status of ANSWERS) await expect(page.locator(`#answer-panel-${status}`)).toBeVisible();
+    for (const status of ANSWERS) {
+      await expect(page.locator(`#answer-panel-${status}`)).toBeVisible();
+    }
     await expect(page.locator('.home-answers [role=tablist]')).toBeHidden();
-    for (const control of await page.locator('[data-choice]').all()) await expect(control).toBeHidden();
+    for (const control of await page.locator('[data-choice]').all()) {
+      await expect(control).toBeHidden();
+    }
     await expect(page.locator('[data-theme-picture]')).toBeVisible();
     await expect(page.locator('.home-picker__all a')).toBeVisible();
     await expect(page.locator('.home-hero pre')).toContainText('init my-app');
