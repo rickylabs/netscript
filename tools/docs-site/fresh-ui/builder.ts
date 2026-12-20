@@ -2,6 +2,11 @@ import type {
   ThemeSettingName,
   ThemeSettings,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 import type { BrandOutcome } from './brand.ts';
 import { narrowLayout } from './builder-narrow.ts';
 import { settingsPanel } from './builder-panel.ts';
@@ -25,10 +30,7 @@ import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
-  GRAY_CHOICES,
-  GROUND_CHOICES,
   ICON_LIBRARIES,
-  TINT_CHOICES,
 } from './catalog.ts';
 
 const FACETS = ['accent', 'radius', 'density', 'type'] as const;
@@ -146,6 +148,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const shown: ShownValue = (name) => {
     if (name === 'icons') return undefined;
     const { look } = history;
+    if (name === 'tint' && look.settings.gray) return look.settings.tint ?? INITIAL_VALUES.tint;
     if (name === 'gray' || name === 'tint' || name === 'ground') {
       return look.settings[name] ?? card(look.theme).dataset[name];
     }
@@ -184,8 +187,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         : !results
         ? 'Check the contrast'
         : failed
-        ? `${failed} of ${results.length} color pairs have too little contrast`
-        : `All ${results.length} color pairs have enough contrast`,
+        ? `${failed} of ${results.length} checked color pairs have too little contrast`
+        : `All ${results.length} checked color pairs have enough contrast`,
     );
   };
 
@@ -283,11 +286,14 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (chroma !== '0') hue.value = named?.hue ?? gray.slice('hue-'.length);
     showHue();
     root.style.setProperty('--gray-chroma', chroma);
-    root.dataset.tint = shown('tint');
+    root.dataset.tint = look.settings.tint ?? INITIAL_VALUES.tint;
+    for (const option of all('[data-dark]')) {
+      option.title = option.dataset[scheme()]!;
+    }
     const page = radio('ground', shown('ground')!)!.parentElement!;
-    q('[data-page-chip]').style.cssText = page.querySelector<HTMLElement>('.ns-ground')!.style
-      .cssText;
-    const hint = q('[data-page-hint]');
+    q<HTMLElement>('[data-page-chip]').style.cssText =
+      page.querySelector<HTMLElement>('.ns-ground')!.style.cssText;
+    const hint = q<HTMLElement>('[data-page-hint]');
     hint.textContent = look.settings.ground ? `${page.title}.` : hint.dataset.pageHint!;
     q('[data-gray-own]').toggleAttribute('data-chosen', !named && !!look.settings.gray);
     q<HTMLElement>('[data-no-tint]').hidden = chroma !== '0';
@@ -456,6 +462,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     updateAndRead().catch(fail);
   };
   const step = (move: typeof undo): void => {
+    endSlide();
     const next = move(history);
     if (next.look === history.look) return;
     say('');
@@ -466,15 +473,20 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     changeSetting(history.look, name, value, locks, shown);
   const takeTheme = (theme: string): void => apply(switchTheme(history.look, theme, locks, shown));
   const takeShuffle = (): void => {
-    const look = shuffle(history.look, locks, {
+    const choices = {
       themes: themes.map(({ value }) => value),
       colors: BRAND_CHOICES.map(({ color }) => color),
-      grays: GRAY_CHOICES.map(({ id }) => id),
-      tints: TINT_CHOICES.map(({ id }) => id),
-      grounds: GROUND_CHOICES.map(({ id }) => id),
+      grays: THEME_GRAY_NAMES,
+      tints: THEME_TINT_LEVELS,
+      grounds: THEME_GROUND_PRESETS,
       icons: ICON_LIBRARIES.map(({ id }) => id),
-    }, shown);
-    say(sameLook(look, history.look) ? 'The locks leave nothing for shuffle to change.' : '');
+    };
+    let look = history.look;
+    // With many locks a random result can be the present look, so shuffle tries again.
+    for (let round = 0; round < 40 && sameLook(look, history.look); round++) {
+      look = shuffle(history.look, locks, choices, shown);
+    }
+    say(sameLook(look, history.look) ? 'Shuffle found nothing to change with these locks.' : '');
     apply(look);
   };
   const showLocks = (): void => {
@@ -584,14 +596,33 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     colorField(name).addEventListener('change', () => enterColor(name).catch(fail));
   }
   // The check of all colors takes a moment, so the look follows when the slider stands still. All
-  // moves from one press are one step.
-  let sliding: ReturnType<typeof setTimeout> | undefined;
-  hue.addEventListener('pointerdown', () => history = record(history, history.look));
+  // moves from one press, of the pointer or of a key, are one step.
+  let sliding:
+    | { readonly value: string; readonly timer: ReturnType<typeof setTimeout> }
+    | undefined;
+  const takeHue = (): void => {
+    if (!sliding) return;
+    const { value, timer } = sliding;
+    clearTimeout(timer);
+    sliding = undefined;
+    apply(change('gray', value), 'gray');
+  };
+  const endSlide = (): void => {
+    takeHue();
+    if (history.dragged === 'gray') history = record(history, history.look);
+  };
   hue.addEventListener('input', () => {
     showHue();
-    clearTimeout(sliding);
-    sliding = setTimeout(() => apply(change('gray', `hue-${hue.value}`), 'gray'), 120);
+    clearTimeout(sliding?.timer);
+    sliding = { value: `hue-${hue.value}`, timer: setTimeout(takeHue, 120) };
   });
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'keyup', 'blur']) {
+    hue.addEventListener(type, endSlide);
+  }
+  // Any other action comes after the last move of the slider, also within that moment.
+  for (const type of ['click', 'change', 'input', 'keydown']) {
+    root.addEventListener(type, (event) => event.target !== hue && endSlide(), true);
+  }
   pairs.addEventListener('toggle', () => pairs.open && update());
   const onClick = (selector: string, action: (button: HTMLElement) => void): void => {
     for (const button of all(selector)) {

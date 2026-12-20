@@ -58,7 +58,11 @@ export async function start(
     icons: query.get('icons') ?? DEFAULT_ICON_LIBRARY,
     component: initial,
     settings: Object.fromEntries(
-      STYLE_SETTINGS.flatMap((name) => query.get(name) ? [[name, query.get(name)]] : []),
+      STYLE_SETTINGS.flatMap((name) => {
+        // Links from before the theme codes have another name for the second color.
+        const value = query.get(name) ?? (name === 'primary-dark' ? query.get('primaryDark') : '');
+        return value ? [[name, value]] : [];
+      }),
     ),
   };
   const resize = (): void => {

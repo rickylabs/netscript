@@ -128,7 +128,10 @@
   `ground` and `icons` in that order, for example
   `ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted`. Export `THEME_GRAY_NAMES`,
   `THEME_TINT_LEVELS`, `THEME_GROUND_PRESETS`, `ThemeGrayName`, `ThemeTintLevel` and
-  `ThemeGroundPreset` from `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens`.
+  `ThemeGroundPreset` from `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens`, and
+  the check `isThemeGray` from `token-config`.
+- The bars and columns of `ChartBlock` have the role `primary-text` instead of `primary`. In some
+  themes the button color was hard to see on a card, for example in Studio Signal.
 
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,

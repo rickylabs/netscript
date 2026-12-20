@@ -73,9 +73,10 @@ default page and the link of a theme therefore need no catalog request.
 - **Facets.** Color, corners, density and fonts are properties of the shipped themes. These
   rows select the closest theme with the chosen value: the same design language first, then the most
   matching facets. The theme code cannot hold these values on their own.
-- **Contrast.** "Check the contrast" measures the color pairs of the theme. The line then says how
-  many pairs have enough contrast, and the table below it shows each one with its minimum. The check
-  loads when the reader opens it. `brand_test.ts` runs the same check for every theme.
+- **Contrast.** "Check the contrast" measures the registered color pairs of the theme: text, focus
+  ring and fills. The line then says how many of them have enough contrast, and the table below it
+  shows each one with its minimum. The check loads when the reader opens it. `brand_test.ts` runs the
+  same check for every theme.
 - **Commands.** "Use this theme" holds the command for a new app, the one for an existing app and a
   prompt for a coding agent. The bar copies the one that is chosen there.
 

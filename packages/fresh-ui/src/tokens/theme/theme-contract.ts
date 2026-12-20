@@ -23,16 +23,24 @@ export const THEME_GRAY_NAMES = [
 /** Named neutral gray family. */
 export type ThemeGrayName = typeof THEME_GRAY_NAMES[number];
 
+/** An own gray: `hue-0` to `hue-359`, as whole degrees without leading zeros. */
+export const THEME_GRAY_HUE: RegExp = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
+
+/** Whether a value names a gray family or an own hue from `hue-0` to `hue-359`. */
+export function isThemeGray(value: string): boolean {
+  return (THEME_GRAY_NAMES as readonly string[]).includes(value) || THEME_GRAY_HUE.test(value);
+}
+
 /** Supported tint strengths for neutral surfaces and borders. */
 export const THEME_TINT_LEVELS = ['low', 'medium', 'high'] as const;
 
 /** Tint strength accepted by `generateBrandTheme` and `ui:theme --tint`. */
 export type ThemeTintLevel = typeof THEME_TINT_LEVELS[number];
 
-/** Supported page-and-card lightness relations. */
+/** How light the page and the cards on it can be. */
 export const THEME_GROUND_PRESETS = ['white', 'soft', 'tinted', 'paper', 'deep'] as const;
 
-/** Ground relation accepted by `generateBrandTheme` and `ui:theme --ground`. */
+/** How light the page and the cards are, for `generateBrandTheme` and `ui:theme --ground`. */
 export type ThemeGroundPreset = typeof THEME_GROUND_PRESETS[number];
 
 /** Delimiter opening the brand-knob override section in `assets/tokens.css`. */
@@ -132,7 +140,7 @@ export interface BrandThemeInput {
   readonly gray?: string;
   /** Optional tint strength (`low`, `medium`, or `high`). `medium` is the initial value. */
   readonly tint?: ThemeTintLevel;
-  /** Optional page-and-card lightness relation (`white`, `soft`, `tinted`, `paper`, or `deep`). */
+  /** Optional: how light the page and the cards are (`white`, `soft`, `tinted`, `paper`, or `deep`). */
   readonly ground?: ThemeGroundPreset;
   /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
   readonly radius?: BrandRadiusPreset;
@@ -176,7 +184,7 @@ export interface BrandThemeResult {
   readonly gray?: string;
   /** Applied tint strength, when `--tint` was provided. */
   readonly tint?: ThemeTintLevel;
-  /** Applied ground relation, when `--ground` was provided. */
+  /** Applied ground, when `--ground` was provided. */
   readonly ground?: ThemeGroundPreset;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;

@@ -2,6 +2,7 @@ import Color from 'npm:colorjs.io@0.5.2';
 import { hexOf, toSrgb } from './color-math.ts';
 import {
   type BrandRadiusPreset,
+  isThemeGray,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
@@ -128,17 +129,10 @@ export function parseBrandColor(
   return srgb;
 }
 
-const GRAY_HUE_PATTERN = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
-
 /** Validate and normalize a `--gray` family name or `hue-0`..`hue-359` value. */
 export function parseSurfaceGray(raw: string): string {
   const normalized = raw.trim().toLowerCase();
-  if (
-    (THEME_GRAY_NAMES as readonly string[]).includes(normalized) ||
-    GRAY_HUE_PATTERN.test(normalized)
-  ) {
-    return normalized;
-  }
+  if (isThemeGray(normalized)) return normalized;
   throw new Error(
     `Invalid --gray "${raw}": expected one of ${THEME_GRAY_NAMES.join(', ')}, or hue-0 to hue-359.`,
   );

@@ -1,6 +1,7 @@
 import {
   BRAND_RADIUS_PRESETS,
   type BrandRadiusPreset,
+  isThemeGray,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
@@ -53,17 +54,10 @@ export interface ApplyBrandThemeResult {
   readonly brand: BrandThemeResult;
 }
 
-const GRAY_HUE_PATTERN = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
-
 /** Validate a CLI `--gray` argument against Fresh UI's gray families and `hue-0`..`hue-359`. */
 export function parseBrandGrayPreset(value: string): string {
   const normalized = value.trim().toLowerCase();
-  if (
-    (THEME_GRAY_NAMES as readonly string[]).includes(normalized) ||
-    GRAY_HUE_PATTERN.test(normalized)
-  ) {
-    return normalized;
-  }
+  if (isThemeGray(normalized)) return normalized;
   throw new Error(
     `Invalid --gray "${value}": expected one of ${
       THEME_GRAY_NAMES.join(', ')

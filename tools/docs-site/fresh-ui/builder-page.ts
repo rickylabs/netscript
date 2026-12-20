@@ -15,6 +15,7 @@ import {
   type PresetSwatch,
   SCREENS,
   SCREENS_URL,
+  type SurfaceChoice,
   TINT_CHOICES,
 } from './catalog.ts';
 import { PREVIEW_ASSETS, type ReferencePage } from './render.ts';
@@ -379,18 +380,23 @@ const TINT_STYLE = styled([
   '--tint:oklch(var(--tint-light,0.92) calc(var(--gray-chroma) * var(--tint-share)) var(--gray-hue))',
 ]);
 
+/** The colors of a page sample in the gray that shows, as the settings would mix them. */
+const GROUND_STYLE = ['pg', 'cd', 'cl'].map((key) =>
+  `--g-${key}:oklch(from var(--t-${key}) l calc(var(--gray-chroma) * var(--tint-share) * var(--dark-share,min(0.5 + (1 - l) * 6,(1 - l) * 60))) var(--gray-hue))`
+);
+
 /** The gray of the theme, how much of its color it shows, and the page that the cards lie on. */
 function surfaceSettings(samples: ComponentCatalog['surfaces']): string {
   const option = (
     name: string,
-    item: { readonly id: string; readonly label: string; readonly detail?: string },
+    item: SurfaceChoice,
     visual: string,
     data = '',
   ): string =>
     `<label class="ns-option ns-option--${name}" data-option${
-      item.detail ? ` title="${e(item.detail)}"` : ''
+      item.detail ? ` data-light="${e(item.detail.light)}" data-dark="${e(item.detail.dark)}"` : ''
     }><input type="radio" name="${name}" value="${item.id}" data-label="${item.label}" data-words="${
-      e(`${item.label} ${item.detail ?? ''}`)
+      e([item.label, item.detail?.light, item.detail?.dark].filter(Boolean).join(' '))
     }"${data}>${visual}<span class="ns-option__text">${item.label}</span></label>`;
   const grays = GRAY_CHOICES.map((item) => {
     const { hue, chroma, steps } = samples?.grays[item.id] ?? { hue: 0, chroma: 0, steps: [] };
@@ -416,7 +422,9 @@ function surfaceSettings(samples: ComponentCatalog['surfaces']): string {
     return option(
       'ground',
       item,
-      `<span class="ns-ground" aria-hidden="true"${styled(vars)}><i></i><i></i></span>`,
+      `<span class="ns-ground" aria-hidden="true"${
+        styled([...vars, ...GROUND_STYLE])
+      }><i></i><i></i></span>`,
     );
   }).join('');
   return setting(

@@ -86,7 +86,7 @@ function ratioOf(color: ColorOf, foreground: string, layers: readonly string[]) 
   };
 }
 
-Deno.test('random mixes of theme, brand color, surface settings, corners and font pass every registered contrast pair', async () => {
+Deno.test('random mixes of theme, brand color, surface settings, corners and font keep the contrast of every registered pair', async () => {
   const random = randomNumbers(SEED);
   const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)];
   const hex = (): string =>

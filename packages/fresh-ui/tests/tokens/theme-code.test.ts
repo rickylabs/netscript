@@ -116,6 +116,21 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
   assertThrows(() => formatThemeCode({ theme: 'tonal', settings }), ThemeCodeError, '"radius"');
 });
 
+Deno.test('a value cannot bring another setting into a code', () => {
+  for (const gray of ['sand.ground-soft', 'hue-100.tint-high', '#sand', 'hue-360', '']) {
+    assertThrows(
+      () => formatThemeCode({ theme: 'studio-cloud', settings: { gray } }),
+      ThemeCodeError,
+      `"${gray}" is not a value of "gray"`,
+    );
+  }
+  assertThrows(
+    () => formatThemeCode({ theme: 'studio-cloud.gray-sand', settings: {} }),
+    ThemeCodeError,
+    'There is no theme "studio-cloud.gray-sand"',
+  );
+});
+
 Deno.test('the icon sets of a theme code are the built-in sets', () => {
   assertEquals(
     THEME_SETTINGS.find(({ name }) => name === 'icons')?.values?.toSorted(),

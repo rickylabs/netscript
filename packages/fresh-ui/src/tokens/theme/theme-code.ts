@@ -9,6 +9,7 @@
  */
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import {
+  THEME_GRAY_HUE,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
@@ -32,7 +33,7 @@ export interface ThemeSettings {
   readonly gray?: string;
   /** Strength of the gray tint (`low`, `medium`, or `high`). `medium` is omitted from codes. */
   readonly tint?: ThemeTintLevel;
-  /** Page and card lightness relation (`white`, `soft`, `tinted`, `paper`, or `deep`). */
+  /** How light the page and the cards are (`white`, `soft`, `tinted`, `paper`, or `deep`). */
   readonly ground?: ThemeGroundPreset;
   /** Icon set. */
   readonly icons?: string;
@@ -63,15 +64,12 @@ export interface ThemeSettingRule {
   readonly initial?: string;
 }
 
-/** Integer OKLCH hue from `hue-0` to `hue-359`, without leading zeros or signs. */
-const GRAY_HUE_PATTERN = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
-
 const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> = {
   primary: {},
   'primary-dark': {},
   gray: {
     values: THEME_GRAY_NAMES,
-    pattern: GRAY_HUE_PATTERN,
+    pattern: THEME_GRAY_HUE,
     patternHint: 'hue-0 to hue-359',
   },
   tint: { values: THEME_TINT_LEVELS, initial: 'medium' },
@@ -114,6 +112,13 @@ function readValue(rule: ThemeSettingRule, value: string): string {
   );
 }
 
+function checkTheme(theme: string): void {
+  if (TOKEN_PRESETS.some(({ id }) => id === theme)) return;
+  throw new ThemeCodeError(
+    `There is no theme "${theme}". Themes: ${TOKEN_PRESETS.map(({ id }) => id).join(', ')}.`,
+  );
+}
+
 /**
  * Read a theme code. The settings can have any order.
  *
@@ -130,11 +135,7 @@ export function parseThemeCode(code: string): ThemeChoice {
     );
   }
   const [theme, ...parts] = code.slice(THEME_CODE_PREFIX.length).split('.');
-  if (!TOKEN_PRESETS.some(({ id }) => id === theme)) {
-    throw new ThemeCodeError(
-      `There is no theme "${theme}". Themes: ${TOKEN_PRESETS.map(({ id }) => id).join(', ')}.`,
-    );
-  }
+  checkTheme(theme);
   const found = new Map<ThemeSettingName, string>();
   for (const part of parts) {
     const rule = ruleOf(part);
@@ -174,13 +175,15 @@ export function formatThemeCode({ theme, settings }: ThemeChoice): string {
     value !== undefined && !Object.hasOwn(RULES, name)
   );
   if (unknown) throw new ThemeCodeError(`A theme code cannot hold "${unknown[0]}".`);
-  const parts = THEME_SETTINGS.flatMap(({ name, initial }) => {
-    const value = settings[name];
-    return value === undefined || value === initial
-      ? []
-      : [`${name}-${value.toLowerCase().replace(/^#/, '')}`];
+  checkTheme(theme);
+  const parts = THEME_SETTINGS.flatMap((rule) => {
+    const value = settings[rule.name];
+    if (value === undefined || value === rule.initial) return [];
+    const written = value.toLowerCase();
+    // Each value is checked alone, so that a value cannot bring another setting into the code.
+    const part = rule.values ? written : written.replace(/^#/, '');
+    readValue(rule, part);
+    return [`${rule.name}-${part}`];
   });
-  const code = THEME_CODE_PREFIX + [theme, ...parts].join('.');
-  parseThemeCode(code);
-  return code;
+  return THEME_CODE_PREFIX + [theme, ...parts].join('.');
 }

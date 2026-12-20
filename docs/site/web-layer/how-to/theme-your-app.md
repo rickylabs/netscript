@@ -115,9 +115,9 @@ netscript ui:theme --primary "#0f7a5a"
 Buttons keep the color in light mode. Where it has too little contrast, for example as link text,
 the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
-yourself. `--gray`, `--tint`, and `--ground` adjust the neutral surface hue, tint strength, and
-page-to-card lightness relation in both schemes. `--radius` and `--font` set the corners and the
-font.
+yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
+light the page and the cards are. All three count for light and dark mode. `--radius` and `--font`
+set the corners and the font.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.

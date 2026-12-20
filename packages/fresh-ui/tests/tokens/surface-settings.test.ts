@@ -264,7 +264,7 @@ Deno.test('gray, tint, and ground leave brand, status, chart, and code roles unc
   assertEquals(unexpected, []);
 });
 
-Deno.test('ground enforces the page, card, and topbar lightness relation across every theme and design language', async () => {
+Deno.test('ground sets how light the page, the cards and the top bar are, across every theme and design language', async () => {
   const allCss = await loadAllPresetCss();
   const failures: string[] = [];
 
@@ -472,6 +472,23 @@ Deno.test('a role belongs to the grays of a theme by its name and its color', ()
   ]);
 });
 
+Deno.test('colors that the application adds to the stylesheet stay as they are', async () => {
+  const theme = (await loadAllPresetCss()).get('studio-cloud')!;
+  const own = ':root {\n  --ns-bespoke: #dadada;\n  --ns-bespoke-fg: #222222;\n}\n';
+  const settings = { gray: 'sand', tint: 'high', ground: 'deep' } as const;
+  // An older stylesheet has no marks around the theme, so the two look the same there.
+  for (
+    const existingCss of [
+      `${theme}\n${own}`,
+      `/* netscript:managed-tokens:start */\n${theme}\n/* netscript:managed-tokens:end */\n${own}`,
+    ]
+  ) {
+    const { changedTokens } = generateBrandTheme({ existingCss, ...settings });
+    assertEquals(changedTokens.includes('--ns-muted'), true);
+    assertEquals(changedTokens.filter((name) => name.includes('bespoke')), []);
+  }
+});
+
 Deno.test('key figures follow the gray of a theme, unless each has a color of its own', async () => {
   const styles = await loadAllPresetCss();
   for (const [preset, follows] of [['studio-cloud', true], ['studio-playful', false]] as const) {
@@ -486,7 +503,7 @@ Deno.test('key figures follow the gray of a theme, unless each has a color of it
   }
 });
 
-Deno.test('dark surfaces stay quiet in every hue', async () => {
+Deno.test('the dark page of Studio Utility stays quiet in every hue', async () => {
   const css = (await loadAllPresetCss()).get('studio-utility')!;
   for (let hue = 0; hue < 360; hue += 15) {
     for (const [tint, most] of [['medium', 0.2], ['high', 0.42]] as const) {

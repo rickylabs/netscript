@@ -1,5 +1,6 @@
 import {
   BRAND_RADIUS_PRESETS,
+  isThemeGray,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
@@ -57,15 +58,12 @@ export const UiRegistrySourceSchema = z.union([
     headers: z.record(z.string(), z.string()).default({}),
   }).strict(),
 ]);
-const GRAY_HUE_PATTERN = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
-
 /** Settings of an app that differ from its theme, as `ui:theme` and theme codes set them. */
 export const UiThemeSettingsSchema = z.object({
   primary: z.string().min(1).optional(),
   'primary-dark': z.string().min(1).optional(),
   gray: z.string().refine(
-    (value) =>
-      (THEME_GRAY_NAMES as readonly string[]).includes(value) || GRAY_HUE_PATTERN.test(value),
+    isThemeGray,
     `Expected one of ${THEME_GRAY_NAMES.join(', ')}, or hue-0 to hue-359`,
   ).optional(),
   tint: z.enum(THEME_TINT_LEVELS).optional(),

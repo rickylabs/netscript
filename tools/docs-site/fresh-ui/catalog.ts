@@ -1,5 +1,11 @@
 import type { ComponentContract } from '../../../packages/fresh-ui/contracts.ts';
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+  type ThemeGroundPreset,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 
 /** Build-time metadata; previews and visible examples share the same JSX expression. */
 export interface ComponentPage {
@@ -130,32 +136,33 @@ export const DEFAULT_ICON_LIBRARY = 'lucide';
 /** Settings that change the stylesheet of a theme. The address of a preview has the same names. */
 export const STYLE_SETTINGS = ['primary', 'primary-dark', 'gray', 'tint', 'ground'] as const;
 
+/** A value to choose. Its id is the one of the theme code, and its label is the same word. */
+export interface SurfaceChoice {
+  readonly id: string;
+  readonly label: string;
+  /** What the value looks like in each mode. */
+  readonly detail?: Readonly<Record<'light' | 'dark', string>>;
+}
+const named = (id: string): SurfaceChoice => ({ id, label: id[0].toUpperCase() + id.slice(1) });
+
 /** Grays to choose from in the builder. A slider takes every other hue. */
-export const GRAY_CHOICES = [
-  { id: 'neutral', label: 'Neutral' },
-  { id: 'slate', label: 'Slate' },
-  { id: 'zinc', label: 'Zinc' },
-  { id: 'stone', label: 'Stone' },
-  { id: 'sand', label: 'Sand' },
-  { id: 'mauve', label: 'Mauve' },
-  { id: 'olive', label: 'Olive' },
-  { id: 'mist', label: 'Mist' },
-  { id: 'rose', label: 'Rose' },
-] as const;
+export const GRAY_CHOICES: readonly SurfaceChoice[] = THEME_GRAY_NAMES.map(named);
 /** How much of its color a gray shows. */
-export const TINT_CHOICES = [
-  { id: 'low', label: 'Low' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'high', label: 'High' },
-] as const;
+export const TINT_CHOICES: readonly SurfaceChoice[] = THEME_TINT_LEVELS.map(named);
+const GROUND_DETAILS: Readonly<
+  Record<ThemeGroundPreset, readonly [light: string, dark: string]>
+> = {
+  white: ['A white page with white cards', 'A dark page with cards in the same shade'],
+  soft: ['A light gray page with white cards', 'A dark page with slightly lighter cards'],
+  tinted: ['A gray page with light gray cards', 'A dark page with clearly lighter cards'],
+  paper: ['Page and cards in the same light gray', 'In dark mode the same as White'],
+  deep: ['The darkest page, with lighter cards', 'The darkest page, with slightly lighter cards'],
+};
 /** The page, and the cards on it. */
-export const GROUND_CHOICES = [
-  { id: 'white', label: 'White', detail: 'A white page with white cards' },
-  { id: 'soft', label: 'Soft', detail: 'A light gray page with white cards' },
-  { id: 'tinted', label: 'Tinted', detail: 'A gray page with light gray cards' },
-  { id: 'paper', label: 'Paper', detail: 'Page and cards in the same light gray' },
-  { id: 'deep', label: 'Deep', detail: 'The darkest page, with lighter cards' },
-] as const;
+export const GROUND_CHOICES: readonly SurfaceChoice[] = THEME_GROUND_PRESETS.map((id) => {
+  const [light, dark] = GROUND_DETAILS[id];
+  return { ...named(id), detail: { light, dark } };
+});
 
 /** Brand colors to choose from in the builder. A color picker and a field take every other color. */
 export const BRAND_CHOICES = [

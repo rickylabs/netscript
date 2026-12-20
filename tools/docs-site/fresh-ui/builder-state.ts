@@ -93,8 +93,8 @@ export function switchTheme(
     if (!look.settings[name]) next = withSetting(next, name, shown(name));
   };
   for (const name of locks) if (name !== 'theme' && name !== 'tint') keep(name);
-  // The tint belongs to the gray. Alone it changes the gray of any theme, and has nothing to keep.
-  if (locks.has('gray') && !look.settings.gray) keep('tint');
+  // The gray of the theme comes along with its strength, unless the reader locked another one.
+  if (locks.has('gray') && !look.settings.gray && !locks.has('tint')) keep('tint');
   return next;
 }
 
@@ -159,9 +159,11 @@ export function shuffle(
   };
   sometimes('gray', choices.grays, 0.4);
   sometimes('ground', choices.grounds, 0.3);
-  // A tint shows only in a gray that has a color. A locked gray keeps the tint that it has.
+  // A tint shows only in a gray that has a color. A gray that came along keeps its strength.
   const { gray } = next.settings;
-  if (!locks.has('gray')) sometimes('tint', choices.tints, gray && gray !== 'neutral' ? 0.5 : 0);
+  if (!locks.has('gray') || look.settings.gray) {
+    sometimes('tint', choices.tints, gray && gray !== 'neutral' ? 0.5 : 0);
+  }
   if (!locks.has('icons')) {
     const icons = look.settings.icons ?? INITIAL_VALUES.icons;
     next = withSetting(next, 'icons', pick(choices.icons, icons));

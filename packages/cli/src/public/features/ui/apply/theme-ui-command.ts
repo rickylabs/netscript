@@ -55,7 +55,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     .option('--tint <level:string>', 'Gray tint strength (low, medium, or high)')
     .option(
       '--ground <preset:string>',
-      'Page and card lightness relation (white, soft, tinted, paper, or deep)',
+      'How light the page and the cards are (white, soft, tinted, paper, or deep)',
     )
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option('--font <family:string>', 'Brand sans-serif font family or CSS stack')

@@ -1,4 +1,5 @@
 import Color from 'npm:colorjs.io@0.5.2';
+import { roleRegistry } from '../assets/quality.generated.ts';
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import { deriveBrandColors } from './brand-colors.ts';
 import {
@@ -332,8 +333,11 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
         gray,
         tint,
         ground,
-        roles: Object.keys(resolved[scheme].nsTokens)
-          .filter((role) => belongsToTheme(role, scheme, language)),
+        // A role that the application added to the stylesheet keeps its color.
+        roles: Object.keys(resolved[scheme].nsTokens).filter((role) =>
+          Object.hasOwn(roleRegistry.roles, `--ns-${role}`) &&
+          belongsToTheme(role, scheme, language)
+        ),
         themeColor,
         referenceOf: (role) => theme[`--ns-${role}`]?.match(REFERENCE)?.[1],
       });

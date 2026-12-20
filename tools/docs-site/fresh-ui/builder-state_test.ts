@@ -110,7 +110,9 @@ Deno.test('a locked gray takes its tint along, and a locked tint alone writes no
   const into = (look: Look, ...locks: PartName[]) =>
     switchTheme(look, 'studio-signal', new Set(locks), shown(look)).settings;
   assertEquals(into(cloud, 'gray'), { gray: 'slate', tint: 'high' });
+  // The row shows Medium, and with a lock it still does in the other theme.
   assertEquals(into(cloud, 'tint'), {});
+  assertEquals(into(cloud, 'gray', 'tint'), { gray: 'slate' });
   assertEquals(into(cloud, 'ground'), { ground: 'soft' });
   // With an own gray the tint is what the reader sees in its row.
   const sand = withSetting(cloud, 'gray', 'sand');
@@ -169,15 +171,35 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
         const before = look.settings[name] ?? shown(look)(name);
         assertEquals(next.settings[name] ?? shown(next)(name), before);
       }
-      if (locks.has('tint') && !locks.has('gray')) {
-        assertEquals(next.settings.tint, look.settings.tint);
-      }
+      if (locks.has('tint')) assertEquals(next.settings.tint, look.settings.tint);
       if (locks.has('icons')) assertEquals(next.settings.icons, look.settings.icons);
       else assertNotEquals(next.settings.icons ?? 'lucide', look.settings.icons ?? 'lucide');
       if (locks.size === parts.length) assertEquals(next, look);
       look = next;
     }
   }
+});
+
+Deno.test('shuffle can change the strength of a locked gray, if that is not locked too', () => {
+  const sand = withSetting(cloud, 'gray', 'sand');
+  const locks = new Set<PartName>([
+    'theme',
+    'primary',
+    'primary-dark',
+    'gray',
+    'ground',
+    'icons',
+  ]);
+  const random = numbers(3);
+  const tints = new Set(
+    Array.from({ length: 40 }, () => shuffle(sand, locks, CHOICES, shown(sand), random))
+      .map(({ settings }) => JSON.stringify(settings)),
+  );
+  assertEquals([...tints].sort(), [
+    '{"gray":"sand","tint":"high"}',
+    '{"gray":"sand","tint":"low"}',
+    '{"gray":"sand"}',
+  ]);
 });
 
 Deno.test('search finds settings and values by the beginning of a word', () => {

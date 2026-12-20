@@ -33,6 +33,7 @@ export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles
 export {
   BRAND_RADIUS_PRESETS,
   type BrandRadiusPreset,
+  isThemeGray,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
