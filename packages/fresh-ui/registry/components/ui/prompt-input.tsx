@@ -4,9 +4,9 @@
  * @depends theme-seed
  * @description Chat composer: an auto-grow textarea over a toolbar of toggle
  * pills (deep research / grounding), a ModelSelector, attach/screenshot/voice
- * affordances, and a send button. Presentational <form> — onSubmit reads the
- * field; textarea auto-grow is CSS-native and Enter-to-send is an app-island
- * enhancement.
+ * affordances, and a send button. With `onSubmit`, the app gets the text. Without
+ * it, the browser sends the form with the text, the model and the toggles.
+ * Textarea auto-grow is CSS-native and Enter-to-send is an app-island enhancement.
  */
 
 import type {
@@ -86,6 +86,9 @@ function IconGlyph({ d }: { d: string }): VNode {
 export interface PromptInputProps
   extends Omit<FormHTMLAttributes<HTMLFormElement>, 'class' | 'role' | 'onSubmit'> {
   placeholder?: string;
+  /** Name of the text in the form data. */
+  fieldName?: string;
+  /** Gets the text instead of the server. Without it, the browser sends the form. */
   onSubmit?: (text: string, meta: PromptSubmitMeta) => void;
   models?: ModelOption[];
   model?: string;
@@ -102,6 +105,7 @@ export interface PromptInputProps
   onVoice?: () => void;
   leadingActions?: ComponentChildren;
   trailingActions?: ComponentChildren;
+  /** An answer is on its way. Nothing can be sent, but the next text can be written. */
   busy?: boolean;
   onStop?: () => void;
   sendDisabled?: boolean;
@@ -115,6 +119,7 @@ export interface PromptInputProps
 export function PromptInput(
   {
     placeholder = 'Ask anything…',
+    fieldName = 'message',
     onSubmit,
     models,
     model = '',
@@ -139,16 +144,17 @@ export function PromptInput(
   }: PromptInputProps,
 ): VNode {
   function handleSubmit(event: TargetedEvent<HTMLFormElement, Event>) {
-    event.preventDefault();
-    const field = event.currentTarget.elements.namedItem('prompt') as HTMLTextAreaElement | null;
+    const field = event.currentTarget.elements.namedItem(fieldName) as HTMLTextAreaElement | null;
     const text = field?.value.trim() ?? '';
-    if (!busy && !sendDisabled && text) onSubmit?.(text, { grounding, research, model });
+    const canSend = !busy && !sendDisabled && text !== '';
+    if (onSubmit || !canSend) event.preventDefault();
+    if (canSend) onSubmit?.(text, { grounding, research, model });
   }
 
   function handleKeyDown(event: TargetedKeyboardEvent<HTMLTextAreaElement>): void {
-    if (busy || sendDisabled || !shouldSubmitPromptKey(event, submitKey)) return;
+    if (!shouldSubmitPromptKey(event, submitKey)) return;
     event.preventDefault();
-    event.currentTarget.form?.requestSubmit();
+    if (!busy && !sendDisabled) event.currentTarget.form?.requestSubmit();
   }
 
   return (
@@ -158,10 +164,14 @@ export function PromptInput(
       data-part='root'
       data-scope='prompt-input'
       data-compact={compact ? '' : undefined}
+      aria-busy={busy ? 'true' : undefined}
       onSubmit={handleSubmit}
     >
+      {!onSubmit && models?.length ? <input type='hidden' name='model' value={model} /> : null}
+      {!onSubmit && grounding ? <input type='hidden' name='grounding' value='true' /> : null}
+      {!onSubmit && research ? <input type='hidden' name='research' value='true' /> : null}
       <textarea
-        name='prompt'
+        name={fieldName}
         rows={1}
         class='ns-prompt-input__field'
         data-part='field'
@@ -172,7 +182,6 @@ export function PromptInput(
           : submitKey === 'mod-enter'
           ? 'Control+Enter Meta+Enter'
           : undefined}
-        disabled={busy}
         onKeyDown={handleKeyDown}
       />
       <div class='ns-prompt-input__bar' data-part='bar' data-scope='prompt-input'>

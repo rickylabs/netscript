@@ -713,3 +713,25 @@ test('questionnaire/native-radio-disabled-edge-matches-platform-reference', asyn
     await native.close();
   }
 });
+
+test('prompt-input/form-without-handler-keeps-text-and-focus-while-busy', async ({ page }) => {
+  const composer = page.locator('#form-composer');
+  const field = composer.getByPlaceholder('Ask anything…');
+  const sent = composer.getByRole('status', { name: 'Sent forms' });
+  const first = JSON.stringify([['model', 'small'], ['message', 'First question']]);
+  await field.focus();
+  await page.keyboard.press('Enter');
+  await expect(sent).toHaveText('');
+  await page.keyboard.type('First question');
+  await page.keyboard.press('Enter');
+  await expect(sent).toHaveText(first);
+  await expect(composer.locator('form')).toHaveAttribute('aria-busy', 'true');
+  await expect(field).toBeFocused();
+  await field.fill('Next question');
+  await page.keyboard.press('Enter');
+  await expect(sent).toHaveText(first);
+  await expect(field).toHaveValue('Next question');
+  await composer.getByRole('button', { name: 'Stop generating' }).click();
+  await composer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(sent).toContainText('Next question');
+});

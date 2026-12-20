@@ -1,4 +1,5 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertMatch } from '@std/assert';
+import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../../../../registry.generated.ts';
 import {
   PromptInput,
@@ -86,7 +87,24 @@ Deno.test('PromptInput busy state blocks duplicate submit and exposes Stop', () 
   const json = JSON.stringify(form);
   assert(json.includes('Stop generating'));
   assert(!json.includes('aria-label":"Send"'));
-  assert(json.includes('disabled'));
+});
+
+Deno.test('PromptInput without onSubmit puts its settings into the form', () => {
+  const html = render(
+    <PromptInput models={MODELS} model='opus' grounding method='post' action='/chat' />,
+  );
+  assertMatch(html, /<input type="hidden" name="model" value="opus"/);
+  assertMatch(html, /<input type="hidden" name="grounding" value="true"/);
+  assertMatch(html, /<textarea[^>]* name="message"/);
+  assert(!html.includes('name="research"'), 'a toggle that is off sends nothing');
+  assert(!render(<PromptInput models={MODELS} onSubmit={() => {}} />).includes('type="hidden"'));
+});
+
+Deno.test('PromptInput keeps its field usable while busy', () => {
+  const html = render(<PromptInput busy />);
+  assertMatch(html, /^<form[^>]* aria-busy="true"/);
+  assert(!/<textarea[^>]* disabled/.test(html), 'the focus and the text stay');
+  assertMatch(html, /<button[^>]* aria-label="Send" disabled/);
 });
 
 Deno.test('PromptInput omits the model picker when no models given', () => {

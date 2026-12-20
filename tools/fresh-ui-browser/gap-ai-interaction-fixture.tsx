@@ -5,6 +5,7 @@ import { Message } from '../../packages/fresh-ui/registry/components/ui/message.
 import { Marker } from '../../packages/fresh-ui/registry/components/ui/marker.tsx';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
 import { Progress } from '../../packages/fresh-ui/registry/components/ui/progress.tsx';
+import { PromptInput } from '../../packages/fresh-ui/registry/components/ui/prompt-input.tsx';
 
 const choices = [
   { value: 'postgres', label: 'PostgreSQL', shortcut: '1' },
@@ -316,6 +317,35 @@ function HostFlow() {
   );
 }
 
+/** The form has no `onSubmit`, so a submit that arrives here is one that the browser would send. */
+function FormComposer() {
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<readonly string[]>([]);
+  return (
+    <section
+      id='form-composer'
+      aria-label='Composer example'
+      onSubmit={(event) => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        const data = new FormData(event.target as HTMLFormElement);
+        setSent((before) => [...before, JSON.stringify([...data])]);
+        setBusy(true);
+      }}
+    >
+      <PromptInput
+        aria-label='Send a message'
+        submitKey='enter'
+        models={[{ id: 'small', label: 'Small' }]}
+        model='small'
+        busy={busy}
+        onStop={() => setBusy(false)}
+      />
+      <output aria-label='Sent forms'>{sent.join(' ')}</output>
+    </section>
+  );
+}
+
 /** Actual native components with host-owned fixture data and effects. */
 export function AIInteractionExamples() {
   return (
@@ -325,6 +355,7 @@ export function AIInteractionExamples() {
       <ControlledAnswers />
       <NativeAnswers />
       <HostFlow />
+      <FormComposer />
     </main>
   );
 }

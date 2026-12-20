@@ -247,6 +247,14 @@ Deno.test('ToolApprovalCard uses external CSS, distinct risk/status tones, hides
   assertStringIncludes(pendingHtml, 'data-part="resource">eu-west</code>');
   assertStringIncludes(pendingHtml, 'datetime="2026-12-03T14:30:00Z">14:30 UTC</time>');
 
+  const withActions = render(h(ToolApprovalCard, {
+    operation: 'Delete note',
+    summary: 'Delete the note "Packing list".',
+    actions: h('form', { method: 'post' }, h('button', { name: 'decision' }, 'Delete')),
+  }));
+  assertStringIncludes(withActions, 'data-part="actions"><form method="post">');
+  assert(!/data-part="(approve|reject|intent-id|meta)"/.test(withActions), 'only its own controls');
+
   const submittingHtml = render(h(ToolApprovalCard, {
     intentId: 'int_sub',
     operation: 'deployments.rollback',
