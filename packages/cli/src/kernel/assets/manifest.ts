@@ -241,6 +241,8 @@ export const TEMPLATE_KEYS = {
   shopAccount: 'starters/shop/app/lib/account.ts.template',
   shopAdminGuard: 'starters/shop/app/routes/admin/_middleware.ts.template',
   shopStoreHome: 'starters/shop/app/routes/store/index.tsx.template',
+  shopCatalogueFilters: 'starters/shop/app/islands/CatalogueFilters.tsx.template',
+  shopProductQuantity: 'starters/shop/app/islands/ProductQuantity.tsx.template',
   shopStoreCatalogue: 'starters/shop/app/routes/store/catalogue.tsx.template',
   shopStoreProduct: 'starters/shop/app/routes/store/product.tsx.template',
   shopStoreCart: 'starters/shop/app/routes/store/cart.tsx.template',

@@ -62,6 +62,30 @@ async function withTempSite(
   }
 }
 
+Deno.test('R1 Code compiles a page of the site as its build does', async () => {
+  const checked: string[] = [];
+  const options = {
+    file: 'docs/content/guides/jobs/run.md',
+    source: VALID_GUIDE,
+    repoRoot: REPO_ROOT,
+    compile: () => Promise.reject(new Error('A page of the site is not compiled block by block.')),
+  };
+  const pass = await checkR1Code({
+    ...options,
+    checkPage: (file) => {
+      checked.push(file);
+      return Promise.resolve([]);
+    },
+  });
+  assertEquals(pass.status, 'PASS', JSON.stringify(pass));
+  assertEquals(checked, [options.file]);
+
+  const finding = { file: options.file, line: 20, message: 'TS2322: wrong type.' };
+  const fail = await checkR1Code({ ...options, checkPage: () => Promise.resolve([finding]) });
+  assertEquals(fail.status, 'FAIL');
+  assertEquals(fail.findings, [finding]);
+});
+
 Deno.test('R1 Code compiles top-level, blockquoted, and list-nested TS blocks and reports real error lines', async () => {
   const pass = await checkR1Code({
     file: 'docs/content/guides/jobs/run.md',
@@ -303,9 +327,9 @@ when: Writing prose
   assertEquals(command.status, 'PASS', JSON.stringify(command));
   assert(command.summary.includes('/1200 words'), command.summary);
 
-  // Built article HTML excludes pre/code/table/svg when counting words.
+  // Built article HTML excludes pre/code/table/svg and type cards when counting words.
   const html =
-    '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg></article></body></html>';
+    '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg><template><pre>skip</pre><p>Skip the type card.</p></template></article></body></html>';
   assertEquals(countBuiltArticleWords(html), 3);
 
   // Guide limit is 600 words; 650 words -> WARN; 800 words -> FAIL.

@@ -1,4 +1,7 @@
-/** R1 Code: extract every fenced code block via the shared extractor, check CLI examples, and compile TS/TSX blocks. */
+/**
+ * R1 Code: extract every fenced code block via the shared extractor, check CLI examples, and
+ * compile TS/TSX blocks. A page of the new site is compiled in its example project, like a build.
+ */
 import { checkCliExamples } from '../cli-example-policy.ts';
 import { compileSnippetAnalysis } from '../snippet-compiler.ts';
 import { extractFencedBlocks, type FencedBlock } from '../snippet-extractor.ts';
@@ -12,6 +15,8 @@ export interface R1Options {
   readonly source: string;
   readonly repoRoot: string;
   readonly compile?: typeof compileSnippetAnalysis;
+  /** Compiles the blocks of the page together, as its build does. Without it, each block is alone. */
+  readonly checkPage?: (file: string) => Promise<readonly GradeFinding[]>;
 }
 
 function escapeRegExp(value: string): string {
@@ -85,7 +90,7 @@ export function parseCompilerDiagnostics(
 
 /** Grade one Markdown page against R1 (Code). */
 export async function checkR1Code(options: R1Options): Promise<GradeRuleResult> {
-  const { file, source, repoRoot, compile = compileSnippetAnalysis } = options;
+  const { file, source, repoRoot, compile = compileSnippetAnalysis, checkPage } = options;
   const findings: GradeFinding[] = [];
 
   try {
@@ -124,7 +129,9 @@ export async function checkR1Code(options: R1Options): Promise<GradeRuleResult> 
   const exemptions = tsLikeBlocks.filter((block) => block.exemptionReason !== undefined);
   const checked = tsLikeBlocks.length - exemptions.length;
 
-  if (checked > 0) {
+  if (checked > 0 && checkPage) {
+    findings.push(...await checkPage(file));
+  } else if (checked > 0) {
     const analysis: SnippetSiteAnalysis = {
       blocks,
       tier1Blocks: tsLikeBlocks,

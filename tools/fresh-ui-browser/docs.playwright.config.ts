@@ -41,14 +41,15 @@ export default defineConfig({
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     },
     {
-      // `docs-tests/documentation.spec.ts` reads the site of `apps/docs` on the next port.
+      // `documentation.spec.ts` and `code-blocks.spec.ts` read the site of `apps/docs` on the next
+      // port. The first build also creates the example project, whose files the pages show.
       command: 'deno task --cwd ../../apps/docs build && ' +
         `deno run --allow-read --allow-net ../docs-site/serve.ts --port ${port + 1} ` +
         '--root ../../apps/docs/dist --base /netscript/next/preview/',
       url: `http://127.0.0.1:${port + 1}/netscript/next/preview/`,
-      env: { DOCS_PREVIEW: '1' },
+      env: { DOCS_PREVIEW: '1', DOCS_TEST_PAGES: '1' },
       reuseExistingServer: false,
-      timeout: 180_000,
+      timeout: 300_000,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
     },
   ],

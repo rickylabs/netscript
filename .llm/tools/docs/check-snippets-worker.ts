@@ -61,9 +61,8 @@ async function main(args: string[]): Promise<void> {
     console.log(`${block.sourcePath}:${block.openingLine} — ${block.exemptionReason}`);
   }
 
-  // A block of docs/content/ is often an excerpt of a file in the example project, so it does not
-  // compile alone. This task reads the fences and checks the CLI examples. Rule R1 of `docs:grade`
-  // compiles the blocks.
+  // The build of `apps/docs` compiles the blocks of docs/content/ in their example project. This
+  // task reads their fences and checks their CLI examples.
   if (negativeCase === undefined && explicitSiteRoot === undefined) {
     const contentRoot = join(repositoryRoot, 'docs/content');
     const { census } = await analyzeSnippetSite(contentRoot, { enforceCoverage: false });
