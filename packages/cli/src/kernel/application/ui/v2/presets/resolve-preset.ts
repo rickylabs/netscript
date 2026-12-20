@@ -1,4 +1,9 @@
-import { parseThemeDocument, readThemeJson, THEME_JSON_LIMIT } from '@netscript/fresh-ui/theme';
+import {
+  parseThemeDocument,
+  readThemeJson,
+  THEME_JSON_LIMIT,
+  ThemeCodeError,
+} from '@netscript/fresh-ui/theme';
 import { decodeUiPreset, type UiPreset, UiPresetSchema } from '../../../../domain/ui/ui-preset.ts';
 import { parseUiRegistryJson, uiRegistryUrl } from '../../../../domain/ui/ui-config.ts';
 import type { UiRegistryDependencies } from '../registry-client.ts';
@@ -68,7 +73,16 @@ export async function resolveUiPreset(
   }
   const payload = parseUiRegistryJson(content);
   if (payload && typeof payload === 'object' && 'version' in payload && !('type' in payload)) {
-    if (payload.version === 2) return await registeredPreset(parseThemeDocument(payload), deps);
+    if (payload.version === 2) {
+      let document: UiPreset;
+      try {
+        document = parseThemeDocument(payload);
+      } catch (error) {
+        if (!(error instanceof ThemeCodeError)) throw error;
+        throw new Error(`Invalid UI preset JSON: ${error.message}`, { cause: error });
+      }
+      return await registeredPreset(document, deps);
+    }
     const preset = UiPresetSchema.safeParse(payload);
     if (!preset.success) throw new Error(`Invalid UI preset JSON: ${preset.error.message}`);
     return await registeredPreset(preset.data, deps);
