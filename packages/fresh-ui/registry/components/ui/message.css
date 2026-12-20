@@ -75,24 +75,11 @@
   opacity: 1;
 }
 
-.ns-msg-action {
-  padding: var(--ns-space-0-5) var(--ns-space-1-5);
-  border: 0;
-  border-radius: var(--ns-radius-sm);
-  background: transparent;
-  color: var(--ns-muted-fg);
-  font-size: var(--ns-text-2xs);
-  cursor: pointer;
-}
-
-.ns-msg-action:hover {
-  color: var(--ns-fg);
-  background: var(--ns-muted);
-}
-
-.ns-msg-action:focus-visible {
-  outline: 2px solid var(--ns-ring);
-  outline-offset: -1px;
+/* A touch screen has no hover, so the actions are always there. */
+@media (hover: none) {
+  .ns-message__actions {
+    opacity: 1;
+  }
 }
 
 /* User — right-aligned solid primary bubble (iMessage idiom, matches prototype) */
@@ -262,39 +249,6 @@
     font-weight: var(--ns-weight-small);
     letter-spacing: var(--ns-tracking-small);
     color: var(--ns-muted-fg);
-  }
-
-  & [data-scope='msg-action'][data-part='root'] {
-    font-family: var(--ns-font-sans);
-    font-size: var(--ns-text-body);
-    line-height: var(--ns-leading-body);
-    font-weight: var(--ns-weight-body);
-    letter-spacing: var(--ns-tracking-body);
-    min-height: var(--ns-control-height-sm);
-    padding-inline: var(--ns-control-padding-x-sm);
-    border-radius: var(--ns-radius-control);
-    box-shadow: none;
-    transform: none;
-    color: var(--ns-fg);
-  }
-
-  & [data-scope='msg-action'][data-part='root']:hover:not(:disabled) {
-    background: var(--ns-muted);
-    opacity: 1;
-  }
-
-  & [data-scope='msg-action'][data-part='root']:active:not(:disabled) {
-    background: var(--ns-selected);
-  }
-
-  & [data-scope='msg-action'][data-part='root']:focus-visible {
-    outline: var(--ns-focus-ring-width) solid var(--ns-ring);
-    outline-offset: var(--ns-focus-ring-offset);
-  }
-
-  & [data-scope='msg-action'][data-part='root']:disabled {
-    opacity: calc(var(--ns-state-disabled-opacity) / 100);
-    cursor: not-allowed;
   }
 
   & [data-scope='pill'][data-part='root'] {
