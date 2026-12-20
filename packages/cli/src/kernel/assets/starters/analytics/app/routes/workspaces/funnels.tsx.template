@@ -46,7 +46,7 @@ function FunnelsView({ address, isOwner, funnels }: FunnelsProps) {
               <Item
                 key={id}
                 title={<a href={`${address}/${id}`}>{name}</a>}
-                description={steps.map(stepName).join(' → ')}
+                description={steps.map(stepName).join(', then ')}
               />
             ))}
           </Item.Group>
