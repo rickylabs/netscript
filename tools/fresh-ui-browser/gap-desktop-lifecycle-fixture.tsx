@@ -53,7 +53,7 @@ export function DesktopLifecycleExamples() {
         />
         <DesktopDialog message='No desktop controller' disabled onRequest={request} />
       </section>
-      <div id='dialog-surfaces' style={{ display: 'grid', gap: 24 }}>
+      <div id='dialog-surfaces' style={{ display: 'grid', gap: '24px' }}>
         {KINDS.map((kind) => (
           <section key={kind} aria-label={'Dialog surface ' + kind} id={'surface-' + kind}>
             <DesktopDialog
@@ -87,7 +87,7 @@ export function DesktopLifecycleExamples() {
       </div>
       <output aria-label='Dialog requests emitted'>{requests.join('|')}</output>
       <output aria-label='Dialog results emitted'>{results.join('|')}</output>
-      <div id='notifications' style={{ display: 'grid', gap: 24, marginBlock: 24 }}>
+      <div id='notifications' style={{ display: 'grid', gap: '24px', marginBlock: '24px' }}>
         <div id='notification-action'>
           <DesktopNotification notification={NOTIFICATION} actionLabel='View' onRequest={notify} />
         </div>
@@ -103,7 +103,7 @@ export function DesktopLifecycleExamples() {
         </div>
       </div>
       <output aria-label='Notifications requested'>{notifications.join('|')}</output>
-      <div id='updates' style={{ display: 'grid', gap: 24, marginBlock: 24 }}>
+      <div id='updates' style={{ display: 'grid', gap: '24px', marginBlock: '24px' }}>
         <div id='update-automatic'>
           <DesktopUpdatePrompt
             event={{ applyMode: 'automatic', version: '1.4.0' }}

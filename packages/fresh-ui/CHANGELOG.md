@@ -23,6 +23,8 @@
 - The title of a card without a description stands in the middle of its action.
 - Liquid and macOS 27: the window has another ground than its cards and its sidebar. The cards were
   hard to see.
+- The examples of `MessageScroller`, `Resizable` and `ScrollArea` give the height with a unit,
+  `style={{ height: '320px' }}`. Preact 11 ignores a plain number, so the area had no height limit.
 - Add four parts for lists and records: `ProductCard` (picture, name and price in one link), `Price`
   (an amount, a lowest amount or a range in the format of a language), `Quantity` (a number with one
   button less and one more) and `Facts` (labels with their values in rows).

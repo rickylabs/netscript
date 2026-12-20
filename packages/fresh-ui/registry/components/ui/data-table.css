@@ -396,6 +396,15 @@
   }
 }
 
+/* Rows of Playful are white on a violet ground, so a gray one looks switched off. */
+:root:where([data-theme='studio'][data-flavor='playful']) .ns-data-grid__row:where(:not([aria-selected='true'], [data-state='selected'])):hover {
+  --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 1.5%), transparent);
+
+  &[data-interactive='true'] {
+    --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 3%), transparent);
+  }
+}
+
 /* Paper and forced colors have no grounds, so rules and choices are lines there. */
 @media print, (forced-colors: active) {
   .ns-data-grid__body > .ns-data-grid__row:not(:last-child) {

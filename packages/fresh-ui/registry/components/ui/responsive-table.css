@@ -348,6 +348,11 @@
   --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 0.5%), transparent);
 }
 
+/* Rows of Playful are white on a violet ground, so a gray one looks switched off. */
+:root:where([data-theme='studio'][data-flavor='playful']) .ns-responsive-table__row:hover {
+  --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 1.5%), transparent);
+}
+
 /* The table head of Workshop is too dark for the muted text color. */
 :root:where([data-theme='studio'][data-flavor='workshop']) .ns-responsive-table__header {
   color: color-mix(in oklab, var(--ns-fg) 10%, var(--ns-muted-fg));
