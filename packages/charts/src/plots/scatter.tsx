@@ -111,6 +111,25 @@ const EXTENTS = [[180, 440], [400, 720], [660, 1800]] as const;
 
 const at = (u: number, v: number) => variables({ '--x': u, '--y': v });
 
+/** Clip a ratio segment `(0, y0) -> (1, y1)` to `y in [0, 1]` so SVG coordinates stay finite. */
+function clipLine(
+  y0: number,
+  y1: number,
+): readonly [readonly [number, number], readonly [number, number]] | undefined {
+  if (!Number.isFinite(y0) || !Number.isFinite(y1)) return undefined;
+  const half = y1 / 2 - y0 / 2;
+  if (half === 0) return y0 >= 0 && y0 <= 1 ? [[0, 1], [y0, y1]] : undefined;
+  const t0 = (-y0 / 2) / half;
+  const t1 = (0.5 - y0 / 2) / half;
+  const lo = Math.max(0, Math.min(t0, t1));
+  const hi = Math.min(1, Math.max(t0, t1));
+  if (lo > hi) return undefined;
+  const yAt = (t: number) =>
+    t === t0 ? 0 : t === t1 ? 1 : t === 0 ? y0 : t === 1 ? y1 : y0 + 2 * t * half;
+  const ends = [yAt(lo), yAt(hi)] as const;
+  return ends.every(Number.isFinite) ? [[lo, hi], ends] : undefined;
+}
+
 /** A row that has a place in the plot. */
 interface Placed {
   readonly row: number;
@@ -158,7 +177,7 @@ function Reader({ points, read, title, messages, children }: {
       })}
       onPointerDown={inBrowser(under)}
       onPointerLeave={inBrowser((event) => event.pointerType === 'mouse' && setAt(-1))}
-      onBlur={inBrowser((event) =>
+      onFocusOut={inBrowser((event) =>
         !event.currentTarget.contains(event.relatedTarget as Node | null) && setAt(-1)
       )}
       onKeyDown={inBrowser((event) => {
@@ -318,11 +337,11 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
         {y.ticks.map((tick) => <i key={tick} data-part='rule-y' style={at(0, y.at(tick))} />)}
         <svg viewBox='0 -1000 1000 1000' preserveAspectRatio='none'>
           {lines.map((line, i) => {
-            const ends = [line.at(0), line.at(1)];
-            return ends.every(Number.isFinite) && (
+            const clipped = clipLine(line.at(0), line.at(1));
+            return clipped && (
               <path
                 key={i}
-                d={linePath([0, 1], ends, { curve: 'straight' })}
+                d={linePath(clipped[0], clipped[1], { curve: 'straight' })}
                 vector-effect='non-scaling-stroke'
               />
             );

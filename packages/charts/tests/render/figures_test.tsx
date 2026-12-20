@@ -285,6 +285,23 @@ Deno.test('a scatter plot handles extreme finite inputs and filters invalid rati
   );
   assertNotMatch(badRatios, /NaN|Infinity/);
   assertEquals(count(badRatios, '<path'), 1);
+  // Extreme finite ratios on linear axes stay clipped inside finite SVG coordinates.
+  const hugeRatio = html(
+    <Scatter
+      title='Steep ratio'
+      data={[
+        { name: 'Start', milliseconds: 0, megabytes: 0, ours: true },
+        { name: 'End', milliseconds: 1, megabytes: 1, ours: false },
+      ]}
+      name='name'
+      x='milliseconds'
+      y='megabytes'
+      xLabel='X'
+      yLabel='Y'
+      ratios={[{ value: 1e307, label: 'Steep' }, { value: -1e307, label: 'Down' }]}
+    />,
+  );
+  assertNotMatch(hugeRatio, /NaN|Infinity/);
 });
 
 Deno.test('a row without a place in the plot stands in the table', () => {

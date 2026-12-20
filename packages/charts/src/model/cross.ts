@@ -41,13 +41,14 @@ export function crossScale(values: readonly number[], log: boolean): CrossScale 
   const high = values.length ? Math.max(...values) : 1;
   if (log) {
     const pad = Math.log(ROOM);
-    const logFrom = Math.log(low) - pad;
-    const logTo = Math.log(high) + pad;
+    // Keep the padded log domain inside finite positive doubles so valueAt(0) and valueAt(1) stay finite.
+    const logFrom = Math.max(Math.log(Number.MIN_VALUE), Math.log(low) - pad);
+    const logTo = Math.min(Math.log(Number.MAX_VALUE), Math.log(high) + pad);
     const span = logTo - logFrom;
     return {
       ticks: logSteps(logFrom, logTo),
       at: (value) => span ? (Math.log(value) - logFrom) / span : 0.5,
-      valueAt: (part) => Math.exp(logFrom + part * span),
+      valueAt: (part) => Math.min(Number.MAX_VALUE, Math.exp(logFrom + part * span)),
     };
   }
   const near = (a: number, b: number) => a > 0 && (a < b / 2 || a === b);

@@ -103,14 +103,25 @@ Deno.test('a scale of points starts at zero, or near the values when they are fa
   const log = crossScale([3, 300], true);
   assertEquals(log.ticks, [3, 10, 30, 100, 300]);
   assertAlmostEquals(log.at(log.valueAt(0.3)), 0.3);
-  for (const values of [[1, 1], [1e-9, 1e12], [0.02, 0.03], [1e-308, 1e308]]) {
+  for (
+    const values of [
+      [1, 1],
+      [1e-9, 1e12],
+      [0.02, 0.03],
+      [1e-308, 1e308],
+      [1, Number.MAX_VALUE],
+      [Number.MIN_VALUE, Number.MAX_VALUE],
+    ]
+  ) {
     const { ticks, at, valueAt } = crossScale(values, true);
     assert(ticks.length <= 6);
     assert(ticks.every(Number.isFinite));
     for (const value of values) {
-      assert(Number.isFinite(at(value)) && at(value) > 0 && at(value) < 1);
+      assert(Number.isFinite(at(value)) && at(value) >= 0 && at(value) <= 1);
     }
-    assert(Number.isFinite(valueAt(0.5)));
+    assert(Number.isFinite(valueAt(0)) && valueAt(0) > 0);
+    assert(Number.isFinite(valueAt(0.5)) && valueAt(0.5) > 0);
+    assert(Number.isFinite(valueAt(1)) && valueAt(1) > 0);
   }
   const extreme = crossScale([-1e308, 1e308], false);
   assert(extreme.ticks.every(Number.isFinite));

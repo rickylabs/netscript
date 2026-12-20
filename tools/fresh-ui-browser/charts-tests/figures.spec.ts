@@ -201,7 +201,8 @@ test('the keys read every point from the start to the end', async ({ page }) => 
   const link = manyFigure.locator('[data-part=readout] a[data-part=name]');
   await expect(link).toBeFocused();
   await expect(link).toHaveAttribute('href', '/benchmarks/Case 501');
-  await page.keyboard.press('Escape');
+  // Tabbing out of the field closes the readout cleanly.
+  await page.keyboard.press('Tab');
   await expect(manyFigure.locator('[data-part=readout]')).toHaveCount(0);
 });
 
