@@ -108,7 +108,10 @@
     --ns-radio-face: Canvas;
   }
 
-  .ns-radio-group[data-state='invalid'] :where(.ns-radio-group__control) > input + [data-part='indicator'],
+  .ns-radio-group[data-state='invalid'] :where(.ns-radio-group__control) > input + [data-part='indicator'] {
+    --ns-radio-line: ButtonText;
+  }
+
   .ns-radio-group__control > input:checked + [data-part='indicator'] {
     --ns-radio-line: ButtonText;
     --ns-radio-mark: ButtonText;

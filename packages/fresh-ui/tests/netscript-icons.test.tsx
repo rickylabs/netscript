@@ -52,5 +52,7 @@ Deno.test('a NetScript mark draws its two sides below the face', () => {
     // The first fill belongs to the root element.
     assertEquals(attributes(html, 'fill').slice(1), sides.map(([, fill]) => fill), name);
     assertStringIncludes(html, 'viewBox="0 0 32 32"');
+    // Without it, the root element cuts the sides of a mark that reach its edge.
+    assertEquals(attributes(html, 'overflow'), ['visible'], name);
   }
 });

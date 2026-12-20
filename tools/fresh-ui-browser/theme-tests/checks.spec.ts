@@ -3,6 +3,8 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { Buffer } from 'node:buffer';
 import { color, family, open, state, styles } from './page.ts';
 
+type Box = Readonly<Record<'x' | 'y' | 'width' | 'height', number>>;
+
 /** Width of the left side of a raised surface. */
 const side = async (element: Locator): Promise<string> => {
   const { content, width } = await styles(element, ['content', 'width'], '::before');
@@ -11,17 +13,24 @@ const side = async (element: Locator): Promise<string> => {
 
 /** The different colors of a part of the page, as drawn. */
 async function colors(page: Page, element: Locator, inset = 0): Promise<string[]> {
+  const box = await boxOf(element);
+  return colorsIn(page, {
+    x: box.x + inset,
+    y: box.y + inset,
+    width: box.width - 2 * inset,
+    height: box.height - 2 * inset,
+  });
+}
+
+async function boxOf(element: Locator): Promise<Box> {
   await element.first().scrollIntoViewIfNeeded();
   const box = await element.first().boundingBox();
   if (!box) throw new Error('The element has no box');
-  const picture = await page.screenshot({
-    clip: {
-      x: box.x + inset,
-      y: box.y + inset,
-      width: box.width - 2 * inset,
-      height: box.height - 2 * inset,
-    },
-  });
+  return box;
+}
+
+async function colorsIn(page: Page, clip: Box): Promise<string[]> {
+  const picture = await page.screenshot({ clip });
   return page.evaluate(async (picture) => {
     const response = await fetch(`data:image/png;base64,${picture}`);
     const image = await createImageBitmap(await response.blob());
@@ -100,6 +109,22 @@ test.describe('raised surfaces', { tag: '@one-width' }, () => {
         expect(await styles(chosen, ['border-top-color', 'background-color']), `${variant} ${name}`)
           .toEqual(frame);
       }
+    }
+  });
+
+  test('the focus ring in a group keeps its space beside the next button', async ({ page }) => {
+    const [background] = await colorsIn(page, { x: 1, y: 1, width: 1, height: 1 });
+    for (const [name, position] of [['first', 'first-child'], ['second', 'last-child']] as const) {
+      const button = state(page, 'button', `group primary focus ${name}`)
+        .locator(`.ns-btn:${position}`);
+      const { x, y, width, height } = await boxOf(button);
+      const space = {
+        x: name === 'first' ? x + width : x - 2,
+        y: y + 4,
+        width: 2,
+        height: height - 8,
+      };
+      expect(await colorsIn(page, space), name).toEqual([background]);
     }
   });
 
@@ -269,6 +294,18 @@ test.describe('high contrast', { tag: '@one-width' }, () => {
         expect(visibility, `${value} ${name}`).toBe(value === 'on' ? 'visible' : 'hidden');
       }
       expect(signs, name).toEqual([false, true, true]);
+    }
+  });
+
+  test('only the chosen radio has a dot, also after an error', async ({ page }) => {
+    const group = state(page, 'radio', 'group').locator('.ns-radio-group');
+    for (const name of ['valid', 'invalid']) {
+      await group.evaluate((element, name) => element.setAttribute('data-state', name), name);
+      const dots = [];
+      for (const radio of await group.locator('[data-part="indicator"]').all()) {
+        dots.push((await colors(page, radio, 8)).length > 1);
+      }
+      expect(dots, name).toEqual([true, false]);
     }
   });
 

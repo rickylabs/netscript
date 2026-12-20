@@ -77,8 +77,14 @@
   background: var(--ns-secondary);
 }
 
+/* The ring has the color of a filled button. The space inside it is drawn over the next button, or
+   the ring could not be seen there. */
 .ns-button-group > .ns-btn:focus-visible {
   z-index: 2;
+}
+
+.ns-button-group > :is([data-variant='primary'], [data-variant='destructive']):focus-visible {
+  box-shadow: 2px 0 var(--ns-bg), -2px 0 var(--ns-bg);
 }
 
 /* The sides start 2px outside the edge, end in a cut of 45 degrees and take no space. They lie
