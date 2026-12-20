@@ -31,7 +31,7 @@ export function writeLlmsIndex(options: AgentIndexOptions): string {
   const lines = [
     '# NetScript',
     '',
-    '> A TypeScript framework for full-stack web apps and distributed systems, on Deno.',
+    '> A TypeScript framework for full-stack web apps and distributed systems.',
     '',
     `These pages describe NetScript ${version}. Add \`index.md\` to the address of a page to read it ` +
     'as Markdown.',

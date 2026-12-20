@@ -1352,12 +1352,13 @@ export async function checkDrift(mapping: unknown): Promise<number> {
  * The build writes their reference pages from the source, so those have no list that could be old.
  */
 async function checkContentSymbols(): Promise<void> {
-  const tasks = new URL('../../../apps/docs/tasks/', import.meta.url);
-  const [{ assertUses, readRecords }, { writeSite }] = await Promise.all([
-    import(new URL('agent-files.ts', tasks).href),
-    import(new URL('app.ts', tasks).href),
+  const docsRootUrl = new URL('../../../apps/docs/', import.meta.url);
+  const [{ assertUses, readRecords }, { readSite }, { siteOptions }] = await Promise.all([
+    import(new URL('tasks/agent-files.ts', docsRootUrl).href),
+    import(new URL('content/site.ts', docsRootUrl).href),
+    import(new URL('tasks/options.ts', docsRootUrl).href),
   ]);
-  const { pages } = await writeSite();
+  const { pages } = await readSite(await siteOptions());
   const reference = await readRecords();
   assertUses(pages, reference);
   console.log(

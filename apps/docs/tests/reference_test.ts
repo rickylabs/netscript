@@ -11,8 +11,9 @@ import { cached, SourceHashes } from '../reference/cache.ts';
 import { checkUses } from '../reference/check-uses.ts';
 import { readCommands } from '../reference/commands.ts';
 import { moduleKey, readModules } from '../reference/modules.ts';
-import { referencePages } from '../reference/pages.ts';
+import { modulePage, referencePages } from '../reference/pages.ts';
 import { reportPackages, writeReport } from '../reference/report.ts';
+import { generatedPages } from '../tasks/agent-files.ts';
 import type { ModuleRecord } from '../reference/types.ts';
 import { read } from './read-site.ts';
 
@@ -197,6 +198,55 @@ Deno.test('a generated page has its facts and links to the written pages that us
   const commandCopy = writeCopy(pages.find(({ key }) => key === 'reference/cli/db-reset')!, BASE);
   assertStringIncludes(commandCopy, 'netscript db reset <name> [...tags]');
   assertStringIncludes(commandCopy, '| `-p, --port <port>` | `8000` | Port of the service');
+  const parentCopy = writeCopy(pages.find(({ key }) => key === 'reference/cli/db')!, BASE);
+  assertStringIncludes(
+    parentCopy,
+    `[\`netscript db reset\`](${BASE}reference/cli/db-reset/index.md)`,
+  );
+});
+
+Deno.test('JSON modules emit a valid JSON import attribute and identifier', () => {
+  const jsonModule: ModuleRecord = {
+    package: '@netscript/fresh-ui',
+    specifier: '@netscript/fresh-ui/contracts.json',
+    key: 'reference/fresh-ui/contracts-json',
+    description: 'Component contracts.',
+    source: { file: 'packages/fresh-ui/contracts.json', line: 1 },
+    names: [{
+      name: 'default',
+      kind: 'variable',
+      description: 'Contracts JSON.',
+      source: { file: 'packages/fresh-ui/contracts.json', line: 1 },
+      forms: [{
+        signature: 'const contracts: object;',
+        parameters: [],
+        options: [],
+        members: [],
+        errors: [],
+      }],
+      examples: [],
+    }],
+  };
+  const copy = writeCopy(
+    modulePage(jsonModule, {
+      baseUrl: BASE,
+      sourceUrl: 'https://example.com/source/',
+      pages: [],
+    }),
+    BASE,
+  );
+  assertStringIncludes(
+    copy,
+    "import contracts from '@netscript/fresh-ui/contracts.json' with { type: 'json' };",
+  );
+  assertEquals(copy.includes('contracts.json }'), false);
+});
+
+Deno.test('generatedPages keeps records sharing a written address under /exports', async () => {
+  const written = await read({ 'reference/jobs/jobs.md': page('@netscript/jobs/jobs#defineJob') });
+  const pages = generatedPages(written, { modules, commands: COMMANDS, refreshed: 0 });
+  const full = pages.find(({ key }) => key === 'reference/jobs/jobs/exports');
+  assertEquals(full?.frontMatter.title, '@netscript/jobs/jobs (all exports)');
 });
 
 const BASE = 'https://example.com/docs/preview/';

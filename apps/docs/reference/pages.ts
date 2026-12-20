@@ -113,6 +113,11 @@ export function modulePage(record: ModuleRecord, options: ReferencePagesOptions)
 
 export function commandPage(record: CommandRecord, options: ReferencePagesOptions): Page {
   const { command, description, usage } = record;
+  const writtenKeys = new Set(options.pages.map(({ key }) => key));
+  const commandHref = (key: string) => {
+    const base = pageAddress(options.baseUrl, key);
+    return writtenKeys.has(key) ? base : `${base}index.md`;
+  };
   return {
     key: record.key,
     file: 'packages/cli/src/public/features/root/public-command-tree.ts',
@@ -161,7 +166,7 @@ export function commandPage(record: CommandRecord, options: ReferencePagesOption
           table(
             ['Command', 'Effect'],
             record.commands.map((child) => [
-              [link(pageAddress(options.baseUrl, child.key), inlineCode(child.command))],
+              [link(commandHref(child.key), inlineCode(child.command))],
               summary(child.description, true),
             ]),
           ),
@@ -298,7 +303,53 @@ function commandExample(example: string): readonly Block[] {
   ];
 }
 
+const RESERVED_IDENTIFIERS = new Set([
+  'await',
+  'break',
+  'case',
+  'catch',
+  'class',
+  'const',
+  'continue',
+  'debugger',
+  'default',
+  'delete',
+  'do',
+  'else',
+  'enum',
+  'export',
+  'extends',
+  'false',
+  'finally',
+  'for',
+  'function',
+  'if',
+  'import',
+  'in',
+  'instanceof',
+  'let',
+  'new',
+  'null',
+  'return',
+  'static',
+  'super',
+  'switch',
+  'this',
+  'throw',
+  'true',
+  'try',
+  'typeof',
+  'var',
+  'void',
+  'while',
+  'with',
+  'yield',
+]);
+
 function importLine(specifier: string, names: readonly NameRecord[]): string {
+  if (specifier.endsWith('.json')) {
+    return `import ${defaultName(specifier)} from '${specifier}' with { type: 'json' };`;
+  }
   const [first] = names;
   const isType = first.kind === 'interface' || first.kind === 'type';
   const name = first.name === 'default' ? `default as ${defaultName(specifier)}` : first.name;
@@ -306,7 +357,16 @@ function importLine(specifier: string, names: readonly NameRecord[]): string {
 }
 
 function defaultName(specifier: string): string {
-  return specifier.split('/').at(-1)!.replace(/-(\w)/g, (_, letter) => letter.toUpperCase());
+  const segment = specifier
+    .split('/')
+    .at(-1)!
+    .replace(/\.(?:json|tsx?|m?js|cjs)$/i, '');
+  const camel = segment
+    .replace(/[^A-Za-z0-9_$]+([A-Za-z0-9_$])/g, (_, ch: string) => ch.toUpperCase())
+    .replace(/[^A-Za-z0-9_$]/g, '');
+  if (!camel) return 'moduleExport';
+  if (/^[0-9]/.test(camel) || RESERVED_IDENTIFIERS.has(camel)) return `_${camel}`;
+  return camel;
 }
 
 function nextBlock(pages: readonly Page[], { baseUrl }: ReferencePagesOptions): readonly Block[] {

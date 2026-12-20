@@ -26,7 +26,17 @@ export class SourceHashes {
       for await (const { isDirectory, name } of Deno.readDir(join(repoRoot, collection))) {
         if (!isDirectory) continue;
         const folder = join(repoRoot, collection, name);
-        const manifest = await Deno.readTextFile(join(folder, 'deno.json')).catch(() => undefined);
+        const manifestPath = join(folder, 'deno.json');
+        let manifest: string | undefined;
+        try {
+          manifest = await Deno.readTextFile(manifestPath);
+        } catch (error) {
+          if (!(error instanceof Deno.errors.NotFound)) {
+            throw new Error(`Failed to read package manifest ${manifestPath}: ${error}`, {
+              cause: error,
+            });
+          }
+        }
         if (manifest) folders.set(JSON.parse(manifest).name, folder);
       }
     }
@@ -69,9 +79,18 @@ export async function cached<T>(
   compute: () => Promise<T>,
 ): Promise<{ readonly value: T; readonly hit: boolean }> {
   const file = join(directory, `${name.replaceAll(/[^\w.-]/g, '_')}.json`);
-  const stored = await Deno.readTextFile(file).then(JSON.parse).catch(() => undefined);
+  let stored: { hash?: string; value?: T } | undefined;
+  try {
+    stored = JSON.parse(await Deno.readTextFile(file)) as { hash?: string; value?: T };
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound) && !(error instanceof SyntaxError)) {
+      throw new Error(`Failed to read reference cache ${file}: ${error}`, { cause: error });
+    }
+  }
   // One file for each package, so an old version never stays in the folder.
-  if (stored?.hash === hash) return { value: stored.value, hit: true };
+  if (stored?.hash === hash && stored.value !== undefined) {
+    return { value: stored.value, hit: true };
+  }
   const value = await compute();
   await Deno.mkdir(dirname(file), { recursive: true });
   // Another build can read the folder, so the file appears complete.

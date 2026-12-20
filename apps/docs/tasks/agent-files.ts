@@ -37,14 +37,27 @@ export function assertUses(pages: readonly Page[], reference: Reference): void {
   problems.stopIfAny();
 }
 
-/** The generated pages, without those whose address has a written page. */
+/** The generated pages; records sharing a written address move to `/exports` or `/generated` so no export is hidden. */
 export function generatedPages(site: Site, reference: ReferenceResult): readonly Page[] {
   const written = new Set(site.pages.map(({ key }) => key));
   return referencePages(reference, {
     baseUrl: site.baseUrl,
     sourceUrl: sourceAddress(site.version),
     pages: site.pages,
-  }).filter(({ key }) => !written.has(key));
+  }).map((page): Page => {
+    if (!written.has(page.key)) return page;
+    const isCommand = page.frontMatter.type === 'command';
+    const suffix = isCommand ? 'generated' : 'exports';
+    const label = isCommand ? ' (generated)' : ' (all exports)';
+    return {
+      ...page,
+      key: `${page.key}/${suffix}`,
+      frontMatter: {
+        ...page.frontMatter,
+        title: `${page.frontMatter.title}${label}`,
+      },
+    };
+  });
 }
 
 /** Write the files into `directory`, which already has the HTML. Returns a summary for the log. */
@@ -70,10 +83,13 @@ export async function writeAgentFiles(site: Site, directory: string): Promise<st
     const address = new URL(pageAddress(site.baseUrl, key), site.baseUrl).href;
     differences.push(...compareCopy(html, copies.get(key)!, address));
   }
+  const missingDestinations = await checkGeneratedLinks(generated, copies, site.baseUrl, directory);
+  differences.push(...missingDestinations);
   if (differences.length) {
     throw new Error(
-      `The HTML and the Markdown copy differ. Correct apps/docs/content/copies.ts or the ` +
-        `component of the part, and build again.\n${differences.join('\n')}`,
+      `The HTML and the Markdown copy differ or a generated link has no destination. Correct ` +
+        `apps/docs/content/copies.ts, apps/docs/reference/pages.ts, or the component, and build ` +
+        `again.\n${differences.join('\n')}`,
     );
   }
   const index = writeLlmsIndex({
@@ -92,4 +108,52 @@ export async function writeAgentFiles(site: Site, directory: string): Promise<st
     `${((performance.now() - started) / 1000).toFixed(1)} s\n` +
     `  Reference: ${reference.modules.length} modules and ${reference.commands.length} commands, ` +
     `${missing} names without a description, ${reference.refreshed} packages read again`;
+}
+
+const MARKDOWN_LINK = /(?<!!)\[[^\]]+\]\(([^)\s]+)\)/g;
+
+/** Verify every internal site link inside generated Markdown copies resolves to a written file. */
+async function checkGeneratedLinks(
+  generated: readonly Page[],
+  copies: ReadonlyMap<string, string>,
+  baseUrl: string,
+  directory: string,
+): Promise<string[]> {
+  const base = new URL(baseUrl);
+  const errors: string[] = [];
+  const checked = new Map<string, boolean>();
+  const exists = async (file: string): Promise<boolean> => {
+    const known = checked.get(file);
+    if (known !== undefined) return known;
+    try {
+      const stat = await Deno.stat(file);
+      checked.set(file, stat.isFile);
+      return stat.isFile;
+    } catch {
+      checked.set(file, false);
+      return false;
+    }
+  };
+  for (const page of generated) {
+    const copy = copies.get(page.key) ?? '';
+    for (const [, raw] of copy.matchAll(MARKDOWN_LINK)) {
+      let target: URL;
+      try {
+        target = new URL(raw, base);
+      } catch {
+        continue;
+      }
+      if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname)) continue;
+      const rel = target.pathname.slice(base.pathname.length).replace(/^\/+/, '');
+      const dest = rel === '' || rel.endsWith('/')
+        ? join(directory, rel, 'index.html')
+        : join(directory, rel);
+      if (!await exists(dest)) {
+        errors.push(
+          `Generated page ${page.key}/index.md links to ${raw}, but ${dest} was not written.`,
+        );
+      }
+    }
+  }
+  return errors;
 }

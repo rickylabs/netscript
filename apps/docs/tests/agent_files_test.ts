@@ -78,18 +78,24 @@ Deno.test('a missing heading, code block, name or link is reported for both form
   ];
   for (const [kind, html, markdown] of parts) {
     const [inHtml, ...moreHtml] = compareCopy(HTML.replace(html, ''), copy, address);
-    assertStringIncludes(inHtml, `${address} has not all ${kind} of its Markdown copy.`);
+    assertStringIncludes(inHtml, `${address} is missing the ${kind} entry from its Markdown copy:`);
     assertEquals(moreHtml, []);
     const [inCopy, ...moreCopy] = compareCopy(HTML, copy.replace(markdown, ''), address);
-    assertStringIncludes(inCopy, `The Markdown copy of ${address} has not all ${kind}`);
+    assertStringIncludes(inCopy, `The Markdown copy of ${address} is missing the ${kind} entry:`);
     assertEquals(moreCopy, []);
   }
+  const spacedCopy = copy.replace("run('a & b');", "run('a  &  b');");
+  assertEquals(compareCopy(HTML, spacedCopy, address).length, 2);
 });
 
 Deno.test('llms.txt lists each page once with its task, and a preview names the complete docs', async () => {
   const site = await read({ 'guides/a.md': PAGE, 'guides/b.md': FRONT_MATTER });
   const options = { baseUrl: BASE, version: '2.0.0-alpha.1', pages: site.pages, reference: [] };
   const index = writeLlmsIndex(options);
+  assertStringIncludes(
+    index,
+    '> A TypeScript framework for full-stack web apps and distributed systems.\n',
+  );
   assertStringIncludes(index, '\n## Task router\n');
   assertEquals(index.split(`](${BASE}guides/a/): Run a job in the background. `).length, 2);
   assertEquals(index.includes('This preview'), false);

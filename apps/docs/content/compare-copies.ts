@@ -21,10 +21,10 @@ export function compareCopy(html: string, copy: string, address: string): readon
   const markdown = readMarkdown(copy, address);
   return (Object.keys(page) as (keyof Parts)[]).flatMap((kind) => [
     ...missing(page[kind], markdown[kind]).map((text) =>
-      `The Markdown copy of ${address} has not all ${kind} of the page. This one is missing: ${text}`
+      `The Markdown copy of ${address} is missing the ${kind} entry: ${text}`
     ),
     ...missing(markdown[kind], page[kind]).map((text) =>
-      `${address} has not all ${kind} of its Markdown copy. This one is missing: ${text}`
+      `${address} is missing the ${kind} entry from its Markdown copy: ${text}`
     ),
   ]);
 }
@@ -52,7 +52,7 @@ function readMarkdown(copy: string, address: string): Parts {
   };
   visit(root.children, (node: Nodes) => {
     if (node.type === 'heading') parts.headings.push(normalize(textOf(node.children)));
-    if (node.type === 'code') parts['code blocks'].push(normalize(node.value));
+    if (node.type === 'code') parts['code blocks'].push(normalizeCode(node.value));
     if (node.type === 'link') parts.links.push(new URL(node.url, address).href);
     if (node.type === 'inlineCode') parts['names in code'].push(normalizeName(node.value));
   });
@@ -71,20 +71,21 @@ function readHtml(html: string, address: string): Parts {
       /<span data-scope="file-tree" data-part="name">([\s\S]*?)<\/span>/g,
       '<code>$1</code>',
     );
-  const texts = (source: string, pattern: RegExp) =>
-    [...source.matchAll(pattern)].map(([, text]) =>
-      normalize(decode(text.replace(/<[^>]*>/g, '')))
-    );
+  const texts = (source: string, pattern: RegExp, clean = normalize) =>
+    [...source.matchAll(pattern)].map(([, text]) => clean(decode(text.replace(/<[^>]*>/g, ''))));
   // The copy button has the code without the prompts. A block without a button has none of them.
   const buttons = [...article.matchAll(/data-clipboard="([^"]*)"/g)]
-    .map(([, text]) => normalize(decode(text)));
+    .map(([, text]) => normalizeCode(decode(text)));
   const prose = article.replace(
     /<figure[\s\S]*?<\/figure>/g,
     (figure) => figure.includes('ns-code') ? outputOf(figure) : figure,
   );
   return {
     headings: texts(article, /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/g),
-    'code blocks': [...buttons, ...texts(prose, /<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/g)],
+    'code blocks': [
+      ...buttons,
+      ...texts(prose, /<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/g, normalizeCode),
+    ],
     links: [...article.matchAll(/<a [^>]*?href="([^"]*)"/g)]
       .map(([, url]) => new URL(decode(url), address).href),
     'names in code': texts(
@@ -101,6 +102,17 @@ function outputOf(figure: string): string {
 
 function normalize(text: string): string {
   return text.replaceAll('’', "'").replace(/\s+/g, ' ').trim();
+}
+
+/** Preserve indentation and literal spacing in code while normalizing line endings. */
+function normalizeCode(text: string): string {
+  return text
+    .replaceAll('\r\n', '\n')
+    .replaceAll('\r', '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/, ''))
+    .join('\n')
+    .replace(/^\n+|\n+$/g, '');
 }
 
 /** The tree of files shows a folder with an icon, and the Markdown has a slash at its end. */
