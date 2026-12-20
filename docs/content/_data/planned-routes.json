@@ -93,6 +93,10 @@
     "/reference/cli/",
     "/design-system/components/"
   ],
+  "aliases": {
+    "/compare/": "/benchmarks/",
+    "/compare/methodology/": "/benchmarks/methodology/"
+  },
   "starters": [
     "shop",
     "assistant",
