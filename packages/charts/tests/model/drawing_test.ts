@@ -3,9 +3,11 @@ import type { GroupsProps } from '../../src/domain/marks.ts';
 import type { LooseRow } from '../../src/domain/rows.ts';
 import { bin, quantile } from '../../src/model/bins.ts';
 import { readGroups } from '../../src/model/groups.ts';
+import type { ModelOptions } from '../../src/model/chart-model.ts';
 import { linePath, LONG_SERIES, reduceSeries } from '../../src/model/path.ts';
 import { endsStack } from '../../src/model/reading.ts';
 import { curvesAt, placeOf, redirect, REST, SETTLED, still } from '../../src/model/spring.ts';
+import { points } from '../../src/axis/marks/shape.tsx';
 import { BAR, days, mark, model } from './fixtures.ts';
 
 const count = (text: string, part: string) => text.split(part).length - 1;
@@ -14,6 +16,16 @@ Deno.test('a line breaks at a gap, and a value between two gaps stays visible', 
   const path = linePath([0, 1, 2, 3, 4], [1, 2, null, 3, null], { curve: 'straight' });
   assertEquals(count(path, 'M'), 2);
   assert(path.endsWith('h.01'));
+});
+
+Deno.test('the values without a neighbour are found in a line of any form', () => {
+  const values = [1, null, 2, 3, null, 4, null];
+  for (const curve of ['smooth', 'straight', 'step'] as const) {
+    const path = linePath([0, 1, 2, 3, 4, 5, 6], values, { curve });
+    assertEquals(points(path), 'M0 -1000h.01M5000 -4000h.01', curve);
+  }
+  assertEquals(points(linePath([0, 1], [1, 2], { curve: 'smooth' })), '');
+  assertEquals(points(linePath([0, 1], [null, null], { curve: 'smooth' })), '');
 });
 
 Deno.test('an area closes every part at its base', () => {
@@ -145,7 +157,7 @@ Deno.test('groups have a gap between them and the sum of their rows', () => {
   } satisfies GroupsProps<LooseRow>;
   const chart = model(rows, [BAR, mark('groups', groups)]);
   assertEquals(
-    readGroups(chart.rows, groups).map(({ label, total, rows }) => [label, total, rows]),
+    readGroups(chart, groups).map(({ label, total, rows }) => [label, total, rows]),
     [
       ['Week 1', 3, [0, 1]],
       ['Week 2', 7, [2, 3]],
@@ -153,6 +165,25 @@ Deno.test('groups have a gap between them and the sum of their rows', () => {
   );
   assert(chart.from[2] - chart.to[1] > 0);
   assertEquals(chart.xTicks, []);
+});
+
+Deno.test('a group has the name, the place and the sum of its rows in view', () => {
+  const rows = days('2026-05-12', [1, null, 3, null, 5]).map((row, i) => ({
+    ...row,
+    week: i >> 1,
+  }));
+  const groups = {
+    by: (row: LooseRow) => `Week ${row.week}`,
+    label: (part: readonly LooseRow[]) => `${part.length} days`,
+    total: 'invitations',
+  } satisfies GroupsProps<LooseRow>;
+  const read = (view?: ModelOptions['view']) =>
+    readGroups(model(rows, [BAR, mark('groups', groups)], { view }), groups)
+      .map(({ label, total, rows }) => [label, total, rows]);
+  assertEquals(read(), [['2 days', 1, [0, 1]], ['2 days', 3, [2, 3]], ['1 days', 5, [4]]]);
+  // The row with the value of the first week is out of view, so nothing is left to add up.
+  assertEquals(read([rows[1].day, rows[2].day]), [['1 days', null, [1]], ['1 days', 3, [2]]]);
+  assertEquals(read([rows[3].day, rows[3].day]), [['1 days', null, [3]]]);
 });
 
 Deno.test('a movement arrives, and a new goal keeps the place and the speed', () => {

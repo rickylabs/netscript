@@ -1,11 +1,11 @@
-import { readColumn, readNumber } from '../domain/rows.ts';
+import { readAmount, readColumn, readNumber } from '../domain/rows.ts';
 import type { ModelOptions } from './chart-model.ts';
 import { axisKind, placeOn, readRows } from './rows.ts';
 import { layersOf, type ModelMark, propsOf } from './series.ts';
 
 /** Something in the data that a chart cannot draw as it is. */
 export interface Problem {
-  readonly kind: 'position' | 'repeat' | 'value' | 'scale' | 'many';
+  readonly kind: 'position' | 'repeat' | 'value' | 'scale' | 'many' | 'dots';
   readonly column: string;
   /** How many rows have the problem. */
   readonly count: number;
@@ -23,6 +23,10 @@ export function problemText({ kind, column, count }: Problem): string {
   if (kind === 'many') {
     return `The chart shows ${count} rows as bars. From ${MANY} rows on, a line is easier to read. ` +
       'Draw a line or an area, add the rows up to weeks or months, or show fewer rows with view.';
+  }
+  if (kind === 'dots') {
+    return `Values below zero in "${column}": ${count}. Dots only show amounts, so the chart draws ` +
+      'bars. Leave out units for this series.';
   }
   if (kind === 'position') {
     return `Rows without a position in "${column}": ${count}. The chart leaves them out. ` +
@@ -65,6 +69,11 @@ export function findProblems(
     { kind: 'scale', column: x, count: scale === 'log' ? stacks : 0 },
     { kind: 'position', column: x, count: data.length - places.length },
     { kind: 'repeat', column: x, count: places.length - rows.length },
+    ...layers.filter(({ props }) => props.units).map(({ props: { y } }): Problem => ({
+      kind: 'dots',
+      column: y,
+      count: rows.filter((row) => Number(readAmount(row, y)) < 0).length,
+    })),
     ...[...columns].filter((column) => column !== undefined)
       .map((column): Problem => ({ kind: 'value', column, count: unreadable(column) })),
   ];

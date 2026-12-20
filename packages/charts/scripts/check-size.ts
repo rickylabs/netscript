@@ -11,7 +11,7 @@ import { build } from 'vite';
 
 /** What an app imports, and the most kilobytes that it may cost. */
 const SCRIPTS = [
-  { name: 'createChart', from: '../mod.ts', limit: 15 },
+  { name: 'createChart', from: '../mod.ts', limit: 15.5 },
   { name: 'OverTime', from: '../src/questions/over-time.tsx', limit: 17 },
   { name: 'Spread', from: '../src/questions/spread.tsx', limit: 16.5 },
 ] as const;

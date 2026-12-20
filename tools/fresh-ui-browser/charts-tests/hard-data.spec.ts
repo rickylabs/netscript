@@ -108,6 +108,64 @@ test('400 bars have a pixel each while there is room, and never more than their 
   }
 });
 
+test('each of 400 bars has a place of its own', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  for (const settings of SETTINGS) {
+    await openCharts(page, { page: 'hard', settings });
+    const found = await page.evaluate(() => {
+      const main = document.querySelector('main')!;
+      const found: string[] = [];
+      for (const width of [290, 390, 760, 1240]) {
+        main.style.width = `${width}px`;
+        for (const form of ['bars', 'slim', 'pills']) {
+          const root = document.querySelector(`[data-form=${form}]:has([data-row='399'])`)!;
+          const boxes = [...root.querySelectorAll('[data-part=marks] [data-part=bar]')]
+            .map((bar) => bar.getBoundingClientRect());
+          const touching = boxes.slice(1).filter((box, i) => box.left < boxes[i].right - 0.05);
+          const places = new Set(boxes.map((box) => box.left.toFixed(2)));
+          if (boxes.length !== 400 || places.size !== 400 || touching.length) {
+            found.push(
+              `${form} at ${width} px: ${places.size} places for ${boxes.length} bars, and ` +
+                `${touching.length} of them lie on the one before`,
+            );
+          }
+        }
+      }
+      return found;
+    });
+    expect(found, settings).toEqual([]);
+  }
+});
+
+test('one answer among a hundred shows as a part of a dot', async ({ page }) => {
+  for (const settings of SETTINGS) {
+    for (const width of [320, 1300]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openCharts(page, { page: 'unusual', settings });
+      // One dot stands for five answers, and the steps have 100, 1, 0 and 4 of them.
+      const figure = chart(page, 'Whole, dots');
+      await expect(figure.locator('[data-part=footer]')).toHaveText(
+        'Answers: one dot stands for 5',
+      );
+      const shares = await figure.locator('[data-part=units]').evaluateAll((steps) =>
+        steps.map((step) => {
+          const [full, rest] = [...step.children].map((part) => part.getBoundingClientRect());
+          const size = full.width / 2;
+          return [full.height / size, rest.width / size, rest.height / size];
+        })
+      );
+      const [hundred, one, none, four] = shares;
+      const name = `${settings}, ${width} px`;
+      expect(hundred[0], name).toBeCloseTo(10, 1);
+      expect(hundred[1], name).toBe(0);
+      expect(one[1], name).toBeCloseTo(1 / 3, 1);
+      expect(one[2], name).toBeCloseTo(1, 1);
+      expect(none.slice(0, 2), name).toEqual([0, 0]);
+      expect(four[1], name).toBeCloseTo(0.8, 1);
+    }
+  }
+});
+
 test('a name or a total of a group is complete, or it is not there', async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 900 });
   const visible = await (async () => {

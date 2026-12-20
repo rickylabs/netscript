@@ -172,7 +172,7 @@ Deno.test('a negative value under the axis and in the overview stays inside its 
   const data = SENT.data.map((row, i) => ({ ...row, declined: i % 2 ? -4 : 8 }));
   const page = html(
     <Chart.Root {...root} data={data}>
-      <Chart.Bar y='declined' label='Declined' units={4} />
+      <Chart.Bar y='invitations' label='Sent' />
       <Strip<Day> y='declined' label='Declined' />
       <Brush<Day> y='declined' />
     </Chart.Root>,

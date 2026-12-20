@@ -172,8 +172,8 @@
       place-self: end start;
     }
     [data-part='cross'] > b {
-      inset-inline: 100% auto;
-      translate: calc(var(--flow) * 0.25rem) 50%;
+      inset-inline: auto calc(100% - 100cqi);
+      text-align: start;
     }
   }
 }
@@ -203,6 +203,7 @@
     [data-part='cross'] > b {
       --end: clamp(0, (0.5 - (var(--u) - var(--x0)) * var(--kx)) * 9999, 1);
       inset-inline: calc(var(--end) * 100%) auto;
+      min-inline-size: 0;
       translate: calc(var(--flow) * var(--end) * -100%) 50%;
     }
   }

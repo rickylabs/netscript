@@ -12,15 +12,14 @@
       display: none;
     }
     dl > div:first-child {
-      grid-template-columns: 1fr;
-
       dt {
         display: none;
       }
       dd {
+        max-inline-size: none;
+        margin: 0;
         font-size: var(--plot-title);
         font-weight: 650;
-        text-align: start;
       }
     }
   }
@@ -78,9 +77,11 @@
       display: none;
     }
     dd {
+      justify-content: start;
+      max-inline-size: none;
       color: var(--plot-label);
       font-weight: 400;
-      text-align: inherit;
+      text-align: start;
     }
   }
   @container ns-plot (inline-size >= 480px) {
@@ -107,6 +108,10 @@
         }
         strong > bdi {
           margin-inline-start: auto;
+        }
+        dd {
+          justify-content: end;
+          text-align: end;
         }
       }
     }

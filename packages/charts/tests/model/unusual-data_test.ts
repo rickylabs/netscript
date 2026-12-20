@@ -1,6 +1,6 @@
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from '@std/assert';
 import { findProblems, problemText } from '../../src/model/problems.ts';
-import { pointAt, stackSum } from '../../src/model/point.ts';
+import { columnsOf, linesOf, pointAt, stackSum } from '../../src/model/point.ts';
 import { ENGLISH } from '../../src/domain/messages.ts';
 import type { ModelMark } from '../../src/model/series.ts';
 import { BAR, days, LINE, mark, model, rowsOf } from './fixtures.ts';
@@ -130,6 +130,35 @@ Deno.test('a stack without any value at a row has no sum', () => {
   const stack = mark('stack', {}, [BAR, mark('bar', { y: 'members', label: 'Members' })]);
   const { series } = model(rows, [stack]);
   assertEquals([0, 1].map((row) => stackSum(series, row)), [null, 3]);
+});
+
+Deno.test('a chart of dots with a value below zero has a warning that names its column', () => {
+  const rows = days('2026-05-12', [3, -1, 'many', -2, null]);
+  const dots = mark('bar', { ...BAR.props, units: 1 });
+  const text = (count: number) =>
+    `Values below zero in "invitations": ${count}. Dots only show amounts, so the chart draws bars. ` +
+    'Leave out units for this series.';
+  assertEquals(problemsOf(rows, [dots])[0], text(2));
+  assertEquals(problemsOf(rows.slice(0, 1), [dots]), []);
+  assertEquals(problemsOf(rows.slice(0, 2), [BAR]), []);
+});
+
+Deno.test('a narrow chart keeps a line for each value that does not fit beside another', () => {
+  const lines = (values: readonly unknown[], label: string, more: readonly ModelMark[] = []) => {
+    const chart = model(days('2026-05-12', values), [
+      mark('line', { ...LINE.props, label }),
+      ...more,
+    ]);
+    return linesOf(chart, columnsOf(chart, chart.series, ENGLISH), ENGLISH);
+  };
+  const guests = mark('line', { y: 'guests', label: 'Guests' });
+  // The positions, and the value. Two short values share a line.
+  assertEquals(lines([1, 2], 'Sent'), 2);
+  assertEquals(lines([1, 2], 'Sent', [guests]), 2);
+  assertEquals(lines([1, 2], 'Sent by the members of Acme', [guests]), 3);
+  // The change of a long number goes below it.
+  assertEquals(lines([1, 1e15], 'Sent'), 3);
+  assertEquals(lines([], 'Sent'), 2);
 });
 
 Deno.test('the warning names the columns under the axis and of the totals too', () => {

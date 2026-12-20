@@ -16,17 +16,14 @@ function GroupNames(
 ): VNode {
   return (
     <div data-part='groups' data-sums={props.total && ''} aria-hidden='true'>
-      {readGroups(model.rows, props).map(({ key, label, short, total, rows }) => (
+      {readGroups(model, props).map(({ key, label, short, total, rows }) => (
         <span
           key={key}
           data-row={rows.join(' ')}
           style={variables({ '--u0': model.from[rows[0]], '--u1': model.to[lastOf(rows)] })}
         >
-          {total !== undefined && (
-            <b>
-              <bdi>{model.short(total)}</bdi>
-            </b>
-          )}
+          {/* Without a sum, the name keeps its line. */}
+          {total !== undefined && <b>{total !== null && <bdi>{model.short(total)}</bdi>}</b>}
           <em>
             <bdi>{label}</bdi>
           </em>
@@ -47,17 +44,14 @@ function GroupNames(
  */
 function groupRows(
   props: GroupsProps<LooseRow>,
-  { model, columns, messages }: TableContext,
+  { model, columns, messages, cell }: TableContext,
 ): ReadonlyMap<number, VNode> {
   const own = columns.findIndex(({ y }) => y === props.total);
-  const [first] = model.shown;
   return new Map(
-    readGroups(model.rows, props).filter(({ rows }) => lastOf(rows) >= first).map((
-      { key, label, total, rows },
-    ) => {
-      const sum = total !== undefined && <bdi>{model.full(total)}</bdi>;
+    readGroups(model, props).map(({ key, label, total, rows }) => {
+      const sum = total !== undefined && cell(total);
       return [
-        sum ? lastOf(rows) : Math.max(rows[0], first) - 1,
+        sum ? lastOf(rows) : rows[0] - 1,
         <tr key={key} data-part='sum'>
           <th scope='row'>
             <bdi>{sum ? fill(messages.totalOf, { name: label }) : label}</bdi>

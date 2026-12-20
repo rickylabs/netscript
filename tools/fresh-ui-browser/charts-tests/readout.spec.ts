@@ -4,86 +4,162 @@ import { chart, dated, openCharts, plotBox, pointAt, SETTINGS } from './support.
 /** Two phones, the narrowest chart with room beside a point, and a desktop. */
 const WIDTHS = [290, 390, 480, 1240];
 
-test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 1300, height: 900 } });
+test.use({
+  contextOptions: { reducedMotion: 'reduce' },
+  viewport: { width: 1300, height: 900 },
+});
 
 /**
- * Read the first, the middle and the last point of every chart of a page, and tell where the values
- * lie on what they describe or leave the chart.
+ * The places of the pinned point and of the point under the pointer, as a share of the rows. Two
+ * of them compare the points, so each value also has its change.
+ */
+const READINGS = [[null, 0], [null, 0.5], [null, 1], [0, 1], [1, 0]] as const;
+
+/**
+ * Read single points and comparisons in every chart of a page, and tell where the values lie on
+ * what they describe, leave the chart, or leave the card that they stand in.
  */
 function misplaced(page: Page): Promise<string[]> {
-  return page.evaluate(async (widths) => {
+  return page.evaluate(async ({ widths, readings }) => {
     // The edge of a box can lie on a part of a pixel.
     const EDGE = 0.75;
     const frames = async () => {
       for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
     };
+    const inside = (box: DOMRect, outer: DOMRect) =>
+      box.left >= outer.left - EDGE && box.right <= outer.right + EDGE &&
+      box.top >= outer.top - EDGE && box.bottom <= outer.bottom + EDGE;
+    const overlap = (one: DOMRect, other: DOMRect) =>
+      one.left < other.right - EDGE && one.right > other.left + EDGE &&
+      one.top < other.bottom - EDGE && one.bottom > other.top + EDGE;
+    /** The box of a text, also where the text is larger than its element. */
+    const textBox = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
     const found: string[] = [];
     const main = document.querySelector('main')!;
     const figures = [...document.querySelectorAll<HTMLElement>('.ns-plot')];
+    const sliders = [
+      ...document.querySelectorAll<HTMLInputElement>('[data-part=keys]'),
+    ];
+    const press = (key: string) => {
+      for (const slider of sliders) {
+        slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      }
+    };
+    const go = (part: number) => {
+      for (const slider of sliders) {
+        slider.value = String(
+          Math.round(
+            Number(slider.min) +
+              (Number(slider.max) - Number(slider.min)) * part,
+          ),
+        );
+        slider.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      }
+      return frames();
+    };
     for (const width of widths) {
       // The width of the chart itself, without the padding of the card around it.
       main.style.width = `${
         width + figures[0].parentElement!.offsetWidth - figures[0].offsetWidth
       }px`;
-      for (const part of [0, 0.5, 1]) {
-        for (const slider of document.querySelectorAll<HTMLInputElement>('[data-part=keys]')) {
-          slider.value = String(
-            Math.round(Number(slider.min) + (Number(slider.max) - Number(slider.min)) * part),
-          );
-          slider.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      for (const [pin, part] of readings) {
+        press('Escape');
+        if (pin !== null) {
+          await go(pin);
+          press('Enter');
+          await frames();
         }
-        await frames();
+        await go(part);
         for (const figure of figures) {
           const title = figure.querySelector('[data-part=title]')!.textContent;
-          const name = `${title}, ${figure.offsetWidth} px, at ${part}`;
+          const name = `${title}, ${figure.offsetWidth} px, at ${part}${
+            pin === null ? '' : ` since ${pin}`
+          }`;
           const outer = figure.getBoundingClientRect();
-          const plot = figure.querySelector('[data-part=plot]')!.getBoundingClientRect();
+          const plot = figure.querySelector('[data-part=plot]')!
+            .getBoundingClientRect();
           // The theme `cross` writes the values on the axes of a wide chart.
-          const boxes = [...figure.querySelectorAll('[data-part=readout], [data-part=cross] > *')]
-            .filter((box) => box.checkVisibility());
+          const boxes = [
+            ...figure.querySelectorAll('[data-part=readout]'),
+            ...figure.querySelectorAll('[data-part=cross] > span, [data-part=cross] > b > bdi'),
+          ].filter((box) => box.checkVisibility());
           if (!boxes.length) found.push(`${name}: no values`);
+          const row = figure.querySelector<HTMLInputElement>('[data-part=keys]')!.value;
           const points = [
             ...figure.querySelectorAll('[data-part=cursor] > [data-part=dot]'),
-            ...figure.querySelectorAll('[data-part=marks] [data-part=bar][data-on]'),
-            ...figure.querySelectorAll('[data-part=units][data-on] > b'),
+            ...figure.querySelectorAll(`[data-part=marks] [data-part=bar][data-row='${row}']`),
+            ...figure.querySelectorAll(`[data-part=units][data-row='${row}'] > b`),
           ].map((point) => point.getBoundingClientRect());
-          if (!points.length) found.push(`${name}: no point`);
+          const { textContent } = figure.querySelector('[data-part=readout]')!;
+          if (!points.length && !textContent!.includes('–')) found.push(`${name}: no point`);
           for (const element of boxes) {
             const box = element.getBoundingClientRect();
-            if (
-              box.left < outer.left - EDGE || box.right > outer.right + EDGE ||
-              box.top < outer.top - EDGE || box.bottom > outer.bottom + EDGE
-            ) found.push(`${name}: the values leave the chart`);
+            if (!inside(box, outer)) found.push(`${name}: the values leave the chart`);
             if (width < 480 && box.bottom > plot.top + EDGE) {
               found.push(`${name}: the values lie on the plot`);
             }
             if (width >= 480 && box.width > plot.width * 0.45 + EDGE) {
               found.push(`${name}: the values are ${box.width} px of ${plot.width} px wide`);
             }
-            const covers = points.some((point) =>
-              point.width && point.height && box.left < point.right - EDGE &&
-              box.right > point.left + EDGE && box.top < point.bottom - EDGE &&
-              box.bottom > point.top + EDGE
-            );
-            if (covers) found.push(`${name}: the values cover their point`);
+            if (points.some((point) => point.width && point.height && overlap(box, point))) {
+              found.push(`${name}: the values cover their point`);
+            }
+            for (const row of element.querySelectorAll('dl > div')) {
+              const swatch = row.querySelector('dt > [data-part=swatch]')?.getBoundingClientRect();
+              for (const number of row.querySelectorAll('dd > *')) {
+                const text = textBox(number);
+                if (!text.width) continue;
+                if (!inside(text, box)) {
+                  found.push(`${name}: "${number.textContent}" leaves the card`);
+                }
+                if (swatch?.width && overlap(text, swatch)) {
+                  found.push(`${name}: "${number.textContent}" lies on the mark of the name`);
+                }
+              }
+            }
           }
         }
       }
     }
     return found;
-  }, WIDTHS);
+  }, { widths: WIDTHS, readings: READINGS });
 }
 
 for (const settings of SETTINGS) {
-  for (const dir of ['ltr', 'rtl'] as const) {
-    test(`the values never lie on their point with "${settings}", ${dir}`, async ({ page }) => {
-      for (const name of ['time', 'spread', 'long names', 'hard']) {
+  for (const name of ['time', 'spread', 'long names', 'hard', 'unusual']) {
+    test(`the values keep their place with "${settings}" on the page "${name}"`, async ({ page }) => {
+      for (const dir of ['ltr', 'rtl'] as const) {
         await openCharts(page, { page: name, settings, dir });
-        expect(await misplaced(page), name).toEqual([]);
+        expect(await misplaced(page), dir).toEqual([]);
       }
     });
   }
 }
+
+test('a very long number and its change are complete, one below the other', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 900 });
+  await openCharts(page, { page: 'unusual' });
+  const figure = chart(page, 'Huge');
+  const readout = figure.locator('[data-part=readout]');
+  await pointAt(page, figure, 0.02);
+  await page.mouse.down();
+  await page.mouse.up();
+  await pointAt(page, figure, 0.5);
+  await expect(readout.locator('dd')).toHaveText('1,000,000,000,000+99,999,999,999,900%');
+  const places = await readout.locator('dd > *').evaluateAll((texts) =>
+    texts.map((text) => {
+      const { top, bottom, right } = text.getBoundingClientRect();
+      const card = text.closest('[data-part=readout]')!.getBoundingClientRect();
+      return { top, bottom, room: card.right - right };
+    })
+  );
+  expect(places[1].top).toBeGreaterThanOrEqual(places[0].bottom - 1);
+  for (const { room } of places) expect(room).toBeGreaterThan(0);
+});
 
 test('a long name is complete in the key and in the table', async ({ page }) => {
   await page.setViewportSize({ width: 760, height: 900 });

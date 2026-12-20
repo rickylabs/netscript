@@ -4,7 +4,7 @@ import type { AxisRange, ChartModel } from '../../model/chart-model.ts';
 import { round } from '../../model/path.ts';
 import { still, type Track } from '../../model/spring.ts';
 import { createMotion, type Motion } from '../../runtime/motion.ts';
-import { outline } from '../marks/shape.tsx';
+import { outline, points } from '../marks/shape.tsx';
 
 /** What the movement of a chart needs. */
 export interface MotionOptions {
@@ -144,8 +144,9 @@ export function useMotion(options: MotionOptions): void {
       );
       for (const path of element.querySelectorAll<SVGPathElement>('[data-path]')) {
         if (path.dataset.path !== series.key) continue;
-        const { base } = path.dataset;
-        path.setAttribute('d', outline(model, series, base ? Number(base) : undefined, values));
+        const { base, alone } = path.dataset;
+        const line = outline(model, series, base ? Number(base) : undefined, values);
+        path.setAttribute('d', alone ? points(line) : line);
       }
     }
     if (!rest) return;

@@ -75,6 +75,8 @@ interface MarkDefinition {
 /** What a mark needs to add rows to the table. */
 export interface TableContext extends Pick<AxisContext, 'model' | 'messages'> {
   readonly columns: readonly Column[];
+  /** The content of a cell. A missing value has a dash, and a screen reader says that it is missing. */
+  cell(value: unknown): ComponentChildren;
 }
 
 /** More rows for the table. Each one stands after the row with its index. */

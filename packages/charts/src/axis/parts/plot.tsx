@@ -66,7 +66,11 @@ function cross(model: ChartModel, row: number): VNode {
       aria-hidden='true'
       style={rowStyle(model, row, { '--v': topOf(model, row) })}
     >
-      {value !== null && <b>{model.short(value)}</b>}
+      {value !== null && (
+        <b>
+          <bdi>{model.short(value)}</bdi>
+        </b>
+      )}
       <span>
         <bdi>{model.label(row)}</bdi>
       </span>

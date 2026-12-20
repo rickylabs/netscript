@@ -112,6 +112,128 @@ Deno.test('the table names every group, because a narrow chart leaves names out'
   assertEquals(names(['Finance', 'Finance']), ['Name', 'First', 'Finance']);
 });
 
+/** The names and the sums under the axis. */
+const groupsOf = (page: string) =>
+  [...page.matchAll(/<span data-row="([\d ]+)"[^>]*>(.*?)<\/span>/g)]
+    .map(([, at, text]) => [at, text.replace(/<\/b>/g, '|').replace(/<[^>]*>/g, '')]);
+
+Deno.test('a group without any value has no sum in the chart, and a dash in the table', () => {
+  const data = rows.map((row, i) => ({ ...row, floor: ['Ground', 'First', 'First'][i] }));
+  const page = (guests: number | null) =>
+    html(
+      <Chart.Root {...root} data={data.map((row) => ({ ...row, guests: row.members && guests }))}>
+        <Chart.Bar y='members' label='Members' />
+        <Groups<Count> by={(row) => String(row.floor)} total='guests' />
+      </Chart.Root>,
+    );
+  const none = page(null);
+  assertEquals(groupsOf(none), [['0', '|Ground'], ['1 2', '|First']]);
+  assertEquals(cellsOf(none).filter(([name]) => name.startsWith('Total')), [
+    ['Total of Ground', '–no value'],
+    ['Total of First', '–no value'],
+  ]);
+  // A real zero is a sum, also beside a value that is missing.
+  const zero = page(0);
+  assertEquals(groupsOf(zero), [['0', '0|Ground'], ['1 2', '0|First']]);
+  assertEquals(cellsOf(zero).at(-1), ['Total of First', '0']);
+});
+
+Deno.test('a group that is partly in view only speaks of its rows in view', () => {
+  const data = [1, 2, 4, 8].map((members, i) => ({
+    team: `Team ${i}`,
+    members,
+    guests: null,
+    floor: i < 2 ? 'Ground' : 'First',
+  }));
+  const page = html(
+    <Chart.Root {...root} data={data} view={['Team 1', 'Team 2']}>
+      <Chart.Bar y='members' label='Members' />
+      <Groups<Count>
+        by={(row) => String(row.floor)}
+        label={(part) => `${part.length} of ${part[0].floor}`}
+        total='members'
+      />
+    </Chart.Root>,
+  );
+  assertEquals(groupsOf(page), [['1', '2|1 of Ground'], ['2', '4|1 of First']]);
+  assertEquals(cellsOf(page), [
+    ['Name', 'Members'],
+    ['Team 1', '2'],
+    ['Total of 1 of Ground', '2'],
+    ['Team 2', '4'],
+    ['Total of 1 of First', '4'],
+  ]);
+});
+
+Deno.test('the last dot is as wide as the part that it stands for, and a small part stays visible', () => {
+  const data = [10, 1, 4, 13, 0].map((members, i) => ({
+    team: `Team ${i}`,
+    members,
+    guests: null,
+  }));
+  const page = html(
+    <Chart.Root {...root} data={data}>
+      <Chart.Bar y='members' label='Members' units={5} />
+    </Chart.Root>,
+  );
+  const dots = [...page.matchAll(/data-part="units".*? style="([^"]*)"/g)].map(([, style]) =>
+    ['full', 'left', 'part'].map((name) =>
+      Number(new RegExp(`--${name}:\\s*([\\d.]+)`).exec(style)?.[1])
+    )
+  );
+  assertEquals(dots, [[1, 0, 0], [0, 0, 0.3333], [0, 0, 0.8], [1, 0, 0.6], [0, 0, 0]]);
+});
+
+Deno.test('a series of dots with a value below zero has ordinary bars', () => {
+  const page = html(
+    <Chart.Root {...root}>
+      <Chart.Bar y='members' label='Members' units={1} />
+    </Chart.Root>,
+  );
+  assertEquals(rowsWith(page, 'units'), []);
+  assertEquals(rowsWith(page, 'bar'), [0, 2]);
+});
+
+Deno.test('a value between two gaps has its own dot, in an area and for earlier values too', () => {
+  const data = [5, null, 3, 4, null, 2].map((members, i) => (
+    { team: `Team ${i}`, members, guests: i === 1 ? 1 : null }
+  ));
+  const page = html(
+    <Chart.Root {...root} data={data}>
+      <Chart.Area y='members' label='Members' />
+      <Chart.Line y='guests' label='Guests before' dash />
+    </Chart.Root>,
+  );
+  const alone = [...page.matchAll(/<path d="([^"]*)" data-path="(\w+)" data-alone/g)]
+    .map(([, path, key]) => [key, path.match(/M/g)?.length]);
+  assertEquals(alone, [['members', 2], ['guests', 1]]);
+  const line = html(
+    <Chart.Root {...root} data={data.slice(2, 4)}>
+      <Chart.Area y='members' label='Members' />
+    </Chart.Root>,
+  );
+  assert(!line.includes('data-alone'));
+});
+
+Deno.test('the steps of a distribution have whole numbers when the steps are whole', () => {
+  const texts = (width: number, form: 'bars' | 'curve') =>
+    [
+      ...html(
+        <Spread
+          title='Answers'
+          label='Answers'
+          data={[0, 1, 2, 3].map((i) => ({ from: i * width, to: (i + 1) * width, count: i }))}
+          form={form}
+        />,
+      ).matchAll(/data-part="axis-x".*?<\/div>/g),
+    ]
+      .flatMap(([axis]) => [...axis.matchAll(/<span[^>]*>(.*?)<\/span>/g)].map(([, text]) => text));
+  for (const form of ['bars', 'curve'] as const) {
+    assertEquals(texts(1, form), ['0', '1', '2', '3', '4']);
+    assertEquals(texts(0.25, form), ['0', '0.25', '0.5', '0.75', '1']);
+  }
+});
+
 Deno.test('a text with words and numbers keeps its own direction', () => {
   const texts = (page: string) => [...page.matchAll(/<bdi>(.*?)<\/bdi>/g)].map(([, text]) => text);
   const spread = texts(html(

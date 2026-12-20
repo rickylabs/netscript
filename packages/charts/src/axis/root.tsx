@@ -5,7 +5,7 @@ import type { RootProps } from '../domain/root.ts';
 import type { LooseRow } from '../domain/rows.ts';
 import { createChartLink } from '../domain/state.ts';
 import type { AxisRange } from '../model/chart-model.ts';
-import { columnsOf, leadText, totalOf } from '../model/point.ts';
+import { columnsOf, leadText, linesOf, totalOf } from '../model/point.ts';
 import { findProblems, problemText } from '../model/problems.ts';
 import { restingRow } from '../model/reading.ts';
 import { propsOf } from '../model/series.ts';
@@ -157,7 +157,10 @@ export function Root(props: RootProps<LooseRow>): VNode {
       data-status={status}
       aria-labelledby={`${id}t`}
       aria-busy={status === 'loading' || undefined}
-      style={variables({ '--rows': rows.count || undefined })}
+      style={variables({
+        '--rows': rows.count || undefined,
+        '--lines': linesOf(model, columns, messages),
+      })}
     >
       <Heading
         {...props}

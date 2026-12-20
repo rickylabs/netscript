@@ -36,6 +36,16 @@
     stroke-dasharray: var(--plot-dash);
     stroke-width: 1.5px;
   }
+  /* A value without a neighbour is a dot, because a line through one point is easy to miss. */
+  [data-part='line'] > path[data-alone] {
+    stroke-dasharray: none;
+    stroke-width: 6px;
+  }
+  /* The first and the last one of them are whole too. */
+  [data-part='marks']:has(path[data-alone]) {
+    overflow: visible;
+    clip-path: inset(-100vh -3px);
+  }
   [data-part='area'] {
     position: absolute;
     inset: 0;

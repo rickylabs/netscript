@@ -115,3 +115,29 @@ test('a page printed at once shows the end of the entrance', async ({ page }) =>
   expect(times.length).toBeGreaterThan(0);
   expect([...new Set(times)]).toEqual(['0s after 0s']);
 });
+
+test('a value between two gaps is a whole dot of 6 px, also at the edge of the plot', async ({ page }) => {
+  await openCharts(page, { page: 'unusual' });
+  for (const title of ['Gaps, line', 'Gaps, area']) {
+    const figure = chart(page, title);
+    await figure.scrollIntoViewIfNeeded();
+    // The values are 20, 30 and 10, so the first one lies halfway up. The middle one is marked.
+    const { left, right, top, bottom } = await figure.locator('path[data-alone][data-path=sent]')
+      .evaluate((path) => {
+        const { left, right, top, bottom } = path.getBoundingClientRect();
+        return { left, right, top, bottom };
+      });
+    const dots = [[left, (top + bottom) / 2], [right, bottom]];
+    for (const [x, y] of dots) {
+      const heights: number[] = [];
+      for (const side of [-2, -0.5, 1]) {
+        const colors = await column(page, x + side, y - 7, 11);
+        heights.push(colors.filter((color) => light(color) < light(colors[0]) - 0.4).length / 2);
+      }
+      const name = `${title}, ${Math.round(x)}: ${heights.join(', ')} px`;
+      expect(Math.abs(heights[1] - 6), name).toBeLessThanOrEqual(1);
+      // The dot has both of its sides.
+      for (const side of [heights[0], heights[2]]) expect(side, name).toBeGreaterThanOrEqual(3.5);
+    }
+  }
+});

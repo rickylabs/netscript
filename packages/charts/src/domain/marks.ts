@@ -104,7 +104,10 @@ export interface BarProps<Row> extends SeriesProps<Row> {
   readonly split?: number;
   /** The shape of a bar. `bar` by default. */
   readonly shape?: 'bar' | 'slim' | 'pill';
-  /** Draws dots in place of a bar. One dot stands for this many. */
+  /**
+   * Draws dots in place of a bar. One dot stands for this many, and the last one is cut to the part
+   * that is left. A series with a negative value has bars, because dots only show amounts.
+   */
   readonly units?: number;
   /**
    * Writes the value above every bar, or above the highest one. The last bar of a stack has the sum.
@@ -212,11 +215,11 @@ export interface BetweenProps<Row> {
 export interface GroupsProps<Row> {
   /** The group of a row. Rows of one group follow each other. */
   readonly by: (row: Row) => string;
-  /** The name of a group. The result of `by` applies without it. */
+  /** The name of a group from its rows in view. The result of `by` applies without it. */
   readonly label?: (rows: readonly Row[]) => string;
   /** A shorter name for a group with little room. */
   readonly short?: (rows: readonly Row[]) => string;
-  /** A column whose sum stands above the name. */
+  /** A column whose sum stands above the name. It covers the rows in view, as the heading does. */
   readonly total?: NumberColumn<Row>;
 }
 

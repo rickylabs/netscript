@@ -87,9 +87,10 @@
   /* A thin stem with a round head at its value. The box is as wide as the head. */
   [data-shape='slim'] > [data-part='bar'] {
     --stem: linear-gradient(var(--ink) 0 0) 50% / min(2px, 100%) 100% no-repeat;
+    /* On whole pixels, two stems with less than 2 px of space could share a place. */
     inset-inline-start: round(
       calc((var(--u0) - var(--x0)) * var(--kx) * 100% + var(--band) / 2),
-      1px
+      clamp(0.01px, (var(--space) - 1.99px) * 999, 1px)
     );
     /* An even width puts the stem on whole pixels. */
     inline-size: max(round(down, min(6px, var(--space)), 2px), min(2px, var(--space)));
@@ -154,7 +155,10 @@
 
       &:last-child {
         inset-block-end: calc(2px + var(--full) * var(--z));
-        inline-size: calc(var(--left) * var(--z));
+        /* A whole dot, and a part of the next one. A part of 2 px or less would not show. */
+        inline-size: calc(
+          var(--left) * var(--z) + max(var(--part) * var(--z), min(var(--part) * 6px, var(--z)))
+        );
         block-size: var(--z);
       }
     }

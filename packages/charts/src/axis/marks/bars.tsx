@@ -5,6 +5,7 @@ import type { ChartModel, Series } from '../../model/chart-model.ts';
 import { stackSum } from '../../model/point.ts';
 import { endsStack, highest } from '../../model/reading.ts';
 import { stackOf } from '../../model/series.ts';
+import { round } from '../../model/path.ts';
 import { rowStyle, variables } from '../../runtime/style.ts';
 import { marked } from '../parts/marked.tsx';
 
@@ -21,15 +22,21 @@ function isQuiet(model: ChartModel, { props: { focus } }: Series, row: number): 
   return strong ? undefined : true;
 }
 
-/** Columns of two dots. One dot stands for `unit` of them. */
+/** Columns of two dots. One dot stands for `unit` of them, and the last one can be a part of it. */
 function dots(model: ChartModel, series: Series, row: number, unit: number): VNode {
-  const count = Math.max(0, Math.round(Number(series.values[row]) / unit));
+  const count = round(Number(series.values[row]) / unit);
+  const part = count % 1;
   return (
     <i
       data-part='units'
       data-row={row}
       data-dim={isQuiet(model, series, row)}
-      style={rowStyle(model, row, { '--full': Math.floor(count / 2), '--left': count % 2 })}
+      style={rowStyle(model, row, {
+        '--full': Math.floor(count / 2),
+        '--left': Math.floor(count % 2),
+        // A smaller part would be hard to see.
+        '--part': part && Math.max(part, 1 / 3),
+      })}
     >
       <b data-fill='units' />
       <b data-fill='units' />
@@ -111,7 +118,9 @@ function narrowest({ from, to }: ChartModel): number {
 
 /** One row of bars. */
 export function bars(model: ChartModel, series: Series): VNode {
-  const { props: { track, shape, values, units }, slot } = series;
+  const { props: { track, shape, values }, slot } = series;
+  // Nothing below zero can be counted in dots.
+  const units = series.values.some((value) => Number(value) < 0) ? undefined : series.props.units;
   return (
     <div
       key={series.key}

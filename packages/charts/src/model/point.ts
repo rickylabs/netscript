@@ -58,15 +58,42 @@ export function columnsOf(
 
 /** The sum of a stack at one row, or null when none of its parts has a value. */
 export function stackSum(stack: readonly Series[], row: number): number | null {
-  return stack.reduce<number | null>((sum, { values }) => {
-    const value = values[row] ?? null;
-    return value === null ? sum : (sum ?? 0) + value;
-  }, null);
+  return sumOf(stack.map(({ values }) => values[row]));
+}
+
+/** The sum of some values, or null when none of them is there. */
+export function sumOf(values: readonly (number | null)[]): number | null {
+  return values.reduce((sum, value) => value === null ? sum : (sum ?? 0) + value, null);
 }
 
 /** The value of the first series at a row, or the sum of its stack, as text. */
 export function leadText({ lead, rows, full }: ChartModel, row: number): string {
   return full(lead.length === 1 ? readColumn(rows[row], lead[0].props.y) : stackSum(lead, row));
+}
+
+/** The characters that fit into one line of the narrowest phone. */
+const LINE = 40;
+
+/**
+ * How many lines a narrow chart needs above its plot while a reader compares two rows: the two
+ * positions, and each name with its value and the change. Nobody knows the width of a text before
+ * the browser draws it, so this counts characters.
+ */
+export function linesOf(
+  model: ChartModel,
+  columns: readonly Column[],
+  { changeSince }: AxisMessages,
+): number {
+  const { peak, shown } = model;
+  const [date, value] = shown[1] < 0 ? ['', ''] : [model.label(peak), leadText(model, peak)];
+  const positions = date.length + fill(changeSince, { date }).length;
+  // The sign, the gaps and a change that is as long as its value.
+  const numbers = 8 + 2 * value.length;
+  const each = (label: string) =>
+    numbers > LINE ? 2 : label.length + numbers > LINE / 2 ? 1 : 0.5;
+  return Math.ceil(
+    columns.reduce((sum, { label }) => sum + each(label), positions > LINE ? 2 : 1),
+  );
 }
 
 /**

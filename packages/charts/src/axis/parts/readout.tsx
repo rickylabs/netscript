@@ -32,7 +32,7 @@ function contentOf(
         ))}
       </dl>
       {pinned && (
-        <span data-part='hint'>
+        <span data-part='hint' data-since={since && ''}>
           <bdi>
             {since ? fill(messages.changeSince, { date: since.label }) : messages.pinned}
           </bdi>

@@ -1,7 +1,8 @@
 import { assert, assertEquals } from '@std/assert';
 import { changeText, DASH, numberTexts } from '../../src/model/axes/texts.ts';
+import type { ModelOptions } from '../../src/model/chart-model.ts';
 import { levelOf, nameTicks, withRoom } from '../../src/model/axes/ticks.ts';
-import { logTicks, valueTicks } from '../../src/model/axes/value-ticks.ts';
+import { logTicks, numberTicks, valueTicks } from '../../src/model/axes/value-ticks.ts';
 import { BAR, days, LINE, mark, model } from './fixtures.ts';
 
 Deno.test('value ticks are round and close around the values', () => {
@@ -13,6 +14,32 @@ Deno.test('value ticks are round and close around the values', () => {
     const ticks = valueTicks(low, high);
     assert(ticks[0] <= low && ticks.at(-1)! >= high && ticks.length <= 6);
   }
+});
+
+Deno.test('an axis of numbers has no tick between the ends of its steps', () => {
+  const every = () => true;
+  assertEquals(numberTicks(0, 4, 1, every), [0, 1, 2, 3, 4]);
+  assertEquals(numberTicks(0, 1, 0.25, every), [0, 0.25, 0.5, 0.75, 1]);
+  assertEquals(numberTicks(2, 2.9, 0.3, every), [2, 2.3, 2.6, 2.9]);
+  assertEquals(numberTicks(0, 60, 1, every), [0, 10, 20, 30, 40, 50, 60]);
+  // Steps of 0.1 end at 0.7999999999999999.
+  assertEquals(numberTicks(0.5, 0.5 + 0.1 + 0.1 + 0.1, 0.1, every), [0.5, 0.6, 0.7, 0.8]);
+});
+
+Deno.test('a text never stands at two places of an axis, and never beside its own', () => {
+  const texts = (values: readonly number[], options: Partial<ModelOptions> = {}) =>
+    model(values.map((day) => ({ day, invitations: 1 })), [LINE], options)
+      .xTicks.map(({ key, text }) => [Number(key), text]);
+  assertEquals(texts([0, 1, 2, 3]), [[0, '0'], [1, '1'], [2, '2'], [3, '3']]);
+  assertEquals(texts([0, 0.001, 0.002]), [[0, '0'], [0.001, '0.001'], [0.002, '0.002']]);
+  // With whole numbers alone, 2.5 would be "3", and 0.5 would be "1".
+  const whole = { xFormat: { maximumFractionDigits: 0 } };
+  assertEquals(texts([0, 2.5, 5], whole), [[0, '0'], [5, '5']]);
+  assertEquals(texts([0.2, 0.4], whole), []);
+  const euro = texts([0, 0.5, 1], { xFormat: { style: 'currency', currency: 'EUR' } });
+  assertEquals(euro, [[0, '€0.00'], [0.5, '€0.50'], [1, '€1.00']]);
+  const compact = texts([0, 1500, 3000], { xFormat: { notation: 'compact' } });
+  assertEquals(new Set(compact.map(([, text]) => text)).size, compact.length);
 });
 
 Deno.test('a logarithmic axis closes on powers of ten', () => {

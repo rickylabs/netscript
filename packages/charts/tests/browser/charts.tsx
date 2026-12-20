@@ -162,6 +162,48 @@ const STEPS = [{ from: 0, to: 8, count: 100 }, { from: 8, to: 9, count: 10 }, {
   to: 45,
   count: 4,
 }];
+/** Very long numbers, and the same number five times. None of the charts has a key. */
+const plain = (
+  title: string,
+  numbers: readonly (number | `${number}` | null)[],
+  more?: Partial<OverTimeProps<Day & { readonly sent: number | `${number}` | null }>>,
+) =>
+() => (
+  <OverTime
+    title={title}
+    data={days(numbers.length).map((row, i) => ({ ...row, sent: numbers[i] }))}
+    x='day'
+    y='sent'
+    label={`${LONG} sent`}
+    form='line'
+    {...more}
+  />
+);
+const HUGE = [1, 4, 1e12, 2, 3];
+const teamsOf = {
+  by: ({ day }: Day) => `Team ${Math.floor(day.getUTCDate() / 2)}`,
+  total: 'sent',
+} as const;
+/** Values between gaps that move when a reader asks for twice as many. */
+function Doubled(): VNode {
+  const [times, setTimes] = useState(1);
+  const numbers = GAPS.map((sent) => sent && sent * times);
+  const button = (
+    <button type='button' onClick={islandOnly(() => setTimes(2))}>
+      Double
+    </button>
+  );
+  return plain('Gaps, doubled', numbers, { actions: button })();
+}
+/** How many answers came in each step of some width. */
+const steps = (title: string, width: number, form: FormOf<'spread'>) => () => (
+  <Spread
+    title={title}
+    label='Answers'
+    data={[100, 1, 0, 4].map((count, i) => ({ from: i * width, to: (i + 1) * width, count }))}
+    form={form}
+  />
+);
 const forms = <Name extends string>(names: readonly Name[], chart: (name: Name) => () => VNode) =>
   Object.fromEntries(names.map((name) => [name, chart(name)]));
 
@@ -198,6 +240,42 @@ export const PAGES: Readonly<Record<string, Readonly<Record<string, () => VNode>
     manySlim: hard('Many', days(400).map((row) => row.invitations), 'slim', 8),
     manyPills: hard('Many', days(400).map((row) => row.invitations), 'pills', 8),
     steps: () => <Spread title='Steps' label='Invitations' data={STEPS} form='bars' />,
+  },
+  /** Long numbers, groups without a value or partly in view, single values and small counts. */
+  unusual: {
+    huge: plain('Huge', HUGE),
+    exact: plain('Exact', [1, 2, '12345678901234567890.30', 4, 8]),
+    same: plain('Same', [7, 7, 7, 7, 7]),
+    hugeStack: hard('Huge', HUGE, 'stack'),
+    hugeBars: hard('Huge', HUGE, 'bars'),
+    missing: plain('Missing group', [null, null, 3, 5, 4], {
+      form: 'weeks',
+      groups: teamsOf,
+      label: 'Sent',
+    }),
+    partial: plain('Partial group', [1, 2, 3, 4, 5], {
+      form: 'weeks',
+      groups: teamsOf,
+      label: 'Sent',
+      view: [days(1)[0].day, days(3)[2].day],
+    }),
+    gapsLine: hard('Gaps', GAPS, 'line'),
+    gapsArea: hard('Gaps', GAPS, 'area'),
+    doubled: Doubled,
+    units: () => (
+      <Teams.Root
+        title='Below zero'
+        data={teams.map((row, i) => ({ ...row, seats: [-4, 2, 0, 4, 1][i] }))}
+        x='team'
+      >
+        <Teams.Bar y='seats' label='Seats' units={1} />
+      </Teams.Root>
+    ),
+    ...Object.fromEntries(
+      CHART_QUESTIONS.spread.map((form) => [form, steps(`Whole, ${form}`, 1, form)]),
+    ),
+    quarters: steps('Quarters', 0.25, 'bars'),
+    quarterCurve: steps('Quarters, curve', 0.25, 'curve'),
   },
   marks: {
     ranges: Ranges,

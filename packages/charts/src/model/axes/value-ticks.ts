@@ -16,6 +16,33 @@ export function valueTicks(low: number, high: number, count = 4): number[] {
   }
 }
 
+/**
+ * Eight ticks or fewer inside a range of numbers. None of them is closer to the next one than the
+ * rows are, so an axis of steps has its ticks at the ends of steps.
+ *
+ * @param step The smallest distance between two rows.
+ * @param exact Whether the text of a tick says its exact place. Other ticks are left out, because
+ * their text would belong to another place.
+ */
+export function numberTicks(
+  from: number,
+  to: number,
+  step: number,
+  exact: (value: number) => boolean,
+): number[] {
+  // Sums of decimal fractions can lie a little beside their tick.
+  const edge = (to - from) * 1e-9;
+  for (let count = 8; count; count--) {
+    let ticks = valueTicks(from, to, count);
+    if (ticks[1] - ticks[0] < step) {
+      ticks = ticks.map((_, i) => Number((from + i * step).toPrecision(12)));
+    }
+    ticks = ticks.filter((value) => value >= from - edge && value <= to + edge);
+    if (ticks.every(exact)) return ticks;
+  }
+  return [];
+}
+
 /** Powers of ten that close a logarithmic axis. Equal values still get an axis with two ends. */
 export function logTicks(low: number, high: number): number[] {
   const first = Math.floor(Math.log10(low));

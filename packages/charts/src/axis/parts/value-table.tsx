@@ -9,7 +9,7 @@ import type { HeldMark, TableContext } from '../create-mark.ts';
 /** A table of 100,000 rows would be 5 MB of HTML. */
 const MOST = 500;
 
-interface ValueTableProps extends TableContext {
+interface ValueTableProps extends Omit<TableContext, 'cell'> {
   readonly id: string;
   readonly marks: readonly HeldMark[];
   readonly locale: string;
@@ -36,7 +36,7 @@ export function ValueTable(
       </>
     );
   };
-  const more = marks.map((mark) => mark.rows?.(mark.props, { model, columns, messages }));
+  const more = marks.map((mark) => mark.rows?.(mark.props, { model, columns, messages, cell }));
   const after = (row: number) => more.map((rows) => rows?.get(row));
   const count = numberFormat(locale);
   return (

@@ -88,6 +88,27 @@ test('the overview moves the visible part with its handles and its window', asyn
     .toHaveAttribute('aria-valuetext', dated('^Fri 29 May$'));
 });
 
+test('the values between gaps move as dots', async ({ page }) => {
+  await openCharts(page, { page: 'unusual' });
+  const figure = chart(page, 'Gaps, doubled');
+  await figure.scrollIntoViewIfNeeded();
+  const paths = await figure.evaluate(async (root) => {
+    const dots = root.querySelector('path[data-alone]')!;
+    const found = [dots.getAttribute('d')!];
+    root.querySelector<HTMLElement>('[data-part=actions] button')!.click();
+    const start = performance.now();
+    while (performance.now() - start < 1200) {
+      await new Promise(requestAnimationFrame);
+      found.push(dots.getAttribute('d')!);
+    }
+    return found;
+  });
+  expect(new Set(paths).size).toBeGreaterThan(4);
+  for (const path of paths) expect(path).toMatch(/^(M[-\d.]+ [-\d.]+h\.01){3}$/);
+  const height = (path: string) => Number(path.split(/[ h]/)[1]);
+  expect(height(paths.at(-1)!) / height(paths[0])).toBeCloseTo(2, 2);
+});
+
 test('a live chart follows the clock and stops on demand', async ({ page }) => {
   await openCharts(page, { page: 'linked' });
   const frame = chart(page, 'Requests').locator('[data-part=frame]');

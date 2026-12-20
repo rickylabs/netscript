@@ -49,15 +49,22 @@ export function Shape({ model, series, id, base, part, children }: ShapeProps): 
   );
 }
 
+/** The points of an outline without a neighbour. Each one is a line of almost no length. */
+export function points(path: string): string {
+  return path.match(/M[^A-Z]*h\.01/g)?.join('') ?? '';
+}
+
 /** The line of a series. It keeps its width at every size of the chart. */
 export function stroke(model: ChartModel, series: Series): VNode {
+  const line = outline(model, series);
+  const path = (d: string, alone?: true) => (
+    <path d={d} data-path={series.key} data-alone={alone} vector-effect='non-scaling-stroke' />
+  );
+  const single = points(line);
   return (
     <svg data-part='line' viewBox='0 0 1000 1000' preserveAspectRatio='none' aria-hidden='true'>
-      <path
-        d={outline(model, series)}
-        data-path={series.key}
-        vector-effect='non-scaling-stroke'
-      />
+      {path(line)}
+      {single && path(single, true)}
     </svg>
   );
 }

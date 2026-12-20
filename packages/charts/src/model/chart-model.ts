@@ -12,7 +12,7 @@ import { numberTexts, timeTexts } from './axes/texts.ts';
 import { levelOf, nameTicks, type Tick, withRoom } from './axes/ticks.ts';
 import { timeTicks } from './axes/time-ticks.ts';
 import { valueAxis } from './axes/value-axis.ts';
-import { valueTicks } from './axes/value-ticks.ts';
+import { numberTicks } from './axes/value-ticks.ts';
 
 /** The properties of a chart that decide what it draws. */
 export type ModelOptions = Pick<
@@ -227,9 +227,20 @@ export function chartModel(
       // The labels of a live chart move, so one of them may stand pulled in at an end.
       return withRoom(texts, live === undefined ? 1 : 1.3);
     }
-    const ticks = valueTicks(from, to, 8).filter((value) => value >= from && value <= to);
+    const exact = numberFormat(locale, {
+      ...options.xFormat,
+      maximumFractionDigits: 12,
+      maximumSignificantDigits: undefined,
+    });
+    const text = options.xFormat ? along : exact;
+    const ticks = numberTicks(
+      from,
+      to,
+      step,
+      (value) => text.format(value) === exact.format(value),
+    );
     return withRoom(ticks.map((value, i) => (
-      { key: String(value), at: toU(value), text: along.format(value), level: levelOf(i) }
+      { key: String(value), at: toU(value), text: text.format(value), level: levelOf(i) }
     )));
   };
 
