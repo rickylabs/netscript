@@ -399,6 +399,13 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   /** The shape settings. The picture in a row is the one of the value that shows. */
   const showShape = (look: Look): void => {
+    root.dataset.density = shown('density');
+    const parts = CORNER_SETTINGS.filter((name) => name !== 'corners' && look.settings[name]);
+    const link = q<HTMLAnchorElement>('[data-quick-parts]');
+    link.hidden = !parts.length;
+    link.textContent = parts.length === 1
+      ? '1 corner override'
+      : `${parts.length} corner overrides`;
     for (const name of SHAPE_SETTINGS) {
       showOwn(look, name);
       const picture = radio(name, shown(name)!)!.nextElementSibling!;
@@ -757,7 +764,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     root.addEventListener(type, (event) => event.target !== hue && endSlide(), true);
   }
   q('[data-quick-contrast]').addEventListener('click', () => {
-    q<HTMLDetailsElement>('[data-group="color"]').open = true;
+    panel.showGroup('color');
     pairs.open = true;
     pairs.querySelector('summary')!.focus();
     pairs.scrollIntoView({ block: 'center' });

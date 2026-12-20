@@ -403,6 +403,14 @@ test('the preview shows the desktop layout, and the command stays free', async (
       new Set(cards.map((card) => card.getBoundingClientRect().top)).size
     )
   ).toBe(1);
+  // The metrics fit at a narrower width than the two panels underneath them.
+  const panels = preview(page).locator('.shop-grid > *');
+  await expect.poll(() =>
+    panels.evaluateAll((items) => {
+      const [chart, attention] = items.map((item) => item.getBoundingClientRect());
+      return !!attention && chart.top === attention.top && chart.right <= attention.left;
+    })
+  ).toBe(true);
   const [drawn, box] = [(await frame.boundingBox())!, (await view.boundingBox())!];
   expect(Math.abs(drawn.width - box.width)).toBeLessThanOrEqual(3);
   expect(Math.abs(drawn.height - box.height)).toBeLessThanOrEqual(3);
@@ -819,10 +827,16 @@ test('quick settings follow edits, import, individual corner overrides and undo'
     'ns2_studio-utility.primary-0f7a5a.corners-sharp.icons-sharp',
   );
   await pick(page, 'button-corners', 'round');
+  const overrides = page.locator('[data-quick-parts]');
+  await expect(overrides).toHaveText('1 corner override');
   await corners.selectOption('');
   await expect(code(page)).toHaveValue(
     'ns2_studio-utility.primary-0f7a5a.button-corners-round.icons-sharp',
   );
+  await expect(overrides).toBeVisible();
+  await overrides.click();
+  await expect(page.locator('[data-group="shape"]')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-group][open]')).toHaveCount(1);
   await page.locator('[data-undo]:visible').first().click();
   await expect(corners).toHaveValue('sharp');
   await openCode(
@@ -836,7 +850,13 @@ test('quick settings follow edits, import, individual corner overrides and undo'
   await expect(color).toHaveValue('');
   await expect(icons).toHaveValue('geometric');
   await expect(corners).toHaveValue('small');
+  await expect(overrides).toBeHidden();
+  const search = page.locator('[data-find]');
+  await search.fill('density');
+  await expect(page.locator('[data-group="color"]')).toBeHidden();
   await page.locator('[data-quick-contrast]').click();
+  await expect(search).toHaveValue('');
+  await expect(page.locator('[data-group][open]')).toHaveCount(1);
   await expect(page.locator('[data-pairs]')).toHaveAttribute('open', '');
   await expect(page.locator('[data-pairs] > summary')).toBeInViewport();
 });

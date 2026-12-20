@@ -610,7 +610,8 @@ const SHAPE_ROWS: Readonly<
   corners: {
     title: 'Corners',
     words: 'radius rounded square',
-    use: 'The corners of all parts. The next three rows change one kind of part.',
+    use:
+      'Sets corners across the app, including avatars. The next three rows override this setting for cards, buttons and fields.',
     choices: CORNER_CHOICES,
   },
   'card-corners': {
@@ -776,7 +777,8 @@ const quickSettings = '<div class="ns-quick" role="group" aria-label="Quick sett
     choiceList('corners', 'Corners', [{ id: '', label: FROM_THEME }, ...CORNER_CHOICES])
   }</label>` +
   `<label>Icons${choiceList('icons', 'Icons', ICON_LIBRARIES)}</label>` +
-  '<button type="button" class="ns-quick__contrast" data-quick-contrast data-builder-lock disabled>Check contrast</button></div>';
+  '<button type="button" class="ns-quick__contrast" data-quick-contrast data-builder-lock disabled>Check contrast</button>' +
+  '<a class="ns-quick__parts" href="#ns-group-shape" data-choose="shape" data-quick-parts hidden></a></div>';
 
 const copyButton = (kind: string, title: string): string =>
   `<button type="button" class="ns-button" data-copy="${kind}" data-builder-lock disabled>${

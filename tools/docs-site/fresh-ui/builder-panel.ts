@@ -5,6 +5,8 @@
 
 /** Open and close the parts of the panel that a button or a code controls. */
 export interface SettingsPanel {
+  /** Reveal one whole group, clearing any search that hides its contents. */
+  showGroup(name: string): void;
   /** Show or hide the field for a theme code. */
   showCodeField(open: boolean): void;
   /** Name the theme on the button of the list when the list has it. */
@@ -36,11 +38,16 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
   openOneAtATime(groups, root);
   openOneAtATime(rows, root);
 
-  // A choice in the toolbar of the preview opens its group.
+  // A choice beside the preview opens just its group.
+  const showGroup = (name: string): void => {
+    if (find.value) {
+      find.value = '';
+      search();
+    }
+    for (const group of groups) group.open = group.dataset.group === name;
+  };
   for (const link of all<HTMLElement>('[data-choose]')) {
-    link.addEventListener('click', () => {
-      for (const group of groups) group.open = group.dataset.group === link.dataset.choose;
-    });
+    link.addEventListener('click', () => showGroup(link.dataset.choose!));
   }
 
   // The list of the other themes.
@@ -101,6 +108,7 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
   });
 
   return {
+    showGroup,
     showCodeField,
     nameTheme: (input) => {
       listed = list.contains(input) ? input.dataset.label! : '';
