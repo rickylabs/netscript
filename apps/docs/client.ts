@@ -20,3 +20,4 @@ import './client/code.ts';
 import './client/current-section.ts';
 import './client/sheets.ts';
 import './client/theme.ts';
+import './client/open-search.ts';
