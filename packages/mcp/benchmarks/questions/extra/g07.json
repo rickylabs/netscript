@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g07-q01",
+    "wordings": [
+      {
+        "kind": "vague",
+        "question": "How do I pass headers along when one part of my app calls another?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "services-sdk/how-to/add-a-service"
+        ],
+        "next": [
+          "web-layer/builders"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/guides/apis/define-a-contract/"
+        ],
+        "next": [
+          "/guides/pages/build-a-page/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g07-q02",
+    "wordings": [
+      {
+        "kind": "error",
+        "question": "I get “404 Not Found” on a new endpoint. Where do I connect the URL and input type to the handler?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "services-sdk/sdk"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/apis/call-a-service/"
+        ]
+      }
+    }
+  }
+]

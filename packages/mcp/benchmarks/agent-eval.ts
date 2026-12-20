@@ -4,7 +4,8 @@
  * Usage:
  *   deno task docs:agent-eval --old <dir> [--new <dir>] [--questions <dir|file>] [--group <n>] [--measure 1|2|1,2] [--json]
  *   deno task docs:agent-eval --counts-only --old <dir> [--new <dir>] --questions <private-dir> [--json]
- *   deno task docs:agent-eval --measure 3 | --measure 4
+ *   deno task docs:agent-eval --measure 1,2,3 --old <dir> --new <dir> --group 1 --runs <dir>
+ *   deno task docs:agent-eval --embedded --measure 3 --dry-run
  *
  * Measures 1 (right page) and 2 (answer in reach, with token counts) run offline through the MCP
  * server and one immutable FilesystemDocsCorpus snapshot per folder. Both folders are measured with
@@ -14,10 +15,11 @@
  * second call when both results name the same page). A second metric (`twoPages`) fetches the first
  * two distinct pages across all recommendations.
  *
- * Measures 3 (model answers) and 4 (tasks) define their data types and options here and report that
- * they are not available yet.
+ * Measure 3 runs the configured reader three times. Measure 4 is reserved for tasks.
  */
-import { basename, join, relative, resolve } from '@std/path';
+import { ReleaseEmbeddedDocsCorpus } from '../src/infrastructure/release-embedded-docs-corpus.ts';
+import { type ExtraChecks, type ExtraScore, scoreExtras, summarizeExtra } from './extra-checks.ts';
+import { basename, dirname, join, relative, resolve } from '@std/path';
 import { createDocsFlows } from '../src/application/docs/docs-flows.ts';
 import { createMcpServer } from '../src/application/runner/mcp-server.ts';
 import type { DocRetrievalResult } from '../src/domain/docs/doc-retrieval-contract.ts';
@@ -36,7 +38,7 @@ import {
 import { tokens } from './doc-retrieval.ts';
 
 /** Revision identifier of this scorer recorded in baseline.json and reports. */
-export const AGENT_EVAL_SCORER_VERSION = '2';
+export const AGENT_EVAL_SCORER_VERSION = '3';
 
 /** Explicit description of what `tokens` counts on every question. */
 export const AGENT_EVAL_TOKEN_SCOPE =
@@ -52,6 +54,7 @@ export type DocFact = string | readonly string[];
 
 /** One benchmark question shared by open and held-out sets. */
 export interface DocQuestion {
+  readonly extra?: ExtraChecks;
   readonly id: string;
   readonly group: number;
   /** In the words of a developer, without the name of the page. */
@@ -74,7 +77,7 @@ export interface DocQuestion {
 }
 
 /** Per-question result for measures 1 (right page) and 2 (answer in reach). */
-export interface QuestionRetrievalResult {
+export interface QuestionRetrievalResult extends ExtraScore {
   readonly id: string;
   readonly group: number;
   readonly api: 'same' | 'changed';
@@ -99,7 +102,7 @@ export interface QuestionRetrievalResult {
 }
 
 /** Aggregate summary over one cohort of questions. */
-export interface RetrievalCohortSummary {
+export interface RetrievalCohortSummary extends ReturnType<typeof summarizeExtra> {
   readonly questions: number;
   /** Questions that have at least one expected page on this side (denominator for rightPageRate). */
   readonly comparableQuestions: number;
@@ -160,38 +163,6 @@ export interface CountsOnlyAgentEvalReport {
   readonly oldWithoutHints?: CountsOnlyCorpusEvalResult;
   readonly oldWithHints?: CountsOnlyCorpusEvalResult;
   readonly newWithoutHints?: CountsOnlyCorpusEvalResult;
-}
-
-/** Measure 3 (model answer) data format. Execution is not available yet. */
-export interface ModelAnswerRun {
-  readonly run: number;
-  readonly toolCalls: number;
-  readonly factsMatched: boolean;
-  readonly removedNamesFound: readonly string[];
-  readonly compiled: boolean | null;
-  readonly passed: boolean;
-  readonly tokens: number;
-}
-
-/** Measure 3 per-question result across three runs. */
-export interface ModelQuestionResult {
-  readonly id: string;
-  readonly group: number;
-  readonly api: 'same' | 'changed';
-  readonly role: 'docs_reader';
-  readonly runs: readonly ModelAnswerRun[];
-  readonly passed: boolean;
-}
-
-/** Measure 3 report format. */
-export interface ModelEvalReport {
-  readonly schemaVersion: 1;
-  readonly available: false;
-  readonly message: string;
-  readonly role: 'docs_reader';
-  readonly maxToolCalls: 6;
-  readonly runsPerQuestion: 3;
-  readonly results: readonly ModelQuestionResult[];
 }
 
 /** Measure 4 (agent task) definition. */
@@ -486,7 +457,7 @@ export async function loadQuestions(
     files.push(path);
   } else {
     for await (const entry of Deno.readDir(path)) {
-      if (entry.isFile && entry.name.endsWith('.json')) {
+      if (entry.isFile && entry.name !== 'hard.json' && entry.name.endsWith('.json')) {
         files.push(join(path, entry.name));
       }
     }
@@ -496,6 +467,62 @@ export async function loadQuestions(
   const questions: DocQuestion[] = [];
   const seenIds = new Set<string>();
   for (const file of files) {
+    const extraFile = join(dirname(file), 'extra', basename(file));
+    const extras = new Map<string, ExtraChecks>();
+    try {
+      const parsedExtra: unknown = JSON.parse(await Deno.readTextFile(extraFile));
+      if (!Array.isArray(parsedExtra)) {
+        throw new Error(`${extraFile}:1 Expected a JSON array of extra checks.`);
+      }
+      for (const entry of parsedExtra) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          throw new Error(`${extraFile}:1 Each extra check entry must be an object.`);
+        }
+        const rec = entry as Record<string, unknown>;
+        if (typeof rec.question !== 'string' || !rec.question.trim()) {
+          throw new Error(`${extraFile}:1 Extra check entry needs a non-empty question id.`);
+        }
+        if (extras.has(rec.question)) {
+          throw new Error(extraFile + ' repeats ' + rec.question + '. Combine its checks.');
+        }
+        if (rec.wordings !== undefined) {
+          if (!Array.isArray(rec.wordings)) {
+            throw new Error(`${extraFile}:1 "${rec.question}" wordings must be an array.`);
+          }
+          for (const w of rec.wordings) {
+            const wr = w as Record<string, unknown> | null;
+            if (
+              !wr || typeof wr !== 'object' ||
+              !['typo', 'other-framework', 'error', 'vague'].includes(String(wr.kind)) ||
+              typeof wr.question !== 'string' || !wr.question.trim()
+            ) {
+              throw new Error(
+                `${extraFile}:1 "${rec.question}" has an invalid wording entry.`,
+              );
+            }
+          }
+        }
+        if (rec.links !== undefined) {
+          const lr = rec.links as Record<string, unknown> | null;
+          for (const side of ['old', 'new'] as const) {
+            const sideLinks = lr?.[side] as Record<string, unknown> | undefined;
+            if (
+              !sideLinks || typeof sideLinks !== 'object' ||
+              !Array.isArray(sideLinks.prerequisite) || !Array.isArray(sideLinks.next) ||
+              !sideLinks.prerequisite.every((v) => typeof v === 'string' && v.trim()) ||
+              !sideLinks.next.every((v) => typeof v === 'string' && v.trim())
+            ) {
+              throw new Error(
+                `${extraFile}:1 "${rec.question}" needs links.${side}.prerequisite and links.${side}.next string arrays.`,
+              );
+            }
+          }
+        }
+        extras.set(rec.question, rec as unknown as ExtraChecks);
+      }
+    } catch (e) {
+      if (!(e instanceof Deno.errors.NotFound)) throw e;
+    }
     const raw = await Deno.readTextFile(file);
     let parsed: unknown;
     try {
@@ -574,9 +601,20 @@ export async function loadQuestions(
         facts,
         removed,
         compile: item.compile,
+        extra: extras.get(id),
       };
       if (groupFilter === undefined || question.group === groupFilter) {
         questions.push(question);
+      }
+    }
+    const idsInFile = new Set(
+      (parsed as Record<string, unknown>[]).map((entry) => String(entry.id)),
+    );
+    for (const extraId of extras.keys()) {
+      if (!idsInFile.has(extraId)) {
+        throw new Error(
+          `${extraFile}:1 Extra check references unknown question "${extraId}" (not in ${file}).`,
+        );
       }
     }
   }
@@ -592,6 +630,13 @@ export interface FrozenDocsSnapshot {
 
 /** Scan a Markdown root once into an immutable snapshot for repeated evaluations. */
 export async function snapshotDocsRoot(root: string): Promise<FrozenDocsSnapshot> {
+  if (root === ':embedded:') {
+    const source = new ReleaseEmbeddedDocsCorpus();
+    const documents = await Promise.all(
+      (await source.list()).map(async (d) => (await source.get(d.slug))!),
+    );
+    return { root, documents, bySlug: new Map(documents.map((d) => [d.slug, d])) };
+  }
   const resolved = resolve(root);
   const source = new FilesystemDocsCorpus({ root: resolved });
   const documents = [...await source.snapshot()].sort((a, b) => compareCodePoints(a.slug, b.slug));
@@ -640,6 +685,7 @@ function summarizeCohort(
     ? rows.reduce((sum, row) => sum + row.failedDocFetches, 0)
     : 0;
   return {
+    ...summarizeExtra(rows),
     questions: rows.length,
     comparableQuestions: comparable.length,
     unavailableQuestions: runMeasure1 ? rows.length - comparable.length : 0,
@@ -675,18 +721,25 @@ export async function evaluateCorpus(options: {
     flows: createDocsFlows(corpus),
   });
 
-  const rows: QuestionRetrievalResult[] = [];
-  for (const question of options.questions) {
-    const guidanceResponse = await server.handle({
+  const extras = scoreExtras(snapshot, options.side);
+  const find = async (intent: string, limit?: number) => {
+    const reply = await server.handle({
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'find_guidance', arguments: { intent: question.question } },
+      params: {
+        name: 'find_guidance',
+        arguments: limit === undefined ? { intent } : { intent, limit },
+      },
     });
-    if (guidanceResponse?.error || guidanceResponse?.result?.isError) {
-      throw new Error(`find_guidance failed for question "${question.id}".`);
+    if (!reply?.result || reply.error || reply.result.isError) {
+      throw new Error('find_guidance failed. Check the documentation snapshot.');
     }
-    const guidance = guidanceResponse!.result!.structuredContent as GuidanceResult;
+    return reply.result.structuredContent as GuidanceResult;
+  };
+  const rows: QuestionRetrievalResult[] = [];
+  for (const question of options.questions) {
+    const guidance = await find(question.question);
     const guidanceTokens = runMeasure2 ? tokens(JSON.stringify(guidance)) : 0;
 
     const topThreePages = runMeasure1
@@ -801,6 +854,7 @@ export async function evaluateCorpus(options: {
       : twoPagesMissing.length === 0;
 
     rows.push({
+      ...await extras(question, guidance, find, factMatches),
       id: question.id,
       group: question.group,
       api: question.api,
@@ -859,6 +913,8 @@ export function toCountsOnlyCorpusResult(result: CorpusEvalResult): CountsOnlyCo
 
 /** Dedicated counts-only entry point for private (held-out) question sets. */
 export async function runPrivateCountsEval(options: {
+  readonly oldSnapshot?: FrozenDocsSnapshot;
+  readonly newSnapshot?: FrozenDocsSnapshot;
   readonly oldDir?: string;
   readonly newDir?: string;
   readonly questionsPath: string;
@@ -882,7 +938,7 @@ export async function runPrivateCountsEval(options: {
 
   try {
     if (options.oldDir) {
-      const oldSnapshot = await snapshotDocsRoot(options.oldDir);
+      const oldSnapshot = options.oldSnapshot ?? await snapshotDocsRoot(options.oldDir);
       oldWithoutHints = toCountsOnlyCorpusResult(
         await evaluateCorpus({
           root: options.oldDir,
@@ -905,7 +961,7 @@ export async function runPrivateCountsEval(options: {
       );
     }
     if (options.newDir) {
-      const newSnapshot = await snapshotDocsRoot(options.newDir);
+      const newSnapshot = options.newSnapshot ?? await snapshotDocsRoot(options.newDir);
       newWithoutHints = toCountsOnlyCorpusResult(
         await evaluateCorpus({
           root: options.newDir,
@@ -929,20 +985,6 @@ export async function runPrivateCountsEval(options: {
     ...(oldWithoutHints ? { oldWithoutHints } : {}),
     ...(oldWithHints ? { oldWithHints } : {}),
     ...(newWithoutHints ? { newWithoutHints } : {}),
-  };
-}
-
-/** Build the placeholder report for Measure 3 (model answers). */
-export function unavailableModelReport(): ModelEvalReport {
-  return {
-    schemaVersion: 1,
-    available: false,
-    message:
-      'Measure 3 (model answers with the docs_reader role) is not available yet. Run measures 1 and 2 with --old and --new.',
-    role: 'docs_reader',
-    maxToolCalls: 6,
-    runsPerQuestion: 3,
-    results: [],
   };
 }
 
@@ -1063,6 +1105,16 @@ function formatSummaryLine(
       `twoPages ${summary.twoPagesAnswerInReachHits}/${summary.reachEvaluated} (${twoPct}%, median ${summary.twoPagesMedianTokens} tokens)`,
     );
   }
+  if (summary.otherWordsTotal) {
+    parts.push(`other words ${summary.otherWordsHits}/${summary.otherWordsTotal}`);
+  }
+  if (summary.recommendationTokens) {
+    parts.push(`useful results ${(summary.usefulResults * 100).toFixed(1)}%`);
+  }
+  if (summary.firstResponseTotal) {
+    parts.push(`first response ${summary.firstResponseHits}/${summary.firstResponseTotal}`);
+  }
+  if (summary.linksTotal) parts.push(`links ${summary.linksHits}/${summary.linksTotal}`);
   return `${label}: ${parts.join(', ')}`;
 }
 
@@ -1089,7 +1141,7 @@ function printFailedRows(label: string, result: CorpusEvalResult): void {
 function printHelp(): void {
   console.log(
     [
-      'Evaluate MCP documentation retrieval (measures 1 and 2) on one or two Markdown folders.',
+      'Evaluate documentation retrieval and answers on Markdown folders or embedded pages.',
       '',
       'Usage:',
       '  deno task docs:agent-eval --old <dir> [--new <dir>] [options]',
@@ -1098,12 +1150,17 @@ function printHelp(): void {
       '',
       'Options:',
       '  --old <dir>          Baseline Markdown folder (evaluated with route hints off and on)',
+      '  --embedded           Use the embedded release pages as the new set',
       '  --new <dir>          New Markdown folder (evaluated with route hints off)',
       '  --questions <path>   Question folder or JSON file (default: packages/mcp/benchmarks/questions)',
       '  --group <n>          Evaluate only group <n> (0 to 13)',
       '  --audit-facts        List pages outside pages.old/pages.new that match all facts of a question',
       '  --counts-only        Private mode: emit aggregate counts only and suppress paths, IDs, facts, and parser details',
-      '  --measure <list>     Measures to run: 1, 2, 1,2 (default), 3, or 4 (3 and 4 are not available yet)',
+      '  --measure <list>     1,2 runs offline. Add 3 to run the reader three times per question.',
+      '  --runs <dir>         Store and resume runs here (default .llm/tmp/docs-reader)',
+      '  --dry-run            Count pending model runs without calling the reader',
+      '  --yes                Authorize more than 50 pending runs',
+      '  --sample             Show one answer in five without grades',
       '  --tasks              Alias for --measure 4 (not available yet)',
       '  --json               Print the report as JSON',
       '  --help, -h           Print this help',
@@ -1127,14 +1184,25 @@ async function main(args: readonly string[]): Promise<number> {
   let questionsPath = DEFAULT_QUESTIONS_DIR;
   let group: number | undefined;
   let json = false;
-  let requestedMeasure = '1,2';
+  let requestedMeasure = args.includes('--dry-run') || args.includes('--sample') ? '3' : '1,2';
+  let dir = '.llm/tmp/docs-reader';
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (
       arg === '--' || arg === '--counts-only' || arg === '--private' || arg === '--audit-facts'
     ) continue;
-    if (arg === '--old') {
+    if (['--yes', '--dry-run', '--sample'].includes(arg ?? '')) continue;
+    if (arg === '--runs') {
+      dir = args[++i] ?? '';
+      if (!dir || dir.startsWith('--')) {
+        console.error('Pass a folder after --runs.');
+        return 2;
+      }
+      continue;
+    }
+    if (arg === '--embedded') newDir = ':embedded:';
+    else if (arg === '--old') {
       oldDir = args[++i];
       if (!oldDir || oldDir.startsWith('--')) {
         console.error('Missing folder path after --old. Pass a Markdown directory.');
@@ -1178,6 +1246,10 @@ async function main(args: readonly string[]): Promise<number> {
     }
   }
 
+  if (args.includes('--embedded') && args.includes('--new')) {
+    console.error('Choose --embedded or --new.');
+    return 2;
+  }
   if (auditFacts) {
     const targetDir = oldDir ?? newDir;
     const targetSide: 'old' | 'new' = oldDir ? 'old' : 'new';
@@ -1237,12 +1309,6 @@ async function main(args: readonly string[]): Promise<number> {
       return 2;
     }
   }
-  if (requestedParts.includes('3')) {
-    const report = unavailableModelReport();
-    if (json) console.log(JSON.stringify(report, null, 2));
-    else console.error(report.message);
-    return 2;
-  }
   if (requestedParts.includes('4')) {
     const report = unavailableTaskReport();
     if (json) console.log(JSON.stringify(report, null, 2));
@@ -1260,22 +1326,49 @@ async function main(args: readonly string[]): Promise<number> {
   const measures: (1 | 2)[] = [];
   if (requestedParts.includes('1')) measures.push(1);
   if (requestedParts.includes('2')) measures.push(2);
-  if (measures.length === 0) {
-    console.error('No valid measure requested. Use 1, 2, 1,2, 3, or 4.');
+  const oldSnapshot = oldDir ? await snapshotDocsRoot(oldDir) : undefined;
+  const newSnapshot = newDir ? await snapshotDocsRoot(newDir) : undefined;
+  let model;
+  if (requestedParts.includes('3')) {
+    const questions = await loadQuestions(resolve(questionsPath), group);
+    if (!questions.length) throw new Error('No matching questions. Check --questions and --group.');
+    const { modelEval } = await import(
+      new URL('../../../.llm/tools/docs/model-eval.ts', import.meta.url).href
+    );
+    model = await modelEval({
+      factMatches,
+      corpusFromSnapshot,
+      old: oldSnapshot,
+      new: newSnapshot,
+      questions,
+      dir,
+      countsOnly,
+      dryRun: args.includes('--dry-run'),
+      yes: args.includes('--yes'),
+      sample: args.includes('--sample'),
+    });
+    if (!measures.length || args.includes('--dry-run') || args.includes('--sample')) {
+      console.log(JSON.stringify(model, null, 2));
+      return 0;
+    }
+    if (!json) console.log(JSON.stringify(model, null, 2));
+  } else if (!measures.length || args.includes('--dry-run') || args.includes('--sample')) {
+    console.error('Include measure 3 for reader runs.');
     return 2;
   }
-
   if (countsOnly) {
     try {
       const report = await runPrivateCountsEval({
         oldDir,
+        oldSnapshot,
+        newSnapshot,
         newDir,
         questionsPath,
         group,
         measures,
       });
       if (json) {
-        console.log(JSON.stringify(report, null, 2));
+        console.log(JSON.stringify({ ...report, model }, null, 2));
       } else {
         console.log(`Evaluated ${report.questionCount} questions (counts-only).`);
         if (report.oldWithoutHints) {
@@ -1344,9 +1437,6 @@ async function main(args: readonly string[]): Promise<number> {
     return 1;
   }
 
-  const oldSnapshot = oldDir ? await snapshotDocsRoot(oldDir) : undefined;
-  const newSnapshot = newDir ? await snapshotDocsRoot(newDir) : undefined;
-
   const oldWithoutHints = oldDir && oldSnapshot
     ? await evaluateCorpus({
       root: oldDir,
@@ -1390,7 +1480,7 @@ async function main(args: readonly string[]): Promise<number> {
   };
 
   if (json) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ ...report, model }, null, 2));
   } else {
     console.log(`Evaluated ${questions.length} questions from ${report.questionsSource}.`);
     if (oldWithoutHints) {
@@ -1424,5 +1514,16 @@ async function main(args: readonly string[]): Promise<number> {
 }
 
 if (import.meta.main) {
-  Deno.exit(await main(Deno.args));
+  try {
+    Deno.exit(await main(Deno.args));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Evaluation failed.';
+    const privateMode = Deno.args.includes('--counts-only') || Deno.args.includes('--private');
+    console.error(
+      privateMode && !/^\d+ model runs remain/.test(message)
+        ? 'Private evaluation failed. Check the question set and documentation folders.'
+        : message,
+    );
+    Deno.exit(1);
+  }
 }
