@@ -40,6 +40,10 @@ export function normalizeOutput(
     // Stack frames and the notes of Deno about the workspace change with unrelated files.
     .filter((line) =>
       line.trim() &&
+      // Plugin doctor also lists successful registry checks for unrelated plugins.
+      !line.startsWith(
+        'workspace\thealthy\tGenerator-selected runtime registry matches source\t',
+      ) &&
       !/^\s+at |^\s*[╭│╰]|"minimumDependencyAge"|^(?:Initialize|Download|Check|Task) /.test(line)
     )
     .map((line) => line.trimEnd())
