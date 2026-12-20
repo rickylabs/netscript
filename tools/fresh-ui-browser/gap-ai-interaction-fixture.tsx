@@ -51,6 +51,7 @@ function Scrollers() {
                   author: { name: index % 2 === 0 ? 'Assistant' : 'Maya', agent: index % 2 === 0 },
                   body: 'Message ' + (index + 1) + ': your workspace is ready to use.',
                 }}
+                actions={index === 0 && <Button type='button'>Copy message</Button>}
               />
               {index === count - 1 && (
                 <>

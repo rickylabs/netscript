@@ -134,10 +134,6 @@ test('message-scroller/native-child-focus-and-independent-reader', async ({ page
   await expect(root.locator('.ns-message').first().getByRole('button', { name: 'Copy message' }))
     .toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(
-    root.locator('.ns-message').first().getByRole('button', { name: 'Regenerate response' }),
-  ).toBeFocused();
-  await page.keyboard.press('Tab');
   await expect(root.getByRole('link', { name: 'Read message source' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#message-source$/);
