@@ -255,7 +255,7 @@ The scaffold always pins the `Aspire.Hosting.Browsers` package, and generated fr
 resources always configure `withBrowserLogs()`, forwarding browser console output into the Aspire
 dashboard.
 
-### Aspire 17.0.0 configuration contracts
+### Aspire 17 configuration contracts
 
 | Contract | Generated behavior |
 | --- | --- |
@@ -361,4 +361,4 @@ server heap.
 
 The upstream root-cause write-up is retained in the
 [NetScript report](https://github.com/rickylabs/netscript/blob/881e8dda6aba17f58d35d8d975da9d475cbc6eea/.llm/runs/orch-divybot-6541778987--2401/upstream-report.md).
-NetScript 0.0.10 pins Aspire 17.0.0 and retains the single-stream `--follow` architecture.
+NetScript pins Aspire 17.0.2 and retains the single-stream `--follow` architecture.

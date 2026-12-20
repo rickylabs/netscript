@@ -212,14 +212,31 @@ Deno.test('comparison evidence belongs to its framework, while NetScript and pro
     })).ok;
   for (const [path, source] of formats) {
     assertEquals(await scan(path, source), true, path);
-    assertEquals(await scan(path, source.replace('dashboard@17.0.0', 'dashboard@17.0.2')), false);
+    assertEquals(await scan(path, source.replace('dashboard@17.0.0', 'dashboard@17.0.3')), false);
     assertEquals(await scan(path, source.replace('Historical record', 'Aspire 13.5')), false);
     assertEquals(await scan(path, source.replace('"aspnet"', '"netscript-preview"')), false);
     assertEquals(await scan(path, source.replace('"frameworks"', '"unknown"')), false);
     assertEquals(await scan(path, source.replace('"comparison"', 'bad JSON')), false);
-    assertEquals(await scan(path, source + '\nAspire SDK 17.0.2'), false);
+    assertEquals(await scan(path, source + '\nAspire SDK 17.0.3'), false);
     assertEquals(await scan('docs/site/other.md', source), false);
   }
+});
+
+Deno.test('public docs may only name the current pin, except the upgrade guide', async () => {
+  const scan = async (path: string) =>
+    (await evaluateAspireVersionParity({
+      rows: [{ path, class: 'doc:public-page', owner: 'S11', disposition: 'enforce' }],
+      phase: 2,
+      expectedVersion: '17.0.0',
+      readText: () => Promise.resolve('Install Aspire 17.0.0, or Aspire 17.0.2.'),
+    })).ok;
+  assertEquals(await scan('docs/site/explanation/aspire.md'), false);
+  assertEquals(
+    await scan('docs/site/orchestration-runtime/how-to/upgrade-aspire-17.md'),
+    true,
+  );
+  // Recorded captures keep the version they were taken at.
+  assertEquals(await scan('skills/aspire/SKILL.md'), true);
 });
 
 Deno.test('manifest parser skips the TSV header and preserves owner/disposition fields', () => {
@@ -446,51 +463,51 @@ Deno.test('phase 1 and phase 2 fail unauthorized 17.x patches, missing required 
     [
       'packages/cli/src/kernel/constants/scaffold/scaffold-versions.ts',
       'scaffold-constants',
-      "ASPIRE_SDK: '17.0.0', DOTNET_SDK: '10.0.0', APPHOST_PG: '8.23.1', GARNET_TOOL: '2.2.14'",
+      "ASPIRE_SDK: '17.0.2', DOTNET_SDK: '10.0.0', APPHOST_PG: '8.23.1', GARNET_TOOL: '2.2.14'",
       "ASPIRE_SDK: '17.0.1'",
       "DOTNET_SDK: '10.0.0'",
     ],
     [
       'packages/cli/src/kernel/constants/scaffold/scaffold-aspire.ts',
       'scaffold-constants',
-      "VERSION: '17.0.0', BROWSERS: '17.0.0-preview.1.26567.5'",
-      "VERSION: '17.0.0', BROWSERS: '17.0.0-preview.1.26425.3'",
-      "VERSION: '17.0.0'",
+      "VERSION: '17.0.2', BROWSERS: '17.0.2-preview.1.26615.6'",
+      "VERSION: '17.0.2', BROWSERS: '17.0.2-preview.1.26425.3'",
+      "VERSION: '17.0.2'",
     ],
     [
       '.github/toolchain.env',
       'ci:other',
-      'NETSCRIPT_DENO_VERSION=v2.9.8\nNETSCRIPT_ASPIRE_CLI_VERSION=17.0.0\nNETSCRIPT_ASPIRE_SDK_VERSION=17.0.0',
-      'NETSCRIPT_ASPIRE_CLI_VERSION=17.0.2',
+      'NETSCRIPT_DENO_VERSION=v2.9.8\nNETSCRIPT_ASPIRE_CLI_VERSION=17.0.2\nNETSCRIPT_ASPIRE_SDK_VERSION=17.0.2',
+      'NETSCRIPT_ASPIRE_CLI_VERSION=17.0.0',
       'NETSCRIPT_DENO_VERSION=v2.9.8',
     ],
     [
       '.github/scripts/aspire-nuget-cache-policy.test.ts',
       'ci:policy-test',
-      "const ASPIRE_VERSION = '17.0.0'; const key = 'nuget-aspire-17.0.0-v1';",
-      "const ASPIRE_VERSION = '17.0.2'; const key = 'nuget-aspire-17.0.0-v1';",
-      "const ASPIRE_VERSION = '17.0.0';",
+      "const ASPIRE_VERSION = '17.0.2'; const key = 'nuget-aspire-17.0.2-v1';",
+      "const ASPIRE_VERSION = '17.0.0'; const key = 'nuget-aspire-17.0.2-v1';",
+      "const ASPIRE_VERSION = '17.0.2';",
     ],
     [
       '.github/workflows/e2e-cli.yml',
       'ci:workflow',
-      'key: nuget-aspire-${{ runner.os }}-17.0.0-v1\n--version 17.0.0',
-      'key: nuget-aspire-${{ runner.os }}-17.0.1-v1\n--version 17.0.0',
-      'key: nuget-aspire-${{ runner.os }}-17.0.0-v1',
+      'key: nuget-aspire-${{ runner.os }}-17.0.2-v1\n--version 17.0.2',
+      'key: nuget-aspire-${{ runner.os }}-17.0.1-v1\n--version 17.0.2',
+      'key: nuget-aspire-${{ runner.os }}-17.0.2-v1',
     ],
     [
       '.github/workflows/e2e-cli-prod.yml',
       'ci:workflow',
-      'key: nuget-aspire-${{ runner.os }}-17.0.0-v1\n--version 17.0.0',
-      'key: nuget-aspire-${{ runner.os }}-17.0.0-v1\n--version 17.0.1',
-      '--version 17.0.0',
+      'key: nuget-aspire-${{ runner.os }}-17.0.2-v1\n--version 17.0.2',
+      'key: nuget-aspire-${{ runner.os }}-17.0.2-v1\n--version 17.0.1',
+      '--version 17.0.2',
     ],
     [
       '.github/workflows/e2e-cli-prod-local.yml',
       'ci:workflow',
-      'key: nuget-aspire-${{ runner.os }}-17.0.0-v1\n--version 17.0.0',
-      'key: nuget-aspire-${{ runner.os }}-17.0.0-v2\n--version 17.0.0',
-      '--version 17.0.0',
+      'key: nuget-aspire-${{ runner.os }}-17.0.2-v1\n--version 17.0.2',
+      'key: nuget-aspire-${{ runner.os }}-17.0.2-v2\n--version 17.0.2',
+      '--version 17.0.2',
     ],
   ] as const;
 

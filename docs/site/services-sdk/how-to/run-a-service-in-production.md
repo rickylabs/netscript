@@ -70,10 +70,11 @@ and declare the permissions the service needs. For a service that listens on a p
 `PORT` and uses native tracing, run the following command.
 
 ```sh
-netscript compile src/main.ts --out dist/app --target x86_64-unknown-linux-gnu --otel --allow-net --allow-env=PORT --allow-read=/proc/self/limits
+netscript compile src/main.ts --out dist/app --target x86_64-unknown-linux-gnu --otel --allow-net --allow-env --allow-read=/proc/self/limits
 ```
 
-The Linux read grant supports descriptor-based load shedding. For clustered listeners add
+`@netscript/service` reads all environment variable names at startup, so `--allow-env` takes no
+list here. The Linux read grant supports descriptor-based load shedding. For clustered listeners add
 `--unstable-net`. Keep worker entrypoints in local project files and declare every dynamic
 target with `--worker src/worker.ts`. The standalone compiler skips worker discovery inside
 remote dependencies. Use `--include` for individual assets. The build fails if the bundler

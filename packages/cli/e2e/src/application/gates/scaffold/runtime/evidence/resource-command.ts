@@ -23,6 +23,12 @@ export function resourceCommandContract(): ResourceCommandContract {
   };
 }
 
+/**
+ * Longest acceptable restart of an idle background child. Aspire kills a child that ignores its stop
+ * signal after 15 seconds, so a slower restart means the child did not stop by itself.
+ */
+export const MAX_BACKGROUND_RESTART_MS = 12_000;
+
 /** Exercise stable Aspire 17.0.0 resource commands, recording an explicit skip or command receipt. */
 export async function runResourceCommands(
   appHost: string,
@@ -46,6 +52,7 @@ export async function runResourceCommands(
     readonly code: number;
     readonly stdout: string;
     readonly stderr: string;
+    readonly durationMs: number;
   }[] = [];
   const describeEvidence = `${projectRoot}/.netscript/e2e/resource-command-describe.ndjson`;
   const commands = [
@@ -74,6 +81,7 @@ export async function runResourceCommands(
   ];
   try {
     for (const command of commands) {
+      const started = performance.now();
       const output = await new Deno.Command(command[0] ?? 'aspire', {
         args: command.slice(1),
         stdout: 'piped',
@@ -84,11 +92,18 @@ export async function runResourceCommands(
         code: output.code,
         stdout: new TextDecoder().decode(output.stdout),
         stderr: new TextDecoder().decode(output.stderr),
+        durationMs: Math.round(performance.now() - started),
       };
       transcripts.push(transcript);
       if (!output.success) {
         throw new Error(
           `${command.join(' ')} failed (${output.code}): ${transcript.stderr || transcript.stdout}`,
+        );
+      }
+      if (command[3] === 'restart' && transcript.durationMs > MAX_BACKGROUND_RESTART_MS) {
+        throw new Error(
+          `${command.join(' ')} took ${transcript.durationMs} ms; ` +
+            `expected at most ${MAX_BACKGROUND_RESTART_MS} ms for an idle child.`,
         );
       }
     }

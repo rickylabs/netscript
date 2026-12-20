@@ -10,6 +10,8 @@
  * @module
  */
 
+import { PLUGIN_PACKAGE_VERSION } from '../src/package-metadata.generated.ts';
+
 /** Complete HTML document served to MCP App hosts for operator inspection workflows. */
 const inspectorHtml: string = `<!doctype html>
 <html lang="en">
@@ -185,7 +187,7 @@ const inspectorHtml: string = `<!doctype html>
       async function initialize() {
         const result = await sendMcpRequest('ui/initialize', {
           protocolVersion: '2026-01-26',
-          appInfo: { name: 'netscript-notifications-inspector', version: '0.0.11' },
+          appInfo: { name: 'netscript-notifications-inspector', version: '${PLUGIN_PACKAGE_VERSION}' },
           appCapabilities: {},
         });
         if (result?.protocolVersion !== '2026-01-26') {
