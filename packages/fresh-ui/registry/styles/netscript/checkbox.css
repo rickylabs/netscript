@@ -4,7 +4,6 @@
   height: var(--ns-size-checkbox);
   margin-block-start: 1px;
   border: 1.5px solid var(--ns-input-border);
-  border-radius: 0;
   background: var(--ns-depth-plate);
   font-size: var(--ns-size-icon-sm);
 }

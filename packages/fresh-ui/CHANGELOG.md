@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Add `fills` to `IconGlyphDefinition`: a color for each path of a filled glyph. A path without one
-  keeps the text color.
+- Add `fills` to `IconGlyphDefinition`: a color for each path of a filled glyph, or `undefined` for a
+  path that keeps the text color. `defineIconSet` rejects a list with another length.
 - Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or
   stands in its row.
 - `StatsGrid.Card`: `change` writes the value of the change next to its arrow, `deltaTone` sets its

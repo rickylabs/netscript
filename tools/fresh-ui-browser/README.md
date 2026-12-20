@@ -182,22 +182,31 @@ results; it never rewrites the committed before images. Review every PNG change 
 
 ## Theme of the documentation
 
-These tests open one page with every state of eleven component families in the theme `netscript` and
-compare each family with the pictures in `baselines/netscript/`. They run in light and dark at 390,
-1024 and 1440 pixels, and at 125 and 150 percent zoom. Run from this directory:
+These tests open one page with every state of the components that the theme `netscript` draws. They
+run in light and dark at 390, 1024 and 1440 pixels, and at 125 and 150 percent zoom. Run from this
+directory:
 
 ```sh
-npx playwright test --config theme.playwright.config.ts
+npx playwright test --config theme.playwright.config.ts checks
+npx playwright test --config theme.playwright.config.ts pictures
 ```
 
-Add `--update-snapshots` after a change of the theme and look at every new picture. The tests also
-check that the sides of a surface have sharp edges at each zoom, that a raised surface contains no
-other raised surface, that nothing moves with reduced motion, that borders replace the sides in high
-contrast, that a printed page has no sides, and that axe finds nothing.
+`checks` needs no picture and runs in CI. It measures:
+
+- Raised surfaces: none inside another, the states of a split button, the sides of a chosen card,
+  and sharp edges at each zoom.
+- Focus rings, read-only fields, and an area of 44 pixels for every control under a finger.
+- Movement: none with reduced motion, and 80 milliseconds for a press.
+- High contrast: borders in place of the sides, and the signs of checkboxes, loading buttons and
+  chosen cards. Paper has no sides.
+- axe, which must find nothing.
+
+`pictures` compares each family with `baselines/netscript/`. Run it on your machine, because another
+machine draws text in a slightly different way. Add `--update-snapshots` after a change of the theme
+and look at every new picture.
 
 `theme-build.ts` writes the page and its styles. It joins the style files of `style-netscript` to the
-component styles in the way the installer does. CI does not run these tests, because another
-machine draws text in a slightly different way.
+component styles in the way the installer does.
 
 ## Evidence and negative controls
 

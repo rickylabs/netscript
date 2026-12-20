@@ -328,8 +328,10 @@ A value that has a shared role is written there and has no second name:
 
 `style-netscript` adds the surfaces. A raised surface has a left and a bottom side of 3 px, or 6 px
 under the pointer. The sides are pseudo-elements, so they take no space, and a surface inside a
-raised one stays flat. Text inputs are recessed. Each file in `registry/styles/netscript/` holds the
-rules for one registry item, and the installer adds them to the styles of that item.
+raised one stays flat. Text inputs are recessed. In high contrast, borders of 2 px replace the sides.
+Under a finger, every control reacts in an area of 44 px and keeps its visible size. Each file in
+`registry/styles/netscript/` holds the rules for one registry item, and the installer adds them to
+the styles of that item.
 
 `netscript-icons` copies the icons and marks of the theme to `lib/netscript-icons.ts`. Pass
 `NETSCRIPT_ICONS` to `IconProvider`, and `NETSCRIPT_MARKS` to the `iconSet` prop of an `Icon` of

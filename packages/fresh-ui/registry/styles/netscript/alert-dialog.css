@@ -4,42 +4,42 @@
   padding: 0;
 }
 
-.ns-alert-dialog [data-part='header'] {
+.ns-alert-dialog > [data-part='header'] {
   gap: var(--ns-space-3-5);
   padding: var(--ns-space-6) var(--ns-space-6) 0;
 }
 
-.ns-alert-dialog [data-part='title'] {
+.ns-alert-dialog > [data-part='header'] > [data-part='title'] {
   font-size: var(--ns-prose-h4-size);
   font-weight: var(--ns-weight-heading);
   line-height: var(--ns-prose-h4-line);
   letter-spacing: -0.012em;
 }
 
-.ns-alert-dialog [data-part='description'] {
+.ns-alert-dialog > [data-part='header'] > [data-part='description'] {
   font-size: var(--ns-text-body);
   line-height: var(--ns-leading-body);
 }
 
-.ns-alert-dialog :is([data-part='summary'], [data-part='body']) {
+.ns-alert-dialog > :is([data-part='summary'], [data-part='body']) {
   margin: var(--ns-card-padding) var(--ns-space-6) 0;
 }
 
-.ns-alert-dialog [data-part='footer'] {
+.ns-alert-dialog > [data-part='footer'] {
   gap: var(--ns-space-4);
   margin: 0;
   padding: var(--ns-space-6);
 }
 
 /* Cancel is a quiet button, so the dialog has one raised action. */
-.ns-alert-dialog [data-part='cancel'],
-.ns-alert-dialog [data-part='cancel']:hover {
+.ns-alert-dialog > [data-part='footer'] > [data-part='cancel'],
+.ns-alert-dialog > [data-part='footer'] > [data-part='cancel']:hover {
   --ns-side: 0px;
   padding-inline: calc(var(--ns-btn-pad) - var(--ns-border-width));
   background: transparent;
   border-color: transparent;
 }
 
-.ns-alert-dialog [data-part='cancel']:hover {
+.ns-alert-dialog > [data-part='footer'] > [data-part='cancel']:hover {
   background: var(--ns-hover);
 }

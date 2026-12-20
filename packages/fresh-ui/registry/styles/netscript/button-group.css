@@ -69,6 +69,18 @@
   scale: 1 -1;
 }
 
+/* The chosen button has the surface of a secondary button and a frame in the color of the text. It
+   keeps them under the pointer. */
+:root .ns-button-group[data-scope='button-group'] > .ns-btn[data-size][data-variant]:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+  z-index: 1;
+  border-color: var(--ns-fg);
+  background: var(--ns-secondary);
+}
+
+.ns-button-group > .ns-btn:focus-visible {
+  z-index: 2;
+}
+
 /* The sides start 2px outside the edge, end in a cut of 45 degrees and take no space. They lie
    below the focus ring. Their shapes reach 1px over the straight edges, which stay on whole pixels
    at every zoom. */
@@ -145,5 +157,11 @@
 
   .ns-button-group > .ns-btn:is([data-size='icon'], [data-icon='true']):dir(rtl)::after {
     inset: 0 0 0 auto;
+  }
+}
+
+@media (forced-colors: active) {
+  :root .ns-button-group[data-scope='button-group'] > .ns-btn[data-size][data-variant]:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+    border-color: Highlight;
   }
 }

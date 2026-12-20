@@ -88,6 +88,21 @@ test.describe('raised surfaces', { tag: '@one-width' }, () => {
     }
   });
 
+  test('the chosen button of a group keeps its frame under the pointer', async ({ page }) => {
+    const frame = {
+      'border-top-color': await color(page, 'var(--ns-fg)'),
+      'background-color': await color(page, 'var(--ns-secondary)'),
+    };
+    for (const variant of ['primary', 'secondary']) {
+      for (const name of ['chosen', 'chosen hover']) {
+        const chosen = state(page, 'button', `group ${variant} ${name}`)
+          .locator('[aria-pressed="true"]');
+        expect(await styles(chosen, ['border-top-color', 'background-color']), `${variant} ${name}`)
+          .toEqual(frame);
+      }
+    }
+  });
+
   test('a chosen card keeps both sides in the signal color', async ({ page }) => {
     for (const name of ['selected', 'selected hover', 'selected focus']) {
       const card = state(page, 'card', name).locator('.ns-card');

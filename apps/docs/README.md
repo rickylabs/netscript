@@ -43,6 +43,7 @@ order: the styles of the component and the file with the same name in
    page.
 2. Vite and Nitro build the app. `components/layout.tsx` is the only file that defines the layout.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
+   A page that loads more than the limits in `tasks/page-weight.ts` stops the build.
 
 | Variable             | Effect                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |

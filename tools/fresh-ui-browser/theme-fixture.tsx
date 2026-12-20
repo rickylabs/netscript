@@ -143,6 +143,21 @@ function Buttons(): JSX.Element {
           first={{ loading: true }}
           second={{ disabled: true }}
         />,
+        ...(['chosen', 'chosen hover'] as const).map((state) => (
+          <Case key={state} name={`group ${variant} ${state}`}>
+            <ButtonGroup label='View'>
+              <Button variant={variant}>Chart</Button>
+              <Button
+                variant={variant}
+                aria-pressed='true'
+                data-target={state === 'chosen hover' ? 'hover' : undefined}
+              >
+                Table
+              </Button>
+              <Button variant={variant}>Code</Button>
+            </ButtonGroup>
+          </Case>
+        )),
       ])}
     </Family>
   );

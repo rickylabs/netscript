@@ -1,5 +1,11 @@
 /* NetScript: a radio is a diamond. The indicator draws it above the native input, which keeps the size,
    the pointer and the focus ring. */
+.ns-radio-group {
+  --ns-radio-ring: var(--ns-fg);
+  --ns-radio-fill: transparent;
+  --ns-radio-dot: var(--ns-fg);
+}
+
 .ns-radio-group__option {
   gap: var(--ns-space-3);
 }
@@ -8,7 +14,7 @@
   margin-block-start: calc((var(--ns-leading-body) - 22px) / 2);
 }
 
-.ns-radio-group input {
+.ns-radio-group__control > input {
   inline-size: 22px;
   block-size: 22px;
   border: 0;
@@ -16,7 +22,7 @@
   background: transparent;
 }
 
-.ns-radio-group [data-part='indicator'] {
+.ns-radio-group__control > [data-part='indicator'] {
   --ns-radio-line: var(--ns-input-border);
   --ns-radio-face: var(--ns-depth-plate);
   --ns-radio-mark: transparent;
@@ -29,8 +35,8 @@
   visibility: visible;
 }
 
-.ns-radio-group [data-part='indicator']::before,
-.ns-radio-group [data-part='indicator']::after {
+.ns-radio-group__control > [data-part='indicator']::before,
+.ns-radio-group__control > [data-part='indicator']::after {
   content: '';
   position: absolute;
   inset: 2.26px;
@@ -38,44 +44,44 @@
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-.ns-radio-group [data-part='indicator']::after {
+.ns-radio-group__control > [data-part='indicator']::after {
   inset: 6px;
   background: var(--ns-radio-mark);
 }
 
-.ns-radio-group input:hover + [data-part='indicator'] {
+.ns-radio-group__control > input:hover + [data-part='indicator'] {
   --ns-radio-face: var(--ns-hover);
 }
 
-.ns-radio-group[data-state='invalid'] input + [data-part='indicator'] {
+.ns-radio-group[data-state='invalid'] :where(.ns-radio-group__control) > input + [data-part='indicator'] {
   --ns-radio-line: var(--ns-destructive-text);
 }
 
-.ns-radio-group input:checked + [data-part='indicator'] {
-  --ns-radio-line: var(--ns-fg);
-  --ns-radio-mark: var(--ns-fg);
+.ns-radio-group__control > input:checked + [data-part='indicator'] {
+  --ns-radio-line: var(--ns-radio-ring);
+  --ns-radio-mark: var(--ns-radio-dot);
 }
 
-.ns-radio-group input:disabled + [data-part='indicator'] {
+.ns-radio-group__control > input:disabled + [data-part='indicator'] {
   --ns-radio-line: var(--ns-border);
   --ns-radio-face: var(--ns-depth-plate);
 }
 
-.ns-radio-group input:checked:disabled + [data-part='indicator'] {
+.ns-radio-group__control > input:checked:disabled + [data-part='indicator'] {
   --ns-radio-mark: var(--ns-depth-faint);
 }
 
-.ns-radio-group [data-part='label'] {
+.ns-radio-group__option > [data-part='body'] > [data-part='label'] {
   font-size: var(--ns-text-body);
   font-weight: var(--ns-weight-body);
   line-height: var(--ns-leading-body);
 }
 
-.ns-radio-group [data-part='description'] {
+.ns-radio-group__option > [data-part='body'] > [data-part='description'] {
   line-height: var(--ns-leading-small);
 }
 
-.ns-radio-group__option:has(input:disabled) {
+.ns-radio-group__option:has(> .ns-radio-group__control > input:disabled) {
   color: var(--ns-state-disabled-fg);
   opacity: 1;
 }
@@ -92,26 +98,31 @@
 }
 
 @media (forced-colors: active) {
-  .ns-radio-group [data-part='indicator'] {
+  .ns-radio-group__control > [data-part='indicator'] {
     --ns-radio-line: ButtonText;
     --ns-radio-face: Canvas;
     forced-color-adjust: none;
   }
 
-  .ns-radio-group input:checked + [data-part='indicator'] {
+  .ns-radio-group__control > input:is(:hover, :disabled) + [data-part='indicator'] {
+    --ns-radio-face: Canvas;
+  }
+
+  .ns-radio-group[data-state='invalid'] :where(.ns-radio-group__control) > input + [data-part='indicator'],
+  .ns-radio-group__control > input:checked + [data-part='indicator'] {
     --ns-radio-line: ButtonText;
     --ns-radio-mark: ButtonText;
   }
 
-  .ns-radio-group input:disabled + [data-part='indicator'] {
+  .ns-radio-group__control > input:disabled + [data-part='indicator'] {
     --ns-radio-line: GrayText;
   }
 
-  .ns-radio-group input:checked:disabled + [data-part='indicator'] {
+  .ns-radio-group__control > input:checked:disabled + [data-part='indicator'] {
     --ns-radio-mark: GrayText;
   }
 
-  .ns-radio-group__option:has(input:disabled) {
+  .ns-radio-group__option:has(> .ns-radio-group__control > input:disabled) {
     color: GrayText;
   }
 }
