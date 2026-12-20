@@ -1,0 +1,14 @@
+.ns-card__header > .ns-card__title {
+  font-size: var(--ns-text-heading);
+  font-weight: var(--ns-weight-heading);
+  line-height: var(--ns-leading-heading);
+}
+
+.ns-card__header > .ns-card__description {
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+}
+
+.ns-card__header:has(> .ns-card__description) {
+  row-gap: var(--ns-space-1);
+}

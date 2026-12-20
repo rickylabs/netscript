@@ -1,0 +1,55 @@
+/* One filled surface for label and value, even when the label wraps. */
+.ns-field-group:not([data-form-fields] *) > .ns-field[data-orientation='vertical']:has(> .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea):only-child) {
+  row-gap: 0;
+  --ns-field-line: var(--ns-muted-fg);
+
+  & > .ns-label {
+    background: var(--ns-container-highest);
+    padding: var(--ns-space-1) var(--ns-control-padding-x) 0;
+    border-radius: var(--ns-radius-input) var(--ns-radius-input) 0 0;
+    margin: 0;
+    color: var(--ns-field-line);
+    font-size: var(--ns-text-xs);
+  }
+  & > .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea):not(:disabled) {
+    background: var(--ns-container-highest);
+    border: 0;
+    border-radius: 0;
+    padding-block-start: var(--ns-space-1);
+    font-size: var(--ns-text-heading);
+    box-shadow: none;
+  }
+  & > .ns-field__control > .ns-select:not(:disabled, [multiple], [size]) {
+    border-inline-end: var(--ns-control-padding-x) solid transparent;
+  }
+  /* Run the line under the native arrow, keeping inputs and selects the same height. */
+  & > .ns-field__control:has(> :enabled) {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 0;
+      pointer-events: none;
+      border-block-end: 1px solid var(--ns-field-line);
+    }
+    &:focus-within::after {
+      border-block-end-width: 3px;
+    }
+  }
+  &:focus-within {
+    --ns-field-line: var(--ns-primary-text);
+  }
+  &[data-state='invalid'] {
+    --ns-field-line: var(--ns-destructive-text);
+  }
+}
+
+.ns-field-group:has(> [data-scope='switch']) {
+  gap: var(--ns-space-0-5);
+
+  & > [data-scope='switch'] {
+    padding: var(--ns-space-3) var(--ns-space-4);
+    background: var(--ns-container-high);
+    border-radius: var(--ns-radius-input);
+  }
+}

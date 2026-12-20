@@ -303,6 +303,7 @@ Deno.test('a registry example precedes its signature and shares its links with M
       inputHash: 'test',
       presets: [],
       componentCssSources: [],
+      styleCssSources: {},
       components: [{
         name: 'sample',
         symbol: 'Sample',
