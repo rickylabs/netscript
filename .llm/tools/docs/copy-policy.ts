@@ -286,18 +286,27 @@ const maskTag = (tag: string) => {
   return out + blank(tag.slice(at));
 };
 
-/** Blank the front matter, except the values that a reader sees: the title and the description. */
+/**
+ * Blank the front matter, except the values that a reader sees: title, description, tagline,
+ * summary, task, and when. Typed data fields such as `since` stay masked.
+ */
 const maskFrontMatter = (text: string) =>
   text.replace(
     /^---\n[\s\S]*?\n---(?=\n|$)/,
-    (block) =>
-      block.replace(
-        /^.*$/gm,
-        (line) =>
-          /^(?:title|description|tagline|summary):/.test(line)
-            ? line.replace(/^\w+:/, blank)
-            : blank(line),
-      ),
+    (block) => {
+      let keepIndented = false;
+      return block.split('\n').map((line) => {
+        if (/^(?:title|description|tagline|summary|task|when):/.test(line)) {
+          keepIndented = true;
+          return line.replace(/^\w+:/, blank);
+        }
+        if (keepIndented && /^[ \t]+\S/.test(line)) {
+          return line;
+        }
+        keepIndented = false;
+        return blank(line);
+      }).join('\n');
+    },
   );
 
 /**

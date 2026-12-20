@@ -228,10 +228,21 @@ Deno.test('docs/content rule refuses issue and RFC numbers while ignoring code a
       'Tracked in #3067.',
       'See RFC 0026 for the page limits.',
       'RFC-13 changes the error shape.',
+      '---\ntitle: Guide\ntask: Fix #3113 in docs\nwhen: Starting\n---\n\nBody.\n',
+      '---\ntitle: Guide\ntask: Run jobs\nwhen: After RFC 0026 lands\n---\n\nBody.\n',
     ]
   ) {
     assertEquals(checkCopy(hit, contentRules).map((f) => f.rule), ['issue-or-rfc'], hit);
   }
+
+  // `since` stays masked as typed version data while `task` and `when` are checked.
+  assertEquals(
+    checkCopy(
+      '---\ntitle: Guide\ntask: Run jobs\nwhen: Starting\nsince: 0.0.11\n---\n\nBody.\n',
+      contentRules,
+    ),
+    [],
+  );
 
   for (
     const miss of [

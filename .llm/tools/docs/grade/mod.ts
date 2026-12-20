@@ -2,10 +2,13 @@
  * Grade a documentation page against Group 0 rules R1, R2, R3, R4, and R6 in order.
  *
  * Usage:
- *   deno task docs:grade <page> [--built-dir <dir>] [--json]
+ *   deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--json]
  *   deno task docs:grade --help
  *
- * Exit codes: 0 = passed (including R4 100%-125% warning); 1 = one or more rules failed; 2 = wrong usage.
+ * Exit codes:
+ *   0 = passed (including R4 100%-125% warning, or R6 SOURCE ONLY when --source-only is passed)
+ *   1 = one or more rules failed (or R6 is SOURCE ONLY without --source-only)
+ *   2 = wrong usage
  */
 import { fromFileUrl, join, relative, resolve } from 'jsr:@std/path@^1';
 import { readToolVersions, type VersionTokens } from '../../../../apps/docs/content/tokens.ts';
@@ -22,14 +25,19 @@ export interface GradeOptions {
   readonly repoRoot?: string;
   readonly contentDir?: string;
   readonly builtDir?: string;
+  readonly sourceOnly?: boolean;
+  readonly generatedReference?: boolean;
   readonly tokens?: VersionTokens;
+  readonly dotnetVersion?: string;
 }
 
 const DEFAULT_REPO_ROOT = resolve(fromFileUrl(new URL('../../../..', import.meta.url)));
 const DEFAULT_CONTENT_DIR = 'docs/content';
 
-/** Resolve the build version tokens from `DOCS_VERSIONS_FILE` or workspace defaults. */
-export async function resolveGradeTokens(repoRoot: string): Promise<VersionTokens> {
+/** Resolve the build version tokens and optional .NET channel from workspace config. */
+export async function resolveGradeTokens(
+  repoRoot: string,
+): Promise<{ tokens: VersionTokens; dotnetVersion?: string }> {
   const cliPkg = JSON.parse(
     await Deno.readTextFile(join(repoRoot, 'packages/cli/deno.json')),
   ) as { version: string };
@@ -37,10 +45,14 @@ export async function resolveGradeTokens(repoRoot: string): Promise<VersionToken
   const versionsFile = Deno.env.get('DOCS_VERSIONS_FILE');
   const versions = versionsFile ? readDocsVersions(versionsFile) : undefined;
   const channel = parseDocsChannel(Deno.env.get('DOCS_CHANNEL') || 'next');
+  const dotnetMatch = /^NETSCRIPT_DOTNET_CHANNEL=(\S+)$/m.exec(toolchain);
   return {
-    version: versions?.[channel] ?? cliPkg.version,
-    'version.stable': versions?.stable ?? cliPkg.version,
-    ...readToolVersions(toolchain),
+    tokens: {
+      version: versions?.[channel] ?? cliPkg.version,
+      'version.stable': versions?.stable ?? cliPkg.version,
+      ...readToolVersions(toolchain),
+    },
+    dotnetVersion: dotnetMatch?.[1],
   };
 }
 
@@ -54,10 +66,13 @@ export async function gradePage(
   const absPage = resolve(repoRoot, pagePath);
   const relFile = relative(repoRoot, absPage).replaceAll('\\', '/');
   const source = (await Deno.readTextFile(absPage)).replaceAll('\r\n', '\n');
-  const tokens = options.tokens ?? await resolveGradeTokens(repoRoot);
+  const resolved = options.tokens
+    ? { tokens: options.tokens, dotnetVersion: options.dotnetVersion }
+    : await resolveGradeTokens(repoRoot);
 
+  const explicitBuiltDir = options.builtDir !== undefined;
   let builtDir = options.builtDir ? resolve(repoRoot, options.builtDir) : undefined;
-  if (!builtDir) {
+  if (!builtDir && !options.sourceOnly) {
     const defaultDist = join(repoRoot, 'apps/docs/dist');
     try {
       if ((await Deno.stat(defaultDist)).isDirectory) builtDir = defaultDist;
@@ -69,18 +84,32 @@ export async function gradePage(
   const r1 = await checkR1Code({ file: relFile, source, repoRoot });
   const r2 = await checkR2Links({ file: relFile, source, contentDir, repoRoot });
   const r3 = checkR3Wording({ file: relFile, source });
-  const r4 = checkR4Size({ file: relFile, source, tokens });
+  const r4 = await checkR4Size({
+    file: relFile,
+    source,
+    tokens: resolved.tokens,
+    contentDir,
+    builtDir,
+    generatedReference: options.generatedReference,
+  });
   const r6 = await checkR6Versions({
     file: relFile,
     source,
     contentDir,
     repoRoot,
-    tokens,
+    tokens: resolved.tokens,
+    dotnetVersion: resolved.dotnetVersion,
     builtDir,
+    explicitBuiltDir,
   });
 
   const rules: readonly GradeRuleResult[] = [r1, r2, r3, r4, r6];
-  const ok = rules.every((rule) => rule.status !== 'FAIL');
+  const allowSourceOnly = options.sourceOnly === true && !explicitBuiltDir;
+  const ok = rules.every((rule) =>
+    rule.status === 'PASS' ||
+    rule.status === 'WARN' ||
+    (rule.status === 'SOURCE ONLY' && allowSourceOnly)
+  );
   return {
     schemaVersion: 1,
     file: relFile,
@@ -94,7 +123,7 @@ function formatRuleLine(result: GradeRuleResult): string {
     ? ` (${result.findings.map((f) => `${f.file}:${f.line} ${f.message}`).join('; ')})`
     : '';
   return `${result.rule} ${result.name.padEnd(8)} ${
-    result.status.padEnd(4)
+    result.status.padEnd(11)
   } ${result.summary}${detail}`;
 }
 
@@ -104,10 +133,11 @@ function printHelp(): void {
       'Grade one documentation page against rules R1 (Code), R2 (Links), R3 (Wording), R4 (Size), and R6 (Versions).',
       '',
       'Usage:',
-      '  deno task docs:grade <page> [--built-dir <dir>] [--json]',
+      '  deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--json]',
       '',
       'Options:',
-      '  --built-dir <dir>  Built HTML/Markdown output directory for R6 (default: apps/docs/dist if present)',
+      '  --built-dir <dir>  Built HTML/Markdown output directory for R4 and R6 (default: apps/docs/dist if present)',
+      '  --source-only      Allow R6 SOURCE ONLY verdict for local source preview without a built site',
       '  --json             Print the full grading report as JSON',
       '  --help, -h         Print this help',
     ].join('\n'),
@@ -122,6 +152,7 @@ async function main(args: readonly string[]): Promise<number> {
 
   let pageArg: string | undefined;
   let builtDir: string | undefined;
+  let sourceOnly = false;
   let json = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -129,6 +160,8 @@ async function main(args: readonly string[]): Promise<number> {
     if (arg === '--') continue;
     if (arg === '--json') {
       json = true;
+    } else if (arg === '--source-only') {
+      sourceOnly = true;
     } else if (arg === '--built-dir') {
       builtDir = args[++i];
       if (!builtDir || builtDir.startsWith('--')) {
@@ -150,13 +183,13 @@ async function main(args: readonly string[]): Promise<number> {
 
   if (!pageArg) {
     console.error(
-      'Missing page path. Run "deno task docs:grade docs/content/guides/ui/change-the-theme.md".',
+      'Missing page path. Run "deno task docs:grade docs/content/guides/ui/change-the-theme.md --source-only".',
     );
     return 2;
   }
 
   try {
-    const report = await gradePage(pageArg, { builtDir });
+    const report = await gradePage(pageArg, { builtDir, sourceOnly });
     if (json) {
       console.log(JSON.stringify(report, null, 2));
     } else {

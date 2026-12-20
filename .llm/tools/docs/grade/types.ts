@@ -2,7 +2,7 @@
 
 export type GradeRuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R6';
 
-export type GradeStatus = 'PASS' | 'WARN' | 'FAIL';
+export type GradeStatus = 'PASS' | 'WARN' | 'FAIL' | 'SOURCE ONLY';
 
 export interface GradeFinding {
   readonly file: string;

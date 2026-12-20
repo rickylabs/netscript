@@ -1,9 +1,12 @@
-/** R6 Versions: verify built HTML/Markdown or resolved Markdown carries no stray typed versions. */
+/**
+ * R6 Versions: verify built HTML/Markdown carries exact build metadata, no unresolved version
+ * tokens, and no stray typed versions mismatched to their product's resolved build value.
+ */
 import { join } from 'jsr:@std/path@^1';
 import { pageKey } from '../../../../apps/docs/content/links.ts';
 import { Problems } from '../../../../apps/docs/content/problems.ts';
 import { replaceTokens, type VersionTokens } from '../../../../apps/docs/content/tokens.ts';
-import { copiedText, COPY_RULES } from '../copy-policy.ts';
+import { copiedText } from '../copy-policy.ts';
 import type { GradeFinding, GradeRuleResult } from './types.ts';
 
 export interface R6Options {
@@ -12,19 +15,20 @@ export interface R6Options {
   readonly contentDir: string;
   readonly repoRoot: string;
   readonly tokens: VersionTokens;
-  /** Optional directory containing built HTML / `index.md` files (e.g. `apps/docs/dist`). */
+  /** Optional `.NET` channel version (e.g. `10.0`) from `.github/toolchain.env`. */
+  readonly dotnetVersion?: string;
+  /** Built HTML / `index.md` output directory (e.g. `apps/docs/dist`). */
   readonly builtDir?: string;
+  /** True when the caller explicitly passed `--built-dir <dir>`. */
+  readonly explicitBuiltDir?: boolean;
 }
 
-const VERSION_RULE = COPY_RULES.find((rule) => rule.id === 'version')!;
+const blank = (s: string) => s.replace(/[^\n]/g, ' ');
 
-/** Mask HTML elements marked as receipt, release-notes, or `since`, keeping newlines for line numbers. */
-function maskExemptVersionElements(html: string): string {
-  const blank = (s: string) => s.replace(/[^\n]/g, ' ');
+/** Mask HTML elements marked as receipt, release-notes, or `since`, keeping newlines intact. */
+function maskExemptHtml(html: string): string {
   return html
-    // Built page version meta tag (`<meta name="netscript-version" content="...">`) is build data.
     .replace(/<meta\b[^>]*name=["']netscript-version["'][^>]*>/gi, blank)
-    // Elements marked by the build as receipt, release notes, or since.
     .replace(
       /<([a-z][a-z0-9-]*)\b[^>]*\bdata-version-source=["'](?:receipt|release-notes|since)["'][^>]*>[\s\S]*?<\/\1>/gi,
       blank,
@@ -42,64 +46,217 @@ function versionCopyOkLines(text: string): Set<number> {
   return allowed;
 }
 
-function scanTextForUnresolvedVersions(
-  text: string,
-  fileLabel: string,
-  allowedValues: ReadonlySet<string>,
-  isHtml: boolean,
-): GradeFinding[] {
-  const normalized = text.replace(/\r\n/g, '\n');
-  const allowedLines = versionCopyOkLines(normalized);
-  const prepared = isHtml ? maskExemptVersionElements(normalized) : copiedText(normalized);
+function lineStartsOf(text: string): number[] {
   const starts = [0];
-  for (let i = 0; i < prepared.length; i++) if (prepared[i] === '\n') starts.push(i + 1);
+  for (let i = 0; i < text.length; i++) if (text[i] === '\n') starts.push(i + 1);
+  return starts;
+}
 
+function lineNumberAt(starts: readonly number[], index: number): number {
+  let lo = 0;
+  let hi = starts.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (starts[mid]! <= index) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
+}
+
+interface ProductVersionRule {
+  readonly product: string;
+  readonly pattern: RegExp;
+  readonly allowed: ReadonlySet<string>;
+  readonly tokenHint: string;
+}
+
+function buildProductRules(tokens: VersionTokens, dotnetVersion?: string): ProductVersionRule[] {
+  const netscriptAllowed = new Set([tokens.version, tokens['version.stable']]);
+  const denoAllowed = new Set([tokens['version.deno']]);
+  const aspireAllowed = new Set([tokens['version.aspire']]);
+  const dotnetAllowed = new Set(dotnetVersion ? [dotnetVersion] : []);
+
+  return [
+    {
+      product: 'NetScript',
+      pattern: /\bNetScript\s+(v?\d+\.\d+(?:\.\d+)?(?:-[a-z]+\.\d+)?)\b/gu,
+      allowed: netscriptAllowed,
+      tokenHint: '{{version}} or {{version.stable}}',
+    },
+    {
+      product: '@netscript package',
+      pattern: /@netscript\/[\w-]{1,40}@([~^]?\d[\w.-]*)/gu,
+      allowed: netscriptAllowed,
+      tokenHint: '{{version}} or {{version.stable}}',
+    },
+    {
+      product: 'NetScript',
+      pattern: /(?<![\w.-])(v?0\.[01]\.\d+(?:-[a-z]+\.\d+)?)(?![\w-]|\.\d)/gu,
+      allowed: netscriptAllowed,
+      tokenHint: '{{version}} or {{version.stable}}',
+    },
+    {
+      product: 'Deno',
+      pattern: /\bDeno\s+(v?\d+\.\d+(?:\.\d+)?)\b/gu,
+      allowed: denoAllowed,
+      tokenHint: '{{version.deno}}',
+    },
+    {
+      product: 'Aspire',
+      pattern: /\bAspire(?: CLI| SDK)?\s+(v?\d+\.\d+(?:\.\d+)?)\b/gu,
+      allowed: aspireAllowed,
+      tokenHint: '{{version.aspire}}',
+    },
+    {
+      product: '.NET',
+      pattern: /\b\.NET(?: SDK)?\s+(v?\d+\.\d+(?:\.\d+)?)\b/gu,
+      allowed: dotnetAllowed,
+      tokenHint: 'the pinned .NET SDK version or a reasoned copy-ok comment',
+    },
+  ];
+}
+
+function stripVersionPrefix(raw: string): string {
+  return raw.replace(/^[~^]/, '').replace(/^v/, '');
+}
+
+/** Check HTML `<meta name="netscript-version" content="...">` matches `tokens.version`. */
+function checkBuiltMetaVersion(
+  html: string,
+  fileLabel: string,
+  expectedVersion: string,
+): GradeFinding[] {
+  const normalized = html.replaceAll('\r\n', '\n');
+  const starts = lineStartsOf(normalized);
+  const metaRe = /<meta\b[^>]*name=["']netscript-version["'][^>]*>/gi;
+  const match = metaRe.exec(normalized);
+  if (!match) {
+    return [{
+      file: fileLabel,
+      line: 1,
+      message:
+        `Built HTML is missing <meta name="netscript-version" content="${expectedVersion}">. ` +
+        'Ensure the docs build emits the netscript-version meta tag.',
+    }];
+  }
+  const contentMatch = /\bcontent=["']([^"']*)["']/i.exec(match[0]);
+  const actual = contentMatch?.[1]?.trim() ?? '';
+  if (actual !== expectedVersion) {
+    return [{
+      file: fileLabel,
+      line: lineNumberAt(starts, match.index),
+      message:
+        `<meta name="netscript-version"> has value "${actual}", expected "${expectedVersion}". ` +
+        'Rebuild the docs with the current release version.',
+    }];
+  }
+  return [];
+}
+
+/** Check built output for unresolved `{{...}}` version or template tokens. */
+function checkUnresolvedTokens(text: string, fileLabel: string, isHtml: boolean): GradeFinding[] {
+  const normalized = text.replaceAll('\r\n', '\n');
+  const prepared = isHtml ? maskExemptHtml(normalized) : normalized;
+  const starts = lineStartsOf(prepared);
   const findings: GradeFinding[] = [];
-  const pattern = new RegExp(VERSION_RULE.pattern.source, VERSION_RULE.pattern.flags);
-  let line = 1;
-  for (const match of prepared.matchAll(pattern)) {
-    const at = match.index ?? 0;
-    while (line < starts.length && starts[line] <= at) line++;
-    if (allowedLines.has(line)) continue;
-    const rawValue = match[0].replace(/^v/, '').replace(/^[~^]/, '');
-    if (allowedValues.has(match[0]) || allowedValues.has(rawValue)) continue;
+  const tokenRe = /\{\{(\s*version[\w.-]*\s*|[\w.-]+)\}\}/g;
+  for (const match of prepared.matchAll(tokenRe)) {
+    const line = lineNumberAt(starts, match.index ?? 0);
     findings.push({
       file: fileLabel,
       line,
-      message: `Found typed version "${match[0]}" that is not a resolved build value (${
-        [...allowedValues].join(', ')
-      }). Replace it with a version token ({{version}}, {{version.stable}}, {{version.deno}}, {{version.aspire}}) or mark it with data-version-source / copy-ok.`,
+      message: `Unresolved template token "${
+        match[0]
+      }" found in built output. Replace it with a supported token ({{version}}, {{version.stable}}, {{version.deno}}, {{version.aspire}}) or add spaces in code samples.`,
     });
   }
   return findings;
 }
 
-/** Grade one page (and its built HTML / `index.md` if present) against R6 (Versions). */
+function scanTextForProductVersions(
+  text: string,
+  fileLabel: string,
+  rules: readonly ProductVersionRule[],
+  isHtml: boolean,
+): GradeFinding[] {
+  const normalized = text.replaceAll('\r\n', '\n');
+  const allowedLines = versionCopyOkLines(normalized);
+  // Mask `<!-- ... -->` comments and exempt blocks, plus front matter on Markdown.
+  const prepared = isHtml
+    ? maskExemptHtml(normalized).replace(/<!--[\s\S]*?-->/g, blank)
+    : copiedText(normalized);
+  const starts = lineStartsOf(prepared);
+  const findings: GradeFinding[] = [];
+  const seen = new Set<string>();
+
+  for (const rule of rules) {
+    const pattern = new RegExp(rule.pattern.source, rule.pattern.flags);
+    for (const match of prepared.matchAll(pattern)) {
+      const at = match.index ?? 0;
+      const line = lineNumberAt(starts, at);
+      if (allowedLines.has(line)) continue;
+      const captured = match[1] ?? match[0];
+      const normalizedVal = stripVersionPrefix(captured);
+      if (rule.allowed.has(captured) || rule.allowed.has(normalizedVal)) continue;
+
+      const dedupKey = `${line}:${captured}:${rule.product}`;
+      if (seen.has(dedupKey)) continue;
+      seen.add(dedupKey);
+
+      const expected = rule.allowed.size > 0 ? [...rule.allowed].join(', ') : 'none pinned';
+      findings.push({
+        file: fileLabel,
+        line,
+        message:
+          `${rule.product} version "${captured}" does not match its resolved build value (${expected}). ` +
+          `Use ${rule.tokenHint} or mark a justified example with data-version-source / copy-ok: version <reason>.`,
+      });
+    }
+  }
+  return findings;
+}
+
+/** Grade one page (and its built HTML and `index.md`) against R6 (Versions). */
 export async function checkR6Versions(options: R6Options): Promise<GradeRuleResult> {
-  const { file, source, contentDir, repoRoot, tokens, builtDir } = options;
-  const allowedValues = new Set<string>(Object.values(tokens));
+  const {
+    file,
+    source,
+    contentDir,
+    repoRoot,
+    tokens,
+    dotnetVersion,
+    builtDir,
+    explicitBuiltDir = false,
+  } = options;
+  const rules = buildProductRules(tokens, dotnetVersion);
   const findings: GradeFinding[] = [];
   const checkedTargets: string[] = [];
 
   // Always check the token-resolved Markdown source.
   const tokenProblems = new Problems();
   const resolvedMarkdown = replaceTokens(
-    source.replace(/\r\n/g, '\n'),
+    source.replaceAll('\r\n', '\n'),
     tokens,
     file,
     tokenProblems,
   );
   checkedTargets.push(file);
-  findings.push(...scanTextForUnresolvedVersions(resolvedMarkdown, file, allowedValues, false));
+  findings.push(...scanTextForProductVersions(resolvedMarkdown, file, rules, false));
 
-  // If built output exists for this page, also scan the built HTML and `index.md` twin.
+  // Locate built HTML and built `index.md` for this page.
+  const key = file.startsWith(`${contentDir}/`)
+    ? pageKey(file.slice(contentDir.length + 1))
+    : pageKey(file);
+
+  let builtHtmlFound = false;
+  let builtTargetsChecked = 0;
+
   if (builtDir) {
-    const key = file.startsWith(`${contentDir}/`)
-      ? pageKey(file.slice(contentDir.length + 1))
-      : pageKey(file);
+    const htmlPath = join(builtDir, key, 'index.html');
+    const mdPath = join(builtDir, key, 'index.md');
     const candidates: Array<{ path: string; isHtml: boolean }> = [
-      { path: join(builtDir, key, 'index.html'), isHtml: true },
-      { path: join(builtDir, key, 'index.md'), isHtml: false },
+      { path: htmlPath, isHtml: true },
+      { path: mdPath, isHtml: false },
     ];
     for (const candidate of candidates) {
       try {
@@ -108,24 +265,52 @@ export async function checkR6Versions(options: R6Options): Promise<GradeRuleResu
           ? candidate.path.slice(repoRoot.length + 1)
           : candidate.path;
         checkedTargets.push(rel);
-        findings.push(...scanTextForUnresolvedVersions(text, rel, allowedValues, candidate.isHtml));
+        builtTargetsChecked++;
+        if (candidate.isHtml) {
+          builtHtmlFound = true;
+          findings.push(...checkBuiltMetaVersion(text, rel, tokens.version));
+        }
+        findings.push(...checkUnresolvedTokens(text, rel, candidate.isHtml));
+        findings.push(...scanTextForProductVersions(text, rel, rules, candidate.isHtml));
       } catch (error) {
         if (!(error instanceof Deno.errors.NotFound)) throw error;
       }
     }
   }
 
+  if (findings.length > 0) {
+    return {
+      rule: 'R6',
+      name: 'Versions',
+      status: 'FAIL',
+      summary: `${findings.length} version error${
+        findings.length === 1 ? '' : 's'
+      } across ${checkedTargets.length} target${checkedTargets.length === 1 ? '' : 's'}`,
+      findings,
+    };
+  }
+
+  if (!builtHtmlFound) {
+    const expectedPath = builtDir ? join(builtDir, key, 'index.html') : 'apps/docs/dist';
+    const reason = explicitBuiltDir
+      ? `Built HTML not found at "${expectedPath}". Build the docs site or fix --built-dir.`
+      : `Built HTML not found (${expectedPath}). Build apps/docs before grading, or pass --source-only for local preview.`;
+    return {
+      rule: 'R6',
+      name: 'Versions',
+      status: 'SOURCE ONLY',
+      summary: `source checked only (${
+        builtTargetsChecked > 0 ? `${builtTargetsChecked} partial built file` : 'no built HTML'
+      })`,
+      findings: [{ file, line: 1, message: reason }],
+    };
+  }
+
   return {
     rule: 'R6',
     name: 'Versions',
-    status: findings.length > 0 ? 'FAIL' : 'PASS',
-    summary: findings.length > 0
-      ? `${findings.length} unmatched version string${
-        findings.length === 1 ? '' : 's'
-      } across ${checkedTargets.length} target${checkedTargets.length === 1 ? '' : 's'}`
-      : `all versions match resolved build values (${checkedTargets.length} target${
-        checkedTargets.length === 1 ? '' : 's'
-      } checked)`,
-    findings,
+    status: 'PASS',
+    summary: `all versions match resolved build values (${checkedTargets.length} targets checked)`,
+    findings: [],
   };
 }

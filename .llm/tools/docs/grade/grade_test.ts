@@ -1,9 +1,9 @@
 import { assert, assertEquals } from '@std/assert';
 import { dirname, fromFileUrl, join, resolve } from 'jsr:@std/path@^1';
-import { checkR1Code } from './r1-code.ts';
+import { checkR1Code, extractCodeBlocksFromAst, parseCompilerDiagnostics } from './r1-code.ts';
 import { checkR2Links } from './r2-links.ts';
 import { checkR3Wording } from './r3-wording.ts';
-import { checkR4Size, countProseWords } from './r4-size.ts';
+import { checkR4Size, countBuiltArticleWords, countProseWords } from './r4-size.ts';
 import { checkR6Versions } from './r6-versions.ts';
 import { gradePage } from './mod.ts';
 
@@ -13,7 +13,7 @@ const TOKENS = {
   version: '0.1.0-alpha.4',
   'version.stable': '0.0.11',
   'version.deno': '2.9.8',
-  'version.aspire': '13.2.0',
+  'version.aspire': '17.0.0',
 };
 
 const VALID_GUIDE = `---
@@ -62,7 +62,7 @@ async function withTempSite(
   }
 }
 
-Deno.test('R1 Code passes on valid TypeScript and fails on a TypeScript type error', async () => {
+Deno.test('R1 Code compiles top-level, blockquoted, and list-nested TS blocks and reports real error lines', async () => {
   const pass = await checkR1Code({
     file: 'docs/content/guides/jobs/run.md',
     source: VALID_GUIDE,
@@ -70,53 +70,100 @@ Deno.test('R1 Code passes on valid TypeScript and fails on a TypeScript type err
   });
   assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-  const badSource = VALID_GUIDE.replace(
-    'const count: number = 1;',
-    'const count: number = "oops";',
-  );
+  // Blockquote containing a broken TS fence must be extracted and fail on the real failing line.
+  const quotedBad = VALID_GUIDE +
+    '\n> Example in a quote:\n>\n> ```ts\n> const value: number = "bad";\n> ```\n';
+  const blocks = extractCodeBlocksFromAst(quotedBad, 'docs/content/guides/jobs/run.md');
+  assertEquals(blocks.length, 2);
+
   const fail = await checkR1Code({
     file: 'docs/content/guides/jobs/run.md',
-    source: badSource,
+    source: quotedBad,
     repoRoot: REPO_ROOT,
   });
   assertEquals(fail.status, 'FAIL', JSON.stringify(fail));
   assert(fail.findings.length >= 1);
-  assert(fail.findings[0].line >= 20);
+  // Real error line is inside the quoted block (not opening fence line 19), and cites TS2322.
+  assert(fail.findings[0]!.line >= 30, `expected quoted code line, got ${fail.findings[0]!.line}`);
+  assert(fail.findings[0]!.message.includes('TS2322'), fail.findings[0]!.message);
+
+  // List-nested TS fence is also extracted.
+  const listDoc = VALID_GUIDE + '\n1. Step one\n\n    ```ts\n    const ok = 1;\n    ```\n';
+  assertEquals(extractCodeBlocksFromAst(listDoc, 'docs/content/guides/jobs/run.md').length, 2);
+
+  // parseCompilerDiagnostics skips preamble and Deno warnings to locate the real TS error.
+  const parsed = parseCompilerDiagnostics(
+    [
+      'source fences: docs/content/guides/jobs/run.md:19',
+      'Warning Some package warning',
+      'Check file:///tmp/mod.ts',
+      "TS2322 [ERROR]: Type 'string' is not assignable to type 'number'.",
+      'const count: number = "oops";',
+      '      ~~~~~',
+      '    at docs/content/guides/jobs/run.md:20:7',
+    ].join('\n'),
+    'docs/content/guides/jobs/run.md',
+    19,
+  );
+  assertEquals(parsed.length, 1);
+  assertEquals(parsed[0]!.line, 20);
+  assert(parsed[0]!.message.includes('TS2322'));
+  assert(!parsed[0]!.message.includes('Some package warning'));
 });
 
-Deno.test('R2 Links passes on resolved keys and anchors and fails on missing pages or anchors', async () => {
+Deno.test('R2 Links uses shared build parser for single-quoted titles, Setext headings, and fallback anchors', async () => {
   await withTempSite({
-    'docs/content/_data/planned-pages.json': JSON.stringify({ create: '/create/' }),
+    'docs/content/_data/planned-pages.json': JSON.stringify({
+      create: '/create/',
+      theme: '/theme-fallback/',
+    }),
+    'docs/site/theme-fallback.md': '# Theme\n\n## Known heading\n\nText.\n',
     'docs/content/guides/jobs/run.md': VALID_GUIDE,
   }, async (root) => {
+    // Setext heading must resolve #hello via shared headingId.
+    const withSetext = VALID_GUIDE + '\nHello\n=====\n\nSee [go](#hello).\n';
     const pass = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
-      source: VALID_GUIDE,
+      source: withSetext,
       contentDir: 'docs/content',
       repoRoot: root,
     });
     assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-    const broken = VALID_GUIDE + '\nSee [Missing](/guides/missing/) and [Bad](#no-heading).\n';
+    // Single-quoted title link to missing page, missing same-file anchor, and missing fallback anchor must fail.
+    const broken = VALID_GUIDE +
+      "\nSee [x](/missing/ 'go'), [Bad](#no-heading), and [Fallback](/theme/#missing-fallback).\n";
     const fail = await checkR2Links({
       file: 'docs/content/guides/jobs/run.md',
       source: broken,
       contentDir: 'docs/content',
       repoRoot: root,
     });
-    assertEquals(fail.status, 'FAIL');
-    assertEquals(fail.findings.length, 2);
-    assert(fail.findings[0].message.includes('/guides/missing/'));
-    assert(fail.findings[1].message.includes('#no-heading'));
+    assertEquals(fail.status, 'FAIL', JSON.stringify(fail));
+    assertEquals(fail.findings.length, 3);
+    assert(fail.findings.some((f) => f.message.includes('/missing/')));
+    assert(fail.findings.some((f) => f.message.includes('#no-heading')));
+    assert(fail.findings.some((f) => f.message.includes('#missing-fallback')));
   });
 });
 
-Deno.test('R3 Wording passes on clean prose and fails on copy violations, issues, and RFC numbers', () => {
+Deno.test('R3 Wording checks rendered front matter fields (task, when) and preserves since as data', () => {
   const pass = checkR3Wording({
     file: 'docs/content/guides/jobs/run.md',
     source: VALID_GUIDE,
   });
   assertEquals(pass.status, 'PASS', JSON.stringify(pass));
+
+  const withFrontMatterIssue = VALID_GUIDE.replace(
+    'task: Run work in a background worker',
+    'task: Fix #3113 in background workers',
+  );
+  const failFm = checkR3Wording({
+    file: 'docs/content/guides/jobs/run.md',
+    source: withFrontMatterIssue,
+  });
+  assertEquals(failFm.status, 'FAIL', JSON.stringify(failFm));
+  assert(failFm.findings.some((f) => f.message.includes('#3113')));
 
   const withIssueAndRfc = VALID_GUIDE +
     '\nTracked in #3067 and defined by RFC 0026. Simply run the robust worker.\n';
@@ -133,35 +180,91 @@ Deno.test('R3 Wording passes on clean prose and fails on copy violations, issues
   assert(text.includes('praise'));
 });
 
-Deno.test('R4 Size validates front matter, warns between 100% and 125%, and fails over 125%', () => {
-  const pass = checkR4Size({
+Deno.test('R4 Size uses shared front matter reader, excludes pipe-free GFM tables, and counts pipe-prefixed prose', async () => {
+  const pass = await checkR4Size({
     file: 'docs/content/guides/jobs/run.md',
     source: VALID_GUIDE,
     tokens: TOKENS,
   });
   assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-  const badFm = checkR4Size({
+  // Authored page with type: reference must fail (matching apps/docs/content/front-matter.ts).
+  const refFm = await checkR4Size({
     file: 'docs/content/guides/jobs/run.md',
-    source: VALID_GUIDE.replace('type: guide', 'type: unknown'),
+    source: VALID_GUIDE
+      .replace('type: guide', 'type: reference')
+      .replace(/touches:[\s\S]*?commands:/, 'commands:'),
     tokens: TOKENS,
   });
-  assertEquals(badFm.status, 'FAIL');
-  assert(badFm.findings[0].message.includes('"unknown"'));
+  assertEquals(refFm.status, 'FAIL');
 
-  // Guide limit is 600 words; 650 words is between 100% and 125% -> WARN.
+  // Generated reference pages have their own path with 1200-word limit.
+  const genRef = await checkR4Size({
+    file: 'docs/content/reference/cli.md',
+    source: '# CLI reference\n\n' + 'word '.repeat(900) + '\n',
+    tokens: TOKENS,
+    generatedReference: true,
+  });
+  assertEquals(genRef.status, 'PASS', JSON.stringify(genRef));
+
+  // Valid two-column GFM table WITHOUT leading pipes must be excluded from word count.
+  const tableRows = Array.from({ length: 120 }, (_, i) => `item${i} | one two three four five`)
+    .join('\n');
+  const pipeFreeTableDoc = `---
+type: overview
+title: Overview
+status: shipped
+task: Explain the table
+when: Choosing options
+---
+
+Name | Description
+--- | ---
+${tableRows}
+`;
+  assertEquals(countProseWords(pipeFreeTableDoc), 0);
+  const tableRes = await checkR4Size({
+    file: 'docs/content/guides/overview.md',
+    source: pipeFreeTableDoc,
+    tokens: TOKENS,
+  });
+  assertEquals(tableRes.status, 'PASS', JSON.stringify(tableRes));
+
+  // Paragraph starting with a single pipe and 501 words must be counted and fail overview ceiling (500).
+  const pipeProseDoc = `---
+type: overview
+title: Overview
+status: shipped
+task: Explain the rule
+when: Writing prose
+---
+
+| ${'word '.repeat(501)}
+`;
+  assertEquals(countProseWords(pipeProseDoc), 501);
+  const pipeProseRes = await checkR4Size({
+    file: 'docs/content/guides/overview.md',
+    source: pipeProseDoc,
+    tokens: TOKENS,
+  });
+  assertEquals(pipeProseRes.status, 'FAIL', JSON.stringify(pipeProseRes));
+
+  // Built article HTML excludes pre/code/table/svg when counting words.
+  const html =
+    '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg></article></body></html>';
+  assertEquals(countBuiltArticleWords(html), 3);
+
+  // Guide limit is 600 words; 650 words -> WARN; 800 words -> FAIL.
   const warnBody = VALID_GUIDE + '\n' + 'word '.repeat(630) + '\n';
-  assert(countProseWords(warnBody) > 600 && countProseWords(warnBody) <= 750);
-  const warn = checkR4Size({
+  const warn = await checkR4Size({
     file: 'docs/content/guides/jobs/run.md',
     source: warnBody,
     tokens: TOKENS,
   });
   assertEquals(warn.status, 'WARN', JSON.stringify(warn));
 
-  // 800 words exceeds 125% ceiling (750) -> FAIL.
   const failBody = VALID_GUIDE + '\n' + 'word '.repeat(780) + '\n';
-  const fail = checkR4Size({
+  const fail = await checkR4Size({
     file: 'docs/content/guides/jobs/run.md',
     source: failBody,
     tokens: TOKENS,
@@ -169,12 +272,12 @@ Deno.test('R4 Size validates front matter, warns between 100% and 125%, and fail
   assertEquals(fail.status, 'FAIL', JSON.stringify(fail));
 });
 
-Deno.test('R6 Versions accepts resolved tokens, since, and receipt elements, and rejects stray versions', async () => {
+Deno.test('R6 Versions requires built HTML, checks meta/tokens, and matches each product to its own version', async () => {
   await withTempSite({
     'dist/guides/jobs/run/index.html':
       `<!doctype html><html><head><meta name="netscript-version" content="0.1.0-alpha.4"></head><body>
-      <p>Install jsr:@netscript/cli@0.1.0-alpha.4 on Deno 2.9.8.</p>
-      <span data-version-source="receipt">Measured on 0.0.9</span>
+      <article><p>Install jsr:@netscript/cli@0.1.0-alpha.4 on Deno 2.9.8 with Aspire 17.0.0.</p>
+      <span data-version-source="receipt">Measured on 0.0.9</span></article>
     </body></html>`,
   }, async (root) => {
     const pass = await checkR6Versions({
@@ -187,23 +290,24 @@ Deno.test('R6 Versions accepts resolved tokens, since, and receipt elements, and
     });
     assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-    const badMd = VALID_GUIDE + '\nInstall `jsr:@netscript/cli@0.0.9`.\n';
-    const failMd = await checkR6Versions({
+    // Missing build directory reports SOURCE ONLY.
+    const missingBuild = await checkR6Versions({
       file: 'docs/content/guides/jobs/run.md',
-      source: badMd,
+      source: VALID_GUIDE,
       contentDir: 'docs/content',
       repoRoot: root,
       tokens: TOKENS,
-      builtDir: join(root, 'dist'),
+      builtDir: join(root, 'does-not-exist'),
+      explicitBuiltDir: true,
     });
-    assertEquals(failMd.status, 'FAIL');
-    assert(failMd.findings[0].message.includes('0.0.9'));
+    assertEquals(missingBuild.status, 'SOURCE ONLY');
 
+    // Outdated netscript-version meta tag must FAIL.
     await Deno.writeTextFile(
       join(root, 'dist/guides/jobs/run/index.html'),
-      '<!doctype html><html><body><p>Run NetScript 0.0.8.</p></body></html>',
+      '<!doctype html><html><head><meta name="netscript-version" content="0.0.2"></head><body><p>Ok</p></body></html>',
     );
-    const failHtml = await checkR6Versions({
+    const badMeta = await checkR6Versions({
       file: 'docs/content/guides/jobs/run.md',
       source: VALID_GUIDE,
       contentDir: 'docs/content',
@@ -211,15 +315,58 @@ Deno.test('R6 Versions accepts resolved tokens, since, and receipt elements, and
       tokens: TOKENS,
       builtDir: join(root, 'dist'),
     });
-    assertEquals(failHtml.status, 'FAIL');
-    assert(failHtml.findings[0].message.includes('0.0.8'));
+    assertEquals(badMeta.status, 'FAIL');
+    assert(badMeta.findings[0]!.message.includes('0.0.2'));
+
+    // Unresolved {{version}} token in built HTML must FAIL.
+    await Deno.writeTextFile(
+      join(root, 'dist/guides/jobs/run/index.html'),
+      '<!doctype html><html><head><meta name="netscript-version" content="0.1.0-alpha.4"></head><body><p>Use {{version}}</p></body></html>',
+    );
+    const unresolved = await checkR6Versions({
+      file: 'docs/content/guides/jobs/run.md',
+      source: VALID_GUIDE,
+      contentDir: 'docs/content',
+      repoRoot: root,
+      tokens: TOKENS,
+      builtDir: join(root, 'dist'),
+    });
+    assertEquals(unresolved.status, 'FAIL');
+    assert(unresolved.findings[0]!.message.includes('{{version}}'));
+
+    // Cross-product version leak: NetScript 2.9.8 (only Deno's version!) must FAIL.
+    await Deno.writeTextFile(
+      join(root, 'dist/guides/jobs/run/index.html'),
+      '<!doctype html><html><head><meta name="netscript-version" content="0.1.0-alpha.4"></head><body><p>Run NetScript 2.9.8.</p></body></html>',
+    );
+    const crossProduct = await checkR6Versions({
+      file: 'docs/content/guides/jobs/run.md',
+      source: VALID_GUIDE,
+      contentDir: 'docs/content',
+      repoRoot: root,
+      tokens: TOKENS,
+      builtDir: join(root, 'dist'),
+    });
+    assertEquals(crossProduct.status, 'FAIL');
+    assert(crossProduct.findings[0]!.message.includes('2.9.8'));
   });
 });
 
-Deno.test('gradePage executes R1, R2, R3, R4, and R6 in order', async () => {
-  const report = await gradePage('docs/content/guides/ui/change-the-theme.md', {
+Deno.test('gradePage fails without built output unless --source-only is passed', async () => {
+  const noBuild = await gradePage('docs/content/guides/ui/change-the-theme.md', {
     repoRoot: REPO_ROOT,
+    builtDir: join(REPO_ROOT, '.llm/tmp/nonexistent-built-dir-test'),
     tokens: TOKENS,
   });
-  assertEquals(report.rules.map((r) => r.rule), ['R1', 'R2', 'R3', 'R4', 'R6']);
+  assertEquals(noBuild.rules.map((r) => r.rule), ['R1', 'R2', 'R3', 'R4', 'R6']);
+  assertEquals(noBuild.rules[4]!.status, 'SOURCE ONLY');
+  assertEquals(noBuild.ok, false);
+
+  const sourceOnly = await gradePage('docs/content/guides/ui/change-the-theme.md', {
+    repoRoot: REPO_ROOT,
+    sourceOnly: true,
+    tokens: TOKENS,
+  });
+  assertEquals(sourceOnly.rules[4]!.status, 'SOURCE ONLY');
+  assertEquals(sourceOnly.ok, true);
 });

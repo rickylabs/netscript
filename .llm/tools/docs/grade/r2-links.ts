@@ -1,6 +1,17 @@
-/** R2 Links: verify every page key, relative link, and heading anchor resolves. */
+/**
+ * R2 Links: verify every page key, relative link, and heading anchor using the shared
+ * `apps/docs/content/` parser, heading ID generator, and link resolver.
+ */
 import { dirname, join, relative } from 'jsr:@std/path@^1';
-import { pageKey } from '../../../../apps/docs/content/links.ts';
+import { pageKey, resolveLinks } from '../../../../apps/docs/content/links.ts';
+import {
+  headingId,
+  lineOf,
+  type Page,
+  parseBody,
+  visit,
+} from '../../../../apps/docs/content/page.ts';
+import { Problems } from '../../../../apps/docs/content/problems.ts';
 import type { GradeFinding, GradeRuleResult } from './types.ts';
 
 export interface R2Options {
@@ -10,48 +21,15 @@ export interface R2Options {
   readonly repoRoot: string;
 }
 
-/** Compute heading anchor IDs matching `apps/docs/content/page.ts` (`nameHeadings`). */
+/** Collect all heading anchor IDs of a Markdown document using `apps/docs/content/page.ts`. */
 export function headingAnchorsOf(markdown: string): Set<string> {
+  const root = parseBody(markdown);
   const anchors = new Set<string>();
-  const used = new Map<string, number>();
-  let fence = '';
-  let inFrontMatter = false;
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (i === 0 && line === '---') {
-      inFrontMatter = true;
-      continue;
-    }
-    if (inFrontMatter) {
-      if (line === '---') inFrontMatter = false;
-      continue;
-    }
-    if (!fence) {
-      const open = /^\s*(`{3,}|~{3,})/.exec(line);
-      if (open) {
-        fence = open[1];
-        continue;
-      }
-      const heading = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
-      if (!heading) continue;
-      const title = heading[1]
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/[`*_~]/g, '');
-      const name = title
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}\s-]/gu, '')
-        .trim()
-        .replace(/\s+/g, '-');
-      if (!name) continue;
-      const count = used.get(name) ?? 0;
-      used.set(name, count + 1);
-      anchors.add(count ? `${name}-${count}` : name);
-      continue;
-    }
-    if (new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`).test(line)) fence = '';
-  }
+  visit(root.children, (node) => {
+    if (node.type !== 'heading') return;
+    const id = headingId(node);
+    if (id) anchors.add(id);
+  });
   return anchors;
 }
 
@@ -77,7 +55,27 @@ async function listContentPages(
   return pages;
 }
 
-/** Grade one Markdown page against R2 (Links). */
+async function resolveFallbackMarkdownPath(
+  repoRoot: string,
+  plannedTarget: string,
+): Promise<string | undefined> {
+  const clean = plannedTarget.replace(/^\/|\/$/g, '');
+  if (!clean) return undefined;
+  const candidates = [
+    join(repoRoot, 'docs/site', `${clean}.md`),
+    join(repoRoot, 'docs/site', clean, 'index.md'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if ((await Deno.stat(candidate)).isFile) return candidate;
+    } catch {
+      // Try next candidate.
+    }
+  }
+  return undefined;
+}
+
+/** Grade one Markdown page against R2 (Links) using the shared build parser and link resolver. */
 export async function checkR2Links(options: R2Options): Promise<GradeRuleResult> {
   const { file, source, contentDir, repoRoot } = options;
   const findings: GradeFinding[] = [];
@@ -98,114 +96,147 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
 
-  if (Object.hasOwn(planned, currentKey)) {
-    const line = plannedRaw.split('\n').findIndex((l) => l.includes(`"${currentKey}":`)) + 1 || 1;
-    findings.push({
-      file: plannedRel,
-      line,
-      message: `The planned page "${currentKey}" has a Markdown file now. Remove its entry here.`,
+  const pagesMap = await listContentPages(absContentDir);
+  pagesMap.set(currentKey, absFile);
+
+  const root = parseBody(source);
+  const anchorCache = new Map<string, Set<string>>();
+  const ownAnchors = new Set<string>();
+  visit(root.children, (node) => {
+    if (node.type === 'heading') {
+      const id = headingId(node);
+      if (id) ownAnchors.add(id);
+    }
+  });
+  anchorCache.set(currentKey, ownAnchors);
+
+  // Record raw internal links before resolveLinks rewrites node.url.
+  interface RawLink {
+    readonly url: string;
+    readonly line: number;
+  }
+  const rawLinks: RawLink[] = [];
+  visit(root.children, (node) => {
+    if (node.type !== 'link') return;
+    if (/^(?:https?:|mailto:|tel:)/i.test(node.url)) return;
+    rawLinks.push({ url: node.url, line: lineOf(node) });
+  });
+
+  // Run the exact shared `resolveLinks` pass from `apps/docs/content/links.ts`.
+  const dummyFrontMatter = {
+    type: 'guide' as const,
+    title: 'page',
+    status: 'shipped' as const,
+    task: 'task',
+    when: 'when',
+    commands: [],
+    symbols: [],
+    touches: [{ path: 'file', ownership: 'yours' as const }],
+  };
+  const pageList: Page[] = [
+    {
+      key: currentKey,
+      file,
+      frontMatter: dummyFrontMatter,
+      blocks: [{ role: 'body', notes: {}, nodes: root.children }],
+      replaces: [],
+    },
+  ];
+  for (const [key, fullPath] of pagesMap) {
+    if (key === currentKey) continue;
+    pageList.push({
+      key,
+      file: relative(repoRoot, fullPath).replaceAll('\\', '/'),
+      frontMatter: dummyFrontMatter,
+      blocks: [],
+      replaces: [],
     });
   }
 
-  const pages = await listContentPages(absContentDir);
-  pages.set(currentKey, absFile);
-  const anchorCache = new Map<string, Set<string>>();
-  anchorCache.set(currentKey, headingAnchorsOf(source));
+  const linkProblems = new Problems();
+  resolveLinks(pageList, {
+    baseUrl: 'https://rickylabs.github.io/netscript/next/preview/',
+    contentDir,
+    currentSiteUrl: 'https://rickylabs.github.io/netscript/next/',
+    coverage: [],
+    planned,
+    plannedFile: plannedRel,
+    plannedLine: (key) => plannedRaw.split('\n').findIndex((l) => l.includes(`"${key}":`)) + 1 || 1,
+    problems: linkProblems,
+  });
+
+  for (const problem of linkProblems.all()) {
+    // Only surface planned-page collision if it concerns the current page, plus all link errors on this page.
+    if (problem.file === file || problem.message.includes(`"${currentKey}"`)) {
+      findings.push({ file: problem.file, line: problem.line, message: problem.message });
+    }
+  }
 
   async function anchorsForKey(key: string): Promise<Set<string>> {
     const cached = anchorCache.get(key);
     if (cached) return cached;
-    const path = pages.get(key);
-    if (!path) return new Set();
-    const text = await Deno.readTextFile(path);
+    const targetPath = pagesMap.get(key);
+    if (!targetPath) return new Set();
+    const text = await Deno.readTextFile(targetPath);
     const anchors = headingAnchorsOf(text);
     anchorCache.set(key, anchors);
     return anchors;
   }
 
-  const lines = source.replace(/\r\n/g, '\n').split('\n');
-  let fence = '';
-  let inFrontMatter = false;
-  let checkedLinks = 0;
+  // Verify #anchor fragments on same-file, target written pages, and available planned fallbacks.
+  for (const { url, line } of rawLinks) {
+    const hashIdx = url.indexOf('#');
+    if (hashIdx < 0) continue;
+    const target = url.slice(0, hashIdx);
+    const anchor = url.slice(hashIdx + 1);
+    if (!anchor) continue;
 
-  // Match Markdown links [label](url) while skipping image syntax ![alt](url).
-  const linkRe = /(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (i === 0 && line === '---') {
-      inFrontMatter = true;
-      continue;
-    }
-    if (inFrontMatter) {
-      if (line === '---') inFrontMatter = false;
-      continue;
-    }
-    if (!fence) {
-      const open = /^\s*(`{3,}|~{3,})/.exec(line);
-      if (open) {
-        fence = open[1];
-        continue;
+    if (target === '') {
+      if (!ownAnchors.has(anchor)) {
+        findings.push({
+          file,
+          line,
+          message: `The anchor "#${anchor}" does not match any heading on this page. ` +
+            'Correct the fragment or add the heading.',
+        });
       }
-      // Blank inline code spans before scanning links on this line.
-      const withoutCode = line.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length));
-      linkRe.lastIndex = 0;
-      let match: RegExpExecArray | null;
-      while ((match = linkRe.exec(withoutCode)) !== null) {
-        const url = match[1];
-        if (/^(?:https?:|mailto:|tel:)/i.test(url)) continue;
-        checkedLinks++;
-        const hashIdx = url.indexOf('#');
-        const target = hashIdx >= 0 ? url.slice(0, hashIdx) : url;
-        const anchor = hashIdx >= 0 ? url.slice(hashIdx + 1) : '';
+      continue;
+    }
 
-        if (target === '') {
-          if (anchor) {
-            const ownAnchors = await anchorsForKey(currentKey);
-            if (!ownAnchors.has(anchor)) {
-              findings.push({
-                file,
-                line: i + 1,
-                message: `The anchor "#${anchor}" does not match any heading on this page. ` +
-                  'Correct the fragment or add the heading.',
-              });
-            }
-          }
-          continue;
-        }
+    const relFromContent = file.startsWith(`${contentDir}/`)
+      ? file.slice(contentDir.length + 1)
+      : file;
+    const key = target.endsWith('.md') && !target.startsWith('/')
+      ? pageKey(join(dirname(relFromContent), target).replaceAll('\\', '/'))
+      : pageKey(target);
 
-        const key = target.endsWith('.md') && !target.startsWith('/')
-          ? pageKey(join(dirname(relative(contentDir, file)), target).replaceAll('\\', '/'))
-          : pageKey(target);
+    if (pagesMap.has(key)) {
+      const targetAnchors = await anchorsForKey(key);
+      if (!targetAnchors.has(anchor)) {
+        findings.push({
+          file,
+          line,
+          message: `The anchor "#${anchor}" in "${url}" does not match any heading on "${key}". ` +
+            'Correct the fragment or add the heading.',
+        });
+      }
+      continue;
+    }
 
-        const existsAsPage = pages.has(key);
-        const existsAsPlanned = Object.hasOwn(planned, key);
-        if (!existsAsPage && !existsAsPlanned) {
+    if (Object.hasOwn(planned, key)) {
+      const fallbackPath = await resolveFallbackMarkdownPath(repoRoot, planned[key]!);
+      if (fallbackPath) {
+        const fallbackAnchors = headingAnchorsOf(await Deno.readTextFile(fallbackPath));
+        if (!fallbackAnchors.has(anchor)) {
           findings.push({
             file,
-            line: i + 1,
-            message:
-              `The link "${url}" leads to no page. Correct it, or add "${key}" to ${plannedRel}.`,
+            line,
+            message: `The anchor "#${anchor}" in "${url}" does not match any heading on the ` +
+              `planned fallback "${planned[key]}". Correct the fragment or update ${plannedRel}.`,
           });
-          continue;
-        }
-
-        if (anchor && existsAsPage) {
-          const targetAnchors = await anchorsForKey(key);
-          if (!targetAnchors.has(anchor)) {
-            findings.push({
-              file,
-              line: i + 1,
-              message:
-                `The anchor "#${anchor}" in "${url}" does not match any heading on "${key}". ` +
-                'Correct the fragment or add the heading.',
-            });
-          }
         }
       }
-      continue;
     }
-    if (new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`).test(line)) fence = '';
   }
 
   return {
@@ -215,8 +246,8 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
     summary: findings.length > 0
       ? `${findings.length} unresolved link or anchor error${
         findings.length === 1 ? '' : 's'
-      } across ${checkedLinks} links`
-      : `${checkedLinks} internal link${checkedLinks === 1 ? '' : 's'} resolved`,
+      } across ${rawLinks.length} links`
+      : `${rawLinks.length} internal link${rawLinks.length === 1 ? '' : 's'} resolved`,
     findings,
   };
 }

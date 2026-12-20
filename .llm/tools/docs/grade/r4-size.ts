@@ -1,14 +1,13 @@
-/** R4 Size: validate Pass 1 front matter and tokens, then check prose word count against RFC 0026 limits. */
-import {
-  isMap,
-  isSeq,
-  LineCounter,
-  type Node,
-  type Pair,
-  type ParsedNode,
-  parseDocument,
-} from 'jsr:@eemeli/yaml@^2.9.0';
-import { z } from 'zod';
+/**
+ * R4 Size: validate Pass 1 tokens and front matter using `apps/docs/content/`, then count prose
+ * words from the built article HTML (or parsed Markdown AST in source-only preview) against
+ * RFC 0026 word limits.
+ */
+import type { Nodes } from 'npm:@types/mdast@^4.0.4';
+import { join } from 'jsr:@std/path@^1';
+import { readFrontMatter } from '../../../../apps/docs/content/front-matter.ts';
+import { pageKey } from '../../../../apps/docs/content/links.ts';
+import { parseBody } from '../../../../apps/docs/content/page.ts';
 import { Problems } from '../../../../apps/docs/content/problems.ts';
 import { replaceTokens, type VersionTokens } from '../../../../apps/docs/content/tokens.ts';
 import {
@@ -23,201 +22,126 @@ export interface R4Options {
   readonly file: string;
   readonly source: string;
   readonly tokens: VersionTokens;
+  readonly contentDir?: string;
+  readonly builtDir?: string;
+  /** True only for generated reference pages, which are checked on their own path. */
+  readonly generatedReference?: boolean;
 }
 
-const text = z.string('Write text.').trim().min(1, 'Write text.');
-const texts = z.array(text, 'Write a list of texts.').default([]);
+const WORD_RE = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 
-const COMMON = {
-  title: text,
-  status: z.enum(['shipped', 'preview', 'planned'], 'Use "shipped", "preview" or "planned".'),
-  task: text,
-  when: text,
-  since: z.string('Use a version such as "1.2.3".')
-    .regex(/^\d+\.\d+\.\d+$/, 'Use a version such as "1.2.3".').optional(),
-  commands: texts,
-  symbols: z.array(
-    z.string('Use "@netscript/<package>#<name>".')
-      .regex(/^@netscript\/[\w/-]+#\w+$/, 'Use "@netscript/<package>#<name>".'),
-    'Write a list of symbols.',
-  ).default([]),
-};
-
-const TOUCHES = {
-  touches: z.array(
-    z.strictObject({
-      path: text,
-      ownership: z.enum(
-        ['yours', 'generated', 'guidance'],
-        'Use "yours", "generated" or "guidance".',
-      ),
-    }, 'Write "path" and "ownership".'),
-    'Write a list of files.',
-  ).min(1, 'Name at least one file.'),
-};
-
-const FrontMatterSchema = z.discriminatedUnion(
-  'type',
-  [
-    z.strictObject({ type: z.literal('guide'), ...COMMON, ...TOUCHES }),
-    z.strictObject({ type: z.literal('tutorial'), ...COMMON, ...TOUCHES }),
-    z.strictObject({
-      type: z.enum(['home', 'start', 'overview', 'concept', 'decision', 'utility', 'reference']),
-      ...COMMON,
-    }),
-  ],
-  'Use "home", "start", "tutorial", "overview", "guide", "concept", "decision", "utility" or "reference".',
-);
-
-const FENCE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
-
-function readValue(data: unknown, path: readonly PropertyKey[]): unknown {
-  return path.reduce<unknown>(
-    (value, step) => (value as Record<PropertyKey, unknown>)?.[step],
-    data,
-  );
+function countWordsInText(text: string): number {
+  return (text.match(WORD_RE) ?? []).length;
 }
 
-function findOffset(root: ParsedNode | null, path: readonly PropertyKey[]): number | undefined {
-  let node: Node | null | undefined = root;
-  let offset: number | undefined;
-  for (const step of path) {
-    if (isMap<Node, Node | null>(node)) {
-      const pair: Pair<Node, Node | null> | undefined = node.items.find(({ key }) =>
-        String(key) === String(step)
-      );
-      offset = pair?.key.range?.[0] ?? offset;
-      node = pair?.value;
-    } else if (isSeq<Node>(node)) {
-      node = node.items[Number(step)];
-      offset = node?.range?.[0] ?? offset;
-    }
-  }
-  return offset;
-}
-
-/** Count prose words of a Markdown page, excluding front matter, code, tables, comments and diagrams. */
+/**
+ * Count prose words of a Markdown document using the shared `apps/docs/content/page.ts` AST,
+ * excluding front matter, fenced/inline code, tables, raw HTML comments, and diagrams/images.
+ */
 export function countProseWords(markdown: string): number {
-  const normalized = markdown.replace(/\r\n/g, '\n');
-  const body = normalized.replace(FENCE, '');
-  const kept: string[] = [];
-  let fence = '';
+  const root = parseBody(markdown);
+  let total = 0;
 
-  for (const line of body.split('\n')) {
-    if (!fence) {
-      const open = /^\s*(`{3,}|~{3,})/.exec(line);
-      if (open) {
-        fence = open[1];
-        continue;
-      }
-      // Exclude Markdown table rows (lines starting with `|`).
-      if (/^\s*\|/.test(line)) continue;
-      kept.push(line);
-      continue;
+  function walk(node: Nodes): void {
+    if (
+      node.type === 'code' ||
+      node.type === 'inlineCode' ||
+      node.type === 'table' ||
+      node.type === 'html' ||
+      node.type === 'image' ||
+      node.type === 'imageReference'
+    ) {
+      return;
     }
-    if (new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`).test(line)) fence = '';
+    if (node.type === 'text') {
+      total += countWordsInText(node.value);
+      return;
+    }
+    if ('children' in node) {
+      for (const child of node.children) walk(child);
+    }
   }
 
-  const prose = kept
-    .join('\n')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ')
-    .replace(/<pre\b[\s\S]*?<\/pre>/gi, ' ')
-    .replace(/<code\b[\s\S]*?<\/code>/gi, ' ')
-    .replace(/`+[^`\n]*`+/g, ' ')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, ' ');
+  for (const child of root.children) walk(child);
+  return total;
+}
 
-  return (prose.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? []).length;
+/**
+ * Count prose words in a built HTML page, reading `<article>` (or `<main>` / `<body>`) and
+ * excluding code blocks, inline code, tables, diagrams (`<svg>`), navigation, and scripts/styles.
+ */
+export function countBuiltArticleWords(html: string): number {
+  const articleMatch = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(html) ??
+    /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html) ??
+    /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html);
+  const scope = articleMatch ? articleMatch[1]! : html;
+
+  const stripped = scope
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|pre|code|table|svg|nav)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+
+  return countWordsInText(stripped);
 }
 
 /** Grade one Markdown page against R4 (Size: front matter, tokens, and RFC 0026 word limit). */
-export function checkR4Size(options: R4Options): GradeRuleResult {
-  const { file, source, tokens } = options;
+export async function checkR4Size(options: R4Options): Promise<GradeRuleResult> {
+  const {
+    file,
+    source,
+    tokens,
+    contentDir = 'docs/content',
+    builtDir,
+    generatedReference = false,
+  } = options;
   const findings: GradeFinding[] = [];
-  const normalized = source.replace(/\r\n/g, '\n');
+  const normalized = source.replaceAll('\r\n', '\n');
 
-  // Pass 1a: replace version tokens and collect unknown-token errors.
+  // Pass 1a: replace version tokens with the shared token pass.
   const tokenProblems = new Problems();
   const resolvedSource = replaceTokens(normalized, tokens, file, tokenProblems);
-  try {
-    tokenProblems.stopIfAny();
-  } catch (error) {
-    const lines = (error instanceof Error ? error.message : String(error)).split('\n').slice(1);
-    for (const line of lines) {
-      const m = /^([^:]+):(\d+)\s+(.+)$/.exec(line);
-      findings.push({
-        file: m ? m[1] : file,
-        line: m ? Number(m[2]) : 1,
-        message: m ? m[3] : line,
-      });
-    }
+  for (const problem of tokenProblems.all()) {
+    findings.push({ file: problem.file, line: problem.line, message: problem.message });
   }
 
-  // Pass 1b: parse and validate front matter.
-  const fence = FENCE.exec(resolvedSource);
+  // Pass 1b: validate front matter with the shared `readFrontMatter` for authored pages.
   let pageType: PageType | undefined;
-  if (!fence) {
-    findings.push({
-      file,
-      line: 1,
-      message:
-        'The page has no front matter. Begin the file with "---", the required fields, and "---".',
-    });
+  if (generatedReference) {
+    pageType = 'reference';
   } else {
-    const lineCounter = new LineCounter();
-    const doc = parseDocument(fence[1], { lineCounter });
-    const lineAt = (offset: number): number => lineCounter.linePos(offset).line + 1;
-    for (const err of doc.errors) {
-      const reason = err.message.replace(/ at line \d+, column \d+:[\s\S]*$/, '');
-      findings.push({
-        file,
-        line: lineAt(err.pos[0]),
-        message: `The front matter is not valid YAML: ${reason}. Correct this line.`,
-      });
+    const fmProblems = new Problems();
+    const frontMatter = readFrontMatter(resolvedSource, file, fmProblems);
+    for (const problem of fmProblems.all()) {
+      findings.push({ file: problem.file, line: problem.line, message: problem.message });
     }
-    if (doc.errors.length === 0) {
-      const data = doc.toJS();
-      const parsed = FrontMatterSchema.safeParse(data);
-      if (parsed.success) {
-        pageType = parsed.data.type;
-      } else {
-        for (const issue of parsed.error.issues) {
-          const path = issue.path;
-          const name = path.join('.');
-          const offset = findOffset(doc.contents, path);
-          const line = offset === undefined ? 1 : lineAt(offset);
-          if (issue.code === 'unrecognized_keys') {
-            const owner = name ? `field "${name}"` : `of the type "${data?.type}"`;
-            for (const key of issue.keys) {
-              const keyOffset = findOffset(doc.contents, [...path, key]);
-              findings.push({
-                file,
-                line: keyOffset === undefined ? line : lineAt(keyOffset),
-                message:
-                  `The front matter ${owner} has no field "${key}". Remove it, or correct its name.`,
-              });
-            }
-            continue;
-          }
-          const value = readValue(data, path);
-          let message = `The front matter field "${name}" has the value ${
-            JSON.stringify(value)
-          }. ${issue.message}`;
-          if (path.length === 0) {
-            message =
-              'The front matter has no fields. Write each field as "name: value" on its own line.';
-          } else if (value === undefined) {
-            message = `The front matter needs the field "${name}". ${issue.message}`;
-          }
-          findings.push({ file, line, message });
-        }
-      }
-    }
+    if (frontMatter) pageType = frontMatter.type;
   }
 
-  const words = countProseWords(resolvedSource);
+  // Prefer built article HTML when present; otherwise count from the shared Markdown AST.
+  let words: number;
+  let sourceKind = 'source preview';
+  if (builtDir) {
+    const key = file.startsWith(`${contentDir}/`)
+      ? pageKey(file.slice(contentDir.length + 1))
+      : pageKey(file);
+    const builtHtmlPath = join(builtDir, key, 'index.html');
+    try {
+      const html = await Deno.readTextFile(builtHtmlPath);
+      words = countBuiltArticleWords(html);
+      sourceKind = 'built article';
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+      words = countProseWords(resolvedSource);
+    }
+  } else {
+    words = countProseWords(resolvedSource);
+  }
 
   if (findings.length > 0 || !pageType) {
     return {
@@ -226,7 +150,7 @@ export function checkR4Size(options: R4Options): GradeRuleResult {
       status: 'FAIL',
       summary: `${findings.length} front-matter or token error${
         findings.length === 1 ? '' : 's'
-      } (${words} prose words)`,
+      } (${words} prose words, ${sourceKind})`,
       findings,
     };
   }
@@ -239,7 +163,8 @@ export function checkR4Size(options: R4Options): GradeRuleResult {
       rule: 'R4',
       name: 'Size',
       status: 'FAIL',
-      summary: `${words}/${limit} words for "${pageType}" (exceeds 125% ceiling of ${ceiling})`,
+      summary:
+        `${words}/${limit} words for "${pageType}" (${sourceKind}, exceeds 125% ceiling of ${ceiling})`,
       findings: [{
         file,
         line: 1,
@@ -257,7 +182,7 @@ export function checkR4Size(options: R4Options): GradeRuleResult {
       name: 'Size',
       status: 'WARN',
       summary:
-        `${words}/${limit} words for "${pageType}" (warning: over 100% limit, within 125% ceiling of ${ceiling})`,
+        `${words}/${limit} words for "${pageType}" (${sourceKind}, warning: over 100% limit, within 125% ceiling of ${ceiling})`,
       findings: [{
         file,
         line: 1,
@@ -273,7 +198,7 @@ export function checkR4Size(options: R4Options): GradeRuleResult {
     rule: 'R4',
     name: 'Size',
     status: 'PASS',
-    summary: `${words}/${limit} words for "${pageType}", front matter valid`,
+    summary: `${words}/${limit} words for "${pageType}" (${sourceKind}), front matter valid`,
     findings: [],
   };
 }
