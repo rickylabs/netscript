@@ -243,6 +243,7 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     'ci.yml',
     'code-quality.yml',
     'command-postgres.yml',
+    'deploy-container.yml',
     'docs-live-versions.yml',
     'e2e-cli-prod-local.yml',
     'e2e-cli-prod.yml',
@@ -281,6 +282,13 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
       workflow: 'command-postgres.yml',
       scope: 'workflow',
       group: 'command-postgres-${{ github.workflow }}-${{ github.ref }}',
+      classification: 'ref-templated',
+      cancelInProgress: true,
+    },
+    {
+      workflow: 'deploy-container.yml',
+      scope: 'workflow',
+      group: 'deploy-container-${{ github.ref }}',
       classification: 'ref-templated',
       cancelInProgress: true,
     },
@@ -553,7 +561,7 @@ Deno.test('production README starts with fresh application state and permits ima
   assert(readme > 0);
   const before = source.slice(0, readme);
   assertStringIncludes(before, 'path: ~/.nuget/packages');
-  assertStringIncludes(before, 'key: nuget-aspire-${{ runner.os }}-17.0.0-v1');
+  assertStringIncludes(before, 'key: nuget-aspire-${{ runner.os }}-17.0.2-v1');
   assertEquals(
     before.includes('path: ~/.aspire'),
     false,

@@ -571,7 +571,7 @@ frozen dependency graph. Run it from the root with a committed lockfile. Generat
 client first when required. This command works without a deployment configuration.
 
 ```sh
-netscript compile src/main.ts --out dist/app --allow-net --allow-env=PORT
+netscript compile src/main.ts --out dist/app --allow-net --allow-env
 ```
 
 The host target is the default. Use `--target` for a different triple, `--otel` for native
