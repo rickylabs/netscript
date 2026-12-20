@@ -16,7 +16,7 @@ Each stack runs the same order API on PostgreSQL. The full application adds auth
 ## Throughput and resource use
 
 <!-- role: body -->
-The charts show the faster of two runs. Open a value table to read the measurements. NetScript-stable and NetScript-next appear as ns-stable and ns-next in narrow columns.
+When a stack has multiple runs, the charts show the fastest run. Open a value table to read the measurements. Comparison legends shorten NetScript-stable and NetScript-next to ns-stable and ns-next.
 
 [charts 1-5]
 

@@ -13,7 +13,9 @@ export async function benchmarkStyles(
   const sheets = await Promise.all(
     files.map(async ({ name }) => ({ name, css: await Deno.readTextFile(join(dir, name)) })),
   );
-  const charts = sheets.find((sheet) => sheet.css.includes('@layer ns-chart.'));
+  const chartSheets = sheets.filter((sheet) => sheet.css.includes('@layer ns-chart.'));
+  const charts = chartSheets.find((sheet) => !sheet.name.startsWith('fresh-island__')) ??
+    chartSheets[0];
   const docs = sheets.find((sheet) => sheet.css.includes('.docs-article'));
   if (!charts || !docs) throw new Error('Missing benchmark styles');
   const config = await resolveConfig({
@@ -48,11 +50,29 @@ export async function benchmarkStyles(
     join(dir, 'benchmarks.css'),
     config,
   );
-  await Deno.writeTextFile(join(dir, 'benchmarks.css'), removeUnusedValues(result.code));
+  const output = removeUnusedValues(result.code);
+  await Deno.writeTextFile(join(dir, 'benchmarks.css'), output);
   const link = (file: string) => `<link rel="stylesheet" href="${base}assets/${file}"/>`;
-  return (html, benchmark) =>
-    html.replace(link(charts.name), '').replace(
+  return (html, benchmark) => {
+    if (benchmark) {
+      for (const [, attr, value] of html.matchAll(/\bdata-(form|status)="([^"]+)"/g)) {
+        if (attr === 'form' && !['bar', 'bars', 'bump', 'range'].includes(value)) {
+          throw new Error(
+            `benchmarks.css strips data-form="${value}"; update benchmark-styles.ts.`,
+          );
+        }
+        if (attr === 'status' && value !== 'ready') {
+          throw new Error(
+            `benchmarks.css strips data-status="${value}"; update benchmark-styles.ts.`,
+          );
+        }
+      }
+    }
+    let out = html;
+    for (const sheet of chartSheets) out = out.replace(link(sheet.name), '');
+    return out.replace(
       link(docs.name),
       link(benchmark ? 'benchmarks.css' : docs.name),
     );
+  };
 }

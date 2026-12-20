@@ -55,11 +55,15 @@ function series(
   return { title, columns: ['Name', unit], rows: names.map((name, i) => [name, values[i]]), kind };
 }
 
-function web(title: string, unit: string, index: number): Chart {
+function web(title: string, unit: string, index: number, ascending = false): Chart {
+  const rows: Row[] = receipts.web.map((row) => [
+    labels[row[0]] ?? String(row[0]),
+    Number(row[index]),
+  ]);
   return {
     title,
     columns: ['Stack', unit],
-    rows: receipts.web.map((row) => [labels[row[0]] ?? String(row[0]), Number(row[index])]),
+    rows: rows.sort((a, b) => ascending ? a[1] - b[1] : b[1] - a[1]),
   };
 }
 
@@ -112,7 +116,7 @@ const metrics: Chart[] = [
     rows: warm[next].warm.map((
       value,
       i,
-    ) => [`${i * 15}–${(i + 1) * 15} s`, warm[stable].warm[i], value]),
+    ) => [`${i * 15} to ${(i + 1) * 15} s`, warm[stable].warm[i], value]),
   },
   {
     title: 'Time to first response across 15 starts',
@@ -168,11 +172,13 @@ const metrics: Chart[] = [
   {
     title: 'Throughput at 4 vCPU relative to 1 vCPU',
     columns: ['Stack', 'Multiple'],
-    rows: cpuKeys.map((k) => [labels[k], Number((four[k].rps / full[k].rps).toFixed(2))]),
+    rows: cpuKeys
+      .map((k): Row => [labels[k], Number((four[k].rps / full[k].rps).toFixed(2))])
+      .sort((a, b) => b[1] - a[1]),
   },
   web('Server rendering', 'Pages/s', 1),
-  web('JavaScript sent', 'KB', 2),
-  web('Time to interactive', 'ms', 3),
+  web('JavaScript sent', 'KB', 2, true),
+  web('Time to interactive', 'ms', 3, true),
   series('Lighthouse performance across five cold loads', 'Median out of 100', [labels[next]], [
     receipts.lighthouse,
   ]),

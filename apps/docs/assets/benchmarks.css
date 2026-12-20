@@ -29,8 +29,6 @@
 [data-benchmarks] {
   --ns-chart-1: var(--ns-brand);
   --ns-chart-2: var(--ns-fg);
-  --ns-chart-3: #5081b9;
-  --ns-chart-4: #ad852c;
   --ns-chart-title: 1.125rem;
 }
 

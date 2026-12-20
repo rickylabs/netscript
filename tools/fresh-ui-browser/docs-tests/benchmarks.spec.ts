@@ -56,7 +56,40 @@ for (const javaScriptEnabled of [true, false]) {
             await page.evaluate(() => document.documentElement.scrollWidth),
           ).toBe(width);
           if (javaScriptEnabled) {
-            await page.evaluate(() => window.scrollTo(0, 0));
+            // Both Scatter charts hydrate as interactive islands with keyboard and pointer/touch readouts.
+            const scatterFields = page.locator(
+              'figure[data-chart="scatter"] [data-part="field"]',
+            );
+            await expect(scatterFields).toHaveCount(2);
+            const slider = scatterFields.first().locator(
+              'input[data-part="keys"]',
+            );
+            await expect(slider).toBeAttached();
+            await slider.focus();
+            await page.keyboard.press('ArrowRight');
+            await expect(scatterFields.first().locator('[data-part="readout"]'))
+              .toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(scatterFields.first().locator('[data-part="readout"]'))
+              .toHaveCount(0);
+            const secondDot = scatterFields.nth(1).locator('[data-part="point"]').first();
+            await secondDot.scrollIntoViewIfNeeded();
+            const box = await secondDot.boundingBox();
+            expect(box).not.toBeNull();
+            if (width === 390) {
+              await page.touchscreen.tap(
+                box!.x + box!.width / 2,
+                box!.y + box!.height / 2,
+              );
+            } else {
+              await page.mouse.move(
+                box!.x + box!.width / 2,
+                box!.y + box!.height / 2,
+              );
+            }
+            await expect(scatterFields.nth(1).locator('[data-part="readout"]'))
+              .toBeVisible();
+            await page.evaluate(() => globalThis.scrollTo(0, 0));
             const { violations } = await new AxeBuilder({ page }).analyze();
             expect(violations.map((v) => [v.id, v.nodes[0].failureSummary]))
               .toEqual([]);

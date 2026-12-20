@@ -1,9 +1,9 @@
 import { Ranking } from '@netscript/charts/ranking';
-import { Scatter } from '@netscript/charts/scatter';
 import { Share } from '@netscript/charts/share';
 import type { VNode } from 'preact';
 import type { Block } from '../content/page.ts';
 import { textOf } from '../content/page.ts';
+import BenchmarkScatter from '../islands/BenchmarkScatter.tsx';
 import { Markdown } from './markdown.tsx';
 
 /** Native disclosures also work with scripts disabled. Scatter supplies its own table. */
@@ -27,20 +27,21 @@ export function Benchmark({ block }: { block: Block }): VNode | null {
   const format = { maximumFractionDigits: 3 };
   if (kind === 'scatter') {
     return (
-      <Scatter
+      <BenchmarkScatter
         title={title}
-        data={data}
-        name='name'
-        focus={columns[0] === 'Stack' ? focus : undefined}
-        x='x'
-        y='y'
+        data={data.map(({ name, x, y }) => ({ name, x, y }))}
         xLabel={columns[1]}
         yLabel={columns[2]}
-        format={format}
+        highlightStacks={columns[0] === 'Stack'}
       />
     );
   }
   const range = kind === 'range';
+  const rankingFocus = data.some((row) => focus(row))
+    ? focus
+    : columns[0] === 'Runtime'
+    ? ({ name }: { name: string }): 1 | undefined => (name === 'Deno' ? 1 : undefined)
+    : (): 1 => 1;
   return (
     <div class='benchmark'>
       {kind === 'share'
@@ -71,7 +72,9 @@ export function Benchmark({ block }: { block: Block }): VNode | null {
               : undefined}
             description={kind === 'bump' ? 'Requests/s at 4 vCPU' : range ? undefined : columns[1]}
             form={kind === 'bump' ? 'bump' : range ? 'range' : 'bars'}
-            focus={data.some((row) => focus(row)) ? focus : undefined}
+            focus={range || kind === 'bump'
+              ? (data.some((row) => focus(row)) ? focus : undefined)
+              : rankingFocus}
           />
         )}
       <details>

@@ -41,13 +41,14 @@ export function describe({ frontMatter: { task, when } }: Page): string {
 function writeBlock({ role, notes, nodes, part }: Block): readonly RootContent[] {
   const [first, ...rest] = nodes;
   if (notes['version-source'] === 'receipt' && first?.type === 'paragraph') {
-    return [{
-      ...first,
-      children: [...first.children, {
+    return [
+      {
         type: 'html',
         value: '<!-- copy-ok: version Measured versions from the benchmark receipts. -->',
-      }],
-    }, ...rest];
+      },
+      first,
+      ...rest,
+    ];
   }
   switch (role) {
     case 'code':
