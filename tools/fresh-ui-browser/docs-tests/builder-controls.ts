@@ -17,10 +17,10 @@ export async function pick(page: Page, name: string, value: string): Promise<voi
   await choice.click();
   await expect(input).toBeChecked();
 }
-/** The field for a code, a link or a theme name. */
+/** The field for a code, a link or a theme id. */
 export const codeInput = (page: Page): Locator =>
-  page.getByLabel('Theme code, shared link or theme name');
-/** Open a code, a link or a theme name in the field above the settings. */
+  page.getByLabel('Theme code, shared link or theme id');
+/** Open a code, a link or a theme id in the field above the settings. */
 export async function openCode(page: Page, code: string): Promise<void> {
   if (!(await codeInput(page).isVisible())) {
     await page.getByRole('button', { name: 'Open a code' }).click();

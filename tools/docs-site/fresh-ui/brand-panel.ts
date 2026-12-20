@@ -94,8 +94,11 @@ export function showPairs(
     const roles = row.insertCell();
     roles.append(create('code', `${pair.foregroundRole} on ${pair.backgroundRole}`));
     if (pair.others.length) {
-      const more = create('small', ` and ${pair.others.length} more`);
-      more.title = pair.others.join(', ');
+      const more = create('details');
+      more.append(
+        create('summary', `and ${pair.others.length} more`),
+        ...pair.others.map((name) => create('code', name.replace('/', ' on '))),
+      );
       roles.append(more);
     }
     row.insertCell().textContent = ratio(pair.ratio);
@@ -104,7 +107,7 @@ export function showPairs(
   body.replaceChildren(
     create(
       'p',
-      `${passed} of ${outcome.pairs.length} pairs reach the minimum of WCAG AA, in light and dark mode. The list shows ${scheme} mode.`,
+      `${passed} of ${outcome.pairs.length} pairs reach the minimum of WCAG AA, in light and dark mode: 4.5:1 for text, 3:1 for the borders of fields and for the focus ring. The list shows ${scheme} mode.`,
       'ns-hint',
     ),
     table,

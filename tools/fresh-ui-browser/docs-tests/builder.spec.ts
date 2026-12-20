@@ -17,7 +17,7 @@ test.afterEach(({ page }) => {
 });
 
 test('undo, redo and reset go through every change', async ({ page }) => {
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
   for (const name of ['Undo', 'Redo', 'Reset']) {
     await expect(button(name)).toHaveAttribute('aria-disabled', 'true');
   }
@@ -61,9 +61,10 @@ test('a drag in the color picker is one step', async ({ page }) => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await expect(code(page)).toHaveValue('ns2_studio-utility.primary-3050f0');
-  await page.getByRole('button', { name: 'Undo' }).click();
+  const undo = page.getByRole('button', { name: 'Undo' }).first();
+  await undo.click();
   await expect(code(page)).toHaveValue('ns2_studio-utility');
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(undo).toHaveAttribute('aria-disabled', 'true');
 });
 
 test('a lock keeps its value through another theme and shuffle', async ({ page }) => {
@@ -89,18 +90,48 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
   }
   // With every part locked, shuffle says why nothing changes.
   for (const name of ['theme', 'primary-dark', 'icons']) {
+    // The lock of the theme is in the header of its group, also while the group is closed.
     if (name !== 'theme') await openRow(page, name);
-    else if (
-      !(await page.locator('[data-group="theme"]').evaluate((node) => 'open' in node && node.open))
-    ) {
-      await page.locator('[data-group="theme"] > summary').click();
-    }
-    await row(page, name).hover();
+    await (name === 'theme' ? page.locator('.ns-group-frame') : row(page, name)).hover();
     await page.locator(`[data-lock="${name}"]`).click();
   }
   await shuffle.click();
   await expect(page.locator('[data-builder-status]')).toContainText('Every setting is locked');
   await expect(code(page)).toHaveValue(before);
+});
+
+test('a lock also holds against an own color, another theme id and an earlier code', async ({ page }) => {
+  const dark = page.getByLabel('Brand in dark mode: color picker');
+  const lock = async (name: string) => {
+    await openRow(page, name);
+    await page.locator(`[data-lock="${name}"]`).click();
+  };
+  // The color for dark mode follows from this brand color, until the lock writes it down.
+  await openCode(page, 'ns2_studio-cloud.primary-b91c1c');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-b91c1c');
+  const kept = await dark.inputValue();
+  await lock('primary-dark');
+  await openRow(page, 'primary');
+  await page.locator('label').filter({ has: page.locator('input[value="#7c3aed"]') }).click();
+  const expected = `.primary-7c3aed.primary-dark-${kept.slice(1)}`;
+  await expect(code(page)).toHaveValue(`ns2_studio-cloud${expected}`);
+  await pick(page, 'theme', 'studio-signal');
+  await expect(code(page)).toHaveValue(`ns2_studio-signal${expected}`);
+  // A theme id names no colors, so a locked one stays as it looks.
+  await page.locator('[data-reset]').click();
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  const brand = await page.getByLabel('Brand: color picker').inputValue();
+  await lock('primary');
+  await pick(page, 'icons', 'sharp');
+  await openCode(page, 'studio-cloud');
+  await expect(code(page)).toHaveValue(
+    `ns2_studio-cloud.primary-${brand.slice(1)}.icons-sharp`,
+  );
+  // An earlier code that names the first icon set selects it.
+  const earlier = btoa(JSON.stringify({ version: 1, theme: 'bloom', iconLibrary: 'lucide' }))
+    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+  await openCode(page, `ns1_${earlier}`);
+  await expect(code(page)).toHaveValue(`ns2_bloom.primary-${brand.slice(1)}`);
 });
 
 test('shortcuts work in the builder and not in a text field', async ({ page }) => {
@@ -203,9 +234,9 @@ test('copy takes the command that is shown, the code and the link', async ({ pag
     await command.click();
     await expect.poll(clipboard).toMatch(text);
   }
-  await page.getByRole('button', { name: 'Copy the code' }).click();
+  await page.getByRole('button', { name: 'Copy code' }).click();
   await expect.poll(clipboard).toBe('ns2_studio-ledger.icons-minimal');
-  await page.getByRole('button', { name: 'Copy a link' }).click();
+  await page.getByRole('button', { name: 'Copy link' }).click();
   await expect.poll(clipboard).toBe(page.url());
 });
 
@@ -218,6 +249,10 @@ test('every pair of colors can be listed without an own color', async ({ page })
   const rows = list.locator('tbody tr');
   await expect(rows.first()).toBeVisible();
   expect(requests.some((url) => /\/brand-panel-[^/]+\.js$/.test(url))).toBe(true);
+  // The roles with the same two colors open with the keyboard and on a touch screen too.
+  const more = list.locator('tbody details').first();
+  await more.locator('summary').press('Enter');
+  await expect(more.locator('code').first()).toBeVisible();
   const ratios = await rows.evaluateAll((items) =>
     items.map((item) =>
       [...item.querySelectorAll('td')].slice(2).map((cell) => parseFloat(cell.textContent!))
@@ -257,7 +292,7 @@ test('the preview shows the desktop layout, and the command stays free', async (
   await openRow(page, 'primary');
   for (const y of [300, 700, 1100, 4000]) {
     await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), y);
-    const stage = (await page.locator('#ns-preview').boundingBox())!;
+    const stage = (await page.locator('.ns-builder__stage').boundingBox())!;
     const command = (await page.locator('#ns-command').boundingBox())!;
     expect(stage.y + stage.height, `at ${y}`).toBeLessThanOrEqual(command.y);
   }
@@ -285,6 +320,8 @@ test('on a phone the preview comes first and stays above the settings', async ({
   const header = (await page.locator('.docs-topbar').boundingBox())!;
   const shown = stage!.y + stage!.height - header.height;
   expect(shown).toBeGreaterThan(150);
+  // The preview and the bar leave at least half of the screen to the settings.
+  expect(bar!.y - stage!.y - stage!.height).toBeGreaterThan(page.viewportSize()!.height / 2);
   expect(input!.y).toBeGreaterThanOrEqual(stage!.y + stage!.height);
   expect(input!.y + input!.height).toBeLessThanOrEqual(bar!.y);
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
@@ -298,7 +335,7 @@ test(
       [...root.querySelectorAll<HTMLElement>(
         'button, summary, a[href], label:has(> input[type="radio"])',
       )]
-        .filter((node) => node.checkVisibility() && !node.closest('.ns-jump'))
+        .filter((node) => node.checkVisibility() && !node.closest('.ns-jump, .ns-heading-anchor'))
         .map((node) => {
           const { width, height } = node.getBoundingClientRect();
           const name = node.getAttribute('aria-label') ?? node.textContent!.trim();
@@ -306,7 +343,7 @@ test(
         })
     );
     expect(controls.filter(({ name }) => !name)).toEqual([]);
-    const least = info.project.name.endsWith('390') ? 32 : 24;
+    const least = info.project.name.endsWith('390') ? 40 : 24;
     expect(controls.filter(({ width, height }) => width < least || height < least)).toEqual([]);
   },
 );

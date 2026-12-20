@@ -113,7 +113,9 @@ Deno.test('builder reads theme codes, links, earlier codes and theme ids, and re
       style: 'style-utility',
       iconLibrary: id,
     });
-    assertEquals(await readChoice(earlier, themes), { theme, settings, complete: false });
+    // It names the set, so the builder selects it, also the default one.
+    const named = { theme, settings: { icons: id }, complete: false };
+    assertEquals(await readChoice(earlier, themes), named);
   }
   const own = { theme: 'studio-utility', settings: { primary: '#0b5fff', icons: 'sharp' } };
   for (const version of ['2', '1'] as const) {
@@ -205,9 +207,9 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
 Deno.test('the commands create, change and describe an app at the release of the channel', () => {
   const html = builderPage(catalog, { release: '0.0.0' }).content;
   const commands = new Map(
-    [...html.matchAll(/data-preset-command="([^"]+)">([^<]+)</g)].map(([, kind, text]) => [
+    [...html.matchAll(/data-preset-command="([^"]+)">(.+?)<\/code>/gs)].map(([, kind, text]) => [
       kind,
-      text.replaceAll('&quot;', '"'),
+      text.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"'),
     ]),
   );
   const cli = 'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 ';

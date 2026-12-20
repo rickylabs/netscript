@@ -20,8 +20,8 @@ export interface Look {
 /** A part that a reader can lock. */
 export type PartName = 'theme' | ThemeSettingName;
 
-/** The value that a theme has for a setting, if the theme decides it. */
-export type ThemeValue = (theme: string, name: ThemeSettingName) => string | undefined;
+/** The value that a setting shows now, when the theme or another setting decides it. */
+export type ShownValue = (name: ThemeSettingName) => string | undefined;
 
 /** Values that every theme starts with. The theme code leaves them out too. */
 export const INITIAL_VALUES: ThemeSettings = { icons: DEFAULT_ICON_LIBRARY };
@@ -64,6 +64,14 @@ export function record(history: History, look: Look, dragged?: ThemeSettingName)
   return { past, look, future: [], dragged };
 }
 
+/** Take back a value that turned out to be wrong, without a step. */
+export function discard(history: History, name: ThemeSettingName): History {
+  const look = withSetting(history.look, name, '');
+  const before = history.past.at(-1);
+  const past = before && sameLook(before, look) ? history.past.slice(0, -1) : history.past;
+  return { ...history, past, look };
+}
+
 /** One step back. The same history comes back when there is none. */
 export function undo({ past, look, future }: History): History {
   const before = past.at(-1);
@@ -80,22 +88,36 @@ export function redo({ past, look, future }: History): History {
 
 /**
  * Take another theme. The own settings stay. A locked setting without an own value keeps the value
- * of the theme before, so what the reader locked looks the same in the new theme.
+ * that it shows now, so what the reader locked looks the same in the new theme.
  */
 export function switchTheme(
   look: Look,
   theme: string,
   locks: ReadonlySet<PartName>,
-  themeValue: ThemeValue,
+  shown: ShownValue,
 ): Look {
   let next: Look = { theme, settings: look.settings };
   for (const name of locks) {
-    if (name === 'theme' || look.settings[name]) continue;
-    // With an own brand color, the color for dark mode follows from that one.
-    if (name === 'primary-dark' && look.settings.primary) continue;
-    next = withSetting(next, name, themeValue(look.theme, name));
+    if (name !== 'theme' && !look.settings[name]) next = withSetting(next, name, shown(name));
   }
   return next;
+}
+
+/**
+ * Change one setting. An own brand color also decides the color for dark mode, so a lock on that one
+ * writes its present value down.
+ */
+export function changeSetting(
+  look: Look,
+  name: ThemeSettingName,
+  value: string,
+  locks: ReadonlySet<PartName>,
+  shown: ShownValue,
+): Look {
+  const kept = name === 'primary' && locks.has('primary-dark') && !look.settings['primary-dark']
+    ? withSetting(look, 'primary-dark', shown('primary-dark'))
+    : look;
+  return withSetting(kept, name, value);
 }
 
 /** What shuffle chooses from. */
@@ -110,7 +132,7 @@ export function shuffle(
   look: Look,
   locks: ReadonlySet<PartName>,
   choices: ShuffleChoices,
-  themeValue: ThemeValue,
+  shown: ShownValue,
   random: () => number = Math.random,
 ): Look {
   const pick = (values: readonly string[], current?: string): string => {
@@ -119,12 +141,13 @@ export function shuffle(
   };
   let next = locks.has('theme')
     ? look
-    : switchTheme(look, pick(choices.themes, look.theme), locks, themeValue);
+    : switchTheme(look, pick(choices.themes, look.theme), locks, shown);
   if (!locks.has('primary')) {
     // Half of the results show the color that the theme was designed with. A locked theme always
     // gets another color, so that each shuffle changes the look.
     const own = locks.has('theme') || random() < 0.5;
-    next = withSetting(next, 'primary', own ? pick(choices.colors, look.settings.primary) : '');
+    const color = own ? pick(choices.colors, look.settings.primary) : '';
+    next = changeSetting(next, 'primary', color, locks, shown);
   }
   if (!locks.has('primary-dark')) next = withSetting(next, 'primary-dark', '');
   if (!locks.has('icons')) {

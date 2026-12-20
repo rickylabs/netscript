@@ -95,14 +95,15 @@ Deno.test('text that is not an opaque color changes nothing and names its field'
     ]
   ) {
     for (
-      const [given, invalid] of [
-        [colors(input), 'primary'],
-        [colors('#0b5fff', input), 'primaryDark'],
+      const [given, invalid, others] of [
+        [colors(input), 'primary', colors('')],
+        [colors('#0b5fff', input), 'primaryDark', colors('#0b5fff')],
       ] as const
     ) {
       const { message, ...outcome } = applyBrand(css, 'studio-utility', given);
-      const { message: _none, ...theme } = applyBrand(css, 'studio-utility', colors(''));
-      assertEquals(outcome, { ...theme, invalid }, input);
+      // The other color still applies.
+      const { message: _none, ...rest } = applyBrand(css, 'studio-utility', others);
+      assertEquals(outcome, { ...rest, invalid }, input);
       assert(message.includes(`color "${input}"`) && !message.includes('--primary'), message);
     }
   }

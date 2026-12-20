@@ -2,15 +2,17 @@ import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/
 import type { BrandOutcome } from './brand.ts';
 import { settingsPanel } from './builder-panel.ts';
 import {
+  changeSetting,
+  discard,
   type Look,
   type PartName,
   record,
   redo,
   sameLook,
+  type ShownValue,
   shuffle,
   startHistory,
   switchTheme,
-  type ThemeValue,
   undo,
   withSetting,
 } from './builder-state.ts';
@@ -78,6 +80,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let history = startHistory(start);
   const locks = new Set<PartName>();
   let screen = DEFAULT_SCREEN;
+  /** The page still starts, or a code is being opened. */
+  let waiting = true;
   let use = 'new';
   let explicitScheme: 'light' | 'dark' | undefined;
   const scheme = (): 'light' | 'dark' => explicitScheme ?? docsScheme();
@@ -90,11 +94,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     codeField.setAttribute('aria-invalid', String(!!message));
     q('[data-import-message]').textContent = message;
   };
-  /** The color that a theme has for a setting. The other settings do not depend on the theme. */
-  const themeValue: ThemeValue = (theme, name) =>
-    name === 'icons'
-      ? undefined
-      : card(theme).dataset[name === 'primary' ? 'primary' : 'primaryDark'];
+  /** The color that a theme has for a setting. */
+  const themeColor = (theme: string, name: 'primary' | 'primary-dark'): string =>
+    card(theme).dataset[name === 'primary' ? 'primary' : 'primaryDark']!;
   const iconsOf = (look: Look): string => look.settings.icons ?? DEFAULT_ICON_LIBRARY;
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
 
@@ -103,8 +105,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (known) return { theme: known.value, settings: {} };
     const { theme, settings, complete } = await (await import('./preset.ts'))
       .readChoice(input, themes.map(({ value }) => value));
-    // A theme name or an earlier code says nothing about the colors, so they stay.
-    return { theme, settings: complete ? settings : { ...history.look.settings, ...settings } };
+    if (complete) return { theme, settings };
+    const look = switchTheme(history.look, theme, locks, shown);
+    return settings.icons ? withSetting(look, 'icons', settings.icons) : look;
   };
   /** A code that cannot be read stays in its field, with the reason below it. */
   const reject = (input: string, error: unknown): void => {
@@ -117,14 +120,25 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   let colorPanel: typeof import('./brand-panel.ts') | undefined;
   /** The last checked colors. The same colors on the same theme need no second check. */
   let checked: { readonly key: string; readonly outcome: BrandOutcome } | undefined;
+  const keyOf = ({ theme, settings }: Look): string =>
+    [theme, settings.primary, settings['primary-dark']].join();
+  /** What a setting shows now. The icons do not depend on the theme. */
+  const shown: ShownValue = (name) => {
+    if (name === 'icons') return undefined;
+    const { look } = history;
+    const outcome = checked?.key === keyOf(look) ? checked.outcome : undefined;
+    return outcome?.[name === 'primary' ? 'light' : 'dark'] ?? look.settings.primary ??
+      themeColor(look.theme, name);
+  };
   /** What the reader entered, as the preview gets it: empty until the theme function reads it. */
   const noColors = { primary: '', primaryDark: '' };
 
   /** Apply the colors to the selected theme. Their module loads with the first color. */
   const checkColor = async (
     id: number,
-    { theme, settings }: Look,
+    look: Look,
   ): Promise<{ accepted: typeof noColors; css: string; settings: ThemeSettings }> => {
+    const { theme, settings } = look;
     const colors = {
       primary: settings.primary ?? '',
       primaryDark: settings['primary-dark'] ?? '',
@@ -135,7 +149,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     let failed = false;
     try {
       if (given || pairs.open || checked) {
-        const key = [theme, colors.primary, colors.primaryDark].join();
+        const key = keyOf(look);
         if (checked?.key !== key) {
           colorPanel ??= await import('./brand-panel.ts');
           const outcome = await colorPanel.showColors(root, theme, colors, () => id === renders);
@@ -158,10 +172,17 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       } else if (pairs.open && checked) {
         colorPanel!.showPairs(pairsBody, checked.outcome, scheme());
       }
-      const unchecked = given && (failed || !css);
+      const outcome = failed ? undefined : checked?.outcome;
+      const wrong = outcome?.invalid &&
+        (outcome.invalid === 'primary' ? 'primary' : 'primary-dark');
+      // Text that is not a color stays in its field with the reason. It is not a setting.
+      if (wrong && history.look.settings[wrong]) {
+        history = discard(history, wrong);
+        checked = { key: keyOf(history.look), outcome: checked!.outcome };
+      }
+      const unchecked = given && failed;
       pairs.toggleAttribute('data-unchecked', unchecked);
       pairsTitle.textContent = pairsTitle.dataset[unchecked ? 'unchecked' : 'readable']!;
-      const outcome = failed ? undefined : checked?.outcome;
       for (
         const [name, value] of [['primary', outcome?.light], [
           'primary-dark',
@@ -169,14 +190,17 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         ]] as const
       ) {
         // A chip shows the color that buttons really have, also when it is the one of the theme.
-        const color = value ?? themeValue(theme, name)!;
+        const color = value ?? themeColor(theme, name);
         q<HTMLElement>(`[data-color-chip="${name}"]`).style.setProperty('--chip', color);
         q<HTMLInputElement>(`[data-color-picker="${name}"]`).value = color;
-        const field = q<HTMLInputElement>(`[data-color-field="${name}"]`);
-        field.value = settings[name] ?? '';
+        if (name === wrong) continue;
+        q<HTMLInputElement>(`[data-color-field="${name}"]`).value = settings[name] ?? '';
       }
     }
-    return { accepted: css ? colors : noColors, css, settings: own };
+    const accepted = css
+      ? { primary: own.primary ?? '', primaryDark: own['primary-dark'] ?? '' }
+      : noColors;
+    return { accepted, css, settings: own };
   };
 
   const stateOf = (look: Look, accepted: typeof noColors) => ({
@@ -213,8 +237,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     text('[data-group-values="theme"]', card(look.theme).dataset.label!);
     text('[data-group-values="color"]', color);
     text('[data-group-values="details"]', iconLabel(iconsOf(look)));
-    const off = (selector: string, disabled: boolean): void =>
-      q(selector).setAttribute('aria-disabled', String(disabled));
+    const off = (selector: string, disabled: boolean): void => {
+      for (const button of all(selector)) button.setAttribute('aria-disabled', String(disabled));
+    };
     off('[data-undo]', !history.past.length);
     off('[data-redo]', !history.future.length);
     off('[data-reset]', sameLook(look, start) && !locks.size);
@@ -222,9 +247,9 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
 
   const sync = async (): Promise<void> => {
     const id = ++renders;
-    const { look } = history;
-    const color = await checkColor(id, look);
+    const color = await checkColor(id, history.look);
     if (id !== renders) return;
+    const { look } = history;
     const selected = card(look.theme);
     const data = selected.dataset;
     selected.checked = true;
@@ -248,7 +273,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     radio('icons', icons)!.checked = true;
     radio('screen', screen)!.checked = true;
     radio('scheme', scheme())!.checked = true;
-    text('[data-current="theme"]', data.label!);
     text('[data-current="icons"]', iconLabel(icons));
     root.dataset.scheme = scheme();
     showChanges(look);
@@ -261,7 +285,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }
     full.href = url.href;
     text('[data-written-preset]', `"preset": "${look.theme}"`);
-    text('[data-written-skill]', `.agents/skills/fresh-ui-theme-${look.theme}/`);
+    text('[data-written-skill]', `fresh-ui-theme-${look.theme}`);
     text('[data-icon-provider]', `<IconProvider iconSet={ICON_SETS.${icons}}>`);
     const custom = icons !== DEFAULT_ICON_LIBRARY;
     q<HTMLElement>('[data-icon-note]').hidden = !custom;
@@ -272,10 +296,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const value = own?.code ?? data.code!;
     text('[data-written-config]', `"style": "style-utility"${own?.config ?? ''}`);
     code.value = value;
-    for (const node of all('[data-preset-command]')) {
-      node.textContent = node.textContent!.replace(/ns2_[\w.-]+/, value)
-        .replaceAll(/fresh-ui-theme-[\w-]+/g, `fresh-ui-theme-${look.theme}`);
-    }
+    text('[data-written-code]', value);
     const share = new URL(location.href);
     share.searchParams.set('preset', value);
     globalThis.history.replaceState(null, '', share);
@@ -284,37 +305,43 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     sync().catch(fail);
   };
 
-  /** Read the result out once, half a second after the last change. */
+  /** Read the result out once, when it is there and half a second passed without a change. */
   let reading: ReturnType<typeof setTimeout> | undefined;
-  const readOut = (): void => {
+  const updateAndRead = async (): Promise<void> => {
     clearTimeout(reading);
+    const id = renders + 1;
+    await sync();
+    if (id !== renders) return;
     reading = setTimeout(() => {
       const current = (key: string): string => q(`[data-current="${key}"]`).textContent!;
       text(
         '[data-builder-result]',
-        `${current('theme')}. Brand: ${current('primary')}. Icons: ${current('icons')}.`,
+        `${card(history.look.theme).dataset.label}. Brand: ${current('primary')}. In dark mode: ${
+          current('primary-dark')
+        }. Icons: ${current('icons')}.`,
       );
     }, 500);
   };
   const apply = (look: Look, dragged?: 'primary' | 'primary-dark'): void => {
     history = record(history, look, dragged);
-    update();
-    readOut();
+    updateAndRead().catch(fail);
   };
   const step = (move: typeof undo): void => {
+    const next = move(history);
+    if (next.look === history.look) return;
     say('');
-    history = move(history);
-    update();
-    readOut();
+    history = next;
+    updateAndRead().catch(fail);
   };
-  const takeTheme = (theme: string): void =>
-    apply(switchTheme(history.look, theme, locks, themeValue));
+  const change = (name: 'primary' | 'primary-dark' | 'icons', value: string): Look =>
+    changeSetting(history.look, name, value, locks, shown);
+  const takeTheme = (theme: string): void => apply(switchTheme(history.look, theme, locks, shown));
   const takeShuffle = (): void => {
     const look = shuffle(history.look, locks, {
       themes: themes.map(({ value }) => value),
       colors: BRAND_CHOICES.map(({ color }) => color),
       icons: ICON_LIBRARIES.map(({ id }) => id),
-    }, themeValue);
+    }, shown);
     say(sameLook(look, history.look) ? 'Every setting is locked, so shuffle changes nothing.' : '');
     apply(look);
   };
@@ -341,7 +368,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     say('');
     if (name === 'theme') takeTheme(value);
     else if (name === 'primary' || name === 'icons') {
-      apply(withSetting(history.look, name, value));
+      apply(change(name, value));
     } else if (name === 'screen') {
       screen = value;
       update();
@@ -383,10 +410,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
 
   for (const name of ['primary', 'primary-dark'] as const) {
     const recolor = (event: Event, dragged?: typeof name): void =>
-      apply(
-        withSetting(history.look, name, (event.target as HTMLInputElement).value.trim()),
-        dragged,
-      );
+      apply(change(name, (event.target as HTMLInputElement).value.trim()), dragged);
     const picker = q<HTMLInputElement>(`[data-color-picker="${name}"]`);
     picker.addEventListener('input', (event) => recolor(event, name));
     picker.addEventListener('change', (event) => recolor(event));
@@ -397,7 +421,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     for (const button of all(selector)) button.addEventListener('click', () => action(button));
   };
   onClick('[data-back]', (button) => {
-    apply(withSetting(history.look, button.dataset.back as 'icons', ''));
+    apply(change(button.dataset.back as 'icons', ''));
     // The button goes away, so the focus moves to the row that it belongs to.
     button.closest('[data-setting]')!.querySelector<HTMLElement>('summary')!.focus();
   });
@@ -419,7 +443,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   root.addEventListener('keydown', (event) => {
     const target = event.target as HTMLElement;
     const typing = target.matches('textarea, input:not([type="radio"], [type="color"])');
-    if (typing || event.altKey || event.defaultPrevented) return;
+    if (typing || waiting || event.altKey || event.defaultPrevented) return;
     const key = event.key.toLowerCase();
     if (event.ctrlKey || event.metaKey) {
       if (key !== 'z') return;
@@ -433,7 +457,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   q('[data-builder-controls]').addEventListener('submit', (event) => event.preventDefault());
 
   const lockAll = (locked: boolean): void => {
-    for (const control of all<HTMLFieldSetElement>('[data-builder-lock]')) {
+    waiting = locked;
+    for (const control of all<HTMLButtonElement>('[data-builder-lock]')) {
       control.disabled = locked;
     }
   };
@@ -448,8 +473,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       lockAll(false);
     }
     const id = renders + 1;
-    await sync();
-    readOut();
+    await updateAndRead();
     // A change that the reader made in the meantime has its own message.
     if (id !== renders) return;
     showCodeError('');

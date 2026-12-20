@@ -1,6 +1,8 @@
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { THEME_SETTINGS } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
+  changeSetting,
+  discard,
   findSettings,
   INITIAL_VALUES,
   type Look,
@@ -21,8 +23,11 @@ const COLORS: Readonly<Record<string, string>> = {
   'studio-cloud': '#0a6ed1',
   'studio-signal': '#c8f04b',
 };
-const themeValue = (theme: string, name: string): string | undefined =>
-  name === 'icons' ? undefined : COLORS[theme] + (name === 'primary' ? '' : 'dark');
+/** The value that a setting shows: the one of the theme, or a dark color made from an own one. */
+const shown = (look: Look) => (name: string): string | undefined =>
+  name === 'icons'
+    ? undefined
+    : (look.settings.primary ?? COLORS[look.theme]) + (name === 'primary' ? '' : 'dark');
 const CHOICES = {
   themes: Object.keys(COLORS),
   colors: ['#2563eb', '#dc2626', '#16a34a'],
@@ -81,23 +86,41 @@ Deno.test('the history has a limit', () => {
   assertEquals(history.past[0].settings.primary, '#49');
 });
 
-Deno.test('another theme keeps own settings, and a lock keeps the value of the theme before', () => {
+Deno.test('a value that turned out to be wrong leaves no step behind', () => {
+  const typed = record(startHistory(cloud), withSetting(cloud, 'primary', 'not-a-color'));
+  assertEquals(discard(typed, 'primary'), { ...startHistory(cloud), dragged: undefined });
+  // After an own color, the step before stays, and so does the rest of the look.
+  const blue = withSetting(withSetting(cloud, 'primary', '#2563eb'), 'icons', 'sharp');
+  const wrong = record(record(startHistory(cloud), blue), withSetting(blue, 'primary', 'blu'));
+  const { past, look } = discard(wrong, 'primary');
+  assertEquals([past, look], [[cloud, blue], withSetting(cloud, 'icons', 'sharp')]);
+});
+
+Deno.test('another theme keeps own settings, and a lock keeps the value that shows now', () => {
   const own = withSetting(withSetting(utility, 'primary', '#2563eb'), 'icons', 'sharp');
-  assertEquals(switchTheme(own, 'studio-cloud', new Set(), themeValue).settings, own.settings);
-  assertEquals(switchTheme(cloud, 'studio-signal', new Set(), themeValue).settings, {});
-  assertEquals(switchTheme(cloud, 'studio-signal', new Set(['primary', 'icons']), themeValue), {
-    theme: 'studio-signal',
-    settings: { primary: '#0a6ed1' },
+  const into = (look: Look, theme: string, ...locks: PartName[]) =>
+    switchTheme(look, theme, new Set(locks), shown(look)).settings;
+  assertEquals(into(own, 'studio-cloud'), own.settings);
+  assertEquals(into(cloud, 'studio-signal'), {});
+  assertEquals(into(cloud, 'studio-signal', 'primary', 'icons'), { primary: '#0a6ed1' });
+  assertEquals(into(cloud, 'studio-signal', 'primary-dark'), { 'primary-dark': '#0a6ed1dark' });
+  // Each theme can make another dark color from the same brand color.
+  assertEquals(into(own, 'studio-cloud', 'primary-dark'), {
+    ...own.settings,
+    'primary-dark': '#2563ebdark',
   });
-  assertEquals(
-    switchTheme(cloud, 'studio-signal', new Set(['primary-dark']), themeValue).settings,
-    { 'primary-dark': '#0a6ed1dark' },
-  );
-  // The color for dark mode follows from an own brand color, so there is nothing to keep.
-  assertEquals(
-    switchTheme(own, 'studio-cloud', new Set(['primary-dark']), themeValue).settings,
-    own.settings,
-  );
+});
+
+Deno.test('another brand color leaves a locked color for dark mode alone', () => {
+  const change = (look: Look, value: string, ...locks: PartName[]) =>
+    changeSetting(look, 'primary', value, new Set(locks), shown(look)).settings;
+  assertEquals(change(cloud, '#2563eb'), { primary: '#2563eb' });
+  assertEquals(change(cloud, '#2563eb', 'primary-dark'), {
+    primary: '#2563eb',
+    'primary-dark': '#0a6ed1dark',
+  });
+  const both = { ...cloud, settings: { primary: '#111111', 'primary-dark': '#eeeeee' } };
+  assertEquals(change(both, '', 'primary-dark'), { 'primary-dark': '#eeeeee' });
 });
 
 Deno.test('shuffle changes the look each time and leaves locked parts alone', () => {
@@ -108,10 +131,14 @@ Deno.test('shuffle changes the look each time and leaves locked parts alone', ()
     const random = numbers(mask + 1);
     let look = start;
     for (let round = 0; round < 25; round++) {
-      const next = shuffle(look, locks, CHOICES, themeValue, random);
+      const next = shuffle(look, locks, CHOICES, shown(look), random);
       if (locks.has('theme')) assertEquals(next.theme, look.theme);
       else assertNotEquals(next.theme, look.theme);
       if (locks.has('primary')) assertEquals(next.settings.primary, look.settings.primary);
+      if (locks.has('primary-dark')) {
+        const before = look.settings['primary-dark'] ?? shown(look)('primary-dark');
+        assertEquals(next.settings['primary-dark'] ?? shown(next)('primary-dark'), before);
+      }
       if (locks.has('icons')) assertEquals(next.settings.icons, look.settings.icons);
       else assertNotEquals(next.settings.icons ?? 'lucide', look.settings.icons ?? 'lucide');
       if (locks.size === parts.length) assertEquals(next, look);

@@ -18,7 +18,10 @@ import { COMPONENT_STYLES, DEFAULT_ICON_LIBRARY } from './catalog.ts';
 export interface BuilderChoice {
   readonly theme: string;
   readonly settings: ThemeSettings;
-  /** A theme code is the whole look. An earlier code or a theme id leaves the colors as they are. */
+  /**
+   * A theme code is the whole look. An earlier code or a theme id says nothing about the colors, so
+   * they stay. `settings` then has only what the input names, also when it is the default.
+   */
   readonly complete: boolean;
 }
 
@@ -54,6 +57,7 @@ export async function readChoice(
     throw new Error('Only Utility component style is available.');
   }
   if (font) throw new Error('This builder uses the fonts supplied by each preset.');
-  // The code of the choice checks the icon set and leaves out the default one.
-  return { ...parseThemeCode(formatThemeCode({ theme, settings: { icons } })), complete: false };
+  // Writing the code checks the icon set.
+  formatThemeCode({ theme, settings: { icons } });
+  return { theme, settings: icons ? { icons } : {}, complete: false };
 }

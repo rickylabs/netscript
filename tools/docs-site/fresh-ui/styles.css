@@ -54,7 +54,7 @@
 .ns-import { display: grid; gap: var(--ns-space-2); margin-top: var(--ns-space-3); padding: var(--ns-space-3); border: 1px solid var(--ns-border); background: var(--ns-surface); font-size: var(--ns-text-sm); }
 .ns-import__row { display: flex; gap: var(--ns-space-2); }
 .ns-import p { font-size: var(--ns-text-caption); line-height: var(--ns-leading-caption); }
-.ns-import:has([aria-invalid='true']) p, .ns-builder .ns-color__message { color: var(--ns-destructive-text); font-weight: var(--ns-weight-strong); }
+.ns-import:has([aria-invalid='true']) p, .ns-builder .ns-color__message[data-tone='error'] { color: var(--ns-destructive-text); font-weight: var(--ns-weight-strong); }
 .ns-find { position: relative; margin-block: var(--ns-space-3) var(--ns-space-6); }
 .ns-find .ns-glyph { position: absolute; inset-block-start: 10px; inset-inline-start: 11px; color: var(--ns-muted-fg); pointer-events: none; }
 .ns-builder .ns-find input { height: 38px; padding-inline-start: 36px; }
@@ -82,11 +82,14 @@
 .ns-lock { color: var(--ns-muted-fg); }
 .ns-lock[aria-pressed='true'] { color: var(--ns-fg); }
 .ns-lock[aria-pressed='true'] > .ns-lock__open, .ns-lock[aria-pressed='false'] > .ns-lock__closed { display: none; }
-.ns-set--theme > .ns-lock { position: absolute; inset-block-start: -42px; inset-inline-end: 98px; }
-/* With a mouse, an open lock shows on the row under the pointer or with the focus. */
+.ns-group-frame { position: relative; }
+.ns-group-frame > .ns-lock { position: absolute; z-index: 1; inset-block-start: 11px; inset-inline-end: 22px; }
+.ns-group-frame .ns-group__count { margin-inline-end: 28px; }
+.ns-group-frame:has(> .ns-group[hidden]) { display: none; }
+/* With a mouse, an open lock shows on the row under the pointer, with the focus and on a changed row. */
 @media (hover: hover) {
-  .ns-set:not(:hover, :focus-within) > .ns-set__actions > .ns-lock[aria-pressed='false'],
-  .ns-group:not(:hover, :focus-within) .ns-set--theme > .ns-lock[aria-pressed='false'] { opacity: 0; }
+  .ns-set:not(:hover, :focus-within, [data-changed]) > .ns-set__actions > .ns-lock[aria-pressed='false'],
+  .ns-group-frame:not(:hover, :focus-within) > .ns-lock[aria-pressed='false'] { opacity: 0; }
 }
 
 /* Choices */
@@ -157,7 +160,8 @@
 .ns-builder .ns-pair-table th:first-child { color: transparent; font-size: 0; }
 .ns-builder .ns-pair-table :is(th, td):nth-child(n + 3) { padding-inline: var(--ns-space-2) 0; font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
 .ns-builder .ns-pair-table code { padding: 0; background: none; font-size: inherit; line-height: var(--ns-leading-caption); }
-.ns-pair-table small { color: var(--ns-muted-fg); }
+.ns-pair-table summary { width: fit-content; color: var(--ns-muted-fg); text-decoration: underline; text-underline-offset: 3px; }
+.ns-pair-table details code { display: block; }
 .ns-sample { display: grid; place-items: center; inline-size: 30px; block-size: 22px; border: 1px solid var(--ns-border-subtle); background: var(--sample-bg); color: var(--sample); font-weight: var(--ns-weight-strong); }
 .ns-keys { border-top: 1px solid var(--ns-fg); font-size: var(--ns-text-sm); }
 .ns-keys > summary { display: flex; align-items: center; min-height: 44px; color: var(--ns-muted-fg); }
@@ -206,18 +210,22 @@
 .ns-terminal__head { display: flex; align-items: center; gap: var(--ns-space-2); padding-inline: var(--ns-space-3) var(--ns-space-1); border-bottom: 1px solid var(--ns-border-subtle); font: var(--ns-text-caption) / 1 var(--ns-font-mono); }
 .ns-terminal__head > .ns-icon-button { margin-inline-start: auto; }
 .ns-builder .ns-terminal pre { margin: 0; padding: var(--ns-space-3); border: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* A code stays on one line where it fits. Only a longer one breaks. */
+.ns-terminal [data-written-code], .ns-terminal [data-written-skill] { display: inline-block; max-width: 100%; }
 .ns-builder .ns-terminal code { padding: 0; background: none; color: var(--ns-fg); font: var(--ns-text-sm) / var(--ns-leading-body) var(--ns-font-mono); }
 .ns-files { font-size: var(--ns-text-sm); }
-.ns-files > summary { width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+.ns-files > summary { display: flex; align-items: center; gap: var(--ns-space-2); width: fit-content; min-height: 32px; }
+.ns-files > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ns-files[open] > summary { margin-bottom: var(--ns-space-3); }
-.ns-builder .ns-files ul { display: grid; gap: var(--ns-space-2); margin: 0 0 var(--ns-space-3); padding: 0; list-style: none; font-size: var(--ns-text-caption); }
-.ns-builder .ns-files li { display: grid; gap: 2px; margin: 0; }
+.ns-builder .ns-files ul { display: grid; margin: 0 0 var(--ns-space-3); padding: 0; list-style: none; font-size: var(--ns-text-caption); }
+.ns-builder .ns-files li { display: grid; gap: 2px; margin: 0; padding-block: var(--ns-space-2); border-bottom: 1px solid var(--ns-border-subtle); }
 .ns-files li > span { color: var(--ns-muted-fg); line-height: var(--ns-leading-caption); }
 .ns-builder .ns-files li code { padding: 0; background: none; font-size: inherit; }
 .ns-files .ns-terminal { margin-bottom: var(--ns-space-2); }
 .ns-code { display: flex; align-items: center; gap: var(--ns-space-2) var(--ns-space-3); margin-top: var(--ns-space-2); }
 .ns-code > label { flex: none; font-size: var(--ns-text-sm); font-weight: var(--ns-weight-strong); }
 .ns-builder .ns-code textarea { display: block; flex: 1; resize: none; background: var(--ns-code-bg); font-family: var(--ns-font-mono); overflow-wrap: anywhere; field-sizing: content; }
+@supports not (field-sizing: content) { .ns-builder .ns-code textarea { height: 5.5em; resize: vertical; } }
 .ns-code__actions { display: flex; flex: none; flex-wrap: wrap; gap: var(--ns-space-2); }
 .ns-builder__bar { display: none; }
 
@@ -237,21 +245,23 @@
 }
 @media (max-width: 960px) {
   /* The preview comes first. Its lower part stays on the screen while the settings scroll by. */
-  .ns-builder { --kept: 30dvh; display: grid; grid-template: 'stage' auto 'settings' auto 'output' auto 'bar' auto / minmax(0, 1fr); margin-top: var(--ns-space-6); }
+  .ns-builder { --kept: 30dvh; display: flex; flex-direction: column; align-items: stretch; margin-top: var(--ns-space-6); }
+  .ns-builder__view { order: -1; }
   .ns-builder__window { height: min(620px, 72dvh); }
   .ns-builder__frame, .ns-builder[data-width='phone'] .ns-builder__frame { width: 100%; height: 100%; margin: 0; border: 0; scale: 1; }
   .ns-builder [data-seg='width'], .ns-builder__toolbar .ns-button, .ns-panel-head [data-shuffle] { display: none; }
-  .ns-builder__bar { grid-area: bar; position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; gap: var(--ns-space-3); margin-inline: calc(var(--ns-space-4) * -1); padding: var(--ns-space-3) var(--ns-space-4); border-top: 1px solid var(--ns-fg); background: var(--ns-bg); }
+  .ns-builder__bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; gap: var(--ns-space-3); margin-inline: calc(var(--ns-space-4) * -1); padding: var(--ns-space-3) var(--ns-space-4); border-top: 1px solid var(--ns-fg); background: var(--ns-bg); }
   .ns-builder__bar > .ns-button:first-child { border-color: transparent; }
+  .ns-builder__bar > .ns-icon-button { margin-inline-end: auto; }
   .ns-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .ns-button { min-height: 44px; }
   .ns-icon-button, .ns-text-button { min-width: 44px; min-height: 44px; }
   .ns-seg span { min-height: 42px; }
-  .ns-row > summary { grid-template-columns: 116px minmax(0, 1fr) auto; min-height: 52px; }
+  .ns-row > summary { grid-template-columns: 124px minmax(0, 1fr) auto; min-height: 52px; }
   .ns-set__actions { inset-block-start: 4px; }
   .ns-set:has(> .ns-set__actions) .ns-row__value { padding-inline-end: 48px; }
   .ns-set[data-changed]:has(> .ns-set__actions) .ns-row__value { padding-inline-end: 92px; }
-  .ns-set--theme > .ns-lock { inset-block-start: -48px; }
+  .ns-group-frame > .ns-lock { inset-block-start: 5px; }
   .ns-builder .ns-find input { height: 44px; }
   .ns-find .ns-glyph { inset-block-start: 14px; }
   .ns-code { flex-wrap: wrap; }
@@ -261,9 +271,13 @@
   .ns-color__row input[type='color'] { height: auto; }
 }
 @media (max-width: 960px) and (min-height: 640px) {
-  .ns-builder__view { display: contents; }
-  .ns-builder__stage { grid-area: stage; }
-  .ns-builder__stage { z-index: 1; top: calc(var(--docs-topbar-height) + var(--kept) - min(620px, 72dvh) - 52px); padding-bottom: var(--ns-space-2); background: var(--ns-bg); }
+  /* Only the window stays, so the height of the buttons and messages above it does not matter. */
+  .ns-builder__view, .ns-builder__stage { display: contents; }
+  .ns-builder__toolbar, .ns-builder__status, .ns-builder__window { order: -1; }
+  .ns-builder__toolbar { margin-bottom: 0; }
+  .ns-builder__status { margin-block: calc(var(--ns-space-6) * -1) calc(var(--ns-space-3) - var(--ns-space-6)); }
+  .ns-builder__status:not(:empty) { margin-block: calc(var(--ns-space-3) - var(--ns-space-6)); }
+  .ns-builder__window { flex: none; position: sticky; z-index: 1; top: calc(var(--docs-topbar-height) + var(--kept) - min(620px, 72dvh)); box-shadow: 0 var(--ns-space-2) 0 var(--ns-bg); }
   .ns-builder__output { position: relative; z-index: 1; background: var(--ns-bg); }
   .ns-builder__panel :is(summary, button, input, label) { scroll-margin-top: calc(var(--docs-topbar-height) + var(--kept) + var(--ns-space-4)); scroll-margin-bottom: 88px; }
 }
@@ -271,4 +285,5 @@
 @media (max-width: 600px) {
   .ns-component-index { columns: 1; }
   .ns-options--accent, .ns-options--radius { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ns-options--brand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }

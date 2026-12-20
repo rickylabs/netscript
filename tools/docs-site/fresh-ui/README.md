@@ -30,7 +30,7 @@ the numbers on them agree. The screens compose copy-mode registry components thr
 `@app/components/ui/` and the `SidebarToggle` island; `preview.css` adds only layout glue with
 `--ns-*` tokens. On a wide screen the preview is laid out at 1,040 px or more and drawn smaller, so it
 shows the desktop layout. On a narrow screen the settings follow the preview, and a bar at the bottom
-holds undo, shuffle and the copy button.
+holds shuffle, undo and the copy button.
 
 | Module | Holds |
 | --- | --- |
@@ -49,7 +49,12 @@ default page and the link of a theme therefore need no catalog request.
   theme, and the header of a group counts its changes. A new setting needs an entry in
   `SETTING_GROUPS`. `generate_test.ts` fails when a setting of the theme code has no row.
 - **Locks and shuffle.** Shuffle draws a theme, a brand color and an icon set at random. A locked row
-  keeps its value, also when another theme is selected.
+  keeps the value that it shows, also when that value came from the theme or follows from the brand
+  color. The lock writes it into the code as soon as another theme or brand color would change it.
+  This holds for a theme card, shuffle, a theme id and an earlier `ns1_` code. A full theme code
+  replaces everything.
+- **Invalid colors.** An input that is not a color stays in its field with a message. The look, the
+  code and the history do not take it.
 - **Undo.** The history holds the theme and its settings. Moves of a color picker are one step.
   Light or dark, the screen and the width belong to the preview. They have no step, and a shared link
   leaves them out.

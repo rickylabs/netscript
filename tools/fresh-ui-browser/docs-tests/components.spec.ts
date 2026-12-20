@@ -201,7 +201,7 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toHaveAccessibleDescription(/^This is not a theme code/);
   // Another message leaves the error, and a change of the text takes it away.
-  await page.getByRole('button', { name: 'Copy a link' }).click();
+  await page.getByRole('button', { name: 'Copy link' }).click();
   await expect(page.locator('[data-builder-status]')).not.toBeEmpty();
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await field.fill('ns');
@@ -288,7 +288,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(picker).toHaveValue('#ffff00');
   // A separate color for dark mode joins the code and the link.
   await openRow(page, 'primary-dark');
-  const darkField = page.getByLabel('Brand in dark: color value');
+  const darkField = page.getByLabel('Brand in dark mode: color value');
   await darkField.fill('#7c3aed');
   await darkField.press('Enter');
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffff00.primary-dark-7c3aed');
@@ -303,7 +303,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
     has: page.locator(`input[name="scheme"][value="${started}"]`),
   }).click();
   // Each row goes back on its own, and the focus stays on the row.
-  for (const name of ['Brand in dark', 'Brand']) {
+  for (const name of ['Brand in dark mode', 'Brand']) {
     await page.getByRole('button', { name: `${name}: back to the theme`, exact: true }).click();
   }
   await expect(page.locator('[data-pick="primary"] > summary')).toBeFocused();
@@ -322,10 +322,25 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(field).toHaveAccessibleDescription(/^Invalid color "not-a-color"/);
   await expect(darkField).toHaveAttribute('aria-invalid', 'false');
   await expect(picker).toHaveValue(themeColor);
-  await expect(page.locator('[data-pairs-title]')).toHaveText('Your color is not checked');
   await expect(code).toHaveValue('ns2_studio-utility');
   await expect.poll(primary).toEqual(original);
-  // A code is the whole theme. A theme name keeps the own settings.
+  // So no part of the panel shows it as the value, and it does not come along to another theme.
+  await expect(page.locator('[data-current="primary"]')).toHaveText('From the theme');
+  await expect(page.locator('[data-group-count="color"]')).toHaveText('');
+  await expect(page.locator('[data-pairs-title]')).toHaveText('All colors readable');
+  await expect(field).toHaveValue('not-a-color');
+  // A wrong color for dark mode leaves the other one in place.
+  await field.fill('#ffd400');
+  await field.press('Enter');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  await darkField.evaluate((input: HTMLInputElement) => {
+    input.value = 'blu';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(darkField).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveAttribute('aria-invalid', 'false');
+  await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
+  // A code is the whole theme. A theme id keeps the own settings.
   const open = codeInput(page);
   const status = page.locator('[data-builder-status]');
   await openCode(page, 'ns2_bloom.icons-sharp.primary-ffd400');
@@ -370,7 +385,7 @@ test('a color check that does not load keeps the builder usable and the color in
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
   expect(sources).toHaveLength(1);
   await pick(page, 'theme', 'cupertino');
-  await expect(title).toHaveText('Your color is not checked');
+  await expect(title).toHaveText('Your color could not be checked');
   await expect(root).toHaveAttribute('data-preset', 'cupertino');
   await expect(checkedTheme(page)).toHaveValue('cupertino');
   await expect(code).toHaveValue('ns2_cupertino.primary-0b5fff');
@@ -382,7 +397,7 @@ test('a color check that does not load keeps the builder usable and the color in
   await page.route('**/brand-*.js', (route) => route.abort());
   await page.goto('create/?preset=ns2_studio-utility.primary-0b5fff');
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
-  await expect(title).toHaveText('Your color is not checked');
+  await expect(title).toHaveText('Your color could not be checked');
   await expect(code).toHaveValue('ns2_studio-utility.primary-0b5fff');
   await pick(page, 'theme', 'bloom');
   await expect(root).toHaveAttribute('data-preset', 'bloom');
@@ -406,6 +421,13 @@ test('a choice made while a theme code loads is not lost', async ({ page }) => {
   const bloom = page.locator('input[name="theme"][value="bloom"]');
   await openCode(page, 'ns2_tonal.icons-sharp');
   await expect(bloom).toBeDisabled();
+  for (const name of ['undo', 'redo', 'reset', 'shuffle']) {
+    for (const button of await page.locator(`[data-${name}]`).all()) {
+      await expect(button).toBeDisabled();
+    }
+  }
+  // A shortcut does not get around that.
+  await page.locator('[data-builder]').dispatchEvent('keydown', { key: 'r', bubbles: true });
   held.resolve();
   await expect(code).toHaveValue('ns2_tonal.icons-sharp');
   await expect(bloom).toBeEnabled();

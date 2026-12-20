@@ -31,7 +31,7 @@ export interface BrandPart {
   readonly label: string;
   /** The color that the part uses, in hex. */
   readonly color: string;
-  /** Contrast with the background of the part. */
+  /** The lowest contrast of the part with a background that it stands on. */
   readonly ratio?: number;
   /** The reader's color has too little contrast here, so the part uses the closest shade. */
   readonly adjusted: boolean;
@@ -57,7 +57,9 @@ export interface BrandOutcome {
 }
 
 /** Names of the remaining roles that can get another shade. */
-const ROLE_LABELS: Readonly<Record<string, string>> = { 'terminal-key-border': 'Key borders' };
+const ROLE_LABELS: Readonly<Record<string, string>> = {
+  'terminal-key-border': 'Key borders',
+};
 
 function brandParts(
   scheme: CssTokenScheme,
@@ -74,15 +76,26 @@ function brandParts(
   const ring = measured('ring/bg');
   const link = shades.get('primary-text') ?? primary;
   const page = measured('fg/bg').background;
+  const linkRatios = contrast.results
+    .filter((row) => row.scheme === scheme && row.foreground === link && row.minimum > 3)
+    .map((row) => row.ratio);
   const adjusted = (role: string): boolean => shades.has(role);
-  const known = ['primary', 'primary-text', 'ring'];
+  const known = ['primary', 'primary-fg', 'primary-text', 'ring'];
   return [
     { label: 'Buttons', color: primary, adjusted: adjusted('primary') },
-    { label: 'Text on buttons', color: label.foreground, ratio: label.ratio, adjusted: false },
+    {
+      label: 'Text on buttons',
+      color: label.foreground,
+      ratio: label.ratio,
+      adjusted: adjusted('primary-fg'),
+    },
     {
       label: 'Links',
       color: link,
-      ratio: leastContrast(parseBrandColor(link), [parseBrandColor(page)]),
+      ratio: Math.min(
+        leastContrast(parseBrandColor(link), [parseBrandColor(page)]),
+        ...linkRatios,
+      ),
       adjusted: adjusted('primary-text'),
     },
     { label: 'Focus ring', color: ring.foreground, ratio: ring.ratio, adjusted: adjusted('ring') },
@@ -128,14 +141,13 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
       },
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return {
-      ...unchanged(),
-      message: message.replace('--primary-dark', 'dark').replace('--primary ', ''),
-      ...(/^Invalid --primary/.test(message)
-        ? { invalid: message.startsWith('Invalid --primary-dark') ? 'primaryDark' : 'primary' }
-        : {}),
-    };
+    const reason = error instanceof Error ? error.message : String(error);
+    const message = reason.replace('--primary-dark', 'dark').replace('--primary ', '');
+    const wrong = reason.match(/^Invalid --primary(-dark)?/);
+    if (!wrong) return { ...unchanged(), message };
+    // The other color still applies.
+    const invalid = wrong[1] ? 'primaryDark' : 'primary';
+    return { ...applyBrand(existingCss, preset, { ...colors, [invalid]: '' }), message, invalid };
   }
 }
 

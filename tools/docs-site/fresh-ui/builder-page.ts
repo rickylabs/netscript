@@ -236,7 +236,9 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
         : ''
     }${BUILDER_FACETS.map(({ key }) => ` data-${key}="${e(facetValue(preset, key))}"`).join('')}>${
       thumb(preset)
-    }<span class="ns-theme-card__name">${e(label(preset).replace(/^Studio /, ''))}</span></label>`;
+    }<span class="ns-theme-card__name">${
+      e(label(preset)).replace(/^Studio /, '<span class="ns-sr-only">$&</span>')
+    }</span></label>`;
   const groups = PRESET_GROUPS.map(({ id, label: title }) => ({
     title,
     cards: presets.filter((p) => (p.group ?? presetGroup(p.id, p.language)) === id),
@@ -251,7 +253,9 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
     return setting(key, title, facetLabel(key, value), choices(key, title, options), { words });
   }).join('');
   return '<div class="ns-set ns-set--theme" data-setting="theme" data-words="Theme preset style start"><fieldset class="ns-choices"><legend class="ns-sr-only">Theme</legend>' +
-    `<div class="ns-theme-grid">${first.cards.map(card).join('')}${
+    `<p class="ns-caption">${first.title}</p><div class="ns-theme-grid">${
+      first.cards.map(card).join('')
+    }${
       more
         ? `<button type="button" class="ns-theme-card ns-theme-more" data-more-themes aria-expanded="false" aria-controls="ns-more-themes"><span class="ns-thumb" aria-hidden="true">+${more}</span><span class="ns-theme-card__name" data-more-label data-all="All themes">All themes</span></button>`
         : ''
@@ -261,7 +265,7 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
           cards.map(card).join('')
         }</div></div>`
       ).join('')
-    }</div></fieldset>${lockButton('theme', 'Theme')}</div>` +
+    }</div></fieldset></div>` +
     `<details class="ns-facets" data-facets><summary>Find a theme by color, corners or font<span class="ns-chevron" aria-hidden="true"></span></summary><p class="ns-caption">A choice selects the closest theme with that value.</p>${facets}</details>`;
 }
 
@@ -278,10 +282,10 @@ function colorGroup(preset: PresetChoice): string {
       key,
       title,
       FROM_THEME,
-      `<div class="ns-color">${body}<div class="ns-color__row"><input type="color" data-color-picker="${key}" aria-label="${title}: color picker" value="${color}"><input type="text" data-color-field="${key}" aria-label="${title}: color value" aria-describedby="ns-${key}-message ns-${key}-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Hex, OKLCH or a name"></div><p class="ns-color__message" id="ns-${key}-message" role="status" data-color-message="${key}"></p><dl class="ns-parts" data-color-parts="${scheme}"></dl><p class="ns-hint" id="ns-${key}-hint">${hint}</p></div>`,
+      `<div class="ns-color">${body}<div class="ns-color__row"><input type="color" data-color-picker="${key}" aria-label="${title}: color picker" value="${color}"><input type="text" data-color-field="${key}" aria-label="${title}: color value" aria-describedby="ns-${key}-message ns-${key}-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Hex, OKLCH or a name"></div><p class="ns-color__message" data-tone="error" id="ns-${key}-message" role="status" data-color-message="${key}"></p><dl class="ns-parts" data-color-parts="${scheme}"></dl><p class="ns-hint" id="ns-${key}-hint">${hint}</p></div>`,
       {
         own: true,
-        words: 'color accent primary buttons links',
+        words: 'color accent primary buttons links hex oklch contrast readable',
         visual: `<span class="ns-chip" data-color-chip="${key}" style="--chip:${color}"></span>`,
       },
     );
@@ -294,18 +298,18 @@ function colorGroup(preset: PresetChoice): string {
     'Brand',
     'light',
     choices('brand', 'Brand color', swatches),
-    'Buttons keep your color. Text, links and the focus ring use the closest shade with enough contrast.',
+    'Buttons keep your color. Text, links and the focus ring use the closest shade that is readable on every surface of the theme.',
   ) +
     field(
       'primary-dark',
-      'Brand in dark',
+      'Brand in dark mode',
       'dark',
       '',
       'Without a value, dark mode uses your brand color. It uses a lighter shade when that color has too little contrast on a dark page.',
     ) +
     `<details class="ns-pairs" data-pairs data-failed="The colors could not be checked. Reload this page to try again."><summary>${
       glyph('check')
-    }<span data-pairs-title data-readable="All colors readable" data-unchecked="Your color is not checked">All colors readable</span><span class="ns-pairs__more">Show all pairs</span></summary><div data-pairs-body role="region" aria-label="Contrast of all pairs"></div></details>`;
+    }<span data-pairs-title data-readable="All colors readable" data-unchecked="Your color could not be checked">All colors readable</span><span class="ns-pairs__more">Show all pairs</span></summary><div data-pairs-body role="region" aria-label="Contrast of all pairs"></div></details>`;
 }
 
 function detailsGroup(catalog: ComponentCatalog, current: string): string {
@@ -346,6 +350,11 @@ const copyButton = (kind: string, title: string, className = ''): string =>
     glyph(kind === 'link' ? 'link' : 'copy')
   }<span data-copy-label>${title}</span></button>`;
 
+/** Mark the words of a command that change with the theme, so that each stays on one line. */
+const written = (value: string): string =>
+  e(value).replaceAll(/ns2_[\w.-]+/g, '<span data-written-code>$&</span>')
+    .replaceAll(/fresh-ui-theme-[\w-]+/g, '<span data-written-skill>$&</span>');
+
 /** What a reader does with the theme: a new app, an existing app or a task for a coding agent. */
 function commandSection(cli: string, preset: PresetChoice): string {
   const block = (kind: string, title: string, value: string): string =>
@@ -353,10 +362,11 @@ function commandSection(cli: string, preset: PresetChoice): string {
       glyph('terminal')
     }<span>${title}</span><button type="button" class="ns-icon-button" data-copy="${kind}" aria-label="Copy: ${title}" title="Copy" data-builder-lock disabled>${
       glyph('copy')
-    }</button></div><pre><code data-preset-command="${kind}">${e(value)}</code></pre></div>`;
+    }</button></div><pre><code data-preset-command="${kind}">${written(value)}</code></pre></div>`;
   const create = `${cli} init my-app --from shop --yes --preset ${preset.code}`;
   const apply = `${cli} ui:apply --preset ${preset.code}`;
-  const guide = (file: string): string => `.agents/skills/fresh-ui-theme-${preset.id}/${file}`;
+  const guide = (file: string): string =>
+    `apps/my-app-web/.agents/skills/fresh-ui-theme-${preset.id}/${file}`;
   return '<section class="ns-builder__output" id="ns-command" aria-labelledby="ns-command-title">' +
     `<div class="ns-out-head"><h2 id="ns-command-title" tabindex="-1">Command</h2>${
       segmented('use', 'Use the theme in', [
@@ -366,10 +376,10 @@ function commandSection(cli: string, preset: PresetChoice): string {
       ])
     }</div>` +
     '<div data-command-for="new">' + block('new', 'Terminal', create) +
-    '<p class="ns-out-note">The command needs Deno and no installed CLI. It creates the shop starter. Leave out <code>--from shop</code> for an app without it.</p></div>' +
+    '<p class="ns-out-note">You need Deno, but no installed CLI. The command creates the shop starter. Leave out <code>--from shop</code> for an app without it.</p></div>' +
     '<div data-command-for="existing">' +
-    block('existing', 'Terminal, in the folder of the app', apply) +
-    '<details class="ns-files"><summary>Files that the command writes</summary><ul>' +
+    block('existing', 'Terminal, in the folder of your web app', apply) +
+    '<details class="ns-files"><summary>Files that the command writes<span class="ns-chevron" aria-hidden="true"></span></summary><ul>' +
     '<li><code>assets/tokens.css</code><span>and the files made from it: <code>theme-bridge.css</code>, <code>tokens.json</code>, <code>fonts.json</code>, <code>theme-preset.json</code>, <code>guest-tokens.css</code> and <code>mcp-ui-styles.json</code></span></li>' +
     `<li><code>tokens.config.json</code><span><code data-written-preset>"preset": "${
       e(preset.id)
@@ -377,11 +387,11 @@ function commandSection(cli: string, preset: PresetChoice): string {
     `<li><code>components.json</code><span><code data-written-config>"style": "${
       COMPONENT_STYLES[0].id
     }"</code></span></li>` +
-    `<li><code data-written-skill>.agents/skills/fresh-ui-theme-${
+    `<li><code>.agents/skills/<span data-written-skill>fresh-ui-theme-${
       e(preset.id)
-    }/</code><span>the design rules of the theme: <code>DESIGN.md</code> and <code>SKILL.md</code></span></li>` +
+    }</span>/</code><span>the design rules of the theme: <code>DESIGN.md</code> and <code>SKILL.md</code></span></li>` +
     '</ul><p class="ns-out-note">Your components and <code>tokens/semantic.tokens.json</code> stay as they are.</p></details>' +
-    '<details class="ns-files"><summary>Run it as a task</summary>' +
+    '<details class="ns-files"><summary>Run it as a task<span class="ns-chevron" aria-hidden="true"></span></summary>' +
     block(
       'task',
       'deno.json',
@@ -393,17 +403,15 @@ function commandSection(cli: string, preset: PresetChoice): string {
       'Prompt for a coding agent',
       `Create a NetScript app with this command:\n${create}\nBefore you change a page, read ${
         guide('DESIGN.md')
-      } and ${guide('SKILL.md')} in the folder of the web app.`,
+      } and ${guide('SKILL.md')}.`,
     ) + '</div>' +
     '<div class="ns-code"><label for="ns-preset-code">Theme code</label>' +
     `<textarea id="ns-preset-code" data-preset-code readonly rows="1" spellcheck="false">${
       e(preset.code)
-    }</textarea><span class="ns-code__actions">${copyButton('code', 'Copy the code')}${
-      copyButton('link', 'Copy a link')
+    }</textarea><span class="ns-code__actions">${copyButton('code', 'Copy code')}${
+      copyButton('link', 'Copy link')
     }</span></div>` +
-    `<p class="ns-out-note">The code is the whole theme. It lists only what differs from <span data-current="theme">${
-      e(label(preset))
-    }</span>. Run <code>netscript ui:preset read</code> in an app to get its code.</p>` +
+    `<p class="ns-out-note">The code names the theme and each setting that you changed. Run <code>netscript ui:preset read</code> in an app to get its code.</p>` +
     '<p class="ns-out-note" data-icon-note hidden>To use the icon set, wrap your layout in <code data-icon-provider>&lt;IconProvider iconSet={ICON_SETS.lucide}&gt;</code> from <code>@netscript/fresh-ui/primitives</code>.</p>' +
     '<p class="ns-out-note"><code>--minimum-dependency-age=0</code> lets Deno install a version that was published in the last 24 hours.</p>' +
     '<noscript><p>Enable JavaScript to change the theme. The command above uses Studio Utility.</p></noscript>' +
@@ -423,39 +431,42 @@ export function builderPage(
   }`;
   const previewSrc = `${SCREENS_URL}?component=${DEFAULT_SCREEN}&amp;theme=${DEFAULT_PRESET}`;
   const shuffleButton =
-    `<button type="button" class="ns-button" data-shuffle data-builder-lock disabled>${
+    `<button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" data-builder-lock disabled>${
       glyph('shuffle')
     }<span>Shuffle</span></button>`;
+
+  const undoButton =
+    `<button type="button" class="ns-icon-button" data-undo aria-disabled="true" aria-label="Undo" title="Undo" aria-keyshortcuts="Control+Z Meta+Z" data-builder-lock disabled>${
+      glyph('undo')
+    }</button>`;
 
   const panel = '<section class="ns-builder__panel" id="ns-settings" aria-label="Theme settings">' +
     '<p class="ns-jump"><a href="#ns-preview">Go to the preview</a><a href="#ns-command">Go to the command</a></p>' +
     '<div class="ns-panel-head" role="group" aria-label="Changes">' +
-    `<button type="button" class="ns-icon-button" data-undo aria-disabled="true" aria-label="Undo" title="Undo">${
-      glyph('undo')
-    }</button><button type="button" class="ns-icon-button" data-redo aria-disabled="true" aria-label="Redo" title="Redo">${
+    `${undoButton}<button type="button" class="ns-icon-button" data-redo aria-disabled="true" aria-label="Redo" title="Redo" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" data-builder-lock disabled>${
       glyph('redo')
-    }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" title="Start again with ${
+    }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" data-builder-lock disabled title="Start again with ${
       e(label(preset))
     }">Reset</button><button type="button" class="ns-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Open a code</button>${shuffleButton}</div>` +
-    '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link or theme name</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
+    '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link or theme id</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
     `<div class="ns-find">${
       glyph('search')
     }<input type="search" data-find aria-label="Find a setting" placeholder="Find a setting" autocomplete="off" spellcheck="false"></div><p class="ns-find__result" role="status" data-find-result></p>` +
     '<form data-builder-controls aria-label="Settings"><fieldset class="ns-builder__fields" data-builder-lock disabled><legend class="ns-sr-only">Settings</legend>' +
+    '<div class="ns-group-frame">' + lockButton('theme', 'Theme') +
     group('theme', 'Start from', themeGroup(presets, preset), {
       open: true,
       values: label(preset),
       count: `${presets.length} themes`,
-    }) +
+    }) + '</div>' +
     group('color', 'Color', colorGroup(preset), { open: true, values: FROM_THEME }) +
     group('details', 'Details', detailsGroup(catalog, icons.label), { values: icons.label }) +
     '</fieldset></form>' +
-    '<details class="ns-keys"><summary>Keyboard shortcuts</summary><dl><div><dt><kbd>R</kbd></dt><dd>Shuffle</dd></div><div><dt><kbd>D</kbd></dt><dd>Light or dark preview</dd></div><div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div><div><dt><kbd>Shift</kbd> + <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div></dl><p class="ns-hint">They work while the focus is in the builder and not in a text field.</p></details>' +
+    '<details class="ns-keys"><summary>Keyboard shortcuts</summary><dl><div><dt><kbd>R</kbd></dt><dd>Shuffle</dd></div><div><dt><kbd>D</kbd></dt><dd>Light or dark preview</dd></div><div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div><div><dt><kbd>Shift</kbd> + <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div></dl><p class="ns-hint">They work when the focus is in the builder, outside a text field.</p></details>' +
     '</section>';
 
-  const stage =
-    '<section class="ns-builder__stage" id="ns-preview" tabindex="-1" aria-label="Live preview">' +
-    '<div class="ns-builder__toolbar">' +
+  const stage = '<section class="ns-builder__stage" aria-label="Live preview">' +
+    '<div class="ns-builder__toolbar" id="ns-preview" tabindex="-1" role="group" aria-label="Preview settings">' +
     segmented('screen', 'Preview screen', SCREENS) +
     segmented('scheme', 'Preview scheme', [
       { id: 'light', label: 'Light' },
@@ -481,7 +492,7 @@ export function builderPage(
       `<div class="ns-builder-intro"><h1>Build your theme</h1><p>Start from one of ${presets.length} themes, then set your brand color and icons. The preview shows Acme, a sample shop built from Fresh UI components. One command creates an app with the theme.</p></div>` +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
-      }<div class="ns-builder__bar">${shuffleButton}${
+      }<div class="ns-builder__bar">${shuffleButton}${undoButton}${
         copyButton('command', 'Copy command', 'ns-button--primary')
       }</div><p class="ns-sr-only" role="status" data-builder-result></p></div>` +
       `<p class="ns-builder-foot">The builder offers all ${presets.length} shipped themes: ${
