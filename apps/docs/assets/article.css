@@ -2,6 +2,7 @@
 
 .docs-article {
   display: grid;
+  overflow-wrap: anywhere;
   grid-template-columns: minmax(0, var(--ns-prose-wide)) minmax(15rem, 1fr);
   column-gap: var(--ns-space-6);
   align-items: start;
@@ -58,6 +59,16 @@ h1 {
 
 .docs-lede code {
   font-size: 1.125rem;
+}
+
+.docs-code > pre {
+  padding: var(--ns-space-4);
+  background: var(--ns-code-bg);
+  font-size: var(--ns-text-sm);
+}
+
+.docs-figure iframe {
+  border: 1px solid var(--ns-border);
 }
 
 h2 {

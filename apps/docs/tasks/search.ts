@@ -79,7 +79,7 @@ export function entries(site: Site): Hit[] {
   return hits.map((hit) => hit.kind === 'Error' ? { ...hit, scope: 'Errors' } : hit);
 }
 
-// During migration, link to the current docs for exports and topics missing from the preview.
+// During migration, link to the current docs for topics missing from the preview.
 const topics: Record<string, string> = {
   'quickstart': 'install Deno Docker Aspire command not found starter project',
   'background-processing/workers': 'worker job runs twice retry idempotency delivery guarantees',
@@ -97,27 +97,6 @@ const topics: Record<string, string> = {
   'data-persistence/kv-queues-cron': 'cron queues KV',
   'cli-reference': 'netscript deploy uninstall',
 };
-function splitTableRow(line: string): string[] {
-  const cells: string[] = [];
-  let current = '';
-  for (let i = 0; i < line.length; i++) {
-    if (line[i] === '\\' && line[i + 1] === '|') {
-      current += '|';
-      i++;
-    } else if (line[i] === '|') {
-      cells.push(current.trim());
-      current = '';
-    } else {
-      current += line[i];
-    }
-  }
-  cells.push(current.trim());
-  // Trim outer empty cells from leading and trailing pipes.
-  if (cells[0] === '') cells.shift();
-  if (cells.at(-1) === '') cells.pop();
-  return cells;
-}
-
 function cleanMarkdownSummary(raw: string): string {
   return raw
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -179,34 +158,6 @@ async function currentPages(site: Site): Promise<Hit[]> {
         url,
         summary: 'Run the start command again.',
         scope: 'Errors',
-        current: true,
-      });
-    }
-  }
-  const dirs = await Array.fromAsync(Deno.readDir(new URL('reference/', root)));
-  for (const { name, isDirectory } of dirs.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!isDirectory) continue;
-    const key = 'reference/' + name;
-    const source = await Deno.readTextFile(new URL(key + '/index.md', root));
-    const page = stripQuotes(/^title: (.+)$/m.exec(source)?.[1] ?? name);
-    for (const line of source.split('\n')) {
-      if (!line.startsWith('|')) continue;
-      const cells = splitTableRow(line);
-      if (cells.length < 3) continue;
-      const symbol = /^`(\w+)`$/.exec(cells[0])?.[1];
-      if (!symbol) continue;
-      if (!/^(?:function|interface|type|type alias|class|const|enum)$/.test(cells[1])) continue;
-      const descriptionCell = cells.at(-1) ?? '';
-      const summary = cleanMarkdownSummary(
-        descriptionCell === '—' ? (cells[2] === '—' ? '' : cells[2]) : descriptionCell,
-      );
-      hits.push({
-        kind: 'Symbol',
-        name: symbol,
-        page,
-        url: address(key),
-        summary,
-        scope: 'Reference',
         current: true,
       });
     }

@@ -5,13 +5,18 @@
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
+import { generate } from '../../../tools/docs-site/fresh-ui/generate.ts';
+import { componentPages } from '../reference/components.ts';
 import { benchmarkStyles } from './benchmark-styles.ts';
+import { themeBuilder, writePreviews } from './fresh-ui.ts';
+import { REPO_ROOT, sourceAddress } from './options.ts';
 import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
 import { pageAddress, typesAddress } from '../content/links.ts';
-import { writeAgentFiles } from './agent-files.ts';
-import { APP_ROOT, writeSite } from './app.ts';
+import { withReference } from '../reference/site.ts';
+import { assertUses, generatedPages, readRecords, writeAgentFiles } from './agent-files.ts';
+import { APP_ROOT, readWrittenSite, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
 import {
   assertPageWeight,
@@ -29,29 +34,38 @@ const PAGE_LIMIT_MS = 30_000;
 const STOP_LIMIT_MS = 5_000;
 
 const started = performance.now();
-const site = await writeSite();
+const [reference, catalog] = await Promise.all([readRecords(), generate()]);
+const written = await readWrittenSite(new Set(['create']));
+assertUses(written.pages, reference);
+const generated = [
+  ...generatedPages(written, reference),
+  ...componentPages(catalog, written.baseUrl, sourceAddress(written.version)),
+];
+const input = { ...written, pages: [...written.pages, themeBuilder(catalog, written)] };
+const site = await writeSite(withReference(input, generated));
 await (await createBuilder({ root: APP_ROOT })).buildApp();
 
 await Deno.remove(DIST_DIR, { recursive: true }).catch(ignoreMissing);
 await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
 const keys = site.pages.map((page) => page.key);
 await savePages(keys);
+await writePreviews(catalog, site, DIST_DIR);
+await copyAssets(join(REPO_ROOT, 'docs/site/assets/fonts'), join(DIST_DIR, 'assets/fonts'));
 await buildSearch(site, DIST_DIR);
 
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
+  // The interactive builder has its own payload policy in tools/docs-site/fresh-ui.
+  if (key === 'create') continue;
   const page = join(key, 'index.html');
   const weight = await weighPage(DIST_DIR, page, site.baseUrl);
   assertPageWeight(page, weight, key === '' ? HOME_LIMITS : PAGE_LIMITS);
-  console.log(
-    `${page}: ${kilobytes(weight.scripts)} of scripts, ${kilobytes(weight.styles)} of styles`,
-  );
   for (const part of ['scripts', 'styles', 'fonts'] as const) {
     heaviest[part] = Math.max(heaviest[part], weight[part]);
   }
 }
 
-const agentFiles = await writeAgentFiles(site, DIST_DIR);
+const agentFiles = await writeAgentFiles(input, DIST_DIR, reference, generated);
 
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
