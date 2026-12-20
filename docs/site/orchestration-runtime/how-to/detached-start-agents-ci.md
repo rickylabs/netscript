@@ -57,7 +57,7 @@ Output:
     "appHostPath": "/path/to/my-app/aspire/apphost.mts",
     "appHostPid": 48219,
     "status": "running",
-    "sdkVersion": "17.0.0",
+    "sdkVersion": "17.0.2",
     "cliPid": 48218,
     "dashboardUrl": "<dashboard-url-from-aspire>",
     "logFilePath": "/path/to/logs/cli_apphost-48219.log"

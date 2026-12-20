@@ -17,7 +17,7 @@ follows a worker restart, event replay and saga compensation.
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Web apps", title: "Live dashboard, versioned SaaS, admin form", body: "Three service-backed web cases, with checked NetScript code and the usual alternatives.", href: "/comparisons/frontend/" },
   { eyebrow: "Backend work", title: "Order lifecycle, ERP sync, agent operations", body: "Three cases that cross durable runtimes and operational boundaries.", href: "/comparisons/backend/" },
-  { eyebrow: "Benchmarks", title: "PostgreSQL 18 at 1, 2 and 4 vCPUs", body: "Compare database routes and full applications. Inspect both trials, fixed-rate checks, CPU time, startup and image size.", href: "/comparisons/benchmarks/" }
+  { eyebrow: "Benchmarks", title: "PostgreSQL 18 at 1, 2 and 4 vCPUs", body: "Compare database routes and full applications, then web pages, cold starts, memory and built-in features.", href: "/comparisons/benchmarks/" }
 ] }) }}
 
 ## Capability table

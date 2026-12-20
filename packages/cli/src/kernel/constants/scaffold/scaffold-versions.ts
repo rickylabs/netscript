@@ -2,7 +2,7 @@
  * Version constants for scaffold dependencies.
  */
 export const SCAFFOLD_VERSIONS = {
-  ASPIRE_SDK: '17.0.0',
+  ASPIRE_SDK: '17.0.2',
   DOTNET_SDK: '10.0.0',
   NETSCRIPT_NUGET: '1.0.0',
   OTEL_COLLECTOR: '0.115.0',
