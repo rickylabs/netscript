@@ -86,7 +86,7 @@
   position: absolute;
   inset-inline: 0;
   inset-block-start: calc(-1 * var(--ns-border-width));
-  border-block-start: var(--ns-border-width) solid var(--ns-border);
+  border-block-start: var(--ns-border-width) solid var(--ns-border-subtle, var(--ns-border));
 }
 
 .ns-item [data-part='title'] a {

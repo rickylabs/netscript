@@ -22,12 +22,12 @@ export function NativeLayouts() {
           <ScrollArea
             label={`${orientation} activity`}
             orientation={orientation}
-            style={{ width: 'min(320px, 100%)', height: 200 }}
+            style={{ width: 'min(320px, 100%)', height: '200px' }}
           >
             <div
               style={{
-                width: orientation === 'vertical' ? undefined : 640,
-                height: orientation === 'horizontal' ? undefined : 640,
+                width: orientation === 'vertical' ? undefined : '640px',
+                height: orientation === 'horizontal' ? undefined : '640px',
               }}
             >
               <a href='#activity'>Activity details</a>
@@ -45,9 +45,9 @@ export function NativeLayouts() {
           <ScrollArea
             label='RTL activity'
             orientation='horizontal'
-            style={{ width: 'min(320px, 100%)', height: 140 }}
+            style={{ width: 'min(320px, 100%)', height: '140px' }}
           >
-            <div style={{ width: 640 }}>
+            <div style={{ width: '640px' }}>
               <a href='#rtl-activity'>RTL activity details</a>
             </div>
           </ScrollArea>
@@ -55,7 +55,7 @@ export function NativeLayouts() {
       </section>
       <section id='native-ratios' aria-label='Aspect ratio examples'>
         {(['16:9', '4:3', '1:1', '21:9'] as const).map((ratio) => (
-          <div key={ratio} style={{ width: 'min(336px, 100%)', marginBlock: 16 }}>
+          <div key={ratio} style={{ width: 'min(336px, 100%)', marginBlock: '16px' }}>
             <Button type='button' class='before-ratio'>Before {ratio}</Button>
             <AspectRatio ratio={ratio}>
               <Button

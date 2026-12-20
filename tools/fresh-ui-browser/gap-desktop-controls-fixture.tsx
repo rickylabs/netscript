@@ -43,7 +43,7 @@ export function DesktopControlsExamples() {
     <main id='desktop-controls'>
       <h1>Desktop controls examples</h1>
       <Button id='before-desktop' type='button'>Before desktop controls</Button>
-      <div id='window-defaults' style={{ display: 'grid', gap: 24 }}>
+      <div id='window-defaults' style={{ display: 'grid', gap: '24px' }}>
         {([undefined, 'macos', 'windows', 'linux'] as const).map((platform) => (
           <div key={platform ?? 'legacy'} id={'window-' + (platform ?? 'legacy')}>
             <DesktopWindowChrome platform={platform} title='NetScript' onAction={windowAction} />
@@ -60,7 +60,7 @@ export function DesktopControlsExamples() {
       <div id='window-empty'>
         <DesktopWindowChrome title='Empty actions' actions={[]} />
       </div>
-      <div id='window-snapshots' style={{ display: 'grid', gap: 24, marginBlock: 24 }}>
+      <div id='window-snapshots' style={{ display: 'grid', gap: '24px', marginBlock: '24px' }}>
         {(['macos', 'windows', 'linux'] as const).flatMap((platform) =>
           (['focused', 'blurred', 'hover', 'unfocused', 'disabled'] as const).map((state) => (
             <div key={platform + state} id={'window-' + platform + '-' + state}>
@@ -82,7 +82,7 @@ export function DesktopControlsExamples() {
           onAction={windowAction}
         />
       </div>
-      <div id='window-advanced' style={{ display: 'grid', gap: 24, marginBlock: 24 }}>
+      <div id='window-advanced' style={{ display: 'grid', gap: '24px', marginBlock: '24px' }}>
         {(['macos', 'windows', 'linux'] as const).map((platform) => (
           <div id={'window-five-' + platform} key={platform}>
             <DesktopWindowChrome
@@ -117,7 +117,7 @@ export function DesktopControlsExamples() {
         <DesktopTrayMenu source='application-menu' items={ITEMS} onAction={menuAction} />
       </div>
       <Button id='after-trays' type='button'>After tray menus</Button>
-      <div id='tray-snapshots' style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
+      <div id='tray-snapshots' style={{ display: 'flex', flexWrap: 'wrap', gap: '24px' }}>
         {(['tray', 'application-menu'] as const).flatMap((source) =>
           (['rest', 'hover', 'disabled'] as const).map((state) => (
             <div key={source + state} id={'tray-' + source + '-' + state}>
