@@ -84,6 +84,9 @@
   [data-tone='quiet'] {
     --tone: var(--plot-quiet);
   }
+  [data-tone='ink'] {
+    --tone: var(--plot-ink);
+  }
 
   :is(i, em) {
     font-style: normal;
@@ -98,6 +101,15 @@
     display: block;
     overflow: visible;
   }
+}
+
+/*
+ * In the dark, the themes mix these two colours for the page. A chart stands on a card, which is
+ * lighter, so the colours get some ink. They are then as easy to see as in the light.
+ */
+:where([data-theme='dark'], [data-scheme='dark']) .ns-plot {
+  --plot-grid: color-mix(in oklab, var(--ns-chart-grid, transparent), var(--plot-ink) 8%);
+  --plot-track: color-mix(in oklab, var(--ns-chart-track, transparent), var(--plot-ink) 8%);
 }
 
 /* Text for screen readers. */

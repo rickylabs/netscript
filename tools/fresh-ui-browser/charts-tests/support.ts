@@ -8,6 +8,8 @@ interface Address {
   readonly settings?: string;
   readonly theme?: 'light' | 'dark';
   readonly dir?: 'ltr' | 'rtl';
+  /** Let the package warn, as it does while a developer works on an app. */
+  readonly development?: '';
 }
 
 /** Open a page and wait until every chart runs. Any error in the page fails the test. */
@@ -65,7 +67,7 @@ export function crowded(page: Page): Promise<string[]> {
           found.push(`${name}: "${labels[i - 1].text}" touches "${text}"`);
         }
         if (box.left < outer.left - 1.5 || box.right > outer.right + 1.5) {
-          found.push(`${name}: "${text}" is outside of the chart`);
+          found.push(`${name}: "${text}" is outside the chart`);
         }
       });
     }

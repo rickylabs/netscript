@@ -1,10 +1,11 @@
-import { type LooseRow, readColumn, readNumber } from '../domain/rows.ts';
+import { readColumn, readNumber } from '../domain/rows.ts';
+import type { ModelOptions } from './chart-model.ts';
 import { axisKind, placeOn, readRows } from './rows.ts';
-import { layersOf, type ModelMark } from './series.ts';
+import { layersOf, type ModelMark, propsOf } from './series.ts';
 
 /** Something in the data that a chart cannot draw as it is. */
 export interface Problem {
-  readonly kind: 'position' | 'repeat' | 'value';
+  readonly kind: 'position' | 'repeat' | 'value' | 'scale';
   readonly column: string;
   /** How many rows have the problem. */
   readonly count: number;
@@ -12,6 +13,10 @@ export interface Problem {
 
 /** What the chart does with a problem, and what a developer can do about it. */
 export function problemText({ kind, column, count }: Problem): string {
+  if (kind === 'scale') {
+    return 'A stack cannot have a logarithmic scale, because its parts add up. The chart uses a ' +
+      "linear one. Leave out scale='log', or draw lines in place of the stack.";
+  }
   if (kind === 'position') {
     return `Rows without a position in "${column}": ${count}. The chart leaves them out. ` +
       'Give each row a value in this column.';
@@ -25,8 +30,7 @@ export function problemText({ kind, column, count }: Problem): string {
 
 /** Look for everything that a chart cannot draw as it is. */
 export function findProblems(
-  data: readonly LooseRow[],
-  x: string,
+  { data, x, scale }: Pick<ModelOptions, 'data' | 'x' | 'scale'>,
   marks: readonly ModelMark[],
 ): Problem[] {
   const kind = axisKind(data, x);
@@ -36,12 +40,19 @@ export function findProblems(
   const unreadable = (column: string) =>
     rows.map((row) => readColumn(row, column))
       .filter((value) => value != null && readNumber(value) === null).length;
+  const layers = layersOf(marks);
+  const columns = new Set([
+    ...layers.flatMap(({ props: { y, before } }) => [y, before?.y]),
+    ...propsOf(marks, 'strip').map(({ y }) => y),
+    ...propsOf(marks, 'groups').map(({ total }) => total),
+  ]);
+  const stacks = layers.filter(({ stack }) => stack).length;
   const problems: Problem[] = [
+    { kind: 'scale', column: x, count: scale === 'log' ? stacks : 0 },
     { kind: 'position', column: x, count: data.length - places.length },
     { kind: 'repeat', column: x, count: places.length - rows.length },
-    ...layersOf(marks).map(({ props: { y } }): Problem => (
-      { kind: 'value', column: y, count: unreadable(y) }
-    )),
+    ...[...columns].filter((column) => column !== undefined)
+      .map((column): Problem => ({ kind: 'value', column, count: unreadable(column) })),
   ];
   return problems.filter(({ count }) => count);
 }

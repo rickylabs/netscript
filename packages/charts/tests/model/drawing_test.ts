@@ -1,7 +1,7 @@
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from '@std/assert';
 import { bin, quantile } from '../../src/model/bins.ts';
 import { linePath, LONG_SERIES, reduceSeries } from '../../src/model/path.ts';
-import { closestRow, rowOf } from '../../src/model/reading.ts';
+import { closestRow, endsStack, rowOf } from '../../src/model/reading.ts';
 import { curvesAt, placeOf, redirect, REST, SETTLED, still } from '../../src/model/spring.ts';
 import { BAR, days, LINE, mark, model } from './fixtures.ts';
 
@@ -40,6 +40,21 @@ Deno.test('a long series keeps its ends, its gaps and its highest and lowest val
   kept.forEach((index, i) => assert(!i || index > kept[i - 1]));
 });
 
+Deno.test('a long series keeps every gap that separates two values', () => {
+  const values = Array.from({ length: 6000 }, (): number | null => 10);
+  // Four gaps in one section, around its lowest and its highest value.
+  for (const gap of [1, 4, 5, 8]) values[gap] = null;
+  [values[2], values[3]] = [5, 100];
+  const kept = reduceSeries(values);
+  const before = new Set(kept);
+  kept.forEach((index, i) => {
+    const previous = kept[i - 1];
+    if (!i || values[index] === null || values[previous] === null) return;
+    assertEquals(values.slice(previous, index).includes(null), false, `${previous} to ${index}`);
+  });
+  assert([2, 3].every((index) => before.has(index)));
+});
+
 Deno.test('a series of 1,200 rows is drawn from all of them', () => {
   assertEquals(reduceSeries(Array.from({ length: LONG_SERIES }, () => 1)).length, LONG_SERIES);
 });
@@ -57,6 +72,22 @@ Deno.test('steps count every value once', () => {
   assertEquals(bin([], 5), [{ from: 0, to: 5, count: 0 }]);
 });
 
+Deno.test('a value at the edge of a step belongs to the step that starts there', () => {
+  assertEquals(bin([0, 0.3], 0.1, 0.3), [
+    { from: 0, to: 0.1, count: 1 },
+    { from: 0.1, to: 0.2, count: 0 },
+    { from: 0.2, to: 0.3, count: 0 },
+    { from: 0.3, to: Infinity, count: 1 },
+  ]);
+  assertEquals(bin([0.3], 0.1).at(-1), { from: 0.3, to: 0.4, count: 1 });
+  assertEquals(bin([1, 2, 3], 1, 0), [{ from: 0, to: Infinity, count: 3 }]);
+  assertEquals(bin([1, 5, 6], 4, 6), [
+    { from: 0, to: 4, count: 1 },
+    { from: 4, to: 6, count: 1 },
+    { from: 6, to: Infinity, count: 1 },
+  ]);
+});
+
 Deno.test('one very large value does not make more than 1,000 steps', () => {
   const steps = bin([1, 2, 1e12], 1);
   assertEquals(steps.length, 1001);
@@ -64,16 +95,16 @@ Deno.test('one very large value does not make more than 1,000 steps', () => {
 });
 
 Deno.test('a step without a width is an error that names it', () => {
-  for (const step of [0, -2, NaN]) {
+  for (const step of [0, -2, NaN, Infinity]) {
     assertThrows(
       () => bin([1], step),
       RangeError,
-      `A step of bin() cannot be ${step} wide. Pass a number greater than 0.`,
+      `A step of bin() cannot be ${step} wide. Pass a finite number greater than 0.`,
     );
   }
 });
 
-Deno.test('the middle of the values is read inside of its step', () => {
+Deno.test('the middle of the values is read inside its step', () => {
   const steps = bin([1, 2, 3, 4], 2);
   assertAlmostEquals(quantile(steps, 0.5), 3, 1);
   assertEquals(quantile([], 0.5), 0);
@@ -89,6 +120,16 @@ Deno.test('stacked bars stand on each other, and negative ones hang below zero',
   assertAlmostEquals((second.high[0] ?? 0) * height, 5);
   assertAlmostEquals((first.high[1] ?? 0) * height, -1);
   assertEquals(second.low[1], 0);
+});
+
+Deno.test('only the outer end of each stack is round, above and below zero', () => {
+  const rows = [{ day: 'Mon', a: 10, b: 20, c: 5 }, { day: 'Tue', a: -10, b: -30, c: -5 }];
+  const bar = (y: string) => mark('bar', { y, label: y });
+  const chart = model(rows, [mark('stack', {}, [bar('a'), bar('b')]), bar('c')]);
+  const ends = [0, 1].map((row) =>
+    chart.series.filter((series) => endsStack(chart, series, row)).map(({ key }) => key)
+  );
+  assertEquals(ends, [['b', 'c'], ['b', 'c']]);
 });
 
 Deno.test('groups have a gap between them and the sum of their rows', () => {

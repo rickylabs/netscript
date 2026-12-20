@@ -40,7 +40,10 @@ export function createMotion(draw: (rest: boolean) => void): Motion {
     motion.curves = rest ? REST : curvesAt(time);
     motion.moving = !rest;
     draw(rest);
-    frame = rest ? 0 : requestAnimationFrame((now) => show(Math.max(0, now - start) / 1000));
+    // `draw` can remove the chart, and then nothing moves any more.
+    if (motion.moving) {
+      frame = requestAnimationFrame((now) => show(Math.max(0, now - start) / 1000));
+    }
   };
   const motion: Motion = {
     curves: REST,
@@ -51,10 +54,13 @@ export function createMotion(draw: (rest: boolean) => void): Motion {
       const curves = motion.moving ? curvesAt((now - start) / 1000) : REST;
       for (const [track, to] of changes) redirect(track, to, curves);
       start = now;
-      motion.stop();
+      cancelAnimationFrame(frame);
       show(prefersStillness() ? Infinity : 0);
     },
-    stop: () => cancelAnimationFrame(frame),
+    stop() {
+      cancelAnimationFrame(frame);
+      motion.moving = false;
+    },
   };
   return motion;
 }

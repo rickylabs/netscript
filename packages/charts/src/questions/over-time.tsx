@@ -26,6 +26,7 @@
  * @module
  */
 import type { VNode } from 'preact';
+import { useMemo } from 'preact/hooks';
 import { createChart } from '../axis/create-chart.ts';
 import { Between } from '../axis/marks/between.tsx';
 import { Brush } from '../axis/marks/brush.tsx';
@@ -210,10 +211,11 @@ function LooseOverTime(props: OverTimeProps<LooseRow>): VNode {
   const form = usableForm(useForm('time', FORMS, props.form), props);
   const { settings } = useSharedSettings();
   const peak = settings?.highlight === 'peak' ? 'peak' : undefined;
+  const later = useMemo(() => form === 'brush' ? laterHalf(data, x) : undefined, [form, data, x]);
   return (
     <Chart.Root
       {...props}
-      view={props.view ?? (form === 'brush' ? laterHalf(data, x) : undefined)}
+      view={props.view ?? later}
       form={form}
       rest={props.rest ?? 'peak'}
       zero={form !== 'limit'}

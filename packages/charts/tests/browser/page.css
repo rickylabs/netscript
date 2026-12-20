@@ -1,8 +1,14 @@
+/* The type of the default theme, because the width of a text depends on it. */
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 100 1000;
+  src: url('/fonts/dm-sans-latin.woff2') format('woff2');
+}
 body {
   margin: 0;
   background: var(--ns-bg);
   color: var(--ns-fg);
-  font-family: system-ui, sans-serif;
+  font-family: var(--ns-font-sans);
 }
 main {
   display: grid;

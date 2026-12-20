@@ -34,6 +34,7 @@ export interface Reading {
 }
 
 interface PointerHandlers {
+  onPointerEnter(event: TargetedPointerEvent<HTMLElement>): void;
   onPointerMove(event: TargetedPointerEvent<HTMLElement>): void;
   onPointerDown(event: TargetedPointerEvent<HTMLElement>): void;
   onClick(event: TargetedMouseEvent<HTMLElement>): void;
@@ -56,6 +57,7 @@ export function useReading(options: ReadingOptions): Reading {
   const row = 'at' in state ? rowOf(model, state.at) : pin;
   const present = model.keys[row < 0 ? model.shown[1] : row];
   const touch = useRef<{ readonly before: string | undefined } | undefined>(undefined);
+  const fromRight = useRef(false);
 
   useEffect(() => {
     if (!held) return;
@@ -66,13 +68,19 @@ export function useReading(options: ReadingOptions): Reading {
     return () => document.removeEventListener('pointerdown', away);
   }, [held, link]);
 
-  // A pointer passes many rows, so the marks get an attribute and are not rendered again.
+  // A pointer passes many rows, so only the marks of two rows get an attribute, without a render.
   useLayoutEffect(() => {
-    const marks = frame.current?.querySelectorAll<HTMLElement>('[data-part="marks"] [data-row]');
-    marks?.forEach((mark) => {
-      const own = Number(mark.dataset.row);
-      mark.toggleAttribute('data-on', own === row || own === pin);
-    });
+    const within = (read: number) =>
+      model.groups.findIndex(({ first, last }) => read >= first && read <= last);
+    const read = [row, pin].filter((at) => at >= 0).flatMap((at) => [
+      `[data-row="${at}"]`,
+      `[data-group="${within(at)}"]`,
+    ]);
+    const marks = read.length ? [...frame.current?.querySelectorAll(read.join()) ?? []] : [];
+    for (const mark of marks) mark.setAttribute('data-on', '');
+    return () => {
+      for (const mark of marks) mark.removeAttribute('data-on');
+    };
   }, [row, pin, model]);
 
   const send = (type: 'point' | 'press', key: string | undefined) => {
@@ -81,15 +89,18 @@ export function useReading(options: ReadingOptions): Reading {
   const under = (event: TargetedMouseEvent<HTMLElement>): string | undefined => {
     const box = event.currentTarget.getBoundingClientRect();
     const part = (event.clientX - box.left) / box.width;
-    const fromRight = getComputedStyle(event.currentTarget).direction === 'rtl';
     const [from, to] = visible.current;
-    return model.keys[closestRow(model, from + (fromRight ? 1 - part : part) * (to - from))];
+    return model
+      .keys[closestRow(model, from + (fromRight.current ? 1 - part : part) * (to - from))];
   };
   return {
     row,
     pin,
     held,
     pointer: inBrowser({
+      onPointerEnter({ currentTarget }) {
+        fromRight.current = getComputedStyle(currentTarget).direction === 'rtl';
+      },
       onPointerMove(event) {
         if (event.pointerType === 'mouse' || event.buttons) send('point', under(event));
       },

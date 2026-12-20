@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 /**
- * Fresh stops a page whose component has an event handler outside of an island. The server never
+ * Fresh stops a page whose component has an event handler outside an island. The server never
  * calls a handler, so it gets none, and the same component works in both places.
  */
 export function inBrowser<Handler>(handler: Handler): Handler | undefined {

@@ -7,6 +7,28 @@ const DAY = 86_400_000;
 /** Stands for a missing value. A missing value is never zero. */
 export const DASH = '–';
 
+const formats = new Map<string, Intl.NumberFormat>();
+
+/** A format for numbers. Every chart of a page uses the same ones, because they are slow to make. */
+export function numberFormat(
+  locale: string,
+  options?: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  const name = JSON.stringify([locale, options]);
+  const format = formats.get(name) ?? new Intl.NumberFormat(locale, options);
+  formats.set(name, format);
+  return format;
+}
+
+/** The most decimal places that every browser can write. */
+const MOST_DIGITS = 20;
+
+/** How many decimal places a decimal number has as text, also in a form such as `1.5e-7`. */
+export function digitsOf(text: string): number {
+  const [, decimals = '', power = '0'] = /^[^.e]*\.?(\d*)(?:e([+-]?\d+))?$/i.exec(text) ?? [];
+  return Math.min(Math.max(decimals.length - Number(power), 0), MOST_DIGITS);
+}
+
 /** Numbers as text in the language and the format of a chart. */
 export interface NumberTexts {
   /** The complete value. Text keeps its exact digits. */
@@ -19,39 +41,40 @@ export interface NumberTexts {
 
 /** Write numbers for a chart. */
 export function numberTexts(locale: string, format: Intl.NumberFormatOptions): NumberTexts {
-  const full = new Intl.NumberFormat(locale, format);
+  const full = numberFormat(locale, format);
   const { minimumFractionDigits = 0, maximumFractionDigits = 0 } = full.resolvedOptions();
   const fixed = format.maximumFractionDigits !== undefined ||
     format.maximumSignificantDigits !== undefined;
   const compact = (digits: number) =>
-    new Intl.NumberFormat(locale, {
+    numberFormat(locale, {
       notation: 'compact',
       ...format,
       minimumFractionDigits: 0,
       maximumFractionDigits: digits,
     });
-  const short = compact(1);
-  const small = compact(3);
+  // Three decimal places would show 0.0004 as zero.
+  const tiny = numberFormat(locale, { ...format, maximumSignificantDigits: 3 });
+  const isTiny = (value: number) => !fixed && value !== 0 && Math.abs(value) < 0.001;
   return {
     full(value): string {
-      if (readNumber(value) === null) return DASH;
-      const decimals = typeof value === 'string' && /^[^.eE]*\.(\d+)$/.exec(value);
-      const digits = decimals ? decimals[1].length : 0;
-      const exact = fixed || digits <= minimumFractionDigits
-        ? full
-        : new Intl.NumberFormat(locale, {
-          ...format,
-          minimumFractionDigits: digits,
-          maximumFractionDigits: Math.max(digits, maximumFractionDigits),
-        });
-      return exact.format(value as `${number}`);
+      const number = readNumber(value);
+      if (number === null) return DASH;
+      if (typeof value !== 'string') return (isTiny(number) ? tiny : full).format(number);
+      const text = value.trim();
+      const digits = digitsOf(text);
+      const exact = fixed || digits <= minimumFractionDigits ? full : numberFormat(locale, {
+        ...format,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: Math.max(digits, maximumFractionDigits),
+      });
+      return exact.format(text as `${number}`);
     },
-    short: (value) => (Math.abs(value) < 1 ? small : short).format(value),
+    short: (value) => (isTiny(value) ? tiny : compact(Math.abs(value) < 1 ? 3 : 1)).format(value),
     labels(values): string[] {
       for (let digits = 1;; digits++) {
         const texts = values.map((value) => compact(digits).format(value));
         // 0.02 and 0.04 would both be "0" with one digit.
-        if (digits > 8 || new Set(texts).size === texts.length) return texts;
+        if (digits > 12 || new Set(texts).size === texts.length) return texts;
       }
     },
   };
@@ -61,11 +84,11 @@ export function numberTexts(locale: string, format: Intl.NumberFormatOptions): N
 export function changeText(
   before: number | null,
   now: number | null,
-  locale: string | undefined,
+  locale: string,
 ): string | undefined {
   if (before === null || now === null || !before) return undefined;
   const change = (now - before) / Math.abs(before);
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'percent',
     signDisplay: 'exceptZero',
     maximumFractionDigits: Math.abs(change) < 0.1 ? 1 : 0,

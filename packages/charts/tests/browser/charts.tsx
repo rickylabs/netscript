@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { type Day, days, hours, recent, teams } from './data.ts';
 
 const month = days(31);
+const year = days(500);
 const Chart = createChart<Day>();
 const Teams = createChart<typeof teams[number]>();
 const Server = createChart<ReturnType<typeof recent>[number]>();
@@ -35,7 +36,7 @@ const answers = { title: 'Time until an answer', description: 'In hours', label:
 const Release = createMark<{ at: Date; children: ComponentChildren }>(
   'release',
   ({ chart, at, children }) => (
-    <b style={{ ...chart.place(at, 44), whiteSpace: 'nowrap' }}>{children}</b>
+    <b data-own style={{ ...chart.place(at, 44), whiteSpace: 'nowrap' }}>{children}</b>
   ),
 );
 
@@ -170,4 +171,28 @@ export const PAGES: Readonly<Record<string, Readonly<Record<string, () => VNode>
     partial: () => <OverTime {...invitations} title='Partial' status='partial' />,
   },
   linked: { linked: Linked },
+  /** Enough rows to see how much work one movement of a pointer makes. */
+  long: {
+    long: () => (
+      <Chart.Root title='Long' data={year} x='day' rest='peak'>
+        <Chart.Bar y='invitations' label='Sent' before={{ y: 'monthBefore', label: 'Before' }} />
+        <Chart.Line y='members' label='Members' tone={2} />
+        <Strip<Day> y='declined' label='Declined' />
+      </Chart.Root>
+    ),
+  },
+  /** The app draws the value under the pointer. */
+  own: {
+    own: () => (
+      <Chart.Root title='Own' data={month} x='day'>
+        <Chart.Line y='invitations' label='Sent' />
+        <Chart.Readout>{({ row }) => <b>{`${row.members} of Acme`}</b>}</Chart.Readout>
+      </Chart.Root>
+    ),
+  },
+  /** Two charts that nothing tells apart. */
+  twice: {
+    first: () => <OverTime {...invitations} />,
+    second: () => <OverTime {...invitations} />,
+  },
 };

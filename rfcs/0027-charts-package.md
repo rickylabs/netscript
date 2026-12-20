@@ -202,8 +202,9 @@ export const Release = createMark<{ at: Date; name: string }>(
 );
 ```
 
-`chart.place(x, y)` returns the style for a position on the axes. The mark then follows every change
-of the axes without code of its own.
+`chart.place(x, y)` returns the style for a position on the axes, and `chart.range(from, to)` the
+one for a part of the horizontal axis. The mark then follows every change of the axes without code
+of its own.
 
 ## Reference-level explanation
 
@@ -248,7 +249,7 @@ theme builder, the CLI and the tests read their lists from it.
 
 ### Properties
 
-Every component except `Trend` accepts `title`, `description`, `figure`, `note`, `actions`,
+Every component except `Trend` accepts `title`, `id`, `description`, `figure`, `note`, `actions`,
 `footer`, `status`, `message`, `locale`, `format` and `messages`. `title` is required.
 
 | Component         | Required                                | Optional                                                                                                                   |
@@ -272,6 +273,9 @@ Every component except `Trend` accepts `title`, `description`, `figure`, `note`,
 A property that reads a row takes the name of a column. Charts without a value axis also accept a
 function, such as `value={(row) => row.paid - row.refunded}`. Marks on axes accept only a name,
 because the name identifies a series while the chart changes.
+
+`Root` also accepts `xTo`, a column with the end of each row. Bars then cover parts of different
+width, as the steps of `Spread` can have them.
 
 ### Stylesheets
 
@@ -307,8 +311,10 @@ during a migration.
 The server does not know the width of a chart. Other libraries draw after a script has measured the
 container, or scale a fixed drawing together with its text. Here the browser computes the positions:
 
-1. The model maps rows to axis units. A mark holds its place as registered numbers: `--u` on the
-   horizontal axis, `--v` on the vertical axis.
+1. The model maps rows to axis units. A mark holds its place as numbers: `--u` on the horizontal
+   axis, `--v` on the vertical axis. Only the names that the stylesheet needs for a movement are
+   registered: `--ns-plot-u`, `--ns-plot-v` and `--ns-plot-grow`. A registered name applies to the
+   whole page, so it carries the prefix of the package.
 2. The frame holds the visible range as `--x0`, `--x1`, `--y0` and `--y1`.
 3. CSS computes the position as `(u - x0) / (x1 - x0)` of the plot.
 
@@ -320,6 +326,19 @@ A zoom, a live window and a change of the value range write four numbers on one 
 are not rendered again. The number of axis labels follows the width of the chart through container
 queries.
 
+### Labels
+
+A label never lies on data and never covers it, in any form, at any width and in both directions of
+text:
+
+- The label of the value that a chart marks has one line: the value, then the date. It stands right
+  above the mark when nothing in the plot is higher. Otherwise it stands in a row above the plot,
+  with a thin line down to the mark.
+- A note and a rule at a position of the horizontal axis have a row of their own above the plot. The
+  rows depend on the marks and not on the data, so a chart keeps its height in every state.
+- A rule at a value, such as a goal, has its label in the legend beside a sample of its line.
+- While a reader looks at another value, the readout shows it and the first label steps back.
+
 ### Data
 
 - `x` names a column with `Date`, `number` or `string`. A string is a category in the order of the
@@ -329,7 +348,7 @@ queries.
   An app that needs an exact total passes it as `figure`.
 - `null` is a gap. The line stops, and the readout shows a dash. A missing value is never zero.
 - `timeZone` decides where a day, a week or a month starts, also on the two days of a clock change.
-- `view` shows a part of the axis. Rows outside of it stay in the model, so a zoom needs no request.
+- `view` shows a part of the axis. Rows outside it stay in the model, so a zoom needs no request.
 - `format` takes `Intl.NumberFormatOptions`, and `locale` sets the language of numbers and dates.
 
 | Data                                                      | Result                                                           |
@@ -339,6 +358,8 @@ queries.
 | One row                                                   | One point or bar in the middle, with its label                   |
 | Every value is zero                                       | The baseline, with an axis from 0 to 1                           |
 | Every value is `null`, or no row                          | The state `empty`                                                |
+| Only zero and negative values with `scale='log'`          | The state `empty`                                                |
+| A stack with `scale='log'`                                | A linear scale, with a warning in development                    |
 | `NaN`, `Infinity`, text that is not a number              | A gap, with a warning in development                             |
 | Zero or a negative value with `scale='log'`               | A gap. It does not change the ends of the axis                   |
 | A negative part in `Share`, `Funnel` or a stack of `Rows` | No area. The text shows the value, with a warning in development |
@@ -373,7 +394,7 @@ data while a value is pinned, and linked charts with other rows find the same mo
 `@netscript/charts/questions` exports the transition function. It has no access to the document, so
 tests cover the whole table.
 
-Fresh stops a page whose component has an event handler outside of an island. The chart adds its
+Fresh stops a page whose component has an event handler outside an island. The chart adds its
 handlers only in the browser, so the same component works in both places.
 
 ### Movement
@@ -385,7 +406,9 @@ the result at once, and a live chart moves once each second.
 
 ### Accessibility
 
-- A chart is a `figure` named by its title. The table in `details` holds the values of every series.
+- A chart is a `figure` named by its title. The table in `details` holds everything that the chart
+  draws: the values of every series, earlier values, the measure of `Strip` and the totals of
+  `Groups`.
 - Arrow keys, Home and End move through the values of an axis by a transparent range input. Its
   value text has the date, the series and the numbers. Enter pins a value and Escape releases it.
 - Charts without a value axis have no pointer state. They write each value as text: in the drawing,
@@ -418,7 +441,7 @@ each language.
 `data-chart-axis`, `data-chart-grid` and `data-chart-readout`. The stylesheets read them, so a style
 of a theme can select them too. For each attribute, the nearest element that has it applies. Each
 one has its own `@scope` rules with the next element that has the same attribute as their limit, and
-the default is outside of `@scope`.
+the default is outside `@scope`.
 
 `forms`, `curve` and `highlight` change the HTML, so a chart needs them while it renders. Preact
 context does not cross from a page into the script of an island. `ChartProvider` therefore writes
@@ -429,6 +452,9 @@ children. A chart in an island reads the context of the island first, then this 
   changes, also for a deferred island.
 - `ChartScope` sets the same settings for a part of an island and writes no JSON. A page can use it
   around charts that are not in an island.
+- A deferred part is rendered without the app shell, so the server does not know the settings there.
+  Its charts need a `ChartScope` with the same values. The browser reads the JSON of the shell, and
+  without the scope the form changes after the island loads.
 - For a single chart, `form` is enough.
 
 In development, a chart compares its form with the HTML of the server after hydration and names the
@@ -445,7 +471,11 @@ its defaults, and a theme can set a `--ns-chart-*` variable to change only the c
 | `--ns-chart-bar-radius`, `--ns-chart-gap`                                                  | `--ns-radius-sm`, `--ns-space-3`                                |
 | `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure`                                 | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm`      |
 | `--ns-chart-spring`                                                                        | `--ns-motion-easing-settle`                                     |
+| `--ns-chart-flow`                                                                          | `1`, or `-1` from right to left                                 |
 | `--ns-chart-bar`, `--ns-chart-line`, `--ns-chart-dash`, `--ns-chart-height`                | Share of the step, line width, dash pattern, height of the plot |
+
+In a dark theme, the grid and the tracks get 8 percent of the text colour in addition, because a
+chart stands on a card that is lighter than the page. They are then as visible as in a light theme.
 
 The sequential and diverging ramps that exist in every theme colour `Hours`, `Days` and `Cohort`.
 
@@ -471,8 +501,10 @@ live movement. Without styles, the title, the number and the values remain.
   browsers do not run. Every `<` in it is written as `\u003c`, so a text cannot close the element.
 - `href` accepts relative addresses, `http:`, `https:`, `mailto:` and `tel:`. A row with another
   address shows its name as text.
-- The ids of clip paths consist of the id of the chart and a counter. Names of columns are not part
-  of them.
+- The id of a chart is computed from its title, its form and its values, so the server and the
+  browser get the same one. The ids of clip paths consist of this id and a counter. Names of columns
+  are not part of them. Two charts of a page that have everything in common need the property `id`,
+  and the package warns in development when an id repeats.
 
 ### Generated interfaces
 

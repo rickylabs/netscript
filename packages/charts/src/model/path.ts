@@ -81,7 +81,7 @@ export const LONG_SERIES = 1200;
 
 /**
  * Choose the rows that a long line is drawn from: the lowest and the highest value of each of 600
- * sections, so no peak gets lost. A gap stays a gap.
+ * sections, so no peak gets lost. Between two of them, a gap stays a gap.
  */
 export function reduceSeries(
   v: readonly (number | null)[],
@@ -94,10 +94,14 @@ export function reduceSeries(
     const from = Math.floor(section * size);
     const part = v.slice(from, Math.floor((section + 1) * size));
     const known = part.filter((value) => value !== null);
-    for (const value of [Math.min(...known), Math.max(...known), null]) {
+    for (const value of [Math.min(...known), Math.max(...known)]) {
       const index = part.indexOf(value);
       if (index >= 0) keep.add(from + index);
     }
   }
-  return [...keep].sort((a, b) => a - b);
+  const rows = [...keep].sort((a, b) => a - b);
+  return rows.flatMap((row, i) => {
+    const gap = i ? v.indexOf(null, rows[i - 1] + 1) : -1;
+    return gap >= 0 && gap < row ? [gap, row] : [row];
+  });
 }

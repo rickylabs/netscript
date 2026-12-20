@@ -7,6 +7,8 @@ export interface Group {
   readonly label: string;
   readonly short?: string;
   readonly total?: number;
+  /** The column of the total. */
+  readonly y?: string;
   /** The first and the last row. */
   readonly first: number;
   readonly last: number;
@@ -30,6 +32,7 @@ export function readGroups(
       total: total === undefined
         ? undefined
         : part.reduce((sum, row) => sum + (readAmount(row, total) ?? 0), 0),
+      y: total,
       first,
       last,
     });

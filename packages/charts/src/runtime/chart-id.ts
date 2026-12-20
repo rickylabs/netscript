@@ -1,20 +1,40 @@
-import { useId, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { DEVELOPMENT, warnInDevelopment } from './environment.ts';
 
-let charts = 0;
+/** Turn a text into a short name that an id may contain. */
+function hash(text: string): string {
+  let sum = 0;
+  for (let i = 0; i < text.length; i++) sum = Math.imul(sum, 31) + text.charCodeAt(i) | 0;
+  return (sum >>> 0).toString(36);
+}
 
 /**
- * An id that no other chart of the page has.
+ * The id in front of every id of a chart. The server and the browser compute the same one.
  *
- * The scripts of two islands start to count at the same number, and so do two requests for parts of
- * a page. The first render therefore uses the number and the title, like the server did, and the
- * browser takes a new id after it.
+ * A counter would not do that: it starts again in every island, and in every request for a part of
+ * a page. So the title, the form and the values tell two charts apart. Two charts that have all of
+ * them in common need the property `id`.
  *
- * @param awake Whether the first render of the browser is over.
+ * @param content What the first render shows. Later content does not change the id.
  */
-export function useChartId(title: string, awake: boolean): string {
-  const id = useId();
-  const [own] = useState(() => ++charts);
-  if (awake) return `plot${own}`;
-  // An id has no spaces, and a title in any language becomes letters and digits here.
-  return `${id}${encodeURIComponent(title)}`.replace(/\W/g, '').slice(0, 40);
+export function useChartId(
+  root: RefObject<HTMLElement | null>,
+  title: string,
+  own: string | undefined,
+  content: () => unknown,
+): string {
+  const [first] = useState(() => `plot${hash(JSON.stringify(content()))}`);
+  useEffect(() => {
+    if (!DEVELOPMENT) return;
+    const id = root.current?.querySelector('[data-part="title"]')?.id ?? '';
+    if (document.querySelectorAll(`[id="${id}"]`).length < 2) return;
+    warnInDevelopment(
+      title,
+      `Another chart of this page has the same id "${id}", so a screen reader and the fill of an ` +
+        'area can use the other chart. Give each of the two charts its own property id.',
+    );
+  }, []);
+  // An id stands in `url(#…)`, where a space or a bracket would end it.
+  return own === undefined ? first : own.replace(/[^\w-]/g, '-');
 }

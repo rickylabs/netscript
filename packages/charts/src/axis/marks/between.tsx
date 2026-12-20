@@ -6,7 +6,7 @@ import { type AxisContext, markOf } from '../create-mark.ts';
 import { Shape } from './shape.tsx';
 import '../../styles/marks.sheet.ts';
 
-// Far outside of every plot, in axis units.
+// Far outside every plot, in axis units.
 const FAR = 60;
 
 function BetweenLines(
@@ -20,9 +20,11 @@ function BetweenLines(
       `<Between> found no line of the column "${column}". Add a Line or an Area with y='${column}'.`,
     );
   }
+  // A chart can have several of these marks, and each one needs its own ids.
+  const own = `${id}${model.series.indexOf(first)}-${model.series.indexOf(second)}`;
   const part = (name: string, outer: number) => (
-    <Shape model={model} series={first} id={`${id}${name}1`} base={outer} part='region'>
-      <Shape model={model} series={second} id={`${id}${name}2`} base={-outer} part={name} />
+    <Shape model={model} series={first} id={`${own}${name}1`} base={outer} part='region'>
+      <Shape model={model} series={second} id={`${own}${name}2`} base={-outer} part={name} />
     </Shape>
   );
   return (

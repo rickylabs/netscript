@@ -5,12 +5,12 @@ import { pageOptions } from './page.tsx';
 const charts = PAGES[pageOptions(new URL(location.href)).page];
 const different: string[] = [];
 
-/** The HTML of an element without what each render writes in its own way: spaces and ids. */
+/** The HTML of an element without the spaces that each render writes in its own way. */
 function normalized(element: HTMLElement): string {
   for (const styled of element.querySelectorAll<HTMLElement>('[style]')) {
     styled.style.cssText = `${styled.style.cssText}`;
   }
-  return element.innerHTML.replace(/\bP\d+[a-z0-9]+/g, 'id');
+  return element.innerHTML;
 }
 
 for (const island of document.querySelectorAll<HTMLElement>('[data-island]')) {

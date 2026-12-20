@@ -102,7 +102,8 @@
     grid-area: main;
     place-items: center;
     align-self: start;
-    block-size: calc(var(--plot-height) + 0.75rem);
+    block-size: var(--plot-height);
+    margin-block-start: var(--above, var(--plot-gap));
     color: var(--plot-ink);
     font-weight: 500;
     text-align: center;
@@ -113,7 +114,7 @@
     grid-area: foot;
     visibility: hidden;
   }
-  :is([data-part='readout'], [data-part='cursor'], [data-part='pin'], [data-part='note'], [data-part='rule']) {
+  :is([data-part='readout'], [data-part='cursor'], [data-part='pin'], [data-part='marked'], [data-part='note'], [data-part='rule']) {
     visibility: hidden;
   }
 }

@@ -34,6 +34,15 @@ Deno.test('a number has the language and the format of the chart', () => {
   assertEquals(numberTexts('en', { maximumFractionDigits: 1 }).full('1.256'), '1.3');
 });
 
+Deno.test('a number in a text keeps its digits, and a tiny one is not zero', () => {
+  const { full } = numberTexts('en', {});
+  assertEquals(full(' 1049.90 '), '1,049.90');
+  assertEquals(full('1e-7'), '0.0000001');
+  assertEquals(full(1e-7), '0.0000001');
+  assertEquals(full('1.5e3'), '1,500');
+  assertEquals(full(0), '0');
+});
+
 Deno.test('a missing value is a dash and never zero', () => {
   const { full } = numberTexts('en', {});
   for (const value of [null, undefined, NaN, Infinity, '', ' ', 'many']) {

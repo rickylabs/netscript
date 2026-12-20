@@ -1,7 +1,7 @@
 import type { ChartContent } from './content.ts';
 import type { ChartMessages } from './messages.ts';
 import type { ChartSetting } from './questions.ts';
-import type { Position, PositionColumn } from './rows.ts';
+import type { NumberColumn, Position, PositionColumn } from './rows.ts';
 import type { ChartLink } from './state.ts';
 
 /**
@@ -33,6 +33,11 @@ export type ChartStatus = 'ready' | 'loading' | 'empty' | 'unavailable' | 'parti
 export interface ChartProps {
   /** The name of the chart. Screen readers announce it. */
   readonly title: string;
+  /**
+   * The id of the figure, with letters, digits and hyphens. Two charts of a page need their own ones
+   * when they have the same title, the same form and the same values.
+   */
+  readonly id?: string;
   /** A sentence under the title. */
   readonly description?: ChartContent;
   /** The number in the heading. */
@@ -79,6 +84,8 @@ export interface RootProps<Row> extends ChartProps {
   readonly data: readonly Row[];
   /** The column of the horizontal axis. */
   readonly x: PositionColumn<Row>;
+  /** The column with the end of each row, for bars that cover parts of different width. */
+  readonly xTo?: NumberColumn<Row>;
   /** The marks, such as `Line`, `Bar` and `Rule`. */
   readonly children: ChartContent;
   /** The part of the axis that shows. All of it by default. */
@@ -95,7 +102,7 @@ export interface RootProps<Row> extends ChartProps {
   readonly zero?: boolean;
   /** How lines connect their points. The setting of the theme applies without it. */
   readonly curve?: ChartSetting<'curve'>;
-  /** The value that a chart shows before anyone points at it. */
+  /** The value that a chart marks and names before anyone points at it. */
   readonly rest?: 'peak' | 'last';
   /** The time zone in which a day, a week and a month start. `UTC` by default. */
   readonly timeZone?: string;

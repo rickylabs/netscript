@@ -16,7 +16,7 @@ import { type LooseRow, readAmount } from '../domain/rows.ts';
 export interface ModelMark {
   readonly kind: string;
   readonly props: object;
-  /** The marks inside of a stack or a group. */
+  /** The marks inside a stack or a group. */
   readonly marks?: readonly ModelMark[];
 }
 
@@ -79,7 +79,7 @@ export interface Series {
   readonly label: string;
   readonly tone: string;
   readonly kind: Layer['kind'];
-  readonly stacked: boolean;
+  readonly stack?: Layer['stack'];
   readonly slot?: Layer['slot'];
   /** A reader has hidden the series. */
   readonly off: boolean;
@@ -134,7 +134,7 @@ export function readSeries(
       label: props.label,
       tone: String(props.tone ?? ++tone),
       kind,
-      stacked: !!stack,
+      stack,
       slot,
       off,
       curve: props.curve,
@@ -146,14 +146,16 @@ export function readSeries(
   });
 }
 
-/** The visible parts of a stack. */
-export function stackOf<Item extends Series>(series: readonly Item[]): Item[] {
-  return series.filter((item) => item.stacked && !item.off);
+/** The visible series that stand on the same stack, or the series alone. */
+export function stackOf<Item extends Series>(series: readonly Item[], own: Item): Item[] {
+  return series.filter((item) =>
+    item === own || own.stack && item.stack === own.stack && !item.off
+  );
 }
 
 /** The series that a reader looks at first, with all parts of its stack. */
 export function leading<Item extends Series>(series: readonly Item[]): Item[] {
   const shown = series.filter((item) => !item.off);
   const first = shown.find((item) => item.tone !== 'quiet') ?? shown[0];
-  return first?.stacked ? stackOf(series) : shown.filter((item) => item === first);
+  return first ? stackOf(shown, first) : [];
 }

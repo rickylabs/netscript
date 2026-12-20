@@ -34,7 +34,7 @@
     box-shadow: none;
     color: var(--plot-surface);
 
-    &[data-open]:not([data-rest]) {
+    &[data-open] {
       display: flex;
       gap: 0.5rem;
     }
@@ -51,13 +51,14 @@
 }
 @scope (:is([data-chart-readout='dark'], [data-chart-readout='flag']))
   to (:scope [data-chart-readout]) {
-  :scope .ns-plot [data-part='readout'][data-rest] {
-    padding: 0.1875rem 0.5rem;
-    -webkit-text-stroke: 0;
+  :scope .ns-plot [data-part='marked'] > [data-part='text'] {
+    padding-inline: 0.5rem;
+    border-radius: min(var(--plot-radius), 4px);
+    background: var(--plot-ink);
+    color: color-mix(in oklab, var(--plot-surface) 76%, var(--plot-ink));
 
-    > strong {
-      color: inherit;
-      opacity: 0.72;
+    > b {
+      color: var(--plot-surface);
     }
   }
 }
@@ -99,25 +100,6 @@
       color: var(--plot-label);
       font-weight: 400;
       text-align: inherit;
-    }
-    &[data-rest] {
-      margin-inline-start: 1.25rem;
-      padding: 0;
-
-      &[data-side='start'] {
-        translate: calc(var(--flow) * (-100% - 2.5rem)) 0;
-      }
-      &::before {
-        inset-block-start: 50%;
-      }
-      strong {
-        font-size: inherit;
-        font-weight: 400;
-      }
-      dd {
-        color: inherit;
-        font-weight: 600;
-      }
     }
   }
 }

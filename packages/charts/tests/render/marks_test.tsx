@@ -1,5 +1,5 @@
-import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
-import { Between } from '../../src/axis/marks/mod.ts';
+import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
+import { Between, Brush, Strip } from '../../src/axis/marks/mod.ts';
 import { createChart } from '../../src/axis/create-chart.ts';
 import { createMark } from '../../src/axis/create-mark.ts';
 import type { Day } from '../browser/data.ts';
@@ -41,14 +41,30 @@ Deno.test('marks in a fragment, a list and a condition are read like others', ()
   assertStringIncludes(page, 'Month before');
 });
 
-Deno.test('a readout of the app takes the place of the standard one', () => {
+Deno.test('the marked value has its label before anyone points at a chart', () => {
+  const labelOf = (rest?: 'peak' | 'last') => {
+    const page = html(
+      <Chart.Root {...root} rest={rest}>
+        <Chart.Line y='invitations' label='Sent' />
+      </Chart.Root>,
+    );
+    assert(!page.includes('data-part="readout"'));
+    return /data-part="marked".*?data-part="text">(.*?)<\/span>/.exec(page)?.[1]
+      .replace(/<[^>]*>/g, '');
+  };
+  assertEquals(labelOf('peak'), '53 Tue, May 26');
+  assertEquals(labelOf('last'), `${SENT.data.at(-1)?.invitations} Sun, May 31`);
+  assertEquals(labelOf(), undefined);
+});
+
+Deno.test('the last value can be missing, and then the one before it has the label', () => {
+  const data = SENT.data.map((row, i) => i > 28 ? { ...row, invitations: NaN } : row);
   const page = html(
-    <Chart.Root {...root} rest='last'>
+    <Chart.Root {...root} data={data} rest='last'>
       <Chart.Line y='invitations' label='Sent' />
-      <Chart.Readout>{({ row }) => <b>{`${row.members} of Acme`}</b>}</Chart.Readout>
     </Chart.Root>,
   );
-  assertStringIncludes(page, `${SENT.data.at(-1)?.members} of Acme`);
+  assertStringIncludes(page, 'Fri, May 29');
 });
 
 Deno.test('the total has the change to another column', () => {
@@ -71,10 +87,10 @@ Deno.test('an error names the component and the next step', () => {
   assertThrows(
     () => html(<Chart.Line y='invitations' label='Sent' />),
     Error,
-    '<Line> stands outside of a chart. Put it into the Root of a chart, or make the component ' +
+    '<Line> stands outside a chart. Put it into the Root of a chart, or make the component ' +
       'around it with createMark().',
   );
-  assertThrows(() => html(<Release />), Error, '<Release> stands outside of a chart.');
+  assertThrows(() => html(<Release />), Error, '<Release> stands outside a chart.');
   assertThrows(
     () =>
       html(
@@ -107,4 +123,65 @@ Deno.test('an error names the component and the next step', () => {
     Error,
     `<Between> found no line of the column "monthBefore". Add a Line or an Area with y='monthBefore'.`,
   );
+});
+
+/** The ids that a page has more than once. */
+const repeated = (page: string) => {
+  const ids = [...page.matchAll(/ id="([^"]*)"/g)].map(([, id]) => id);
+  return ids.filter((id, i) => ids.indexOf(id) !== i);
+};
+
+Deno.test('every mark between two lines has ids of its own', () => {
+  const page = html(
+    <Chart.Root {...root}>
+      <Between<Day> y='invitations' than='monthBefore' />
+      <Between<Day> y='invitations' than='members' />
+      <Between<Day> y='members' than='monthBefore' />
+      <Chart.Line y='invitations' label='Sent' />
+      <Chart.Line y='monthBefore' label='Month before' />
+      <Chart.Line y='members' label='Members' />
+    </Chart.Root>,
+  );
+  assertEquals(page.match(/<clipPath/g)?.length, 12);
+  assertEquals(repeated(page), []);
+});
+
+Deno.test('two charts with the same title have ids of their own', () => {
+  const chart = (data = SENT.data, id?: string) => (
+    <Chart.Root {...root} data={data} id={id}>
+      <Chart.Area y='invitations' label='Sent' />
+    </Chart.Root>
+  );
+  assertEquals(
+    repeated(html(
+      <>
+        {chart()}
+        {chart(SENT.data.slice(1))}
+        {chart(SENT.data, 'first')}
+        {chart(SENT.data, 'second chart')}
+      </>,
+    )),
+    [],
+  );
+  // The server and the browser render the same chart one by one.
+  assertEquals(html(chart()), html(chart()));
+  assertStringIncludes(html(chart(SENT.data, 'second chart')), 'id="second-chart');
+});
+
+Deno.test('a negative value under the axis and in the overview stays inside its strip', () => {
+  const data = SENT.data.map((row, i) => ({ ...row, declined: i % 2 ? -4 : 8 }));
+  const page = html(
+    <Chart.Root {...root} data={data}>
+      <Chart.Bar y='declined' label='Declined' units={4} />
+      <Strip<Day> y='declined' label='Declined' />
+      <Brush<Day> y='declined' />
+    </Chart.Root>,
+  );
+  for (const [, value] of page.matchAll(/--(?:h|full|left):([^;"]*)/g)) {
+    assert(Number(value) >= 0, value);
+  }
+  for (const [, path] of page.matchAll(/data-part="brush".*?<path d="([^"]*)"/g)) {
+    const heights = path.match(/-?[\d.]+ (-?[\d.]+)/g)!.map((pair) => Number(pair.split(' ')[1]));
+    assert(heights.every(Number.isFinite), path);
+  }
 });

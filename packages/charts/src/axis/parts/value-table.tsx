@@ -1,9 +1,9 @@
-import type { VNode } from 'preact';
+import type { ComponentChildren, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { type AxisMessages, fill } from '../../domain/messages.ts';
 import { readColumn } from '../../domain/rows.ts';
-import { DASH } from '../../model/axes/texts.ts';
-import type { ChartModel } from '../../model/chart-model.ts';
+import { DASH, numberFormat } from '../../model/axes/texts.ts';
+import type { ChartModel, PlacedGroup } from '../../model/chart-model.ts';
 import type { Column } from '../../model/point.ts';
 import { inBrowser } from '../../runtime/environment.ts';
 
@@ -22,6 +22,26 @@ interface ValueTableProps {
   readonly lazy: boolean;
 }
 
+/** The sum of a group, in the column that it adds up. */
+function GroupSum({ group, columns, model, messages }: {
+  readonly group: PlacedGroup;
+  readonly columns: readonly Column[];
+  readonly model: ChartModel;
+  readonly messages: AxisMessages;
+}): VNode | null {
+  const { label, total, y } = group;
+  if (total === undefined) return null;
+  const own = columns.findIndex((column) => column.y === y);
+  return (
+    <tr data-part='sum'>
+      <th scope='row'>{fill(messages.totalOf, { name: label })}</th>
+      {own < 0
+        ? <td colSpan={columns.length}>{model.full(total)}</td>
+        : columns.map(({ key }, i) => <td key={key}>{i === own && model.full(total)}</td>)}
+    </tr>
+  );
+}
+
 /** The values of every series. It shows everything that the drawing shows. */
 export function ValueTable(
   { id, model, columns, messages, locale, heading, lazy }: ValueTableProps,
@@ -29,7 +49,7 @@ export function ValueTable(
   const [open, setOpen] = useState(false);
   const [first, last] = model.shown;
   const total = last - first + 1;
-  const cell = (row: number, y: string) => {
+  const cell = (row: number, y: string): ComponentChildren => {
     const text = model.full(readColumn(model.rows[row], y));
     if (text !== DASH) return text;
     return (
@@ -39,7 +59,8 @@ export function ValueTable(
       </>
     );
   };
-  const count = new Intl.NumberFormat(locale);
+  const sums = new Map(model.groups.map((group) => [group.last, group]));
+  const count = numberFormat(locale);
   return (
     <details
       data-part='data'
@@ -56,12 +77,16 @@ export function ValueTable(
           </thead>
           <tbody>
             {(open || !lazy) && model.keys.slice(first, first + Math.min(total, MOST))
-              .map((key, i) => (
-                <tr key={key}>
-                  <th scope='row'>{model.label(first + i)}</th>
-                  {columns.map(({ key, y }) => <td key={key}>{cell(first + i, y)}</td>)}
-                </tr>
-              ))}
+              .flatMap((key, i) => {
+                const group = sums.get(first + i);
+                return [
+                  <tr key={key}>
+                    <th scope='row'>{model.label(first + i)}</th>
+                    {columns.map(({ key, y }) => <td key={key}>{cell(first + i, y)}</td>)}
+                  </tr>,
+                  group && <GroupSum key={group.key} {...{ group, columns, model, messages }} />,
+                ];
+              })}
           </tbody>
         </table>
         {total > MOST && (

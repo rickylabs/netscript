@@ -5,7 +5,7 @@ import { type AxisMessages, fill } from '../../domain/messages.ts';
 import type { ReadoutPoint } from '../../domain/root.ts';
 import type { LooseRow } from '../../domain/rows.ts';
 import type { ChartModel } from '../../model/chart-model.ts';
-import { partOf, topOf } from '../../model/reading.ts';
+import { partOf } from '../../model/reading.ts';
 import { variables } from '../../runtime/style.ts';
 
 /** The values of a position, as the package shows them. */
@@ -44,34 +44,31 @@ interface ReadoutProps {
   readonly model: ChartModel;
   readonly messages: AxisMessages;
   readonly row: number;
+  /** The values that a reader looks at. Without them, the box is closed. */
   readonly point: ReadoutPoint<LooseRow> | undefined;
-  /** A reader points at a value or has pinned one. */
-  readonly held: boolean;
   /** The app draws the values itself. */
   readonly custom?: (point: ReadoutPoint<LooseRow>) => ChartContent;
 }
 
 /** The box with the values beside the position that a reader looks at. */
-export function Readout(
-  { model, messages, row, point, held, custom }: ReadoutProps,
-): VNode {
+export function Readout({ model, messages, row, point, custom }: ReadoutProps): VNode {
   const box = useRef<HTMLDivElement>(null);
+  const open = point !== undefined;
   useEffect(() => {
     const { current } = box;
     // The top layer lets the box leave the chart. Only anchor positioning can place it there.
     if (!current || !CSS.supports('position-area: top')) return;
     current.popover = 'manual';
-    current.togglePopover(held);
-  }, [held]);
+    current.togglePopover(open);
+  }, [open]);
   return (
     <div
       ref={box}
       data-part='readout'
-      data-open={point ? '' : undefined}
-      data-rest={point && !held || undefined}
-      data-side={point && partOf(model, model.at[row]) > 0.5 ? 'start' : 'end'}
+      data-open={open || undefined}
+      data-side={open && partOf(model, model.at[row]) > 0.5 ? 'start' : 'end'}
       aria-hidden='true'
-      style={point && variables({ '--u': model.at[row], '--v': topOf(model, row) })}
+      style={point && variables({ '--u': model.at[row] })}
     >
       {point && (custom ? custom(point) : <Values point={point} messages={messages} />)}
     </div>

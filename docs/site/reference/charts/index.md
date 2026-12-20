@@ -8,7 +8,17 @@ description: Charts that the server draws as HTML, with marks, settings of a the
 
 Charts for pages and islands. The server sends a finished chart as HTML, CSS computes every
 position, and the settings of the theme choose the form. `createNetScriptVitePlugin()` from
-[`@netscript/fresh/vite`](/reference/fresh/) turns the stylesheets of the package into CSS.
+[`@netscript/fresh/vite`](/reference/fresh/) turns the stylesheets of the package into CSS. It needs
+`islandSpecifiers` or `unifiedRuntime` for that, and a generated app has both in `vite.config.ts`:
+
+```ts
+import { createNetScriptVitePlugin } from '@netscript/fresh/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [createNetScriptVitePlugin({ islandSpecifiers: [] })],
+});
+```
 
 ## Sub-path exports
 
@@ -55,6 +65,9 @@ export function Invitations({ days }: { days: Day[] }) {
 `area` is the default form. `diff` needs `before`, `limit` and `level` need `goal`, `stack` needs
 `parts`, and `weeks` needs `groups`. Without the property, the chart draws `area` or `bars`.
 
+The highest value has a label that never stands on the data. `rest='last'` names the last value
+instead. The goal has its label in the legend.
+
 ## Spread
 
 | Symbol | Kind | Description |
@@ -64,14 +77,17 @@ export function Invitations({ days }: { days: Day[] }) {
 | `bin` | function | Counts values in equal steps from zero. Values from `max` on go into one last step |
 | `Bin` | interface | One step: its lower end, its upper end and the number of values |
 
+Steps can have different widths. A bar is as wide as its step, and its height is the number of
+values.
+
 ## Compose a chart
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `createChart` | function | Returns the parts of a chart for one type of row |
 | `ChartParts` | interface | `Root`, `Area`, `Line`, `Bar`, `Stack`, `Group`, `Rule`, `Note`, `Total` and `Readout` |
-| `RootProps` | interface | The rows, the horizontal column, the visible part, live data and the scale |
-| `ChartProps` | interface | The title, the heading, the status and the texts that every chart accepts |
+| `RootProps` | interface | The rows, the horizontal column, the end of each row, the visible part, live data and the scale |
+| `ChartProps` | interface | The title, the id, the heading, the status and the texts that every chart accepts |
 | `ChartStatus` | type | `ready`, `loading`, `empty`, `unavailable` or `partial` |
 | `SeriesProps` | interface | What every series has: its column, its name and its tone |
 | `AreaProps` | interface | Properties of an area |
@@ -89,13 +105,16 @@ export function Invitations({ days }: { days: Day[] }) {
 | `NumberColumn` | type | The columns of a row that hold numbers. `./marks` exports the type too |
 | `useChartLink` | function | Connects charts in an island, so that they mark the same position |
 
+The ids of a chart come from its title, its form and its values. Two charts of a page that have all
+of them in common need their own `id`.
+
 ## Own marks
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `createMark` | function | Makes a mark of the app that a chart can hold |
 | `MarkContext` | interface | `place(x, y)` and `range(from, to)` return the style of a position, and `id` is unique in the page |
-| `ChartMark` | type | A component that stands inside of a chart |
+| `ChartMark` | type | A component that stands inside a chart |
 | `ChartContent` | type | Content of a chart: marks, text or other Preact children |
 | `MarkStyle` | type | The style that `place` and `range` return |
 
@@ -127,6 +146,10 @@ charts need a `ChartScope` with the same settings.
 | `StripProps` | interface | The column, its name and the bars that stay strong |
 | `Brush` | const | Shows all rows in small, with two handles for the visible part |
 | `BrushProps` | interface | The column that the overview draws |
+
+Write the type of the row in front of the properties, as in `<Brush<Day> y='invitations' />`. Without
+it, the compiler cannot check the column. The totals of `Groups` and the measure of `Strip` are in
+the table below the chart too.
 
 ## Forms and the state machine
 

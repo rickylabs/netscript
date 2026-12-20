@@ -22,19 +22,23 @@ function Overview(
   const end = model.rows.length - 1;
   const awake = useAwake();
   const box = useRef<HTMLDivElement>(null);
-  const held = useRef<{ x: number; first: number; last: number } | undefined>(undefined);
+  const held = useRef<{ x: number; way: 1 | -1; first: number; last: number } | undefined>(
+    undefined,
+  );
   // Without rows, the place stays, so nothing jumps when the data arrives.
   if (end < 1) return <div data-part='brush' data-tone='1' />;
   const starts = model.band ? model.from : model.at;
   const ends = model.band ? model.to : model.at;
   const at = (place: number) => (place - starts[0]) / (ends[end] - starts[0]);
   const values = model.rows.map((row) => readAmount(row, y));
-  const top = highest(values, 1e-9);
+  const low = -highest(values.map((value) => value === null ? null : -value));
+  const size = highest(values) - low || 1;
+  const height = (value: number) => (value - low) / size * HEIGHT;
   const drawn = reduceSeries(values);
   const path = linePath(
     drawn.map((row) => at(model.at[row])),
-    drawn.map((row) => values[row] === null ? null : values[row] / top * HEIGHT),
-    { curve: 'smooth', base: 0 },
+    drawn.map((row) => values[row] === null ? null : height(values[row])),
+    { curve: 'smooth', base: height(0) },
   );
   const show = (from: number, to: number, moving = true) =>
     chart.show(model.view(from, to), moving);
@@ -54,8 +58,9 @@ function Overview(
     const start = held.current;
     const element = box.current;
     if (!start || !element) return;
-    const way = getComputedStyle(element).direction === 'rtl' ? -1 : 1;
-    const rows = Math.round(way * (event.clientX - start.x) / element.clientWidth * end);
+    const rows = Math.round(
+      start.way * (event.clientX - start.x) / (element.clientWidth || 1) * end,
+    );
     const by = Math.max(-start.first, Math.min(end - start.last, rows));
     if (start.first + by !== first) show(start.first + by, start.last + by);
   };
@@ -74,7 +79,8 @@ function Overview(
         {...inBrowser({
           onPointerDown(event: TargetedPointerEvent<HTMLElement>) {
             event.currentTarget.setPointerCapture(event.pointerId);
-            held.current = { x: event.clientX, first, last };
+            const way = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
+            held.current = { x: event.clientX, way, first, last };
           },
           onPointerMove: drag,
           // This event follows the end of a movement and also its interruption.

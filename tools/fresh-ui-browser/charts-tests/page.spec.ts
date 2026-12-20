@@ -18,8 +18,7 @@ test('a chart in an island gets the settings, the language and the time zone', a
   await expect(chart(page, 'Invitations')).toHaveAttribute('data-form', 'diff');
   await expect(chart(page, 'Time until an answer')).toHaveAttribute('data-form', 'curve');
   // Midnight in UTC is 2 o'clock in Zurich, so the day stays the same. The order is British.
-  await expect(chart(page, 'Invitations').locator('[data-part=readout] strong'))
-    .toHaveText('Thu 7 May');
+  await expect(chart(page, 'Invitations').locator('[data-part=marked]')).toHaveText('53 Tue 26 May');
 });
 
 for (const theme of ['light', 'dark'] as const) {
@@ -64,13 +63,13 @@ test.describe('without a script', () => {
     await expect(figure.locator('[data-part=line]').first()).toBeVisible();
     await expect(figure.locator('[data-part=strip] [data-part=bar]').first()).toBeVisible();
     await expect(page.locator('.ns-plot input, .ns-plot [data-part=pause]')).toHaveCount(0);
-    await expect(figure.locator('[data-part=readout]')).toContainText('Sun 31 May');
+    await expect(figure.locator('[data-part=marked]')).toContainText('Sun 31 May');
     await figure.locator('summary').click();
     await expect(figure.locator('tbody tr').first()).toBeVisible();
   });
 });
 
-test('without anchor positioning, the value stands inside of the plot', async ({ page }) => {
+test('without anchor positioning, the value stands inside the plot', async ({ page }) => {
   await page.addInitScript(() => {
     CSS.supports = () => false;
   });
@@ -85,5 +84,27 @@ test('without anchor positioning, the value stands inside of the plot', async ({
     expect(readout!.x, `at ${part}`).toBeGreaterThanOrEqual(plot!.x - 1);
     expect(readout!.x + readout!.width, `at ${part}`)
       .toBeLessThanOrEqual(plot!.x + plot!.width + 1);
+  }
+});
+
+test('two charts that nothing tells apart give a warning in development', async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'warning') warnings.push(message.text());
+  });
+  await openCharts(page, { page: 'twice', development: '' });
+  await expect.poll(() => warnings.length).toBeGreaterThan(0);
+  expect(warnings[0]).toMatch(
+    /^\[@netscript\/charts\] "Invitations": Another chart of this page has the same id "\w+", so /,
+  );
+  expect(warnings[0]).toContain('Give each of the two charts its own property id.');
+  // Every other page has ids that differ.
+  for (const name of PAGES) {
+    await openCharts(page, { page: name });
+    const repeated = await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map(({ id }) => id);
+      return ids.filter((id, i) => ids.indexOf(id) !== i);
+    });
+    expect(repeated, name).toEqual([]);
   }
 });

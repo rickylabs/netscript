@@ -23,6 +23,7 @@ export const SHEETS: Readonly<Record<string, Sheet>> = {
       'axis/scale.css',
       'axis/bars.css',
       'axis/lines.css',
+      'axis/texts.css',
       'axis/reading.css',
       'axis/readouts.css',
       'axis/controls.css',
@@ -55,14 +56,16 @@ function oneRuleEach(css: string): string {
   });
 }
 
-/** The text of one generated module. */
-export async function stylesheetModule(name: string): Promise<string> {
+/** The CSS of one stylesheet, as a browser loads it. */
+export async function stylesheetText(name: string): Promise<string> {
   const { layer, parts } = SHEETS[name];
   const sources = await Promise.all(parts.map((part) => Deno.readTextFile(join(STYLES, part))));
-  const css = `${ORDER}\n@layer ns-chart.${layer} {\n${
-    oneRuleEach(compact(sources.join('\n')))
-  }}\n`;
-  const literal = css.replace(/[\\`$]/g, '\\$&');
+  return `${ORDER}\n@layer ns-chart.${layer} {\n${oneRuleEach(compact(sources.join('\n')))}}\n`;
+}
+
+/** The text of one generated module. */
+export async function stylesheetModule(name: string): Promise<string> {
+  const literal = (await stylesheetText(name)).replace(/[\\`$]/g, '\\$&');
   return `// Written by scripts/build-styles.ts. Change the CSS files in src/styles instead.\n` +
     `const css: string = \`${literal}\`;\n\nexport default css;\n`;
 }

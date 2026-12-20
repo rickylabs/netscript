@@ -23,7 +23,7 @@ import type { ChartContent } from '../domain/content.ts';
 import { fill, SPREAD_ENGLISH, type SpreadMessages } from '../domain/messages.ts';
 import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps } from '../domain/root.ts';
-import { numberTexts } from '../model/axes/texts.ts';
+import { digitsOf, numberTexts } from '../model/axes/texts.ts';
 import { type Bin, quantile } from '../model/bins.ts';
 import { useForm, useMessages, useSharedSettings } from '../runtime/settings.ts';
 import '../styles/spread.sheet.ts';
@@ -46,7 +46,10 @@ export { type Bin, bin } from '../model/bins.ts';
  * ```
  */
 export interface SpreadProps extends ChartProps {
-  /** The steps in order, from `bin`. Each one counts the values between two numbers. */
+  /**
+   * The steps in order, from `bin` or from a query. Each one counts the values between two numbers.
+   * Steps can have different widths. The height of a bar is always the count, also of a wide one.
+   */
   readonly data: readonly Bin[];
   /** What is counted. */
   readonly label: string;
@@ -68,22 +71,19 @@ const FORMS: typeof CHART_QUESTIONS.spread = ['bars', 'dots', 'curve', 'bands', 
 type Parts = readonly [number, number, number, number, number];
 const PARTS = [0.1, 0.25, 0.5, 0.75, 0.9] as const;
 
-/** The middle half and the middle 80 percent, as bands over the bars. */
+/** The middle half and the middle 80 percent, as bands over the bars. Each has its text below. */
 const Bands = createMark<{ readonly at: Parts; readonly texts: readonly string[] }>(
-  'bands',
+  'Bands',
   ({ chart, at: [low, quarter, median, threeQuarters, high], texts }) => (
     <div data-part='bands' data-tone='1'>
       <i data-part='wide' style={chart.range(low, high)} />
       <i data-part='half' data-fill='block' style={chart.range(quarter, threeQuarters)} />
-      <i data-part='middle' style={chart.place(median)}>
-        <b>{texts[0]}</b>
-      </i>
-      <span style={chart.range(quarter, threeQuarters)}>
-        <b>{texts[1]}</b>
-      </span>
-      <span data-second style={chart.range(low, high)}>
-        <b>{texts[2]}</b>
-      </span>
+      <i data-part='middle' style={chart.place(median)} />
+      <i data-part='span' style={chart.range(quarter, threeQuarters)} />
+      <i data-part='span' style={chart.range(low, high)} />
+      {[median, (quarter + threeQuarters) / 2, (low + high) / 2].map((middle, i) => (
+        <span key={i} data-part='text' style={chart.place(middle)}>{texts[i]}</span>
+      ))}
     </div>
   ),
 );
@@ -105,12 +105,16 @@ function explanation(
   messages: SpreadMessages,
   full: (value: number) => string,
 ): string | undefined {
-  if (form === 'dots') return fill(messages.dotUnit, { count: full(dotUnit(data)), label });
+  const unit = form === 'dots'
+    ? [fill(messages.dotUnit, { count: full(dotUnit(data)), label })]
+    : [];
   const last = data.at(-1);
-  if (last?.to !== Infinity) return undefined;
-  return form === 'curve' || form === 'mirror'
-    ? fill(messages.notDrawn, { count: full(last.count), value: full(last.from) })
-    : fill(messages.lastBar, { value: full(last.from) });
+  const open = last?.to !== Infinity
+    ? []
+    : form === 'curve' || form === 'mirror'
+    ? [fill(messages.notDrawn, { count: full(last.count), value: full(last.from) })]
+    : [fill(messages.lastColumn, { value: full(last.from) })];
+  return [...unit, ...open].join('. ') || undefined;
 }
 
 /**
@@ -135,17 +139,24 @@ function explanation(
  */
 export function Spread(props: SpreadProps): ChartContent {
   const { data, label, format, figure, note, footer, form: own, ...rest } = props;
-  const form = useForm('spread', FORMS, own);
+  const wish = useForm('spread', FORMS, own);
   const messages = useMessages(SPREAD_ENGLISH, props.messages);
   const shared = useSharedSettings();
-  const width = data.length ? data[0].to - data[0].from : 1;
-  const step = Number.isFinite(width) ? width : 1;
-  // Steps of 0.25 need two digits, and whole steps need none.
-  const digits = Math.min(6, String(step).split('.')[1]?.length ?? 0);
+  const closed = data.filter(({ to }) => to !== Infinity);
+  const isCounted = ({ count }: Bin) => count > 0;
+  // A curve leaves out the last step without an end. Alone, this step needs a bar.
+  const round = (wish === 'curve' || wish === 'mirror') &&
+    (closed.some(isCounted) || !data.some(isCounted));
+  const form = round || wish === 'bands' || wish === 'dots' ? wish : 'bars';
+  // Steps of 0.25 need two decimal places, and whole steps need none.
+  const digits = Math.max(
+    0,
+    ...data.flatMap(({ from, to }) => [digitsOf(`${from}`), digitsOf(`${to}`)]),
+  );
   const numbers = { maximumFractionDigits: digits, ...format };
   const { full } = numberTexts(props.locale ?? shared.locale ?? 'en', numbers);
 
-  const counted = data.some(({ count }) => count > 0);
+  const counted = data.some(isCounted);
   const at: Parts = [
     quantile(data, PARTS[0]),
     quantile(data, PARTS[1]),
@@ -154,19 +165,25 @@ export function Spread(props: SpreadProps): ChartContent {
     quantile(data, PARTS[4]),
   ];
   const [low, quarter, median, threeQuarters, high] = at;
+  // Nobody knows how far the values of the last step go.
+  const open = closed.length < data.length ? data[data.length - 1].from : Infinity;
+  const read = (value: number) =>
+    value < open ? full(value) : fill(messages.lastStep, { value: full(value) });
   const range = (text: string, from: number, to: number) =>
-    fill(text, { from: full(from), to: full(to) });
-  const middleText = fill(messages.median, { value: full(median) });
+    fill(text, { from: full(from), to: read(to) });
+  // The heading has the number, unless the app puts another one there.
+  const middleText = figure === undefined ? messages.median : `${messages.median} ${read(median)}`;
 
-  const round = form === 'curve' || form === 'mirror';
-  const closed = data.filter(({ to }) => to !== Infinity);
-  const rows = (round ? closed : data)
-    .map((bin): Step => ({ ...bin, middle: bin.from + step / 2 }));
+  const rows = (round ? closed : data).map((bin): Step => ({
+    ...bin,
+    middle: bin.to === Infinity ? bin.from : (bin.from + bin.to) / 2,
+  }));
   return (
     <Chart.Root
       {...rest}
       data={rows}
       x={round ? 'middle' : 'from'}
+      xTo={round ? undefined : 'to'}
       view={round && closed.length ? [closed[0].from, closed[closed.length - 1].to] : undefined}
       xFormat={numbers}
       xLabel={messages.range}
@@ -176,7 +193,7 @@ export function Spread(props: SpreadProps): ChartContent {
           : range(messages.step, from, to)}
       form={form}
       curve='smooth'
-      figure={figure ?? (counted ? full(median) : undefined)}
+      figure={figure ?? (counted ? read(median) : undefined)}
       note={note ?? (counted ? messages.medianNote : undefined)}
       footer={footer ?? (counted ? explanation(form, props, messages, full) : undefined)}
     >
@@ -194,7 +211,7 @@ export function Spread(props: SpreadProps): ChartContent {
           <Chart.Bar
             y='count'
             label={label}
-            focus={({ middle }) => middle > quarter && middle < threeQuarters}
+            focus={({ middle }) => middle >= quarter && middle <= threeQuarters}
             units={form === 'dots' ? dotUnit(data) : undefined}
           />
         )}
@@ -208,7 +225,7 @@ export function Spread(props: SpreadProps): ChartContent {
           ]}
         />
       )}
-      {counted && form !== 'bands' && <Chart.Rule x={median} label={middleText} />}
+      {form !== 'bands' && <Chart.Rule x={counted ? median : NaN} label={middleText} />}
     </Chart.Root>
   );
 }

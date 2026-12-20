@@ -106,4 +106,5 @@ Deno.test('an unknown setting gives way to the next known one', () => {
 Deno.test('a text keeps a placeholder that has no value', () => {
   assertEquals(fill(ENGLISH.changeSince, { date: 'May 12' }), 'Change since May 12');
   assertEquals(fill('{from} to {to}', { from: '1' }), '1 to {to}');
+  assertEquals(fill('{constructor} {toString}', {}), '{constructor} {toString}');
 });

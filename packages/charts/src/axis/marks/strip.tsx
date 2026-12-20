@@ -3,35 +3,36 @@ import type { ChartContent } from '../../domain/content.ts';
 import type { StripProps } from '../../domain/marks.ts';
 import { type LooseRow, readAmount } from '../../domain/rows.ts';
 import { highest } from '../../model/reading.ts';
-import { rowStyle } from '../../runtime/style.ts';
+import { rowStyle, variables } from '../../runtime/style.ts';
 import { type AxisContext, markOf } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
 
 function StripBars(
-  { chart: { model, row: read }, y, label, focus }: StripProps<LooseRow> & {
-    readonly chart: AxisContext;
-  },
+  { chart: { model }, y, label, focus }: StripProps<LooseRow> & { readonly chart: AxisContext },
 ): VNode {
   const [first, last] = model.shown;
   const values = model.rows.map((row) => readAmount(row, y) ?? 0);
-  const top = highest(values, 1e-9);
+  // Negative values hang below a line at zero.
+  const low = -highest(values.map((value) => -value));
+  const size = highest(values) - low || 1;
   return (
     <div data-part='strip' data-tone='1' aria-hidden='true'>
       <span>{label}</span>
-      {values.slice(first, last + 1).map((value, i) => {
-        const row = first + i;
-        return (
-          <i
-            key={model.keys[row]}
-            data-part='bar'
-            data-row={row}
-            data-fill='up'
-            data-dim={focus && !focus(model.rows[row]) || undefined}
-            data-on={row === read || undefined}
-            style={rowStyle(model, row, { '--h': value / top })}
-          />
-        );
-      })}
+      <div data-part='strip-bars' style={variables({ '--l': -low / size })}>
+        {values.slice(first, last + 1).map((value, i) => {
+          const row = first + i;
+          return (
+            <i
+              key={model.keys[row]}
+              data-part='bar'
+              data-row={row}
+              data-fill={value < 0 ? 'down' : 'up'}
+              data-dim={focus && !focus(model.rows[row]) || undefined}
+              style={rowStyle(model, row, { '--h': (value - low) / size })}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -1,12 +1,16 @@
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from '@std/assert';
 import { findProblems, problemText } from '../../src/model/problems.ts';
-import { pointAt } from '../../src/model/point.ts';
+import { pointAt, stackSum } from '../../src/model/point.ts';
 import { ENGLISH } from '../../src/domain/messages.ts';
+import type { ModelMark } from '../../src/model/series.ts';
 import { BAR, days, LINE, mark, model, rowsOf } from './fixtures.ts';
 
 /** What a developer reads about the rows. */
-const problemsOf = (rows: readonly object[]) =>
-  findProblems(rowsOf(rows), 'day', [LINE]).map(problemText);
+const problemsOf = (
+  rows: readonly object[],
+  marks: readonly ModelMark[] = [LINE],
+  scale?: 'log',
+) => findProblems({ data: rowsOf(rows), x: 'day', scale }, marks).map(problemText);
 
 Deno.test('rows in another order are sorted, and the data of the app stays as it is', () => {
   const rows = days('2026-05-12', [1, 2, 3]).reverse();
@@ -101,6 +105,45 @@ Deno.test('zero and negative values have no place on a logarithmic scale', () =>
   assertEquals(chart.yTicks.map(({ text }) => text), ['1', '10', '100']);
 });
 
+Deno.test('a chart without any value above zero is empty on a logarithmic scale', () => {
+  const rows = days('2026-05-12', [0, -5]);
+  assertEquals(model(rows, [LINE], { scale: 'log' }).empty, true);
+  assertEquals(model(rows, [LINE]).empty, false);
+});
+
+Deno.test('a stack has a linear scale, with a warning', () => {
+  const rows = days('2026-05-12', [100, 0]).map((row) => ({ ...row, members: 3 }));
+  const stack = mark('stack', {}, [BAR, mark('bar', { y: 'members', label: 'Members' })]);
+  const chart = model(rows, [stack], { scale: 'log' });
+  assertEquals(chart.yTicks, model(rows, [stack]).yTicks);
+  for (const { high } of chart.series) assert(high.every(Number.isFinite));
+  assertEquals(problemsOf(rows, [stack], 'log'), [
+    'A stack cannot have a logarithmic scale, because its parts add up. The chart uses a linear ' +
+    "one. Leave out scale='log', or draw lines in place of the stack.",
+  ]);
+  assertEquals(problemsOf(rows, [stack]), []);
+  assertEquals(problemsOf(rows.slice(0, 1), [LINE], 'log'), []);
+});
+
+Deno.test('a stack without any value at a row has no sum', () => {
+  const rows = days('2026-05-12', [null, 2]).map((row, i) => ({ ...row, members: i || null }));
+  const stack = mark('stack', {}, [BAR, mark('bar', { y: 'members', label: 'Members' })]);
+  const { series } = model(rows, [stack]);
+  assertEquals([0, 1].map((row) => stackSum(series, row)), [null, 3]);
+});
+
+Deno.test('the warning names the columns under the axis and of the totals too', () => {
+  const rows = days('2026-05-12', [1, 2]).map((row) => ({ ...row, declined: 'many', sent: 'few' }));
+  const marks = [
+    BAR,
+    mark('strip', { y: 'declined', label: 'Declined' }),
+    mark('groups', { by: () => 'May', total: 'sent' }),
+  ];
+  const text = (column: string) =>
+    `Values that are not numbers in "${column}": 2. They show as gaps. Use null for a missing value.`;
+  assertEquals(problemsOf(rows, marks), [text('declined'), text('sent')]);
+});
+
 Deno.test('both hours that a clock change repeats have their own place and name', () => {
   // In Zurich, the hour from two to three comes twice on this day.
   const rows = ['00:00', '01:00', '02:00'].map((time, i) => ({
@@ -131,6 +174,14 @@ Deno.test('text with digits keeps all of them', () => {
   const point = pointAt(chart, ENGLISH, 'en', 0, -1);
   assertEquals(point.rows[0].text, '12.345678901234567891');
   assertEquals(pointAt(chart, ENGLISH, 'en', 1, -1).rows[0].text, '7.10');
+});
+
+Deno.test('steps of different width stand where they start and end', () => {
+  const rows = [[0, 4], [4, 24], [24, 25]].map(([day, end]) => ({ day, end, invitations: 1 }));
+  const chart = model(rows, [BAR], { xTo: 'end' });
+  const widths = rows.map((_, i) => (chart.to[i] - chart.from[i]) * chart.units.width);
+  widths.forEach((width, i) => assertAlmostEquals(width, [4, 20, 1][i]));
+  assertAlmostEquals(chart.at[1] * chart.units.width, 14);
 });
 
 Deno.test('very large equal values still close their axis', () => {

@@ -126,3 +126,39 @@ test.describe('with a finger', () => {
     }
   });
 });
+
+test('one movement of the pointer changes only the marks of two rows', async ({ page }) => {
+  await openCharts(page, { page: 'long' });
+  const figure = chart(page, 'Long');
+  await expect(figure.locator('tbody tr')).toHaveCount(500);
+  await pointAt(page, figure, 0.5);
+  await expect(figure).toHaveAttribute('data-state', 'inspecting');
+  await page.evaluate(() => {
+    const written = new Set<Node>();
+    Object.assign(globalThis, { written });
+    new MutationObserver((changes) => {
+      for (const { target } of changes) written.add(target);
+    }).observe(document.querySelector('.ns-plot')!, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+  const date = figure.locator('[data-part=readout] strong');
+  const before = await date.textContent();
+  await pointAt(page, figure, 0.505);
+  await expect(date).not.toHaveText(before!);
+  const count = await page.evaluate(() =>
+    (globalThis as unknown as { written: Set<Node> }).written.size
+  );
+  expect(count).toBeGreaterThan(3);
+  expect(count).toBeLessThan(30);
+});
+
+test('the app can draw the value under the pointer', async ({ page }) => {
+  await openCharts(page, { page: 'own' });
+  const figure = chart(page, 'Own');
+  await pointAt(page, figure, 0.4);
+  await expect(figure.locator('[data-part=readout]')).toHaveText(/^\d+ of Acme$/);
+});

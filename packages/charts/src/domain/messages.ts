@@ -32,6 +32,8 @@ export interface ChartMessages {
   readonly name: string;
   /** The sum of a stack. */
   readonly total: string;
+  /** The sum of a group in the table. Placeholder: `{name}`. */
+  readonly totalOf: string;
   /** Read aloud in place of a missing value. */
   readonly missing: string;
   /** Name of the control that reads the values with the keyboard. Placeholder: `{title}`. */
@@ -50,7 +52,7 @@ export interface ChartMessages {
   readonly firstValue: string;
   /** Name of the slider for the end of the visible part. */
   readonly lastValue: string;
-  /** Label at the median of a spread. Placeholder: `{value}`. */
+  /** Label at the median of a spread. */
   readonly median: string;
   /** Text after the median in the heading. */
   readonly medianNote: string;
@@ -68,8 +70,8 @@ export interface ChartMessages {
   readonly dotUnit: string;
   /** Below a curve that ends before the last step. Placeholders: `{value}` and `{count}`. */
   readonly notDrawn: string;
-  /** Below a spread whose last bar has no end. Placeholder: `{value}`. */
-  readonly lastBar: string;
+  /** Below a spread whose last column has no end. Placeholder: `{value}`. */
+  readonly lastColumn: string;
 }
 
 /** The texts that only a spread has. */
@@ -84,7 +86,7 @@ export type SpreadMessages = Pick<
   | 'lastStep'
   | 'dotUnit'
   | 'notDrawn'
-  | 'lastBar'
+  | 'lastColumn'
 >;
 
 /** The texts of every chart with axes. */
@@ -102,6 +104,7 @@ export const ENGLISH: AxisMessages = {
   date: 'Date',
   name: 'Name',
   total: 'Total',
+  totalOf: 'Total of {name}',
   missing: 'no value',
   values: '{title}, values',
   pause: 'Pause',
@@ -115,7 +118,7 @@ export const ENGLISH: AxisMessages = {
 
 /** The English texts of a spread. A page without one does not load them. */
 export const SPREAD_ENGLISH: SpreadMessages = {
-  median: 'Median {value}',
+  median: 'Median',
   medianNote: 'median',
   half: 'Half: {from}–{to}',
   mostValues: '8 of 10: {from}–{to}',
@@ -124,10 +127,13 @@ export const SPREAD_ENGLISH: SpreadMessages = {
   lastStep: '{value} or more',
   dotUnit: '{label}: one dot stands for {count}',
   notDrawn: 'Values of {value} or more that are not drawn: {count}',
-  lastBar: 'The last bar counts all values of {value} or more',
+  lastColumn: 'The last column counts all values of {value} or more',
 };
 
 /** Put values into the placeholders of a text. */
 export function fill(text: string, values: Readonly<Record<string, string>>): string {
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return text.replace(
+    /\{(\w+)\}/g,
+    (whole, name: string) => Object.hasOwn(values, name) ? values[name] : whole,
+  );
 }

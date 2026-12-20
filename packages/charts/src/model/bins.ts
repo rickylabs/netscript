@@ -33,29 +33,34 @@ const MOST_STEPS = 1000;
  *
  * @param values The values. A value that is not a finite number of zero or more is left out.
  * @param step The width of one step.
- * @param max Counts every value from here on in one last step without an end. Without it, the last
- * step of this kind follows after 1,000 steps, so one very large value cannot fill the memory.
+ * @param max Counts every value from here on in one last step without an end. The step before it is
+ * narrower when `max` is not a multiple of `step`. Without `max`, the last step of this kind follows
+ * after 1,000 steps, so one very large value cannot fill the memory.
  * @returns The steps in order.
  */
 export function bin(values: readonly number[], step: number, max: number = Infinity): Bin[] {
-  if (!(step > 0)) {
-    throw new RangeError(`A step of bin() cannot be ${step} wide. Pass a number greater than 0.`);
+  if (!(step > 0 && step < Infinity)) {
+    throw new RangeError(
+      `A step of bin() cannot be ${step} wide. Pass a finite number greater than 0.`,
+    );
   }
   const usable = values.filter((value) => Number.isFinite(value) && value >= 0);
+  const end = Math.min(Math.max(max, 0), MOST_STEPS * step);
   const top = usable.reduce((high, value) => Math.max(high, value), 0);
-  // The small part puts a value that equals the last end into a step of its own.
-  const end = Math.min(max, MOST_STEPS * step);
-  const steps = Math.max(1, Math.ceil(Math.min(end, top + 1e-9) / step));
-  const counts = new Array<number>(steps + (top >= end ? 1 : 0)).fill(0);
-  for (const value of usable) counts[Math.min(counts.length - 1, Math.floor(value / step))]++;
+  // 0.3 / 0.1 is 2.9999999999999996. The small part puts 0.3 into the step that starts there.
+  const stepOf = (value: number) => Math.floor(value / step + 1e-9);
+  const edge = (index: number) => Math.min(Number((index * step).toPrecision(12)), end);
+  const closed = Math.min(stepOf(top) + 1, Math.ceil(end / step - 1e-9));
+  const counts = new Array<number>(closed + (top >= end ? 1 : 0)).fill(0);
+  for (const value of usable) counts[value >= end ? closed : stepOf(value)]++;
   return counts.map((count, i) => ({
-    from: i * step,
-    to: i < steps ? (i + 1) * step : Infinity,
+    from: edge(i),
+    to: i < closed ? edge(i + 1) : Infinity,
     count,
   }));
 }
 
-/** The value below which a part of the counted values lies, read inside of its step. */
+/** The value below which a part of the counted values lies, read inside its step. */
 export function quantile(bins: readonly Bin[], part: number): number {
   let left = part * bins.reduce((sum, { count }) => sum + count, 0);
   for (const { from, to, count } of bins) {

@@ -1,10 +1,12 @@
-import type { LooseRow, Position } from '../domain/rows.ts';
+import { type LooseRow, type Position, readAmount } from '../domain/rows.ts';
+import type { StripProps } from '../domain/marks.ts';
 import type { RootProps } from '../domain/root.ts';
 import { type Group, readGroups } from './groups.ts';
 import { reduceSeries } from './path.ts';
 import { readRows, toNumber } from './rows.ts';
 import { layersOf, leading, type ModelMark, propsOf } from './series.ts';
 import { readSeries, type Series as ReadSeries } from './series.ts';
+import { edgeOf, highest } from './reading.ts';
 import { axisSteps } from './axes/steps.ts';
 import { numberTexts, timeTexts } from './axes/texts.ts';
 import { levelOf, nameTicks, type Tick, withRoom } from './axes/ticks.ts';
@@ -17,6 +19,7 @@ export type ModelOptions = Pick<
   RootProps<LooseRow>,
   | 'data'
   | 'x'
+  | 'xTo'
   | 'view'
   | 'live'
   | 'scale'
@@ -77,6 +80,8 @@ export interface ChartModel {
   /** The series that a reader looks at first, or the visible parts of its stack. */
   readonly lead: readonly Series[];
   readonly groups: readonly PlacedGroup[];
+  /** The measures under the axis. */
+  readonly strips: readonly StripProps<LooseRow>[];
   /** The visible range of both axes. */
   readonly x: AxisRange;
   readonly y: AxisRange;
@@ -86,6 +91,10 @@ export interface ChartModel {
   readonly yTicks: readonly Tick[];
   /** The visible row with the highest value. */
   readonly peak: number;
+  /** The upper edge of everything that the plot shows, so a text above it lies on nothing. */
+  readonly top: number;
+  /** The plot holds more than bars, so a text above a bar could lie on something. */
+  readonly mixed: boolean;
   /** No series has a value. */
   readonly empty: boolean;
   /** From the start of one row to the end of another one. */
@@ -99,7 +108,7 @@ export interface ChartModel {
   short(value: number): string;
 }
 
-/** The rows inside of a range. At least one row stays, so a chart never loses its shape. */
+/** The rows inside a range. At least one row stays, so a chart never loses its shape. */
 function visibleRows(
   starts: readonly number[],
   ends: readonly number[],
@@ -125,15 +134,22 @@ export function chartModel(
   hidden: ReadonlySet<string> = new Set(),
   kept?: AxisUnits,
 ): ChartModel {
-  const { locale = 'en', timeZone = 'UTC', format = {}, scale = 'linear', live } = options;
+  const { locale = 'en', timeZone = 'UTC', format = {}, live } = options;
   const source = readRows(options.data, options.x);
   const { kind, rows, keys, values } = source;
   const time = kind === 'time';
   const layers = layersOf(marks);
+  // The parts of a stack add up, and logarithms do not.
+  const scale = layers.some(({ stack }) => stack) ? 'linear' : options.scale ?? 'linear';
   const band = [...layers, ...marks].some(({ kind }) => kind === 'bar' || kind === 'strip');
   const grouping = propsOf(marks, 'groups').at(0);
   const members = grouping && rows.map((row) => grouping.by(row));
-  const { listed, starts, ends, step } = axisSteps(source, timeZone, band, members);
+  const { listed, starts, ends, step } = axisSteps(source, {
+    timeZone,
+    band,
+    members,
+    to: options.xTo,
+  });
   const read = readSeries(rows, layers, { hidden, scale });
 
   // ---- The horizontal axis ----
@@ -156,7 +172,7 @@ export function chartModel(
 
   // ---- The vertical axis ----
   const log = scale === 'log';
-  const zero = !log && (options.zero !== false || read.some((series) => series.stacked));
+  const zero = !log && (options.zero !== false || read.some((series) => series.stack));
   const rules = propsOf(marks, 'rule').map((rule) => rule.y);
   const levels = valueAxis(rows, read, shown, { scale, zero, contains: rules });
   const height = (value: number) => log ? Math.log10(value) : value;
@@ -222,16 +238,25 @@ export function chartModel(
     )));
   };
 
-  // ---- The highest bar ----
+  // ---- The highest marks ----
   const lead = leading(series);
+  const y: AxisRange = [floor, top / units.height];
   let peak = Math.max(shown[0], 0);
-  let highest = -Infinity;
+  let best = -Infinity;
   for (let row = shown[0]; row <= shown[1]; row++) {
     for (const { high } of lead) {
       const value = high[row] ?? -Infinity;
-      if (value > highest) [peak, highest] = [row, value];
+      if (value > best) [peak, best] = [row, value];
     }
   }
+  // A line comes from the row before the view and goes on to the one after it.
+  const [before, after] = [Math.max(shown[0] - 1, 0), shown[1] + 2];
+  const edges = series.filter(({ off }) => !off).flatMap((item) =>
+    rows.slice(before, after).flatMap((row, i) => [
+      item.props.track ? y[1] : edgeOf(y, item, before + i),
+      item.props.before ? toY(readAmount(row, item.props.before.y) ?? NaN) : null,
+    ])
+  );
 
   const texts = labels(levels);
   return {
@@ -251,13 +276,17 @@ export function chartModel(
         from: toU(starts[group.first]),
         to: toU(ends[group.last]),
       })),
+    strips: propsOf(marks, 'strip'),
     x: [toU(range[0]), toU(range[1])],
-    y: [floor, top / units.height],
+    y,
     shown,
     xTicks: xTicks(),
     yTicks: levels.map((value, i) => ({ key: String(value), at: toY(value), text: texts[i] })),
     peak,
-    empty: !series.some((item) => item.values.some((value) => value !== null)),
+    top: highest([...edges, ...rules.map((rule) => rule === undefined ? null : toY(rule))], y[0]),
+    mixed: rules.some((rule) => rule !== undefined) ||
+      layers.some(({ kind, props }) => kind !== 'bar' || props.before || props.track),
+    empty: !series.some((item) => item.high.some((value) => value !== null)),
     view(first, last): readonly [Position, Position] {
       if (kind === 'name') return [keys[first], keys[last]];
       const end = band && !listed ? ends[last] : values[last];

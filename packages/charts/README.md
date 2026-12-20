@@ -8,7 +8,8 @@
 and the theme of the app chooses the form.**
 
 A chart in a page needs no script. In an island, it also reads values under the pointer, hides
-series, zooms and follows live data.
+series, zooms and follows live data. `@netscript/charts` is an Archetype 4 Public DSL package: its
+definitions are Preact components.
 
 ## Install
 
@@ -17,13 +18,26 @@ deno add jsr:@netscript/charts
 ```
 
 The package brings its stylesheets. `createNetScriptVitePlugin()` from `@netscript/fresh/vite` turns
-them into CSS, and every generated app already calls it in `vite.config.ts`. Another build tool
-leaves the charts without styles.
+them into CSS when it builds the app, which needs `islandSpecifiers` or `unifiedRuntime`. The
+`vite.config.ts` of a generated app has both. In another app, add the plugin with one of them:
+
+```ts
+// vite.config.ts
+import { createNetScriptVitePlugin } from '@netscript/fresh/vite';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [createNetScriptVitePlugin({ islandSpecifiers: [] })],
+});
+```
+
+Without this plugin, the charts have no styles.
 
 ## Quick example
 
 `OverTime` takes the rows, the column with the dates and the column with the values. The compiler
-rejects a column that the rows do not have, or that holds no numbers.
+rejects a column that the rows do not have, or that holds no numbers. The styles need the Vite
+plugin from [Install](#install).
 
 ```tsx
 import { OverTime } from '@netscript/charts/over-time';
@@ -59,6 +73,16 @@ export function Answers({ hours }: { hours: number[] }) {
 }
 ```
 
+The steps can also come from a query, and they can have different widths. A bar is as wide as its
+step, and its height is the number of values in it.
+
+## Labels
+
+A label never stands on the data. The chart names its highest value above the bar or the line. When
+something else in the chart is higher, the label stands above the plot, with a thin line down to the
+value. `rest='last'` names the last value instead. The label of a goal and of any other line at a
+value stands in the legend. While a reader looks at another value, the first label steps back.
+
 ## Settings for all charts
 
 `ChartProvider` stands once in the app shell. It gives every chart the settings of the theme, the
@@ -83,18 +107,19 @@ export function Shell({ children }: { children: ComponentChildren }) {
 }
 ```
 
-| Setting     | Values, the first one is the default               | Changes                                   |
-| ----------- | -------------------------------------------------- | ----------------------------------------- |
-| `marks`     | `solid` `soft` `ticks` `squares` `hatch` `outline` | The fill of bars and areas                |
-| `axis`      | `left` `right` `inside` `none`                     | The place of the labels of the value axis |
-| `grid`      | `lines` `dashed` `dots` `none`                     | The lines behind the marks                |
-| `readout`   | `card` `dark` `flag` `note` `cross`                | The box with the value under the pointer  |
-| `curve`     | `smooth` `straight` `step`                         | How a line connects its points            |
-| `highlight` | `none` `peak`                                      | `peak` keeps only the highest bar strong  |
-| `forms`     | One form for each question, such as `time`         | The form of the charts without `form`     |
+| Setting     | Values, the first one is the default               | Changes                                                     |
+| ----------- | -------------------------------------------------- | ----------------------------------------------------------- |
+| `marks`     | `solid` `soft` `ticks` `squares` `hatch` `outline` | The fill of bars and areas                                  |
+| `axis`      | `left` `right` `inside` `none`                     | The place of the labels of the value axis                   |
+| `grid`      | `lines` `dashed` `dots` `none`                     | The lines behind the marks                                  |
+| `readout`   | `card` `dark` `flag` `note` `cross`                | The box with the value under the pointer                    |
+| `curve`     | `smooth` `straight` `step`                         | How a line connects its points                              |
+| `highlight` | `none` `peak`                                      | `peak` keeps only the highest bar strong in the form `bars` |
+| `forms`     | One form for each question, such as `time`         | The form of the charts without `form`                       |
 
 A chart uses the first value that it finds: its own property, the nearest `ChartScope`, the
-provider, the default of the package. A name that the package does not know counts as missing.
+provider, the default of the package. A name that the package does not know counts as missing. The
+forms `weeks`, `pills` and `level` always keep the highest bar strong, with any `highlight`.
 
 ### Islands and deferred parts
 
@@ -165,11 +190,14 @@ export default function InvitationsIsland({ days }: { days: Day[] }) {
       <Sent.Line y='yearBefore' label='Year before' tone='quiet' dash />
       <Sent.Rule y={40} label='Goal 40' />
       <Release at={new Date('2026-05-12')} name='New form' />
-      <Brush y='invitations' />
+      <Brush<Day> y='invitations' />
     </Sent.Root>
   );
 }
 ```
+
+A mark from `./marks` takes the type of the row in front of its properties, as in `<Brush<Day> …>`.
+Without it, the compiler cannot check the column.
 
 | Mark from `./marks` | Draws                                                                    |
 | ------------------- | ------------------------------------------------------------------------ |
@@ -190,8 +218,9 @@ mark the same position.
 | Touch    | Tap a position        | Tap the same position again | Tap another position      | Tap outside the chart   |
 | Keyboard | Arrow keys, Home, End | Enter or Space              | Arrow keys                | Escape                  |
 
-A click on the pinned position releases the pin too. The readout, the table below the chart and the
-text for screen readers contain the same values.
+A click on the pinned position releases the pin too. The readout and the text for screen readers
+contain the same values. The table below the chart has everything that the chart draws, also the
+totals of `Groups` and the measure of `Strip`.
 
 ## Data
 
@@ -204,35 +233,49 @@ text for screen readers contain the same values.
 - `timeZone` decides where a day, a week and a month start. The default is `UTC`.
 - A name that `Intl` does not know as a time zone throws its `RangeError`.
 - When two rows have the same position, the last one applies, with a warning in development.
+- `xTo` of `Root` names a column with the end of each row. Bars then have the width of their part of
+  the axis.
+- `scale='log'` leaves out zero and negative values. A stack always has a linear scale, because its
+  parts add up, with a warning in development.
+
+The ids in the HTML come from the title, the form and the values, so the server and the browser
+compute the same ones. Two charts of a page that have all of them in common need their own `id`. In
+development, the browser console names an id that repeats.
 
 `status` is `ready`, `loading`, `empty`, `unavailable` or `partial`. The chart has the same height
 in all of them. A chart without a value is `empty`.
 
 ### Limits
 
-| Limit                                             | Value                                                       |
-| ------------------------------------------------- | ----------------------------------------------------------- |
-| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it  |
-| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts   |
-| Steps that `bin` returns                          | 1,000, and one last step for all higher values              |
-| Script in the browser, compressed, without Preact | 14 KB for `createChart`, 15.5 KB for `OverTime` or `Spread` |
+| Limit                                             | Value                                                      |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it |
+| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts  |
+| Steps that `bin` returns                          | 1,000, and one last step for all higher values             |
+| Script in the browser, compressed, without Preact | SIZE                                                       |
 
 ## Styles
 
 The charts read the roles of the theme. Set one of these variables on any element around a chart to
-change only the charts inside of it:
+change only the charts inside it:
 
-| Variable                                                   | Default                                                    |
-| ---------------------------------------------------------- | ---------------------------------------------------------- |
-| `--ns-chart-1` to `--ns-chart-8`                           | The text color, when the theme does not set them           |
-| `--ns-chart-surface`, `--ns-chart-ink`, `--ns-chart-label` | `--ns-card`, `--ns-card-fg`, `--ns-muted-fg`               |
-| `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track`   | 12, 40 and 9 percent of the text color                     |
-| `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure` | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm` |
-| `--ns-chart-height`                                        | `15rem`                                                    |
-| `--ns-chart-gap`                                           | `--ns-space-3`                                             |
-| `--ns-chart-bar-radius`                                    | `--ns-radius-sm`                                           |
-| `--ns-chart-bar`                                           | `0.72`, the part of its room that a bar fills              |
-| `--ns-chart-line`, `--ns-chart-dash`                       | `2px`, `3 4`                                               |
+| Variable                                                   | Default                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------ |
+| `--ns-chart-1` to `--ns-chart-8`                           | The text color, when the theme does not set them             |
+| `--ns-chart-surface`, `--ns-chart-ink`, `--ns-chart-label` | `--ns-card`, `--ns-card-fg`, `--ns-muted-fg`                 |
+| `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-track`   | 12, 40 and 9 percent of the text color                       |
+| `--ns-chart-up`, `--ns-chart-down`                         | `--ns-success-text`, `--ns-destructive-text`                 |
+| `--ns-chart-text`, `--ns-chart-title`, `--ns-chart-figure` | `--ns-text-caption`, `--ns-text-label`, `--ns-text-kpi-sm`   |
+| `--ns-chart-height`                                        | `15rem`                                                      |
+| `--ns-chart-gap`                                           | `--ns-space-3`                                               |
+| `--ns-chart-bar-radius`                                    | `--ns-radius-sm`                                             |
+| `--ns-chart-bar`                                           | `0.72`, the part of its room that a bar fills                |
+| `--ns-chart-line`, `--ns-chart-dash`                       | `2px`, `3 4`                                                 |
+| `--ns-chart-spring`                                        | `--ns-motion-easing-settle`, the easing of a movement in CSS |
+| `--ns-chart-flow`                                          | `1`, or `-1` inside `dir='rtl'`: the direction of the axis   |
+
+In a dark theme, the grid and the tracks get 8 percent more of the text color, so they stay as
+visible as in a light one.
 
 The rules are in the cascade layer `ns-chart`, so a rule of the app without a layer wins:
 
@@ -243,7 +286,7 @@ The rules are in the cascade layer `ns-chart`, so a rule of the app without a la
 ```
 
 The attributes `data-chart-marks`, `data-chart-axis`, `data-chart-grid` and `data-chart-readout`
-change these four settings for the charts inside of any element.
+change these four settings for the charts inside any element.
 
 ## Content security policy
 
@@ -279,8 +322,8 @@ None. The package reads no file, no environment variable and no address.
 ## Compatibility
 
 The package depends on Preact. In a browser without CSS anchor positioning, the readout stays inside
-of the plot. Text from right to left needs `dir='rtl'` on an element around the chart, and
-`dir='auto'` has no effect on a chart.
+the plot. Text from right to left needs `dir='rtl'` on an element around the chart, and `dir='auto'`
+has no effect on a chart.
 
 ## License
 

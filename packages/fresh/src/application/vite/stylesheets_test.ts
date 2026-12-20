@@ -1,5 +1,5 @@
-import { assertEquals, assertThrows } from '@std/assert';
-import { fromFileUrl } from '@std/path';
+import { assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { fromFileUrl, join } from '@std/path';
 import type { Plugin } from 'vite';
 import { readStylesheetModule, stylesheetPlugin } from './stylesheets.ts';
 
@@ -21,9 +21,31 @@ Deno.test('a stylesheet module gives back the characters that its generator esca
 });
 
 Deno.test('a module without one generated template literal is refused', () => {
-  for (const code of ['export default 1;', 'const css = `a{}`;', 'export default `a{}`;']) {
+  const refused = [
+    'export default 1;',
+    'const css = `a{}`;',
+    'export default `a{}`;',
+    // Two literals, and a literal that ends too early.
+    'const old = `b{}`;\nconst css = `a{}`;\nexport default css;',
+    sheet('a{}`; const b = `b{}'),
+    // A part that only exists at run time.
+    sheet('a{color:${color}}'),
+    sheet('a{}') + 'console.log(css);',
+    sheet('a{}').replace('default css', 'default other'),
+  ];
+  for (const code of refused) {
     assertThrows(() => readStylesheetModule(code, 'a.sheet.ts'), Error, 'stylesheet in a.sheet.ts');
   }
+});
+
+Deno.test('the comments in front of a stylesheet can contain any character', () => {
+  const header = '// Written by `styles:build`.\n// Change the `.css` files instead.\n\n';
+  assertEquals(readStylesheetModule(header + sheet('a{}'), 'a.sheet.ts'), 'a{}');
+});
+
+Deno.test('a long stylesheet is read without a problem of memory', () => {
+  const css = "a::before{content:'\\2713';color:red}".repeat(20_000);
+  assertEquals(readStylesheetModule(sheet(css.replaceAll('\\', '\\\\')), 'a.sheet.ts'), css);
 });
 
 Deno.test('a stylesheet module of a workspace package becomes an import of CSS', async () => {
@@ -53,4 +75,20 @@ Deno.test('other modules and other packages stay as they are', async () => {
   assertEquals(await call(plugin, 'transform', 'export {};', fixture + 'x'), undefined);
   assertEquals(await call(plugin, 'resolveId', './a.css'), undefined);
   assertEquals(await call(plugin, 'load', '/app/a.css'), undefined);
+});
+
+Deno.test('the manifest of a package can have comments', async () => {
+  const folder = await Deno.makeTempDir();
+  try {
+    const path = join(folder, 'a.sheet.ts');
+    const manifest = (text: string) => Deno.writeTextFile(join(folder, 'deno.json'), text);
+    const transform = () => call(stylesheetPlugin(), 'transform', sheet('a{}'), path);
+    await manifest('{\n  // The name on JSR.\n  "name": "@netscript/stylesheet-fixture",\n}\n');
+    const id = '/__netscript/sheets/@netscript/stylesheet-fixture/a.css';
+    assertEquals((await transform()).code, `import "${id}";\nexport default '';\n`);
+    await manifest('{ "name": ');
+    await assertRejects(transform, Error, `package name in ${join(folder, 'deno.json')}`);
+  } finally {
+    await Deno.remove(folder, { recursive: true });
+  }
 });

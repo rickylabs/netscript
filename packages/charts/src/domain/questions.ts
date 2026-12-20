@@ -65,7 +65,7 @@ export const CHART_QUESTIONS = {
 export const CHART_SETTINGS = {
   /** How a mark is filled. */
   marks: ['solid', 'soft', 'ticks', 'squares', 'hatch', 'outline'],
-  /** Where the labels of the value axis stand. */
+  /** Where the labels of the value axis stand. `inside` puts them on the lines of the grid. */
   axis: ['left', 'right', 'inside', 'none'],
   /** The lines behind the marks. */
   grid: ['lines', 'dashed', 'dots', 'none'],
@@ -73,7 +73,10 @@ export const CHART_SETTINGS = {
   readout: ['card', 'dark', 'flag', 'note', 'cross'],
   /** How a line connects its points. */
   curve: ['smooth', 'straight', 'step'],
-  /** `peak` keeps only the highest bar strong. */
+  /**
+   * `peak` keeps only the highest bar strong in the form `bars`. The forms `weeks`, `pills` and
+   * `level` always do that, because their bars carry more than the value.
+   */
   highlight: ['none', 'peak'],
 } as const;
 
@@ -139,7 +142,7 @@ export interface ChartSettings {
   readonly readout?: ChartSetting<'readout'>;
   /** How a line connects its points. */
   readonly curve?: ChartSetting<'curve'>;
-  /** Which bars stay strong. */
+  /** Which bars stay strong in the form `bars`. `weeks`, `pills` and `level` keep the highest one. */
   readonly highlight?: ChartSetting<'highlight'>;
   /** The form of each question. */
   readonly forms?: { readonly [Question in ChartQuestion]?: FormOf<Question> };

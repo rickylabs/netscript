@@ -106,7 +106,10 @@ export interface BarProps<Row> extends SeriesProps<Row> {
   readonly shape?: 'bar' | 'slim' | 'pill';
   /** Draws dots in place of a bar. One dot stands for this many. */
   readonly units?: number;
-  /** Writes the value above every bar, or above the highest one. */
+  /**
+   * Writes the value above every bar, or above the highest one. The last bar of a stack has the sum.
+   * A chart that is too narrow for every value shows none, and the table has all of them.
+   */
   readonly values?: 'all' | 'peak';
 }
 
@@ -125,12 +128,12 @@ export interface RuleProps {
   readonly y?: number;
   /** A position of the horizontal axis. */
   readonly x?: Position;
-  /** The text beside the line. */
+  /** The text. For `y`, it stands in the legend, and for `x`, above the plot. */
   readonly label: string;
 }
 
 /**
- * A text at one position of the horizontal axis.
+ * A text above the plot, with a thin line at one position of the horizontal axis.
  *
  * @example
  * ```ts
@@ -229,7 +232,7 @@ export interface GroupsProps<Row> {
 export interface StripProps<Row> {
   /** The column with the values. */
   readonly y: NumberColumn<Row>;
-  /** The text beside the bars. */
+  /** The text above the bars, and the name in the readout and the table. */
   readonly label: string;
   /** Keeps these bars strong and the other ones quiet. */
   readonly focus?: (row: Row) => boolean;

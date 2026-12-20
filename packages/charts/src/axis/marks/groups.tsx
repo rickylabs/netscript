@@ -5,16 +5,11 @@ import { variables } from '../../runtime/style.ts';
 import { type AxisContext, markOf } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
 
-function GroupNames({ chart: { model, row } }: { readonly chart: AxisContext }): VNode {
-  const read = row < 0 ? model.peak : row;
+function GroupNames({ chart: { model } }: { readonly chart: AxisContext }): VNode {
   return (
     <div data-part='groups' aria-hidden='true'>
-      {model.groups.map(({ key, label, short, total, first, last, from, to }) => (
-        <span
-          key={key}
-          data-on={read >= first && read <= last || undefined}
-          style={variables({ '--u0': from, '--u1': to })}
-        >
+      {model.groups.map(({ key, label, short, total, from, to }, i) => (
+        <span key={key} data-group={i} style={variables({ '--u0': from, '--u1': to })}>
           {total !== undefined && <b>{model.short(total)}</b>}
           <em>{label}</em>
           {short && <small>{short}</small>}

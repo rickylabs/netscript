@@ -38,10 +38,13 @@ export type Amount = number | `${number}`;
  * ```
  */
 export type NumberColumn<Row> =
-  & {
-    [Key in keyof Row]-?: Exclude<Row[Key], null | undefined> extends Amount ? Key : never;
-  }[keyof Row]
+  & { [Key in keyof Row]-?: HoldsNumbers<Row[Key]> extends true ? Key : never }[keyof Row]
   & string;
+
+/** A column that is always empty has no numbers. */
+type HoldsNumbers<Value> = [NonNullable<Value>] extends [never] ? false
+  : NonNullable<Value> extends Amount ? true
+  : false;
 
 /**
  * The columns of a row that can stand on the horizontal axis.
@@ -62,7 +65,7 @@ export type PositionColumn<Row> =
   & string;
 
 /**
- * A row inside of the package. The types of the components have checked the columns before, so here
+ * A row inside the package. The types of the components have checked the columns before, so here
  * every name is a column. A value can still be anything, because rows often come from a network.
  */
 export type LooseRow = Readonly<Record<string, number>>;

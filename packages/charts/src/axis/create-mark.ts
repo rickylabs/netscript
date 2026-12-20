@@ -40,8 +40,8 @@ export interface MarkContext {
 export interface AxisContext extends MarkContext {
   readonly model: ChartModel;
   readonly messages: AxisMessages;
-  /** The row that a reader looks at, or the one that the chart shows before. -1 without one. */
-  readonly row: number;
+  /** The row of text above the plot that belongs to the mark. */
+  readonly above: number;
   /** Show another part of the axis. `moving` is true while a finger or a pointer is down. */
   show(view: readonly [Position, Position], moving: boolean): void;
 }
@@ -86,7 +86,7 @@ export function markOf<Props extends object>(
 ): ChartMark<object> {
   const Mark = (_props: object): ChartContent => {
     throw new Error(
-      `<${name}> stands outside of a chart. Put it into the Root of a chart, or make the component ` +
+      `<${name}> stands outside a chart. Put it into the Root of a chart, or make the component ` +
         'around it with createMark().',
     );
   };
@@ -111,9 +111,9 @@ export function markOf<Props extends object>(
  * );
  * ```
  *
- * @param name The name in the message for a mark outside of a chart.
+ * @param name The name in the message for a mark outside a chart.
  * @param draw Draws the mark. It is a component, so it may use hooks.
- * @returns A component to put inside of a chart.
+ * @returns A component to put inside a chart.
  */
 export function createMark<Props extends object>(
   name: string,
@@ -122,7 +122,7 @@ export function createMark<Props extends object>(
   return markOf(name, draw, 'plot', 'own');
 }
 
-/** A mark inside of a chart. */
+/** A mark inside a chart. */
 export interface HeldMark extends ModelMark, Pick<MarkDefinition, 'slot' | 'draw'> {
   readonly marks?: readonly HeldMark[];
 }

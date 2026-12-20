@@ -4,7 +4,7 @@
  * Vite builds the script of a page as it does for an app: one file with only the parts in use,
  * minified, without the code for developers. The sizes are compressed and do not contain Preact.
  */
-import { SHEETS, stylesheetModule } from './build-styles.ts';
+import { SHEETS, stylesheetText } from './build-styles.ts';
 import { gzipSync } from 'node:zlib';
 import { fromFileUrl, join } from '@std/path';
 import { build } from 'vite';
@@ -54,7 +54,7 @@ try {
 }
 
 // A browser can load the stylesheets one by one, so each one is compressed by itself.
-const sheets = await Promise.all(Object.keys(SHEETS).map(stylesheetModule));
+const sheets = await Promise.all(Object.keys(SHEETS).map(stylesheetText));
 const size = sheets.reduce((sum, sheet) => sum + compressed(sheet), 0);
 sizes.push({ name: 'Stylesheets', limit: STYLES_LIMIT, size });
 

@@ -17,15 +17,24 @@ function wave(row: number, height: number, length: number): number {
   return Math.round(height * (0.62 + 0.28 * Math.sin(row / length) + 0.2 * noise));
 }
 
+/** How many invitations go out from Sunday to Saturday, as a part of the busiest day. */
+const WEEK = [0.34, 0.88, 1, 0.95, 0.9, 0.78, 0.41];
+
+/** The invitations of a day: a weekly pattern, a slow rise and a little noise. */
+function sent(row: number, height: number): number {
+  const noise = Math.abs(Math.sin((row + 3) * 12.9898) * 43758.5453) % 1;
+  return Math.round(height * WEEK[(row + 5) % 7] * (0.76 + row / 310 + 0.26 * noise));
+}
+
 /** Days from 1 May 2026, in UTC. */
 export function days(count: number): Day[] {
   return Array.from({ length: count }, (_, row) => {
-    const invitations = wave(row, 48, 4.2);
+    const invitations = sent(row, 50);
     const members = Math.round(invitations * 0.7);
     return {
       day: new Date(Date.UTC(2026, 4, 1 + row)),
       invitations,
-      monthBefore: wave(row + 40, 41, 5.1),
+      monthBefore: sent(row + 42, 41),
       members,
       guests: invitations - members,
       declined: wave(row + 9, 9, 3),

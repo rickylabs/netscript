@@ -1,11 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { parse } from '@std/jsonc';
 import type { Plugin } from 'vite';
 
 const SHEET_MODULE = /\.sheet\.ts$/;
 const JSR_MODULE = /\/\.fresh\/jsr\/[^/]+\/(?:.*\/)?(@netscript\/.+)$/;
 // A path, because the development server answers a link to an id with `\0` with HTML.
 const STYLESHEET_PREFIX = '/__netscript/sheets/';
+// Comments, one template literal without an open end, and its export. Nothing else may follow.
+const GENERATED_MODULE =
+  /^\s*(?:\/\/.*\s+)*const (\w+)(?:: string)? = `((?:[^`\\$]+|\\[\\`$]|\$(?!\{))*)`;\s*export default \1;\s*$/;
 
 /** Drop the prefix of a virtual module and the query of a request. */
 function modulePath(id: string): string {
@@ -18,23 +22,41 @@ function modulePath(id: string): string {
  * The generator writes the stylesheet as one template literal and escapes `\`, a backtick and `$`.
  */
 export function readStylesheetModule(code: string, id: string): string {
-  const start = code.indexOf('`');
-  const end = code.lastIndexOf('`');
-  if (start < 0 || start === end || !/\bexport default \w+;/.test(code.slice(end))) {
+  const css = GENERATED_MODULE.exec(code)?.[2];
+  if (css === undefined) {
     throw new Error(
-      `Cannot read the stylesheet in ${id}. The module needs one template literal as its default ` +
-        'export. Generate the module again, or install its package again.',
+      `Cannot read the stylesheet in ${id}. The module may only hold one template literal and ` +
+        'its default export. Generate the module again, or install its package again.',
     );
   }
-  return code.slice(start + 1, end).replace(/\\([\\`$])/g, '$1');
+  return css.replace(/\\([\\`$])/g, '$1');
+}
+
+/** Read the name of a package. Deno allows comments in its manifest. */
+async function packageName(folder: string): Promise<string | undefined> {
+  for (const file of ['deno.json', 'deno.jsonc']) {
+    const path = join(folder, file);
+    const text = await readFile(path, 'utf8').catch(() => undefined);
+    if (text === undefined) continue;
+    try {
+      const { name } = Object(parse(text));
+      return typeof name === 'string' ? name : undefined;
+    } catch (cause) {
+      throw new Error(
+        `Cannot read the package name in ${path}, because the file is not valid JSON. Correct the ` +
+          'file and start Vite again.',
+        { cause },
+      );
+    }
+  }
+  return undefined;
 }
 
 /** Name the stylesheet of a workspace module by its package, or return nothing for other packages. */
 async function workspaceStylesheet(path: string): Promise<string | undefined> {
   for (let folder = dirname(path);; folder = dirname(folder)) {
-    const manifest = await readFile(join(folder, 'deno.json'), 'utf8').catch(() => undefined);
-    const name: unknown = manifest === undefined ? undefined : JSON.parse(manifest).name;
-    if (typeof name === 'string') {
+    const name = await packageName(folder);
+    if (name !== undefined) {
       return name.startsWith('@netscript/') ? name + path.slice(folder.length) : undefined;
     }
     if (folder === dirname(folder)) return undefined;

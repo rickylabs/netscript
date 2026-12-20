@@ -19,6 +19,8 @@ interface Day {
   answers: number | null;
   team: string;
   open: boolean;
+  /** A column that the query does not fill yet. */
+  later: null;
 }
 
 const data: Day[] = [];
@@ -41,6 +43,8 @@ export const columns = (): ChartContent[] => [
   <Sent.Bar y='day' label='Day' />,
   // @ts-expect-error A yes or a no is not a value.
   <Sent.Bar y='open' label='Open' />,
+  // @ts-expect-error A column without any value is not a value.
+  <Sent.Bar y='later' label='Later' />,
   // @ts-expect-error The earlier value is a column too.
   <Sent.Bar y='amount' label='Amount' before={{ y: 'team', label: 'Before' }} />,
   // @ts-expect-error A series needs a name for the legend and for a screen reader.

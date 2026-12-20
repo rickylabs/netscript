@@ -25,6 +25,8 @@
 .ns-plot:where([data-chart='axes']) {
   /* A date may reach into the column of the value axis. */
   --room: 1.5rem;
+  /* The texts above the plot. They only depend on the marks, so a chart keeps its height. */
+  --above: max(var(--plot-gap), 0.5rem + var(--rows, 0) * 1.5rem);
 
   /* The labels of the value axis size their own column, so nothing measures text. */
   [data-part='frame'] {
@@ -35,7 +37,7 @@
     grid-template: 'axis plot' var(--plot-height) / auto minmax(0, 1fr);
     grid-auto-rows: auto;
     column-gap: 0.625rem;
-    margin-block-start: var(--plot-gap);
+    margin-block-start: var(--above);
   }
   :is([data-part='axis-y'], [data-part='axis-x']) {
     display: grid;
@@ -108,8 +110,8 @@
     pointer-events: none;
   }
   [data-part='grid'] {
-    position: absolute;
-    inset: 0;
+    position: relative;
+    grid-area: plot;
 
     > i {
       position: absolute;
@@ -175,34 +177,27 @@
     }
   }
 }
+/* The labels stand on the lines. The marks start beside them, so no label lies on the data. */
 @scope ([data-chart-axis='inside']) to (:scope [data-chart-axis]) {
   :scope .ns-plot {
-    [data-part='frame'] {
-      margin-block-start: calc(var(--plot-gap) + 0.875rem);
-    }
-    [data-part='axis-y'] {
-      z-index: 1;
-      grid-area: plot;
-      pointer-events: none;
+    --above: max(var(--plot-gap) + 0.875rem, 0.5rem + var(--rows, 0) * 1.5rem);
 
-      > span {
-        place-self: end start;
-        translate: 0 -0.125rem;
-        -webkit-text-stroke: var(--plot-halo);
-        paint-order: stroke fill;
-      }
+    [data-part='grid'] {
+      grid-area: 1 / 1 / 2 / -1;
+    }
+    [data-part='axis-y'] > span {
+      place-self: end start;
+      translate: 0 -0.125rem;
     }
   }
 }
 @scope ([data-chart-axis='none']) to (:scope [data-chart-axis]) {
-  :scope .ns-plot [data-part='axis-y'] {
-    display: none;
-  }
-}
-@scope (:is([data-chart-axis='inside'], [data-chart-axis='none'])) to (:scope [data-chart-axis]) {
   :scope .ns-plot {
     [data-part='frame'] {
       grid-template: 'plot' var(--plot-height) / [axis] minmax(0, 1fr);
+    }
+    [data-part='axis-y'] {
+      display: none;
     }
     [data-part='cross'] > b {
       inset-inline: 0 auto;

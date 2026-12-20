@@ -129,56 +129,6 @@
     color: var(--plot-label);
   }
 
-  /* Before anyone points at the chart: one value beside its mark, with no box over the data. */
-  [data-part='readout'][data-rest] {
-    inset-block: auto
-      min((var(--v) - var(--y0)) * var(--ky) * 100% - 1.125rem, 100% - 2.375rem);
-    margin-inline-start: 0.625rem;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    -webkit-text-stroke: var(--plot-halo);
-    paint-order: stroke fill;
-
-    &[data-open] {
-      display: flex;
-      flex-direction: column-reverse;
-    }
-    &[data-side='start'] {
-      text-align: end;
-      translate: calc(var(--flow) * (-100% - 1.25rem)) 0;
-    }
-    > strong {
-      color: var(--plot-label);
-      font-weight: 400;
-      line-height: 1.35;
-    }
-    > dl {
-      display: block;
-      margin: 0;
-    }
-    dl > div {
-      display: block;
-      margin: 0;
-      border: 0;
-      padding: 0;
-    }
-    :is(dt, [data-part='hint']) {
-      display: none;
-    }
-    dd {
-      font-size: var(--plot-title);
-      font-weight: 650;
-      line-height: 1.4;
-      text-align: inherit;
-    }
-  }
-  /* With a total, only the total stands there. Without one, only the first series. */
-  [data-part='readout'][data-rest] dl > div:is(:not(:first-child, [data-total]), :has(~ [data-total])) {
-    display: none;
-  }
-
   /* The value and the position on the axes, for `data-chart-readout='cross'`. */
   [data-part='cross'] {
     --at-x: calc((var(--u) - var(--x0)) * var(--kx) * 100%);

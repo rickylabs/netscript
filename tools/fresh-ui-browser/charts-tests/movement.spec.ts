@@ -55,11 +55,11 @@ test('the heading counts to the total of the new range', async ({ page }) => {
   await openCharts(page, { page: 'marks' });
   const figure = chart(page, 'Range');
   const value = figure.locator('[data-part=value]');
-  await expect(value).toHaveText('1,119');
+  await expect(value).toHaveText('1,359');
   await figure.getByRole('button', { name: '7', exact: true }).click();
-  await expect(value).toHaveText('313');
+  await expect(value).toHaveText('312');
   await figure.getByRole('button', { name: '31' }).click();
-  await expect(value).toHaveText('1,119');
+  await expect(value).toHaveText('1,359');
 });
 
 test('the overview moves the visible part with its handles and its window', async ({ page }) => {
@@ -123,5 +123,25 @@ test.describe('with reduced motion', () => {
     expect(result.start).toBeCloseTo(85 / 92, 1);
     expect(result.entrance).toBe('none');
     expect(result.fade).toBe('0s');
+  });
+
+  test('a live chart takes one step each second', async ({ page }) => {
+    await openCharts(page, { page: 'linked' });
+    const steps = await chart(page, 'Requests').locator('[data-part=frame]').evaluate(
+      async (frame) => {
+        const starts: string[] = [];
+        let writes = 0;
+        new MutationObserver((changes) => {
+          writes += changes.length;
+          starts.push(frame.style.getPropertyValue('--x0'));
+        }).observe(frame, { attributeFilter: ['style'] });
+        await new Promise((done) => setTimeout(done, 3200));
+        return { places: new Set(starts).size, writes };
+      },
+    );
+    expect(steps.places).toBeGreaterThanOrEqual(3);
+    expect(steps.places).toBeLessThanOrEqual(4);
+    // New rows write the range again.
+    expect(steps.writes).toBeLessThan(20);
   });
 });

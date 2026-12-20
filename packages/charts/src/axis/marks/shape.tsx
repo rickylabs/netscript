@@ -19,10 +19,11 @@ export function outline(
   const x = rows.map((row) => model.at[row]);
   const y = rows.map((row) => values[row]);
   if (series.props.open && y.length) {
+    // The first and the last value stand in the middle of their steps, and the steps go further.
     x.unshift(model.x[0]);
-    y.unshift((y[0] ?? 0) * 0.45);
+    y.unshift(y[0]);
     x.push(model.x[1]);
-    y.push((y[y.length - 1] ?? 0) * 0.8);
+    y.push(y[y.length - 1]);
   }
   // Where two points share a pixel, a curve only adds bytes.
   const curve = rows.length < model.rows.length ? 'straight' : series.curve ?? 'smooth';

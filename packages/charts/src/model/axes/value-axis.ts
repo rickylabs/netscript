@@ -26,8 +26,8 @@ export function valueAxis(
     low = Math.min(low, value);
     high = Math.max(high, value);
   };
-  for (const { props, off, stacked, high: upper, low: lower } of series) {
-    if (off && !stacked) continue;
+  for (const { props, off, stack, high: upper, low: lower } of series) {
+    if (off && !stack) continue;
     for (let i = first; i <= last; i++) {
       see(upper[i]);
       if (zero) see(lower[i]);

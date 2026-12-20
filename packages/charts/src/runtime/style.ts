@@ -8,7 +8,7 @@ type Variables = Readonly<Record<`--${string}`, number | undefined>>;
 export function variables(values: Variables): MarkStyle {
   const style: Record<string, number> = {};
   for (const [name, value] of Object.entries(values)) {
-    // A position outside of the axis has no number, and the mark keeps its place in the document.
+    // A position outside the axis has no number, and the mark keeps its place in the document.
     if (value !== undefined && Number.isFinite(value)) style[name] = round(value);
   }
   return style;

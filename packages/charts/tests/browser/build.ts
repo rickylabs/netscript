@@ -2,7 +2,7 @@
  * Build the browser pages into a folder: the script, and the stylesheet as Vite writes it for an
  * app. The minifier of Vite changes selectors, so the tests must see its result.
  */
-import { SHEETS, stylesheetModule } from '../../scripts/build-styles.ts';
+import { SHEETS, stylesheetText } from '../../scripts/build-styles.ts';
 import { fromFileUrl, join } from '@std/path';
 import { build } from 'vite';
 
@@ -38,15 +38,6 @@ async function buildStyles(output: string): Promise<void> {
       rolldownOptions: { input: source, output: { assetFileNames: 'page.css' } },
     },
   });
-}
-
-/** The CSS inside of a generated module. */
-async function stylesheetText(name: string): Promise<string> {
-  const module = await stylesheetModule(name);
-  return module.slice(module.indexOf('`') + 1, module.lastIndexOf('`')).replace(
-    /\\([\\`$])/g,
-    '$1',
-  );
 }
 
 const output = Deno.args[0];

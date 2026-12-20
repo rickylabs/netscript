@@ -1,0 +1,82 @@
+/*
+ * Texts at a position of the horizontal axis: the marked value, rules, notes and the bands of a
+ * spread. `--row` counts the rows above the plot. A text stands in the middle over its position and
+ * is pulled in at both ends, so it never leaves the plot.
+ */
+.ns-plot:where([data-chart='axes']) {
+  :is([data-part='marked'], [data-way='x'], [data-part='bands']) {
+    position: absolute;
+    inset: 0;
+    container-type: inline-size;
+    pointer-events: none;
+  }
+  :is([data-part='marked'], [data-way='x'], [data-part='text']) {
+    --at: calc((var(--u) - var(--x0)) * var(--kx));
+    /* The part of the plot above the text. */
+    --lift: calc(0.5rem + var(--row, 0) * 1.5rem);
+  }
+  [data-part='text'] {
+    position: absolute;
+    inset-block-end: calc(100% + var(--lift));
+    inset-inline-start: calc(var(--at) * 100%);
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    padding-inline: 0.25rem;
+    overflow: hidden;
+    background: var(--plot-surface);
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    translate: calc(
+      var(--flow) * -1 * max(min(50%, var(--at) * 100cqi), 100% - (1 - var(--at)) * 100cqi)
+    )
+      0;
+  }
+  /* From the text down to the axis, or to the marked value. */
+  :is([data-part='marked'][data-line], [data-way='x'])::before {
+    content: '';
+    position: absolute;
+    inset-block: calc(-1 * var(--lift)) var(--foot, 0px);
+    inset-inline-start: calc(var(--at) * 100%);
+    border-inline-start: var(--upright, 1px solid var(--plot-axis));
+    box-shadow: var(--edge, none);
+    translate: calc(var(--flow) * -50%) 0;
+  }
+  /* A bar can be as dark as the line, so the line has an edge in the colour of the surface. */
+  [data-part='rule'] {
+    --upright: 1.5px solid var(--plot-ink);
+    --edge: 0 0 0 1.5px var(--plot-surface);
+  }
+  /* A text leaves with its position. */
+  [data-way='x'] {
+    opacity: calc(min(var(--at) + 0.0125, 1.0125 - var(--at)) * 80);
+  }
+  [data-part='rule'] > [data-part='text'] {
+    font-weight: 550;
+  }
+
+  [data-part='marked'] {
+    --height: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
+    --foot: calc(var(--height) + 0.5rem);
+    transition: opacity var(--quick);
+
+    @starting-style {
+      opacity: 0;
+    }
+    &:not([data-line]) > [data-part='text'] {
+      inset-block-end: var(--foot);
+    }
+    > [data-part='text'] {
+      color: var(--plot-label);
+    }
+    b {
+      color: var(--plot-ink);
+      font-size: var(--plot-title);
+      font-weight: 650;
+    }
+  }
+  /* A reader looks at another value, which has a box of its own. */
+  &:not([data-state='idle']) [data-part='marked'] {
+    opacity: 0;
+  }
+}

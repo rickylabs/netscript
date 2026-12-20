@@ -85,51 +85,12 @@
     }
   }
 
-  [data-part='rule'] {
-    position: absolute;
-    pointer-events: none;
-
-    > span {
-      position: absolute;
-      font-weight: 550;
-      line-height: 1.25;
-      white-space: nowrap;
-      -webkit-text-stroke: var(--plot-halo);
-      paint-order: stroke fill;
-    }
-  }
   [data-way='y'] {
+    position: absolute;
     inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
     inset-inline: 0;
     border-block-start: 1.25px dashed var(--plot-ink);
     translate: 0 50%;
-
-    > span {
-      inset-block-end: 0.1875rem;
-      inset-inline-start: 0;
-    }
-    &[data-end] > span {
-      inset-inline: auto 0;
-    }
-  }
-  [data-way='x'] {
-    inset-block: 0;
-    inset-inline-start: calc((var(--u) - var(--x0)) * var(--kx) * 100%);
-    border-inline-start: 1.25px dashed var(--plot-ink);
-    translate: calc(var(--flow) * -50%) 0;
-
-    > span {
-      inset-block-start: 0;
-      inset-inline-start: 0.5rem;
-    }
-    &[data-late] > span {
-      inset-inline: auto 0.5rem;
-    }
-  }
-  [data-part='note'] {
-    position: absolute;
-    inset-block: 0;
-    inset-inline-start: calc((var(--u) - var(--x0)) * var(--kx) * 100%);
     pointer-events: none;
   }
 }

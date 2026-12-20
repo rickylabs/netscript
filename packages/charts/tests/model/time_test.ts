@@ -37,6 +37,18 @@ Deno.test('daily ticks stay at midnight when the clock goes back', () => {
   ]);
 });
 
+Deno.test('a day without midnight starts at its first moment', () => {
+  // In Havana, the clock goes from midnight to one on this day.
+  assertEquals(walls('2026-03-07T05:00Z', '2026-03-10T04:00Z', 'America/Havana', DAY), [
+    '2026-03-07 00:00',
+    '2026-03-08 01:00',
+    '2026-03-09 00:00',
+    '2026-03-10 00:00',
+  ]);
+  const noon = Date.parse('2026-03-08T16:00Z');
+  assertEquals(wall(startOf(noon, DAY, 'America/Havana'), 'America/Havana'), '2026-03-08 01:00');
+});
+
 Deno.test('ticks leave out the hour that the clock skips', () => {
   const [from, to] = ['2026-03-28T23:00Z', '2026-03-29T03:00Z'];
   const clocks = (rows?: number) => walls(from, to, ZURICH, rows).map((text) => text.slice(11));

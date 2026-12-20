@@ -42,10 +42,19 @@ export function withRoom(ticks: readonly Wish[], wide: number = 1): Tick[] {
     if (!tick.level) return [tick];
     const need = all / 2 ** (3 - tick.level);
     if (need > WIDEST) return [];
-    // Phones are 320 to 340 pixels wide inside of their padding, so this range has one more step.
+    // Phones are 320 to 340 pixels wide inside their padding, so this range has one more step.
     const room = need > 320 && need <= 340 ? 340 : Math.ceil(need / STEP) * STEP;
     return [{ ...tick, room }];
   });
+}
+
+/**
+ * The width of the chart in pixels from which a text of some length fits into every place, or
+ * nothing when no chart is wide enough.
+ */
+export function roomFor(places: number, characters: number): number | undefined {
+  const need = places * (characters * CHARACTER + 4) + BESIDE;
+  return need > WIDEST ? undefined : Math.ceil(need / STEP) * STEP;
 }
 
 /** The labels of an axis with names. Long names are shortened, and the table has all of them. */

@@ -49,23 +49,27 @@
     border-radius: var(--plot-radius);
     background: var(--plot-track);
   }
+  /* The edge in the colour of the surface separates the line from the bar behind it. */
   [data-part='was'] {
     inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100%);
-    inline-size: calc(var(--wide) + 2px);
+    inline-size: max(1px, min(var(--wide) + 4px, var(--band) - 3px));
     block-size: 2px;
     background: var(--plot-ink);
-    opacity: 0.62;
+    box-shadow: 0 0 0 1.5px var(--plot-surface);
     translate: calc(var(--flow) * -50%) 50%;
-
-    &[data-inside] {
-      background: var(--plot-surface);
-      opacity: 1;
-    }
   }
   [data-part='label'] {
     inset-block-end: calc((var(--v) - var(--y0)) * var(--ky) * 100% + 3px);
     inline-size: max-content;
     font-weight: 550;
+
+    &[data-down] {
+      inset-block: calc((var(--y1) - var(--v)) * var(--ky) * 100% + 3px) auto;
+    }
+    /* A line can cross the place above a bar, so every value stands above the plot. */
+    &[data-above] {
+      inset-block: auto calc(100% + 0.5rem);
+    }
   }
 
   /* A thin stem with a round head. */
@@ -106,7 +110,7 @@
 
   /* Dots in columns of two. The box of a column is the ruler for its dots. */
   [data-part='units'] {
-    --wide: var(--band);
+    --wide: calc(var(--narrow) * var(--kx) * 100%);
     --dot-mask: radial-gradient(closest-side, #000 calc(100% - 1.4px), transparent calc(100% - 0.6px));
     inset-block: 0;
     container-type: size;
@@ -155,11 +159,6 @@
 }
 @scope ([data-chart-marks]:not([data-chart-marks='solid'])) to (:scope [data-chart-marks]) {
   :scope .ns-plot {
-    /* These fills let the surface through, so the line needs the ink also inside of a bar. */
-    [data-part='was'] {
-      background: var(--plot-ink);
-      opacity: 0.8;
-    }
     [data-shape='slim'] > [data-part='bar'] {
       background: var(--ink);
       box-shadow: none;
