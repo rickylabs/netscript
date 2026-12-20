@@ -1,30 +1,13 @@
 /** Everything under `/admin` is for people who work for the seller. */
-import { loadAccount } from '@app/lib/account.ts';
+import { redirect } from '@app/lib/calls.ts';
+import { requireAccount } from '@app/lib/sign-in.ts';
 import { appRoutes } from '@app/router.ts';
 import { define } from '@app/utils.ts';
-import type { Account } from '../../../../contracts/versions/v1/shop.contract.ts';
 
 export const handler = define.middleware(async (ctx) => {
-  let account: Account | undefined;
-  try {
-    account = await loadAccount(ctx.req);
-  } catch (error) {
-    console.error('The session could not be checked', error);
-    return new Response('The shop service does not answer. Start it, then reload this page.', {
-      status: 503,
-      headers: { 'cache-control': 'no-store', 'retry-after': '5' },
-    });
-  }
-  if (!account?.seller) {
-    const next = ctx.req.method === 'GET' ? ctx.url.pathname + ctx.url.search : '/admin';
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: `${appRoutes.signIn.href()}?${new URLSearchParams({ next })}`,
-        'cache-control': 'no-store',
-      },
-    });
-  }
+  const account = await requireAccount(ctx.req);
+  if (account instanceof Response) return account;
+  if (!account.seller) return redirect(appRoutes.noAccess.href());
   ctx.state.account = account;
   const response = await ctx.next();
   // Nobody can open these pages from a cache after sign-out.

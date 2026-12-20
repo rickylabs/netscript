@@ -15,7 +15,8 @@
   places the search of the app, and `data-part='brand-name'` marks the text that an icon sidebar
   hides.
 - A `registry:style` item can redraw components with CSS files of its own: `netscriptStyleSheets`,
-  `getStyleSheets`. A theme names its style as `meta.preset.style`.
+  `getStyleSheets`. A theme names its style as `meta.preset.style`. In this repository
+  `deno task styles:check` lists the components that changed since somebody looked at them in a style.
 - The Studio Utility rules in the component stylesheets weigh less, so a size or a setting of a
   component wins over them. Figures in a joined `StatsGrid` keep their distance to the frame,
   `ButtonGroup` with the size `sm` or `lg` changes the height of its buttons, and a `Card` with the

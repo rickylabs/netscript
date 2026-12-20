@@ -1,26 +1,6 @@
-/** Who uses the shop: accounts, sign-in and the person behind a call. */
+/** Who uses the shop: accounts, and the person behind a call. */
 import type { Principal } from '@netscript/service/auth';
 import { type Account, AccountSchema } from '../../../../contracts/versions/v1/shop.contract.ts';
-
-/** Sign-in with a code by email. A wrong code or too many tries throw a `SignInError`. */
-export interface SignIn {
-  requestCode(email: string): Promise<{ expiresInMinutes: number }>;
-  signIn(email: string, code: string): Promise<{ accessToken: string; expiresAt: string }>;
-  signOut(session: string): Promise<void>;
-}
-
-export class SignInError extends Error {
-  override readonly name = 'SignInError';
-
-  constructor(
-    readonly reason: 'wrong-code' | 'too-many-tries' | 'no-email',
-    message: string,
-    /** Seconds until the next try, and how many tries the shop allows. */
-    readonly wait: { retryAfter: number; limit: number } = { retryAfter: 60, limit: 1 },
-  ) {
-    super(message);
-  }
-}
 
 /** The identity of a person for this service. Only people who work for a seller are staff. */
 export function accountPrincipal(account: Account, session: string): Principal {

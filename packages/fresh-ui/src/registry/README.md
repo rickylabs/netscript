@@ -94,6 +94,13 @@ validated map, and `validateRegistry` applies the same checks.
   only the weight of `:root`.
 - A theme names its style as `meta.preset.style`. A theme without a style uses `style-utility`.
 
+A style keeps a list of the components that somebody looked at, in
+`registry/styles/<style>/coverage.json`. Each entry has a fingerprint of the component's contract and
+CSS. `deno task styles:check` fails when a component is new, changed or gone, and says where to look at
+it: in a screen of the theme builder, or on the component page of the docs. After you looked, run
+`deno task styles:seen <style> <component>`. The check covers the styles that a theme names, and the
+tests of the package run it.
+
 Keep every source file formatted with `deno fmt --line-width 100 --single-quote`. An app formats its
 own files, and a copy that the formatter changes would count as edited. A test of the CLI checks it.
 

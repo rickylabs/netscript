@@ -2,7 +2,19 @@
 import { dirname, fromFileUrl, join, toFileUrl } from '@std/path';
 import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
 
-const starter = fromFileUrl(new URL('../../src/kernel/assets/starters/shop/', import.meta.url));
+const starters = fromFileUrl(new URL('../../src/kernel/assets/starters/', import.meta.url));
+
+/** A template of the shop, or the one that all starters share. */
+async function readStarterTemplate(template: string): Promise<string> {
+  const read = (starter: string) =>
+    Deno.readTextFile(join(starters, starter, `${template}.template`));
+  try {
+    return await read('shop');
+  } catch (error) {
+    if (!(error instanceof Deno.errors.NotFound)) throw error;
+    return await read('shared');
+  }
+}
 
 export interface RenderedShop extends AsyncDisposable {
   readonly root: string;
@@ -14,7 +26,7 @@ export interface RenderedShop extends AsyncDisposable {
 async function renderShop(files: Readonly<Record<string, string>>): Promise<RenderedShop> {
   const root = await Deno.makeTempDir({ prefix: 'shop-starter-' });
   for (const [template, path] of Object.entries(files)) {
-    const source = renderTemplate(await Deno.readTextFile(join(starter, `${template}.template`)), {
+    const source = renderTemplate(await readStarterTemplate(template), {
       projectName: 'my-shop',
       serviceName: 'shop',
       authProvider: 'sqlite',

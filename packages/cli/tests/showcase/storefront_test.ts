@@ -91,6 +91,7 @@ function testService() {
 Deno.test('the storefront of the shop starter', async (t) => {
   await using app = await renderApp([
     'lib/account.ts',
+    'lib/calls.ts',
     'lib/cart.ts',
     'lib/session.ts',
     'lib/shop.ts',
