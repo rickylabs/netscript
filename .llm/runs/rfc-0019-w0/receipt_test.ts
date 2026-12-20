@@ -11,6 +11,27 @@ const output = (id: string) => raw(receipt.commands[id]).stdout;
 // DTO and MSSQL mutations exercise their original full-capture fixtures, never pending results.
 const archived = JSON.parse(Deno.readTextFileSync(dir + '/reruns/' + previous + '.json'));
 const historicalOutput = (id: string) => raw(archived.commands[id]).stdout;
+Deno.test('both local drivers must commit the same rows after rollback', () => {
+  assert.throws(() => check.localTransactions(historicalOutput('upstreams')));
+  if (receipt.scope !== 'full') return;
+  const { local } = JSON.parse(output('upstreams'));
+  check.localTransactions(JSON.stringify({ local }));
+  for (const engine of ['sqlite', 'turso']) {
+    for (const rows of [undefined, [], [...local.rows[engine], { id: 2, name: 'discard' }]]) {
+      const changed = { ...local, rows: { ...local.rows, [engine]: rows } };
+      assert.throws(() => check.localTransactions(JSON.stringify({ local: changed })));
+    }
+  }
+});
+Deno.test('the old graph cannot qualify the integrated workspace', () => {
+  assert.throws(() => check.graph(historicalOutput('graph')), /stale integration graph/);
+  if (receipt.scope !== 'full') return;
+  const active = JSON.parse(output('graph'));
+  assert.throws(
+    () => check.graph(JSON.stringify({ ...active, integration: active.base })),
+    /stale integration graph/,
+  );
+});
 Deno.test('the active evidence retains each unresolved W0 gate and cannot authorize W1', () => {
   assert.deepEqual(verify(text), [
     ...(receipt.scope === 'transactions-only'

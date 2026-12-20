@@ -89,6 +89,10 @@ const wal = await inFixture((cwd) =>
 );
 assert.equal(wal.exit, 0, wal.stderr);
 const raw = JSON.parse(wal.stdout.split('\n').at(-1)!);
+const local = await inFixture((cwd) =>
+  run('deno', ['run', '--frozen', '-A', 'upstreams/local.ts'], cwd)
+);
+assert.equal(local.exit, 0, local.stderr);
 const store = Deno.env.get('W0_PRIVATE');
 const baseline = Deno.env.get('W0_BASELINE');
 const source = Deno.env.get('W0_SOURCE');
@@ -110,6 +114,7 @@ console.log(
     ga,
     registry,
     wal: { argv: wal.argv, exit: wal.exit, raw },
+    local: { argv: local.argv, exit: local.exit, rows: JSON.parse(local.stdout) },
   }),
 );
 // A local snapshot alone never authenticates the original or supplies the guarded runs.

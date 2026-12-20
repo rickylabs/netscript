@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { base, checked, sha } from './evidence.ts';
+import { base, checked, integration, sha } from './evidence.ts';
 import { pathToFileURL } from 'node:url';
 
 import { cover, inventory, type Member, publicPaths } from './inventory.ts';
@@ -323,6 +323,25 @@ function consumer(pin: string, members?: Member[]) {
     Deno.removeSync(cwd, { recursive: true });
   }
 }
+// Run during both capture and Git verification. The receipt's SHA field alone cannot
+// establish that the measured packages and shared pins came from the selected next tree.
+export function checkIntegration(commit: string): void {
+  checked('git', ['--no-replace-objects', 'merge-base', '--is-ancestor', integration, commit]);
+  checked('git', [
+    '--no-replace-objects',
+    'diff',
+    '--exit-code',
+    '--no-ext-diff',
+    '--no-textconv',
+    integration,
+    commit,
+    '--',
+    'packages',
+    'plugins',
+    'deno.json',
+    'deno.lock',
+  ]);
+}
 if (import.meta.main) {
   const pin = Deno.args[0];
   if (pin) {
@@ -332,19 +351,10 @@ if (import.meta.main) {
     assert(results.every((x) => x.accepted));
     assert.deepEqual(results[0].order, results[1].order);
   } else {
-    checked('git', [
-      'diff',
-      '--exit-code',
-      base,
-      '--',
-      'packages',
-      'plugins',
-      'deno.json',
-      'deno.lock',
-    ]);
+    checkIntegration('HEAD');
     const current = source();
     const negative = consumer('0.0.12-canary.3');
     assert(negative.every((g) => !g.accepted && g.mixedModules > 0 && g.nonExactOrWrong.length));
-    console.log(JSON.stringify({ base, ...current, negative }));
+    console.log(JSON.stringify({ base, integration, ...current, negative }));
   }
 }

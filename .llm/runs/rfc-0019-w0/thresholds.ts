@@ -5,7 +5,7 @@ import { validate } from './verify-studio-offline.ts';
 import { strict as assert } from 'node:assert';
 import { digest, guarded, recovery, revision } from './baseline.ts';
 import { validateArchive } from './companion.ts';
-import { base, pinnedMain } from './evidence.ts';
+import { base, integration, pinnedMain } from './evidence.ts';
 import { candidates, order, project } from './graph.ts';
 import { cover, inventory } from './inventory.ts';
 
@@ -173,6 +173,7 @@ export function studio(stdout: string): void {
 export function graph(stdout: string): void {
   const g = JSON.parse(stdout);
   assert.equal(g.base, base);
+  assert.equal(g.integration, integration, 'stale integration graph');
   assert.deepEqual(g.candidates, candidates);
   const members = inventory();
   cover(members, g.paths);
@@ -215,6 +216,15 @@ export function graph(stdout: string): void {
       ),
     );
   }
+}
+// Historical receipts predate this probe. Only new full captures can qualify.
+export function localTransactions(stdout: string): void {
+  const rows = [{ id: 1, name: 'first' }, { id: 3, name: 'last' }];
+  assert.deepEqual(JSON.parse(stdout).local, {
+    argv: ['deno', 'run', '--frozen', '-A', 'upstreams/local.ts'],
+    exit: 0,
+    rows: { sqlite: rows, turso: rows },
+  });
 }
 export function upstreams(
   stdout: string,

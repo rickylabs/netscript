@@ -4,6 +4,7 @@ import { digest, revision } from './baseline.ts';
 import { commands, deferredCommands, transactionCommands } from './commands.ts';
 import { base, companion, dir, hashFile, pinnedMain, sha } from './evidence.ts';
 import * as check from './thresholds.ts';
+import { checkIntegration } from './graph.ts';
 import { boundary } from './parity-thresholds.ts';
 
 import {
@@ -149,6 +150,7 @@ export function verify(
   revision(r.tree);
   if (head) {
     evaluated(r.revision, r.tree, head);
+    checkIntegration(r.revision);
     ancestor(base, r.originMain);
     ancestor(r.originMain, git('rev-parse', 'origin/main'));
     committed(head, filename, sha(text));
@@ -187,6 +189,7 @@ export function verify(
     assert.deepEqual(run.argv, ['deno', ...args], id + ' command');
     assert(typeof run.stderr === 'string' && typeof run.stdout === 'string' && run.stdout.trim());
     if (id === 'upstreams') {
+      check.localTransactions(run.stdout);
       const missing = check.upstreams(
         run.stdout,
         run.revision,

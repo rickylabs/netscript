@@ -12,7 +12,7 @@ import { strict as assert } from 'node:assert';
 import { checked, dir, pinnedMain, run, sha } from './evidence.ts';
 import { guarded, recovery } from './baseline.ts';
 import { inFixture } from './fixture.ts';
-import { audit, published } from './graph.ts';
+import { audit, checkIntegration, published } from './graph.ts';
 import * as gate from './verify-receipt.ts';
 import * as check from './thresholds.ts';
 
@@ -258,6 +258,8 @@ Deno.test('real Git ancestry and tree bindings reject invented, reversed and sta
   const head = git('rev-parse', 'HEAD');
   checkHistory(head);
   evaluated(head, tree(head), head);
+  checkIntegration(head);
+  assert.throws(() => checkIntegration(historical));
   assert.throws(() => evaluated(head, tree(historical), head));
   assert.throws(() => evaluated('deadbeef'.repeat(5), tree(head), head));
   assert.throws(() => ancestor(head, historical));

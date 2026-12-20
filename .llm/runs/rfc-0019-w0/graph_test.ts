@@ -7,8 +7,9 @@ Deno.test('expected release surface grows independently of manifest, including J
   const existing = publicPaths(members);
   assert(existing.includes('@netscript/mcp/cli'));
   assert(existing.includes('@netscript/sdk/desktop'));
+  assert(existing.includes('@netscript/fresh-runtime'));
   const fresh = {
-    name: '@netscript/fresh-runtime',
+    name: '@netscript/fixture-runtime',
     path: 'fixture',
     exports: { '.': './mod.ts', './types': './types.ts', './errors': './errors.ts' },
   };

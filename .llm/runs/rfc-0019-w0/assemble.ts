@@ -46,6 +46,7 @@ if (!partial) {
   check.graph(raw(captured.graph!).stdout);
   if (captured.studio) check.studio(raw(captured.studio).stdout);
   const upstreams = raw(captured.upstreams!);
+  check.localTransactions(upstreams.stdout);
   const unresolved = check.upstreams(
     upstreams.stdout,
     revision,

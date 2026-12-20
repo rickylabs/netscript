@@ -12,6 +12,7 @@
     "@embedded-postgres/linux-x64": "npm:@embedded-postgres/linux-x64@18.6.0-beta.19",
     "@opentelemetry/sdk-trace-base": "npm:@opentelemetry/sdk-trace-base@2.12.0",
     "@opentelemetry/api": "npm:@opentelemetry/api@1.9.0",
+    "@tursodatabase/database": "npm:@tursodatabase/database@0.8.4",
     "drizzle-orm": "npm:drizzle-orm@1.0.0-rc.6",
     "drizzle-kit": "npm:drizzle-kit@1.0.0-rc.6",
     "drizzle-pulse": "npm:drizzle-pulse@0.5.0",

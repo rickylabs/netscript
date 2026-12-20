@@ -1,6 +1,6 @@
 # RFC 0019 W0 evidence and decisions
 
-**Blocked on 2026-12-16.** Issue #2790, part of #2789. W1 requires authenticated Lane 8 inputs or an
+**Blocked at the 2026-12-21 integration check.** Issue #2790, part of #2789. W1 requires authenticated Lane 8 inputs or an
 accepted replacement run, five guarded comparisons, the offline matrix including any required
 fallback, transaction handle containment, and independent PLAN-EVAL on the receipt and these
 decisions. The coordinator owns branch protection and missing CI coverage for `next`.
@@ -158,7 +158,9 @@ Use `next-drizzle-v1` into `next`. Only reviewed integration content can qualify
 conflicts with the existing Git ref. [Draft #2987](https://github.com/rickylabs/netscript/pull/2987)
 proposes the shared rules. There is no release authorization in this record.
 
-The graph receipt derives all 46 publishable members and 385 public paths from this base, including
+The original graph had 46 members and 385 paths. The integration check pins the package trees,
+plugin trees, root manifest and lock to `next` at `b71268586e3c2c89053a62e83b350ea63e0dab47`.
+This revision has 48 publishable members and 419 public paths, including
 type edges and JSON exports. Its `currentOrder` is the observed topological order. Its
 `candidateOrder` and `pins` are the W0 projection for the same base with the six planned Drizzle
 members. Propose **0.1.0-alpha.1**, then **0.1.0-rc.1**, coordinated across that entire set. These
@@ -169,18 +171,30 @@ sketch. CLI imports MCP root, /cli, /docs and SDK /auto-update. The deterministi
 MCP then CLI last. The overlay conservatively schedules adapters before service, auth-better-auth
 and CLI as well as dependent plugins. Inspect actual edges again once these packages exist.
 
-Recompute membership and all subpaths from the selected integration workspace after each change. The
-coordinator's simulated #2990 tree has 47 members and 388 exports. It is outside this draft. The
-integration owner must select a later reviewed SHA, update the base guard, and recapture all probes
-because manifests, lock or doctrine changes invalidate this evidence. Synthetic Fresh membership and
-omission controls exercise growth without taking Fresh changes. Replaying CLI 0.0.12-canary.3 in an
-empty workspace found 189 later canary.6 modules across nine packages both unlocked and frozen. The
+Recompute membership and all subpaths from the selected integration workspace after each change.
+The original base still anchors historical receipts. The new graph records the integration commit
+separately. Updating it requires a new clean capture of every probe. Both unlocked and frozen
+CLI 0.0.12-canary.3 controls resolved 191 modules at 0.0.12 in the integration preflight. The
 emitted caret edge to auth-kv-oauth/providers illustrates the leak. Check emitted requirements and
 actual module URLs independently. `graph.ts <exact-pin>` exercises both graphs for the standalone
 CLI and all real public paths in separate temporary workspaces with zero minimum dependency age once
 an approved candidate exists. Conditional and wildcard exports fail closed pending explicit
 expansion. A future candidate, its reviewed source SHA, independent acceptance and a matching
 published graph remain unverified.
+
+## Local SQLite and Turso transactions
+
+The [local probe](fixtures/upstreams/local.ts) uses two private in-memory databases. Each commits
+the first and last row around an intentionally failed savepoint, then rolls back another outer
+transaction. Both must return exactly those two rows. Use synchronous callbacks and `.run()` with
+`drizzle-orm/node-sqlite`. Its RC.6 driver commits when the callback returns. Use awaited callbacks
+with `drizzle-orm/tursodatabase/database` and `@tursodatabase/database@0.8.4`. This check covers
+neither the offline Studio UI nor Turso sync. The latter still needs the W7 multiprocess checks.
+
+Use an executable temporary filesystem for the upstream command. The native Turso library loads
+from the isolated fixture install. On a `noexec` mount the binding failed to load. The same pin
+worked on the project host's executable temporary filesystem. Keep the frozen cache and tmpfs
+instructions below for the three PostgreSQL commands.
 
 ## Scoped execution and transaction-only recapture
 
