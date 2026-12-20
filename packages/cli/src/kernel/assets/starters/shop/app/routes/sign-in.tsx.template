@@ -90,6 +90,7 @@ function NoAccess({ email }: { email: string }) {
         can add you.
       </p>
       <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
+        <Button type='link' href={appRoutes.purchases.href()}>Your orders</Button>
         <Button type='submit' variant='outline'>Sign out</Button>
       </form>
     </>
@@ -120,7 +121,7 @@ function SignInPage({ view, local }: { view: SignInView; local: boolean }) {
 const PRIVATE = { 'cache-control': 'private, no-store' };
 
 export const signInPage = definePage().withRoute(appRoutes.signIn)
-  .withMeta(() => ({ title: '{{projectName}} — Sign in' }))
+  .withMeta(() => ({ title: 'Sign in | {{projectName}}' }))
   .withLayer('signIn', SignInPage, {
     loader: async (ctx) => {
       const view = (ctx.data as { view: SignInView }).view;

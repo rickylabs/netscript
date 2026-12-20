@@ -1,0 +1,6 @@
+import { refundOrder } from '@app/lib/shop.ts';
+import { define } from '@app/utils.ts';
+
+export const handler = define.handlers({
+  POST: (ctx) => refundOrder(ctx.req, ctx.params.id),
+});

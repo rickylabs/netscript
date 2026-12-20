@@ -172,7 +172,7 @@ Deno.test('generic published-schema themes and preset JSON URLs use S2, while sh
   assertEquals(deps.calls(), calls);
 });
 
-Deno.test('an emptied previous theme remains locked while an installed item depends on it', async () => {
+Deno.test('an item that depends on the theme depends on the new one after a change', async () => {
   const deps = await fixture();
   const tokenEngine: TokenEnginePort = {
     defaults: () =>
@@ -193,14 +193,11 @@ Deno.test('an emptied previous theme remains locked while an installed item depe
     registryDependencies: [URL],
   };
   await deps.fs.writeFile('/app/fresh-ui.lock.json', JSON.stringify(previous, null, 2) + '\n');
-  await applyUiPreset(
-    { root: '/app', preset: 'https://theme.test/dependent-replacement.json' },
-    fast,
-  );
+  const next = 'https://theme.test/dependent-replacement.json';
+  await applyUiPreset({ root: '/app', preset: next }, fast);
   const current = (await readUiLock('/app', deps.fs))!;
-  assert(current.items[URL]);
-  assertEquals(current.items[URL].files, []);
-  assertEquals(current.items.dependent.registryDependencies, [URL]);
+  assertEquals(current.items[URL], undefined);
+  assertEquals(current.items.dependent.registryDependencies, [next]);
 });
 
 Deno.test('preset URLs require HTTPS except exact loopback HTTP hosts', async () => {

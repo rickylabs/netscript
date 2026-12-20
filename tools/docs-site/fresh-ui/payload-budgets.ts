@@ -42,7 +42,9 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 application part (action-bar), figure change and tone (stats-grid), search
   //   end control, navigation in the top bar and search slot (layouts): measured
   //   392,164 -> 398,826 raw and 54,922 -> 56,068 gzip.
-  componentCss: { raw: 399_000, gzip: 56_100 },
+  // + #3070 every registry stylesheet formatted, so one-line rules take several lines: measured
+  //   398,826 -> 404,936 raw. The theme selectors in :where() add 194 bytes; raw raised to 406,000.
+  componentCss: { raw: 406_000, gzip: 56_100 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -63,7 +65,14 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 six icons in the default set, the navigation and search slots of the sidebar and the
   //   figure change on the overview screen: browser-measured 39,080 gzip together with the theme
   //   code; raised to 39,200.
-  builderJavaScript: { raw: 120_000, gzip: 39_200 },
+  // + The first screen is HTML from the site build. Preact, the icon sets and the components of the
+  //   screen moved from the first load to `previewJavaScript`, so this ceiling went down from
+  //   120,000 raw / 38,600 gzip.
+  builderJavaScript: { raw: 26_000, gzip: 9_000 },
+  // Loads at the first use of the preview: Preact, the icon sets and the default screen.
+  previewJavaScript: { raw: 120_000, gzip: 38_600 },
+  // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
+  finishedScreen: { raw: 40_000, gzip: 6_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 

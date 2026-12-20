@@ -213,7 +213,7 @@
     color: var(--ns-muted-fg);
   }
 }
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='data-table'][data-part='root'][data-variant='default'] {
     border-color: var(--ns-card-border);
@@ -311,7 +311,6 @@
   }
 }
 
-
 /* One wide table grid sizes intrinsic tracks once; narrow rows keep their
    existing stacked layout. Older engines retain the per-row fallback. */
 @supports (grid-template-columns: subgrid) {
@@ -342,7 +341,7 @@
     .ns-data-grid__status {
       grid-column: 1 / -1;
     }
-    :root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) [data-scope='data-table'][data-part='row'].ns-data-grid__status-row {
+    :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) [data-scope='data-table'][data-part='row'].ns-data-grid__status-row {
       padding: 0;
     }
   }

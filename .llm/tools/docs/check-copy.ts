@@ -34,6 +34,7 @@ export const COPY_GLOBS = [
   'README.md',
   'packages/*/README.md',
   'plugins/*/README.md',
+  'docs/content/**/*.md',
   'docs/presentation/**/*.{md,html}',
   'docs/site/**/*.{md,vto,html}',
 ] as const;

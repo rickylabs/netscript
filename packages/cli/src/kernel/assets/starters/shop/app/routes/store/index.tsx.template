@@ -1,0 +1,75 @@
+/** The first page of the shop. */
+import { Button } from '@app/components/ui/mod.ts';
+import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { loadNewProducts, storeHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { StoreFrame, StoreUnavailable } from './(_components)/store-frame.tsx';
+import { priceLabel, ProductGrid, ProductPicture } from './(_components)/store-products.tsx';
+
+interface HomeProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  readonly products: Awaited<ReturnType<typeof loadNewProducts>>;
+  readonly locale?: string;
+}
+
+function HomePage({ header, products, locale }: HomeProps) {
+  if (products.state !== 'ready') return <StoreFrame header={header}><StoreUnavailable /></StoreFrame>;
+  const { data, categories, total } = products.data;
+  const [first, second, ...others] = data;
+  return (
+    <StoreFrame header={header}>
+      <section class='store-hero'>
+        <div>
+          <h1>Furniture, lighting and textiles for your home</h1>
+          <p>Choose from {total} products. You can order without an account.</p>
+          <Button type='link' size='lg' href={appRoutes.catalogue.href()}>See all products</Button>
+        </div>
+        {[first, second].map((product) =>
+          product && (
+            <a key={product.slug} href={appRoutes.product.href({ path: { slug: product.slug } })}>
+              <ProductPicture image={product.image} eager />
+              <strong>{product.name}</strong>
+              <span class='store-price'>{priceLabel(product, locale)}</span>
+            </a>
+          )
+        )}
+      </section>
+      <section class='store-section'>
+        <header>
+          <h2>New in the shop</h2>
+          <a href={appRoutes.catalogue.href()}>All products</a>
+        </header>
+        <ProductGrid products={others.slice(0, 4)} locale={locale} />
+      </section>
+      <section class='store-section'>
+        <header>
+          <h2>Categories</h2>
+        </header>
+        <ul class='store-categories'>
+          {categories.map((category) => (
+            <li key={category}>
+              <a href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category })}`}>
+                {category}
+                <span aria-hidden='true'>→</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </StoreFrame>
+  );
+}
+
+export const homePage = definePage().withRoute(appRoutes.home)
+  .withMeta(() => ({ title: '{{projectName}}' }))
+  .withLayer('home', HomePage, {
+    loader: async (ctx) => ({
+      header: storeHeader(ctx.req),
+      products: await loadNewProducts(ctx.req),
+      locale: scaffoldLocale(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.home()).build();
+export const { default: page } = homePage;
+export { page as default };

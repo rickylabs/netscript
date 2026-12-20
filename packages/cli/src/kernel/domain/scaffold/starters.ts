@@ -21,13 +21,13 @@ export interface Starter {
   readonly service: { readonly name: string; readonly model: string };
 }
 
-/** Order management for a shop. */
+/** An online shop for one seller or more. */
 export const SHOP_STARTER: Starter = {
   id: 'shop',
   aliases: ['showcase'],
   name: 'Shop',
   description:
-    'Order management with customers, products, background fulfilment and an order assistant.',
+    'An online shop with a storefront, a checkout, a back office and an order assistant.',
   databases: ['sqlite', 'postgres'],
   service: { name: 'shop', model: 'Order' },
 };

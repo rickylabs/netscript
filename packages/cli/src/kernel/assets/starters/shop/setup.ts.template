@@ -29,10 +29,15 @@ for (const [kind, refs] of [
 
 // These are app-owned resources, installed through the ordinary manifest/registry pipeline.
 for (const [source, destination] of [
+  ['services.ts', 'workers/services.ts'],
+  ['checkout.ts', 'workers/jobs/checkout.ts'],
   ['fulfil-order.ts', 'workers/jobs/fulfil-order.ts'],
+  ['checkout-saga.ts', 'sagas/checkout/checkout-saga.ts'],
+  ['checkout.config.ts', 'sagas/checkout/checkout.config.ts'],
   ['order-saga.ts', 'sagas/order-fulfilment/order-saga.ts'],
   ['order.config.ts', 'sagas/order-fulfilment/order.config.ts'],
   ['order-webhook.ts', 'triggers/order-webhook.ts'],
+  ['unfinished-checkouts.ts', 'triggers/unfinished-checkouts.ts'],
 ] as const) {
   const target = new URL(destination, root);
   await Deno.mkdir(new URL('./', target), { recursive: true });

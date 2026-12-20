@@ -846,7 +846,8 @@ summary.ns-dashboard__nav-group-label {
     height: auto;
     overflow: auto hidden;
     border-inline-end: 0;
-    border-block-end: var(--ns-topbar-rule-width, var(--ns-border-width)) solid var(--ns-topbar-rule);
+    border-block-end: var(--ns-topbar-rule-width, var(--ns-border-width)) solid
+      var(--ns-topbar-rule);
     background: var(--ns-topbar-bg);
   }
   .ns-dashboard[data-sidebar-presentation='top'] .ns-dashboard__sidebar-header {
@@ -1107,7 +1108,7 @@ summary.ns-dashboard__nav-group-label {
 :root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) .ns-dashboard__nav-group-label {
   opacity: 1;
 }
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='top-bar'][data-part='root'] {
     min-height: var(--ns-topbar-height);
@@ -1358,7 +1359,7 @@ summary.ns-dashboard__nav-group-label {
     height: calc(100dvh - var(--ns-topbar-height) - 16px);
   }
 }
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Collapsed navigation keeps native names while its glyphs share one center. */
   @media (min-width: 1025px) {
     & .ns-dashboard__sidebar[data-collapsible='icon'] summary[data-scope='sidebar'][data-part='nav-group-label'] {

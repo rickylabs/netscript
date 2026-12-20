@@ -554,6 +554,21 @@ Deno.test('canonical design-system sources select docs builds and main-push depl
   }
 });
 
+Deno.test('the documentation app and its pages start the docs build and nothing else', () => {
+  for (
+    const path of ['apps/docs/deno.json', 'apps/docs/main.ts', 'docs/content/_data/coverage.json']
+  ) {
+    assertEquals(
+      Object.entries(classifyPath(path)).filter(([, on]) => on).map(([name]) => name),
+      ['pages'],
+      path,
+    );
+  }
+  const page = classifyPath('docs/content/guides/change-the-theme.md');
+  assertEquals([page.pages, page.docs, page.scaffold, page.deno], [true, true, false, false]);
+  assertEquals(classifyPath('apps/other/main.ts').scaffold, true);
+});
+
 Deno.test('future nested design-system config is conservatively a docs input', () => {
   // Synthetic policy input, deliberately separate from the tracked-source fixture above.
   assertEquals(classifyPath('docs/design-system/deno.json').pages, true);

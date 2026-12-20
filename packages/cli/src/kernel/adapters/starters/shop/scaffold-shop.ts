@@ -2,6 +2,8 @@ import { dirname, join } from '@std/path';
 import type { ScaffoldResult } from '../../../domain/core-types.ts';
 import type { ValidatedInitOptions } from '../../../domain/scaffold/scaffold-options.ts';
 import { SHOP_STARTER } from '../../../domain/scaffold/starters.ts';
+import { UI_DEFAULT_THEME } from '../../../domain/ui/ui-config.ts';
+import { installUiRegistryItems } from '../../../application/ui/registry.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
@@ -17,6 +19,9 @@ const SHARED_VIEWS = [
   'islands/RecordTable.tsx',
   'islands/WorkspaceCommands.tsx',
 ];
+
+/** Components of the registry that the shop uses next to the ones of every app. */
+const UI_COMPONENTS = [['button-group', 'ButtonGroup'], ['item', 'Item']] as const;
 
 /** Packages that the sign-in of the shop needs next to the ordinary imports. */
 const SIGN_IN_PACKAGES = [
@@ -54,11 +59,18 @@ export async function scaffoldShop(
     write(path, transform(await read(path)));
 
   // The ordinary pages become the back office. Read them before their old files go away.
-  const [ordersPage, overviewPage, settingsPage, healthPage] = await Promise.all(
-    ['records/index', 'dashboard', 'settings', 'health']
+  const [ordersPage, settingsPage, healthPage] = await Promise.all(
+    ['records/index', 'settings', 'health']
       .map((page) => read(`${app}/routes/${page}.tsx`)),
   );
   for (const path of replacedFiles(options.appName)) await context.fs.remove(join(root, path));
+  const components = await installUiRegistryItems({
+    projectRoot: join(root, app),
+    names: UI_COMPONENTS.map(([name]) => name),
+    overwrite: false,
+    theme: UI_DEFAULT_THEME,
+  }, { fs: context.fs });
+  filesCreated.push(...components.copiedFiles);
 
   const variables = {
     appName: options.appName,
@@ -87,19 +99,15 @@ export async function scaffoldShop(
 
   await write(
     `${app}/routes/admin/orders/index.tsx`,
-    orderVocabulary(
+    pageTitle(orderVocabulary(
       replaceOnce(
         replaceOnce(ordersPage, SERVICE_BUTTON, PRODUCTS_BUTTON),
         "'../(_components)/",
         "'../../(_components)/",
       ),
-    ),
+    )),
   );
-  await write(
-    `${app}/routes/admin/index.tsx`,
-    replaceOnce(overviewPage, "'./(_components)/", "'../(_components)/"),
-  );
-  await write(`${app}/routes/admin/settings.tsx`, settingsPage);
+  await write(`${app}/routes/admin/settings.tsx`, pageTitle(settingsPage));
   await write(`${app}/routes/admin/health.tsx`, systemHealthPage(healthPage));
   await patch(`${app}/routes/(_components)/health-view.tsx`, systemHealthLink);
   await patch(
@@ -109,15 +117,23 @@ export async function scaffoldShop(
   await patch(`${app}/utils.ts`, accountState);
   await patch(`${app}/vite.config.ts`, localServer);
   await patch(
-    `${app}/routes/(_components)/dashboard-view.tsx`,
+    `${app}/components/ui/mod.ts`,
     (source) =>
-      orderVocabulary(systemHealthLink(replaceOnce(source, SERVICE_BUTTON, PRODUCTS_BUTTON))),
+      source +
+      UI_COMPONENTS.map(([name, component]) => `export { ${component} } from './${name}.tsx';\n`)
+        .join(''),
   );
   for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
   await patch(`${app}/lib/scaffold-capabilities.ts`, signInCapability);
+  await patch(`${app}/lib/scaffold-plugin-capabilities.ts`, sellerOverview);
+  await patch('services/shop/src/domain/record-activity.ts', sellerRecord);
+  await patch('services/shop/src/adapters/record-activity.ts', sellerActivity);
   await patch(
     `${app}/client.ts`,
-    (source) => source + "\nimport './assets/shop.css';\nimport './assets/assistant.css';\n",
+    (source) =>
+      `${source}\n${
+        ['shop', 'store', 'assistant'].map((name) => `import './assets/${name}.css';\n`).join('')
+      }`,
   );
   await patch(`${app}/navigation.ts`, navigation);
   await patch(`${app}/routes/_layout.tsx`, layout);
@@ -173,7 +189,7 @@ function navigation(source: string): string {
     orderVocabulary(source),
     '  { href: appRoutes.settings.href()',
     "  { href: appRoutes.customers.href(), label: 'Customers', match: 'exact' },\n" +
-      "  { href: appRoutes.products.href(), label: 'Products', match: 'exact' },\n" +
+      "  { href: appRoutes.products.href(), label: 'Products', match: 'prefix' },\n" +
       "  { href: appRoutes.assistant.href(), label: 'Assistant', match: 'exact' },\n" +
       '  { href: appRoutes.settings.href()',
   );
@@ -304,6 +320,80 @@ function signInCapability(source: string): string {
   );
 }
 
+/** A change of an order belongs to the seller of the order. */
+function sellerRecord(source: string): string {
+  return replaceOnce(
+    source,
+    '  readonly reference: string;\n',
+    '  readonly reference: string;\n  readonly sellerId: number;\n',
+  );
+}
+
+/** Every seller has its own activity stream, so no seller reads the orders of another one. */
+function sellerActivity(source: string): string {
+  const edits = [
+    [
+      "const RECORD_ACTIVITY_PATH = '/scaffold/shop/records';",
+      'const activityPath = (sellerId: number) => `/shop/sellers/${sellerId}/activity`;',
+    ],
+    ['let producer: ReturnType<', 'const producers = new Map<number, ReturnType<'],
+    ['>> | undefined;', '>>>();'],
+    [
+      'if (producer?.closed) producer = undefined;\n        producer ??= createServiceStreamProducer({',
+      'const open = producers.get(record.sellerId);\n' +
+      '        const producer = open && !open.closed ? open : createServiceStreamProducer({',
+    ],
+    ['RECORD_ACTIVITY_PATH,', 'activityPath(record.sellerId),'],
+    [
+      '        const receipt =',
+      '        producers.set(record.sellerId, producer);\n        const receipt =',
+    ],
+  ] as const;
+  return edits.reduce((result, [before, after]) => replaceOnce(result, before, after), source);
+}
+
+/** Name the page first and then the project, as the other pages of the shop do. */
+function pageTitle(source: string): string {
+  const title = /title: '([^']+) — ([^']+)'/;
+  if (!title.test(source)) throw new Error('The shop starter expects a page with a title.');
+  return source.replace(title, "title: '$2 | $1'");
+}
+
+/** The overview shows the activity of one seller, and no order numbers of the others. */
+function sellerOverview(source: string): string {
+  const edits = [
+    [
+      "import { scaffoldServiceClient } from './scaffold-service-context.ts';\n",
+      "import { scaffoldServiceClient } from './scaffold-service-context.ts';\n" +
+      "import { shopClient } from './shop.ts';\n",
+    ],
+    [
+      "const ACTIVITY_STREAM_PATH = '/scaffold/shop/records';",
+      'const activityPath = (sellerId: number) => `/shop/sellers/${sellerId}/activity`;',
+    ],
+    [
+      '        return { label: job.name, detail: latest?.progressMessage ?? (latest ? ',
+      '        // A progress message can name an order of another seller.\n' +
+      '        return { label: job.name, detail: (latest ? ',
+    ],
+    [
+      "    if (id === 'streams') {\n",
+      "    if (id === 'streams') {\n" +
+      "      if (!request) return { state: 'empty', description: 'Sign in to see the activity.' };\n" +
+      '      const { client, context } = shopClient(request);\n' +
+      '      const { seller } = await client.account.get(undefined, { context });\n' +
+      '      if (!seller) {\n' +
+      "        return { state: 'unauthorized', description: 'Only staff can see the activity.' };\n" +
+      '      }\n',
+    ],
+    [
+      'buildStreamUrl(ACTIVITY_STREAM_PATH, getServiceUrl(name))',
+      'buildStreamUrl(activityPath(seller.id), getServiceUrl(name))',
+    ],
+  ] as const;
+  return edits.reduce((result, [before, after]) => replaceOnce(result, before, after), source);
+}
+
 function accessSettings(source: string): string {
   return replaceOnce(
     replaceSection(
@@ -348,13 +438,20 @@ function agentGuide(source: string): string {
       'the guard of the back office, which finds the signed-in person',
     ],
     ['lib/shop.ts', 'typed calls from a page to the shop service and the plugins'],
+    ['lib/storefront.ts', 'what the storefront reads, and the start of a checkout'],
+    ['routes/products/[slug].tsx', 'a public page that works without JavaScript'],
+    ['routes/checkout.tsx', 'a form that keeps its values and shows an error at each field'],
     [
-      'routes/admin/products.tsx',
-      'a page with typed data, an unavailable state and an empty state',
+      'routes/admin/products/index.tsx',
+      'a list with a search and pages, an unavailable state and an empty state',
     ],
+    ['routes/admin/products/[id].tsx', 'a form that changes saved data, for staff only'],
     ['routes/admin/orders/[id].tsx', 'a page for one order, with a typed path parameter'],
     ['routes/admin/orders/[id]/fulfil.ts', 'a form action that starts a background job'],
-    ['routes/(_components)/dashboard-view.tsx', 'server-rendered dashboard composition'],
+    [
+      'routes/admin/index.tsx',
+      'an overview that asks the service for figures instead of reading every order',
+    ],
     ['components/ui/mod.ts', 'the app-owned Button, Input, Card, Badge and other UI exports'],
     ['/design/composition', 'the live L0-L4 ownership and layout guide'],
   ];
@@ -371,8 +468,9 @@ function agentGuide(source: string): string {
     '## Copy versus delete',
     'Before finishing,',
     '## Extend the shop\n\n' +
-      'Change the contract first, then the use case in `services/shop/src/application/shop.ts`, its ' +
+      'Change the contract first, then the use case in `services/shop/src/application/`, its ' +
       'storage in `services/shop/src/adapters/`, and the page last. Every read of the back office ' +
-      'names the seller, so keep the seller in new queries. Money is an integer in minor units.\n\n',
+      'names the seller, so keep the seller in new queries. Money is an integer in minor units. ' +
+      'The steps of a checkout can run twice, so a new step must not have a second effect.\n\n',
   );
 }

@@ -1,0 +1,229 @@
+/** Data and forms of the public pages. Server only. */
+import { z } from 'zod';
+import {
+  CatalogueInputSchema,
+  catalogueSorts,
+  type CatalogueProduct,
+  CheckoutInputSchema,
+  EmailSchema,
+  type PricedCart,
+} from '../../../contracts/versions/v1/shop.contract.ts';
+import { loadAccount } from './account.ts';
+import { countUnits, readCart, sendCart, writeCart } from './cart.ts';
+import { sessionToken } from './session.ts';
+import {
+  callContext,
+  explain,
+  type Loaded,
+  read,
+  redirect,
+  refuseForeign,
+  shopClient,
+  workers,
+} from './shop.ts';
+
+/** What the header of every public page shows. It needs the cookies only. */
+export const storeHeader = (request: Request) => ({
+  cartCount: countUnits(readCart(request)),
+  signedIn: Boolean(sessionToken(request)),
+});
+export type StoreHeader = ReturnType<typeof storeHeader>;
+
+/** The newest products, for the first page. */
+export function loadNewProducts(request: Request) {
+  const { client, context } = shopClient(request);
+  return read(
+    'Products',
+    () => client.catalogue.list({ ...CatalogueInputSchema.parse({}), limit: 6 }, { context }),
+  );
+}
+
+/** Read the filters from the address. Unknown values mean "no filter". */
+export function catalogueQuery(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const { page, search, category } = CatalogueInputSchema.shape;
+  return {
+    category: category.catch(undefined).parse(params.get('category') || undefined),
+    search: search.catch(undefined).parse(params.get('search') || undefined),
+    available: params.get('available') === 'yes',
+    sort: catalogueSorts.find((value) => value === params.get('sort')) ?? 'newest',
+    page: page.catch(1).parse(Number(params.get('page') ?? 1)),
+    limit: 24,
+  };
+}
+export type CatalogueQuery = ReturnType<typeof catalogueQuery>;
+
+export function loadCatalogue(request: Request, query: CatalogueQuery) {
+  const { client, context } = shopClient(request);
+  return read('Products', () => client.catalogue.list(query, { context }));
+}
+export type Catalogue = Loaded<typeof loadCatalogue>;
+
+/** One product, and other products of its category. */
+export function loadProduct(request: Request, slug: string) {
+  // No product has a longer address, and the shop refuses to look for one.
+  if (slug.length > 200) return Promise.resolve({ state: 'missing' as const });
+  const { client, context } = shopClient(request);
+  return read('Product', async () => {
+    const product = await client.catalogue.get({ slug }, { context });
+    const query = CatalogueInputSchema.parse({ category: product.category, limit: 5 });
+    const { data } = await client.catalogue.list(query, { context });
+    const others = data.filter((other: CatalogueProduct) => other.slug !== slug).slice(0, 4);
+    return { product, others };
+  });
+}
+
+export function loadCart(request: Request) {
+  const { client, context } = shopClient(request);
+  return read('Cart', () => client.checkout.price({ lines: readCart(request) }, { context }));
+}
+
+/** Show the cart. A product that the shop has deleted leaves the cart, so it blocks no checkout. */
+export async function openCart(request: Request, headers: Headers) {
+  const cart = await loadCart(request);
+  let lines = readCart(request);
+  if (cart.state === 'ready') {
+    const known = new Set(cart.data.lines.map(({ variantId }) => variantId));
+    const rest = lines.filter(({ variantId }) => known.has(variantId));
+    if (rest.length < lines.length) writeCart(request, headers, rest);
+    lines = rest;
+  }
+  return { cart, cartCount: countUnits(lines) };
+}
+
+/** The text fields of the checkout form, and what to say when one is missing or wrong. */
+const FIELDS = {
+  email: 'Enter your email address.',
+  name: 'Enter your name.',
+  street: 'Enter your street and house number.',
+  postcode: 'Enter your postal code.',
+  city: 'Enter your city.',
+  country: 'Enter your country.',
+} as const;
+export type CheckoutField = keyof typeof FIELDS;
+
+/** What the checkout page shows. */
+export interface CheckoutView {
+  /** Sending the same form twice creates one order, because the token is the same. */
+  readonly token: string;
+  readonly cart: PricedCart;
+  readonly values: Partial<Record<CheckoutField | 'method', string>>;
+  readonly errors: Partial<Record<CheckoutField, string>>;
+  readonly problem?: string;
+}
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const checkoutForm = z.object({
+  email: z.string().trim().pipe(EmailSchema),
+  name: text(120),
+  street: text(120),
+  postcode: text(20),
+  city: text(120),
+  country: text(80),
+  method: text(200),
+  token: CheckoutInputSchema.shape.token,
+  amount: z.coerce.number().int().nonnegative(),
+});
+
+/** Show the checkout form. An empty cart goes back to the cart page. */
+export async function openCheckout(request: Request): Promise<Response | CheckoutView | undefined> {
+  const cart = await loadCart(request);
+  if (cart.state !== 'ready') return undefined;
+  if (cart.data.problem) return redirect('/cart');
+  const account = await loadAccount(request).catch(() => undefined);
+  return {
+    token: crypto.randomUUID(),
+    cart: cart.data,
+    values: account ? { email: account.email } : {},
+    errors: {},
+  };
+}
+
+const isToken = (value: unknown): value is string =>
+  CheckoutInputSchema.shape.token.safeParse(value).success;
+
+/** Send the cart to the shop and start the job that completes the checkout. */
+async function startCheckout(
+  request: Request,
+  { token, amount, method, email, name, street, postcode, city, country }: z.output<
+    typeof checkoutForm
+  >,
+): Promise<void> {
+  const { client, context } = shopClient(request);
+  const { id } = await client.checkout.start({
+    token,
+    amount,
+    method,
+    email,
+    shipping: { name, address: `${street}, ${postcode} ${city}`, country },
+    lines: readCart(request),
+  }, { context });
+  // The checkout is saved. If the job does not start now, the scheduled job finds it later.
+  await workers().triggerJob(
+    { id: 'checkout', payload: { checkoutId: id }, correlationId: `checkout-${id}` },
+    { context: callContext(request) },
+  ).catch((error) => console.error('The checkout waits for the background jobs', error));
+}
+
+/** Handle the checkout form. The order page shows how it ends. */
+export async function submitCheckout(
+  request: Request,
+): Promise<Response | CheckoutView | undefined> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = Object.fromEntries(await request.formData());
+  const input = checkoutForm.safeParse(form);
+  let errors: CheckoutView['errors'] = {};
+  let problem: string | undefined;
+  if (input.success) {
+    try {
+      await startCheckout(request, input.data);
+      const headers = new Headers();
+      sendCart(request, headers, input.data.token);
+      return redirect(`/orders/${input.data.token}`, headers);
+    } catch (error) {
+      problem = explain(error);
+    }
+  } else {
+    const wrong = new Set(input.error.issues.map(({ path }) => path[0]));
+    errors = Object.fromEntries(Object.entries(FIELDS).filter(([field]) => wrong.has(field)));
+    if (!Object.keys(errors).length) problem = 'The form was not complete. Send it again.';
+  }
+
+  const cart = await loadCart(request);
+  if (cart.state !== 'ready') return undefined;
+  // The cart page says what is wrong with each product.
+  if (cart.data.problem) return redirect('/cart');
+  return {
+    // The shop can have the checkout although its answer got lost. The same token finds it again.
+    token: isToken(form.token) ? form.token : crypto.randomUUID(),
+    cart: cart.data,
+    values: Object.fromEntries(
+      [...Object.keys(FIELDS), 'method'].map((field) => [field, String(form[field] ?? '')]),
+    ),
+    errors,
+    problem,
+  };
+}
+
+/** How long the order page waits for the checkout job before it shows that the job still runs. */
+const PATIENCE = 3000;
+
+/** The purchase behind an address. The address is the only key, so never write it to a log. */
+export async function loadPurchase(request: Request, token: string) {
+  if (!isToken(token)) return { state: 'missing' as const };
+  const { client, context } = shopClient(request);
+  const end = Date.now() + PATIENCE;
+  for (;;) {
+    const purchase = await read('Order', () => client.purchases.get({ token }, { context }));
+    const waiting = purchase.state === 'ready' && purchase.data.state === 'processing';
+    if (!waiting || Date.now() > end) return purchase;
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+}
+
+/** Everything that the signed-in person has ordered. */
+export function loadPurchases(request: Request) {
+  const { client, context } = shopClient(request);
+  return read('Orders', () => client.purchases.list(undefined, { context }));
+}

@@ -1,0 +1,14 @@
+import { assertEquals } from '@std/assert';
+import { freeSlug, slugOf } from './product.ts';
+
+Deno.test('the name of a product becomes a part of its address', () => {
+  assertEquals(slugOf('Form oak chair'), 'form-oak-chair');
+  assertEquals(slugOf('  Åre lamp, 45 cm!'), 'are-lamp-45-cm');
+  assertEquals(slugOf('椅子'), 'product');
+  assertEquals(slugOf(`${'a'.repeat(79)} chair`), 'a'.repeat(79));
+});
+
+Deno.test('a second product with the same name gets a number', () => {
+  assertEquals(freeSlug('lamp', ['lamp-shade']), 'lamp');
+  assertEquals(freeSlug('lamp', ['lamp', 'lamp-2']), 'lamp-3');
+});

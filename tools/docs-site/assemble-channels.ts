@@ -1,14 +1,21 @@
 /**
  * Assemble the multi-channel GitHub Pages site (`/`, `/canary/`, `/next/`, and `/versions.json`).
  *
+ * The published versions come from JSR, once for the whole assembly, and every channel reads the
+ * same file. A request that fails stops the assembly.
+ *
  * Each channel is extracted via `git archive` into a clean temporary directory (never touching
  * `.git/worktrees`) and built with its exact `DOCS_SITE_BASE_URL`, `DOCS_CHANNEL`, and
  * `DOCS_CHANNEL_LABEL`, so Lume's `base_path`, `ai-tooling.ts`, and Pagefind index stay scoped
  * cleanly per channel.
  *
+ * When the ref of `next` has the documentation app in `apps/docs/`, its pages go to
+ * `/next/preview/`. They are a preview: if they do not build, the three channels still deploy.
+ *
  * Usage:
- *   deno run --allow-read --allow-write --allow-env --allow-run \
- *     tools/docs-site/assemble-channels.ts --output .llm/tmp/pages-combined [--fetch]
+ *   deno run --allow-read --allow-write --allow-env --allow-run --allow-net=jsr.io \
+ *     tools/docs-site/assemble-channels.ts --output .llm/tmp/pages-combined [--fetch] \
+ *     [--main-ref <ref>] [--next-ref <ref>]
  *
  * @module
  */
@@ -20,12 +27,15 @@ import {
   type DocsChannelId,
   type DocsVersionsManifest,
   readOptionalEnv,
-  resolveChannelFromTags,
   type ResolvedChannelTags,
 } from './channels.ts';
+import { channelTags, type DocsVersions, requestDocsVersions } from './resolve-versions.ts';
 
 const SITE_ORIGIN = 'https://rickylabs.github.io';
 const ROOT_MOUNT = '/netscript/';
+const PREVIEW_DIR = 'preview';
+/** A preview build that hangs must not use up the time of the deployment. */
+const PREVIEW_TIME_LIMIT = '10m';
 
 export interface ChannelBuildSpec {
   readonly channel: DocsChannelId;
@@ -38,6 +48,20 @@ export interface ChannelBuildSpec {
 export interface ChannelAssemblyPlan {
   readonly builds: readonly ChannelBuildSpec[];
   readonly manifest: DocsVersionsManifest;
+}
+
+export interface AssemblyOptions {
+  readonly repoRoot: string;
+  readonly outputDir: string;
+  readonly versions: DocsVersions;
+  readonly mainRef?: string;
+  readonly nextRef?: string;
+}
+
+export interface AssemblyResult {
+  readonly plan: ChannelAssemblyPlan;
+  /** `absent` when the ref of `next` has no documentation app. */
+  readonly preview: 'built' | 'failed' | 'absent';
 }
 
 /**
@@ -147,19 +171,19 @@ async function copyDir(src: string, dest: string): Promise<void> {
 
 function parseArgs(
   args: readonly string[],
-): { outputDir: string; fetchRemote: boolean; mainRefOverride?: string } {
-  const index = args.indexOf('--output');
-  if (index === -1 || !args[index + 1]) {
-    throw new Error('Missing required --output <directory> argument.');
-  }
-  const mainRefIndex = args.indexOf('--main-ref');
-  if (mainRefIndex !== -1 && !args[mainRefIndex + 1]) {
-    throw new Error('Missing value for --main-ref.');
-  }
+): { outputDir: string; fetchRemote: boolean; mainRef?: string; nextRef?: string } {
+  const value = (flag: string): string | undefined => {
+    const index = args.indexOf(flag);
+    if (index !== -1 && !args[index + 1]) throw new Error(`Missing value for ${flag}.`);
+    return index === -1 ? undefined : args[index + 1];
+  };
+  const output = value('--output');
+  if (!output) throw new Error('Missing required --output <directory> argument.');
   return {
-    outputDir: resolve(args[index + 1]),
+    outputDir: resolve(output),
     fetchRemote: args.includes('--fetch'),
-    mainRefOverride: mainRefIndex !== -1 ? args[mainRefIndex + 1] : undefined,
+    mainRef: value('--main-ref'),
+    nextRef: value('--next-ref'),
   };
 }
 
@@ -226,11 +250,13 @@ async function extractRefSnapshot(
   }
 }
 
+/** Build one channel, and the preview behind it. Returns the outcome of the preview. */
 async function buildChannelFromSpec(
   repoRoot: string,
   spec: ChannelBuildSpec,
   outputDir: string,
-): Promise<void> {
+  versionsFile: string,
+): Promise<AssemblyResult['preview']> {
   const snapshotDir = await Deno.makeTempDir({ prefix: `netscript-pages-${spec.channel}-` });
   try {
     await extractRefSnapshot(repoRoot, spec.ref, snapshotDir);
@@ -238,38 +264,133 @@ async function buildChannelFromSpec(
     console.log(
       `[pages-channels] Building ${spec.channel} (${spec.label}) from ${spec.ref} -> ${baseUrl}`,
     );
-    const build = await runCommand('deno', ['task', 'build'], {
+    const env = {
+      DOCS_CHANNEL: spec.channel,
+      DOCS_CHANNEL_LABEL: spec.label,
+      DOCS_ROOT_PATH: ROOT_MOUNT,
+      DOCS_VERSIONS_FILE: versionsFile,
+    };
+    await runCommand('deno', ['task', 'build'], {
       cwd: join(snapshotDir, 'docs', 'site'),
-      env: {
-        DOCS_CHANNEL: spec.channel,
-        DOCS_CHANNEL_LABEL: spec.label,
-        DOCS_SITE_BASE_URL: baseUrl,
-        DOCS_ROOT_PATH: ROOT_MOUNT,
-      },
+      env: { ...env, DOCS_SITE_BASE_URL: baseUrl },
     });
-    if (!build.ok) throw new Error(build.stderr);
     const builtSiteDir = join(snapshotDir, 'docs', 'site', '_site');
-    const linkCheck = await checkInternalLinks(builtSiteDir, spec.mountPath);
-    if (linkCheck.unresolved.size > 0) {
-      throw new Error(
-        `[pages-channels] ${spec.channel} (${spec.mountPath}) has ${linkCheck.unresolved.size} page(s) with unresolved internal links`,
-      );
-    }
+    await requireResolvedLinks(spec.channel, builtSiteDir, spec.mountPath);
     const destinationDir = spec.relativeDest ? join(outputDir, spec.relativeDest) : outputDir;
     await copyDir(builtSiteDir, destinationDir);
     if (spec.channel !== 'stable') {
       // Only the shared root `/versions.json` should ship; remove per-channel copies.
       await Deno.remove(join(destinationDir, 'versions.json')).catch(() => {});
     }
+    if (spec.channel !== 'next') return 'absent';
+    return await buildPreview(
+      join(snapshotDir, 'apps', 'docs'),
+      `${spec.mountPath}${PREVIEW_DIR}/`,
+      join(destinationDir, PREVIEW_DIR),
+      env,
+    );
   } finally {
     await Deno.remove(snapshotDir, { recursive: true }).catch(() => {});
   }
 }
 
-async function main(): Promise<void> {
-  const { outputDir, fetchRemote, mainRefOverride } = parseArgs(Deno.args);
-  const repoRoot = resolve(new URL('../..', import.meta.url).pathname);
+async function requireResolvedLinks(
+  name: string,
+  siteDir: string,
+  mountPath: string,
+): Promise<void> {
+  const { unresolved } = await checkInternalLinks(siteDir, mountPath);
+  if (unresolved.size > 0) {
+    const links = [...unresolved].map(([page, hrefs]) => `\n  ${page}: ${[...hrefs].join(', ')}`);
+    throw new Error(
+      `[pages-channels] ${name} (${mountPath}) has ${unresolved.size} page(s) with unresolved internal links${
+        links.join('')
+      }`,
+    );
+  }
+}
+
+/** Build the documentation app behind the `next` channel. A failure is a warning, not an error. */
+async function buildPreview(
+  appDir: string,
+  mountPath: string,
+  destinationDir: string,
+  env: Record<string, string>,
+): Promise<AssemblyResult['preview']> {
+  const app = await Deno.stat(join(appDir, 'deno.json')).catch(() => undefined);
+  if (!app) return 'absent';
+  const baseUrl = `${SITE_ORIGIN}${mountPath}`;
+  console.log(`[pages-channels] Building the preview -> ${baseUrl}`);
+  try {
+    // `timeout` ends the whole process group, so no server of a failed build keeps running. A process
+    // that ignores the first signal is killed 10 seconds later.
+    await runCommand('timeout', ['-k', '10s', PREVIEW_TIME_LIMIT, 'deno', 'task', 'build'], {
+      cwd: appDir,
+      env: { ...env, DOCS_SITE_BASE_URL: baseUrl, DOCS_PREVIEW: '1' },
+    });
+    const builtDir = join(appDir, 'dist');
+    await requireResolvedLinks('preview', builtDir, mountPath);
+    await copyDir(builtDir, destinationDir);
+    return 'built';
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    console.log(
+      `::warning title=Docs preview::${mountPath} is not in this deployment, because its build ` +
+        'failed. Correct the error that this step printed, and start the deployment again.',
+    );
+    await Deno.remove(destinationDir, { recursive: true }).catch(() => {});
+    return 'failed';
+  }
+}
+
+/** Build every channel of the plan into `outputDir`, which is emptied first. */
+export async function assembleChannels(options: AssemblyOptions): Promise<AssemblyResult> {
+  const { repoRoot, outputDir, versions } = options;
   assertSafeOutputDir(outputDir, repoRoot);
+  const resolved = channelTags([versions.stable, versions.canary, versions.next]);
+  const mainRef = options.mainRef ??
+    ((await refExists(repoRoot, 'origin/main')) ? 'origin/main' : 'HEAD');
+  const nextRef = options.nextRef ?? 'origin/next';
+  const hasNextRef = await refExists(repoRoot, nextRef);
+
+  const [stableTagSupportsSwitcher, nextRefSupportsSwitcher] = await Promise.all([
+    resolved.stableTag ? refSupportsSwitcher(repoRoot, resolved.stableTag) : Promise.resolve(false),
+    hasNextRef ? refSupportsSwitcher(repoRoot, nextRef) : Promise.resolve(false),
+  ]);
+
+  const plan = selectChannelPlan({
+    resolved,
+    mainRef,
+    stableTagSupportsSwitcher,
+    hasNextRef,
+    nextRef,
+    nextRefSupportsSwitcher,
+  });
+
+  await Deno.remove(outputDir, { recursive: true }).catch(() => {});
+  await Deno.mkdir(outputDir, { recursive: true });
+
+  let preview: AssemblyResult['preview'] = 'absent';
+  const versionsFile = await Deno.makeTempFile({ prefix: 'netscript-versions-', suffix: '.json' });
+  try {
+    await Deno.writeTextFile(versionsFile, `${JSON.stringify(versions, null, 2)}\n`);
+    for (const spec of plan.builds) {
+      preview = await buildChannelFromSpec(repoRoot, spec, outputDir, versionsFile);
+    }
+  } finally {
+    await Deno.remove(versionsFile).catch(() => {});
+  }
+
+  await Deno.writeTextFile(
+    join(outputDir, 'versions.json'),
+    `${JSON.stringify(plan.manifest, null, 2)}\n`,
+  );
+  return { plan, preview };
+}
+
+async function main(): Promise<void> {
+  const { outputDir, fetchRemote, mainRef, nextRef } = parseArgs(Deno.args);
+  const repoRoot = resolve(new URL('../..', import.meta.url).pathname);
 
   if (fetchRemote) {
     // Ensure remote branches and tags exist even when actions/checkout only fetched the triggering ref.
@@ -292,50 +413,22 @@ async function main(): Promise<void> {
     );
   }
 
-  const cliManifest = JSON.parse(
-    await Deno.readTextFile(join(repoRoot, 'packages', 'cli', 'deno.json')),
-  ) as { version: string };
-
-  const tagsOutput = await runCommand('git', ['tag', '-l', 'v*', 'preview-*'], { cwd: repoRoot });
-  const tags = tagsOutput.stdout.split('\n').filter(Boolean);
-  const resolved = resolveChannelFromTags(tags, cliManifest.version);
-
-  const mainRef = mainRefOverride ??
-    ((await refExists(repoRoot, 'origin/main')) ? 'origin/main' : 'HEAD');
-  const hasNextRef = await refExists(repoRoot, 'origin/next');
-  const nextRef = 'origin/next';
-
-  const [stableTagSupportsSwitcher, nextRefSupportsSwitcher] = await Promise.all([
-    resolved.stableTag ? refSupportsSwitcher(repoRoot, resolved.stableTag) : Promise.resolve(false),
-    hasNextRef ? refSupportsSwitcher(repoRoot, nextRef) : Promise.resolve(false),
-  ]);
-
-  const plan = selectChannelPlan({
-    resolved,
+  const versions = await requestDocsVersions();
+  const { plan, preview } = await assembleChannels({
+    repoRoot,
+    outputDir,
+    versions,
     mainRef,
-    stableTagSupportsSwitcher,
-    hasNextRef,
     nextRef,
-    nextRefSupportsSwitcher,
   });
-
-  await Deno.remove(outputDir, { recursive: true }).catch(() => {});
-  await Deno.mkdir(outputDir, { recursive: true });
-
-  for (const spec of plan.builds) {
-    await buildChannelFromSpec(repoRoot, spec, outputDir);
-  }
-
-  await Deno.writeTextFile(
-    join(outputDir, 'versions.json'),
-    `${JSON.stringify(plan.manifest, null, 2)}\n`,
-  );
 
   console.log(
     JSON.stringify({
       outcome: 'PASS',
       outputDir,
+      versions,
       refs: Object.fromEntries(plan.builds.map((b) => [b.channel, b.ref])),
+      preview,
       manifest: plan.manifest,
     }),
   );

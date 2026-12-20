@@ -90,6 +90,32 @@ Deno.test('lock baseline supports a readable local edit diff and rejects malform
   await assertRejects(() => readUiLock('/app', fs));
 });
 
+Deno.test('the lock keeps the hash of a generated file, and still reads its earlier content', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const content = ':root { --ns-bg: white; }\n';
+  const hash = await uiContentHash(content);
+  const entry = (file: { content?: string; managed: boolean }) => ({
+    version: 1 as const,
+    items: {
+      x: {
+        source: 'builtin:x',
+        sourceHash: hash,
+        type: 'registry:theme',
+        requested: true,
+        registryDependencies: [],
+        files: [{ target: 'assets/tokens.css', hash, ...file }],
+      },
+    },
+  });
+  const earlier = entry({ content, managed: true });
+  await fs.writeFile('/app/fresh-ui.lock.json', JSON.stringify(earlier));
+  assertEquals(await readUiLock('/app', fs), earlier);
+  await writeUiMetadata('/app', UiConfigSchema.parse({}), earlier, fs);
+  assertEquals(await readUiLock('/app', fs), entry({ managed: true }));
+  await fs.writeFile('/app/fresh-ui.lock.json', JSON.stringify(entry({ managed: false })));
+  await assertRejects(() => readUiLock('/app', fs), Error, 'baseline content');
+});
+
 Deno.test('staging exposes planned bytes but preflights every destination before writing', async () => {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile('/app/keep.ts', 'existing');

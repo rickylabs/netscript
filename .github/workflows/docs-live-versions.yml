@@ -1,0 +1,30 @@
+name: Docs versions on the live site
+
+# The last job of every docs deployment compares the pages with JSR. This run finds a release that
+# started no deployment.
+
+on:
+  schedule:
+    - cron: '43 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare the live pages with JSR
+    if: github.repository == 'rickylabs/netscript'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: '2.9.8'
+      - name: Compare the versions
+        run: >-
+          deno run --allow-net=jsr.io,rickylabs.github.io
+          tools/docs-site/check-live-versions.ts --attempts 3

@@ -22,6 +22,7 @@ let turns = 0;
 const order = {
   id: 12,
   reference: 'SO-10012',
+  sellerId: 1,
   status: 'awaiting_payment' as const,
   amount: 12345,
   currency: 'USD',

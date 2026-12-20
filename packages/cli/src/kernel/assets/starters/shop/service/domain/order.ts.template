@@ -15,7 +15,7 @@ const STEPS: Readonly<Record<OrderStep, Readonly<Partial<Record<OrderStatus, Ord
 /** The state does not allow the requested step. */
 export class OrderStepError extends Error {
   override readonly name = 'OrderStepError';
-  constructor(readonly status: OrderStatus, readonly step: OrderStep) {
+  constructor(readonly status: OrderStatus, readonly step: OrderStep | 'refund') {
     super(`The step "${step}" is not possible for an order with the status "${status}".`);
   }
 }
@@ -30,3 +30,7 @@ export function nextStatus(status: OrderStatus, step: OrderStep): OrderStatus {
   if (!next) throw new OrderStepError(status, step);
   return next;
 }
+
+/** Only an order with a payment can return it. */
+export const canRefund = (status: OrderStatus): status is 'paid' | 'shipped' =>
+  status === 'paid' || status === 'shipped';

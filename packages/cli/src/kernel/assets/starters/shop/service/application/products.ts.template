@@ -1,0 +1,84 @@
+/** How staff adds and changes the products of its seller. */
+import type { ListInput, NewProduct, Product, ProductChange } from '@{{projectName}}/contracts';
+import { freeSlug, slugOf } from '../domain/product.ts';
+
+/** Storage for products. Every call names the seller. */
+export interface ProductStore {
+  list(sellerId: number, query: ListInput): Promise<{ data: Product[]; total: number }>;
+  find(sellerId: number, id: number): Promise<Product | null>;
+  /** The variants of the whole shop that have one of these SKUs. */
+  withSkus(skus: readonly string[]): Promise<{ readonly id: number; readonly sku: string }[]>;
+  /** The slugs of the whole shop that start with this text. */
+  slugs(start: string): Promise<string[]>;
+  /** Save a product. Returns null when another call took the slug or an SKU in the meantime. */
+  create(sellerId: number, slug: string, product: NewProduct): Promise<Product | null>;
+  /** Change a product that still has this version. Returns null when another call was faster. */
+  update(sellerId: number, change: ProductChange): Promise<Product | null>;
+}
+
+/** A product that cannot be saved. The message is for the person who wrote it. */
+export class ProductError extends Error {
+  override readonly name = 'ProductError';
+}
+
+/** How often a product is saved again when another call was faster. */
+const TRIES = 5;
+
+export function createProducts(store: ProductStore) {
+  /** An SKU names one variant in the whole shop. A variant can keep its own. */
+  const checkSkus = async (variants: readonly { readonly id?: number; readonly sku: string }[]) => {
+    const skus = variants.map(({ sku }) => sku);
+    const twice = skus.find((sku, index) => skus.indexOf(sku) !== index);
+    if (twice) throw new ProductError(`Two variants have the SKU "${twice}".`);
+    for (const { id, sku } of await store.withSkus(skus)) {
+      if (variants.some((variant) => variant.sku === sku && variant.id !== id)) {
+        throw new ProductError(`Another variant in the shop has the SKU "${sku}".`);
+      }
+    }
+  };
+
+  return {
+    list: (sellerId: number, query: ListInput) => store.list(sellerId, query),
+    find: (sellerId: number, id: number) => store.find(sellerId, id),
+
+    /** The address of the product comes from its first name and then stays, so links keep working. */
+    async create(sellerId: number, product: NewProduct): Promise<Product> {
+      const slug = slugOf(product.name);
+      for (let tries = 0; tries < TRIES; tries++) {
+        await checkSkus(product.variants);
+        const created = await store.create(
+          sellerId,
+          freeSlug(slug, await store.slugs(slug)),
+          product,
+        );
+        // Without an answer, another call was faster. Look again what is free.
+        if (created) return created;
+      }
+      throw new Error('The database refused the new product several times.');
+    },
+
+    /** Returns null for an unknown product, also when it belongs to another seller. */
+    async update(sellerId: number, change: ProductChange): Promise<Product | null> {
+      for (let tries = 0; tries < TRIES; tries++) {
+        const product = await store.find(sellerId, change.id);
+        if (!product) return null;
+        if (product.version !== change.version) {
+          throw new ProductError(
+            'Somebody changed this product after you opened it. Open it again, then make your change.',
+          );
+        }
+        const known = new Set(product.variants.map(({ id }) => id));
+        const ids = change.variants.map(({ id }) => id);
+        if (new Set(ids).size !== ids.length || !ids.every((id) => known.has(id))) {
+          throw new ProductError('A variant does not belong to this product. Open it again.');
+        }
+        await checkSkus([...change.variants, ...change.newVariants]);
+        const updated = await store.update(sellerId, change);
+        if (updated) return updated;
+      }
+      throw new Error('The database refused the change of the product several times.');
+    },
+  };
+}
+
+export type Products = ReturnType<typeof createProducts>;

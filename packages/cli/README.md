@@ -96,9 +96,9 @@ $ netscript init my-app --db postgres --service --yes --dry-run
 A starter is a complete application. `netscript init --list-starters` prints the available starters,
 and `--from` selects one. Without `--from`, the output of `init` does not change.
 
-| Starter | Contents                                                                               |
-| ------- | -------------------------------------------------------------------------------------- |
-| `shop`  | Order management with customers, products, background fulfilment and an order assistant |
+| Starter | Contents                                                                           |
+| ------- | ---------------------------------------------------------------------------------- |
+| `shop`  | An online shop with a storefront, a checkout, a back office and an order assistant |
 
 ```sh
 netscript init my-shop --from shop --yes
@@ -112,10 +112,11 @@ Each starter has the same two tasks: `deno task setup` prepares the application,
 `--from showcase` still works and also adds the earlier task name `showcase:setup`.
 
 The setup task installs the standard plugins and UI components, generates their wiring, and seeds
-40 orders with customers, products and line items. Follow an order through worker fulfilment,
-the order/payment/shipping saga and delivery webhook, then read its committed activity stream.
-The back office is at `/admin`. Sign in as `owner@example.com` with a code by email. During
-development, the code arrives in an inbox on your own computer.
+40 orders with customers, products and line items. The web app opens with the storefront. Visitors
+order without an account, and a saga reserves the stock, takes a test payment and creates the order.
+Follow an order through worker fulfilment, the order/payment/shipping saga and delivery webhook, then
+read its committed activity stream. The back office is at `/admin`. Sign in as `owner@example.com`
+with a code by email. During development, the code arrives in an inbox on your own computer.
 The generated `starter/README.md` describes the application and its extension points.
 
 The Assistant uses durable private conversations and read-only order MCP tools. Without a model

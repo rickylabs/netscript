@@ -1,7 +1,14 @@
 import type { ComponentCatalog } from '../../../tools/docs-site/fresh-ui/catalog.ts';
-import { PREVIEW_ROOT } from '../../../tools/docs-site/fresh-ui/catalog.ts';
+import {
+  DEFAULT_ICON_LIBRARY,
+  DEFAULT_PRESET,
+  DEFAULT_SCREEN,
+  FINISHED_SCREEN,
+  PREVIEW_ROOT,
+  SCREENS_URL,
+} from '../../../tools/docs-site/fresh-ui/catalog.ts';
 import { builderPage, referencePages } from '../../../tools/docs-site/fresh-ui/render.ts';
-import { cliVersion } from '../_data.ts';
+import { releaseVersion } from '../_data.ts';
 import { transform } from 'lume/deps/lightningcss.ts';
 import { defaults } from 'lume/plugins/lightningcss.ts';
 
@@ -12,13 +19,43 @@ interface CssAsset {
   sha256: string;
 }
 
+/**
+ * Runs before the finished screen is painted. It sets light or dark, and lets the screen wait when
+ * the address, or the address of the builder, asks for another look than the default one.
+ */
+const firstPaint = (defaultCode: string) =>
+  `{
+  const root = document.documentElement, query = new URLSearchParams(location.search);
+  const standard = ${
+    JSON.stringify({
+      theme: DEFAULT_PRESET,
+      component: DEFAULT_SCREEN,
+      icons: DEFAULT_ICON_LIBRARY,
+    })
+  };
+  let scheme = query.get('scheme'), code;
+  try {
+    if (parent !== window) {
+      scheme ??= parent.document.documentElement.dataset.scheme;
+      code = new URLSearchParams(parent.location.search).get('preset');
+    }
+  } catch {}
+  scheme ??= matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  root.dataset.scheme = scheme === 'dark' ? 'dark' : 'light';
+  query.delete('scheme');
+  if (code && code !== ${JSON.stringify(defaultCode)}) root.dataset.previewWait = 'builder';
+  else if ([...query].some(([name, value]) => value !== (standard[name] ?? ''))) {
+    root.dataset.previewWait = 'address';
+  }
+}`;
+
 /** Generated references and browser assets share the registry's build-time catalog. */
 export default async function* () {
   const output = new URL('../../../.llm/tmp/fresh-ui-docs/', import.meta.url);
   const catalog: ComponentCatalog = JSON.parse(
     await Deno.readTextFile(new URL('catalog.json', output)),
   );
-  yield builderPage(catalog, { release: cliVersion });
+  yield builderPage(catalog, { release: releaseVersion });
   yield* referencePages(catalog);
   const manifest: CssAsset[] = [];
   const hash = async (bytes: Uint8Array): Promise<string> =>
@@ -75,11 +112,29 @@ export default async function* () {
     content:
       '<!doctype html><html lang="en"><title>Static widget example</title><body><p>A resolved host widget renders inside this sandbox.</p></body></html>',
   };
-  yield {
-    url: `${PREVIEW_ROOT}preview/`,
-    internal: true,
-    nav_hide: true,
-    content:
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh UI live preview</title><link id="preview-fonts" rel="stylesheet" href="/assets/fonts/themes/studio-utility.css"><link id="preview-tokens" rel="stylesheet" href="${PREVIEW_ROOT}presets/studio-utility.css"><link rel="stylesheet" href="${PREVIEW_ROOT}components.css"><link rel="stylesheet" href="${PREVIEW_ROOT}preview.css"></head><body><main id="preview"><p>Loading Fresh UI preview…</p></main><script type="module" src="${PREVIEW_ROOT}js/preview.js"></script></body></html>`,
-  };
+  const finished = await Deno.readTextFile(new URL(FINISHED_SCREEN, output));
+  const theme = catalog.presets.find((preset) => preset.id === DEFAULT_PRESET)!;
+  // The screen has its own main element.
+  const screen = `<script>${
+    firstPaint(theme.code)
+  }</script><div id="preview" data-finished="${DEFAULT_SCREEN}">${finished}</div>`;
+  const previews = [
+    [PREVIEW_ROOT + 'preview/', '', '<main id="preview"><p>Loading Fresh UI preview…</p></main>'],
+    [
+      SCREENS_URL,
+      ` data-theme="${theme.language}" data-flavor="${
+        theme.flavor ?? ''
+      }" data-density="${theme.density.toLowerCase()}" data-scheme="light" data-icons="${DEFAULT_ICON_LIBRARY}"`,
+      screen,
+    ],
+  ];
+  for (const [url, look, main] of previews) {
+    yield {
+      url,
+      internal: true,
+      nav_hide: true,
+      content:
+        `<!doctype html><html lang="en"${look}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh UI live preview</title><link id="preview-fonts" rel="stylesheet" href="/assets/fonts/themes/studio-utility.css"><link id="preview-tokens" rel="stylesheet" href="${PREVIEW_ROOT}presets/studio-utility.css"><link rel="stylesheet" href="${PREVIEW_ROOT}components.css"><link rel="stylesheet" href="${PREVIEW_ROOT}preview.css"></head><body>${main}<script type="module" src="${PREVIEW_ROOT}js/preview.js"></script></body></html>`,
+    };
+  }
 }

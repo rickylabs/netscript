@@ -199,7 +199,7 @@ async function render(app) {
   const html = await response.text();
   if (response.status !== 200 || !html.includes('Connect your AI provider')) throw new Error(html);
   const titles = [...html.matchAll(/<title>(.*?)<\\/title>/g)].map(match => match[1]);
-  if (titles.length !== 1 || titles[0] !== 'my-shop — Order assistant') throw new Error(html);
+  if (titles.length !== 1 || titles[0] !== 'Order assistant | my-shop') throw new Error(html);
 }
 const data = { state: 'connect-provider' };
 await render(new App({ app: shell }).route('/admin/ai', { page: () => h(AssistantPage, { data }) }));

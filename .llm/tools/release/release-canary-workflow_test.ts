@@ -244,6 +244,7 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     'ci.yml',
     'code-quality.yml',
     'command-postgres.yml',
+    'docs-live-versions.yml',
     'e2e-cli-prod-local.yml',
     'e2e-cli-prod.yml',
     'e2e-cli.yml',

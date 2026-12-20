@@ -18,7 +18,7 @@ export function isLocalRequest(request: Request): boolean {
 }
 
 /** Pages can only read the cookies on the server. Browsers send them over HTTPS or on localhost. */
-const cookie = (request: Request) => ({
+export const cookieOptions = (request: Request) => ({
   path: '/',
   httpOnly: true,
   sameSite: 'Lax' as const,
@@ -26,7 +26,7 @@ const cookie = (request: Request) => ({
 });
 
 /** Find one cookie. Cookies of other programs on the same host can be malformed, so skip them. */
-function readCookie(request: Request, name: string): string | undefined {
+export function readCookie(request: Request, name: string): string | undefined {
   const cookies = request.headers.get('cookie')?.split(';') ?? [];
   const found = cookies.map((value) => value.trim()).find((value) => value.startsWith(`${name}=`));
   return found?.slice(name.length + 1) || undefined;
@@ -45,7 +45,7 @@ export function pendingEmail(request: Request): string | undefined {
 
 export function rememberEmail(request: Request, headers: Headers, email: string): void {
   const value = encodeURIComponent(email);
-  setCookie(headers, { ...cookie(request), name: PENDING, value, maxAge: 10 * 60 });
+  setCookie(headers, { ...cookieOptions(request), name: PENDING, value, maxAge: 10 * 60 });
 }
 
 export function forgetEmail(headers: Headers): void {
@@ -58,7 +58,7 @@ export function startSession(
   session: { accessToken: string; expiresAt: string },
 ): void {
   const { accessToken: value, expiresAt } = session;
-  setCookie(headers, { ...cookie(request), name: SESSION, value, expires: new Date(expiresAt) });
+  setCookie(headers, { ...cookieOptions(request), name: SESSION, value, expires: new Date(expiresAt) });
 }
 
 export function endSession(headers: Headers): void {

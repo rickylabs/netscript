@@ -1,0 +1,54 @@
+import { assertEquals } from '@std/assert';
+import { priceCart, type SellableVariant } from './cart.ts';
+
+const variant = (id: number, change: Partial<SellableVariant> = {}): SellableVariant => ({
+  id,
+  slug: `product-${id}`,
+  productName: `Product ${id}`,
+  variantName: 'Blue',
+  image: null,
+  price: 1250,
+  currency: 'USD',
+  stock: 3,
+  forSale: true,
+  ...change,
+});
+
+Deno.test('a cart gets the prices of the catalogue', () => {
+  const cart = priceCart([{ variantId: 1, quantity: 2 }, { variantId: 2, quantity: 1 }], [
+    variant(1),
+    variant(2, { price: 999 }),
+  ]);
+  assertEquals(cart.lines.map(({ total }) => total), [2500, 999]);
+  assertEquals([cart.amount, cart.currency, cart.problem], [3499, 'USD', null]);
+});
+
+Deno.test('a cart says which line has too few units', () => {
+  const cart = priceCart([{ variantId: 1, quantity: 4 }, { variantId: 2, quantity: 1 }], [
+    variant(1),
+    variant(2, { stock: 0 }),
+  ]);
+  assertEquals(cart.lines.map(({ problem }) => problem), [
+    'Only 3 of Product 1 (Blue) left.',
+    'Product 2 (Blue) is sold out.',
+  ]);
+  assertEquals(cart.problem, 'Only 3 of Product 1 (Blue) left.');
+});
+
+Deno.test('a variant that is not for sale any more stays in the cart and stops the order', () => {
+  const cart = priceCart([{ variantId: 1, quantity: 1 }], [variant(1, { forSale: false })]);
+  assertEquals([cart.lines.length, cart.lines[0]?.available], [1, 0]);
+  assertEquals(cart.problem, 'Product 1 (Blue) is not for sale any more.');
+});
+
+Deno.test('a cart has no unknown products and only one currency', () => {
+  assertEquals(priceCart([{ variantId: 9, quantity: 1 }], []).problem, 'Your cart is empty.');
+  const mixed = priceCart([{ variantId: 1, quantity: 1 }, { variantId: 2, quantity: 1 }], [
+    variant(1),
+    variant(2, { currency: 'EUR' }),
+  ]);
+  assertEquals(
+    mixed.problem,
+    'The products in your cart have different currencies. Order them one after the other.',
+  );
+});

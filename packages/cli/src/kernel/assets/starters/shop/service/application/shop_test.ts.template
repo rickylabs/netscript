@@ -1,12 +1,11 @@
 import { assertEquals, assertRejects } from '@std/assert';
-import type { OrderDetail, OrderListInput, OrderStatus } from '@{{projectName}}/contracts';
+import type { ListInput, OrderDetail, OrderListInput, OrderStatus } from '@{{projectName}}/contracts';
 import { OrderStepError } from '../domain/order.ts';
 import type { RecordActivityPublisher } from '../domain/record-activity.ts';
+import type { Refund } from './payments.ts';
 import { createShop, type ShopStore } from './shop.ts';
 
-type StoredOrder = OrderDetail & { sellerId: number };
-
-const order = (id: number, sellerId: number, status: OrderStatus): StoredOrder => ({
+const order = (id: number, sellerId: number, status: OrderStatus): OrderDetail => ({
   id,
   sellerId,
   reference: `SO-${id}`,
@@ -24,19 +23,10 @@ const order = (id: number, sellerId: number, status: OrderStatus): StoredOrder =
 function memoryStore(status: OrderStatus = 'pending') {
   const orders = [order(1, 1, status), order(2, 2, status)];
   const store: ShopStore = {
-    products: (sellerId) =>
-      Promise.resolve([{
-        id: sellerId,
-        slug: `product-${sellerId}`,
-        name: `Product of seller ${sellerId}`,
-        description: '',
-        category: 'Furniture',
-        currency: 'USD',
-        variants: [],
-      }]),
     customers(sellerId) {
       const { customer } = order(sellerId, sellerId, status);
-      return Promise.resolve([{ ...customer, id: sellerId, country: 'Italy', orderCount: 1 }]);
+      const data = [{ ...customer, id: sellerId, country: 'Italy', orderCount: 1 }];
+      return Promise.resolve({ data, total: 1 });
     },
     orders(sellerId) {
       const data = orders.filter((row) => row.sellerId === sellerId);
@@ -51,27 +41,35 @@ function memoryStore(status: OrderStatus = 'pending') {
       orders[index] = { ...orders[index]!, status: to };
       return Promise.resolve(orders[index]!);
     },
+    payment: (id) => Promise.resolve(`purchase-${id}`),
+    refund: (id, from) => store.changeStatus(id, from, 'refunded'),
   };
-  return { store, orders };
+  /** The refunds that reach the payment provider, by their key. */
+  const refunds = new Map<string, Refund>();
+  const payments = {
+    refund: (refund: Refund) => Promise.resolve(void refunds.set(refund.key, refund)),
+  };
+  return { store, orders, payments, refunds };
 }
 
-const firstPage: OrderListInput = { page: 1, limit: 25, sortBy: 'createdAt', sortOrder: 'desc' };
+const firstPage: ListInput = { page: 1, limit: 25 };
+const newest: OrderListInput = { ...firstPage, sortBy: 'createdAt', sortOrder: 'desc' };
 
 Deno.test('a seller reads its own orders only', async () => {
-  const { store } = memoryStore();
-  const shop = createShop({ store });
-  assertEquals((await shop.orders(2, firstPage)).data.map(({ id }) => id), [2]);
+  const { store, payments } = memoryStore();
+  const shop = createShop({ store, payments });
+  assertEquals((await shop.orders(2, newest)).data.map(({ id }) => id), [2]);
   assertEquals((await shop.order(2, 2))?.reference, 'SO-2');
   assertEquals(await shop.order(2, 1), null);
-  assertEquals((await shop.products(2)).map(({ slug }) => slug), ['product-2']);
-  assertEquals((await shop.customers(2)).map(({ id }) => id), [2]);
+  assertEquals((await shop.customers(2, firstPage)).data.map(({ id }) => id), [2]);
 });
 
 Deno.test('a step that the order does not allow changes nothing', async () => {
-  const { store, orders } = memoryStore();
+  const { store, orders, payments } = memoryStore();
   const updates: string[] = [];
   const shop = createShop({
     store,
+    payments,
     activity: { record: (verb) => Promise.resolve(void updates.push(verb)) },
   });
   await assertRejects(() => shop.advance(1, 'confirm_payment'), OrderStepError);
@@ -81,7 +79,7 @@ Deno.test('a step that the order does not allow changes nothing', async () => {
 });
 
 Deno.test('a step that another call made faster is not made twice', async () => {
-  const { store, orders } = memoryStore();
+  const { store, orders, payments } = memoryStore();
   const { changeStatus } = store;
   store.changeStatus = async (id, from, to) => {
     // Another job saves the same step just before this one.
@@ -96,7 +94,7 @@ Deno.test('a step that another call made faster is not made twice', async () => 
       return Promise.resolve();
     },
   };
-  const shop = createShop({ store, activity });
+  const shop = createShop({ store, payments, activity });
   assertEquals((await shop.advance(1, 'start'))?.status, 'awaiting_payment');
   assertEquals(orders[0]!.status, 'awaiting_payment');
   assertEquals(updates, []);
@@ -105,12 +103,45 @@ Deno.test('a step that another call made faster is not made twice', async () => 
 });
 
 Deno.test('an order stays changed when the activity feed is down', async () => {
-  const { store, orders } = memoryStore('paid');
+  const { store, orders, payments } = memoryStore('paid');
   const activity: RecordActivityPublisher = {
     record: () => Promise.reject(new Error('The feed is down')),
   };
-  const shop = createShop({ store, activity });
+  const shop = createShop({ store, payments, activity });
   assertEquals((await shop.advance(1, 'ship'))?.status, 'shipped');
   assertEquals(orders[0]!.status, 'shipped');
   assertEquals(await shop.advance(99, 'ship'), null);
+});
+
+Deno.test('a refund returns the payment once, and only for the own seller', async () => {
+  const { store, orders, payments, refunds } = memoryStore('paid');
+  const shop = createShop({ store, payments });
+  assertEquals(await shop.refund(2, 1), null);
+  assertEquals([orders[0]!.status, refunds.size], ['paid', 0]);
+  await Promise.all([shop.refund(1, 1), shop.refund(1, 1)]);
+  assertEquals((await shop.refund(1, 1))?.status, 'refunded');
+  assertEquals([...refunds.values()], [
+    { reference: 'purchase-1', amount: 12900, currency: 'USD', key: 'SO-1' },
+  ]);
+});
+
+Deno.test('a refund wins against a shipment that is saved in the same moment', async () => {
+  const { store, orders, payments } = memoryStore('paid');
+  const shop = createShop({ store, payments });
+  const { refund } = store;
+  store.refund = async (id, from) => {
+    store.refund = refund;
+    await store.changeStatus(id, 'paid', 'shipped');
+    return await refund(id, from);
+  };
+  assertEquals((await shop.refund(1, 1))?.status, 'refunded');
+  assertEquals(orders[0]!.status, 'refunded');
+});
+
+Deno.test('an order without a payment cannot be refunded', async () => {
+  for (const status of ['pending', 'awaiting_payment', 'cancelled'] as const) {
+    const { store, payments, refunds } = memoryStore(status);
+    await assertRejects(() => createShop({ store, payments }).refund(1, 1), OrderStepError);
+    assertEquals(refunds.size, 0);
+  }
 });

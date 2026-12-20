@@ -13,6 +13,7 @@ export async function collectChangedSourceFiles(
       '--diff-filter=ACMR',
       `${base}...${head}`,
       '--',
+      'apps',
       'packages',
       'plugins',
       '.llm/tools',

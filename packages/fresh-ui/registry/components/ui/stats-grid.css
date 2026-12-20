@@ -201,7 +201,7 @@
   }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='stats-grid'][data-part='root'] {
     gap: var(--ns-kpi-gap);
@@ -231,7 +231,7 @@
     letter-spacing: var(--ns-tracking-small);
   }
 }
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Joined metrics retain their single clipped frame under Utility role bindings. */
   & [data-scope='stats-grid'][data-part='root'][data-joined='true'] {
     gap: 0;

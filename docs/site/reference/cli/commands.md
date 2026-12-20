@@ -359,6 +359,7 @@ the source and output extension contract.
 Fresh UI copies registry source into the selected application. Use `--app <name>` for a
 workspace app or `--project-root <path>` for an explicit application directory. App settings
 live in `components.json`; `fresh-ui.lock.json` records source identity and installed content hashes.
+`netscript init` writes both files for the app that it creates, so commit them with the app.
 The page/island scaffold forms of `ui:add` remain available in the
 [CLI reference](/cli-reference/#fresh-ui).
 
@@ -368,7 +369,9 @@ The page/island scaffold forms of `ui:add` remain available in the
 | `netscript ui:update [name]` | Update unmodified Fresh UI registry files. Flags: `--project-root <path>`, `--app <name>`, `--tokens-only` (replace only the managed token block in `assets/tokens.css` while keeping local edits outside it), `--dry-run`, `--json`. |
 | `netscript ui:remove <name>` | Remove a copied Fresh UI registry item. Flag: `--project-root <path>`.                                         |
 
-`ui:update` compares installed copies with their lock baselines and reports local edits. The
+`ui:update` compares installed copies with their lock baselines and reports local edits. `deno fmt`
+does not count as an edit, because the registry sources are already formatted. An app has one theme:
+selecting another one takes the earlier theme out of the lock and removes its unedited documents. The
 following registry and preset commands complete the setup and discovery workflow:
 
 | Command | Behavior |
@@ -388,8 +391,15 @@ following registry and preset commands complete the setup and discovery workflow
 | `netscript ui:preset read [--json]` | Print the theme code of an app. Names the brand settings that a code cannot hold, such as the radius and the font. Flags: `--json`, `--app <name>`, `--project-root <path>`. |
 | `netscript ui:preset decode <code>` | Print the choices of a theme code, a share link, an earlier `ns1_` code or a token preset id as JSON. |
 | `netscript ui:preset url [code] --theme studio-utility` | Print a link that opens the choices in the theme builder. `--icon-library` sets the icon set. With `--style` or `--font`, the link holds an `ns1_` code. |
-| `netscript ui:apply --preset <code> --only theme,font` | Apply selected theme/font settings through the existing token builder; preset-JSON URLs also work with `--only`; registry theme URLs apply as a whole without `--only`. Omitting `--only` applies the preset's setup choices; font-only application preserves the selected token preset. A theme code replaces the brand settings of the app. A token preset id keeps them and calculates their shades again for the new preset. The command names each setting that it keeps, each one that goes back to the value of the theme and, with `--only`, each one that it leaves out. |
+| `netscript ui:apply --preset <code> --only theme,font` | Apply selected theme/font settings through the existing token builder; preset-JSON URLs also work with `--only`; registry theme URLs apply as a whole without `--only`. Omitting `--only` applies the preset's setup choices, and the component style that the theme names when the preset names none; font-only application preserves the selected token preset. A theme code replaces the brand settings of the app. A token preset id keeps them and calculates their shades again for the new preset. The command names each setting that it keeps, each one that goes back to the value of the theme and, with `--only`, each one that it leaves out. |
 | `netscript ui:theme --primary <color> [--primary-dark <color>] [--radius sharp\|default\|soft] [--font <family>]` | Write the brand settings to the app's `assets/tokens.css`. `<color>` is an opaque hex code, color name, `rgb()`, `hsl()` or `oklch()` value. Buttons keep it in light mode, and tints, borders, hovers, accent and ring follow from it. Dark mode uses the same color and lightens it only when it would be hard to see on the dark page; `--primary-dark` sets a separate color, which stays as it is. Where the color has too little contrast, for example as link text, the command uses the closest shade that passes the static WCAG AA check and lists it. It writes nothing when no shade passes. The command keeps the settings of earlier runs, lists them, and records all of them in `components.json`. It replaces settings that a version without this record wrote, and says so. `--reset` drops them. The check reads the generated theme blocks, so a pass does not guarantee rendered contrast. Flags: `--reset`, `--dry-run`, `--json`, `--app <name>`, `--project-root <path>`. |
+
+A component style changes the copied component files. Before it writes, `ui:apply` compares every
+copy with its lock baseline. An edited file that the style does not change stays as it is. If the
+style changes an edited file, the command writes nothing and lists the files with your edits: take
+the change over by hand, or use `--only theme,font` to keep the components as they are. Components
+that the lock does not list are compared with the files of the installed CLI version. If one of the
+files of such a component is missing, the command leaves the component as it is.
 
 A portable Figma theme installs in one command:
 
