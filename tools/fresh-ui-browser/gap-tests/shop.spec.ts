@@ -115,7 +115,8 @@ test('product-list/fits-a-phone', async ({ page }) => {
   expect(new Set(tops).size).toBe(1);
   if (!phone) return;
   // The values of a row stand in one line, right after the longest label.
-  const values = page.locator('.ns-responsive-table__cell-value');
+  const products = page.getByRole('table', { name: 'Products' });
+  const values = products.locator('.ns-responsive-table__cell-value');
   const starts = await values.evaluateAll((cells) =>
     cells.map((cell) => Math.round(cell.getBoundingClientRect().left))
   );
