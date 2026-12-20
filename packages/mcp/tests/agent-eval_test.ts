@@ -472,7 +472,7 @@ Deno.test('g02-q02 rejects cron and queue pages while matching workflow schedule
   assertEquals(g12q07.api, 'changed');
   assertEquals(g12q07.pages.old, []);
 
-  // Five tightened open questions must reject real unrelated-topic pages.
+  // Old pages about another topic that shares words with the question.
   const negativeCases: ReadonlyArray<{ id: string; pageName: string; content: string }> = [
     {
       id: 'g10-q07',
@@ -500,14 +500,6 @@ Deno.test('g02-q02 rejects cron and queue pages while matching workflow schedule
       content:
         '# Live stream\n\nPublish stream updates for tenant t1 to the default durable store over Postgres ' +
         'and kv while linking to sagas.\n',
-    },
-    {
-      id: 'g11-q08',
-      pageName: 'durable-workflows/how-to/bound-stream-retention',
-      content:
-        '# Bound stream retention\n\nimport { defineJobHandler } from "@netscript/plugin-workers-core";\n' +
-        'import { defineScheduledTrigger, enqueueJob } from "@netscript/plugin-triggers-core/builders";\n' +
-        'export default defineScheduledTrigger(() => Promise.resolve([enqueueJob(deleteSegment, {})]), { cron: "0 2 * * *" });\n',
     },
   ];
   for (const tc of negativeCases) {

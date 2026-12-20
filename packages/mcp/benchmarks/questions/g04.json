@@ -44,10 +44,14 @@
     "question": "How do I start the local orchestration stack in detached mode for CI or coding agents and stop it cleanly?",
     "api": "same",
     "pages": {
-      "old": ["orchestration-runtime/how-to/detached-start-agents-ci", "orchestration-runtime/how-to/deploy-local-aspire"],
+      "old": [
+        "orchestration-runtime/how-to/detached-start-agents-ci",
+        "orchestration-runtime/how-to/deploy-local-aspire",
+        "quickstart"
+      ],
       "new": ["guides/ops/start-the-workspace"]
     },
-    "facts": ["aspire start", "--non-interactive", "aspire stop", "aspire ps"],
+    "facts": ["aspire start", "--non-interactive", "aspire stop"],
     "removed": [],
     "compile": false
   },

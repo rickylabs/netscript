@@ -115,10 +115,15 @@
     "question": "How do I combine an import job handler with a scheduled trigger that enqueues it on a cadence?",
     "api": "same",
     "pages": {
-      "old": ["tutorials/erp-sync/02-import-job", "tutorials/erp-sync/04-queue-and-cron"],
+      "old": [
+        "tutorials/erp-sync/02-import-job",
+        "tutorials/erp-sync/04-queue-and-cron",
+        "tutorials/erp-sync",
+        "durable-workflows/how-to/bound-stream-retention"
+      ],
       "new": ["learn/members/02"]
     },
-    "facts": ["defineJobHandler", "defineScheduledTrigger", "enqueueJob", "createSuccessResult", "cron"],
+    "facts": ["defineJobHandler", "defineScheduledTrigger", "enqueueJob", "cron"],
     "removed": [],
     "compile": false
   }

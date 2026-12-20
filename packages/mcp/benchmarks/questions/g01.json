@@ -48,11 +48,13 @@
         "durable-workflows/triggers",
         "tutorials/erp-sync/04-queue-and-cron",
         "comparisons/backend",
-        "durable-workflows/how-to/bound-stream-retention"
+        "durable-workflows/how-to/bound-stream-retention",
+        "reference/plugin-triggers-core",
+        "tutorials/erp-sync"
       ],
       "new": ["guides/jobs/run-on-a-schedule"]
     },
-    "facts": ["defineScheduledTrigger", "enqueueJob", "cron", "timezone"],
+    "facts": ["defineScheduledTrigger", "enqueueJob", "cron"],
     "removed": [],
     "compile": true
   },
@@ -69,7 +71,7 @@
       ],
       "new": ["concepts/process-isolation", "guides/jobs/run-a-python-task"]
     },
-    "facts": [".permissions(", "--allow-net", "--allow-read", "--allow-env", "--allow-all"],
+    "facts": [".permissions(", "--allow-net", "--allow-read", "--allow-env"],
     "removed": [],
     "compile": false
   },

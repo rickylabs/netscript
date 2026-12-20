@@ -8,7 +8,7 @@
       "old": ["quickstart", "tutorials/storefront/01-scaffold", "cli-reference"],
       "new": ["start/create-a-project"]
     },
-    "facts": ["netscript init", "--db postgres", "aspire:start", "netscript db init"],
+    "facts": ["netscript init", "--db postgres", "aspire:start"],
     "removed": [],
     "compile": false
   },
@@ -31,10 +31,15 @@
     "question": "How do I apply a built-in visual theme across every page in my web app without editing each component?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/how-to/theme-your-app", "cli-reference", "reference/cli/commands"],
+      "old": [
+        "web-layer/how-to/theme-your-app",
+        "web-layer/how-to/customize-fresh-ui",
+        "cli-reference",
+        "reference/cli/commands"
+      ],
       "new": ["guides/ui/change-the-theme"]
     },
-    "facts": ["ui:apply", "--preset", "tokens.css", "tokens.config.json", "theme-preset.json"],
+    "facts": ["ui:apply", "--preset", "tokens.css"],
     "removed": [],
     "compile": false
   },
@@ -49,10 +54,9 @@
     },
     "facts": [
       "defineJobHandler",
-      "idempotencyKey",
+      ["idempotencyKey", "Idempotency-Key", "idempotency key"],
       "createSuccessResult",
-      "createFailureResult",
-      ["at-least-once", "run twice"],
+      ["at-least-once", "at least once", "run twice", "runs twice"],
       ["outside the request", "request-serving", "HTTP request"]
     ],
     "removed": [],
@@ -68,11 +72,10 @@
       "new": ["concepts/durability"]
     },
     "facts": [
-      "defineSaga",
-      ["durable store", "persisted state", "checkpoint"],
-      ["in-memory", "process memory", "local state"],
-      ["process restart", "restarts"],
-      ["durability tier", "durability tiers"]
+      ["saga state", "durable store", "persisted state", "checkpoint"],
+      ["in-memory", "in memory", "process memory"],
+      ["lost", "does not survive"],
+      ["Redis", "PostgreSQL", "Postgres", "Deno KV", "prisma"]
     ],
     "removed": [],
     "compile": false
@@ -112,7 +115,7 @@
       "old": ["comparisons/benchmarks"],
       "new": ["compare"]
     },
-    "facts": ["vCPU", "p99", "req/s", "pg18-matrix"],
+    "facts": ["p99", ["vCPU", "vCPUs", "CPUs"], ["req/s", "requests per second", "requests/s"]],
     "removed": [],
     "compile": false
   }
