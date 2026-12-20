@@ -8,6 +8,7 @@
  * @module
  */
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
+import { THEME_FONT_IDS } from './font-catalog.ts';
 import {
   THEME_GRAY_HUE,
   THEME_GRAY_NAMES,
@@ -35,6 +36,14 @@ export interface ThemeSettings {
   readonly tint?: ThemeTintLevel;
   /** How light the page and the cards are (`white`, `soft`, `tinted`, `paper`, or `deep`). */
   readonly ground?: ThemeGroundPreset;
+  /** Catalog font id for body copy. */
+  readonly body?: string;
+  /** Catalog font id for headings. */
+  readonly heading?: string;
+  /** Catalog font id for labels and eyebrows. */
+  readonly 'label-font'?: string;
+  /** Catalog font id for tabular data and numbers. */
+  readonly 'number-font'?: string;
   /** Icon set. */
   readonly icons?: string;
 }
@@ -74,6 +83,10 @@ const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> 
   },
   tint: { values: THEME_TINT_LEVELS, initial: 'medium' },
   ground: { values: THEME_GROUND_PRESETS },
+  body: { values: THEME_FONT_IDS },
+  heading: { values: THEME_FONT_IDS },
+  'label-font': { values: THEME_FONT_IDS },
+  'number-font': { values: THEME_FONT_IDS },
   icons: { values: ['lucide', 'sharp', 'geometric', 'minimal'], initial: 'lucide' },
 };
 

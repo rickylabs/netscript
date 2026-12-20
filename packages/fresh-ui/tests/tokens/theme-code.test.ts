@@ -4,6 +4,7 @@ import {
   formatThemeCode,
   parseThemeCode,
   THEME_CODE_MAX_LENGTH,
+  THEME_FONT_IDS,
   THEME_SETTINGS,
   ThemeCodeError,
   TOKEN_PRESETS,
@@ -22,7 +23,7 @@ Deno.test('a theme code reads and writes without a difference, for every theme a
   }
   assertEquals(
     parseThemeCode(
-      'ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.icons-sharp',
+      'ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.body-figtree.heading-newsreader.label-font-space-mono.number-font-geist-mono.icons-sharp',
     ),
     {
       theme: 'studio-cloud',
@@ -32,6 +33,10 @@ Deno.test('a theme code reads and writes without a difference, for every theme a
         gray: 'sand',
         tint: 'high',
         ground: 'tinted',
+        body: 'figtree',
+        heading: 'newsreader',
+        'label-font': 'space-mono',
+        'number-font': 'geist-mono',
         icons: 'sharp',
       },
     },
@@ -55,18 +60,29 @@ Deno.test('equal choices give equal codes', () => {
   assertEquals(parseThemeCode('ns2_tonal.tint-medium'), { theme: 'tonal', settings: {} });
 
   const full =
-    'ns2_studio-utility.primary-c2500a.primary-dark-f59e0b.gray-sand.tint-high.ground-tinted.icons-sharp';
+    'ns2_studio-utility.primary-c2500a.primary-dark-f59e0b.gray-sand.tint-high.ground-tinted.body-figtree.heading-newsreader.label-font-space-mono.number-font-geist-mono.icons-sharp';
   assertEquals(
     formatThemeCode(
       parseThemeCode(
-        'ns2_studio-utility.icons-sharp.ground-tinted.tint-high.gray-sand.primary-dark-f59e0b.primary-c2500a',
+        'ns2_studio-utility.icons-sharp.number-font-geist-mono.label-font-space-mono.heading-newsreader.body-figtree.ground-tinted.tint-high.gray-sand.primary-dark-f59e0b.primary-c2500a',
       ),
     ),
     full,
   );
   assertEquals(
     THEME_SETTINGS.map(({ name }) => name),
-    ['primary', 'primary-dark', 'gray', 'tint', 'ground', 'icons'],
+    [
+      'primary',
+      'primary-dark',
+      'gray',
+      'tint',
+      'ground',
+      'body',
+      'heading',
+      'label-font',
+      'number-font',
+      'icons',
+    ],
   );
 });
 
@@ -101,6 +117,25 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
         'ns2_studio-cloud.ground-dark',
         '"dark" is not a value of "ground". It takes one of white, soft, tinted, paper, deep.',
       ],
+      [
+        'ns2_studio-cloud.body-comic-sans',
+        `"comic-sans" is not a value of "body". It takes one of ${THEME_FONT_IDS.join(', ')}.`,
+      ],
+      [
+        'ns2_studio-cloud.heading-unknown',
+        `"unknown" is not a value of "heading". It takes one of ${THEME_FONT_IDS.join(', ')}.`,
+      ],
+      [
+        'ns2_studio-cloud.label-font-bad',
+        `"bad" is not a value of "label-font". It takes one of ${THEME_FONT_IDS.join(', ')}.`,
+      ],
+      [
+        'ns2_studio-cloud.number-font-bad',
+        `"bad" is not a value of "number-font". It takes one of ${THEME_FONT_IDS.join(', ')}.`,
+      ],
+      ['ns2_studio-cloud.body', '"body" has no value. It takes one of '],
+      ['ns2_studio-cloud.label-font', '"label-font" has no value. It takes one of '],
+      ['ns2_studio-cloud.body-inter.body-figtree', '"body" is in the code twice'],
       ['ns2_studio-cloud.icons-round', 'It takes one of lucide, sharp, geometric, minimal.'],
       ['ns2_studio-cloud.icons-sharp.icons-minimal', '"icons" is in the code twice'],
       [`ns2_${'x'.repeat(THEME_CODE_MAX_LENGTH)}`, 'at most 1200 characters'],

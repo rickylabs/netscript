@@ -59,6 +59,18 @@ export {
 } from './src/tokens/guest/mcp-ui-style-keys.ts';
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
 export {
+  type CatalogFont,
+  catalogFontImportUrl,
+  closestFontWeight,
+  findCatalogFont,
+  findCatalogFontByFamily,
+  FONT_CATALOG,
+  FONT_KINDS,
+  type FontKind,
+  formatCatalogFontStack,
+  THEME_FONT_IDS,
+} from './src/tokens/theme/font-catalog.ts';
+export {
   BRAND_RADIUS_PRESETS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
