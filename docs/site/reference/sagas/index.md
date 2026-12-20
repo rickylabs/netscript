@@ -28,7 +28,7 @@ See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-
 | `@netscript/plugin-sagas/scaffold` | `./scaffold.ts` | Executable plugin scaffolder entrypoint and its shared scaffolding protocol types. |
 | `@netscript/plugin-sagas/aspire` | `./src/aspire/mod.ts` | [Aspire contribution](#cli-and-aspire) for the sagas API service. |
 | `@netscript/plugin-sagas/doctor` | `./doctor.ts` | Static sagas adapter used by plugin doctor. |
-| `@netscript/plugin-sagas/service` | `./services/src/main.ts` | Host the API with an explicit authentication policy. |
+| `@netscript/plugin-sagas/service` | `./services/mod.ts` | Host the API with an explicit authentication policy. |
 | `@netscript/plugin-sagas/services` | `./services/src/main.ts` | Saga API service entrypoint. |
 | `@netscript/plugin-sagas/e2e` | `./src/e2e/mod.ts` | End-to-end test contributions. |
 | `@netscript/plugin-sagas/streams/server` | `./streams/server.ts` | Server-side stream wiring. |

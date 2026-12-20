@@ -474,7 +474,12 @@ Deno.test('PluginWorkspaceMutator keeps an operator HostPort on a companion API 
       {
         NetScript: {
           Plugins: {
-            'billing-worker-api': { Enabled: true, Runtime: 'deno', HostPort: 7101 },
+            'billing-worker-api': {
+              Enabled: true,
+              Runtime: 'deno',
+              HostPort: 7101,
+              ApiPublicReason: 'External API',
+            },
           },
         },
       },
@@ -501,11 +506,14 @@ Deno.test('PluginWorkspaceMutator keeps an operator HostPort on a companion API 
   const mutator = new PluginWorkspaceMutator(fs);
   const readServiceEntry = async () =>
     (JSON.parse(await fs.readFile('/project/appsettings.json')) as {
-      NetScript: { Plugins: Record<string, { HostPort?: number; Port?: number }> };
+      NetScript: {
+        Plugins: Record<string, { ApiPublicReason?: string; HostPort?: number; Port?: number }>;
+      };
     }).NetScript.Plugins['billing-worker-api'];
 
   await mutator.updateAppsettings('/project', scaffoldResult, backgroundProvider);
   assertEquals((await readServiceEntry()).HostPort, 7101);
+  assertEquals((await readServiceEntry()).ApiPublicReason, 'External API');
 
   await mutator.updateAppsettings(
     '/project',
