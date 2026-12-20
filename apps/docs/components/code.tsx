@@ -19,7 +19,7 @@ export interface CodeSampleProps {
  */
 export function CodeSample({ node, name, output }: CodeSampleProps): VNode {
   return (
-    <div class='docs-code'>
+    <div class='docs-code' data-file={name?.includes('/') ? name.split('/').at(-1) : undefined}>
       <CodeBlock
         code={node.value}
         filename={name}

@@ -25,7 +25,7 @@ export function ProjectFiles({ tree }: { tree: Tree }): VNode {
         <FileTree items={tree.entries.map((entry) => treeEntry(entry, ''))} />
       </IconProvider>
       <div class='docs-folders'>
-        {foldersOf(tree.entries, '').map(({ path, entries }) => (
+        {foldersOf(tree.entries).map(({ path, entries }) => (
           <section key={path}>
             <h3>{path}</h3>
             <ul>
@@ -68,14 +68,17 @@ interface Folder {
   readonly entries: readonly TreeEntry[];
 }
 
-/** The folders that hold a file, each with its whole path, so that a phone needs no indents. */
-function foldersOf(entries: readonly TreeEntry[], parent: string): readonly Folder[] {
+/**
+ * The folders that hold a file, each with its path in the project, so that a phone needs no indents.
+ * The folder of the project comes last, because its files get an entry and the others are new.
+ */
+function foldersOf(entries: readonly TreeEntry[], parent?: string): readonly Folder[] {
   return entries.flatMap((entry) => {
-    const path = parent + entry.name;
+    const path = (parent ?? '') + entry.name;
     const files = entry.children.filter(({ children }) => children.length === 0);
     return [
+      ...foldersOf(entry.children, parent === undefined ? '' : `${path}/`),
       ...(files.length > 0 ? [{ path, entries: files }] : []),
-      ...foldersOf(entry.children, `${path}/`),
     ];
   });
 }

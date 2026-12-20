@@ -40,7 +40,7 @@
   stroke-width: 0.82;
 }
 
-.docs-header .docs-sections {
+.docs-header > * > .docs-sections {
   flex: 1;
   margin-left: calc(var(--docs-contents) + var(--ns-space-6) - 9.1875rem);
 }
@@ -322,7 +322,7 @@ main:first-child {
 }
 
 @media (max-width: 1023px) {
-  .docs-header .docs-version {
+  .docs-header__tools .docs-version {
     display: none;
   }
 
@@ -421,12 +421,19 @@ main:first-child {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 var(--ns-space-1) 0 var(--ns-space-4);
+  padding: 6px 6px 6px var(--ns-space-4);
+  border-bottom: 1px solid var(--ns-border);
 }
 
 .docs-sheet__head h2 {
   font-size: var(--ns-text-heading);
   line-height: var(--ns-leading-heading);
+}
+
+/* The registry gives the handle less space than the screens have. */
+dialog.docs-sheet[data-side='bottom']::before {
+  margin-block: var(--ns-space-2-5) 0;
+  border-radius: 0;
 }
 
 .docs-sheet .docs-icon-button {
@@ -435,20 +442,19 @@ main:first-child {
 }
 
 .docs-sheet .docs-section-links {
-  padding-bottom: var(--ns-space-6);
+  padding-bottom: var(--ns-space-5);
 }
 
 .docs-sheet .docs-section-links a {
-  padding: 12.5px var(--ns-space-4) 12.5px 1.1875rem;
+  padding: 12.5px var(--ns-space-4);
   border: 0;
-  border-top: 1px solid var(--ns-border);
   font-size: var(--ns-text-body);
-  line-height: 1.375rem;
+  line-height: var(--ns-leading-body);
 }
 
 .docs-sheet .docs-section-links [aria-current] {
-  padding-left: var(--ns-space-4);
-  border-left: 3px solid var(--ns-brand);
+  box-shadow: inset 3px 0 var(--ns-brand);
+  background: var(--ns-depth-focus-line);
   font-weight: var(--ns-weight-label);
 }
 
@@ -464,24 +470,25 @@ dialog.docs-sheet--menu[data-side='bottom'] {
   flex-direction: column;
 }
 
-.docs-sheet--menu[data-side]::before {
+dialog.docs-sheet--menu[data-side='bottom']::before {
   content: none;
 }
 
 .docs-sheet--menu .docs-sheet__head {
   flex: none;
   height: var(--docs-header);
-  border-bottom: 1px solid var(--ns-border);
+  padding: 0 var(--ns-space-1) 0 var(--ns-space-4);
 }
 
 .docs-sheet--menu .docs-sections {
   flex: none;
   overflow-x: auto;
+  padding-inline: var(--ns-space-1);
   border-bottom: 1px solid var(--ns-border);
 }
 
 .docs-sheet--menu .docs-sections li > * {
-  height: 3rem;
+  height: calc(3rem - 1px);
   margin: 0 var(--ns-space-2-5);
   padding-inline: 0;
   font-size: var(--ns-text-strong);
@@ -489,6 +496,7 @@ dialog.docs-sheet--menu[data-side='bottom'] {
 
 .docs-menu__groups {
   flex: 1;
+  padding-block: var(--ns-space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -499,7 +507,6 @@ dialog.docs-sheet--menu[data-side='bottom'] {
   justify-content: space-between;
   min-height: 3rem;
   padding: 5px var(--ns-space-4);
-  border-bottom: 1px solid var(--ns-border);
   font-size: var(--ns-text-body);
   line-height: 1.375rem;
 }
@@ -509,17 +516,19 @@ dialog.docs-sheet--menu[data-side='bottom'] {
   cursor: pointer;
 }
 
+.docs-menu__groups svg {
+  color: var(--ns-muted-fg);
+}
+
 .docs-menu__groups a {
   padding-left: var(--ns-space-7);
   color: var(--ns-muted-fg);
 }
 
 .docs-menu__groups [aria-current='page'] {
-  padding-left: calc(var(--ns-space-7) - 3px);
-  border-left: 3px solid var(--ns-brand);
+  box-shadow: inset 3px 0 var(--ns-brand);
   background: var(--ns-depth-focus-line);
   color: var(--ns-fg);
-  font-weight: var(--ns-weight-label);
 }
 
 .docs-menu__end {
@@ -531,11 +540,17 @@ dialog.docs-sheet--menu[data-side='bottom'] {
   border-top: 1px solid var(--ns-border);
 }
 
+.docs-menu__end .docs-version {
+  padding: 0;
+}
+
 .docs-theme-choice {
   display: flex;
+  gap: 2px;
   padding: 3px;
   border: 0;
-  background: var(--ns-depth-track);
+  box-shadow: inset -3px 3px var(--ns-depth-wall-top);
+  background: var(--ns-depth-well);
 }
 
 .docs-theme-choice label {
@@ -581,5 +596,10 @@ dialog.docs-sheet--menu[data-side='bottom'] {
 
   .docs-sections li > * {
     border-color: Canvas;
+  }
+
+  .docs-sheet [aria-current='page'],
+  .docs-sheet [aria-current='location'] {
+    border-left: 3px solid Highlight;
   }
 }
