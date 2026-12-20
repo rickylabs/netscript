@@ -1,0 +1,30 @@
+import { assertEquals } from '@std/assert';
+import {
+  claimDeadline,
+  classifyTurnError,
+  publicTurnErrorMessage,
+  queuedDeadline,
+} from './turn.ts';
+
+Deno.test('claimDeadline and queuedDeadline compute claim windows and classifyTurnError redacts raw text', () => {
+  const now = new Date('2026-03-10T10:00:00.000Z');
+  assertEquals(claimDeadline(now).toISOString(), '2026-03-10T10:00:30.000Z');
+  assertEquals(queuedDeadline(now).toISOString(), '2026-03-10T10:01:00.000Z');
+
+  assertEquals(
+    classifyTurnError(new Error('HTTP 429 rate limit exceeded: key=sk-secret')),
+    'limit',
+  );
+  assertEquals(classifyTurnError(new Error('Agent exceeded max steps (8)')), 'too-long');
+  assertEquals(classifyTurnError(new DOMException('timed out', 'TimeoutError')), 'interrupted');
+  assertEquals(classifyTurnError(new Error('secret upstream stack trace')), 'provider');
+
+  for (const reason of ['provider', 'limit', 'interrupted', 'too-long'] as const) {
+    const text = publicTurnErrorMessage(reason);
+    assertEquals(text.includes('sk-secret'), false);
+  }
+  assertEquals(
+    publicTurnErrorMessage('too-long'),
+    'The answer reached its length or step limit. Try a shorter request.',
+  );
+});

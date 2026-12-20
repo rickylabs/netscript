@@ -1,0 +1,88 @@
+/** Assistant service: accounts, threads, turns, actions, notes, tasks, models and usage. */
+import { env } from 'node:process';
+import {
+  createInternalCredentialAuthenticator,
+  deriveInternalCredential,
+  loadInstallationSecret,
+} from '@netscript/service/auth';
+import { db } from '@database';
+import { createModelCatalog } from '../../../ai/models.ts';
+import { createMail } from './adapters/mail.ts';
+import { createPrismaAccounts } from './adapters/prisma-accounts.ts';
+import { createPrismaActionStore } from './adapters/prisma-actions.ts';
+import { createPrismaNoteStore } from './adapters/prisma-notes.ts';
+import { createPrismaTaskStore } from './adapters/prisma-tasks.ts';
+import { createPrismaThreadStore } from './adapters/prisma-threads.ts';
+import { createPrismaTurnStore } from './adapters/prisma-turns.ts';
+import { createPrismaUsageStore } from './adapters/prisma-usage.ts';
+import { createSignIn } from './adapters/sign-in.ts';
+import { createWorkersQueue } from './adapters/workers-queue.ts';
+import { createActions } from './application/actions.ts';
+import { createNotes } from './application/notes.ts';
+import { createTasks } from './application/tasks.ts';
+import { createThreads } from './application/threads.ts';
+import { createTurns } from './application/turns.ts';
+import { createUsage } from './application/usage.ts';
+import { createPeopleGate, dailyTokenLimit } from './domain/limits.ts';
+import { createAssistantService } from './service.ts';
+
+const database = await db.getClient();
+// Aspire creates the secret of this installation. Every private key of the service comes from it.
+const secret = await loadInstallationSecret();
+const mail = createMail(env);
+const allowEmail = createPeopleGate(env);
+const accounts = createPrismaAccounts(database);
+
+const { signIn, authenticator } = await createSignIn({
+  database,
+  mail,
+  appName: '{{projectName}}',
+  key: (purpose) => deriveInternalCredential(secret, `assistant/${purpose}`),
+  identify: async (userId, session) => {
+    const principal = await accounts.identify(userId, session);
+    if (!principal) return undefined;
+    const email = typeof principal.claims.account === 'object' && principal.claims.account &&
+        'email' in principal.claims.account
+      ? String(principal.claims.account.email)
+      : '';
+    return allowEmail(email) === true ? principal : undefined;
+  },
+  allowEmail,
+});
+
+const models = createModelCatalog(env);
+const limit = dailyTokenLimit(env);
+const queue = createWorkersQueue();
+const turns = createTurns({
+  store: createPrismaTurnStore(database),
+  queue,
+  models,
+  dailyLimit: limit,
+});
+
+export const routerName = 'assistant';
+export const serviceBuilder = createAssistantService({
+  threads: createThreads(createPrismaThreadStore(database)),
+  turns,
+  actions: createActions(createPrismaActionStore(database), models),
+  notes: createNotes(createPrismaNoteStore(database)),
+  tasks: createTasks({
+    store: createPrismaTaskStore(database),
+    turns,
+    models,
+    dailyLimit: limit,
+  }),
+  models,
+  usage: createUsage(createPrismaUsageStore(database), limit),
+  signIn,
+  mail,
+  authenticators: [
+    createInternalCredentialAuthenticator({ secret, service: 'assistant' }),
+    authenticator,
+  ],
+  port: parseInt(env.PORT || '{{servicePort}}'),
+  database: db,
+});
+
+// When the app hosts the service, the app starts it. Only this entrypoint opens a port.
+if (import.meta.main) await serviceBuilder.serve();

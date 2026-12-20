@@ -1,0 +1,78 @@
+/** Thread listing, reading, renaming and safe removal. */
+import type {
+  ThreadDetail,
+  ThreadListInput,
+  ThreadListOutput,
+  ThreadSummary,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import {
+  decodeTimestampCursor,
+  encodeTimestampCursor,
+  type TimestampCursor,
+} from '../domain/cursor.ts';
+import { AssistantConflictError, AssistantValidationError } from './errors.ts';
+
+export type ThreadRemoveResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'not-found' | 'busy' | 'used-by-task' };
+
+export interface ThreadStore {
+  list(
+    userId: string,
+    query: { readonly search?: string; readonly limit: number; readonly cursor?: TimestampCursor },
+  ): Promise<{ readonly rows: readonly ThreadSummary[]; readonly hasMore: boolean }>;
+  get(userId: string, threadId: string, now: Date): Promise<ThreadDetail | null>;
+  rename(userId: string, threadId: string, title: string, now: Date): Promise<ThreadSummary | null>;
+  remove(userId: string, threadId: string): Promise<ThreadRemoveResult>;
+}
+
+export function createThreads(store: ThreadStore, now: () => Date = () => new Date()) {
+  return {
+    async list(userId: string, input: ThreadListInput): Promise<ThreadListOutput> {
+      let cursor: TimestampCursor | undefined;
+      if (input.cursor) {
+        const decoded = decodeTimestampCursor(input.cursor);
+        if (!decoded) throw new AssistantValidationError('Invalid cursor.', 'cursor');
+        cursor = decoded;
+      }
+      const { rows, hasMore } = await store.list(userId, {
+        search: input.search,
+        limit: input.limit,
+        cursor,
+      });
+      const last = rows.at(-1);
+      return {
+        data: [...rows],
+        nextCursor: hasMore && last ? encodeTimestampCursor(last.updatedAt, last.id) : null,
+      };
+    },
+
+    get(userId: string, threadId: string): Promise<ThreadDetail | null> {
+      return store.get(userId, threadId, now());
+    },
+
+    rename(userId: string, threadId: string, title: string): Promise<ThreadSummary | null> {
+      return store.rename(userId, threadId, title, now());
+    },
+
+    async remove(userId: string, threadId: string): Promise<boolean> {
+      const result = await store.remove(userId, threadId);
+      if (result.ok) return true;
+      if (result.reason === 'busy') {
+        throw new AssistantConflictError(
+          'An answer is on its way in this chat. Delete the chat after it.',
+          'busy',
+        );
+      }
+      if (result.reason === 'used-by-task') {
+        throw new AssistantConflictError(
+          'A task uses this chat. Delete the task first.',
+          'used-by-task',
+        );
+      }
+      return false;
+    },
+  };
+}
+
+export type Threads = ReturnType<typeof createThreads>;

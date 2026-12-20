@@ -1,0 +1,42 @@
+/** The answer of the assistant: its text, and the tools that it has used. */
+import type { VNode } from 'preact';
+import { Markdown } from '@app/components/ui/markdown.tsx';
+import { ToolCallCard } from '@app/components/ui/tool-call-card.tsx';
+import type { ShownPart } from '@app/lib/answer-parts.ts';
+
+interface AnswerProps {
+  readonly parts: readonly ShownPart[];
+  readonly isOpen?: boolean;
+  /** What to show in place of a tool call, such as the proposal that came out of it. */
+  readonly inPlaceOf?: (toolCallId: string) => VNode | undefined;
+}
+
+/** The input of a tool with one line for each value. */
+const inputText = (input: Readonly<Record<string, unknown>> = {}): string =>
+  Object.entries(input)
+    .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+    .join('\n');
+
+export function Answer({ parts, isOpen = false, inPlaceOf }: AnswerProps) {
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.type === 'text'
+          ? (
+            <Markdown key={index} streaming={isOpen && index === parts.length - 1}>
+              {part.text}
+            </Markdown>
+          )
+          : inPlaceOf?.(part.id) ?? (
+            <ToolCallCard
+              key={index}
+              name={part.title}
+              args={inputText(part.input)}
+              result={part.result ?? undefined}
+              status={part.state === 'pending' ? 'done' : part.state}
+            />
+          )
+      )}
+    </>
+  );
+}

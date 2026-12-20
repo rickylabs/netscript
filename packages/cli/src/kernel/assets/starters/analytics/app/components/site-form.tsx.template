@@ -5,7 +5,7 @@ import { TextField } from './text-field.tsx';
 
 export function SiteFields({ form, submit }: { form?: SiteForm; submit: string }) {
   return (
-    <form class='site-form' method='post' f-client-nav={false}>
+    <form class='page-form' method='post' f-client-nav={false}>
       {form?.problem && <Alert variant='destructive' title={form.problem} />}
       <TextField
         name='domain'

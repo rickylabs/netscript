@@ -1,0 +1,102 @@
+/** One chat: its messages with their answers, and the field for the next message. */
+import { Partial } from '@netscript/fresh-runtime/runtime';
+import { Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import Composer from '@app/islands/Composer.tsx';
+import { pageData, redirect } from '@app/lib/calls.ts';
+import { changeChat, chatAddress, type ChatForm, loadChat } from '@app/lib/chats.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ChatProblem } from '../../../(_components)/chat-problem.tsx';
+import { ChatTurn, turnPart } from '../../../(_components)/turn.tsx';
+
+interface ChatProps {
+  readonly open: Awaited<ReturnType<typeof loadChat>>;
+  readonly name: string;
+  readonly form?: ChatForm;
+  readonly locale?: string;
+}
+
+function ChatView({ open, name, form, locale }: ChatProps) {
+  if (open.state !== 'ready') {
+    return (
+      <EmptyState
+        class='workspace-empty'
+        heading={open.state === 'missing'
+          ? 'This chat does not exist'
+          : 'The chat is not available'}
+      >
+        <p>
+          {open.state === 'missing'
+            ? 'Perhaps you have deleted it.'
+            : 'Start the assistant service, then reload this page.'}
+        </p>
+      </EmptyState>
+    );
+  }
+  const { chat, models } = open.data;
+  const path = { thread: chat.id };
+  return (
+    <div class='workspace-page chat-page'>
+      <PageHeader
+        class='workspace-heading'
+        title={chat.title}
+        actions={
+          <Button type='link' size='sm' variant='outline' href={appRoutes.editChat.href({ path })}>
+            Edit
+          </Button>
+        }
+      />
+      <div class='chat-turns'>
+        <Partial name='turns'>
+          {chat.turns.map((turn) => (
+            <Partial key={turn.id} name={turnPart(turn)}>
+              <ChatTurn turn={turn} chat={chat} models={models} name={name} locale={locale} />
+            </Partial>
+          ))}
+        </Partial>
+      </div>
+      <div class='chat-composer'>
+        <ChatProblem problem={form?.problem} />
+        <Composer
+          page={appRoutes.chat.href({ path })}
+          changes={appRoutes.changeChat.href({ path })}
+          models={models}
+          model={form?.values.model ?? chat.turns.at(-1)?.model}
+          message={form?.values.message}
+          isAnswering={chat.busy}
+        />
+      </div>
+      <div id='latest' />
+    </div>
+  );
+}
+
+export const chatPage = definePage().withRoute(appRoutes.chat)
+  .withLayer('chat', ChatView, {
+    loader: (ctx) => ({
+      ...(ctx.data as Pick<ChatProps, 'open' | 'form'>),
+      name: ctx.state.account?.name ?? '',
+      locale: localeOf(ctx.req),
+    }),
+  })
+  .withMeta(({ layerData }) => {
+    const open = layerData.chat?.open;
+    return {
+      title: `${open?.state === 'ready' ? open.data.chat.title : 'Chat'} | {{projectName}}`,
+    };
+  })
+  .withLayout((slots) => slots.chat())
+  .withHandler('GET', async (ctx) => pageData(await loadChat(ctx.req, ctx.params.thread ?? '')))
+  .withHandler('POST', async (ctx) => {
+    // The browser sends a form to this page only without JavaScript.
+    const id = ctx.params.thread ?? '';
+    const change = await changeChat(ctx.req, id);
+    if (change instanceof Response) return change;
+    return change.kind === 'refused'
+      ? pageData(await loadChat(ctx.req, id), { form: change.form })
+      : redirect(chatAddress({ id }));
+  })
+  .build();
+export const { handler, default: page } = chatPage;
+export { page as default };

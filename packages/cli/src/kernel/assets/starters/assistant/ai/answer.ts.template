@@ -1,0 +1,617 @@
+/**
+ * Worker-side execution of one assistant turn.
+ *
+ * Decouples model generation from stream delivery via an in-memory queue, checks the claim
+ * deadline before starting and before every queued chunk, enforces the 4,096 output-token and
+ * 60,000-character budgets across all steps (estimating 1 token per 4 chars when a provider omits
+ * usage), retries `finish` up to 60s (10s when cancelled) with only `finish` deciding in the end
+ * phase, and writes the terminal stream event only after `finish` confirms saving.
+ */
+import { createAgentLoop } from '@netscript/ai/agent';
+import type { ChatClientEvent, ChatClientPort, ChatModelProviderPort } from '@netscript/ai/ports';
+import type { StreamChunk } from '@tanstack/ai';
+import { z } from 'zod';
+import {
+  type AnswerPart,
+  CLAIM_TTL_MS,
+  type ClaimResult,
+  type FinishTurnInput,
+  MAX_AGENT_STEPS,
+  MAX_HISTORY_CHARS,
+  MAX_OUTPUT_TOKENS,
+  RENEW_INTERVAL_MS,
+  type ToolCallPart,
+  type TurnErrorReason,
+  type TurnStatus,
+} from '../contracts/versions/v1/assistant.contract.ts';
+import {
+  buildModelMessages,
+  buildSystemPrompt,
+  createExchangeHistoryStrategy,
+  messageChars,
+} from '../services/assistant/src/domain/history.ts';
+import { classifyTurnError } from '../services/assistant/src/domain/turn.ts';
+import type { ResolvedModel } from './providers.ts';
+import {
+  type AnswerStream,
+  createEventQueue,
+  createStreamEmitter,
+  isStaleProducerError,
+} from './stream.ts';
+import {
+  type AssistantToolPorts,
+  createAssistantTools,
+  type ToolCallOptions,
+  toolDisplayTitle,
+} from './tools.ts';
+
+const SYSTEM_PROMPT =
+  'You are the assistant for {{projectName}}. Answer clearly in Markdown. Use the read tools to ' +
+  'inspect notes and tasks. Any changing tool only proposes an action for the person to approve ' +
+  'or refuse; never claim that a proposed change has already taken effect.';
+
+const DEFAULT_RENEW_TIMEOUT_MS = 5_000;
+const DEFAULT_STREAM_DRAIN_TIMEOUT_MS = 10_000;
+const DEFAULT_FINISH_RETRY_DELAY_MS = 500;
+const FINISH_RETRY_WINDOW_MS = 60_000;
+const CANCELLED_FINISH_WINDOW_MS = 10_000;
+const ObjectRecordSchema = z.record(z.string(), z.unknown());
+
+export interface AnswerTurnPorts extends AssistantToolPorts {
+  readonly turns: {
+    claim(input: { readonly turnId: string }, options: ToolCallOptions): Promise<ClaimResult>;
+    renew(
+      input: { readonly turnId: string; readonly attempt: number },
+      options: ToolCallOptions,
+    ): Promise<{ readonly active: boolean; readonly stopped: boolean }>;
+    finish(
+      input: FinishTurnInput,
+      options: ToolCallOptions,
+    ): Promise<{ readonly finished: boolean }>;
+  };
+  readonly stream: AnswerStream;
+  readonly resolveProvider: (modelId: string) => Promise<ResolvedModel>;
+}
+
+export interface RunAnswerOptions {
+  readonly signal: AbortSignal;
+  readonly renewIntervalMs?: number;
+  readonly renewTimeoutMs?: number;
+  readonly claimTtlMs?: number;
+  readonly streamDrainTimeoutMs?: number;
+  readonly finishRetryDelayMs?: number;
+  readonly finishRetryWindowMs?: number;
+  readonly cancelledFinishWindowMs?: number;
+  readonly now?: () => Date;
+}
+
+export type RunAnswerOutcome =
+  | { readonly status: 'skipped'; readonly turnStatus: TurnStatus | null }
+  | { readonly status: 'lost-claim' }
+  | { readonly status: 'done' | 'stopped' | 'failed'; readonly finished: boolean };
+
+function parseToolArgs(raw: string): Record<string, unknown> {
+  try {
+    const parsed = ObjectRecordSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : {};
+  } catch {
+    return {};
+  }
+}
+
+function estimateTokens(chars: number): number {
+  return chars <= 0 ? 0 : Math.ceil(chars / 4);
+}
+
+/**
+ * Wrap a provider so the 4,096 output-token limit applies across all steps of one answer, and any
+ * call without provider usage counts 1 token per 4 characters for both request and answer.
+ */
+function withOutputTokenBudget(
+  inner: ChatModelProviderPort,
+  budget = MAX_OUTPUT_TOKENS,
+): {
+  readonly provider: ChatModelProviderPort;
+  readonly hitLengthLimit: () => boolean;
+  readonly unreportedUsage: () => {
+    readonly promptTokens: number;
+    readonly completionTokens: number;
+  };
+} {
+  let remaining = budget;
+  let lengthExceeded = false;
+  let unreportedPrompt = 0;
+  let unreportedCompletion = 0;
+
+  const provider: ChatModelProviderPort = {
+    id: inner.id,
+    createChatClient(modelId: string): ChatClientPort {
+      const client = inner.createChatClient(modelId);
+      return {
+        kind: client.kind,
+        name: client.name,
+        async *stream(request, callOptions): AsyncIterable<ChatClientEvent> {
+          if (remaining <= 0 || lengthExceeded) {
+            lengthExceeded = true;
+            yield { type: 'finish', finishReason: 'length' };
+            return;
+          }
+          const requestChars = (request.system?.length ?? 0) +
+            request.messages.reduce((sum, message) => sum + messageChars(message), 0);
+          let answerChars = 0;
+          let sawFinish = false;
+
+          const boundedRequest = {
+            ...request,
+            options: { ...request.options, maxOutputTokens: remaining },
+          };
+          try {
+            for await (const event of client.stream(boundedRequest, callOptions)) {
+              if (event.type === 'text' || event.type === 'reasoning') {
+                answerChars += event.delta.length;
+              } else if (event.type === 'tool-call') {
+                answerChars += event.toolCall.name.length + event.toolCall.arguments.length;
+              } else if (event.type === 'finish') {
+                sawFinish = true;
+                const usage = event.usage ?? {
+                  promptTokens: estimateTokens(requestChars),
+                  completionTokens: estimateTokens(answerChars),
+                  totalTokens: estimateTokens(requestChars) + estimateTokens(answerChars),
+                };
+                remaining = Math.max(0, remaining - usage.completionTokens);
+                if (event.finishReason === 'length' || remaining === 0) {
+                  lengthExceeded = true;
+                }
+                yield { ...event, usage };
+                continue;
+              }
+              yield event;
+            }
+          } finally {
+            if (!sawFinish && answerChars > 0) {
+              unreportedPrompt += estimateTokens(requestChars);
+              unreportedCompletion += estimateTokens(answerChars);
+            }
+          }
+        },
+      };
+    },
+  };
+
+  return {
+    provider,
+    hitLengthLimit: () => lengthExceeded,
+    unreportedUsage: () => ({
+      promptTokens: unreportedPrompt,
+      completionTokens: unreportedCompletion,
+    }),
+  };
+}
+
+function waitWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function waitForStreamDrain(task: Promise<void>, timeoutMs: number): Promise<boolean> {
+  if (timeoutMs <= 0) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let drained = false;
+  try {
+    await Promise.race([
+      task.then(() => {
+        drained = true;
+      }),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      }),
+    ]);
+    return drained;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/** Run the full claim -> renew + agent loop + decoupled stream -> retried finish -> terminal event cycle. */
+export async function runAnswerTurn(
+  turnId: string,
+  ports: AnswerTurnPorts,
+  options: RunAnswerOptions,
+): Promise<RunAnswerOutcome> {
+  const now = options.now ?? (() => new Date());
+  const renewIntervalMs = options.renewIntervalMs ?? RENEW_INTERVAL_MS;
+  const renewTimeoutMs = options.renewTimeoutMs ?? DEFAULT_RENEW_TIMEOUT_MS;
+  const claimTtlMs = options.claimTtlMs ?? CLAIM_TTL_MS;
+  const streamDrainTimeoutMs = options.streamDrainTimeoutMs ?? DEFAULT_STREAM_DRAIN_TIMEOUT_MS;
+  const finishRetryDelayMs = options.finishRetryDelayMs ?? DEFAULT_FINISH_RETRY_DELAY_MS;
+  const finishRetryWindowMs = options.finishRetryWindowMs ?? FINISH_RETRY_WINDOW_MS;
+  const cancelledFinishWindowMs = options.cancelledFinishWindowMs ?? CANCELLED_FINISH_WINDOW_MS;
+
+  options.signal.throwIfAborted();
+  // Capture when the claim request is sent; the claim expires `claimTtlMs` later without renewal.
+  let lastClaimSentAt = now().getTime();
+  // A failure here (before claim reaches the service) throws so the worker retries the job.
+  const claimed = await ports.turns.claim({ turnId }, { context: { signal: options.signal } });
+  if (!claimed.claimed) {
+    return { status: 'skipped', turnStatus: claimed.status };
+  }
+  // Check the deadline before starting the writer or the model.
+  if (now().getTime() >= lastClaimSentAt + claimTtlMs) {
+    return { status: 'lost-claim' };
+  }
+
+  const startedMs = now().getTime();
+  const attempt = claimed.attempt;
+  const runController = new AbortController();
+  const onParentAbort = () => runController.abort(options.signal.reason);
+  if (options.signal.aborted) onParentAbort();
+  else options.signal.addEventListener('abort', onParentAbort, { once: true });
+
+  const queue = createEventQueue<StreamChunk>();
+  let lostClaim = false;
+  let inEndPhase = false;
+  let stoppedByUser = false;
+  let streamFailed = false;
+  let renewInFlight: Promise<void> | null = null;
+  const activeRenew: { controller: AbortController | null } = { controller: null };
+  let renewTimer: ReturnType<typeof setInterval> | undefined;
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const stopRenewals = () => {
+    if (renewTimer !== undefined) {
+      clearInterval(renewTimer);
+      renewTimer = undefined;
+    }
+    if (deadlineTimer !== undefined) {
+      clearTimeout(deadlineTimer);
+      deadlineTimer = undefined;
+    }
+    activeRenew.controller?.abort(new Error('renew-stopped'));
+  };
+
+  const markLostClaim = () => {
+    if (lostClaim) return;
+    lostClaim = true;
+    queue.abort();
+    stopRenewals();
+    runController.abort(new Error('claim-lost'));
+  };
+
+  const isClaimExpired = () => now().getTime() >= lastClaimSentAt + claimTtlMs;
+
+  const scheduleClaimDeadline = () => {
+    if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
+    if (inEndPhase || lostClaim) return;
+    const remainingMs = Math.max(0, lastClaimSentAt + claimTtlMs - now().getTime());
+    deadlineTimer = setTimeout(markLostClaim, remainingMs);
+  };
+  scheduleClaimDeadline();
+
+  const renewOnce = () => {
+    if (renewInFlight || lostClaim) return;
+    const sentAt = now().getTime();
+    if (!inEndPhase && sentAt >= lastClaimSentAt + claimTtlMs) {
+      markLostClaim();
+      return;
+    }
+    const callController = new AbortController();
+    activeRenew.controller = callController;
+    let callTimeout: ReturnType<typeof setTimeout> | undefined;
+    const signalGuard = new Promise<never>((_, reject) => {
+      callController.signal.addEventListener(
+        'abort',
+        () => reject(callController.signal.reason ?? new Error('renew-aborted')),
+        { once: true },
+      );
+      callTimeout = setTimeout(
+        () => callController.abort(new Error('renew-timeout')),
+        renewTimeoutMs,
+      );
+    });
+
+    renewInFlight = Promise.race([
+      ports.turns.renew({ turnId, attempt }, { context: { signal: callController.signal } }),
+      signalGuard,
+    ])
+      .then((state) => {
+        if (lostClaim) return;
+        if (!state.active) {
+          // In the end phase only `finish` decides; stop renewing and let `finish` confirm.
+          if (inEndPhase) {
+            if (renewTimer !== undefined) {
+              clearInterval(renewTimer);
+              renewTimer = undefined;
+            }
+            return;
+          }
+          markLostClaim();
+          return;
+        }
+        lastClaimSentAt = sentAt;
+        scheduleClaimDeadline();
+        if (state.stopped && !inEndPhase) {
+          stoppedByUser = true;
+          runController.abort(new Error('stopped-by-user'));
+        }
+      })
+      .catch(() => {
+        if (!inEndPhase && isClaimExpired()) markLostClaim();
+      })
+      .finally(() => {
+        if (callTimeout !== undefined) clearTimeout(callTimeout);
+        if (activeRenew.controller === callController) activeRenew.controller = null;
+        renewInFlight = null;
+      });
+  };
+
+  if (renewIntervalMs > 0) {
+    renewTimer = setInterval(renewOnce, renewIntervalMs);
+  }
+
+  // Decoupled stream writer drains the in-memory queue without blocking model execution.
+  const streamTask = ports.stream
+    .write({ turnId, attempt, source: queue })
+    .catch((error) => {
+      if (isStaleProducerError(error) && !inEndPhase) {
+        markLostClaim();
+        return;
+      }
+      streamFailed = true;
+      queue.close();
+      console.error(`Turn stream failed for ${turnId}:`, error);
+    });
+
+  // Check the deadline before every chunk enters the queue.
+  const emitChunk = (chunk: StreamChunk) => {
+    if (!inEndPhase && isClaimExpired()) {
+      markLostClaim();
+      return;
+    }
+    if (!lostClaim && !streamFailed) queue.push(chunk);
+  };
+  const emitter = createStreamEmitter(turnId, emitChunk);
+  emitter.start();
+
+  const parts: AnswerPart[] = [];
+  const toolPartById = new Map<string, ToolCallPart>();
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let loopError: TurnErrorReason | null = null;
+  let hitLengthLimit = false;
+  let budgeted: ReturnType<typeof withOutputTokenBudget> | null = null;
+
+  try {
+    try {
+      const { provider, model } = await ports.resolveProvider(claimed.model);
+      if (lostClaim || isClaimExpired()) {
+        markLostClaim();
+      } else {
+        budgeted = withOutputTokenBudget(provider, MAX_OUTPUT_TOKENS);
+        const { registry, outcomes } = createAssistantTools(ports, { turnId, attempt, now });
+        const system = buildSystemPrompt(SYSTEM_PROMPT, claimed.recentDecisions);
+        const messages = buildModelMessages(claimed.history, claimed.message);
+        const loop = createAgentLoop({
+          modelProvider: budgeted.provider,
+          tools: registry,
+          history: createExchangeHistoryStrategy({
+            maxChars: MAX_HISTORY_CHARS,
+            systemChars: system.length,
+          }),
+          defaultMaxSteps: MAX_AGENT_STEPS,
+        });
+
+        const rawSource = loop.run(
+          {
+            model,
+            messages,
+            tools: registry.list(),
+            system,
+          },
+          { signal: runController.signal },
+        );
+
+        for await (const chunk of rawSource) {
+          if (lostClaim || isClaimExpired()) {
+            markLostClaim();
+            break;
+          }
+          if (chunk.type === 'text') {
+            const last = parts.at(-1);
+            if (last && last.type === 'text') {
+              parts[parts.length - 1] = { type: 'text', text: last.text + chunk.delta };
+            } else {
+              parts.push({ type: 'text', text: chunk.delta });
+            }
+          } else if (chunk.type === 'tool-call') {
+            const input = parseToolArgs(chunk.toolCall.arguments);
+            const part: ToolCallPart = {
+              type: 'tool-call',
+              id: chunk.toolCall.id,
+              name: chunk.toolCall.name,
+              title: toolDisplayTitle(chunk.toolCall.name, input),
+              input,
+              state: 'pending',
+              result: null,
+              actionId: null,
+            };
+            parts.push(part);
+            toolPartById.set(chunk.toolCall.id, part);
+          } else if (chunk.type === 'tool-result') {
+            const existing = toolPartById.get(chunk.result.toolCallId);
+            if (existing) {
+              const recorded = outcomes.get(chunk.result.toolCallId);
+              const updated: ToolCallPart = recorded
+                ? {
+                  ...existing,
+                  title: recorded.title,
+                  state: recorded.state,
+                  result: recorded.result,
+                  actionId: recorded.actionId,
+                }
+                : {
+                  ...existing,
+                  state: chunk.result.state === 'error' ? 'error' : 'done',
+                  result: chunk.result.state === 'error'
+                    ? 'This tool call could not complete.'
+                    : 'Completed.',
+                };
+              const index = parts.indexOf(existing);
+              if (index >= 0) parts[index] = updated;
+              toolPartById.set(chunk.result.toolCallId, updated);
+            }
+          } else if (chunk.type === 'usage') {
+            tokensIn += chunk.usage.promptTokens;
+            tokensOut += chunk.usage.completionTokens;
+          } else if (chunk.type === 'done' && chunk.usage) {
+            tokensIn = chunk.usage.promptTokens;
+            tokensOut = chunk.usage.completionTokens;
+          } else if (chunk.type === 'error') {
+            loopError = classifyTurnError(chunk.cause ?? new Error(chunk.error));
+          }
+
+          emitter.chunk(chunk);
+          if (budgeted.hitLengthLimit()) {
+            hitLengthLimit = true;
+            break;
+          }
+        }
+        if (budgeted.hitLengthLimit()) hitLengthLimit = true;
+      }
+    } catch (error) {
+      if (!stoppedByUser && !lostClaim) {
+        loopError = classifyTurnError(error);
+      }
+    }
+
+    if (lostClaim) return { status: 'lost-claim' };
+
+    // Enter end phase: only `finish` decides, bounded by 60s (or 10s when the job is cancelled).
+    inEndPhase = true;
+    if (deadlineTimer !== undefined) {
+      clearTimeout(deadlineTimer);
+      deadlineTimer = undefined;
+    }
+
+    if (budgeted) {
+      const extra = budgeted.unreportedUsage();
+      tokensIn += extra.promptTokens;
+      tokensOut += extra.completionTokens;
+    }
+
+    const status: 'done' | 'stopped' | 'failed' = stoppedByUser
+      ? 'stopped'
+      : hitLengthLimit || loopError !== null || options.signal.aborted
+      ? 'failed'
+      : 'done';
+    const errorReason: TurnErrorReason | null = status === 'failed'
+      ? (hitLengthLimit ? 'too-long' : loopError ?? 'interrupted')
+      : null;
+    const durationMs = Math.max(0, now().getTime() - startedMs);
+    const finishPayload: FinishTurnInput = {
+      turnId,
+      attempt,
+      status,
+      parts,
+      errorReason,
+      tokensIn,
+      tokensOut,
+      durationMs,
+    };
+
+    const endController = new AbortController();
+    let endDeadlineMs = now().getTime() +
+      (options.signal.aborted ? cancelledFinishWindowMs : finishRetryWindowMs);
+    let endTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const armEndTimer = () => {
+      if (endTimer !== undefined) clearTimeout(endTimer);
+      const remaining = Math.max(0, endDeadlineMs - now().getTime());
+      endTimer = setTimeout(
+        () => endController.abort(new Error('finish-window-expired')),
+        remaining,
+      );
+    };
+    const onCancelInEndPhase = () => {
+      const capped = now().getTime() + cancelledFinishWindowMs;
+      if (capped < endDeadlineMs) {
+        endDeadlineMs = capped;
+        armEndTimer();
+      }
+    };
+    armEndTimer();
+    if (!options.signal.aborted) {
+      options.signal.addEventListener('abort', onCancelInEndPhase, { once: true });
+    }
+
+    try {
+      while (!endController.signal.aborted && now().getTime() < endDeadlineMs) {
+        const remaining = Math.max(1, endDeadlineMs - now().getTime());
+        const callController = new AbortController();
+        const onEndAbort = () => callController.abort(endController.signal.reason);
+        endController.signal.addEventListener('abort', onEndAbort, { once: true });
+        const callTimeout = setTimeout(
+          () => callController.abort(new Error('finish-timeout')),
+          Math.min(10_000, remaining),
+        );
+        const finishAbort = new Promise<never>((_, reject) => {
+          callController.signal.addEventListener(
+            'abort',
+            () => reject(callController.signal.reason ?? new Error('finish-aborted')),
+            { once: true },
+          );
+        });
+        try {
+          const { finished } = await Promise.race([
+            ports.turns.finish(finishPayload, { context: { signal: callController.signal } }),
+            finishAbort,
+          ]);
+          stopRenewals();
+          if (!finished) {
+            queue.abort();
+            return { status: 'lost-claim' };
+          }
+          // Save first, then emit the terminal stream event and drain for at most 10 seconds.
+          if (!streamFailed) {
+            if (status === 'failed') emitter.fail(errorReason ?? 'provider');
+            else emitter.end();
+            queue.close();
+            const drained = await waitForStreamDrain(streamTask, streamDrainTimeoutMs);
+            if (!drained) {
+              console.error(`Turn stream drain timed out for ${turnId}`);
+            }
+          }
+          return { status, finished: true };
+        } catch {
+          if (endController.signal.aborted || now().getTime() >= endDeadlineMs) break;
+          const pause = Math.min(finishRetryDelayMs, Math.max(0, endDeadlineMs - now().getTime()));
+          await waitWithSignal(pause, endController.signal);
+        } finally {
+          clearTimeout(callTimeout);
+          endController.signal.removeEventListener('abort', onEndAbort);
+        }
+      }
+    } finally {
+      if (endTimer !== undefined) clearTimeout(endTimer);
+      options.signal.removeEventListener('abort', onCancelInEndPhase);
+    }
+
+    // Finish never confirmed within the window; expiry job ends the turn. Send no terminal event.
+    queue.abort();
+    return { status, finished: false };
+  } finally {
+    stopRenewals();
+    queue.close();
+    options.signal.removeEventListener('abort', onParentAbort);
+    if (renewInFlight) await renewInFlight;
+  }
+}

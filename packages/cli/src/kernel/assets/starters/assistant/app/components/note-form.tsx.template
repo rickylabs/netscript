@@ -1,0 +1,41 @@
+/** The fields of a note. */
+import { Alert, Button, FormField, Textarea } from '@app/components/ui/mod.ts';
+import type { NoteForm } from '@app/lib/notes.ts';
+import { TextField } from './text-field.tsx';
+
+interface NoteFieldsProps {
+  readonly form: NoteForm;
+  readonly submit: string;
+  /** Where "Cancel" goes. */
+  readonly back: string;
+}
+
+export function NoteFields({ form: { values, errors, problem }, submit, back }: NoteFieldsProps) {
+  return (
+    <form class='page-form note-form' method='post' f-client-nav={false}>
+      {problem && <Alert variant='destructive' title={problem} />}
+      <input type='hidden' name='version' value={values.version ?? ''} />
+      <TextField
+        name='title'
+        label='Title'
+        error={errors.title}
+        maxLength={200}
+        value={values.title}
+      />
+      <FormField name='body' label='Text' error={errors.body} helpText='You can use Markdown.'>
+        <Textarea
+          id='body'
+          name='body'
+          rows={16}
+          error={Boolean(errors.body)}
+          aria-describedby={errors.body ? 'body-error' : 'body-description'}
+          value={values.body}
+        />
+      </FormField>
+      <div class='form-actions'>
+        <Button type='submit'>{submit}</Button>
+        <Button type='link' variant='ghost' href={back}>Cancel</Button>
+      </div>
+    </form>
+  );
+}

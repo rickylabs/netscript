@@ -1,0 +1,77 @@
+/** Rename a chat or delete it. */
+import { Alert, Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { pageData } from '@app/lib/calls.ts';
+import { chatAddress, editChat, loadChat } from '@app/lib/chats.ts';
+import type { FormState } from '@app/lib/forms.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ReportSection } from '../../../(_components)/report-parts.tsx';
+import { TextField } from '../../../(_components)/text-field.tsx';
+
+interface EditChatProps {
+  readonly open: Awaited<ReturnType<typeof loadChat>>;
+  readonly form?: FormState<'title'>;
+}
+
+function EditChatView({ open, form }: EditChatProps) {
+  if (open.state !== 'ready') {
+    return (
+      <EmptyState
+        class='workspace-empty'
+        heading={open.state === 'missing'
+          ? 'This chat does not exist'
+          : 'The chat is not available'}
+      >
+        <p>
+          {open.state === 'missing'
+            ? 'Perhaps you have deleted it.'
+            : 'Start the assistant service, then reload this page.'}
+        </p>
+      </EmptyState>
+    );
+  }
+  const { chat } = open.data;
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='Edit chat' description={chat.title} />
+      {form?.problem && <Alert variant='destructive' title={form.problem} />}
+      <form class='page-form' method='post' f-client-nav={false}>
+        <TextField
+          name='title'
+          label='Title'
+          error={form?.errors.title}
+          maxLength={120}
+          value={form?.values.title ?? chat.title}
+        />
+        <div class='form-actions'>
+          <Button type='submit'>Save</Button>
+          <Button type='link' variant='ghost' href={chatAddress(chat)}>Cancel</Button>
+        </div>
+      </form>
+      <ReportSection
+        title='Delete chat'
+        text='This deletes its messages and answers. Notes and other results stay.'
+      >
+        <form method='post' f-client-nav={false}>
+          <Button type='submit' variant='destructive' name='remove' value='yes'>Delete chat</Button>
+        </form>
+      </ReportSection>
+    </div>
+  );
+}
+
+export const editChatPage = definePage().withRoute(appRoutes.editChat)
+  .withMeta(() => ({ title: 'Edit chat | {{projectName}}' }))
+  .withLayer('chat', EditChatView, {
+    loader: (ctx) => ctx.data as EditChatProps,
+  })
+  .withLayout((slots) => slots.chat())
+  .withHandler('GET', async (ctx) => pageData(await loadChat(ctx.req, ctx.params.thread ?? '')))
+  .withHandler('POST', async (ctx) => {
+    const id = ctx.params.thread ?? '';
+    const form = await editChat(ctx.req, id);
+    return form instanceof Response ? form : pageData(await loadChat(ctx.req, id), { form });
+  })
+  .build();
+export const { handler, default: page } = editChatPage;
+export { page as default };

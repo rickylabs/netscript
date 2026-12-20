@@ -1,0 +1,327 @@
+/**
+ * Assistant tools executed in the worker.
+ *
+ * Read tools query internal procedures using the turn id so the model can never name another
+ * person. Changing tools mutate nothing directly: they save a pending action for approval.
+ */
+import { type AiToolRegistry, createToolRegistry, defineAiTool } from '@netscript/ai/tools';
+import { z } from 'zod';
+import {
+  type Action,
+  DeleteNoteActionInputSchema,
+  type Note,
+  type NoteSummary,
+  PlanTaskActionInputSchema,
+  type ProposeActionInput,
+  SaveNoteActionInputSchema,
+  type Task,
+  type ToolCallState,
+} from '../contracts/versions/v1/assistant.contract.ts';
+
+const MAX_TOOL_NOTE_CHARS = 8_000;
+const MAX_TOOL_TASKS = 50;
+const MAX_TOOL_TASK_MESSAGE_CHARS = 200;
+
+export interface ToolCallOptions {
+  readonly context: { readonly signal: AbortSignal };
+}
+
+export interface AssistantToolPorts {
+  readonly notes: {
+    search(
+      input: { readonly turnId: string; readonly query: string; readonly limit: number },
+      options: ToolCallOptions,
+    ): Promise<{ readonly data: readonly NoteSummary[] }>;
+    read(
+      input: { readonly turnId: string; readonly noteId: string },
+      options: ToolCallOptions,
+    ): Promise<Note>;
+  };
+  readonly tasks: {
+    listForTurn(
+      input: { readonly turnId: string },
+      options: ToolCallOptions,
+    ): Promise<{ readonly data: readonly Task[] }>;
+  };
+  readonly actions: {
+    propose(input: ProposeActionInput, options: ToolCallOptions): Promise<Action>;
+  };
+}
+
+export interface RecordedToolOutcome {
+  readonly title: string;
+  readonly state: ToolCallState;
+  readonly result: string;
+  readonly actionId: string | null;
+}
+
+const toolParameters = z.object({
+  type: z.literal('object'),
+  properties: z.record(z.string(), z.record(z.string(), z.unknown())),
+}).catchall(z.unknown());
+
+const schemaParams = (schema: z.ZodType) => toolParameters.parse(z.toJSONSchema(schema));
+
+const searchNotesInput = z.object({
+  query: z.string().trim().min(1).max(200),
+  limit: z.number().int().min(1).max(20).default(10),
+}).strict();
+
+const readNoteInput = z.object({
+  noteId: z.uuid(),
+}).strict();
+
+const emptyInput = z.object({}).strict();
+
+/** Human-readable title shown next to each tool call in the conversation. */
+export function toolDisplayTitle(name: string, input?: Record<string, unknown>): string {
+  const title = typeof input?.title === 'string' && input.title.trim() ? input.title.trim() : null;
+  switch (name) {
+    case 'search_notes':
+      return 'Search notes';
+    case 'read_note':
+      return 'Read note';
+    case 'list_tasks':
+      return 'List tasks';
+    case 'current_time':
+      return 'Check current time';
+    case 'save_note':
+      return title ? `Save note: ${title}` : 'Save note';
+    case 'delete_note':
+      return 'Delete note';
+    case 'plan_task':
+      return title ? `Plan task: ${title}` : 'Plan task';
+    default:
+      return name;
+  }
+}
+
+function truncateText(
+  text: string,
+  maxChars: number,
+): { readonly text: string; readonly cut: boolean } {
+  if (text.length <= maxChars) return { text, cut: false };
+  return { text: text.slice(0, maxChars), cut: true };
+}
+
+export function createAssistantTools(
+  ports: AssistantToolPorts,
+  context: { readonly turnId: string; readonly attempt: number; readonly now?: () => Date },
+): {
+  readonly registry: AiToolRegistry;
+  readonly outcomes: ReadonlyMap<string, RecordedToolOutcome>;
+} {
+  const outcomes = new Map<string, RecordedToolOutcome>();
+  const now = context.now ?? (() => new Date());
+  const callSignal = (signal?: AbortSignal): ToolCallOptions => ({
+    context: { signal: signal ?? new AbortController().signal },
+  });
+
+  type ProposalTarget =
+    | { readonly toolName: 'save_note'; readonly input: z.infer<typeof SaveNoteActionInputSchema> }
+    | {
+      readonly toolName: 'delete_note';
+      readonly input: z.infer<typeof DeleteNoteActionInputSchema>;
+    }
+    | { readonly toolName: 'plan_task'; readonly input: z.infer<typeof PlanTaskActionInputSchema> };
+
+  async function proposeChange(
+    proposal: ProposalTarget & { readonly waitingText: string; readonly modelNote: string },
+    invocation: { readonly toolCallId?: string; readonly signal?: AbortSignal },
+  ): Promise<string> {
+    const title = toolDisplayTitle(proposal.toolName, proposal.input);
+    const base = {
+      turnId: context.turnId,
+      attempt: context.attempt,
+      toolCallId: invocation.toolCallId ?? crypto.randomUUID(),
+      title,
+    };
+    const payload: ProposeActionInput = proposal.toolName === 'save_note'
+      ? { ...base, toolName: 'save_note', input: proposal.input }
+      : proposal.toolName === 'delete_note'
+      ? { ...base, toolName: 'delete_note', input: proposal.input }
+      : { ...base, toolName: 'plan_task', input: proposal.input };
+    const action = await ports.actions.propose(payload, callSignal(invocation.signal));
+    if (invocation.toolCallId) {
+      outcomes.set(invocation.toolCallId, {
+        title: action.title,
+        state: 'pending',
+        result: proposal.waitingText,
+        actionId: action.id,
+      });
+    }
+    return `Action ${action.id} saved as pending. ${proposal.modelNote}`;
+  }
+
+  const searchNotes = defineAiTool('search_notes')
+    .describe('Search notes by title or text.')
+    .parameters(schemaParams(searchNotesInput))
+    .input(searchNotesInput)
+    .server(async (input, invocation) => {
+      const { data } = await ports.notes.search(
+        { turnId: context.turnId, query: input.query, limit: input.limit },
+        callSignal(invocation.signal),
+      );
+      const summary = data.length === 0
+        ? `No notes matched "${input.query}".`
+        : `Found ${data.length} note${data.length === 1 ? '' : 's'}: ` +
+          data.map((note) => `${note.title} (${note.id})`).join(', ');
+      if (invocation.toolCallId) {
+        outcomes.set(invocation.toolCallId, {
+          title: toolDisplayTitle('search_notes'),
+          state: 'done',
+          result: summary,
+          actionId: null,
+        });
+      }
+      return summary;
+    });
+
+  const readNote = defineAiTool('read_note')
+    .describe('Read the Markdown text and version of one note by its id.')
+    .parameters(schemaParams(readNoteInput))
+    .input(readNoteInput)
+    .server(async (input, invocation) => {
+      const note = await ports.notes.read(
+        { turnId: context.turnId, noteId: input.noteId },
+        callSignal(invocation.signal),
+      );
+      const { text: body, cut } = truncateText(note.body, MAX_TOOL_NOTE_CHARS);
+      const summary = cut
+        ? `Read note "${note.title}" (version ${note.version}, cut to ${MAX_TOOL_NOTE_CHARS} characters).`
+        : `Read note "${note.title}" (version ${note.version}).`;
+      if (invocation.toolCallId) {
+        outcomes.set(invocation.toolCallId, {
+          title: toolDisplayTitle('read_note'),
+          state: 'done',
+          result: summary,
+          actionId: null,
+        });
+      }
+      return JSON.stringify({
+        id: note.id,
+        title: note.title,
+        version: note.version,
+        body,
+        ...(cut ? { truncated: true, totalCharacters: note.body.length } : {}),
+      });
+    });
+
+  const listTasks = defineAiTool('list_tasks')
+    .describe('List scheduled tasks belonging to the person.')
+    .parameters(schemaParams(emptyInput))
+    .input(emptyInput)
+    .server(async (_input, invocation) => {
+      const { data } = await ports.tasks.listForTurn(
+        { turnId: context.turnId },
+        callSignal(invocation.signal),
+      );
+      const capped = data.slice(0, MAX_TOOL_TASKS).map((task) => {
+        const { text: message } = truncateText(task.message, MAX_TOOL_TASK_MESSAGE_CHARS);
+        return {
+          id: task.id,
+          title: task.title,
+          message,
+          schedule: task.schedule,
+          paused: task.paused,
+          nextRunAt: task.nextRunAt,
+        };
+      });
+      const summary = data.length === 0
+        ? 'No scheduled tasks.'
+        : `Listed ${capped.length} of ${data.length} task${data.length === 1 ? '' : 's'}.`;
+      if (invocation.toolCallId) {
+        outcomes.set(invocation.toolCallId, {
+          title: toolDisplayTitle('list_tasks'),
+          state: 'done',
+          result: summary,
+          actionId: null,
+        });
+      }
+      return JSON.stringify(
+        data.length > MAX_TOOL_TASKS
+          ? { tasks: capped, total: data.length, truncated: true }
+          : capped,
+      );
+    });
+
+  const currentTime = defineAiTool('current_time')
+    .describe('Return the current UTC date and time.')
+    .parameters(schemaParams(emptyInput))
+    .input(emptyInput)
+    .server((_input, invocation) => {
+      const iso = now().toISOString();
+      if (invocation.toolCallId) {
+        outcomes.set(invocation.toolCallId, {
+          title: toolDisplayTitle('current_time'),
+          state: 'done',
+          result: `Current time: ${iso}`,
+          actionId: null,
+        });
+      }
+      return iso;
+    });
+
+  const saveNote = defineAiTool('save_note')
+    .describe(
+      'Propose creating or updating a note. Updating an existing note requires baseVersion from read_note. Waits for approval.',
+    )
+    .parameters(schemaParams(SaveNoteActionInputSchema))
+    .input(SaveNoteActionInputSchema)
+    .server((input, invocation) =>
+      proposeChange(
+        {
+          toolName: 'save_note',
+          input,
+          waitingText: `Waiting for approval to save note "${input.title}".`,
+          modelNote: 'The person must approve or refuse before the note changes.',
+        },
+        invocation,
+      )
+    );
+
+  const deleteNote = defineAiTool('delete_note')
+    .describe(
+      'Propose deleting a note. Requires baseVersion from read_note. Does not delete directly; waits for approval.',
+    )
+    .parameters(schemaParams(DeleteNoteActionInputSchema))
+    .input(DeleteNoteActionInputSchema)
+    .server((input, invocation) =>
+      proposeChange(
+        {
+          toolName: 'delete_note',
+          input,
+          waitingText: 'Waiting for approval to delete note.',
+          modelNote: 'The person must approve or refuse before the note is deleted.',
+        },
+        invocation,
+      )
+    );
+
+  const planTask = defineAiTool('plan_task')
+    .describe('Propose creating a scheduled task. Does not create directly; waits for approval.')
+    .parameters(schemaParams(PlanTaskActionInputSchema))
+    .input(PlanTaskActionInputSchema)
+    .server((input, invocation) =>
+      proposeChange(
+        {
+          toolName: 'plan_task',
+          input,
+          waitingText: `Waiting for approval to schedule task "${input.title}".`,
+          modelNote: 'The person must approve or refuse before the task is created.',
+        },
+        invocation,
+      )
+    );
+
+  const registry = createToolRegistry([
+    searchNotes,
+    readNote,
+    listTasks,
+    currentTime,
+    saveNote,
+    deleteNote,
+    planTask,
+  ]);
+  return { registry, outcomes };
+}

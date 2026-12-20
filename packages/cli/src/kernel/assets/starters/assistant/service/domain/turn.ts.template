@@ -1,0 +1,69 @@
+/** Turn claim deadlines and provider error redaction. */
+import {
+  CLAIM_TTL_MS,
+  QUEUED_TTL_MS,
+  type TurnErrorReason,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+
+/** Deadline before an unclaimed queued turn expires. */
+export function queuedDeadline(now: Date): Date {
+  return new Date(now.getTime() + QUEUED_TTL_MS);
+}
+
+/** Deadline before an unrenewed running claim expires (30 seconds). */
+export function claimDeadline(now: Date): Date {
+  return new Date(now.getTime() + CLAIM_TTL_MS);
+}
+
+/**
+ * Map an internal model or loop failure to a public error reason.
+ * Raw provider error text never leaves the worker or reaches the database/stream.
+ */
+export function classifyTurnError(error: unknown): TurnErrorReason {
+  if (error instanceof Error) {
+    const name = error.name.toLowerCase();
+    const msg = error.message.toLowerCase();
+    if (
+      name.includes('maxsteps') ||
+      msg.includes('max steps') ||
+      msg.includes('context length') ||
+      msg.includes('too long') ||
+      msg.includes('maximum context') ||
+      msg.includes('token limit')
+    ) {
+      return 'too-long';
+    }
+    if (
+      msg.includes('rate limit') ||
+      msg.includes('429') ||
+      msg.includes('quota') ||
+      msg.includes('overloaded')
+    ) {
+      return 'limit';
+    }
+    if (
+      name === 'aborterror' ||
+      name === 'timeouterror' ||
+      msg.includes('aborted') ||
+      msg.includes('timeout') ||
+      msg.includes('timed out')
+    ) {
+      return 'interrupted';
+    }
+  }
+  return 'provider';
+}
+
+/** Short public message for a turn error reason, safe for streams and UI. */
+export function publicTurnErrorMessage(reason: TurnErrorReason): string {
+  switch (reason) {
+    case 'provider':
+      return 'The model provider could not answer this turn. Try again.';
+    case 'limit':
+      return 'The model provider rate limit was reached. Wait a moment and try again.';
+    case 'interrupted':
+      return 'This answer was interrupted before it finished. Try again.';
+    case 'too-long':
+      return 'The answer reached its length or step limit. Try a shorter request.';
+  }
+}
