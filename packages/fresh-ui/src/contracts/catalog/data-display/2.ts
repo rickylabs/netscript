@@ -53,7 +53,11 @@ export const data_display_2: readonly ComponentContract[] = [
       },
       'layout': {
         'kind': 'enum',
+        'default': 'auto',
+        'description':
+          'With auto, rows become labeled cards in narrow tables. Use row to keep columns at every width. Older layouts can use stacked as an alias for auto.',
         'values': [
+          'auto',
           'row',
           'stacked',
         ],
@@ -177,9 +181,9 @@ export const data_display_2: readonly ComponentContract[] = [
         ],
       },
       'data-layout': {
+        'parts': ['root'],
         'values': [
           'row',
-          'stacked',
         ],
       },
       'data-hidden': {
@@ -314,8 +318,9 @@ export const data_display_2: readonly ComponentContract[] = [
       },
       'data-variant': {
         values: ['strong', 'num'],
-        parts: ['cell'],
-        description: 'Existing public DataGrid cell treatments; unstyled cells omit the axis.',
+        parts: ['cell', 'header-cell'],
+        description:
+          'Existing public DataGrid cell treatments; unstyled cells omit the axis. The header cell has the value of its column, so a number column aligns its header with its values.',
       },
     },
     booleans: ['interactive'],

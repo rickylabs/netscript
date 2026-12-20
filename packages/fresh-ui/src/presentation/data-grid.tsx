@@ -95,6 +95,7 @@ export function DataGrid<T>(
       class: 'ns-data-grid__header-cell',
       'data-part': 'header-cell',
       'data-scope': 'data-table',
+      'data-variant': column.cell,
     }, column.header as ComponentChildren)
   ));
   if (columns.length === 0) {

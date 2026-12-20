@@ -41,6 +41,11 @@
   white-space: nowrap;
 }
 
+/* A short table keeps its columns at every width. */
+.ns-responsive-table[data-layout='row'] {
+  container-name: none;
+}
+
 /* A card already draws the frame, and the text starts in line with its title. */
 .ns-card > .ns-responsive-table {
   --ns-table-edge: var(--ns-component-card-padding, var(--ns-space-6));
@@ -50,13 +55,13 @@
   box-shadow: none;
 }
 
-@container ns-table (width > 30rem) {
-  .ns-card > .ns-responsive-table :is(.ns-responsive-table__header, .ns-responsive-table__cell):first-child {
-    padding-inline-start: var(--ns-table-edge);
+.ns-card > .ns-responsive-table :is(.ns-responsive-table__header, .ns-responsive-table__cell) {
+  &:first-child {
+    --ns-table-cell-start: max(var(--ns-space-2), var(--ns-table-edge) - var(--ns-table-inset, 0px));
   }
 
-  .ns-card > .ns-responsive-table :is(.ns-responsive-table__header, .ns-responsive-table__cell):last-child {
-    padding-inline-end: var(--ns-table-edge);
+  &:last-child {
+    --ns-table-cell-end: max(var(--ns-space-2), var(--ns-table-edge) - var(--ns-table-inset, 0px));
   }
 }
 
@@ -74,7 +79,9 @@
 
 .ns-responsive-table__header,
 .ns-responsive-table__cell {
-  padding: var(--ns-space-3) var(--ns-space-4);
+  padding-block: var(--ns-table-cell-block, var(--ns-space-3));
+  padding-inline: var(--ns-table-cell-start, var(--ns-space-4)) var(--ns-table-cell-end,
+    var(--ns-space-4));
   vertical-align: middle;
 }
 
@@ -155,7 +162,10 @@
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
     align-items: center;
-    padding: var(--ns-space-2) var(--ns-table-edge, var(--ns-space-4));
+
+    --ns-table-cell-block: var(--ns-space-2);
+    --ns-table-cell-start: max(var(--ns-space-2), var(--ns-table-edge, var(--ns-space-4)) - var(--ns-table-inset, 0px));
+    --ns-table-cell-end: var(--ns-table-cell-start);
     text-align: start;
   }
 
@@ -186,90 +196,164 @@
   }
 }
 
-:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-  & [data-scope='table'][data-part='root'] {
-    border-radius: var(--ns-radius-card);
-    box-shadow: none;
-    background: var(--ns-card-bg);
-    border-color: var(--ns-border-subtle);
-  }
-
-  /* The rules of the rows stop at the text of the card. */
-  & .ns-card > [data-scope='table'][data-part='root'] {
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) {
+  /* Frame, rows, rules and distances come from the card and table roles of the theme. */
+  & .ns-responsive-table {
     --ns-table-edge: var(--ns-table-cell-padding-x);
-    inline-size: auto;
-    margin-inline: var(--ns-card-padding);
+    border: solid var(--ns-card-border);
+    border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
+    border-radius: var(--ns-radius-card);
+    background: var(--ns-card-bg);
   }
 
-  & [data-scope='table'][data-part='table'] {
-    font-family: var(--ns-font-sans);
+  & .ns-responsive-table__table {
     font-size: var(--ns-text-body);
-    font-weight: var(--ns-weight-body);
     line-height: var(--ns-leading-body);
     letter-spacing: var(--ns-tracking-body);
   }
 
-  & [data-scope='table'][data-part='header'],
-  & [data-scope='table'][data-part='caption'] {
-    font-family: var(--ns-font-mono);
-    font-size: var(--ns-text-label);
-    font-weight: var(--ns-weight-label);
-    line-height: var(--ns-leading-label);
-    letter-spacing: var(--ns-tracking-label);
-    text-align: start;
-  }
-
-  & [data-scope='table'][data-part='head'] {
-    background: var(--ns-table-head);
-  }
-
-  & [data-scope='table'][data-part='row'] {
-    min-height: var(--ns-table-row-height);
-    border-color: var(--ns-table-row-rule);
-  }
-
-  & [data-scope='table'][data-part='row']:hover {
-    background: var(--ns-table-hover);
-  }
-
-  & [data-scope='table'][data-part='cell'],
-  & [data-scope='table'][data-part='header'] {
-    padding-inline: var(--ns-table-cell-padding-x);
-    text-align: start;
-  }
-
-  & [data-scope='table'][data-part='cell'][data-align='center'],
-  & [data-scope='table'][data-part='header'][data-align='center'] {
-    text-align: center;
-  }
-
-  & [data-scope='table'][data-part='cell'][data-align='end'],
-  & [data-scope='table'][data-part='header'][data-align='end'] {
-    text-align: end;
-  }
-
-  & [data-scope='table'][data-part='cell']::before {
-    font-family: var(--ns-font-mono);
+  & .ns-responsive-table__header,
+  & .ns-responsive-table__cell::before {
+    font-family: var(--ns-font-eyebrow);
     font-size: var(--ns-text-label);
     font-weight: var(--ns-weight-label);
     line-height: var(--ns-leading-label);
     letter-spacing: var(--ns-tracking-label);
   }
 
-  & [data-scope='table'][data-part='summary'] {
-    font-family: var(--ns-font-sans);
+  & :is(.ns-responsive-table__caption, .ns-responsive-table__summary) {
+    border-color: var(--ns-border-subtle);
     font-size: var(--ns-text-small);
     font-weight: var(--ns-weight-small);
     line-height: var(--ns-leading-small);
     letter-spacing: var(--ns-tracking-small);
-    background: var(--ns-card-footer);
+  }
+
+  & .ns-responsive-table__summary {
+    background: none;
+  }
+
+  & .ns-responsive-table__head {
+    background: var(--ns-table-head);
+  }
+
+  /* The rule is a layer of the ground, so it stays straight under round corners. */
+  & .ns-responsive-table__body > .ns-responsive-table__row {
+    --ns-table-fill: var(--ns-table-row-bg);
+    --ns-table-over: transparent;
+    --ns-table-tint: transparent;
+    --ns-table-rule: var(--ns-table-row-rule-width);
+    --ns-table-paint:
+      linear-gradient(var(--ns-table-row-rule), var(--ns-table-row-rule)) 0 100% / 100% var(--ns-table-rule) no-repeat,
+      linear-gradient(var(--ns-table-tint), var(--ns-table-tint)),
+      linear-gradient(var(--ns-table-over), var(--ns-table-over)),
+      var(--ns-table-fill);
+
+    &:nth-child(even) {
+      --ns-table-fill: var(--ns-table-zebra);
+    }
+
+    &:hover {
+      --ns-table-over: var(--ns-table-hover);
+    }
+
+    &:last-child {
+      --ns-table-rule: 0px;
+    }
+  }
+
+  & .ns-responsive-table__row {
+    border: 0;
+  }
+
+  & .ns-responsive-table__scroller {
+    padding-inline: var(--ns-table-inset);
+  }
+
+  & .ns-responsive-table__table {
+    border-collapse: separate;
+    border-spacing: 0 var(--ns-table-row-gap);
+  }
+
+  & :is(.ns-responsive-table__header, .ns-responsive-table__cell) {
+    height: var(--ns-table-row-height);
+    padding-block: var(--ns-table-cell-block, var(--ns-space-1));
+    padding-inline: var(--ns-table-cell-start, var(--ns-table-cell-padding-x))
+      var(--ns-table-cell-end, var(--ns-table-cell-padding-x));
+    border-inline-end: var(--ns-table-cell-rule-width) solid var(--ns-table-cell-rule);
+    background: var(--ns-table-paint, none);
+
+    &:where(:last-child) {
+      border-inline-end: 0;
+    }
+  }
+
+  & .ns-responsive-table__header {
+    height: var(--ns-control-height);
+    border-block-end: var(--ns-table-head-rule-width) solid var(--ns-table-head-rule);
+  }
+
+  & .ns-responsive-table__cell {
+    &:where(:first-child) {
+      border-start-start-radius: var(--ns-table-row-radius);
+      border-end-start-radius: var(--ns-table-row-radius);
+    }
+
+    &:where(:last-child) {
+      border-start-end-radius: var(--ns-table-row-radius);
+      border-end-end-radius: var(--ns-table-row-radius);
+    }
+  }
+
+  /* Paper and forced colors have no grounds, so the rule is a border there. */
+  @media print, (forced-colors: active) {
+    & :where(.ns-responsive-table__body) > .ns-responsive-table__row:not(:last-child),
+    & :where(.ns-responsive-table__row:not(:last-child)) > .ns-responsive-table__cell {
+      border-block-end: var(--ns-border-width) solid var(--ns-border-subtle);
+    }
   }
 
   @container ns-table (width <= 30rem) {
-    & [data-scope='table'][data-part='cell']:is([data-align='center'], [data-align='end']),
-    & [data-scope='table'][data-part='cell-value'] {
-      text-align: start;
+    & .ns-responsive-table__body > .ns-responsive-table__row {
+      border-radius: var(--ns-table-row-radius);
+      background: var(--ns-table-paint);
+
+      & + .ns-responsive-table__row {
+        margin-block-start: var(--ns-table-row-gap);
+      }
+    }
+
+    & .ns-responsive-table__cell {
+      height: auto;
+      border: 0;
+      border-radius: 0;
+      background: none;
     }
   }
+}
+
+:where(:root:where([data-theme='studio'], [data-theme='studio-utility'])) {
+  & .ns-responsive-table {
+    background: var(--ns-studio-table-bg);
+  }
+
+  & .ns-responsive-table__summary {
+    background: var(--ns-card-footer);
+  }
+}
+
+/* The hover color of these themes is also the ground of some rows. A tint above it shows on every
+   ground. */
+:root:where([data-theme='liquid'], [data-theme='macos-27'], [data-theme='studio'][data-flavor]:not([data-flavor='utility'], [data-flavor='cloud'])) .ns-responsive-table__row:hover {
+  --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 0.5%), transparent);
+}
+
+/* Playful has a violet ground. A gray row on it looks switched off. */
+:root:where([data-theme='studio'][data-flavor='playful']) .ns-responsive-table__row:hover {
+  --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 1.5%), transparent);
+}
+
+/* The table head of Workshop is too dark for the muted text color. */
+:root:where([data-theme='studio'][data-flavor='workshop']) .ns-responsive-table__header {
+  color: color-mix(in oklab, var(--ns-fg) 10%, var(--ns-muted-fg));
 }
