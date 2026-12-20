@@ -14,9 +14,6 @@ commands:
   - netscript ui:preset
 ---
 
-<!-- role: eyebrow -->
-Components and themes
-
 <!-- role: title -->
 # Change the theme
 
@@ -29,7 +26,7 @@ You need a NetScript project and the `netscript` command installed. Run the comm
 <!-- role: body -->
 Components read their colours, corners, type and spacing from `assets/tokens.css`. `ui:apply` builds that file again for the new theme, so no component changes.
 
-<!-- role: section -->
+<!-- role: step -->
 ## Choose a theme
 
 <!-- role: body -->
@@ -56,7 +53,7 @@ Built assets/mcp-ui-styles.json
 <!-- role: margin-note -->
 The paths are inside `apps/my-app-web`. The name of the theme is saved in `tokens.config.json`.
 
-<!-- role: section -->
+<!-- role: step -->
 ## Set your own colour
 
 <!-- role: code -->
@@ -88,27 +85,7 @@ Dark mode uses the same colour. The command makes it lighter if its contrast wit
 <!-- role: body -->
 The command records your settings in `components.json`. They stay when you run `ui:theme` again or apply another theme by its name. `ui:theme --reset` removes them.
 
-<!-- role: section -->
-## Copy a theme to another app
-
-<!-- role: body -->
-A theme code holds the theme, the colours that you set with `ui:theme`, and the icon set. Print the code of an app:
-
-<!-- role: code -->
-<!-- file: Terminal | focus: line 1 | point at: ui:preset read -->
-```bash
-netscript ui:preset read
-```
-
-<!-- role: result -->
-```text
-ns2_cupertino.primary-1f7a4d
-```
-
-<!-- role: body -->
-Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. A code replaces all settings of the app. Corners and font are not part of it, so they go back to the theme. Without an icon set in the code, the app uses Lucide.
-
-<!-- role: section -->
+<!-- role: step -->
 ## Check the result
 
 <!-- role: body -->
@@ -131,6 +108,26 @@ Run `deno task dev` and open the web app. The primary buttons use your colour. S
 **Message:** `Error: Unknown token preset: material; theme must name a registered built-in token preset`
 **Cause:** No theme has this name.
 **Fix:** Copy the name from the [theme builder](/create/).
+
+<!-- role: section -->
+## Copy a theme to another app
+
+<!-- role: body -->
+A theme code holds the theme, the colours that you set with `ui:theme`, and the icon set. Print the code of an app:
+
+<!-- role: code -->
+<!-- file: Terminal | focus: line 1 | point at: ui:preset read -->
+```bash
+netscript ui:preset read
+```
+
+<!-- role: result -->
+```text
+ns2_cupertino.primary-1f7a4d
+```
+
+<!-- role: body -->
+Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. A code replaces all settings of the app. Corners and font are not part of it, so they go back to the theme. Without an icon set in the code, the app uses Lucide.
 
 <!-- role: section -->
 ## Limits
