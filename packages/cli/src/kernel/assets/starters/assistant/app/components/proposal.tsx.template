@@ -76,8 +76,9 @@ export function Proposal({ action, target, locale, chatHref }: ProposalProps) {
   const { risk, effect } = PROPOSALS[action.toolName];
   const result = resultAddress(action);
   const openChat = chatHref && (
-    <Button type='link' size='sm' variant='ghost' class='proposal-chat-link' href={chatHref}>
-      Open chat <Icon name='arrow-right' />
+    <Button type='link' size='sm' variant='ghost' class='proposal-chat-link' href={chatHref}
+      icon={<Icon name='arrow-right' />} iconPosition='right'>
+      Open chat
     </Button>
   );
   return (

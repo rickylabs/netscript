@@ -28,7 +28,7 @@ function HomePage({ header, products, locale }: HomeProps) {
           <span class='store-kicker'>The winter edit　 /　 01</span>
           <h1>A softer place <br />to land.</h1>
           <p>Natural oak, brushed wool and warm pools of light.</p>
-          <Button type='link' size='lg' href={featured ? appRoutes.product.href({ path: { slug: featured.slug } }) : appRoutes.catalogue.href()}>Shop the edit <Icon name='arrow-right' /></Button>
+          <Button type='link' size='lg' href={featured ? appRoutes.product.href({ path: { slug: featured.slug } }) : appRoutes.catalogue.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>Shop the edit</Button>
         </div>
         <img src='/pictures/studio.svg' alt='A solid oak chair with folded wool throws and a pendant light' />
       </section>

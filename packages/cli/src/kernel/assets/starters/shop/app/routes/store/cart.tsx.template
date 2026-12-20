@@ -92,8 +92,8 @@ function CartPage({ header, cart, full, locale, suggestions }: CartProps) {
               </Alert>
             )}
             {problem
-              ? <Button type='button' size='lg' disabled>Checkout <Icon name='arrow-right' /></Button>
-              : <Button type='link' size='lg' href={appRoutes.checkout.href()}>Checkout <Icon name='arrow-right' /></Button>}
+              ? <Button type='button' size='lg' disabled icon={<Icon name='arrow-right' />} iconPosition='right'>Checkout</Button>
+              : <Button type='link' size='lg' href={appRoutes.checkout.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>Checkout</Button>}
           </aside>
         </div>
         {picks.length > 0 && <section class='store-section store-suggestions'><header><h2>Complete the room</h2></header><ProductGrid products={picks} locale={locale} /></section>}

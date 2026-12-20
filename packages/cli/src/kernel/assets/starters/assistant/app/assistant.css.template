@@ -406,7 +406,7 @@
   background: color-mix(in oklab, var(--ns-primary) 4%, var(--report-surface));
 }
 @media (width <= 40rem) {
-  .chat-page .chat-model-name { max-width: 55vw; padding-inline: .5rem; font-size: .75rem; }
+  .chat-page .chat-model-name { max-width: 60vw; padding-inline: .5rem; font-size: .75rem; }
 }
 .composer-notes {
   display: grid;
@@ -754,7 +754,7 @@
 }
 .note-paper .ns-markdown {
   max-inline-size: none;
-  font-size: .96875rem;
+  font-size: 1rem;
   line-height: 1.65;
 }
 .note-paper .ns-markdown :is(h2, h3, h4) {
@@ -771,7 +771,7 @@
 .note-paper .ns-markdown > ul > li {
   position: relative;
   margin-block: 0;
-  padding-block: .875rem;
+  padding-block: 1.125rem;
   padding-inline-start: 2rem;
   border-bottom: 1px solid var(--report-rule);
   font-weight: 500;
@@ -885,7 +885,8 @@
 }
 .notes-schedule-card__list .chat-note-link {
   margin-block: 0;
-  padding: .75rem 0;
+  font-size: .875rem;
+  padding: .875rem 0;
   border: 0;
   border-top: 1px solid var(--report-rule);
   border-radius: 0;
@@ -956,6 +957,14 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: .25rem;
   text-align: center;
+}
+.note-paper__back > svg { display: inline-block; vertical-align: middle; }
+.notes-week small {
+  grid-column: 1 / -1;
+  font-size: .8125rem;
+  text-align: start;
+  color: var(--ns-muted-fg);
+  margin-top: .375rem;
 }
 .notes-week p {
   grid-column: 1 / -1;
@@ -1183,12 +1192,18 @@
   .ns-dashboard .usage-summary .workspace-stats [data-part='label'] { font-size: .8125rem; }
   .ns-dashboard .usage-summary .workspace-stats [data-part='detail'] { margin: 0; }
   .usage-summary .usage-baseline {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    font-size: .75rem;
     white-space: nowrap;
+  }
+  @media (width <= 23rem) {
+    .usage-summary .usage-baseline {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
   .ns-dashboard .ns-tool-approval-card :is(.ns-facts__value, [data-part='footnote'], [data-part='state']) {
     font-size: .875rem;
@@ -1293,6 +1308,19 @@
 }
 
 /* Keep the date and the two parts of the peak together while both series are visible. */
+.usage-summary [data-form='stack'] [data-part='marked']:not([data-line])::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--at) * 100%);
+  inset-block-end: var(--height);
+  width: .625rem;
+  height: .625rem;
+  border: 2px solid var(--report-surface);
+  border-radius: 50%;
+  background: var(--ns-tooltip-bg, var(--plot-ink));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ns-fg) 10%, transparent);
+  translate: -50% 50%;
+}
 .usage-summary [data-form='stack'] [data-part='marked']:not([data-line])::after {
   content: '';
   position: absolute;

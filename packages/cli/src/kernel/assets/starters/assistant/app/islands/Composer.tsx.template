@@ -85,7 +85,7 @@ export default function Composer(
         }
         trailingActions={models.length === 1
           ? <span class='chat-model-name' title='Model for the next reply'>
-            {model && model !== models[0].id && <span class='chat-model-next'>Next</span>}
+            {model && model !== models[0].id && <span class='chat-model-next'>Next reply</span>}
             <span>{models[0].name}</span>
           </span>
           : models.length > 1 && (

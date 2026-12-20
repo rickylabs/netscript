@@ -16,7 +16,7 @@ function Week({ days, timeZone, locale }: ReturnType<typeof taskWeek> & { locale
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   return (
     <div class='notes-week'>
-      <p>Next runs · {timeZone}</p>
+      <p><strong>Next runs</strong> · {timeZone}</p>
       {days.map(({ date, day, scheduled }, i) => {
         return (
           <time
@@ -31,6 +31,7 @@ function Week({ days, timeZone, locale }: ReturnType<typeof taskWeek> & { locale
           </time>
         );
       })}
+      <small>Today is highlighted. A dot marks the next run of a task.</small>
     </div>
   );
 }

@@ -582,6 +582,7 @@
 }
 
 /* --- Delta pill badge --- */
+.relay-ghost-btn > svg, .relay-funnel-list svg { display: inline-block; vertical-align: middle; }
 .relay-delta {
   display: inline-flex;
   align-items: center;
