@@ -346,10 +346,10 @@
   .ns-builder__frame, .ns-builder[data-width='phone'] .ns-builder__frame { --scale: min(1, tan(atan2(100cqw, var(--inside)))); width: max(var(--inside), 100cqw); height: calc(100cqh / var(--scale)); margin: 0; border: 0; scale: var(--scale); }
   .ns-builder [data-seg='width'], .ns-builder__toolbar > .ns-copy { display: none; }
   .ns-look { display: flex; }
-  .ns-builder__bar { display: flex; justify-self: auto; align-self: auto; align-items: center; gap: var(--ns-space-2); bottom: 0; margin-inline: calc(var(--page) * -1); padding: var(--ns-space-2) var(--page) calc(var(--ns-space-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--ns-fg); background: var(--ns-bg); pointer-events: auto; }
+  .ns-builder__bar { display: flex; flex-wrap: wrap; justify-self: auto; align-self: auto; align-items: center; gap: var(--ns-space-2); bottom: 0; margin-inline: calc(var(--page) * -1); padding: var(--ns-space-2) var(--page) calc(var(--ns-space-2) + env(safe-area-inset-bottom)); border-top: 1px solid var(--ns-fg); background: var(--ns-bg); pointer-events: auto; }
   .ns-builder__bar > :not(.ns-builder__status) { display: flex; }
   .ns-builder__bar > .ns-copy { flex: 0 1 auto; min-width: 0; margin-inline-start: auto; }
-  .ns-builder__status { position: absolute; inset-block-end: 100%; inset-inline: 0; width: auto; padding: var(--ns-space-3) var(--ns-space-4); }
+  .ns-builder__status { flex: 1 0 100%; min-width: 0; overflow-wrap: anywhere; padding: var(--ns-space-3) var(--ns-space-4); }
   .ns-theme-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .ns-button, .ns-select { min-height: 44px; }
   .ns-icon-button, .ns-text-button { min-width: 44px; min-height: 44px; }

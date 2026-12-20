@@ -1,4 +1,4 @@
-import { parseThemeDocument, readThemeJson } from '@netscript/fresh-ui/theme';
+import { parseThemeDocument, readThemeJson, THEME_JSON_LIMIT } from '@netscript/fresh-ui/theme';
 import { decodeUiPreset, type UiPreset, UiPresetSchema } from '../../../../domain/ui/ui-preset.ts';
 import { parseUiRegistryJson, uiRegistryUrl } from '../../../../domain/ui/ui-config.ts';
 import type { UiRegistryDependencies } from '../registry-client.ts';
@@ -14,13 +14,29 @@ export function isThemeFile(input: string): boolean {
     (!/^[a-z][a-z0-9+.-]*:/i.test(input) || /^[a-z]:[\\/]/i.test(input));
 }
 
+/**
+ * Reject oversized local documents before reading them. Check again after reading for virtual
+ * filesystems without size metadata and files that changed since stat.
+ */
+export async function readThemeFile(path: string, fs: UiRegistryDependencies['fs']) {
+  const info = await fs.stat(path);
+  if (!info.isFile) throw new Error('Choose a regular theme JSON file.');
+  const tooLarge = () => new Error('Choose a theme file of at most 16 KiB.');
+  if (info.size !== undefined && info.size > THEME_JSON_LIMIT) throw tooLarge();
+  const text = await fs.readFile(path);
+  if (text.length > THEME_JSON_LIMIT || new TextEncoder().encode(text).length > THEME_JSON_LIMIT) {
+    throw tooLarge();
+  }
+  return readThemeJson(text);
+}
+
 /** Distinguish local share links from fetched preset JSON and portable registry items. */
 export async function resolveUiPreset(
   input: string,
   deps: UiRegistryDependencies,
 ): Promise<ResolvedUiPreset> {
   if (isThemeFile(input)) {
-    return await registeredPreset(readThemeJson(await deps.fs.readFile(input)), deps);
+    return await registeredPreset(await readThemeFile(input, deps.fs), deps);
   }
   if (!/^[a-z][a-z0-9+.-]*:/i.test(input)) {
     return await registeredPreset(decodeUiPreset(input), deps);
