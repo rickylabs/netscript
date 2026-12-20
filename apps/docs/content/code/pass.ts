@@ -182,20 +182,29 @@ async function preparePage(
     };
   };
 
+  const attach = (nodes: readonly RootContent[]): RootContent[] =>
+    nodes.map((node): RootContent => {
+      if (node.type === 'code') {
+        const sample = byNode.get(node);
+        return sample ? withBlock(sample.node, build([sample])) : node;
+      }
+      if ('children' in node && Array.isArray(node.children)) {
+        return {
+          ...node,
+          children: attach(node.children as readonly RootContent[]),
+        } as RootContent;
+      }
+      return node;
+    });
+
   const blocks = page.blocks.map((block): Block => {
+    if (block.role !== 'code') {
+      return { ...block, nodes: attach(block.nodes) };
+    }
     const group = block.nodes.flatMap((node) =>
       node.type === 'code' && byNode.get(node) ? [byNode.get(node)!] : []
     );
     if (group.length === 0) return block;
-    if (block.role !== 'code') {
-      return {
-        ...block,
-        nodes: block.nodes.map((node) => {
-          const sample = node.type === 'code' ? byNode.get(node) : undefined;
-          return sample ? withBlock(sample.node, build([sample])) : node;
-        }),
-      };
-    }
     if (!isComplete(page, group, context)) return block;
     const [first] = group;
     return {
@@ -320,7 +329,8 @@ function reportErrors(
   // The first line of the code is below the fence.
   const start = lineOf(node) + 1;
   const { expected } = snippet!;
-  if (expected && !findExpected(checked, expected)) {
+  const matched = expected ? findExpected(checked, expected) : undefined;
+  if (expected && !matched) {
     problems.add(
       page.file,
       start,
@@ -328,9 +338,9 @@ function reportErrors(
         'note "error".',
     );
   }
-  for (const { line, message } of checked.errors) {
-    if (expected && message.startsWith(expected)) continue;
-    problems.add(page.file, start + (line ?? 0), oneLine(message));
+  for (const error of checked.errors) {
+    if (error === matched) continue;
+    problems.add(page.file, start + (error.line ?? 0), oneLine(error.message));
   }
 }
 

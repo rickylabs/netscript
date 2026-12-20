@@ -30,7 +30,9 @@ export async function createExampleProject(
 ): Promise<ExampleProject> {
   const example = join(repoRoot, EXAMPLE_DIR);
   const files = await listFiles(example);
+  const surface = await resolveWorkspaceSurface(repoRoot, {});
   // The CLI reads the schema, and it names each route by the path of its file.
+  // Workspace imports, exports and catalog entries shape the flattened deno.json.
   const read = [
     Deno.readFile(join(example, SCHEMA)),
     Deno.readFile(join(repoRoot, 'deno.lock')),
@@ -38,7 +40,11 @@ export async function createExampleProject(
   ];
   const root = join(
     cacheDir,
-    `example-${await hash([...await Promise.all(read), encode(files.join())])}`,
+    `example-${await hash([
+      ...await Promise.all(read),
+      encode(files.join()),
+      encode(JSON.stringify(surface)),
+    ])}`,
   );
   const copyFiles = async (to: string) => {
     for (const file of files) {
@@ -46,7 +52,7 @@ export async function createExampleProject(
       await Deno.copyFile(join(example, file), join(to, file));
     }
   };
-  if (!await exists(join(root, 'deno.json'))) await scaffold(repoRoot, root, copyFiles);
+  if (!await exists(join(root, 'deno.json'))) await scaffold(repoRoot, root, surface, copyFiles);
   await copyFiles(root);
   const sources = await Promise.all([
     hashFiles(example, /./),
@@ -63,6 +69,7 @@ export async function createExampleProject(
 async function scaffold(
   repoRoot: string,
   root: string,
+  surface: Awaited<ReturnType<typeof resolveWorkspaceSurface>>,
   copyFiles: (to: string) => Promise<void>,
 ): Promise<void> {
   const work = `${root}-new`;
@@ -83,7 +90,6 @@ async function scaffold(
   ]);
 
   const flat = join(work, 'flat');
-  const surface = await resolveWorkspaceSurface(repoRoot, {});
   const imports: Record<string, string> = {};
   await Deno.mkdir(flat);
   for (const path of [...KEPT, 'deno.json']) {

@@ -140,6 +140,68 @@ Deno.test('an example without its error stops the build', async () => {
   assertStringIncludes(error.message, 'The compiler does not report TS2345 in this block.');
 });
 
+Deno.test('an expected error does not hide a second error with the same code', async () => {
+  const error = await assertRejects(
+    () =>
+      readPage(CASES, ({ expected }) =>
+        expected
+          ? {
+            errors: [
+              { line: 0, from: 5, to: 7, message: 'TS2345 [ERROR]: First argument.' },
+              { line: 0, from: 5, to: 7, message: 'TS2345 [ERROR]: Second argument.' },
+            ],
+          }
+          : ok),
+    Error,
+  );
+  assertStringIncludes(error.message, 'TS2345 [ERROR]: Second argument.');
+});
+
+Deno.test('an expected error does not hide a matching error outside the excerpt', async () => {
+  const error = await assertRejects(
+    () =>
+      readPage(CASES, ({ expected }) =>
+        expected
+          ? {
+            errors: [
+              { line: 0, from: 5, to: 7, message: 'TS2345 [ERROR]: Expected argument.' },
+              { message: 'TS2345 [ERROR]: Outside the shown lines.' },
+            ],
+          }
+          : ok),
+    Error,
+  );
+  assertStringIncludes(error.message, 'TS2345 [ERROR]: Outside the shown lines.');
+});
+
+Deno.test('nested code blocks inside a list and a blockquote are prepared', async () => {
+  const markdown = [
+    '- First step',
+    '',
+    '  ```ts',
+    '  const listValue = 1;',
+    '  ```',
+    '',
+    '> ```ts',
+    '> const quoteValue = 2;',
+    '> ```',
+    '',
+  ].join('\n');
+  const page = await readPage(markdown);
+  const prepared: CodeBlock[] = [];
+  const collect = (nodes: readonly unknown[]) => {
+    for (
+      const node of nodes as { type?: string; data?: { block?: CodeBlock }; children?: unknown[] }[]
+    ) {
+      if (node.type === 'code' && node.data?.block) prepared.push(node.data.block);
+      if (Array.isArray(node.children)) collect(node.children);
+    }
+  };
+  for (const block of page.blocks) collect(block.nodes);
+  const files = prepared.filter((item) => item.type === 'files');
+  assertEquals(files.length, 2);
+});
+
 Deno.test('a note that names nothing stops the build', async () => {
   for (
     const [markdown, message] of [

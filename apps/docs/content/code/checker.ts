@@ -147,8 +147,8 @@ export class CodeChecker implements AsyncDisposable {
         return { index, snippet, file, place };
       }));
       await Promise.all(placed.map(async ({ index, snippet, file, place }) => {
-        const message = `The block is no part of ${file}. Show lines of this file, or show the ` +
-          'complete file.';
+        const message = `This block does not match any part of ${file}. Show lines of this file, ` +
+          'or show the complete file.';
         checked[index] = place
           ? await readSnippet(server, file, snippet, place)
           : { errors: [{ message }], names: [], file, offset: 0 };

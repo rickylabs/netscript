@@ -70,7 +70,7 @@ Deno.test('a page does not see the code of the page before it', async () => {
 Deno.test('a block that its file does not have is an error', async () => {
   await inProject(async (check) => {
     const { snippets: [block] } = await check(code('remove(1);', { file: 'shop.ts' }));
-    assertStringIncludes(block.errors[0].message, 'The block is no part of shop.ts.');
+    assertStringIncludes(block.errors[0].message, 'This block does not match any part of shop.ts.');
   });
 });
 

@@ -166,9 +166,10 @@ async function showFullType(more: HTMLElement): Promise<void> {
 
 /** Show the definition from another file below the line with the name. */
 async function showDefinition(id: number): Promise<void> {
-  const { name } = open!;
+  const { name, view } = open!;
   const block = name.closest<HTMLElement>('.code-block')!;
   const { definitions } = await load(block);
+  if (open?.view !== view) return;
   const { file, href, lines } = definitions[id];
   close();
   block.querySelector('.code-definition')?.remove();
@@ -249,13 +250,37 @@ function move(name: HTMLElement, key: string): HTMLElement | undefined {
     .sort((a, b) => distance(a) - distance(b))[0];
 }
 
+function syncPre(pre: HTMLElement): void {
+  const names = select<HTMLElement>(pre, '[data-type]');
+  if (names.length === 0) return;
+  const shown = pre.getClientRects().length > 0;
+  const visible = shown ? names.filter((other) => other.getClientRects().length > 0) : names;
+  const current = pre.querySelector<HTMLElement>('[data-type][tabindex]');
+  if (current && visible.includes(current)) {
+    pre.removeAttribute('tabindex');
+    return;
+  }
+  for (const other of select<HTMLElement>(pre, '[data-type][tabindex]')) {
+    for (const attribute of ['tabindex', 'role', 'aria-haspopup', 'aria-expanded']) {
+      other.removeAttribute(attribute);
+    }
+  }
+  const first = visible[0];
+  if (first) {
+    setCurrent(first);
+    // The names move the code into view, so the block itself is no second stop.
+    pre.removeAttribute('tabindex');
+    if (!pre.dataset.arrowHint) {
+      pre.dataset.arrowHint = '1';
+      pre.ariaLabel += ', the arrow keys move between the names';
+    }
+  } else {
+    pre.tabIndex = 0;
+  }
+}
+
 for (const pre of select<HTMLElement>(document, '.code-block pre')) {
-  const first = pre.querySelector<HTMLElement>('[data-type]');
-  if (!first) continue;
-  setCurrent(first);
-  // The names move the code into view, so the block itself is no second stop.
-  pre.removeAttribute('tabindex');
-  pre.ariaLabel += ', the arrow keys move between the names';
+  syncPre(pre);
 }
 
 const nameOf = (event: Event) =>
@@ -324,8 +349,9 @@ function chooseFile(file: string): void {
       const selected = other === tab;
       other.ariaSelected = String(selected);
       other.tabIndex = selected ? 0 : -1;
-      document.getElementById(other.getAttribute('aria-controls')!)!
-        .toggleAttribute('data-selected', selected);
+      const panel = document.getElementById(other.getAttribute('aria-controls')!)!;
+      panel.toggleAttribute('data-selected', selected);
+      if (selected) select<HTMLElement>(panel, 'pre').forEach(syncPre);
     }
   }
 }
@@ -439,11 +465,15 @@ document.addEventListener('click', (event) => {
   } else if (show) {
     press(control);
     block.dataset.view = show;
+    if (open && block.contains(open.name)) close();
+    select<HTMLElement>(block, 'pre').forEach(syncPre);
   } else if (shown) {
     press(control);
     select(block, '.code-block__case').forEach((one, index) =>
       one.toggleAttribute('data-selected', index === Number(shown))
     );
+    if (open && block.contains(open.name)) close();
+    select<HTMLElement>(block, 'pre').forEach(syncPre);
   } else if (more !== undefined) showFullType(control);
   else if (definition) showDefinition(Number(definition));
   else if (cancel !== undefined) close(true);
