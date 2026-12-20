@@ -4,5 +4,6 @@
   "language": "tactile",
   "flavor": null,
   "density": "comfortable",
-  "sourceDensity": "Comfortable"
+  "sourceDensity": "Comfortable",
+  "style": "style-tactile"
 }

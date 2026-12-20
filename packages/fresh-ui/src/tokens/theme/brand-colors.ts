@@ -220,6 +220,7 @@ export function deriveBrandColors(input: BrandSchemeInput): BrandSchemeColors {
       ['switch-thumb', 'var(--ns-primary-fg)'],
       ['marker', 'var(--ns-ring)'],
       ['studio-signal-marker', 'var(--ns-ring)'],
+      ['tactile-glow-accent', hexAlphaOf(mixWithTransparent(primary, dark ? 0.55 : 0.45))],
     ]
   ) {
     if (themeColor(role)) base[`--ns-${role}`] = value;
