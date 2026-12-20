@@ -149,13 +149,12 @@ html[data-component-style='style-fluent'] .ns-card__header:has(> .shop-editor-st
   }
   & .ns-card__description { flex-basis: 100%; }
 }
+html[data-component-style='style-fluent'] .shop-tools > .shop-filters { flex-basis: min(100%, 18rem); }
 /* Fluent keeps editing and order selection side by side while both columns fit. */
 html[data-component-style='style-fluent'] .shop-page:has(> .shop-editor) {
   gap: var(--ns-space-4);
-  @media (width <= 40rem), (min-width: 84rem) {
-    & :is(.shop-editor, .shop-detail, .ns-detail-layout__aside) { display: contents; }
-    & .ns-detail-layout__aside > [role='alert'] { grid-column: 1 / -1; grid-row: 2; }
-  }
+  & :is(.shop-editor, .shop-detail, .ns-detail-layout__aside) { display: contents; }
+  & .ns-detail-layout__aside > [role='alert'] { grid-column: 1 / -1; grid-row: 2; }
   @media (min-width: 84rem) {
     grid-template-columns: minmax(0, 1.47fr) minmax(24rem, 1fr);
     align-items: start;

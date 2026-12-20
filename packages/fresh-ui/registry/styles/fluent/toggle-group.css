@@ -3,6 +3,8 @@
     gap: 0;
     background: transparent;
     flex-wrap: wrap;
+    min-inline-size: 0;
+    max-inline-size: 100%;
   }
   & .ns-toggle {
     position: relative;

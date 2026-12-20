@@ -1,0 +1,19 @@
+/* Disabled choices use a neutral brush, even when checked. */
+.ns-choice[data-disabled='true'] {
+  opacity: 1;
+  & :is(.ns-choice__label, .ns-choice__description) {
+    color: var(--ns-fluent-text-disabled, var(--ns-muted-fg));
+  }
+  & :disabled + :is(.ns-checkbox__indicator, .ns-switch__track) {
+    background: var(--ns-fluent-control-disabled, var(--ns-muted));
+    border-color: var(--ns-fluent-text-disabled, var(--ns-muted-fg));
+  }
+  & :disabled:checked + :is(.ns-checkbox__indicator, .ns-switch__track) {
+    border-color: transparent;
+    background: var(--ns-fluent-accent-disabled, var(--ns-muted));
+    color: var(--ns-fluent-text-on-accent-disabled, var(--ns-muted-fg));
+    & .ns-switch__thumb {
+      background: currentColor;
+    }
+  }
+}

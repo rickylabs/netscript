@@ -30,7 +30,7 @@
     border-color: var(--ns-fluent-stroke-on-accent, transparent);
     box-shadow: inset 0 -1px var(--ns-fluent-elevation-accent-bottom, var(--ns-border));
     &:active:not(:disabled, [aria-disabled='true']) {
-      background: color-mix(in srgb, var(--ns-primary) 88%, var(--ns-fg));
+      background: var(--ns-fluent-accent-tertiary, var(--ns-primary-hover));
       box-shadow: none;
     }
   }

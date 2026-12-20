@@ -209,6 +209,10 @@ export function deriveBrandColors(input: BrandSchemeInput): BrandSchemeColors {
     const [role, value] of [
       ['brand', 'var(--ns-primary)'],
       ['brand-fg', 'var(--ns-primary-fg)'],
+      ['fluent-accent-default', 'var(--ns-primary)'],
+      ['fluent-accent-secondary', 'var(--ns-primary-hover)'],
+      ['fluent-accent-tertiary', 'var(--ns-primary-hover)'],
+      ['fluent-text-accent', 'var(--ns-primary-text)'],
       ['fluent-badge-brand-fg', 'var(--ns-primary-text)'],
       ['fluent-badge-brand-bg', 'var(--ns-primary-subtle)'],
       ['fluent-badge-brand-border', 'var(--ns-primary-border)'],

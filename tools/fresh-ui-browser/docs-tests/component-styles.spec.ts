@@ -507,7 +507,26 @@ test(
     });
     await field.fill('ZX-129');
     if (!phone) {
-      await page.setViewportSize({ width: 1100, height: 900 });
+      for (const width of [1360, 1280, 1100]) {
+        await page.setViewportSize({ width, height: 900 });
+        const bounds = await page.locator('.shop-tools .ns-toggle-group').evaluate((group) => {
+          const last = group.querySelector('.ns-toggle:last-child')!;
+          return [last.getBoundingClientRect().right, group.getBoundingClientRect().right];
+        });
+        expect(bounds[0]).toBeLessThanOrEqual(bounds[1]);
+        const banner = await page.locator('.ns-alert[data-variant=warning]').boundingBox();
+        expect(banner!.y).toBeLessThan((await page.locator('.ns-stats-grid').boundingBox())!.y);
+        const fits = await page.locator('#order-search').evaluate((input: HTMLInputElement) => {
+          const style = getComputedStyle(input);
+          const ctx = document.createElement('canvas').getContext('2d')!;
+          ctx.font = style.font;
+          return ctx.measureText(input.placeholder).width <=
+            input.getBoundingClientRect().width - parseFloat(style.paddingLeft) -
+              parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) -
+              parseFloat(style.borderRightWidth);
+        });
+        expect(fits).toBe(true);
+      }
       const stacked = (await list.boundingBox())!;
       expect((await editor.boundingBox())!.y).toBeGreaterThan(
         stacked.y + stacked.height,
@@ -555,6 +574,24 @@ test('Fluent uses the chart palette, disabled accents and custom brand colors', 
     await brush('--ns-fluent-control-disabled'),
   );
   await expect(print.first()).toHaveCSS('color', await brush('--ns-fluent-text-disabled'));
+
+  for (const indicator of ['.ns-checkbox__indicator', '.ns-switch__track']) {
+    const control = page.locator('.shop-states :disabled:checked + ' + indicator);
+    await expect(control).toHaveCSS('background-color', await brush('--ns-fluent-accent-disabled'));
+  }
+  const input = page.locator('.shop-states .ns-input:disabled');
+  await expect(input).toHaveCSS('background-color', await brush('--ns-fluent-control-disabled'));
+  await expect(input).toHaveCSS('color', await brush('--ns-fluent-text-disabled'));
+  const error = page.locator('.ns-field__control:has(#email)');
+  expect(await error.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('!');
+  const save = page.getByRole('button', { name: 'Save customer', exact: true });
+  await save.hover();
+  await page.mouse.down();
+  try {
+    await expect(save).toHaveCSS('background-color', await brush('--ns-fluent-accent-tertiary'));
+  } finally {
+    await page.mouse.up();
+  }
 
   await page.goto('assets/fresh-ui/preview/?component=orders&theme=fluent&primary=%23b31b68');
   await expect(root).toHaveAttribute('data-preview-ready', 'orders');

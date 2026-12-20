@@ -39,3 +39,30 @@
     }
   }
 }
+
+/* Reserve the trailing edge for the error mark unless the caller supplied an icon. */
+.ns-field[data-state='invalid']:has(.ns-input[data-invalid='true']):not(:has([data-part='icon-end'])) {
+  & > .ns-field__control {
+    position: relative;
+    --ns-input-pad-end: var(--ns-space-8);
+    &::after {
+      content: '!' / '';
+      position: absolute;
+      pointer-events: none;
+      inset-inline-end: var(--ns-space-3);
+      inset-block: 0;
+      margin-block: auto;
+      text-align: center;
+      width: var(--ns-size-icon-sm);
+      height: var(--ns-size-icon-sm);
+      font: var(--ns-weight-strong) var(--ns-text-caption) / var(--ns-size-icon-sm)
+        var(--ns-font-label);
+      background: var(--ns-destructive);
+      color: var(--ns-destructive-fg);
+      border-radius: var(--ns-radius-full);
+    }
+  }
+  & > .ns-field__error-row .ns-field__error-icon {
+    display: none;
+  }
+}
