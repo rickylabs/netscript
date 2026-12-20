@@ -548,7 +548,13 @@ jobs:
 
       - name: Print failed E2E gate evidence
         if: failure() && env.RUN == 'true'
-        run: deno run --allow-read .llm/tools/e2e/print-failed-report-steps.ts .llm/tmp/e2e-report-scaffold-runtime-sqlite.json
+        shell: bash
+        run: |
+          for report in .llm/tmp/e2e-report-scaffold-runtime-sqlite{,-showcase,-analytics}.json; do
+            if [[ -f "$report" ]]; then
+              deno run --allow-read .llm/tools/e2e/print-failed-report-steps.ts "$report"
+            fi
+          done
 
       - name: Upload E2E report artifact
         if: always() && env.RUN == 'true'
