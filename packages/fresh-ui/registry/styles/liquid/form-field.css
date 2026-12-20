@@ -7,8 +7,12 @@
     font: var(--ns-weight-strong) var(--ns-text-caption) / var(--ns-leading-caption)
       var(--ns-font-label);
     color: var(--ns-muted-fg);
-    text-transform: uppercase;
+    text-transform: var(--ns-label-case);
     margin-block-end: var(--ns-space-1-5);
+
+    [data-theme='liquid'] & {
+      text-transform: uppercase;
+    }
   }
   & > :is(.ns-field, [data-scope='switch']) {
     align-items: center;
