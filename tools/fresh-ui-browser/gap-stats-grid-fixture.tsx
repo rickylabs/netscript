@@ -127,7 +127,7 @@ export function StatsGrids() {
         <Button type='button' variant='ghost' size='sm' data-after-stats>After metrics</Button>
         <output aria-label='Metric actions'>{actions}</output>
       </section>
-      <section id='stats-container' style={{ maxWidth: 330 }}>
+      <section id='stats-container' style={{ maxWidth: '330px' }}>
         <h2>Narrow container</h2>
         <StatsGrid columns={4}>
           <StatsGrid.Card label='First' value='1' />

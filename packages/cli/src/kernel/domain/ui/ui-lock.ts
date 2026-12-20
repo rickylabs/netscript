@@ -2,15 +2,20 @@ import { z } from 'zod';
 import { isUiRelativePath } from './ui-config.ts';
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
-/** Baseline content is copied source, never resolved request credentials. */
+/**
+ * Baseline content is copied source, never resolved request credentials. A managed file is
+ * generated and never counts as edited, so its hash is enough.
+ */
 export const UiLockedFileSchema = z.object({
   target: z.string().refine((path) =>
     isUiRelativePath(path) && path.split('/').some((part) => part !== '.')
   ),
   hash,
-  content: z.string(),
+  content: z.string().optional(),
   managed: z.boolean().default(false),
-}).strict();
+}).strict().refine((file) => file.managed || file.content !== undefined, {
+  message: 'An installed source file needs its baseline content',
+});
 /** Validate install history before trusting file ownership and edit detection. */
 export const UiLockSchema = z.object({
   version: z.literal(1),
@@ -35,7 +40,7 @@ export const UiLockSchema = z.object({
 
 /** Serializable provenance for all installed registry items. */
 export type UiLock = z.infer<typeof UiLockSchema>;
-/** Last installed file bytes and SHA-256 used to identify local edits. */
+/** Last installed source and its SHA-256, used to identify and show local edits. */
 export type UiLockedFile = z.infer<typeof UiLockedFileSchema>;
 
 /** Hash content using the Web Platform SHA-256 implementation. */

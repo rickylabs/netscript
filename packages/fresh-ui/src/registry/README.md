@@ -76,6 +76,31 @@ declarations, and `validateRegistry` and `validateRegistryItem` apply the same c
 tests also reject any rendered `data-x-*` attribute, slot or block that the rendering style has not
 declared.
 
+## Stylesheets of a style
+
+A source style redraws a shared component with one CSS file. `meta.netscriptStyleSheets` maps the
+component to a file of the style item that has no `target`. `getStyleSheets(item)` returns the
+validated map, and `validateRegistry` applies the same checks.
+
+- The installer writes the rules to the end of the component's own stylesheet.
+- Write only the rules that differ. A component without a file keeps the shared look.
+- Give a rule the selector of the shared rule that it replaces. It comes later in the file, so it
+  wins with the same weight, and the shared rules for variants, sizes and states keep their effect.
+  A heavier selector, for example `:root .ns-btn`, also overrides those.
+- A rule for one theme in a component stylesheet names the theme in `:root:where(…)`, so the theme adds
+  only the weight of `:root`.
+- A theme names its style as `meta.preset.style`. A theme without a style uses `style-utility`.
+
+A style keeps a list of the components that somebody looked at, in
+`registry/styles/<style>/coverage.json`. Each entry has a fingerprint of the component's contract and
+CSS. `deno task styles:check` fails when a component is new, changed or gone, and says where to look at
+it: in a screen of the theme builder, or on the component page of the docs. After you looked, run
+`deno task styles:seen <style> <component>`. The check covers the styles that a theme names, and the
+tests of the package run it.
+
+Keep every source file formatted with `deno fmt --line-width 100 --single-quote`. An app formats its
+own files, and a copy that the formatter changes would count as edited. A test of the CLI checks it.
+
 ## Composition seams
 
 Registry items record a layer as `meta.netscript.layer`: `2` for components and `3` for blocks.

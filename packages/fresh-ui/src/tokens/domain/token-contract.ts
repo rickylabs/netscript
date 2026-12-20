@@ -157,6 +157,8 @@ export interface TokenPreset {
   readonly sourceDensity: string;
   /** Supported root data-density value fixed by this preset. */
   readonly density: TokenDensity;
+  /** Registry item of the component style. A theme without one uses the shared component shapes. */
+  readonly style?: string;
 }
 
 /** Figma's export shape, kept independent of DTCG's type vocabulary. */

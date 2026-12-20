@@ -2,9 +2,12 @@
 import { notFound } from '@netscript/contracts';
 import type { ServiceHandlerContext } from '@netscript/service';
 import { v1 } from '@{{projectName}}/contracts';
-import { type SignIn, signedInAccount, SignInError } from '../application/accounts.ts';
+import { signedInAccount } from '../application/accounts.ts';
 import { CartError, type CheckoutUseCases } from '../application/checkout.ts';
+import { ProductError, type Products } from '../application/products.ts';
+import type { Reports } from '../application/reports.ts';
 import type { Shop } from '../application/shop.ts';
+import { type SignIn, SignInError } from '../application/sign-in.ts';
 import type { Storefront } from '../application/storefront.ts';
 import { CheckoutStepError } from '../domain/checkout.ts';
 import { OrderStepError } from '../domain/order.ts';
@@ -13,27 +16,32 @@ import { health } from './health.ts';
 export interface ShopV1Dependencies {
   readonly storefront: Storefront;
   readonly checkout: CheckoutUseCases;
+  readonly products: Products;
   readonly shop: Shop;
+  readonly reports: Reports;
   readonly signIn: SignIn;
 }
 
 /** The seller that the person works for. The contract lets only staff in. */
-function sellerOf({ principal }: ServiceHandlerContext): number {
+function employerOf({ principal }: ServiceHandlerContext) {
   const { seller } = signedInAccount(principal).account;
   if (!seller) throw new Error('This person does not work for a seller.');
-  return seller.id;
+  return seller;
 }
+const sellerOf = (context: ServiceHandlerContext): number => employerOf(context).id;
 
-export function createShopV1({ storefront, checkout, shop, signIn }: ShopV1Dependencies) {
+export function createShopV1(
+  { storefront, checkout, products, shop, reports, signIn }: ShopV1Dependencies,
+) {
   const contract = v1.shop.$context<ServiceHandlerContext>();
 
-  /** A request that the state of a cart or an order does not allow. */
+  /** A request that the state of a cart, an order or a product does not allow. */
   const refuse = (
     error: unknown,
     errors: Parameters<Parameters<typeof contract.orders.refund.handler>[0]>[0]['errors'],
   ): never => {
     const known = error instanceof CartError || error instanceof CheckoutStepError ||
-      error instanceof OrderStepError;
+      error instanceof OrderStepError || error instanceof ProductError;
     if (!known) throw error;
     const { message } = error;
     throw errors.VALIDATION_ERROR({ message, data: { formErrors: [message], fieldErrors: {} } });
@@ -109,10 +117,28 @@ export function createShopV1({ storefront, checkout, shop, signIn }: ShopV1Depen
       ),
     },
     products: {
-      list: contract.products.list.handler(({ context }) => shop.products(sellerOf(context))),
+      list: contract.products.list.handler(({ input, context }) =>
+        products.list(sellerOf(context), input)
+      ),
+      get: contract.products.get.handler(async ({ input, errors, context }) => {
+        const product = await products.find(sellerOf(context), input.id);
+        if (!product) notFound({ errors, resourceId: input.id, message: 'Product not found' });
+        return product;
+      }),
+      create: contract.products.create.handler(({ input, errors, context }) =>
+        products.create(sellerOf(context), input).catch((error) => refuse(error, errors))
+      ),
+      update: contract.products.update.handler(async ({ input, errors, context }) => {
+        const product = await products.update(sellerOf(context), input)
+          .catch((error) => refuse(error, errors));
+        if (!product) notFound({ errors, resourceId: input.id, message: 'Product not found' });
+        return product;
+      }),
     },
     customers: {
-      list: contract.customers.list.handler(({ context }) => shop.customers(sellerOf(context))),
+      list: contract.customers.list.handler(({ input, context }) =>
+        shop.customers(sellerOf(context), input)
+      ),
     },
     orders: {
       list: contract.orders.list.handler(({ input, context }) =>
@@ -125,11 +151,22 @@ export function createShopV1({ storefront, checkout, shop, signIn }: ShopV1Depen
       }),
       refund: contract.orders.refund.handler(async ({ input, errors, context }) => {
         const { name } = signedInAccount(context.principal).account;
-        const order = await shop.refund(sellerOf(context), input.id, { name, kind: 'authenticated' })
+        const order = await shop.refund(sellerOf(context), input.id, {
+          name,
+          kind: 'authenticated',
+        })
           .catch((error) => refuse(error, errors));
         if (!order) notFound({ errors, resourceId: input.id, message: 'Order not found' });
         return order;
       }),
+    },
+    reports: {
+      sales: contract.reports.sales.handler(({ input, context }) =>
+        reports.sales(employerOf(context), input.days)
+      ),
+      attention: contract.reports.attention.handler(({ context }) =>
+        reports.attention(employerOf(context))
+      ),
     },
     fulfilment: {
       advance: contract.fulfilment.advance.handler(async ({ input, errors }) => {

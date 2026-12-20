@@ -1,7 +1,7 @@
 import type { ComponentType } from 'preact';
 import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, type PresetCatalog } from './catalog.ts';
 
-/** A lazily imported preview module: a component example or a Northwind screen. */
+/** A lazily imported preview module: a component example or an Acme screen. */
 export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
 
 /** Builder-owned preview choices; the iframe URL carries the same values for a full page. */
@@ -195,27 +195,43 @@ export async function start(
       use();
     }, { capture: true, signal });
   }
+  /** Scroll to the part of the screen that the address names. */
+  const showPart = (): void => {
+    const part = new URLSearchParams(location.search).get('part');
+    if (part) document.getElementById(part)?.scrollIntoView();
+  };
+  let opened = 0;
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
-  const open = (screen: string): void => {
-    if (!loaders[screen]) return;
+  const open = (screen: string | null, part?: string | null): void => {
+    if (!screen || !loaders[screen]) return;
     if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
     const url = new URL(location.href);
     url.searchParams.set('component', screen);
+    if (part) url.searchParams.set('part', part);
+    else url.searchParams.delete('part');
     history.replaceState(null, '', url);
-    update({ component: screen }).catch(fail);
+    const id = ++opened;
+    update({ component: screen });
+    // Another theme can arrive before the screen is there, so this waits for the last update.
+    const shown = async (): Promise<void> => {
+      for (let last; last !== queue;) await (last = queue);
+      if (id === opened) showPart();
+    };
+    shown().catch(fail);
   };
   mount.addEventListener('click', (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
     if (!link) return;
     event.preventDefault();
-    open(new URLSearchParams(link.getAttribute('href')!.slice(1)).get('component')!);
+    const query = new URLSearchParams(link.getAttribute('href')!);
+    open(query.get('component'), query.get('part'));
   });
   addEventListener('ns-preview-navigate', (event) => open((event as CustomEvent<string>).detail));
   // Example forms demonstrate controls; submitting must not navigate the static preview.
   mount.addEventListener('submit', (event) => event.preventDefault());
   new ResizeObserver(resize).observe(document.body);
   // A theme that does not load leaves the default theme. The builder can still send another one.
-  await update({}).catch(fail);
+  await update({}).then(showPart).catch(fail);
   if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
 }
 

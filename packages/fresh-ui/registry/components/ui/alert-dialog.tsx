@@ -75,6 +75,7 @@ export function AlertDialog(
         disabled={disabled}
         class='ns-btn'
         data-variant='outline'
+        data-size='md'
         data-scope='alert-dialog'
         data-part='trigger'
       >
@@ -111,6 +112,7 @@ export function AlertDialog(
           <Dialog.Close
             class='ns-btn'
             data-variant='outline'
+            data-size='md'
             data-scope='alert-dialog'
             data-part='cancel'
             autoFocus

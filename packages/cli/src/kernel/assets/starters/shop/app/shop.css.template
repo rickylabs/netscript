@@ -14,105 +14,6 @@
   border: 1px solid var(--ns-border-strong, var(--ns-border));
 }
 .workspace-record-pagination { position: static; }
-.shop-account {
-  display: grid;
-  gap: .75rem;
-}
-.shop-account > div {
-  display: grid;
-  min-width: 0;
-  font-size: .8125rem;
-}
-.shop-account strong,
-.shop-account span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shop-account strong {
-  font-weight: 500;
-}
-.shop-account span {
-  color: var(--ns-muted-fg);
-}
-.shop-account form {
-  margin: 0;
-}
-.shop-sign-in {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  min-height: 100vh;
-  padding: 1.5rem;
-}
-.shop-sign-in > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.shop-sign-in > main {
-  align-self: center;
-  justify-self: center;
-  width: min(100%, 24rem);
-  padding-block: 3rem 8rem;
-}
-.shop-sign-in h1,
-.shop-inbox h1 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 500;
-  letter-spacing: -.02em;
-}
-.shop-sign-in main > p {
-  margin: .5rem 0 0;
-  color: var(--ns-muted-fg);
-  font-size: .875rem;
-  line-height: 1.6;
-}
-.shop-sign-in main > p strong {
-  color: var(--ns-fg);
-  font-weight: 500;
-}
-.shop-sign-in form {
-  display: grid;
-  gap: 1rem;
-  margin-top: 1.5rem;
-}
-.shop-sign-in .ns-alert {
-  margin-top: 1.5rem;
-}
-.shop-sign-in .shop-sign-in__other {
-  margin-top: .5rem;
-}
-.shop-code {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .25em;
-}
-.shop-inbox {
-  width: min(100% - 3rem, 40rem);
-  margin: 0 auto;
-  padding-block: 3rem;
-}
-.shop-inbox .workspace-muted {
-  margin: .25rem 0 0;
-  font-size: .875rem;
-}
-.shop-inbox article {
-  margin-top: 2rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--ns-border);
-}
-.shop-inbox h2 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 500;
-}
-.shop-inbox pre {
-  margin: 1rem 0 0;
-  font: inherit;
-  font-size: .875rem;
-  line-height: 1.6;
-  white-space: pre-wrap;
-}
 .shop-refund summary {
   cursor: pointer;
   font-size: .875rem;
@@ -125,4 +26,73 @@
 }
 .shop-refund form {
   margin: 0;
+}
+.shop-product-name {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.shop-product-name .store-picture,
+.workspace-section [data-scope='item'] .store-picture {
+  flex: none;
+  width: 2.25rem;
+  border-radius: var(--ns-radius-control, 0);
+}
+.shop-product-name a {
+  font-weight: 500;
+}
+.shop-product {
+  display: grid;
+  gap: 1.5rem;
+}
+.shop-product .workspace-section-heading p {
+  margin: .25rem 0 0;
+  max-width: 34rem;
+}
+.shop-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+}
+.shop-field-wide {
+  grid-column: 1 / -1;
+}
+.shop-cell {
+  display: grid;
+  gap: .25rem;
+  min-width: 0;
+}
+/* A message below one field does not move the other fields of the row. */
+.shop-variants [data-part='cell'] {
+  vertical-align: baseline;
+}
+.shop-cell-price,
+.shop-cell-stock {
+  width: 7rem;
+}
+.shop-cell-price input,
+.shop-cell-stock input {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.shop-more {
+  margin-top: 1rem;
+}
+.shop-more summary {
+  cursor: pointer;
+  font-size: .875rem;
+}
+.shop-more[open] summary {
+  margin-bottom: 1.25rem;
+}
+.shop-preview .store-picture {
+  max-width: 16rem;
+}
+@media (max-width: 640px) {
+  .shop-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shop-cell {
+    width: 100%;
+  }
 }

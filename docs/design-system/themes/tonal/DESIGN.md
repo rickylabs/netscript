@@ -469,5 +469,5 @@ not. Hit targets: 40px buttons and checkbox targets, 48px toolbar actions, 72px 
   Anchor.
 - **Fonts and icons:** Roboto Flex (OFL, Google Fonts) and Geist Mono (OFL); Lucide-style icons
   (ISC).
-- **Invented fixture content:** Northwind data, customers, order IDs, amounts, "Importing
+- **Invented fixture content:** the sample store, customers, order IDs, amounts, "Importing
   marketplace orders · 214 of 314".

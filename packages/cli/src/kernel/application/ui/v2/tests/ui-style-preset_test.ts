@@ -12,6 +12,7 @@ import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs
 import { PathContainmentError } from '../../../../domain/errors/path-containment-error.ts';
 import { TOKEN_CONFIG_FILE } from '../../../../domain/tokens/token-config.ts';
 import { UiConfigSchema } from '../../../../domain/ui/ui-config.ts';
+import { uiContentHash } from '../../../../domain/ui/ui-lock.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { encodeUiPreset } from '../../../../domain/ui/ui-preset.ts';
 import { DEFAULT_UI_INIT_ITEMS } from '../../registry.ts';
@@ -170,8 +171,8 @@ Deno.test('token-only preset application delegates to S1 and preserves app code,
   assertEquals(
     themeLock.items['theme-studio-utility'].files.filter((file) =>
       file.managed && file.target.endsWith('tokens.css')
-    ).map((file) => file.content),
-    ['studio-utility:tokens.css'],
+    ).map((file) => file.hash),
+    [await uiContentHash('studio-utility:tokens.css')],
   );
   assertEquals(await fs.readFile('/app/components/ui/button.tsx'), 'app-customized component');
   assertEquals(await fs.readFile('/app/assets/fonts.json'), 'app fonts');

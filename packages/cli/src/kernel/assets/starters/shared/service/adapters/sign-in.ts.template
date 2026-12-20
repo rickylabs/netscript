@@ -2,41 +2,47 @@
  * Sign-in with a code by email, and the sessions that follow.
  *
  * Better Auth keeps the users, codes and sessions in the project database. Its own web endpoints
- * stay inside this file, so the shop contract is the only way in.
+ * stay inside this file, so the contract of the service is the only way in.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createBetterAuthAuthenticator, createNetscriptBetterAuth } from '@netscript/auth-better-auth';
+import {
+  createBetterAuthAuthenticator,
+  createNetscriptBetterAuth,
+} from '@netscript/auth-better-auth';
 import { createNetscriptEmailOtpPlugin } from '@netscript/auth-better-auth/passwordless';
-import type { AuthenticatorPort } from '@netscript/service/auth';
+import type { AuthenticatorPort, Principal } from '@netscript/service/auth';
 import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
 import type { PrismaClient } from '@database';
-import { accountPrincipal, type SignIn, SignInError } from '../application/accounts.ts';
+import { type SignIn, SignInError } from '../application/sign-in.ts';
 import type { Mail } from './mail.ts';
 
 const MINUTE = 60_000;
 const CODE_MINUTES = 10;
 const SESSION_DAYS = 7;
-/** Limits for each email address. Add a limit for each visitor before you publish the shop. */
+/** Limits for each email address. Add a limit for each visitor before you publish the app. */
 const LIMITS = {
   code: { limit: 5, windowMs: 15 * MINUTE },
   try: { limit: 10, windowMs: 15 * MINUTE },
 } as const;
 
 /** Better Auth only sees requests from this file, so its address never leaves the service. */
-const ADDRESS = 'http://shop.internal';
+const ADDRESS = 'http://sign-in.internal';
 const COOKIE = 'session';
 
 export interface SignInOptions {
   readonly database: PrismaClient;
   readonly mail: Mail;
-  readonly shopName: string;
+  /** The name of the app, for the text of the email. */
+  readonly appName: string;
   /** Private keys of this installation, one for each purpose. */
   readonly key: (purpose: string) => Promise<string>;
+  /** Who a person is for this service, or undefined when the account is gone. */
+  readonly identify: (userId: string, session: string) => Promise<Principal | undefined>;
 }
 
-export async function createSignIn({ database, mail, shopName, key }: SignInOptions): Promise<
-  { signIn: SignIn; authenticator: AuthenticatorPort }
-> {
+export async function createSignIn(
+  { database, mail, appName, key, identify }: SignInOptions,
+): Promise<{ signIn: SignIn; authenticator: AuthenticatorPort }> {
   /** The email of the call that runs now. Two calls for the same address can overlap. */
   const delivery = new AsyncLocalStorage<{ failed: boolean }>();
   const auth = createNetscriptBetterAuth({
@@ -70,8 +76,8 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
       expiresInSeconds: CODE_MINUTES * 60,
       allowAwaitedDispatch: true,
       renderMessage: ({ otp }) => ({
-        subject: `${otp} is your code for ${shopName}`,
-        text: `Your code is ${otp}.\n\nEnter it on the sign-in page of ${shopName}. ` +
+        subject: `${otp} is your code for ${appName}`,
+        text: `Your code is ${otp}.\n\nEnter it on the sign-in page of ${appName}. ` +
           `It works for ${CODE_MINUTES} minutes.\n\n` +
           'If you did not ask for a code, you can ignore this email.',
       }),
@@ -91,7 +97,7 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
   async function limit(kind: keyof typeof LIMITS, email: string): Promise<void> {
     const now = Date.now();
     const { allowed, resetAt } = await limits.consume({
-      key: `${kind}:${email}`,
+      key: `${kind}:${email.toLowerCase()}`,
       ...LIMITS[kind],
       now,
     });
@@ -108,7 +114,7 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
     signIn: {
       async requestCode(email) {
         if (mail.mode === 'off') {
-          throw new SignInError('no-email', 'The shop cannot send email yet.');
+          throw new SignInError('no-email', 'This app cannot send email yet.');
         }
         await limit('code', email);
         const sent = { failed: false };
@@ -127,7 +133,9 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
         await limit('try', email);
         const response = await call('/sign-in/email-otp', { email, otp: code });
         if (response.status >= 500) throw new Error(`Sign-in failed (${response.status}).`);
-        const cookie = response.headers.getSetCookie().find((value) => value.startsWith(`${COOKIE}=`));
+        const cookie = response.headers.getSetCookie().find((value) =>
+          value.startsWith(`${COOKIE}=`)
+        );
         if (!response.ok || !cookie) {
           throw new SignInError('wrong-code', 'The code is wrong or too old.');
         }
@@ -162,28 +170,8 @@ export async function createSignIn({ database, mail, shopName, key }: SignInOpti
           throw new Error('The session could not be read.');
         }
         const { subject, claims } = result.principal;
-        const user = await database.authUser.findUnique({
-          where: { id: subject },
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            // A person can work for several sellers. The back office opens the first one.
-            memberships: {
-              select: { seller: { select: { id: true, name: true } } },
-              orderBy: { sellerId: 'asc' },
-              take: 1,
-            },
-          },
-        });
-        if (!user) return { ok: false, reason: 'account_missing' };
-        const { memberships: [membership], ...person } = user;
-        const account = {
-          ...person,
-          name: person.name || person.email,
-          seller: membership?.seller ?? null,
-        };
-        return { ok: true, principal: accountPrincipal(account, String(claims.sessionId)) };
+        const principal = await identify(subject, String(claims.sessionId));
+        return principal ? { ok: true, principal } : { ok: false, reason: 'account_missing' };
       },
     },
   };

@@ -490,6 +490,6 @@ rendered pixels.
 - **References:** Gumroad (`github.com/antiwork/gumroad`, MIT; `app/javascript/components/ui/*`),
   neobrutalism.dev (MIT, `ekmas/neobrutalism-components`). What is taken and what must not be copied
   is listed under _Overview_ → Anchor.
-- **Demo content:** the "Northwind" store, orders SO-10477…SO-10482, customer names and emails, all
+- **Demo content:** the sample store, orders SO-10477…SO-10482, customer names and emails, all
   amounts, KPI values and deltas, activity entries and the AUTUMN24 code are invented demo data from
   the shared Orders fixture.

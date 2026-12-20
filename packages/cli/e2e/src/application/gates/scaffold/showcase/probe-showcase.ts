@@ -1,5 +1,6 @@
 import { resolveResourceUrlsFromAppHost } from '../generated-app-endpoint.ts';
 import { z } from 'zod';
+import { probeProducts } from './probe-products.ts';
 import { buyWithoutAccount, probeLastItem } from './probe-storefront.ts';
 import {
   assert,
@@ -15,7 +16,7 @@ const orderRowsSchema = z.array(
 );
 const recordsSchema = z.object({
   state: z.literal('ready'),
-  total: z.literal(40),
+  total: z.literal(482),
   rows: z.array(
     z.object({ id: z.string(), reference: z.string().regex(/^SO-/), status: z.string() }),
   ).min(2),
@@ -88,7 +89,7 @@ async function probeAccess(base: string): Promise<Visitor> {
   );
   const customer = await signIn(base, 'maya@example.com', '/admin/orders');
   const closed = await redirectOf(customer, '/admin/orders');
-  assert(closed && closed.startsWith('/sign-in'), 'A customer reached the back office');
+  assert(closed === '/no-access', 'A customer reached the back office');
   assert(
     (await customer.html(closed)).includes('No access to the back office'),
     'A customer does not learn why the back office stays closed',
@@ -120,7 +121,7 @@ export async function probeShowcase(
   const staff = await probeAccess(base);
   const records = await eventually(
     async () => recordsSchema.parse(await staff.json('/admin/orders')),
-    (value) => value.total === 40,
+    (value) => value.total === 482,
     'Seeded orders did not render',
   );
   assert(
@@ -138,6 +139,11 @@ export async function probeShowcase(
       `${path}: saved catalogue content did not render`,
     );
   }
+  const overview = await staff.html('/admin?days=90');
+  for (const text of ['Refund rate', 'Needs attention', 'Best sellers', 'Background jobs']) {
+    assert(overview.includes(text), `The overview does not show "${text}"`);
+  }
+  assert(!overview.includes('not available'), 'The figures of the overview are not available');
   const assistant = await staff.html('/admin/ai');
   const credentialPresent = [
     'ANTHROPIC_API_KEY',
@@ -244,6 +250,7 @@ export async function probeShowcase(
     'The customer does not see that the order was shipped',
   );
   await probeLastItem(base, staff);
+  await probeProducts(base, staff);
   console.log(
     JSON.stringify({
       gate: 'showcase.walkthrough',
@@ -252,6 +259,7 @@ export async function probeShowcase(
       seededOrders: records.total,
       catalogue: 'rendered',
       checkout: ['placed', 'declined', 'sold-out', 'refunded'],
+      products: ['changed', 'added'],
       worker: 'completed',
       saga: ['order', 'payment', 'shipping'],
       webhook: 'executed',

@@ -9,7 +9,8 @@
   border: var(--ns-border-width) solid var(--ns-component-input-border);
   border-radius: var(--ns-component-input-radius);
   padding-block: var(--ns-space-2);
-  padding-inline: var(--ns-input-pad-start, var(--ns-space-3)) var(--ns-input-pad-end, var(--ns-space-3));
+  padding-inline: var(--ns-input-pad-start, var(--ns-space-3)) var(--ns-input-pad-end,
+    var(--ns-space-3));
   transition: border-color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
     box-shadow var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
 }
@@ -93,7 +94,7 @@
   inset-inline: auto var(--ns-control-padding-x);
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & :is([data-scope='input'], [data-scope='textarea'], [data-scope='select'])[data-part='root'] {
     font-family: var(--ns-font-sans);

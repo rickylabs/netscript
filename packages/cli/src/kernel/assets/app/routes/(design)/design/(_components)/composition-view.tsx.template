@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import type { VNode } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { Badge, Button } from '@app/components/ui/mod.ts';
@@ -338,11 +339,11 @@ export default function DesignCompositionView({ themeLabel }: { themeLabel: stri
               {DOS_AND_DONTS.map((pair) => (
                 <div key={pair.doText} class='ns-rules-dodont__pair'>
                   <p class='ns-rules-do'>
-                    <span aria-hidden='true'>✓</span>
+                    <Icon name='check' />
                     {pair.doText}
                   </p>
                   <p class='ns-rules-dont'>
-                    <span aria-hidden='true'>✕</span>
+                    <Icon name='x' />
                     {pair.dontText}
                   </p>
                 </div>

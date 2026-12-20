@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Badge, Breadcrumb, SidebarShell } from '@app/components/ui/mod.ts';
 import SidebarToggle from '@app/islands/ui/SidebarToggle.tsx';
 import ThemeToggle from '@app/islands/ui/ThemeToggle.tsx';
@@ -9,17 +10,17 @@ const DESIGN_NAVIGATION = [
   {
     label: 'Reference',
     items: [
-      { href: appRoutes.designTokens.href(), label: 'Tokens', icon: '◧', matchPrefix: true },
+      { href: appRoutes.designTokens.href(), label: 'Tokens', icon: <Icon name='circle-dot' />, matchPrefix: true },
       {
         href: appRoutes.designComponents.href(),
         label: 'Components',
-        icon: '▣',
+        icon: <Icon name='square' />,
         matchPrefix: true,
       },
       {
         href: appRoutes.designComposition.href(),
         label: 'Composition',
-        icon: '◰',
+        icon: <Icon name='copy' />,
         matchPrefix: true,
       },
     ],
@@ -27,7 +28,7 @@ const DESIGN_NAVIGATION = [
   {
     label: 'App',
     items: [
-      { href: appRoutes.home.href(), label: 'Home', icon: '◫', matchPrefix: false },
+      { href: appRoutes.home.href(), label: 'Home', icon: <Icon name='globe' />, matchPrefix: false },
     ],
   },
 ] as const;

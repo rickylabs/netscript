@@ -269,6 +269,12 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(page.locator('[data-diff-config]')).toContainText(
     '"settings": { "primary": "#0b5fff" }',
   );
+  // The own color replaces the accent of the theme, so the page does not name both.
+  await expect(page.locator('[data-current="accent"]')).toHaveText('Your color');
+  await expect(page.locator('[data-diff-row="accent"]')).toBeHidden();
+  await expect(page.locator('[data-diff-summary]')).toHaveText(
+    '1 of 7 settings differ from the default, Studio Utility.',
+  );
   await expect(page).toHaveURL(/[?&]preset=ns2_studio-utility\.primary-0b5fff$/);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
@@ -571,7 +577,7 @@ test('every registered preset renders in the builder in light and dark', async (
       await expect(root).toHaveAttribute('data-preset', preset.id);
       await expect(root).toHaveAttribute('data-scheme', scheme);
       await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-      await expect(frame.locator('#preview .nw-app')).toHaveCount(1);
+      await expect(frame.locator('#preview .shop-app')).toHaveCount(1);
       const state = await root.evaluate((html) => ({
         sheet: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
           .some((link) =>
@@ -725,13 +731,13 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   // A click that comes before the components waits for them.
   await page.reload();
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  await frame.locator('.nw-search').evaluate((node) => (node as HTMLElement).click());
+  await frame.locator('.shop-search').evaluate((node) => (node as HTMLElement).click());
   await expect(root).toHaveAttribute('data-preview-ready', 'command');
 
   // Another first screen replaces the finished one.
   await page.goto('assets/fresh-ui/screens/?component=orders');
   await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
-  await expect(page.locator('#preview .nw-app')).toHaveCount(1);
+  await expect(page.locator('#preview .shop-app')).toHaveCount(1);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders');
 
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: page.url() });
@@ -839,6 +845,132 @@ test('a shared theme does not show the default theme first', async ({ page }) =>
   release();
   await expect(frame.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(root).toHaveAttribute('data-flavor', 'cloud');
+});
+
+test('the components screen shows an open dialog and menu that also work', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('assets/fresh-ui/screens/?component=components');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(page.locator('#preview .shop-grid > *')).toHaveCount(15);
+  expect(await page.evaluate(() => [scrollY, document.activeElement === document.body])).toEqual([
+    0,
+    true,
+  ]);
+  expect(await root.evaluate((html) => html.scrollWidth <= html.clientWidth)).toBe(true);
+
+  // Closed, the dialog stands on the page, but no key or click reaches its buttons.
+  const dialog = page.locator('.shop-stage dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveJSProperty('open', false);
+  await expect(dialog).toHaveJSProperty('inert', true);
+  const open = page.getByRole('button', { name: 'Open as a dialog' });
+  // It stands on the dark ground behind the dialog, so it needs a ground of its own.
+  await expect(open).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await open.click();
+  await expect(dialog).toHaveJSProperty('open', true);
+  await expect(dialog).toHaveJSProperty('inert', false);
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveJSProperty('open', false);
+  await expect(dialog).toHaveJSProperty('inert', true);
+  await expect(open).toBeFocused();
+
+  const menu = page.locator('.shop-still-menu .ns-menu-items__content');
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveJSProperty('inert', true);
+  const actions = page.getByRole('button', { name: 'Actions', exact: true });
+  await actions.click();
+  await expect(actions).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toHaveJSProperty('inert', false);
+  await expect(menu.getByRole('menuitem', { name: 'Edit order' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(actions).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toHaveJSProperty('inert', true);
+
+  // An entry of the navigation leads to the part that shows it.
+  await page.goto('assets/fresh-ui/screens/?component=orders');
+  await expect(root).toHaveAttribute('data-preview-ready', 'orders');
+  await page.locator('a[href="?component=components&part=products"]').evaluate((link) =>
+    (link as HTMLElement).click()
+  );
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await expect(page.locator('#products')).toBeInViewport();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  expect(new URL(page.url()).searchParams.get('part')).toBe('products');
+  expect(errors).toEqual([]);
+});
+
+test('the components screen names its messages and filters its products', async ({ page }) => {
+  await page.goto('assets/fresh-ui/screens/?component=components');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'components');
+  const email = page.getByRole('textbox', { name: 'Email' });
+  await expect(email).toHaveAccessibleDescription('Enter a complete email address.');
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('textbox', { name: 'Note' }))
+    .toHaveAccessibleDescription('Only your team can read this. 33 / 200');
+
+  const products = page.locator('#products');
+  const name = products.locator('strong');
+  await expect(name).toHaveCount(6);
+  await products.getByRole('button', { name: 'Sold out' }).click();
+  await expect(name).toHaveText(['Brass candlestick']);
+  await expect(products.getByText('1 of 5')).toBeVisible();
+
+  const highest = page.getByRole('slider', { name: 'Highest price' });
+  await highest.press('ArrowRight');
+  await expect(page.getByText('$40 to $145')).toBeVisible();
+});
+
+test('amounts and states keep their place in the theme with the widest text', async ({ page }) => {
+  await page.goto('assets/fresh-ui/screens/?component=components&theme=studio-atelier');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'components');
+  await page.evaluate(() => document.fonts.ready);
+  const broken = await page.locator('.shop-page').evaluate((root) => {
+    const lines = (node: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set([...range.getClientRects()].map(({ bottom }) => Math.round(bottom))).size;
+    };
+    const amounts = [...root.querySelectorAll('.shop-num')].filter((node) =>
+      lines(node) > 1 ||
+      node.getBoundingClientRect().right > node.parentElement!.getBoundingClientRect().right + 1
+    );
+    const cells = [...root.querySelectorAll('.shop-states td > *')].filter((node) =>
+      node.getBoundingClientRect().right > node.parentElement!.getBoundingClientRect().right + 1 ||
+      node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline'
+    );
+    return [...amounts, ...cells].map((node) => node.textContent);
+  });
+  expect(broken).toEqual([]);
+  // On a phone the name of the state stands beside each control, because the header is gone.
+  const named = await page.locator('.shop-states').evaluate((table) =>
+    getComputedStyle(table.querySelector('thead')!).display !== 'none' ||
+    [...table.querySelectorAll('td[data-label]')].every((cell) =>
+      getComputedStyle(cell, '::before').content === `"${cell.getAttribute('data-label')}"`
+    )
+  );
+  expect(named).toBe(true);
+});
+
+test('the command palette of the preview shows its whole placeholder', async ({ page }) => {
+  await page.goto('assets/fresh-ui/screens/?component=command');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'command');
+  const palette = page.locator('.shop-command-layer .ns-cmdk');
+  const [width, room] = await palette.evaluate((node) => [
+    node.getBoundingClientRect().width,
+    node.closest('.shop-command-layer')!.clientWidth,
+  ]);
+  expect(width).toBeGreaterThan(Math.min(590, room - 40));
+  expect(
+    await palette.getByRole('combobox').evaluate((node) => {
+      const input = node as HTMLInputElement;
+      input.value = input.placeholder;
+      return input.scrollWidth <= input.clientWidth;
+    }),
+  ).toBe(true);
 });
 
 test('builder initial requests obey payload budgets and defer the catalog, codec and unrelated previews', async ({ page }) => {

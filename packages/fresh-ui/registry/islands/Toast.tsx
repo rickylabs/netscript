@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon, type IconName } from '@netscript/fresh-ui/primitives';
-import { type RegistryToast, type RegistryToastType, stripToastFromUrl } from '../lib/toast.ts';
+import { stripToastFromUrl } from '../lib/toast.ts';
+import type { RegistryToast, RegistryToastType } from '../lib/toast.ts';
 
 interface ToastSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   type: RegistryToastType;

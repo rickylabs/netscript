@@ -91,12 +91,13 @@ export const ICON_LIBRARIES = [
 ] as const;
 export const DEFAULT_ICON_LIBRARY = 'lucide';
 
-/** Northwind screens rendered by the builder preview, each loaded on demand. */
+/** Acme screens rendered by the builder preview, each loaded on demand. */
 export const SCREENS = [
   { id: 'overview', label: 'Overview' },
   { id: 'orders', label: 'Orders' },
   { id: 'order', label: 'Order' },
-  { id: 'command', label: '⌘K' },
+  { id: 'components', label: 'Components' },
+  { id: 'command', label: 'Search' },
 ] as const;
 export const DEFAULT_SCREEN = 'overview';
 /** HTML of the default screen, which the site build renders for the builder. */
@@ -107,7 +108,7 @@ export const SCREENS_URL: string = `${PREVIEW_ROOT}screens/`;
 /** Groups, in display order, matching the preset table in the theme guide. */
 export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [
   { id: 'studio', label: 'Studio flavors' },
-  { id: 'language', label: 'Languages' },
+  { id: 'language', label: 'More styles' },
   { id: 'platform', label: 'Platform copies and the earlier default' },
 ];
 

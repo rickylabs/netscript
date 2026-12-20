@@ -19,6 +19,7 @@ export const appRoutes = {
   signIn: routes.signIn.$route,
   signOut: routes.signOut.$route,
   inbox: routes.inbox.$route,
+  noAccess: routes.noAccess.$route,
   health: routes.health.$route,
   // The back office.
   dashboard: routes.admin.$route,
@@ -26,6 +27,8 @@ export const appRoutes = {
   record: routes.admin.orders.$id.$route,
   customers: routes.admin.customers.$route,
   products: routes.admin.products.$route,
+  newProduct: routes.admin.products.new.$route,
+  editProduct: routes.admin.products.$id.$route,
   assistant: routes.admin.ai.$route,
   settings: routes.admin.settings.$route,
   systemHealth: routes.admin.health.$route,

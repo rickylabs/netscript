@@ -1,29 +1,8 @@
-/** Sign-in, sign-out and the person behind a request. Server only. */
-import { getServiceUrl } from '@netscript/sdk/discovery';
-import { z } from 'zod';
-import {
-  type Account,
-  EmailSchema,
-  SignInCodeSchema,
-} from '../../../contracts/versions/v1/shop.contract.ts';
-import { localServices } from './scaffold-service-context.ts';
-import {
-  endSession,
-  forgetEmail,
-  isLocalHost,
-  isLocalRequest,
-  pendingEmail,
-  rememberEmail,
-  sessionToken,
-  startSession,
-} from './session.ts';
-import { callContext, explain, problem, redirect, refuseForeign, shopClient } from './shop.ts';
-
-/** What the sign-in page shows. */
-export type SignInView =
-  | { step: 'email'; email?: string; error?: string }
-  | { step: 'code'; email: string; error?: string }
-  | { step: 'no-access'; email: string };
+/** The person behind a request, and the page where they start. Server only. */
+import type { Account } from '../../../contracts/versions/v1/shop.contract.ts';
+import { problem } from './calls.ts';
+import { pageOfRequest, sessionToken } from './session.ts';
+import { shopClient } from './shop.ts';
 
 /** The person who is signed in. A session that ended is the same as no session. */
 export async function loadAccount(request: Request): Promise<Account | undefined> {
@@ -37,111 +16,9 @@ export async function loadAccount(request: Request): Promise<Account | undefined
   }
 }
 
-/** The page that the visitor asked for before the sign-in. Addresses of other sites do not count. */
-export function nextPage(request: Request): string | undefined {
-  const { origin, searchParams } = new URL(request.url);
-  const next = searchParams.get('next') ?? '';
-  if (!URL.canParse(next, origin)) return undefined;
-  const url = new URL(next, origin);
-  const known = url.origin === origin && /^\/(admin|orders)(\/|$)/.test(url.pathname);
-  return known ? url.pathname + url.search : undefined;
-}
+/** The page that the visitor asked for before the sign-in. */
+export const requestedPage = (request: Request): string | undefined =>
+  pageOfRequest(request, /^\/(admin|orders)(\/|$)/);
 
-/** Show the step that the visitor has reached. */
-export async function openSignIn(request: Request): Promise<Response | SignInView> {
-  // Show the form while the shop service starts. Sending it explains the problem.
-  const account = await loadAccount(request).catch(() => undefined);
-  if (account) {
-    const next = nextPage(request) ?? (account.seller ? '/admin' : '/orders');
-    const closed = !account.seller && next.startsWith('/admin');
-    return closed ? { step: 'no-access', email: account.email } : redirect(next);
-  }
-  const email = pendingEmail(request);
-  return email ? { step: 'code', email } : { step: 'email' };
-}
-
-/** Handle a form of the sign-in page. */
-export async function submitSignIn(request: Request): Promise<Response | SignInView> {
-  const foreign = refuseForeign(request);
-  if (foreign) return foreign;
-  const form = await request.formData();
-  const here = new URL(request.url);
-  const headers = new Headers();
-  const { client, context } = shopClient(request);
-
-  if (form.has('restart')) {
-    forgetEmail(headers);
-    return redirect(here.pathname + here.search, headers);
-  }
-
-  const waiting = pendingEmail(request);
-  if (form.has('code') && waiting) {
-    const code = SignInCodeSchema.safeParse(String(form.get('code')).replace(/\s/g, ''));
-    if (!code.success) return { step: 'code', email: waiting, error: 'The code has 6 digits.' };
-    try {
-      const session = await client.account.signIn({ email: waiting, code: code.data }, { context });
-      startSession(request, headers, session);
-    } catch (error) {
-      return { step: 'code', email: waiting, error: explain(error) };
-    }
-    forgetEmail(headers);
-    // Without a wish, this page decides again: it knows now who the person is.
-    return redirect(nextPage(request) ?? here.pathname, headers);
-  }
-
-  const text = String(form.get('email') ?? '').trim();
-  const email = EmailSchema.safeParse(text);
-  if (!email.success) return { step: 'email', email: text, error: 'Enter an email address.' };
-  try {
-    await client.account.requestCode({ email: email.data }, { context });
-  } catch (error) {
-    return { step: 'email', email: text, error: explain(error) };
-  }
-  rememberEmail(request, headers, email.data);
-  return redirect(here.pathname + here.search, headers);
-}
-
-export async function signOut(request: Request): Promise<Response> {
-  const foreign = refuseForeign(request);
-  if (foreign) return foreign;
-  if (sessionToken(request)) {
-    const { client, context } = shopClient(request);
-    // The browser forgets the session in any case. The session itself ends after seven days.
-    await client.account.signOut(undefined, { context }).catch((error) => {
-      if (problem(error, 'status') !== 401) console.error('The session is still open', error);
-    });
-  }
-  const headers = new Headers();
-  endSession(headers);
-  return redirect('/sign-in', headers);
-}
-
-const inboxSchema = z.array(z.object({
-  id: z.string(),
-  to: z.string(),
-  subject: z.string(),
-  text: z.string(),
-  sentAt: z.string(),
-}));
-
-export type Inbox = z.infer<typeof inboxSchema>;
-
-/**
- * Email that stayed on this computer, or undefined when the shop sends real email.
- *
- * Only the development server reads it, and only while this computer alone can reach that server.
- * See `vite.config.ts`, and `adapters/mail.ts` in the shop service.
- */
-export async function loadInbox(request: Request): Promise<Inbox | undefined> {
-  if (import.meta.env?.NETSCRIPT_BUILD || localServices.has('shop')) return undefined;
-  if (!isLocalHost(String(import.meta.env?.NETSCRIPT_VITE_HOST))) return undefined;
-  if (!isLocalRequest(request)) return undefined;
-  try {
-    const response = await fetch(new URL('/inbox', getServiceUrl('shop')), callContext(request));
-    if (response.ok) return inboxSchema.parse(await response.json());
-    await response.body?.cancel();
-  } catch (error) {
-    console.error('The local inbox could not be read', error);
-  }
-  return undefined;
-}
+/** The first page after the sign-in. */
+export const startPage = ({ seller }: Account): string => seller ? '/admin' : '/orders';

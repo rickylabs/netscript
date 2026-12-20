@@ -1,0 +1,136 @@
+import { assertEquals } from '@std/assert';
+import type { OrderStatus } from '@{{projectName}}/contracts';
+import {
+  type ReportedOrder,
+  type ReportedSale,
+  reportPeriods,
+  salesReport,
+} from './report.ts';
+
+const now = new Date('2026-03-10T09:30:00Z');
+const periods = reportPeriods(7, now);
+
+const order = (
+  day: string,
+  amount: number,
+  status: OrderStatus = 'paid',
+  country = 'Switzerland',
+): ReportedOrder => ({ createdAt: new Date(`2026-${day}Z`), amount, status, country });
+
+const sale = (id: number, units: number, unitPrice: number): ReportedSale => ({
+  product: { id, name: `Product ${id}`, category: id < 3 ? 'Lighting' : 'Textiles', image: null },
+  units,
+  unitPrice,
+});
+
+const report = (
+  orders: ReportedOrder[],
+  ordersBefore: ReportedOrder[] = [],
+  sales: ReportedSale[] = [],
+  salesBefore: ReportedSale[] = [],
+) =>
+  salesReport({
+    days: 7,
+    currency: 'USD',
+    periods,
+    current: { orders, sales },
+    before: { orders: ordersBefore, sales: salesBefore },
+  });
+
+Deno.test('a report ends now, and the period before ends at the same time of the day', () => {
+  assertEquals(periods, {
+    current: { from: new Date('2026-03-04T00:00:00Z'), to: now },
+    before: {
+      from: new Date('2026-02-25T00:00:00Z'),
+      to: new Date('2026-03-03T09:30:00Z'),
+    },
+  });
+});
+
+Deno.test('a report has one row for each day, also without an order', () => {
+  const { daily } = report(
+    [order('03-04T00:00', 100), order('03-10T09:30', 200), order('03-10T01:00', 50, 'pending')],
+    [order('02-25T23:59', 70)],
+  );
+  assertEquals(daily.map(({ day }) => day.slice(8)), ['04', '05', '06', '07', '08', '09', '10']);
+  assertEquals(daily[0], {
+    day: '2026-03-04',
+    revenue: 100,
+    revenueBefore: 70,
+    orders: 1,
+    ordersBefore: 1,
+  });
+  assertEquals(daily[1]!.orders, 0);
+  // The pending order counts as an order, but nobody has paid for it.
+  assertEquals([daily[6]!.revenue, daily[6]!.orders], [200, 2]);
+});
+
+Deno.test('only paid and shipped orders are revenue, and a refund counts in the refund rate', () => {
+  const { revenue, orders, averageOrder, refundRate, statuses } = report([
+    order('03-05T10:00', 300, 'shipped'),
+    order('03-05T11:00', 101),
+    order('03-05T12:00', -500, 'refunded'),
+    order('03-06T10:00', 900, 'awaiting_payment'),
+    order('03-06T11:00', 0, 'cancelled'),
+  ]);
+  assertEquals(revenue, { value: 401, before: 0 });
+  assertEquals(orders, { value: 5, before: 0 });
+  assertEquals(averageOrder, { value: 201, before: null });
+  assertEquals(refundRate, { value: 1 / 3, before: null });
+  assertEquals(
+    statuses.map(({ status, orders }) => `${status} ${orders}`),
+    ['pending 0', 'awaiting_payment 1', 'paid 1', 'shipped 1', 'refunded 1', 'cancelled 1'],
+  );
+});
+
+Deno.test('a report without a paid order has no average and no rate', () => {
+  const empty = report([]);
+  assertEquals([empty.revenue.value, empty.averageOrder.value, empty.refundRate.value], [0, null, null]);
+  assertEquals([empty.products, empty.categories, empty.countries], [[], [], []]);
+  const refunded = report([order('03-05T12:00', -500, 'refunded')]);
+  assertEquals([refunded.revenue.value, refunded.averageOrder.value], [0, null]);
+  assertEquals(refunded.refundRate.value, 1);
+});
+
+Deno.test('days, categories and countries add up to the revenue', () => {
+  const days = ['03-04', '03-05', '03-07', '03-10'];
+  const orders = days.flatMap((day, index) =>
+    ['Japan', 'France'].map((country) => order(`${day}T08:00`, 250 * (index + 1), 'paid', country))
+  );
+  // Twelve products, so the list of best sellers does not name all of them.
+  const sales = Array.from({ length: 12 }, (_, index) => sale(index + 1, 1, 0))
+    .map((row) => ({ ...row, units: 5, unitPrice: row.product.id < 11 ? 100 : 0 }));
+  const { revenue, daily, categories, countries, products } = report(orders, orders, sales, sales);
+  const sum = (rows: readonly { revenue: number }[]) =>
+    rows.reduce((total, row) => total + row.revenue, 0);
+  assertEquals([revenue.value, sum(daily), sum(categories), sum(countries)], [5000, 5000, 5000, 5000]);
+  assertEquals(products.length, 10);
+});
+
+Deno.test('products, categories and countries start with the highest revenue', () => {
+  const { products, categories, countries } = report(
+    [
+      order('03-05T10:00', 1000, 'paid', 'Japan'),
+      order('03-06T10:00', 3000, 'paid', 'France'),
+      order('03-07T10:00', 9000, 'refunded', 'Germany'),
+    ],
+    [order('02-26T10:00', 400, 'paid', 'Japan'), order('02-27T10:00', 50, 'paid', 'Spain')],
+    // Product 1 had two prices in the period.
+    [sale(1, 2, 500), sale(3, 5, 400), sale(1, 1, 700), sale(2, 1, 300)],
+    [sale(3, 1, 400), sale(4, 1, 900)],
+  );
+  assertEquals(
+    products.map(({ id, units, revenue, revenueBefore }) => [id, units, revenue, revenueBefore]),
+    [[3, 5, 2000, 400], [1, 3, 1700, 0], [2, 1, 300, 0]],
+  );
+  assertEquals(categories, [
+    { category: 'Lighting', revenue: 2000, revenueBefore: 0 },
+    { category: 'Textiles', revenue: 2000, revenueBefore: 1300 },
+  ]);
+  assertEquals(countries, [
+    { country: 'France', orders: 1, revenue: 3000, revenueBefore: 0 },
+    { country: 'Japan', orders: 1, revenue: 1000, revenueBefore: 400 },
+    // Sales that stopped are a part of the comparison.
+    { country: 'Spain', orders: 0, revenue: 0, revenueBefore: 50 },
+  ]);
+});

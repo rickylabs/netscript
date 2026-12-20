@@ -5,14 +5,23 @@ import { createInProcessTransport } from '@netscript/sdk/in-process';
 import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
 import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
-import { ShopContractV1 } from '../../../contracts/versions/v1/shop.contract.ts';
+import {
+  type ListInput,
+  ListInputSchema,
+  ShopContractV1,
+} from '../../../contracts/versions/v1/shop.contract.ts';
+import {
+  callContext,
+  explain,
+  idOf,
+  isNotFound,
+  problem,
+  read,
+  redirect,
+  refuseForeign,
+} from './calls.ts';
 import { localServices } from './scaffold-service-context.ts';
-import { isSameOrigin, sessionToken } from './session.ts';
-
-/** Stop a call when the visitor leaves the page, or after five seconds. */
-export const callContext = (request: Request) => ({
-  signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
-});
+import { sessionToken } from './session.ts';
 
 /** Send the session of the visitor with every call that needs one. Answers stay out of caches. */
 const session = createBearerSdkClientContribution<{ accessToken?: string }>({
@@ -35,56 +44,32 @@ export function shopClient(request: Request) {
   };
 }
 export const workers = () =>
-  createServiceClient({ contract: workersContract, serviceName: 'workers-api', routerName: 'workers' });
+  createServiceClient({
+    contract: workersContract,
+    serviceName: 'workers-api',
+    routerName: 'workers',
+  });
 const sagas = () =>
   createServiceClient({ contract: sagasContract, serviceName: 'sagas-api', routerName: 'sagas' });
 
-/** One field of an error that a service sent. */
-export const problem = (error: unknown, key: 'status' | 'code' | 'message') =>
-  typeof error === 'object' && error !== null && key in error
-    ? (error as Record<typeof key, unknown>)[key]
-    : undefined;
-
-const isNotFound = (error: unknown) => problem(error, 'status') === 404;
-
-/** Explain a failed call in the words of the shop service, if it sent any. */
-export function explain(error: unknown): string {
-  const known = ['RATE_LIMITED', 'SERVICE_UNAVAILABLE', 'VALIDATION_ERROR'];
-  const message = problem(error, 'message');
-  if (known.includes(String(problem(error, 'code'))) && typeof message === 'string') return message;
-  console.error('The shop could not do this', error);
-  return 'The shop does not answer. Try again in a moment.';
+/** Read the page and the search of a list from the address. Unknown values mean "from the start". */
+export function listQuery(request: Request): ListInput {
+  const params = new URL(request.url).searchParams;
+  const { page, limit, search } = ListInputSchema.shape;
+  return {
+    page: page.catch(1).parse(Number(params.get('page') ?? 1)),
+    limit: limit.parse(undefined),
+    search: search.catch(undefined).parse(params.get('search')?.trim() || undefined),
+  };
 }
 
-/** Read data for a page. A failed call is a state of the page, not an error page. */
-export async function read<T>(what: string, call: () => Promise<T>) {
-  try {
-    return { state: 'ready' as const, data: await call() };
-  } catch (error) {
-    if (isNotFound(error)) return { state: 'missing' as const };
-    console.error(`${what} could not be read`, error);
-    return { state: 'unavailable' as const };
-  }
-}
-
-export function loadProducts(request: Request) {
+export function loadCustomers(request: Request, query: ListInput) {
   const { client, context } = shopClient(request);
-  return read('Products', () => client.products.list(undefined, { context }));
-}
-
-export function loadCustomers(request: Request) {
-  const { client, context } = shopClient(request);
-  return read('Customers', () => client.customers.list(undefined, { context }));
-}
-
-/** The number of an order from an address. The database has no larger numbers. */
-function orderId(value: string): number | undefined {
-  const id = /^[1-9]\d*$/.test(value) ? Number(value) : 0;
-  return id > 0 && id <= 0x7fffffff ? id : undefined;
+  return read('Customers', () => client.customers.list(query, { context }));
 }
 
 export function loadOrder(request: Request, value: string) {
-  const id = orderId(value);
+  const id = idOf(value);
   if (id === undefined) return Promise.resolve({ state: 'missing' as const });
   const { client, context } = shopClient(request);
   return read('Order', () => client.orders.get({ id }, { context }));
@@ -112,24 +97,11 @@ export function loadFulfilment(request: Request, id: number) {
   });
 }
 
-/** Open a page after a form. Nothing of the answer is kept, because it can set a cookie. */
-export function redirect(location: string, headers: Headers = new Headers()): Response {
-  headers.set('location', location);
-  headers.set('cache-control', 'no-store');
-  return new Response(null, { status: 303, headers });
-}
-
-/** The answer to a form that another site sent, or undefined for a form of this app. */
-export const refuseForeign = (request: Request): Response | undefined =>
-  isSameOrigin(request)
-    ? undefined
-    : new Response('The request must come from this app.', { status: 403 });
-
 /** Return the payment of an order from a form on the order page. */
 export async function refundOrder(request: Request, value: string): Promise<Response> {
   const foreign = refuseForeign(request);
   if (foreign) return foreign;
-  const id = orderId(value);
+  const id = idOf(value);
   const { client, context } = shopClient(request);
   try {
     if (id === undefined) return new Response('Unknown order.', { status: 404 });
@@ -154,7 +126,7 @@ export async function fulfilOrder(
   const order = await loadOrder(request, value);
   if (order.state === 'missing') return new Response('Unknown order.', { status: 404 });
   if (order.state === 'unavailable') {
-    return new Response('The shop does not answer. Try again in a moment.', { status: 503 });
+    return new Response('The service does not answer. Try again in a moment.', { status: 503 });
   }
   const { id } = order.data;
   const context = callContext(request);
@@ -177,9 +149,3 @@ export async function fulfilOrder(
   }
   return redirect(`/admin/orders/${id}`);
 }
-
-/** What a page receives when its data is there. */
-export type Loaded<T extends (...args: never[]) => Promise<unknown>> = Extract<
-  Awaited<ReturnType<T>>,
-  { state: 'ready' }
->['data'];

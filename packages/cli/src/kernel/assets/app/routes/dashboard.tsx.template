@@ -7,7 +7,7 @@ import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 
 export const dashboardPage = definePage().withRoute(appRoutes.dashboard)
-  .withMeta(() => ({ title: '{{name}} — Overview' }))
+  .withMeta(() => ({ title: 'Overview | {{name}}' }))
   .withLayer('dashboard', View, { loader: async (ctx) => { const records = await loadScaffoldRecords(ctx.req); return { locale: scaffoldLocale(ctx.req), records, overview: await loadScaffoldOverview(ctx.req), capabilities: await readScaffoldCapabilities(ctx.req, records) }; } })
   .withLayout((slots) => slots.dashboard()).build();
 export const { default: page } = dashboardPage;

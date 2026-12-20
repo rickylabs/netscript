@@ -1,4 +1,5 @@
 /** The cart. Every change is a form, so the page works without JavaScript. */
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Alert, Button } from '@app/components/ui/mod.ts';
 import { changeCart } from '@app/lib/cart.ts';
 import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
@@ -26,7 +27,7 @@ function Quantity({ line }: { line: Line }) {
           value={line.quantity - 1}
           aria-label={`Remove one: ${name}`}
         >
-          −
+          <Icon name='minus' />
         </button>
         <span>{line.quantity}</span>
         <button
@@ -36,7 +37,7 @@ function Quantity({ line }: { line: Line }) {
           disabled={line.quantity >= line.available}
           aria-label={`Add one: ${name}`}
         >
-          +
+          <Icon name='plus' />
         </button>
       </span>
       <button

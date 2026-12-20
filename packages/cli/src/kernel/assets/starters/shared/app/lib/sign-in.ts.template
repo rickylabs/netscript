@@ -1,0 +1,144 @@
+/** Sign-in, sign-out and the local inbox. Server only. */
+import { getServiceUrl } from '@netscript/sdk/discovery';
+import { z } from 'zod';
+import {
+  type Account,
+  EmailSchema,
+  SignInCodeSchema,
+} from '../../../contracts/versions/v1/{{serviceName}}.contract.ts';
+import { loadAccount, requestedPage, startPage } from './account.ts';
+import { callContext, explain, problem, redirect, refuseForeign } from './calls.ts';
+import { {{serviceName}}Client } from './{{serviceName}}.ts';
+import { localServices } from './scaffold-service-context.ts';
+import {
+  endSession,
+  forgetEmail,
+  isLocalHost,
+  isLocalRequest,
+  pendingEmail,
+  rememberEmail,
+  sessionToken,
+  startSession,
+} from './session.ts';
+
+/** The signed-in person, or the answer for everybody else. The middleware of private pages uses it. */
+export async function requireAccount(request: Request): Promise<Account | Response> {
+  let account: Account | undefined;
+  try {
+    account = await loadAccount(request);
+  } catch (error) {
+    console.error('The session could not be checked', error);
+    return new Response('The service does not answer. Start it, then reload this page.', {
+      status: 503,
+      headers: { 'cache-control': 'no-store', 'retry-after': '5' },
+    });
+  }
+  if (account) return account;
+  const { pathname, search } = new URL(request.url);
+  // A form cannot be sent again after the sign-in, so only a page gets its place in the address.
+  const next = request.method === 'GET'
+    ? `?${new URLSearchParams({ next: pathname + search })}`
+    : '';
+  return redirect(`/sign-in${next}`);
+}
+
+/** What the sign-in page shows. */
+export type SignInView =
+  | { step: 'email'; email?: string; error?: string }
+  | { step: 'code'; email: string; error?: string };
+
+/** Show the step that the visitor has reached. */
+export async function openSignIn(request: Request): Promise<Response | SignInView> {
+  // Show the form while the service starts. Sending it explains the problem.
+  const account = await loadAccount(request).catch(() => undefined);
+  if (account) return redirect(requestedPage(request) ?? startPage(account));
+  const email = pendingEmail(request);
+  return email ? { step: 'code', email } : { step: 'email' };
+}
+
+/** Handle a form of the sign-in page. */
+export async function submitSignIn(request: Request): Promise<Response | SignInView> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const here = new URL(request.url);
+  const headers = new Headers();
+  const { client, context } = {{serviceName}}Client(request);
+
+  if (form.has('restart')) {
+    forgetEmail(headers);
+    return redirect(here.pathname + here.search, headers);
+  }
+
+  const waiting = pendingEmail(request);
+  if (form.has('code') && waiting) {
+    const code = SignInCodeSchema.safeParse(String(form.get('code')).replace(/\s/g, ''));
+    if (!code.success) return { step: 'code', email: waiting, error: 'The code has 6 digits.' };
+    try {
+      const session = await client.account.signIn({ email: waiting, code: code.data }, { context });
+      startSession(request, headers, session);
+    } catch (error) {
+      return { step: 'code', email: waiting, error: explain(error) };
+    }
+    forgetEmail(headers);
+    // Without a wish, this page decides again: it knows now who the person is.
+    return redirect(requestedPage(request) ?? here.pathname, headers);
+  }
+
+  const text = String(form.get('email') ?? '').trim();
+  const email = EmailSchema.safeParse(text);
+  if (!email.success) return { step: 'email', email: text, error: 'Enter an email address.' };
+  try {
+    await client.account.requestCode({ email: email.data }, { context });
+  } catch (error) {
+    return { step: 'email', email: text, error: explain(error) };
+  }
+  rememberEmail(request, headers, email.data);
+  return redirect(here.pathname + here.search, headers);
+}
+
+export async function signOut(request: Request): Promise<Response> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  if (sessionToken(request)) {
+    const { client, context } = {{serviceName}}Client(request);
+    // The browser forgets the session in any case. The session itself ends after seven days.
+    await client.account.signOut(undefined, { context }).catch((error) => {
+      if (problem(error, 'status') !== 401) console.error('The session is still open', error);
+    });
+  }
+  const headers = new Headers();
+  endSession(headers);
+  return redirect('/sign-in', headers);
+}
+
+const inboxSchema = z.array(z.object({
+  id: z.string(),
+  to: z.string(),
+  subject: z.string(),
+  text: z.string(),
+  sentAt: z.string(),
+}));
+
+export type Inbox = z.infer<typeof inboxSchema>;
+
+/**
+ * Email that stayed on this computer, or undefined when the service sends real email.
+ *
+ * Only the development server reads it, and only while this computer alone can reach that server.
+ * See `vite.config.ts`, and `services/{{serviceName}}/src/adapters/mail.ts`.
+ */
+export async function loadInbox(request: Request): Promise<Inbox | undefined> {
+  if (import.meta.env?.NETSCRIPT_BUILD || localServices.has('{{serviceName}}')) return undefined;
+  if (!isLocalHost(String(import.meta.env?.NETSCRIPT_VITE_HOST))) return undefined;
+  if (!isLocalRequest(request)) return undefined;
+  try {
+    const address = new URL('/inbox', getServiceUrl('{{serviceName}}'));
+    const response = await fetch(address, callContext(request));
+    if (response.ok) return inboxSchema.parse(await response.json());
+    await response.body?.cancel();
+  } catch (error) {
+    console.error('The local inbox could not be read', error);
+  }
+  return undefined;
+}

@@ -1,4 +1,8 @@
 .ns-responsive-table {
+  /* The layout follows the width of the table, not of the screen. */
+  container: ns-table / inline-size;
+  box-sizing: border-box;
+  inline-size: 100%;
   overflow: hidden;
   border: 1px solid var(--ns-border);
   border-radius: var(--ns-radius-lg);
@@ -13,7 +17,6 @@
 
 .ns-responsive-table__table {
   width: 100%;
-  min-width: 44rem;
   border-collapse: collapse;
   font-size: 0.875rem;
 }
@@ -24,7 +27,37 @@
   color: var(--ns-muted-fg);
   font-size: 0.75rem;
   font-weight: 500;
-  text-align: left;
+  text-align: start;
+}
+
+.ns-responsive-table__caption[data-hidden='true'] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A card already draws the frame, and the text starts in line with its title. */
+.ns-card > .ns-responsive-table {
+  --ns-table-edge: var(--ns-component-card-padding, var(--ns-space-6));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+@container ns-table (width > 30rem) {
+  .ns-card > .ns-responsive-table :is(.ns-responsive-table__header, .ns-responsive-table__cell):first-child {
+    padding-inline-start: var(--ns-table-edge);
+  }
+
+  .ns-card > .ns-responsive-table :is(.ns-responsive-table__header, .ns-responsive-table__cell):last-child {
+    padding-inline-end: var(--ns-table-edge);
+  }
 }
 
 .ns-responsive-table__head {
@@ -35,7 +68,7 @@
   border-bottom: 1px solid var(--ns-border);
 }
 
-.ns-responsive-table__row:last-child {
+.ns-responsive-table__body > .ns-responsive-table__row:last-child {
   border-bottom: 0;
 }
 
@@ -50,8 +83,9 @@
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0;
-  text-align: left;
+  text-align: start;
   text-transform: var(--ns-label-case, uppercase);
+  white-space: nowrap;
 }
 
 .ns-responsive-table__cell {
@@ -65,7 +99,7 @@
 
 .ns-responsive-table__header[data-align='end'],
 .ns-responsive-table__cell[data-align='end'] {
-  text-align: right;
+  text-align: end;
 }
 
 .ns-responsive-table__cell-value {
@@ -90,13 +124,9 @@
   font-size: 0.875rem;
 }
 
-@media (max-width: 44rem) {
+@container ns-table (width <= 30rem) {
   .ns-responsive-table__scroller {
     overflow-x: visible;
-  }
-
-  .ns-responsive-table__table {
-    min-width: 0;
   }
 
   .ns-responsive-table__head {
@@ -116,17 +146,13 @@
     padding: var(--ns-space-3) 0;
   }
 
-  .ns-responsive-table__row + .ns-responsive-table__row {
-    border-top: 1px solid var(--ns-border);
-  }
-
   .ns-responsive-table__cell {
     display: grid;
     grid-template-columns: minmax(6.75rem, 0.42fr) minmax(0, 1fr);
     align-items: start;
     gap: var(--ns-space-3);
-    padding: var(--ns-space-2) var(--ns-space-4);
-    text-align: left;
+    padding: var(--ns-space-2) var(--ns-table-edge, var(--ns-space-4));
+    text-align: start;
   }
 
   .ns-responsive-table__cell::before {
@@ -140,12 +166,12 @@
 
   .ns-responsive-table__cell[data-align='center'],
   .ns-responsive-table__cell[data-align='end'] {
-    text-align: left;
+    text-align: start;
   }
 
   .ns-responsive-table__cell-value {
     overflow-wrap: anywhere;
-    text-align: left;
+    text-align: start;
   }
 
   .ns-responsive-table__summary {
@@ -154,13 +180,20 @@
   }
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='table'][data-part='root'] {
     border-radius: var(--ns-radius-card);
     box-shadow: none;
     background: var(--ns-card-bg);
     border-color: var(--ns-border-subtle);
+  }
+
+  /* The rules of the rows stop at the text of the card. */
+  & .ns-card > [data-scope='table'][data-part='root'] {
+    --ns-table-edge: var(--ns-table-cell-padding-x);
+    inline-size: auto;
+    margin-inline: var(--ns-card-padding);
   }
 
   & [data-scope='table'][data-part='table'] {
@@ -227,7 +260,7 @@
     background: var(--ns-card-footer);
   }
 
-  @media (max-width: 44rem) {
+  @container ns-table (width <= 30rem) {
     & [data-scope='table'][data-part='cell']:is([data-align='center'], [data-align='end']),
     & [data-scope='table'][data-part='cell-value'] {
       text-align: start;

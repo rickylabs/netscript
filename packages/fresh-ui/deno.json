@@ -71,7 +71,9 @@
     "tokens:embed": "deno run --lock=deno.lock --frozen --allow-read=. --allow-write=. --allow-run=deno scripts/embed-token-assets.ts",
     "tokens:embed:check": "deno run --lock=deno.lock --frozen --allow-read=. --allow-run=deno scripts/embed-token-assets.ts --check",
     "registry:embed": "deno run --lock=deno.lock --frozen --allow-read=. --allow-write=src/registry/assets --allow-run=deno scripts/embed-registry-assets.ts",
-    "registry:embed:check": "deno run --lock=deno.lock --frozen --allow-read=. --allow-run=deno scripts/embed-registry-assets.ts --check"
+    "registry:embed:check": "deno run --lock=deno.lock --frozen --allow-read=. --allow-run=deno scripts/embed-registry-assets.ts --check",
+    "styles:check": "deno run --lock=deno.lock --frozen --allow-read=.,../../tools/docs-site/fresh-ui scripts/style-coverage.ts check",
+    "styles:seen": "deno run --lock=deno.lock --frozen --allow-read=.,../../tools/docs-site/fresh-ui --allow-write=registry/styles scripts/style-coverage.ts seen"
   },
   "compilerOptions": {
     "lib": [

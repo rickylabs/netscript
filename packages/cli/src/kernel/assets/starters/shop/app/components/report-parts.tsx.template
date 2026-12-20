@@ -1,0 +1,90 @@
+/** Parts of the pages that show a report. */
+import type { ComponentChildren } from 'preact';
+import { Button, ButtonGroup, EmptyState, Item, StatsGrid } from '@app/components/ui/mod.ts';
+import type { AttentionItem, Figure } from '@app/lib/report-texts.ts';
+import { appRoutes } from '@app/router.ts';
+import { type ReportDays, reportDays } from '../../../../contracts/versions/v1/shop.contract.ts';
+
+/** Links to the same page with another length of the report. */
+export function ReportPeriod({ address, days }: { address: string; days: ReportDays }) {
+  return (
+    <ButtonGroup aria-label='Period'>
+      {reportDays.map((length) => (
+        <Button
+          key={length}
+          type='link'
+          variant='outline'
+          aria-current={length === days ? 'page' : undefined}
+          href={`${address}?days=${length}`}
+        >
+          {length} days
+        </Button>
+      ))}
+    </ButtonGroup>
+  );
+}
+
+export function ReportFigures({ figures }: { figures: readonly Figure[] }) {
+  return (
+    <StatsGrid class='workspace-stats'>
+      {figures.map((figure) => <StatsGrid.Card key={figure.label} {...figure} />)}
+    </StatsGrid>
+  );
+}
+
+export function ReportSection(
+  { title, text, link, children, ...props }: {
+    title: string;
+    text?: string;
+    link?: { readonly href: string; readonly label: string };
+    children: ComponentChildren;
+    'data-capability'?: string;
+    'data-capability-state'?: string;
+  },
+) {
+  return (
+    <section {...props} class='workspace-section'>
+      <header class='workspace-section-heading'>
+        <div>
+          <h2>{title}</h2>
+          {text && <p>{text}</p>}
+        </div>
+        {link && <a href={link.href}>{link.label}</a>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function addressOf(target: AttentionItem['target']): string | undefined {
+  if (!target) return undefined;
+  if (target === 'products') return appRoutes.products.href();
+  return 'orders' in target
+    ? `${appRoutes.records.href()}?${new URLSearchParams({ status: target.orders })}`
+    : appRoutes.editProduct.href({ path: { id: String(target.product) } });
+}
+
+export function NeedsAttention({ items }: { items: readonly AttentionItem[] }) {
+  if (items.length === 0) {
+    return (
+      <EmptyState class='workspace-empty' heading='Nothing to do'>
+        <p>The shop has no open orders, no variants with low stock and no stopped checkouts.</p>
+      </EmptyState>
+    );
+  }
+  return (
+    <Item.Group separators>
+      {items.map(({ id, title, detail, target }) => {
+        const address = addressOf(target);
+        return (
+          <Item
+            key={id}
+            size='sm'
+            title={address ? <a href={address}>{title}</a> : title}
+            description={detail}
+          />
+        );
+      })}
+    </Item.Group>
+  );
+}

@@ -1,75 +1,75 @@
+import { useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button } from '@app/components/ui/button.tsx';
-import { FilterForm } from '@app/components/ui/filter-form.tsx';
+import { Card } from '@app/components/ui/card.tsx';
 import { Input } from '@app/components/ui/input.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
-import { Pagination } from '@app/components/ui/pagination.tsx';
-import { NorthwindShell, OrderTable, screenHref } from './shell.tsx';
-import { ORDERS } from './northwind.ts';
+import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
+import { ORDER_COUNTS, ORDER_STATUS, ORDERS, type OrderStatus } from './shop.ts';
+import { OrderTable, Pages, screenHref, ShopShell } from './shell.tsx';
 
 const FILTERS = [
-  { label: 'All', count: '1,284', current: true },
-  { label: 'Awaiting payment', count: '118' },
-  { label: 'Paid', count: '812' },
-  { label: 'Shipped', count: '296' },
-  { label: 'Refunded', count: '58' },
-] as const;
+  {
+    value: 'all',
+    label: 'All',
+    total: Object.values(ORDER_COUNTS).reduce((sum, count) => sum + count, 0),
+  },
+  ...Object.entries(ORDER_COUNTS).map(([status, total]) => ({
+    value: status,
+    label: ORDER_STATUS[status as OrderStatus].label,
+    total,
+  })),
+].map((entry) => ({ ...entry, count: entry.total.toLocaleString('en-US') }));
 
 function Orders() {
+  const [filter, setFilter] = useState('all');
+  const rows = filter === 'all' ? ORDERS : ORDERS.filter((order) => order.status === filter);
+  const { total, count } = FILTERS.find((entry) => entry.value === filter)!;
   return (
-    <NorthwindShell active='orders' title='Orders'>
-      <div class='nw-page'>
+    <ShopShell active='orders'>
+      <div class='shop-page'>
         <PageHeader
           title='Orders'
-          description='Every order across your online store and wholesale channels.'
+          description='31 October to 4 December 2026'
           actions={
             <>
-              <Button variant='outline' icon={<Icon name='download' size={16} />}>
-                Export CSV
-              </Button>
+              <Button variant='outline' icon={<Icon name='download' size={16} />}>Export</Button>
               <Button icon={<Icon name='plus' size={16} />}>New order</Button>
             </>
           }
         />
-        <nav class='nw-tabs' aria-label='Order status'>
-          {FILTERS.map((filter) => (
-            <a
-              key={filter.label}
-              href={screenHref('orders')}
-              aria-current={'current' in filter ? 'page' : undefined}
-            >
-              {filter.label} <span>{filter.count}</span>
-            </a>
-          ))}
-        </nav>
-        <FilterForm class='nw-filters'>
-          <FilterForm.Body>
-            <Input
-              type='search'
-              aria-label='Search orders'
-              placeholder='Order, customer or email'
+        <Card>
+          <Card.Header class='shop-tools'>
+            <ToggleGroup
+              label='Order status'
+              variant='segmented'
+              size='sm'
+              items={FILTERS}
+              value={[filter]}
+              onValueChange={([value]) => setFilter(value ?? 'all')}
             />
-            <Input type='date' aria-label='Placed from' value='2026-11-05' />
-          </FilterForm.Body>
-          <FilterForm.Actions>
-            <Button type='submit' variant='secondary'>Apply filters</Button>
-          </FilterForm.Actions>
-        </FilterForm>
-        <OrderTable
-          rows={ORDERS}
-          label='Orders'
-          footer={
-            <Pagination class='nw-pagination' variant='pager' aria-label='Orders pages'>
-              <Pagination.Meta>Showing 1–6 of 1,284 orders</Pagination.Meta>
-              <Pagination.Actions>
-                <Pagination.Previous disabled />
-                <Pagination.Next href={screenHref('orders')} />
-              </Pagination.Actions>
-            </Pagination>
-          }
-        />
+            <div class='shop-filters'>
+              <Input
+                type='search'
+                aria-label='Find an order'
+                placeholder='Order or customer'
+                iconStart={<Icon name='search' />}
+              />
+              <Button variant='outline' icon={<Icon name='filter' size={16} />}>Filter</Button>
+            </div>
+          </Card.Header>
+          <OrderTable rows={rows} caption='Orders' />
+          <Card.Footer>
+            <Pages
+              label='Order pages'
+              meta={`${rows.length} of ${count}`}
+              href={screenHref('orders')}
+              last={Math.ceil(total / ORDERS.length)}
+            />
+          </Card.Footer>
+        </Card>
       </div>
-    </NorthwindShell>
+    </ShopShell>
   );
 }
 
