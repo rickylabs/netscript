@@ -36,8 +36,7 @@ body {
   font-weight: var(--ns-weight-heading);
 }
 
-:is(nav, footer, .docs-folders, .docs-menu__groups) :is(ul, ol),
-.docs-page-list {
+:is(nav, footer, .docs-folders, .docs-menu__groups) :is(ul, ol) {
   list-style: none;
 }
 
@@ -127,31 +126,31 @@ input {
 }
 
 /* The sides of a raised part, as `styles/netscript/surface-styles.css` draws them for a card. */
-:is(.docs-step__number, .docs-contents [aria-current='page']) {
+.docs-raised {
   position: relative;
 }
 
-:is(.docs-step__number, .docs-contents [aria-current='page'])::before,
-:is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+.docs-raised::before,
+.docs-raised::after {
   content: '';
   position: absolute;
   left: -6px;
-  background: var(--docs-left, var(--ns-depth-left-signal));
+  background: var(--docs-left, var(--ns-depth-left-quiet));
 }
 
-:is(.docs-step__number, .docs-contents [aria-current='page'])::before {
+.docs-raised::before {
   top: 1px;
   width: 3px;
   height: calc(100% + 3px);
   clip-path: polygon(100% 0, 100% calc(100% - 3px), 0 100%, 0 3px);
 }
 
-:is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+.docs-raised::after {
   top: calc(100% + 3px);
   left: -4px;
   width: calc(100% + 3px);
   height: 3px;
-  background: var(--docs-bottom, var(--ns-depth-bottom-signal));
+  background: var(--docs-bottom, var(--ns-depth-bottom-quiet));
   clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
 }
 
@@ -169,8 +168,8 @@ input {
 }
 
 @media (forced-colors: active) {
-  :is(.docs-step__number, .docs-contents [aria-current='page'])::before,
-  :is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+  .docs-raised::before,
+  .docs-raised::after {
     content: none;
   }
 }
