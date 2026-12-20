@@ -6,7 +6,7 @@
   gap: var(--ns-space-2);
   padding: var(--ns-space-6);
   text-align: center;
-  border: 1px dashed var(--ns-border-strong);
+  border: var(--ns-border-width) dashed var(--ns-border-strong);
   border-radius: var(--ns-radius-lg);
   background: var(--ns-surface);
   color: var(--ns-muted-fg);

@@ -169,6 +169,14 @@
   `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens` are `THEME_AREA_SURFACES`,
   `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types. `suggestedErrors` in
   `BrandThemeResult` is another error color, when the brand color is close to the present one.
+- Add `corners`, `card-corners`, `button-corners`, `field-corners`, `density`, `shadows`, `borders` and
+  `lines` to `ThemeSettings`, `THEME_SETTINGS` and `ui:theme`. `corners` (`sharp`, `small`, `medium`,
+  `large`, `round`) counts for every part, and the next three change one of them. `density` (`dense`,
+  `compact`, `comfortable`, `chunky`, `airy`) sets heights and spaces. `shadows` (`none`, `menus`,
+  `soft`, `float`, `deep`, `offset`, `block`), `borders` (`thin`, `medium`, `thick`) and `lines`
+  (`quiet`, `clear`, `ink`) set the edges. The input `radius` is the earlier name of `corners`.
+- Components draw their borders with `--ns-border-width` instead of `1px`, so a theme can set the
+  width for all of them.
 - Add the font settings `body`, `heading`, `label-font` and `number-font` to `ThemeSettings`,
   `THEME_SETTINGS` and `ui:theme` (`--body`, `--heading`, `--label-font`, `--number-font`), for
   example `ns2_studio-cloud.body-figtree.heading-newsreader`. The options of `generateBrandTheme` are

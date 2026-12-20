@@ -4,7 +4,7 @@
   height: 1.1rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--ns-input-border);
+  border: var(--ns-border-width) solid var(--ns-input-border);
   border-radius: var(--ns-radius-checkbox, var(--ns-radius-sm));
   background: var(--ns-surface);
   color: transparent;

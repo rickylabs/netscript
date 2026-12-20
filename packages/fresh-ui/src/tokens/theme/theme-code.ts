@@ -11,16 +11,26 @@ import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import { TEXT_FONT_IDS, THEME_FONT_IDS } from './font-catalog.ts';
 import {
   THEME_AREA_SURFACES,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_ERROR_PALETTES,
   THEME_GRAY_HUE,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_INITIAL_SCHEMES,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
   type ThemeAreaSurface,
+  type ThemeBorderPreset,
+  type ThemeCornerPreset,
+  type ThemeDensityPreset,
   type ThemeErrorPalette,
   type ThemeGroundPreset,
   type ThemeInitialScheme,
+  type ThemeLinePreset,
+  type ThemeShadowPreset,
   type ThemeTintLevel,
 } from './theme-contract.ts';
 
@@ -58,6 +68,22 @@ export interface ThemeSettings {
   readonly 'label-font'?: string;
   /** Catalog font id for tabular data and numbers. */
   readonly 'number-font'?: string;
+  /** Corner-radius scale for every corner role. */
+  readonly corners?: ThemeCornerPreset;
+  /** Corner-radius scale for cards, dialogs, sheets, and menus. Wins over `corners`. */
+  readonly 'card-corners'?: ThemeCornerPreset;
+  /** Corner-radius scale for buttons, navigation items, tabs, and badges. Wins over `corners`. */
+  readonly 'button-corners'?: ThemeCornerPreset;
+  /** Corner-radius scale for inputs, selects, and text areas. Wins over `corners`. */
+  readonly 'field-corners'?: ThemeCornerPreset;
+  /** Density preset for heights, paddings, and gaps. */
+  readonly density?: ThemeDensityPreset;
+  /** Shadow style for cards, controls, menus, and floating top bars. */
+  readonly shadows?: ThemeShadowPreset;
+  /** Border width (`thin`, `medium`, or `thick`). */
+  readonly borders?: ThemeBorderPreset;
+  /** Contrast of card borders and rules (`quiet`, `clear`, or `ink`). */
+  readonly lines?: ThemeLinePreset;
   /** Icon set. */
   readonly icons?: string;
 }
@@ -105,6 +131,14 @@ const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> 
   heading: { values: THEME_FONT_IDS },
   'label-font': { values: THEME_FONT_IDS },
   'number-font': { values: THEME_FONT_IDS },
+  corners: { values: THEME_CORNER_PRESETS },
+  'card-corners': { values: THEME_CORNER_PRESETS },
+  'button-corners': { values: THEME_CORNER_PRESETS },
+  'field-corners': { values: THEME_CORNER_PRESETS },
+  density: { values: THEME_DENSITY_PRESETS },
+  shadows: { values: THEME_SHADOW_PRESETS },
+  borders: { values: THEME_BORDER_PRESETS },
+  lines: { values: THEME_LINE_PRESETS },
   icons: { values: ['lucide', 'sharp', 'geometric', 'minimal'], initial: 'lucide' },
 };
 

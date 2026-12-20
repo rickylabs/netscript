@@ -39,7 +39,24 @@ const SETTING_OPTIONS: Readonly<Record<keyof UiThemeSettings, readonly [string, 
   heading: ['font', 'Font of the headings, for example newsreader'],
   'label-font': ['font', 'Font of labels, badges and small titles'],
   'number-font': ['font', 'Font of data and numbers'],
-  radius: ['scale', 'Corner radius scale (sharp, default, or soft)'],
+  corners: ['scale', 'How round all parts are (sharp, small, medium, large, or round)'],
+  'card-corners': ['scale', 'Corners of cards, dialogs, sheets and menus (default: --corners)'],
+  'button-corners': [
+    'scale',
+    'Corners of buttons, navigation items, tabs and badges (default: --corners)',
+  ],
+  'field-corners': ['scale', 'Corners of input fields, selects and text areas (default: --corners)'],
+  density: [
+    'level',
+    'Height of controls and the space around them (dense, compact, comfortable, chunky, or airy)',
+  ],
+  shadows: [
+    'style',
+    'Shadows of cards, buttons and menus (none, menus, soft, float, deep, offset, or block)',
+  ],
+  borders: ['width', 'Width of borders (thin: 1px, medium: 1.5px, or thick: 2px)'],
+  lines: ['contrast', 'How strong the lines of cards and tables are (quiet, clear, or ink)'],
+  radius: ['scale', 'Earlier name of --corners (sharp, default, or soft)'],
   font: [
     'family',
     'Another font for everything, as a family or a CSS font stack. The app loads it itself',
@@ -60,7 +77,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const command = new Command()
     .name('ui:theme')
     .description(
-      'Set the colors, grays, fonts and corner radius of an app, with a WCAG AA contrast check',
+      'Set the colors, fonts, corners, density and shadows of an app, with a WCAG AA contrast check',
     );
   for (const [name, [value, description]] of Object.entries(SETTING_OPTIONS)) {
     command.option(`--${name} <${value}:string>`, description);
@@ -107,7 +124,6 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               darkPrimary: result.brand.darkPrimary,
               darkPrimaryFg: result.brand.darkPrimaryFg,
               fontImports: result.brand.fontImports,
-              radius: result.brand.radius,
               font: result.brand.font,
               adjustments: result.brand.adjustments,
               contrast: {

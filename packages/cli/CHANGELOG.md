@@ -11,6 +11,10 @@
   (`--body`, `--heading`, `--label-font`, `--number-font`) of an app. The stylesheets of the fonts are
   in `assets/theme-preset.json`. When `lib/theme.ts` of an older app does not read them, the command
   prints the change that it needs.
+- `ui:theme` and theme codes set the corners of all parts (`--corners`) or of one of them
+  (`--card-corners`, `--button-corners`, `--field-corners`), the space (`--density`), the shadows
+  (`--shadows`), the width of borders (`--borders`) and the strength of lines (`--lines`). `--radius`
+  still works. `components.json` records it as `corners`.
 - `ui:apply --preset <theme>` keeps the recorded brand settings and calculates their shades again for
   the new theme. A theme code replaces them.
 - `init` records the components that it copies in `components.json` and `fresh-ui.lock.json`, so a new

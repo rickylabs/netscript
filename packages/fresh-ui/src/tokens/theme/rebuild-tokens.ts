@@ -1,6 +1,7 @@
 import { extractBrandThemeBlock } from './brand-theme.ts';
 import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
 import { resolveThemeFontImports } from './font-roles.ts';
+import { densityOfBlock } from './shape-roles.ts';
 import {
   matchesGeneratedSelector,
   parseGeneratedBlock,
@@ -70,14 +71,21 @@ function describePresetTarget(css: string): string {
   return ctx.flavor ? `${ctx.language}-${ctx.flavor}` : ctx.language;
 }
 
-/** What the app has to load for the fonts of its own block, with the font roles of the new theme. */
-function brandFontImports(css: string): Pick<RebuiltTokensPreserveResult, 'fontImports'> {
+/**
+ * What the metadata of the app needs from its own block: the density, and the addresses of the
+ * fonts together with the font roles of the new theme.
+ */
+function brandMetadata(
+  css: string,
+  brandSection: string,
+): Pick<RebuiltTokensPreserveResult, 'fontImports' | 'density'> {
+  const density = densityOfBlock(brandSection);
   const { context, light, dark } = resolveSegmentedSchemeTokens(segmentTokensCss(css));
   const fontImports = resolveThemeFontImports(context.language, {
     light: light.customProps,
     dark: dark.customProps,
   });
-  return fontImports ? { fontImports } : {};
+  return { ...(fontImports ? { fontImports } : {}), ...(density ? { density } : {}) };
 }
 
 /**
@@ -165,7 +173,7 @@ export function preserveRebuiltTokensCss(
       ok: true,
       css: applyEol(nextLf, eol),
       preserved: true,
-      ...(brandSection ? brandFontImports(nextLf) : {}),
+      ...(brandSection ? brandMetadata(nextLf, brandSection) : {}),
     };
   }
 
@@ -175,6 +183,6 @@ export function preserveRebuiltTokensCss(
     ok: true,
     css: applyEol(nextLf, eol),
     preserved: true,
-    ...brandFontImports(nextLf),
+    ...brandMetadata(nextLf, brandSection),
   };
 }

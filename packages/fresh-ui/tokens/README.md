@@ -35,9 +35,10 @@ To extend the system, start here:
 
 These rules cover the built-in themes. A developer's own brand color, surface
 settings (`gray`, `tint`, `ground`), areas (`sidebar`, `topbar`), the error color
-(`errors`), and catalog font settings (`body`, `heading`, `label-font`,
-`number-font`) have no Figma source, so `generateBrandTheme` derives and checks
-them in code:
+(`errors`), catalog font settings (`body`, `heading`, `label-font`, `number-font`),
+and shape settings (`corners`, `card-corners`, `button-corners`, `field-corners`,
+`density`, `shadows`, `borders`, `lines`) have no Figma source, so
+`generateBrandTheme` derives and checks them in code:
 
 1. `deriveSurfaceColors` sets every gray role of the theme: surfaces, lines, text and
    shadows. A role counts as gray by its name and its color, so a new role needs no
@@ -47,14 +48,18 @@ them in code:
    brand color itself stays on the buttons.
 3. `deriveErrorColors` moves the error and delete roles to the chosen color (`orange`,
    `crimson`, or `magenta`). Chart and code colors stay.
-4. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
+4. `deriveLineColors` sets the borders of cards and the lines between parts (`quiet`,
+   `clear`, or `ink`) from the gray of the theme. The borders of fields stay.
+5. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
    color that is now too weak moves to the nearest OKLCH lightness that passes.
-5. `deriveAreaRules` writes rules for `sidebar` and `topbar`. Each sets every color
-   role again that differs in this area, and the roles that refer to it. The top bar
-   stays opaque, and the contrast pairs are corrected inside each area.
-6. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
+6. `deriveShadowDeclarations`, `deriveCornerDeclarations`, `deriveDensityDeclarations`
+   and `deriveBorderDeclarations` write the shape roles (`shape-roles.ts`).
+7. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
    chosen font does not have becomes the closest one it has, and
    `--ns-font-synthesis-weight: none` keeps the browser from drawing a bold itself.
+8. `deriveAreaRules` writes rules for `sidebar` and `topbar`. Each sets every color
+   role again that differs in this area, and the roles that refer to it. The top bar
+   stays opaque, and the contrast pairs are corrected inside each area.
 
 `BrandThemeResult.adjustments` lists each correction (with `area` when it applies to
 the sidebar or top bar). `checkTokensCssContrast` evaluates each area rule as a

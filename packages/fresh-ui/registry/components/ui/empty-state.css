@@ -1,7 +1,7 @@
 /* EmptyState block styles. */
 
 .ns-empty-state {
-  border: 1px dashed var(--ns-border);
+  border: var(--ns-border-width) dashed var(--ns-border);
   border-radius: var(--ns-radius-md);
   padding: var(--ns-space-4);
   font-size: var(--ns-text-sm);
