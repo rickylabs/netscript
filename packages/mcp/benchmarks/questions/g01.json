@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g01-q01",
+    "group": 1,
+    "question": "Can I run an existing Python script from a background worker with a time limit without rewriting it in TypeScript?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/polyglot-tasks", "background-processing/how-to/run-a-polyglot-task"],
+      "new": ["guides/jobs/run-a-python-task"]
+    },
+    "facts": ["defineTask", ".runtime(", "python", ".timeout("],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g01-q02",
+    "group": 1,
+    "question": "How do I verify an incoming webhook signature and queue a background job before returning a response?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/triggers"],
+      "new": ["guides/jobs/receive-a-webhook"]
+    },
+    "facts": ["defineWebhook", "hmac-sha256", "enqueueJob"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g01-q03",
+    "group": 1,
+    "question": "How do I schedule a recurring cron trigger that enqueues a background job?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/triggers"],
+      "new": ["guides/jobs/run-on-a-schedule"]
+    },
+    "facts": ["defineScheduledTrigger", "enqueueJob"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g01-q04",
+    "group": 1,
+    "question": "How do I restrict network, filesystem, and environment permissions for a subprocess task run by a worker?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/how-to/restrict-worker-task-permissions", "background-processing/polyglot-tasks"],
+      "new": ["concepts/process-isolation", "guides/jobs/run-a-python-task"]
+    },
+    "facts": ["permissions", "defineTask"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q05",
+    "group": 1,
+    "question": "How are contracts, services, web apps, and workers arranged across folders in a generated workspace?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/architecture", "orchestration-runtime/cli-scaffold"],
+      "new": ["start/project-structure"]
+    },
+    "facts": ["contracts", "services", "apps"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q06",
+    "group": 1,
+    "question": "How do I sign outbound webhook requests and check timestamp skew so receivers reject replayed payloads?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/outbound-webhooks"],
+      "new": ["guides/jobs/receive-a-webhook"]
+    },
+    "facts": ["secretReference", "signature"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q07",
+    "group": 1,
+    "question": "When should I use a background job instead of running the work inside an HTTP service handler?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/workers", "background-processing"],
+      "new": ["guides/jobs"]
+    },
+    "facts": ["defineJobHandler", "enqueueJob"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q08",
+    "group": 1,
+    "question": "How does a polyglot task return structured data from its subprocess back to the worker?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/polyglot-tasks", "background-processing/how-to/run-a-polyglot-task"],
+      "new": ["guides/jobs/run-a-python-task", "concepts/process-isolation"]
+    },
+    "facts": ["defineTask", "entrypoint"],
+    "removed": [],
+    "compile": false
+  }
+]

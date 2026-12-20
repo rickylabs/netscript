@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g00-q01",
+    "group": 0,
+    "question": "How do I scaffold a new project with Postgres and start the local workspace for the first time?",
+    "api": "same",
+    "pages": {
+      "old": ["quickstart"],
+      "new": ["start/create-a-project"]
+    },
+    "facts": ["netscript init", "aspire:start"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q02",
+    "group": 0,
+    "question": "My first local start failed with A task was canceled. What caused the timeout and how do I allow more time?",
+    "api": "same",
+    "pages": {
+      "old": ["quickstart"],
+      "new": ["start/create-a-project"]
+    },
+    "facts": ["A task was canceled", "ASPIRE_CLI_START_TIMEOUT", "deno task aspire:start"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q03",
+    "group": 0,
+    "question": "How do I apply a built-in visual preset across every page in my web app without editing each component?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/theme-your-app"],
+      "new": ["guides/ui/change-the-theme"]
+    },
+    "facts": ["ui:apply", "--preset", "tokens.css"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q04",
+    "group": 0,
+    "question": "How do I run work outside an HTTP request so a crash does not drop it and retries do not repeat side effects?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/workers"],
+      "new": ["guides/jobs/run-a-job"]
+    },
+    "facts": ["defineJobHandler", "idempotencyKey", "createSuccessResult"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g00-q05",
+    "group": 0,
+    "question": "What state survives when a worker or workflow process restarts halfway through a multi-step flow?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/durability-model"],
+      "new": ["concepts/durability"]
+    },
+    "facts": ["defineSaga", "compensate"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g00-q06",
+    "group": 0,
+    "question": "How do I declare an API operation with input and output validation so the server and client share the same type?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/add-a-service", "explanation/contracts"],
+      "new": ["guides/apis/define-a-contract"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g00-q07",
+    "group": 0,
+    "question": "How do I distinguish a declared not-found error from a transport failure when calling a service?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/handle-sdk-errors", "services-sdk/sdk"],
+      "new": ["guides/apis/handle-a-missing-record"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g00-q08",
+    "group": 0,
+    "question": "Where can I check throughput and latency benchmark numbers across CPU counts for NetScript?",
+    "api": "same",
+    "pages": {
+      "old": ["comparisons/benchmarks"],
+      "new": ["compare"]
+    },
+    "facts": ["vCPU", "p99", "req/s"],
+    "removed": [],
+    "compile": false
+  }
+]

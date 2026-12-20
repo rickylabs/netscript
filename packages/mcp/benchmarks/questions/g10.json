@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g10-q01",
+    "group": 10,
+    "question": "How do I verify that an installed plugin's services, background runtimes, and registries are wired properly?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/add-a-plugin"],
+      "new": ["guides/plugins/install-a-plugin"]
+    },
+    "facts": ["netscript plugin doctor", "netscript generate plugins"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q02",
+    "group": 10,
+    "question": "How do I declare a custom plugin manifest with a service entrypoint using definePlugin?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/plugin-system", "orchestration-runtime/how-to/author-a-plugin"],
+      "new": ["guides/plugins/author-a-plugin", "concepts/plugins"]
+    },
+    "facts": ["definePlugin", "scaffold.plugin.json"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g10-q03",
+    "group": 10,
+    "question": "How do I register database tables owned by a custom plugin?",
+    "api": "changed",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/author-a-plugin", "data-persistence/database"],
+      "new": ["guides/plugins/author-a-plugin"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g10-q04",
+    "group": 10,
+    "question": "How do I expose a plugin's contract operations through the host service process?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/host-plugin-services"],
+      "new": ["guides/plugins/author-a-plugin", "concepts/plugins"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g10-q05",
+    "group": 10,
+    "question": "Why should a custom plugin be split into a core package and a connector package?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/author-a-plugin", "explanation/plugin-system"],
+      "new": ["concepts/plugins", "guides/plugins/author-a-plugin"]
+    },
+    "facts": ["core", "definePlugin"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q06",
+    "group": 10,
+    "question": "What does installing a plugin change inside appsettings.json and the generated plugin registry?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/add-a-plugin", "orchestration-runtime/cli-scaffold"],
+      "new": ["guides/plugins/install-a-plugin", "concepts/plugins"]
+    },
+    "facts": ["appsettings.json", "netscript generate plugins"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q07",
+    "group": 10,
+    "question": "How does process isolation separate a plugin's background runtime from the main web application?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/plugin-system"],
+      "new": ["concepts/plugins"]
+    },
+    "facts": ["definePlugin"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g10-q08",
+    "group": 10,
+    "question": "When should I build a plugin instead of adding a normal service inside my application?",
+    "api": "same",
+    "pages": {
+      "old": ["explanation/plugin-system", "orchestration-runtime/how-to/author-a-plugin"],
+      "new": ["guides/plugins"]
+    },
+    "facts": ["definePlugin", "scaffold.plugin.json"],
+    "removed": [],
+    "compile": false
+  }
+]

@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g06-q01",
+    "group": 6,
+    "question": "How do I compose a server-rendered page with named data layers using the page builder?",
+    "api": "changed",
+    "pages": {
+      "old": ["web-layer/builders"],
+      "new": ["guides/pages/build-a-page"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q02",
+    "group": 6,
+    "question": "How do I add a server-validated form with CSRF protection so failed submissions preserve user input?",
+    "api": "changed",
+    "pages": {
+      "old": ["web-layer/how-to/build-a-server-validated-form", "web-layer/form"],
+      "new": ["guides/pages/submit-a-form"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q03",
+    "group": 6,
+    "question": "How do I defer a slow summary section with a loading fallback and an error fallback while the rest of the page renders?",
+    "api": "changed",
+    "pages": {
+      "old": ["web-layer/defer-streaming-ui"],
+      "new": ["guides/pages/defer-a-slow-region"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q04",
+    "group": 6,
+    "question": "Where do interactive Preact islands live so only their JavaScript ships to the browser?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/interactive"],
+      "new": ["guides/pages/add-an-island"]
+    },
+    "facts": ["islands/", "Preact"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g06-q05",
+    "group": 6,
+    "question": "How do I pass cached server loader data into a browser island without triggering a duplicate fetch on first render?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/query-bridge"],
+      "new": ["guides/pages/add-an-island"]
+    },
+    "facts": ["QueryIsland", "clientKey"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q06",
+    "group": 6,
+    "question": "How do I bind a native desktop window to my router and hide desktop-only buttons in plain browsers?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/build-a-desktop-frontend"],
+      "new": ["guides/pages/open-a-desktop-window"]
+    },
+    "facts": ["bindDesktopRpcWindow", "DesktopOnly"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q07",
+    "group": 6,
+    "question": "What happens to generated route files when I rename or move a route file in a Fresh app?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/generated-surface"],
+      "new": ["guides/pages/build-a-page"]
+    },
+    "facts": ["appRoutes", "routes/"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g06-q08",
+    "group": 6,
+    "question": "When should I use a server-rendered layer versus an interactive island?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/interactive", "web-layer/layers"],
+      "new": ["guides/pages"]
+    },
+    "facts": ["islands/", "Preact"],
+    "removed": [],
+    "compile": false
+  }
+]

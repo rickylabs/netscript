@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g13-q01",
+    "group": 13,
+    "question": "When is plain Fresh or Hono a better fit than adopting NetScript?",
+    "api": "same",
+    "pages": {
+      "old": ["why", "comparisons/backend"],
+      "new": ["why"]
+    },
+    "facts": ["Fresh", "Hono"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q02",
+    "group": 13,
+    "question": "How does NetScript compare with Encore for distributed backend workflows?",
+    "api": "same",
+    "pages": {
+      "old": ["comparisons/backend", "comparisons"],
+      "new": ["why"]
+    },
+    "facts": ["Encore", "Hono"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q03",
+    "group": 13,
+    "question": "How do I upgrade an existing application to the next NetScript release?",
+    "api": "changed",
+    "pages": {
+      "old": [],
+      "new": ["upgrade"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q04",
+    "group": 13,
+    "question": "What does durability tier t1 mean for a saga?",
+    "api": "same",
+    "pages": {
+      "old": ["glossary", "durable-workflows/sagas"],
+      "new": ["glossary"]
+    },
+    "facts": ["t1", "durability"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q05",
+    "group": 13,
+    "question": "What is a Principal in NetScript authentication and which package defines it?",
+    "api": "same",
+    "pages": {
+      "old": ["glossary", "identity-access/auth"],
+      "new": ["glossary"]
+    },
+    "facts": ["Principal", "@netscript/service/auth"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q06",
+    "group": 13,
+    "question": "How are benchmark workloads measured and where are the raw receipts stored?",
+    "api": "same",
+    "pages": {
+      "old": ["comparisons/benchmarks", "comparisons"],
+      "new": ["compare/methodology"]
+    },
+    "facts": ["benchmark", "latency"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q07",
+    "group": 13,
+    "question": "Which packages are stable versus alpha in the current release?",
+    "api": "changed",
+    "pages": {
+      "old": ["reference"],
+      "new": ["status"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g13-q08",
+    "group": 13,
+    "question": "Can I deploy a NetScript service outside Aspire without vendor lock-in?",
+    "api": "same",
+    "pages": {
+      "old": ["why", "orchestration-runtime/how-to/deploy"],
+      "new": ["concepts/portability"]
+    },
+    "facts": ["Aspire", "netscript compile"],
+    "removed": [],
+    "compile": false
+  }
+]

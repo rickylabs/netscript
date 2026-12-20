@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g11-q01",
+    "group": 11,
+    "question": "How do I connect a new backend service to a web page with end-to-end TypeScript types?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/live-dashboard/02-contract-to-service", "tutorials/live-dashboard/04-definePage-QueryIsland"],
+      "new": ["learn/members/01"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q02",
+    "group": 11,
+    "question": "How do I submit an invitation form and dispatch a background email job from the service?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/workspace/04-provision-job", "tutorials/eis-chat/03-deliver-worker"],
+      "new": ["learn/members/02"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q03",
+    "group": 11,
+    "question": "How do I add sign-in and restrict a member action to administrators in a full-stack app?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/workspace/02-auth", "tutorials/workspace/05-route-authz"],
+      "new": ["learn/members/03"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q04",
+    "group": 11,
+    "question": "How do I stream live activity rows to an open browser page without polling?",
+    "api": "same",
+    "pages": {
+      "old": ["tutorials/live-dashboard/05-live-stream"],
+      "new": ["learn/members/04"]
+    },
+    "facts": ["defineStreamSchema", "upsert"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q05",
+    "group": 11,
+    "question": "How do I wire a cache-first query factory from the SDK into a page loader and island?",
+    "api": "same",
+    "pages": {
+      "old": ["tutorials/live-dashboard/03-sdk-cache-first-query", "tutorials/live-dashboard/04-definePage-QueryIsland"],
+      "new": ["learn/members/01"]
+    },
+    "facts": ["QueryIsland", "clientKey"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q06",
+    "group": 11,
+    "question": "How do I coordinate a checkout or invitation workflow with compensation when a step fails?",
+    "api": "same",
+    "pages": {
+      "old": ["tutorials/storefront/04-checkout-saga"],
+      "new": ["learn/members/02"]
+    },
+    "facts": ["defineSaga", "compensate"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g11-q07",
+    "group": 11,
+    "question": "How do I add a persisted data model and query it from a service in a multi-chapter walkthrough?",
+    "api": "changed",
+    "pages": {
+      "old": ["tutorials/workspace/03-workspace-data", "tutorials/storefront/02-catalog-service"],
+      "new": ["learn/members/01"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g11-q08",
+    "group": 11,
+    "question": "How do I run an import job and a scheduled cron trigger together in one application?",
+    "api": "same",
+    "pages": {
+      "old": ["tutorials/erp-sync/02-import-job", "tutorials/erp-sync/04-queue-and-cron"],
+      "new": ["learn/members/02"]
+    },
+    "facts": ["defineJobHandler"],
+    "removed": [],
+    "compile": false
+  }
+]

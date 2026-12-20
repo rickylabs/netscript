@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g07-q01",
+    "group": 7,
+    "question": "How do I create a typed client for another service and pass options like headers or retries?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/sdk", "services-sdk/how-to/discover-services"],
+      "new": ["guides/apis/call-a-service"]
+    },
+    "facts": ["createServiceClient", "appsettings.json"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q02",
+    "group": 7,
+    "question": "How do I define a route and schema on a contract operation and implement its handler?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/add-a-service", "explanation/contracts"],
+      "new": ["guides/apis/define-a-contract", "concepts/contracts"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q03",
+    "group": 7,
+    "question": "How do I unwrap a typed service call result and check for declared contract errors?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/sdk", "services-sdk/how-to/handle-sdk-errors"],
+      "new": ["guides/apis/handle-a-missing-record", "guides/apis/call-a-service"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q04",
+    "group": 7,
+    "question": "How do I expose OpenAPI documentation and a Scalar explorer from my service?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/how-to/expose-openapi-scalar"],
+      "new": ["guides/apis/inspect-a-contract"]
+    },
+    "facts": ["OpenAPI", "Scalar"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g07-q05",
+    "group": 7,
+    "question": "How do I call a mounted service router directly in process without opening a network socket?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/how-to/call-services-in-process"],
+      "new": ["guides/apis/call-a-service"]
+    },
+    "facts": ["@netscript/sdk/in-process", "createServiceClient"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q06",
+    "group": 7,
+    "question": "Why does my browser list not refresh after a mutation when I invalidate with key() instead of clientKey()?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/sdk", "web-layer/query-bridge"],
+      "new": ["guides/apis/share-cached-reads"]
+    },
+    "facts": ["clientKey", "key"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g07-q07",
+    "group": 7,
+    "question": "How do I cap the maximum request payload size on a service so oversized bodies return 413?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/services", "services-sdk/how-to/run-a-service-in-production"],
+      "new": ["guides/apis"]
+    },
+    "facts": ["bodyLimit", "maxBytes", "413"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g07-q08",
+    "group": 7,
+    "question": "How do I add a raw HTTP route beside my contract router on a service?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/service", "services-sdk/services"],
+      "new": ["guides/apis"]
+    },
+    "facts": ["createService", "route"],
+    "removed": [],
+    "compile": true
+  }
+]

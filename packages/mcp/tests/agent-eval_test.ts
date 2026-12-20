@@ -161,3 +161,26 @@ Deno.test('measure 3 and measure 4 return structured unavailable reports without
   assertEquals(AGENT_TASKS.length, 6);
   assertEquals(m4.tasks.map((t) => t.id), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']);
 });
+
+Deno.test('open benchmark questions have 8 valid entries per group across g00 to g13', async () => {
+  const dir = new URL('../benchmarks/questions', import.meta.url).pathname;
+  const questions = await loadQuestions(dir);
+  assertEquals(questions.length, 112);
+  for (let group = 0; group <= 13; group++) {
+    const groupQuestions = questions.filter((q) => q.group === group);
+    assertEquals(groupQuestions.length, 8, `group ${group} must have 8 open questions`);
+  }
+  for (const question of questions) {
+    if (question.api === 'changed') {
+      assertEquals(question.facts, [], `${question.id}: changed question facts must stay empty`);
+      assertEquals(
+        question.removed,
+        [],
+        `${question.id}: changed question removed must stay empty`,
+      );
+    } else {
+      assert(question.facts.length > 0, `${question.id}: same question must list facts`);
+    }
+    assert(question.pages.new.length > 0, `${question.id}: must list expected new pages`);
+  }
+});

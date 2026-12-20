@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g09-q01",
+    "group": 9,
+    "question": "I added a new column to a database table. What commands regenerate the typed client and apply the migration?",
+    "api": "changed",
+    "pages": {
+      "old": ["data-persistence/database", "data-persistence/how-to/database-migration"],
+      "new": ["guides/data/add-a-model", "guides/data/migrate-a-database"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g09-q02",
+    "group": 9,
+    "question": "How do I connect a second database datasource alongside my primary application database?",
+    "api": "changed",
+    "pages": {
+      "old": ["data-persistence/how-to/use-a-second-database"],
+      "new": ["guides/data/use-a-second-database"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g09-q03",
+    "group": 9,
+    "question": "How do I make a mutating service operation save its state, replay receipt, audit log, and outgoing event in one transaction?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/commands"],
+      "new": ["guides/apis/accept-retries-safely"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g09-q04",
+    "group": 9,
+    "question": "What happens when a client retries a command with the same idempotency key but a different request payload?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/commands", "services-sdk/command-security"],
+      "new": ["guides/apis/accept-retries-safely"]
+    },
+    "facts": ["idempotencyKey", "CommandError"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g09-q05",
+    "group": 9,
+    "question": "How do I run the outbox relay so committed command events reach downstream consumers reliably?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/command-relay", "services-sdk/commands"],
+      "new": ["guides/apis/accept-retries-safely"]
+    },
+    "facts": ["outbox", "relay"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g09-q06",
+    "group": 9,
+    "question": "How do I integrate an existing external database driver that NetScript does not wrap directly?",
+    "api": "changed",
+    "pages": {
+      "old": ["data-persistence/how-to/use-a-second-database"],
+      "new": ["guides/external-stores"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g09-q07",
+    "group": 9,
+    "question": "How do I seed initial development rows into a freshly migrated database?",
+    "api": "changed",
+    "pages": {
+      "old": ["data-persistence/database", "data-persistence/how-to/database-migration"],
+      "new": ["guides/data/migrate-a-database"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g09-q08",
+    "group": 9,
+    "question": "How do I evolve a command payload schema safely while older replay receipts still exist in the store?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/command-compatibility"],
+      "new": ["guides/apis/accept-retries-safely"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": false
+  }
+]

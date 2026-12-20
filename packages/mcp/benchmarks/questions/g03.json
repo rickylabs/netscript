@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g03-q01",
+    "group": 3,
+    "question": "How do I declare a typed notification kind and bundle multiple kinds into one contract?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/plugin-notifications-core"],
+      "new": ["guides/notifications/define-a-notification"]
+    },
+    "facts": ["defineNotificationKind", "defineNotificationContract"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g03-q02",
+    "group": 3,
+    "question": "Which email transports does @netscript/email support and how does it route multi-tenant delivery?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/email"],
+      "new": ["guides/notifications/send-email-and-sms"]
+    },
+    "facts": ["@netscript/email", "SMTP", "Resend"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q03",
+    "group": 3,
+    "question": "What does @netscript/sms provide for GSM-7 and UCS-2 message segmentation?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/sms"],
+      "new": ["guides/notifications/send-email-and-sms"]
+    },
+    "facts": ["@netscript/sms", "GSM-7", "UCS-2"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q04",
+    "group": 3,
+    "question": "Which standards does @netscript/push-webpush use to sign and encrypt browser push messages?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/push-webpush"],
+      "new": ["guides/notifications/send-push"]
+    },
+    "facts": ["VAPID", "RFC 8292", "RFC 8030"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q05",
+    "group": 3,
+    "question": "How do I send mobile push notifications through Firebase Cloud Messaging?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/push-fcm", "reference/plugin-notifications"],
+      "new": ["guides/notifications/send-push"]
+    },
+    "facts": ["@netscript/push-fcm", "FCM"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q06",
+    "group": 3,
+    "question": "How do I copy a UI button component into my web app source so I can edit its markup and styles?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/fresh-ui", "web-layer/how-to/customize-fresh-ui"],
+      "new": ["guides/ui/add-a-component"]
+    },
+    "facts": ["netscript ui:add", "tokens.css"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q07",
+    "group": 3,
+    "question": "Where should I put custom token overrides so rebuilding assets/tokens.css does not overwrite my changes?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/upgrade-tokens-v2", "web-layer/how-to/theme-your-app"],
+      "new": ["guides/ui/make-your-own-theme"]
+    },
+    "facts": ["tokens.css", "ui:apply"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q08",
+    "group": 3,
+    "question": "Where can I inspect the design tokens and composition rules in a running scaffolded web app?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/customize-fresh-ui", "web-layer/fresh-ui"],
+      "new": ["guides/ui/change-a-component"]
+    },
+    "facts": ["/design/tokens", "/design/composition"],
+    "removed": [],
+    "compile": false
+  }
+]
