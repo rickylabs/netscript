@@ -191,6 +191,16 @@ Deno.test('init creates the complete shop under its current and its earlier name
     assertStringIncludes(cart, "mode='submit'");
     assertStringIncludes(cart, 'min={0}');
     assertStringIncludes(cart, 'max={line.available}');
+    // A new list or variant starts with the values for that address.
+    const filters = await read('apps/portal/islands/CatalogueFilters.tsx');
+    assertStringIncludes(filters, 'f-client-nav={false}');
+    assertStringIncludes(filters, "defaultValue={query.search ?? ''}");
+    assertStringIncludes(filters, 'defaultValue={query.sort}');
+    const catalogue = await read('apps/portal/routes/products/index.tsx');
+    assertStringIncludes(catalogue, 'key={listAddress(query, { page: query.page })}');
+    const product = await read('apps/portal/routes/products/[slug].tsx');
+    assertStringIncludes(product, 'key={selected.id}');
+    assertStringIncludes(product, 'label={`${product.name}, ${selected.name}`}');
     // The shop has its own pages, so the app does not ship the example pages of the scaffold.
     for (const path of ['routes/examples', 'routes/partials', 'routes/records', 'WEB-LAYER.md']) {
       await assertRejects(() => Deno.stat(join(shop.target, 'apps/portal', path)));

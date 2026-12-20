@@ -50,7 +50,11 @@ function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
           </a>
         ))}
       </nav>
-      <CatalogueFilters action={appRoutes.catalogue.href()} query={query} />
+      <CatalogueFilters
+        key={listAddress(query, { page: query.page })}
+        action={appRoutes.catalogue.href()}
+        query={query}
+      />
       {data.length
         ? <ProductGrid products={data} locale={locale} eager={4} />
         : (
