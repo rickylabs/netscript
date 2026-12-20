@@ -136,7 +136,6 @@ h3 {
   line-height: var(--ns-leading-small);
 }
 
-.docs-tree .docs-caption > *,
 .docs-figure > p {
   max-width: var(--ns-prose-measure);
 }
