@@ -107,6 +107,16 @@ export function highlightErrorParts(
   return merged;
 }
 
+/**
+ * Whether the text search found a word of the query. Pagefind shortens a word that no page has, so
+ * "zzz" also finds the name `z`.
+ */
+export function findsWord(excerpt: string, query: string): boolean {
+  const starts = (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.slice(0, 3));
+  return Array.from(excerpt.matchAll(/<mark>(.*?)<\/mark>/gs))
+    .some(([, found]) => starts.some((start) => found.toLowerCase().includes(start)));
+}
+
 export function rank(index: Hit[], query: string): Hit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];

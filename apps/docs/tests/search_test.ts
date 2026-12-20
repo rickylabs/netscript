@@ -1,5 +1,5 @@
 import { assertEquals } from '@std/assert';
-import { highlightErrorParts, type Hit, normalizeError, rank } from '../client/rank.ts';
+import { findsWord, highlightErrorParts, type Hit, normalizeError, rank } from '../client/rank.ts';
 
 Deno.test('exact identifiers outrank commands and files, errors, titles and headings', () => {
   const kinds: Hit['kind'][] = ['Heading', 'Title', 'Error', 'Command', 'File', 'Symbol'];
@@ -107,4 +107,11 @@ Deno.test('pasted error variants match documented errors and mark fixed words on
   assertEquals(marked.includes('Expected'), true);
   assertEquals(marked.includes('members'), false);
   assertEquals(marked.includes('services__members__http__0'), false);
+});
+
+Deno.test('a shortened word of the text search is not a result', () => {
+  assertEquals(findsWord('import { <mark>z</mark> } from', 'zzzzzz'), false);
+  assertEquals(findsWord('three <mark>retries,</mark> then', 'retry'), true);
+  assertEquals(findsWord('the <mark>KV</mark> store', 'kv'), true);
+  assertEquals(findsWord('<mark>W3C</mark> <mark>traceparent</mark>', 'W3C traceparent'), true);
 });
