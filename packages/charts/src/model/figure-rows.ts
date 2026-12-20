@@ -62,9 +62,10 @@ export function sharesOf(values: readonly (number | null)[]): number[] {
   return areas.map((area) => sum ? area / sum : 0);
 }
 
-/** The sum of the values, or null when none of them is known. */
+/** The sum of the values, or null when none of them is known or the sum overflows. */
 export function totalOf(values: readonly (number | null)[]): number | null {
-  return values.some((value) => value !== null) ? sumOf(values) : null;
+  const sum = sumOf(values);
+  return Number.isFinite(sum) && values.some((value) => value !== null) ? sum : null;
 }
 
 /** The lowest and the highest known value. Two zeros without any. */

@@ -160,8 +160,8 @@ left.
 | `HoursProps` | interface | The rows, the names of the days and hours, the value, the names along the edge and the lightest color |
 
 An hour that occurs twice on one day has two columns next to each other, because the clocks can
-change. `sheet` adds the sums by hour and by day, and the highest values. `values` writes the numbers
-into `cells` and `dots`.
+change. `sheet` adds totals by hour and by day and highlights the unique peak cell. `clock` lists
+the highest values beside the rings. `values` writes the numbers into `cells` and `dots`.
 
 ## Cohort
 

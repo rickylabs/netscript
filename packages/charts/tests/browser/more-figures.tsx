@@ -8,6 +8,7 @@ import { Radar, type RadarProps } from '@netscript/charts/radar';
 import { Rows, type RowsProps } from '@netscript/charts/rows';
 import { Swarm, type SwarmProps } from '@netscript/charts/swarm';
 import type { VNode } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import {
   durations,
   type Hour,
@@ -416,5 +417,30 @@ export const MORE_FIGURES: Readonly<Record<string, Charts>> = {
     radar: () => <Radar {...radar} series={[]} />,
     flow: () => <Flow {...flow} links={[]} />,
     swarm: () => <Swarm {...swarm} groups={[]} />,
+  },
+  'switch zone': {
+    days() {
+      const [ready, setReady] = useState(false);
+      const [explicit, setExplicit] = useState(false);
+      useEffect(() => setReady(true), []);
+      return (
+        <div>
+          {ready && (
+            <button type='button' onClick={() => setExplicit((value) => !value)}>
+              Toggle time zone
+            </button>
+          )}
+          <Days
+            title='Zone switch'
+            data={[{ day: new Date('2026-06-01T22:00:00Z'), signIns: 120 }]}
+            day='day'
+            value='signIns'
+            form='month'
+            locale='en-GB'
+            timeZone={explicit ? 'Pacific/Honolulu' : undefined}
+          />
+        </div>
+      );
+    },
   },
 };

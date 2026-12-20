@@ -76,8 +76,11 @@ export function useMatrix<Row>(
       every,
       Math.min(longestOf(rows), 14) * 8 + 14,
     ),
-    tint: (value) => value === null || value < low ? undefined : tintOf(value, low, highest),
-    part: (value) => value === null ? 0 : between(value, 0, highest),
+    tint: (value) =>
+      value === null || value < low || (amounts && highest <= 0)
+        ? undefined
+        : tintOf(value, low, highest),
+    part: (value) => value === null || value <= 0 || highest <= 0 ? 0 : between(value, 0, highest),
     style: variables({ '--columns': columns.length, '--letters': longestOf(rows) }),
   };
 }

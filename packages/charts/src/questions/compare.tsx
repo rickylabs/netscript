@@ -152,10 +152,17 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
   const { title, data, href } = props;
   const form = useForm('compare', FORMS, props.form);
   const texts = useTexts(props);
-  const amounts = amountsOf(texts, form === 'columns' || form === 'waterfall' ? 6 : LONGEST);
+  const amounts = amountsOf(
+    texts,
+    form === 'columns' || form === 'waterfall' ? 6 : LONGEST,
+  );
   const messages = useMessages(COMPARE_ENGLISH, props.messages);
   const [earlier, later] = props.labels ?? [messages.before, messages.now];
-  const { names, keys, raw, values } = readFigureRows(data, props.name, props.value);
+  const { names, keys, raw, values } = readFigureRows(
+    data,
+    props.name,
+    props.value,
+  );
   const then = readValues(data, props.before);
   const whole = values.map((now, i) => now !== null && then.values[i] !== null);
   const gaps = whole.filter((both) => !both).length;
@@ -189,14 +196,15 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
     return Number.isFinite(move) ? move : null;
   });
   const changeOf = (i: number) => {
-    if (moves[i] === null) return DASH;
-    const text = changeText(then.values[i], values[i], texts.locale) ?? DASH;
+    const move = moves[i];
+    if (move === null) return DASH;
+    const text = changeText(then.values[i], values[i], texts.locale)!;
     return text.length <= LONGEST_CHANGE ? text : numberFormat(texts.locale, {
       style: 'percent',
       notation: 'scientific',
       maximumFractionDigits: 0,
       signDisplay: 'exceptZero',
-    }).format(moves[i]).replace('-', '−');
+    }).format(move).replace('-', '−');
   };
   /** The text of one side that only the drawing tells apart, for a screen reader. */
   const words = (text: string) => <span class='ns-plot-words'>{`${text} `}</span>;
@@ -206,14 +214,19 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
   /** A number above two columns stands on the higher one. */
   const top = (i: number) =>
     form === 'columns'
-      ? span(0, Math.max(place(0), place(values[i] ?? 0), place(then.values[i] ?? 0)))
+      ? span(
+        0,
+        Math.max(place(0), place(values[i] ?? 0), place(then.values[i] ?? 0)),
+      )
       : undefined;
   const now = (i: number) => <b style={top(i)}>{words(later)}{amounts.show(raw[i])}</b>;
   const before = (i: number) => (
     <span data-part='before'>{words(earlier)}{amounts.show(then.raw[i])}</span>
   );
   const change = (i: number) => (
-    <em data-way={moves[i] === null ? undefined : wayOf(then.values[i], values[i])}>
+    <em
+      data-way={moves[i] === null ? undefined : wayOf(then.values[i], values[i])}
+    >
       <bdi>{changeOf(i)}</bdi>
     </em>
   );
@@ -233,9 +246,14 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
     const start = lowest - (highest - lowest) / 2;
     const cut = start > 0 && highest > lowest;
     const floor = cut ? start : Math.min(0, lowest);
-    const top = Math.max(highest, floor);
+    const top = Math.max(0, highest, floor);
     const at = (value: number) => between(value, floor, top);
-    const total = (label: string, sum: number, value: number, quiet: boolean) => (
+    const total = (
+      label: string,
+      sum: number,
+      value: number,
+      quiet: boolean,
+    ) => (
       <li
         key={quiet ? 'before' : 'now'}
         data-tone={quiet ? 'quiet' : 1}
@@ -252,9 +270,15 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
             ...variables({ '--end': at(value) }),
           }}
         >
-          <i data-part='reach' data-fill='block' data-dim={quiet || undefined} />
+          <i
+            data-part='reach'
+            data-fill='block'
+            data-dim={quiet || undefined}
+          />
         </div>
-        <b style={span(at(Math.max(0, floor)), at(value))}>{amounts.show(sum)}</b>
+        <b style={span(at(Math.max(0, floor)), at(value))}>
+          {amounts.show(sum)}
+        </b>
       </li>
     );
     return (
@@ -267,7 +291,11 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
           };
           const way = wayOf(run[i], run[i + 1]);
           return (
-            <li key={keys[i]} data-i={i} data-tone={way === 'down' ? 'quiet' : 1}>
+            <li
+              key={keys[i]}
+              data-i={i}
+              data-tone={way === 'down' ? 'quiet' : 1}
+            >
               {nameOf(i, blank)}
               <div data-part='lane' aria-hidden='true' style={style}>
                 {whole[i] && <i data-part='reach' data-fill='block' />}
@@ -283,7 +311,7 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
     );
   };
   const signed = (step: number) =>
-    amounts.isShort(step)
+    !Number.isFinite(step) ? DASH : amounts.isShort(step)
       ? (
         <>
           <span aria-hidden='true'>
@@ -318,10 +346,17 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
                 key={keys[i]}
                 data-i={i}
                 data-tone={wayOf(then.values[i], values[i]) === 'down' ? 'quiet' : 1}
-                style={variables({ '--left': ends[0][i], '--right': ends[1][i] })}
+                style={variables({
+                  '--left': ends[0][i],
+                  '--right': ends[1][i],
+                })}
               >
                 {left !== undefined && right !== undefined && (
-                  <svg viewBox='0 -1000 1000 1000' preserveAspectRatio='none' aria-hidden='true'>
+                  <svg
+                    viewBox='0 -1000 1000 1000'
+                    preserveAspectRatio='none'
+                    aria-hidden='true'
+                  >
                     <path
                       d={`M0 ${round(-1000 * left, 1)}L1000 ${round(-1000 * right, 1)}`}
                       vector-effect='non-scaling-stroke'
@@ -330,7 +365,11 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
                 )}
                 {[left, right].map((y, x) =>
                   y !== undefined && (
-                    <i key={x} data-part='dot' style={variables({ '--x': x, '--y': y })} />
+                    <i
+                      key={x}
+                      data-part='dot'
+                      style={variables({ '--x': x, '--y': y })}
+                    />
                   )
                 )}
                 <p>{nameOf(i, blank)} {now(i)}</p>
@@ -400,7 +439,10 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
           ]}
         />
       )}
-      <ol data-part='rows' data-upright={form === 'columns' ? upright : undefined}>
+      <ol
+        data-part='rows'
+        data-upright={form === 'columns' ? upright : undefined}
+      >
         {data.map((_, i) => (
           <li key={keys[i]} data-i={i} data-tone='1'>
             {nameOf(i, blank)}
@@ -412,9 +454,11 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
               )
               : (
                 <>
-                  {form === 'pairs'
-                    ? before(i)
-                    : <span class='ns-plot-words'>{`${earlier} ${texts.full(then.raw[i])}`}</span>}
+                  {form === 'pairs' ? before(i) : (
+                    <span class='ns-plot-words'>
+                      {`${earlier} ${texts.full(then.raw[i])}`}
+                    </span>
+                  )}
                   {now(i)}
                 </>
               )}
@@ -425,7 +469,9 @@ export function Compare<Row>(props: CompareProps<Row>): ChartContent {
       </ol>
     </>
   );
-  const drawings: Partial<Record<FormOf<'compare'>, (blank: boolean) => VNode>> = {
+  const drawings: Partial<
+    Record<FormOf<'compare'>, (blank: boolean) => VNode>
+  > = {
     waterfall,
     slope,
   };

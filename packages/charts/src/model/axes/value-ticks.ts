@@ -54,7 +54,13 @@ export function numberTicks(
 
 /** Powers of ten that close a logarithmic axis. Equal values still get an axis with two ends. */
 export function logTicks(low: number, high: number): number[] {
-  const first = Math.floor(Math.log10(low));
-  const last = Math.max(first + 1, Math.ceil(Math.log10(high)));
-  return Array.from({ length: last - first + 1 }, (_, i) => 10 ** (first + i));
+  if (low > high) [low, high] = [high, low];
+  if (!(low > 0 && high < Infinity)) return [];
+  const first = Math.min(307, Math.max(-323, Math.floor(Math.log10(low))));
+  const last = Math.min(308, Math.max(first + 1, Math.ceil(Math.log10(high))));
+  const step = Math.ceil((last - first) / 64);
+  const ticks: number[] = [];
+  for (let i = first; i < last; i += step) ticks.push(10 ** i);
+  ticks.push(10 ** last);
+  return ticks;
 }

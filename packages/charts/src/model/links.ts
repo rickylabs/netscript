@@ -15,8 +15,8 @@ export interface FlowNode {
   readonly level: number;
   readonly y: number;
   readonly height: number;
-  /** The larger one of the sums that come in and go out. */
-  readonly sum: number;
+  /** The larger one of the sums that come in and go out, or null when it overflows. */
+  readonly sum: number | null;
 }
 
 /** A link with a place in the drawing. */
@@ -122,12 +122,13 @@ export function flowPlaces(links: readonly Link[]): FlowPlaces {
     let top = Math.max(0, (1 + SPACE / tall - full) / 2);
     for (const name of group) {
       const [slot, height] = [slotOf(name, scale), sizeOf(name) * scale];
+      const total = sumOf(name, 'value');
       nodes.set(name, {
         name,
         level: i,
         y: top + (slot - height) / 2,
         height,
-        sum: sumOf(name, 'value'),
+        sum: Number.isFinite(total) ? total : null,
       });
       top += slot + SPACE / tall;
     }

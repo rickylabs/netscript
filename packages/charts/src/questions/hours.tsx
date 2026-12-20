@@ -139,15 +139,24 @@ function Waves({ view }: PartProps): VNode {
 
 /** The sums of the hours above the sums of the days. */
 function Profile({ view, messages }: PartProps): VNode {
-  const { matrix: { rows, columns, values }, labels, amounts } = view;
-  const list = (up: boolean, names: readonly string[], sums: readonly (number | null)[]) => {
-    const most = sums.reduce((high: number, sum) => Math.max(high, sum ?? 0), 0);
+  const { matrix: { rows, columns, values, highest }, labels, amounts } = view;
+  const unit = highest > 0 ? highest : 1;
+  const list = (
+    up: boolean,
+    names: readonly string[],
+    groups: readonly (readonly (number | null)[])[],
+  ) => {
+    const sums = groups.map(totalOf);
+    const scaled = groups.map((group) =>
+      group.reduce((sum: number, value) => sum + Math.max(value ?? 0, 0) / unit, 0)
+    );
+    const most = scaled.reduce((high, sum) => Math.max(high, sum), 0);
     return (
       <div data-part='profile' data-axis={up ? 'up' : 'end'}>
         <small>{up ? messages.byColumn : messages.byRow}</small>
         <ol data-part={up ? 'bars' : 'rows'}>
           {names.map((name, i) => {
-            const part = between(sums[i] ?? 0, 0, most);
+            const part = most > 0 ? between(scaled[i], 0, most) : 0;
             const peak = part === 1 || undefined;
             return (
               <li
@@ -185,9 +194,9 @@ function Profile({ view, messages }: PartProps): VNode {
       {list(
         true,
         columns.map(({ name }) => name),
-        columns.map((_, j) => totalOf(values.map((cells) => cells[j]))),
+        columns.map((_, j) => values.map((cells) => cells[j])),
       )}
-      {list(false, rows, values.map(totalOf))}
+      {list(false, rows, values)}
     </div>
   );
 }

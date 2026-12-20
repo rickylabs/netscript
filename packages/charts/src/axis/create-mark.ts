@@ -109,7 +109,7 @@ export function markOf<Props extends object>(
     kind,
     slot,
     draw: draw && ((props, chart, key) => createElement(draw, { ...props as Props, chart, key })),
-    rows: rows && ((props, table) => rows(props as Props, table)),
+    rows: rows as ReadRows<object> | undefined,
   });
   return Mark;
 }
@@ -165,9 +165,8 @@ export function heldMarks(children: ChartContent): HeldMark[] {
   });
 }
 
-const start = (name: '--u' | '--u0') => `calc((var(${name}) - var(--x0)) * var(--kx) * 100%)`;
-const WIDTH = 'calc((var(--u1) - var(--u0)) * var(--kx) * 100%)';
-const HEIGHT = 'calc((var(--v) - var(--y0)) * var(--ky) * 100%)';
+const span = (a: string, b: string, k: 'x' | 'y') =>
+  `calc((var(--${a}) - var(--${b})) * var(--k${k}) * 100%)`;
 
 /** The two functions with which a mark finds its place. */
 export function places({ toX, toY }: ChartModel): Pick<MarkContext, 'place' | 'range'> {
@@ -175,8 +174,8 @@ export function places({ toX, toY }: ChartModel): Pick<MarkContext, 'place' | 'r
     place(x, y): MarkStyle {
       return {
         position: 'absolute',
-        insetInlineStart: x === undefined ? x : start('--u'),
-        insetBlockEnd: y === undefined ? y : HEIGHT,
+        insetInlineStart: x === undefined ? x : span('u', 'x0', 'x'),
+        insetBlockEnd: y === undefined ? y : span('v', 'y0', 'y'),
         ...variables({ '--u': x === undefined ? x : toX(x), '--v': y === undefined ? y : toY(y) }),
       };
     },
@@ -184,8 +183,8 @@ export function places({ toX, toY }: ChartModel): Pick<MarkContext, 'place' | 'r
       return {
         position: 'absolute',
         ...variables({ '--u0': toX(from), '--u1': toX(to) }),
-        insetInlineStart: start('--u0'),
-        inlineSize: WIDTH,
+        insetInlineStart: span('u0', 'x0', 'x'),
+        inlineSize: span('u1', 'u0', 'x'),
       };
     },
   };

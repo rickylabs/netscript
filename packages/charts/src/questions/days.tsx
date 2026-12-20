@@ -118,7 +118,8 @@ const LONGEST = 5;
 export function Days<Row>(props: DaysProps<Row>): ChartContent {
   const { title, data, focus, href } = props;
   const form = useForm('days', FORMS, props.form);
-  const timeZone = props.timeZone ?? useSharedSettings().timeZone ?? 'UTC';
+  const shared = useSharedSettings();
+  const timeZone = props.timeZone ?? shared.timeZone ?? 'UTC';
   const texts = useTexts(props);
   const amounts = amountsOf(texts, LONGEST);
   const { raw, values } = readValues(data, props.value);
@@ -189,8 +190,8 @@ export function Days<Row>(props: DaysProps<Row>): ChartContent {
               const address = blank || item === undefined ? undefined : safeHref(href?.(item));
               const marked = focus
                 ? item !== undefined && focus(item)
-                : value !== null && i === highest;
-              const part = value === null ? 0 : between(value, 0, most);
+                : value !== null && most > 0 && i === highest;
+              const part = value === null || value <= 0 || most <= 0 ? 0 : between(value, 0, most);
               const Name = address === undefined ? 'span' : 'a';
               const date = new Date(day);
               const starts = !i || date.getUTCDate() === 1;
@@ -199,7 +200,7 @@ export function Days<Row>(props: DaysProps<Row>): ChartContent {
                   key={day}
                   data-tone='1'
                   data-none={value === null || undefined}
-                  data-tint={form === 'month' && value !== null && value >= 0
+                  data-tint={form === 'month' && value !== null && value >= 0 && most > 0
                     ? tintOf(value, 0, most)
                     : undefined}
                   data-peak={marked || undefined}

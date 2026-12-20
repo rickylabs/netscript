@@ -31,10 +31,28 @@ const PAGES = [
   'no figures',
 ];
 /** From a small phone to a wide desktop. */
-const WIDTHS = [290, 320, 358, 390, 414, 480, 520, 560, 640, 728, 790, 840, 1000, 1240];
+const WIDTHS = [
+  290,
+  320,
+  358,
+  390,
+  414,
+  480,
+  520,
+  560,
+  640,
+  728,
+  790,
+  840,
+  1000,
+  1240,
+];
 
 test.describe('without movement', () => {
-  test.use({ contextOptions: { reducedMotion: 'reduce' }, viewport: { width: 1280, height: 900 } });
+  test.use({
+    contextOptions: { reducedMotion: 'reduce' },
+    viewport: { width: 1280, height: 900 },
+  });
 
   for (const name of PAGES) {
     test(`the first render and the texts are right on the page "${name}"`, async ({ page }) => {
@@ -47,7 +65,10 @@ test.describe('without movement', () => {
   test('the settings of every theme choose the forms and leave room for the texts', async ({ page }) => {
     for (const settings of SETTINGS) {
       await openCharts(page, { page: 'figures', settings });
-      await expect(page.locator('html'), settings).toHaveAttribute('data-different', '');
+      await expect(page.locator('html'), settings).toHaveAttribute(
+        'data-different',
+        '',
+      );
       expect(await crowdedTexts(page, WIDTHS), settings).toEqual([]);
     }
   });
@@ -57,7 +78,8 @@ test.describe('without movement', () => {
       test(`axe finds nothing on the page "${name}" in the ${theme} theme`, async ({ page }) => {
         for (const settings of name === 'figures' ? SETTINGS : ['plain']) {
           await openCharts(page, { page: name, theme, settings });
-          const { violations } = await new AxeBuilder({ page }).include('main').analyze();
+          const { violations } = await new AxeBuilder({ page }).include('main')
+            .analyze();
           const found = violations.map(({ id, nodes }) =>
             `${id}: ${nodes.map((node) => node.html)}`
           );
@@ -99,14 +121,15 @@ test.describe('without movement', () => {
     for (const settings of ['plain', 'squares', 'hatch']) {
       await openCharts(page, { page: 'figures', settings });
       for (const [part, side] of [['rule-x', 'inline'], ['rule-y', 'block']]) {
-        const line = await page.locator(`[data-part="${part}"]`).first().evaluate((rule, side) => {
-          const style = getComputedStyle(rule);
-          return {
-            width: style.getPropertyValue(`border-${side}-start-width`),
-            color: style.getPropertyValue(`border-${side}-start-color`),
-            ink: style.color,
-          };
-        }, side);
+        const line = await page.locator(`[data-part="${part}"]`).first()
+          .evaluate((rule, side) => {
+            const style = getComputedStyle(rule);
+            return {
+              width: style.getPropertyValue(`border-${side}-start-width`),
+              color: style.getPropertyValue(`border-${side}-start-color`),
+              ink: style.color,
+            };
+          }, side);
         expect(line.width, settings).toBe('1px');
         expect(line.color, settings).not.toBe(line.ink);
       }
@@ -124,17 +147,22 @@ test.describe('without movement', () => {
     ) {
       await page.setViewportSize({ width, height: 900 });
       await openCharts(page, { page: name });
-      const heights = await page.locator('figure.ns-plot').evaluateAll((figures) => {
-        const found: Record<string, number[]> = {};
-        for (const figure of figures as HTMLElement[]) {
-          (found[figure.dataset.chart!] ??= []).push(figure.getBoundingClientRect().height);
-        }
-        return found;
-      });
+      const heights = await page.locator('figure.ns-plot').evaluateAll(
+        (figures) => {
+          const found: Record<string, number[]> = {};
+          for (const figure of figures as HTMLElement[]) {
+            (found[figure.dataset.chart!] ??= []).push(
+              figure.getBoundingClientRect().height,
+            );
+          }
+          return found;
+        },
+      );
       expect(Object.keys(heights)).toHaveLength(name === 'row states' ? 8 : 5);
       for (const [question, list] of Object.entries(heights)) {
         expect(list).toHaveLength(5);
-        expect(Math.max(...list) - Math.min(...list), `${question}: ${list}`).toBeLessThan(1);
+        expect(Math.max(...list) - Math.min(...list), `${question}: ${list}`)
+          .toBeLessThan(1);
       }
     }
   });
@@ -175,7 +203,9 @@ test('a pointer reads the closest point, and leaves nothing behind', async ({ pa
   expect(box!.x).toBeGreaterThanOrEqual(outer!.x);
   expect(box!.x + box!.width).toBeLessThanOrEqual(point!.x);
   expect(box!.y).toBeGreaterThanOrEqual(outer!.y - 1);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(outer!.y + outer!.height + 1);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(
+    outer!.y + outer!.height + 1,
+  );
   await page.mouse.move(2, 2);
   await expect(readout).toHaveCount(0);
 });
@@ -193,9 +223,12 @@ test('the keys read every point from the start to the end', async ({ page }) => 
   await page.keyboard.press('ArrowRight');
   await expect(figure.locator('[data-part=readout]')).toContainText('List');
   await page.keyboard.press('End');
-  await expect(figure.locator('[data-part=readout]')).toContainText('Full text index');
+  await expect(figure.locator('[data-part=readout]')).toContainText(
+    'Full text index',
+  );
   await page.keyboard.press('Tab');
-  await expect(figure.locator('[data-part=readout] a[data-part=name]')).toBeFocused();
+  await expect(figure.locator('[data-part=readout] a[data-part=name]'))
+    .toBeFocused();
   await expect(figure.locator('[data-part=readout] a[data-part=name]'))
     .toHaveAttribute('href', '/benchmarks/Full text index');
   await page.keyboard.press('Escape');
@@ -210,12 +243,16 @@ test('the keys read every point from the start to the end', async ({ page }) => 
       input.value = String(i);
       input.dispatchEvent(new Event('input', { bubbles: true }));
       await new Promise((done) => queueMicrotask(() => done(undefined)));
-      if (input.getAttribute('aria-valuetext')?.startsWith('Case 501,')) return true;
+      if (input.getAttribute('aria-valuetext')?.startsWith('Case 501,')) {
+        return true;
+      }
     }
     return false;
   });
   expect(reached).toBe(true);
-  await expect(manyFigure.locator('[data-part=readout]')).toContainText('Case 501');
+  await expect(manyFigure.locator('[data-part=readout]')).toContainText(
+    'Case 501',
+  );
   await page.keyboard.press('Tab');
   const link = manyFigure.locator('[data-part=readout] a[data-part=name]');
   await expect(link).toBeFocused();
@@ -237,7 +274,8 @@ test('the values of a point stay in a narrow plot', async ({ page }) => {
       const [box, field] = ['readout', 'field'].map((part) =>
         root.querySelector(`[data-part=${part}]`)!.getBoundingClientRect()
       );
-      return box.left >= field.left && box.right <= field.right + 1 && box.top >= field.top - 1 &&
+      return box.left >= field.left && box.right <= field.right + 1 &&
+        box.top >= field.top - 1 &&
         box.bottom <= field.bottom + 1;
     });
     expect(inside, `${i}`).toBe(true);
@@ -261,17 +299,26 @@ test('a movement of the pointer does not touch the points', async ({ page }) => 
     Object.assign(globalThis, { changes });
   });
   const box = await field.boundingBox();
-  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 8 });
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, {
+    steps: 8,
+  });
   await expect(figure.locator('[data-part=readout]')).toBeVisible();
-  expect(await page.evaluate(() => Reflect.get(globalThis, 'changes').length)).toBe(0);
+  expect(await page.evaluate(() => Reflect.get(globalThis, 'changes').length))
+    .toBe(0);
 });
 
 test('pointing at a row quiets the other parts', async ({ page }) => {
   await openCharts(page, { page: 'share' });
   const figure = chart(page, 'Members by source, bar');
   await figure.locator('[data-part=items] > li').nth(1).hover();
-  await expect(figure.locator('[data-part=part]').nth(0)).toHaveCSS('opacity', '0.35');
-  await expect(figure.locator('[data-part=part]').nth(1)).toHaveCSS('opacity', '1');
+  await expect(figure.locator('[data-part=part]').nth(0)).toHaveCSS(
+    'opacity',
+    '0.35',
+  );
+  await expect(figure.locator('[data-part=part]').nth(1)).toHaveCSS(
+    'opacity',
+    '1',
+  );
 });
 
 test('forced colours keep the marks apart from the page', async ({ page }) => {
@@ -303,7 +350,9 @@ test('forced colours keep the marks apart from the page', async ({ page }) => {
       return [...document.querySelectorAll(marks)].filter((mark) => {
         const { backgroundColor, backgroundImage } = getComputedStyle(mark);
         // The best day of a strip has the other way round: a light mark on a dark field.
-        return mark.checkVisibility() && !mark.closest('[data-form=strip] [data-peak]') && backgroundColor === canvas && backgroundImage === 'none';
+        return mark.checkVisibility() &&
+          !mark.closest('[data-form=strip] [data-peak]') &&
+          backgroundColor === canvas && backgroundImage === 'none';
       }).length;
     });
     expect(lost, name).toBe(0);
@@ -313,7 +362,11 @@ test('forced colours keep the marks apart from the page', async ({ page }) => {
 test('the numbers on the colours of a scale are easy to read', async ({ page }) => {
   for (const theme of ['light', 'dark'] as const) {
     for (const forcedColors of ['none', 'active'] as const) {
-      await page.emulateMedia({ forcedColors, colorScheme: theme, reducedMotion: 'reduce' });
+      await page.emulateMedia({
+        forcedColors,
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+      });
       for (const name of ['days', 'hours', 'cohort']) {
         await openCharts(page, { page: name, theme });
         const result = await page.evaluate(() => {
@@ -324,7 +377,10 @@ test('the numbers on the colours of a scale are easy to read', async ({ page }) 
           const light = (color: string) => {
             canvas.fillStyle = color;
             canvas.fillRect(0, 0, 1, 1);
-            const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3)
+            const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].slice(
+              0,
+              3,
+            )
               .map((part) => part / 255)
               .map((part) => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
             return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -332,13 +388,17 @@ test('the numbers on the colours of a scale are easy to read', async ({ page }) 
           const cells = [...document.querySelectorAll('[data-tint]:not(path)')];
           const ratios = cells.map((cell) => {
             const { color, backgroundColor } = getComputedStyle(cell);
-            const [high, low] = [light(color), light(backgroundColor)].sort((a, b) => b - a);
+            const [high, low] = [light(color), light(backgroundColor)].sort((
+              a,
+              b,
+            ) => b - a);
             return (high + 0.05) / (low + 0.05);
           });
           return { cells: cells.length, least: Math.min(...ratios) };
         });
         expect(result.cells, name).toBeGreaterThan(20);
-        expect(result.least, `${name}, ${theme}, ${forcedColors}`).toBeGreaterThanOrEqual(4.5);
+        expect(result.least, `${name}, ${theme}, ${forcedColors}`)
+          .toBeGreaterThanOrEqual(4.5);
       }
     }
   }
@@ -350,11 +410,59 @@ test('the keyboard reaches what scrolls and the links of the days', async ({ pag
   const region = page.getByRole('region', { name: 'By hour, sheet' });
   await region.focus();
   await page.keyboard.press('ArrowRight');
-  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  await region.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  const endVisible = await region.evaluate((element) => {
+    const outer = element.getBoundingClientRect();
+    const headers = [...element.querySelectorAll('thead th')];
+    const hour23 = headers.find((cell) => cell.textContent?.trim() === '23')
+      ?.getBoundingClientRect();
+    const total = headers.find((cell) => cell.textContent?.trim() === 'Total')
+      ?.getBoundingClientRect();
+    return Boolean(
+      hour23 && total &&
+        hour23.left >= outer.left - 1 && hour23.right <= outer.right + 1 &&
+        total.left >= outer.left - 1 && total.right <= outer.right + 1,
+    );
+  });
+  expect(endVisible).toBe(true);
   await openCharts(page, { page: 'days' });
   const day = chart(page, 'By day, month').locator('a').first();
   await expect(day).toHaveAccessibleName(/^Monday,? 1 June 2026$/);
   await expect(day).toHaveAttribute('href', '/reports/2026-06-01');
+});
+
+test('narrow slope chart keeps long row names readable without clipping', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await openCharts(page, { page: 'compare' });
+  const figure = chart(page, 'Moments, slope');
+  const fit = await figure.evaluate((root) => {
+    const label = [...root.querySelectorAll<HTMLElement>('[data-part=name]')]
+      .find((node) => node.textContent?.trim() === 'Finance and administration');
+    return {
+      found: Boolean(label),
+      labelFits: Boolean(label && label.scrollWidth <= label.clientWidth + 1),
+      figureFits: root.scrollWidth <= root.clientWidth + 1,
+    };
+  });
+  expect(fit).toEqual({ found: true, labelFits: true, figureFits: true });
+});
+
+test('toggling timeZone on Days keeps hook order stable across renders', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openCharts(page, { page: 'switch zone' });
+  const figure = chart(page, 'Zone switch');
+  const toggle = page.getByRole('button', { name: 'Toggle time zone' });
+  await expect(figure.locator('[data-part=days]')).toContainText('2 June 2026');
+  await toggle.click();
+  await expect(figure.locator('[data-part=days]')).toContainText('1 June 2026');
+  await toggle.click();
+  await expect(figure.locator('[data-part=days]')).toContainText('2 June 2026');
+  expect(errors).toEqual([]);
 });
 
 test.describe('without a script', () => {
@@ -362,11 +470,16 @@ test.describe('without a script', () => {
 
   test('every chart has its values, its links and its table', async ({ page }) => {
     await openCharts(page, { page: 'figures' }, false);
-    await expect(page.locator('.ns-plot input, .ns-plot button')).toHaveCount(0);
+    await expect(page.locator('.ns-plot input, .ns-plot button')).toHaveCount(
+      0,
+    );
     await expect(chart(page, 'Members by source').locator('a')).toHaveCount(5);
     await expect(chart(page, 'Members by source').locator('a').first())
       .toHaveAttribute('href', '/sources/Invitation');
-    await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '86');
+    await expect(page.getByRole('meter')).toHaveAttribute(
+      'aria-valuenow',
+      '86',
+    );
     const scatter = chart(page, 'Time and memory');
     await expect(scatter.locator('[data-part=point]')).toHaveCount(10);
     await scatter.locator('summary').click();
@@ -375,12 +488,14 @@ test.describe('without a script', () => {
     const hours = chart(page, 'Sign-ins by hour');
     await hours.locator('summary').click();
     await expect(hours.locator('[data-part=data] tbody tr')).toHaveCount(8);
-    await expect(chart(page, 'What happens to invitations').locator('ul > li')).toHaveCount(5);
+    await expect(chart(page, 'What happens to invitations').locator('ul > li'))
+      .toHaveCount(5);
     await openCharts(page, { page: 'scatter' }, false);
     const manyScatter = chart(page, 'Many');
     await manyScatter.locator('[data-part=data] > summary').click();
     await manyScatter.locator('[data-part=more] > summary').click();
-    await expect(manyScatter.locator('a[href="/benchmarks/Case 501"]')).toBeVisible();
+    await expect(manyScatter.locator('a[href="/benchmarks/Case 501"]'))
+      .toBeVisible();
   });
 });
 
@@ -394,10 +509,14 @@ test('data that a chart cannot draw gives a warning in development', async ({ pa
     '"Below zero, ring": Values below zero in value: 1.',
   );
   const all = warnings.join('\n');
-  expect(all).toContain('"Two with one name, units": Values below zero in value: 1.');
+  expect(all).toContain(
+    '"Two with one name, units": Values below zero in value: 1.',
+  );
   expect(all).not.toContain('"Two with one name, bars"');
   await openCharts(page, { page: 'hard rows', development: '' });
-  await expect.poll(() => warnings.join('\n')).toContain('"A circle": Links that lead back');
+  await expect.poll(() => warnings.join('\n')).toContain(
+    '"A circle": Links that lead back',
+  );
   const rows = warnings.join('\n');
   for (
     const text of [
@@ -412,5 +531,7 @@ test('data that a chart cannot draw gives a warning in development', async ({ pa
     expect(rows).toContain(text);
   }
   await openCharts(page, { page: 'scatter', development: '' });
-  await expect.poll(() => warnings.join('\n')).toContain('"Without a place": Values that are not');
+  await expect.poll(() => warnings.join('\n')).toContain(
+    '"Without a place": Values that are not',
+  );
 });

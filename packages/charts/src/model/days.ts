@@ -40,15 +40,20 @@ export interface Calendar {
 /** The calendar day of a moment in a time zone, as the start of this day in UTC. */
 function dayOf(moment: unknown, timeZone: string): number {
   if (!(moment instanceof Date) || Number.isNaN(moment.getTime())) return NaN;
-  const parts: Record<string, number> = {};
+  const parts: Record<string, string> = {};
   const format = dateFormat('en-US', {
     timeZone,
+    era: 'short',
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',
   });
-  for (const { type, value } of format.formatToParts(moment)) parts[type] = Number(value);
-  return Date.UTC(parts.year, parts.month - 1, parts.day);
+  for (const { type, value } of format.formatToParts(moment)) parts[type] = value;
+  const rawYear = Number(parts.year);
+  const year = parts.era === 'BC' ? 1 - rawYear : rawYear;
+  const utc = new Date(0);
+  utc.setUTCFullYear(year, Number(parts.month) - 1, Number(parts.day));
+  return utc.getTime();
 }
 
 /** Put moments on the days of a time zone. They can have any order. */

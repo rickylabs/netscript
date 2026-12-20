@@ -175,31 +175,42 @@ export function Rows<Row>(props: RowsProps<Row>): ChartContent {
   const all = values.flat();
   // Parts of the highest value, because a sum of very large ones is no finite number.
   const [, highest] = rangeOf(all);
+  const maxVal = Number.isFinite(props.max) && Number(props.max) > 0
+    ? Number(props.max)
+    : undefined;
+  const scale = Math.max(highest, maxVal ?? 0);
   const sizes = values.map((row) =>
-    row.map((value) => highest > 0 ? Math.max(value ?? 0, 0) / highest : 0)
+    row.map((value) => scale > 0 ? Math.max(value ?? 0, 0) / scale : 0)
   );
   const sums = sizes.map((row) => row.reduce((sum, size) => sum + size, 0));
   const ends = steps ? sizes.map((row) => rangeOf(row)[1]) : sums;
-  const end = Number.isFinite(props.max) && Number(props.max) > 0 && highest > 0
-    ? Number(props.max) / highest
-    : rangeOf(ends)[1] || 1;
+  const end = maxVal && scale > 0 ? maxVal / scale : rangeOf(ends)[1] || 1;
 
   const wanted = (props.ticks ?? []).filter((tick) => Number.isFinite(tick) && (!log || tick > 0));
   const known = all.filter((value): value is number => value !== null && value > 0);
-  const powers = log && known.length ? logTicks(rangeOf(known)[0], end * highest) : [];
-  const least = Math.max(Number.MIN_VALUE, wanted.length ? Math.min(...wanted) : powers[0] ?? 1);
+  const logLow = known.length ? rangeOf(known)[0] : 1;
+  const logHigh = maxVal ?? (known.length ? rangeOf(known)[1] : 10);
+  const powers = log && known.length ? logTicks(logLow, logHigh) : [];
+  const least = Math.max(
+    Number.MIN_VALUE,
+    wanted.length ? Math.min(...wanted) : powers[0] ?? logLow,
+  );
   // One power of ten is the shortest scale that has two ends.
-  const reach = Math.max(Math.log(end) + Math.log(highest) - Math.log(least), Math.LN10);
-  const at = (size: number) =>
+  const reach = Math.max(
+    Math.log(Math.max(logHigh, least)) - Math.log(least),
+    Math.LN10,
+  );
+  const atValue = (value: number) =>
     log
-      ? size > 0 ? within((Math.log(size) + Math.log(highest) - Math.log(least)) / reach) : 0
-      : within(size / end);
+      ? value > 0 ? within((Math.log(value) - Math.log(least)) / reach) : 0
+      : within((scale > 0 ? value / scale : 0) / end);
+  const at = (size: number) => within(size / end);
   const ticks = form === 'share' || highest <= 0
     ? []
     : (props.ticks ? wanted : powers).filter((tick) =>
-      log ? Math.log(tick) - Math.log(least) <= reach + 1e-9 : tick / highest <= end * (1 + 1e-9)
+      log ? Math.log(tick) - Math.log(least) <= reach + 1e-9 : tick / scale <= end * (1 + 1e-9)
     );
-  const levels = levelPlaces(texts.labels(ticks), ticks.map((tick) => at(tick / highest)));
+  const levels = levelPlaces(texts.labels(ticks), ticks.map(atValue));
   const backwards = steps &&
     values.filter((row) =>
       row.some((value, j) => value !== null && j > 0 && value < Number(row[j - 1]))
@@ -236,7 +247,14 @@ export function Rows<Row>(props: RowsProps<Row>): ChartContent {
       >
         {sizes[i].map((size, j) => {
           sum += size;
-          const to = Math.max(from, whole ? within(sum / whole) : at(steps ? size : sum));
+          const to = Math.max(
+            from,
+            whole
+              ? within(sum / whole)
+              : log
+              ? atValue(Math.max(values[i][j] ?? 0, 0))
+              : at(steps ? size : sum),
+          );
           const part = { '--from': from, '--q': to - from };
           from = to;
           return part['--q'] > 0 && (
@@ -262,7 +280,10 @@ export function Rows<Row>(props: RowsProps<Row>): ChartContent {
       empty={log ? !known.length : all.every((value) => value === null)}
       content={[names, columns.map(({ raw }) => raw)]}
       style={variables({
-        '--digits': longestOf([label, ...data.map((_, i) => amounts.text(last(i)))]),
+        '--digits': longestOf([
+          label,
+          ...data.map((_, i) => amounts.text(last(i))),
+        ]),
       })}
       after={(id) => (
         <ValueDetails id={id} label={messages.table}>
@@ -290,7 +311,11 @@ export function Rows<Row>(props: RowsProps<Row>): ChartContent {
           <Keys
             items={parts.map(({ label }, j) =>
               steps
-                ? { label, tone: focus ? 'quiet' : 1, step: Math.min(j, SHADES - 1) }
+                ? {
+                  label,
+                  tone: focus ? 'quiet' : 1,
+                  step: Math.min(j, SHADES - 1),
+                }
                 : { label, tone: toneOf(j) }
             )}
           />
@@ -304,7 +329,8 @@ export function Rows<Row>(props: RowsProps<Row>): ChartContent {
                 <li
                   key={keys[i]}
                   data-i={i}
-                  data-focus={focus?.(row) !== undefined && focus(row) !== 'quiet' || undefined}
+                  data-focus={focus?.(row) !== undefined &&
+                      focus(row) !== 'quiet' || undefined}
                 >
                   <RowName href={href?.(row)} blank={blank}>{names[i]}</RowName>
                   {lane(i)}
