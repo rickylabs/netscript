@@ -259,11 +259,13 @@ interface StaticStringResult {
   readonly isDirectLiteral: boolean;
 }
 
+interface StaticStringCandidate extends StaticStringResult {
+  readonly offset: number;
+}
+
 interface ParsedProperty {
   readonly key: string;
-  readonly stringValue?: string;
-  readonly isDirectLiteral: boolean;
-  readonly offset: number;
+  readonly candidates: readonly StaticStringCandidate[];
 }
 
 function normalized(path: string): string {
@@ -448,8 +450,9 @@ function isPublishedSourceFile(
   if (!policy.published) return false;
   const innerRel = path.slice(policy.dir.length + 1);
   if (policy.excludes.some((match) => match(innerRel))) return false;
+  if (policy.explicitExports.has(innerRel)) return true;
   if (policy.hasExplicitPublishConfig) {
-    return policy.explicitExports.has(innerRel) || policy.includes.some((match) => match(innerRel));
+    return policy.includes.some((match) => match(innerRel));
   }
   return !isFallbackExcludedPath(innerRel);
 }
@@ -1153,7 +1156,12 @@ function hasNewlineBetween(source: string, prevEnd: number, nextStart: number): 
   return false;
 }
 
-function skipBalancedAngles(tokens: readonly Token[], start: number, limit: number): number {
+function skipBalancedAngles(
+  tokens: readonly Token[],
+  start: number,
+  limit: number,
+  matchIndex?: Int32Array,
+): number {
   if (start >= limit || tokens[start]?.text !== '<') return start;
   let depth = 0;
   for (let i = start; i < limit; i++) {
@@ -1169,15 +1177,88 @@ function skipBalancedAngles(tokens: readonly Token[], start: number, limit: numb
       } else if (tok.text === '>>>') {
         depth -= 3;
         if (depth <= 0) return i + 1;
+      } else if (
+        matchIndex &&
+        (tok.text === '(' || tok.text === '[' || tok.text === '{')
+      ) {
+        const close = matchIndex[i]!;
+        if (close > i && close < limit) {
+          i = close;
+          continue;
+        }
+      } else if (tok.text === ';') {
+        return start;
       }
     }
   }
-  return limit;
+  return start;
 }
 
-function findAngleClose(tokens: readonly Token[], start: number, limit: number): number {
-  const after = skipBalancedAngles(tokens, start, limit);
+function findAngleClose(
+  tokens: readonly Token[],
+  start: number,
+  limit: number,
+  matchIndex?: Int32Array,
+): number {
+  const after = skipBalancedAngles(tokens, start, limit, matchIndex);
   return after > start && after <= limit ? after - 1 : -1;
+}
+
+/**
+ * Skip a function or method return type annotation `: ReturnType` up to the body `{` or `;`,
+ * allowing object type literals (e.g. `: { name: string; version: string } { ... }` and unions
+ * `: Info | { ... } { ... }`) without mistaking the return type's `{` for the body `{`.
+ */
+function skipReturnTypeBeforeBody(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  start: number,
+  limit: number,
+  extraStops: ReadonlySet<string> = new Set([';']),
+): number {
+  let i = start;
+  let angleDepth = 0;
+  while (i < limit) {
+    const tok = tokens[i]!;
+    if (angleDepth === 0 && tok.kind === 'punct') {
+      if (extraStops.has(tok.text)) return i;
+      if (tok.text === '{') {
+        const prevIsContinuation = i === start || TYPE_CONT_PREV.has(tokens[i - 1]!.text);
+        if (!prevIsContinuation) return i;
+      }
+    }
+    if (
+      angleDepth === 0 &&
+      i > start &&
+      hasNewlineBetween(source, tokens[i - 1]!.end, tok.start) &&
+      !TYPE_CONT_PREV.has(tokens[i - 1]!.text) &&
+      !TYPE_CONT_NEXT.has(tok.text)
+    ) {
+      return i;
+    }
+    if (tok.kind === 'punct') {
+      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
+        const close = matchIndex[i]!;
+        if (close > i && close < limit) {
+          i = close + 1;
+          continue;
+        }
+      } else if (tok.text === '<') {
+        angleDepth++;
+      } else if (tok.text === '>') {
+        if (angleDepth > 0) angleDepth--;
+      } else if (tok.text === '>>') {
+        angleDepth = Math.max(0, angleDepth - 2);
+      } else if (tok.text === '>>>') {
+        angleDepth = Math.max(0, angleDepth - 3);
+      } else if ((tok.text === ')' || tok.text === ']' || tok.text === '}') && angleDepth === 0) {
+        return i;
+      }
+    }
+    i++;
+  }
+  return limit;
 }
 
 function skipTypeExpr(
@@ -1309,7 +1390,7 @@ function evalStaticStringExpr(
     }
     // Unwrap prefix angle-bracket assertion `<Type>expr` (non-TSX `.ts`).
     if (tokens[s]?.kind === 'punct' && tokens[s]?.text === '<') {
-      const gt = findAngleClose(tokens, s, e);
+      const gt = findAngleClose(tokens, s, e, matchIndex);
       if (gt > s && gt < e - 1) {
         s = gt + 1;
         changed = true;
@@ -1470,18 +1551,186 @@ function isSpanInterpolated(flags: readonly boolean[], start: number, end: numbe
   return false;
 }
 
+/**
+ * Unwrap outer parentheses, non-null assertions, prefix `<Type>` casts, and postfix `as`/`satisfies`
+ * clauses around `[start, end)`, returning the unwrapped token bounds `[s, e)`.
+ */
+function unwrapStaticExprBounds(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  start: number,
+  end: number,
+): readonly [number, number] {
+  let s = start;
+  let e = end;
+  let changed = true;
+  while (changed && s < e) {
+    changed = false;
+    if (tokens[s]?.text === '(' && matchIndex[s] === e - 1) {
+      s++;
+      e--;
+      changed = true;
+      continue;
+    }
+    if (tokens[e - 1]?.kind === 'punct' && tokens[e - 1]?.text === '!') {
+      e--;
+      changed = true;
+      continue;
+    }
+    if (tokens[s]?.kind === 'punct' && tokens[s]?.text === '<') {
+      const gt = findAngleClose(tokens, s, e, matchIndex);
+      if (gt > s && gt < e - 1) {
+        s = gt + 1;
+        changed = true;
+        continue;
+      }
+    }
+    for (let i = s; i < e; i++) {
+      const tok = tokens[i]!;
+      if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
+        const close = matchIndex[i]!;
+        if (close > i && close < e) {
+          i = close;
+          continue;
+        }
+      }
+      if (tok.kind === 'tplHead') {
+        i = Math.min(e - 1, findTemplateEnd(tokens, matchIndex, i));
+        continue;
+      }
+      if (tok.kind === 'ident' && (tok.text === 'as' || tok.text === 'satisfies') && i > s) {
+        e = i;
+        changed = true;
+        break;
+      }
+    }
+  }
+  return [s, e] as const;
+}
+
+/**
+ * Collect every static string value reachable from a property value expression, including fallback
+ * branches (`expr ?? '0.0.10'`, `expr || '0.0.10'`) and conditional branches (`cond ? a : '0.0.10'`).
+ */
+function evalStaticStringCandidates(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  start: number,
+  end: number,
+  resolveConst: (name: string) => string | undefined,
+  fromInterpolation?: readonly boolean[],
+): StaticStringCandidate[] {
+  const [s, e] = unwrapStaticExprBounds(tokens, matchIndex, start, end);
+  if (s >= e) return [];
+
+  const direct = evalStaticStringExpr(tokens, matchIndex, s, e, resolveConst, fromInterpolation);
+  if (direct) {
+    return [{ ...direct, offset: tokens[s]!.start }];
+  }
+
+  // Split top-level `??` / `||` fallback chains.
+  const fallbackSplits: number[] = [];
+  let qMarkIdx = -1;
+  let colonIdx = -1;
+  let ternaryDepth = 0;
+
+  for (let i = s; i < e; i++) {
+    const tok = tokens[i]!;
+    if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
+      const close = matchIndex[i]!;
+      if (close > i && close < e) {
+        i = close;
+        continue;
+      }
+    }
+    if (tok.kind === 'tplHead') {
+      i = Math.min(e - 1, findTemplateEnd(tokens, matchIndex, i));
+      continue;
+    }
+    if (tok.kind === 'punct') {
+      if (tok.text === '?') {
+        if (ternaryDepth === 0 && qMarkIdx < 0) qMarkIdx = i;
+        ternaryDepth++;
+      } else if (tok.text === ':' && ternaryDepth > 0) {
+        ternaryDepth--;
+        if (ternaryDepth === 0 && colonIdx < 0) colonIdx = i;
+      } else if (ternaryDepth === 0 && (tok.text === '??' || tok.text === '||')) {
+        fallbackSplits.push(i);
+      }
+    }
+  }
+
+  if (qMarkIdx > s && colonIdx > qMarkIdx && colonIdx < e - 1) {
+    return [
+      ...evalStaticStringCandidates(
+        tokens,
+        matchIndex,
+        qMarkIdx + 1,
+        colonIdx,
+        resolveConst,
+        fromInterpolation,
+      ),
+      ...evalStaticStringCandidates(
+        tokens,
+        matchIndex,
+        colonIdx + 1,
+        e,
+        resolveConst,
+        fromInterpolation,
+      ),
+    ];
+  }
+
+  if (fallbackSplits.length > 0) {
+    const results: StaticStringCandidate[] = [];
+    let branchStart = s;
+    for (const split of [...fallbackSplits, e]) {
+      if (branchStart < split) {
+        results.push(
+          ...evalStaticStringCandidates(
+            tokens,
+            matchIndex,
+            branchStart,
+            split,
+            resolveConst,
+            fromInterpolation,
+          ),
+        );
+      }
+      branchStart = split + 1;
+    }
+    return results;
+  }
+
+  return [];
+}
+
+function effectiveOpenIndex(index: number, prefixCasts?: ReadonlyMap<number, number>): number {
+  let cur = index;
+  while (prefixCasts?.has(cur)) {
+    cur = prefixCasts.get(cur)!;
+  }
+  return cur;
+}
+
 function isMcpInfoPrefix(
   tokens: readonly Token[],
   matchIndex: Int32Array,
   openBrace: number,
+  prefixCasts?: ReadonlyMap<number, number>,
 ): boolean {
-  let idx = openBrace - 1;
-  // Unwrap wrapping `(` or JSX `{` immediately enclosing `{ ... }`.
-  while (
-    idx >= 0 &&
-    ((tokens[idx]!.kind === 'punct' && tokens[idx]!.text === '(') || tokens[idx]!.isJsxExprOpen)
-  ) {
-    idx--;
+  let target = effectiveOpenIndex(openBrace, prefixCasts);
+  let idx = target - 1;
+  // Unwrap wrapping `(`, JSX `{`, and prefix `<Type>` casts immediately enclosing `{ ... }`.
+  while (idx >= 0) {
+    if (
+      (tokens[idx]!.kind === 'punct' && tokens[idx]!.text === '(') || tokens[idx]!.isJsxExprOpen
+    ) {
+      target = effectiveOpenIndex(idx, prefixCasts);
+      idx = target - 1;
+      continue;
+    }
+    break;
   }
   if (idx < 0) return false;
 
@@ -1558,9 +1807,14 @@ function isMcpInfoPrefix(
   return false;
 }
 
-function isObjectLiteralOpen(tokens: readonly Token[], index: number): boolean {
-  if (index === 0) return false;
-  const prev = tokens[index - 1]!;
+function isObjectLiteralOpen(
+  tokens: readonly Token[],
+  index: number,
+  prefixCasts?: ReadonlyMap<number, number>,
+): boolean {
+  const effective = effectiveOpenIndex(index, prefixCasts);
+  if (effective === 0) return false;
+  const prev = tokens[effective - 1]!;
   if (prev.isJsxExprOpen) return true;
   if (prev.kind === 'tplHead' || prev.kind === 'tplMid') return true;
   if (prev.kind === 'punct') return OBJECT_LITERAL_PREV_PUNCT.has(prev.text);
@@ -1809,7 +2063,7 @@ function findArrowAfterParen(
         source,
         typeCur,
         limit,
-        new Set(['=>', '{', ';', ',', ')', ']', '}']),
+        new Set(['=>', ';', ',', ')', ']', '}']),
       );
       if (
         afterType >= limit || tokens[afterType]!.kind !== 'punct' ||
@@ -1843,6 +2097,7 @@ function analyzeSourceSegment(
 ): void {
   const tokens = tokenizeTs(source, isTsx);
   const matchIndex = buildMatchTable(tokens);
+  const prefixCastStartByTarget = new Map<number, number>();
 
   const scopes: Array<Map<string, string | null>> = initialScopes
     ? initialScopes.map((frame) => new Map(frame))
@@ -1871,74 +2126,281 @@ function analyzeSourceSegment(
     return undefined;
   };
 
-  // Pre-collect top-level (depth 0) static `const` bindings so functions declared above a module
-  // constant still resolve it, while local constants inside blocks/functions stay lexically scoped.
-  const precollectTopLevelConstants = (): void => {
-    for (let pass = 0; pass < 2; pass++) {
-      let i = 0;
-      while (i < tokens.length) {
-        const tok = tokens[i]!;
-        if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
-          const close = matchIndex[i]!;
-          if (close > i) {
-            i = close + 1;
+  /** Collect every variable identifier declared inside a destructuring pattern as dynamic (`null`). */
+  const collectPatternIdentifiersAsDynamic = (start: number, end: number): void => {
+    let i = start;
+    while (i < end) {
+      const tok = tokens[i]!;
+      if (tok.kind === 'punct' && tok.text === '...') {
+        i++;
+        continue;
+      }
+      if (tok.kind === 'punct' && (tok.text === '{' || tok.text === '[')) {
+        const close = matchIndex[i]!;
+        if (close > i && close < end) {
+          if (tok.text === '{') {
+            let cur = i + 1;
+            while (cur < close) {
+              const itemEnd = findNextTopLevelDelimiter(
+                tokens,
+                matchIndex,
+                cur,
+                close,
+                new Set([',']),
+              );
+              if (cur < itemEnd) {
+                let p = cur;
+                if (tokens[p]!.text === '...') p++;
+                if (tokens[p]?.kind === 'ident' || tokens[p]?.kind === 'string') {
+                  if (tokens[p + 1]?.text === ':') {
+                    collectPatternIdentifiersAsDynamic(p + 2, itemEnd);
+                  } else if (tokens[p]!.kind === 'ident') {
+                    bindDynamic(tokens[p]!.text);
+                  }
+                }
+              }
+              cur = itemEnd + 1;
+            }
+          } else {
+            let cur = i + 1;
+            while (cur < close) {
+              const itemEnd = findNextTopLevelDelimiter(
+                tokens,
+                matchIndex,
+                cur,
+                close,
+                new Set([',']),
+              );
+              if (cur < itemEnd) collectPatternIdentifiersAsDynamic(cur, itemEnd);
+              cur = itemEnd + 1;
+            }
+          }
+          return;
+        }
+      }
+      if (tok.kind === 'ident') {
+        bindDynamic(tok.text);
+        return;
+      }
+      i++;
+    }
+  };
+
+  /**
+   * Pre-collect direct bindings for a lexical scope `[rangeStart, rangeEnd)` (depth 0 only):
+   *   1. First mark every direct `const`/`let`/`var`/`function`/`import` binding in this scope as
+   *      dynamic (`null`) so closures defined above a later local binding observe the local TDZ
+   *      shadow instead of leaking an outer constant.
+   *   2. Then resolve direct static `const` initializers (2 passes for chained local constants) so
+   *      closures defined above a later local constant (e.g. `const make = () => ({..., version});
+   *      const version = '0.0.10';`) resolve its fixed literal value.
+   */
+  const precollectScopeBindings = (rangeStart: number, rangeEnd: number): void => {
+    const constDecls: Array<{
+      readonly name: string;
+      readonly initStart: number;
+      readonly initEnd: number;
+    }> = [];
+
+    let i = rangeStart;
+    while (i < rangeEnd) {
+      const tok = tokens[i]!;
+      if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
+        const close = matchIndex[i]!;
+        if (close > i && close < rangeEnd) {
+          i = close + 1;
+          continue;
+        }
+      }
+      if (tok.kind === 'tplHead') {
+        i = Math.min(rangeEnd, findTemplateEnd(tokens, matchIndex, i) + 1);
+        continue;
+      }
+      if (tok.kind === 'ident' && tok.text === 'import' && isStatementBoundary(tokens, i)) {
+        if (tokens[i + 1]?.text !== '(' && tokens[i + 1]?.text !== '.') {
+          const stmtEnd = findStatementEnd(tokens, matchIndex, source, i + 1, rangeEnd);
+          for (let j = i + 1; j < stmtEnd; j++) {
+            if (tokens[j]!.kind === 'ident' && tokens[j]!.text === 'from') break;
+            if (
+              tokens[j]!.kind === 'ident' &&
+              tokens[j]!.text !== 'type' &&
+              tokens[j]!.text !== 'as' &&
+              tokens[j + 1]?.text !== 'as'
+            ) {
+              bindDynamic(tokens[j]!.text);
+            }
+          }
+          i = stmtEnd;
+          continue;
+        }
+      }
+      if (
+        tok.kind === 'ident' &&
+        (tok.text === 'declare' || tok.text === 'interface' || tok.text === 'type') &&
+        isStatementBoundary(tokens, i)
+      ) {
+        if (tok.text === 'declare') {
+          i = findStatementEnd(tokens, matchIndex, source, i + 1, rangeEnd);
+          continue;
+        }
+        if (tok.text === 'interface' && tokens[i + 1]?.kind === 'ident') {
+          let cur = i + 2;
+          while (cur < rangeEnd && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') cur++;
+          if (cur < rangeEnd && tokens[cur]!.text === '{') {
+            const close = matchIndex[cur]!;
+            i = close > cur ? close + 1 : cur + 1;
+            continue;
+          }
+          i = cur + 1;
+          continue;
+        }
+        if (tok.text === 'type' && tokens[i + 1]?.kind === 'ident') {
+          let cur = i + 2;
+          if (cur < rangeEnd && tokens[cur]!.text === '<') {
+            cur = skipBalancedAngles(tokens, cur, rangeEnd, matchIndex);
+          }
+          if (cur < rangeEnd && tokens[cur]!.text === '=') {
+            const afterType = skipTypeExpr(
+              tokens,
+              matchIndex,
+              source,
+              cur + 1,
+              rangeEnd,
+              new Set([';']),
+            );
+            i = afterType < rangeEnd && tokens[afterType]!.text === ';' ? afterType + 1 : afterType;
             continue;
           }
         }
-        if (tok.kind === 'tplHead') {
-          i = findTemplateEnd(tokens, matchIndex, i) + 1;
+      }
+      if (
+        tok.kind === 'ident' &&
+        tok.text === 'function' &&
+        (i === rangeStart || tokens[i - 1]!.text !== '.')
+      ) {
+        let cur = i + 1;
+        if (tokens[cur]?.text === '*') cur++;
+        if (tokens[cur]?.kind === 'ident') {
+          bindDynamic(tokens[cur]!.text);
+          cur++;
+        }
+        if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, rangeEnd, matchIndex);
+        if (cur < rangeEnd && tokens[cur]!.text === '(') {
+          const closeParen = matchIndex[cur]!;
+          if (closeParen > cur && closeParen < rangeEnd) {
+            let bodyStart = closeParen + 1;
+            if (bodyStart < rangeEnd && tokens[bodyStart]!.text === ':') {
+              bodyStart = skipReturnTypeBeforeBody(
+                tokens,
+                matchIndex,
+                source,
+                bodyStart + 1,
+                rangeEnd,
+              );
+            }
+            if (bodyStart < rangeEnd && tokens[bodyStart]!.text === '{') {
+              const bodyClose = matchIndex[bodyStart]!;
+              i = bodyClose > bodyStart ? bodyClose + 1 : bodyStart + 1;
+              continue;
+            }
+          }
+        }
+      }
+      if (
+        tok.kind === 'ident' &&
+        (tok.text === 'const' || tok.text === 'let' || tok.text === 'var') &&
+        (i === rangeStart ||
+          (tokens[i - 1]!.text !== 'as' && tokens[i - 1]!.text !== '.' &&
+            tokens[i - 1]!.text !== '<'))
+      ) {
+        if (
+          tok.text === 'const' && tokens[i + 1]?.kind === 'ident' && tokens[i + 1]!.text === 'enum'
+        ) {
+          i++;
           continue;
         }
-        if (
-          tok.kind === 'ident' &&
-          tok.text === 'const' &&
-          (i === 0 ||
-            (tokens[i - 1]!.text !== 'as' && tokens[i - 1]!.text !== '.' &&
-              tokens[i - 1]!.text !== '<'))
-        ) {
-          const next = tokens[i + 1];
-          if (next?.kind === 'ident' && next.text !== 'enum') {
-            let cur = i + 2;
-            if (cur < tokens.length && tokens[cur]!.text === ':') {
+        const declKind = tok.text;
+        let cur = i + 1;
+        while (cur < rangeEnd) {
+          const target = tokens[cur];
+          if (!target) break;
+          if (target.kind === 'ident') {
+            const varName = target.text;
+            bindDynamic(varName);
+            cur++;
+            if (cur < rangeEnd && tokens[cur]!.text === '!') cur++;
+            if (cur < rangeEnd && tokens[cur]!.text === ':') {
               cur = skipTypeExpr(
                 tokens,
                 matchIndex,
                 source,
                 cur + 1,
-                tokens.length,
+                rangeEnd,
                 new Set(['=', ',', ';']),
               );
             }
-            if (cur < tokens.length && tokens[cur]!.text === '=') {
+            if (cur < rangeEnd && tokens[cur]!.text === '=') {
               const initStart = cur + 1;
-              const initEnd = findInitializerEnd(
-                tokens,
-                matchIndex,
-                source,
-                initStart,
-                tokens.length,
-              );
-              const evaluated = evalStaticStringExpr(
-                tokens,
-                matchIndex,
-                initStart,
-                initEnd,
-                resolveConst,
-                fromInterpolation,
-              );
-              if (evaluated) {
-                scopes[0]!.set(next.text, evaluated.value);
+              const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, rangeEnd);
+              if (declKind === 'const') {
+                constDecls.push({ name: varName, initStart, initEnd });
               }
-              i = initEnd;
-              continue;
+              cur = initEnd;
             }
+          } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
+            const close = matchIndex[cur]!;
+            if (close > cur && close < rangeEnd) {
+              collectPatternIdentifiersAsDynamic(cur, close + 1);
+              cur = close + 1;
+              if (cur < rangeEnd && tokens[cur]!.text === ':') {
+                cur = skipTypeExpr(
+                  tokens,
+                  matchIndex,
+                  source,
+                  cur + 1,
+                  rangeEnd,
+                  new Set(['=', ',', ';']),
+                );
+              }
+              if (cur < rangeEnd && tokens[cur]!.text === '=') {
+                const initStart = cur + 1;
+                cur = findInitializerEnd(tokens, matchIndex, source, initStart, rangeEnd);
+              }
+            } else {
+              break;
+            }
+          } else {
+            break;
           }
+          if (cur < rangeEnd && tokens[cur]!.text === ',') {
+            cur++;
+            continue;
+          }
+          break;
         }
-        i++;
+        i = cur < rangeEnd && tokens[cur]!.text === ';' ? cur + 1 : cur;
+        continue;
+      }
+      i++;
+    }
+
+    for (let pass = 0; pass < 2; pass++) {
+      for (const decl of constDecls) {
+        const evaluated = evalStaticStringExpr(
+          tokens,
+          matchIndex,
+          decl.initStart,
+          decl.initEnd,
+          resolveConst,
+          fromInterpolation,
+        );
+        if (evaluated) {
+          bindConst(decl.name, evaluated.value);
+        }
       }
     }
   };
-  precollectTopLevelConstants();
+  precollectScopeBindings(0, tokens.length);
 
   /** Bind all variable identifiers declared in a destructuring/parameter pattern, walking default expressions. */
   const bindPatternAndWalkDefaults = (start: number, end: number): void => {
@@ -2075,6 +2537,38 @@ function analyzeSourceSegment(
 
       // Computed property `[expr]: value` or `[expr](...) { ... }`.
       if (first.kind === 'punct' && first.text === '[') {
+        const closeBracket = matchIndex[cur]!;
+        if (
+          closeBracket > cur &&
+          closeBracket < entryEnd &&
+          tokens[closeBracket + 1]?.kind === 'punct' &&
+          tokens[closeBracket + 1]?.text === ':'
+        ) {
+          const parsedKey = evalStaticStringExpr(
+            tokens,
+            matchIndex,
+            cur + 1,
+            closeBracket,
+            resolveConst,
+            fromInterpolation,
+          );
+          const valStart = closeBracket + 2;
+          if (parsedKey && valStart < entryEnd) {
+            const candidates = evalStaticStringCandidates(
+              tokens,
+              matchIndex,
+              valStart,
+              entryEnd,
+              resolveConst,
+              fromInterpolation,
+            );
+            properties.push({ key: parsedKey.value, candidates });
+          }
+          walkRange(cur + 1, closeBracket);
+          if (valStart < entryEnd) walkRange(valStart, entryEnd);
+          cur = entryEnd + 1;
+          continue;
+        }
         walkRange(cur, entryEnd);
         cur = entryEnd + 1;
         continue;
@@ -2096,7 +2590,7 @@ function analyzeSourceSegment(
       if (tokens[methodHead]?.text === '*') methodHead++;
       let afterMethodName = methodHead + 1;
       if (tokens[afterMethodName]?.text === '<') {
-        afterMethodName = skipBalancedAngles(tokens, afterMethodName, entryEnd);
+        afterMethodName = skipBalancedAngles(tokens, afterMethodName, entryEnd, matchIndex);
       }
       if (
         (tokens[methodHead]?.kind === 'ident' || tokens[methodHead]?.kind === 'string') &&
@@ -2106,13 +2600,12 @@ function analyzeSourceSegment(
         if (closeParen > afterMethodName && closeParen < entryEnd) {
           let bodyOpen = closeParen + 1;
           if (tokens[bodyOpen]?.text === ':') {
-            bodyOpen = skipTypeExpr(
+            bodyOpen = skipReturnTypeBeforeBody(
               tokens,
               matchIndex,
               source,
               bodyOpen + 1,
               entryEnd,
-              new Set(['{']),
             );
           }
           if (tokens[bodyOpen]?.text === '{') {
@@ -2120,6 +2613,7 @@ function analyzeSourceSegment(
             if (bodyClose > bodyOpen && bodyClose < entryEnd) {
               pushScope();
               bindFunctionParams(afterMethodName, closeParen);
+              precollectScopeBindings(bodyOpen + 1, bodyClose);
               walkRange(bodyOpen + 1, bodyClose);
               popScope();
               cur = entryEnd + 1;
@@ -2141,9 +2635,11 @@ function analyzeSourceSegment(
             if (resolved !== undefined) {
               properties.push({
                 key,
-                stringValue: resolved,
-                isDirectLiteral: false,
-                offset: first.start,
+                candidates: [{
+                  value: resolved,
+                  isDirectLiteral: false,
+                  offset: first.start,
+                }],
               });
             }
           }
@@ -2154,7 +2650,7 @@ function analyzeSourceSegment(
         if (second.kind === 'punct' && second.text === ':') {
           const valStart = cur + 2;
           if (valStart < entryEnd) {
-            const parsed = evalStaticStringExpr(
+            const candidates = evalStaticStringCandidates(
               tokens,
               matchIndex,
               valStart,
@@ -2162,12 +2658,7 @@ function analyzeSourceSegment(
               resolveConst,
               fromInterpolation,
             );
-            properties.push({
-              key,
-              stringValue: parsed?.value,
-              isDirectLiteral: parsed?.isDirectLiteral ?? false,
-              offset: tokens[valStart]!.start,
-            });
+            properties.push({ key, candidates });
             walkRange(valStart, entryEnd);
           }
           cur = entryEnd + 1;
@@ -2179,39 +2670,47 @@ function analyzeSourceSegment(
       cur = entryEnd + 1;
     }
 
-    const versionProp = properties.find((prop) => prop.key === 'version');
-    if (versionProp?.stringValue !== undefined && SEMVER_LITERAL.test(versionProp.stringValue)) {
-      const nameProp = properties.find((prop) => prop.key === 'name');
-      if (
-        nameProp?.stringValue !== undefined &&
-        NETSCRIPT_IDENTITY_NAME.test(nameProp.stringValue)
-      ) {
-        sink.push({
-          offset: mapOffset(versionProp.offset),
-          rule: 'netscript-identity-version',
-          version: versionProp.stringValue,
-          message:
-            `NetScript identity "${nameProp.stringValue}" hardcodes version "${versionProp.stringValue}"; import the package's generated version constant instead`,
-        });
-      } else if (isMcpInfoPrefix(tokens, matchIndex, openBrace)) {
-        sink.push({
-          offset: mapOffset(versionProp.offset),
-          rule: 'mcp-info-fixed-version',
-          version: versionProp.stringValue,
-          message:
-            `MCP identity object hardcodes version "${versionProp.stringValue}"; import the package's generated version constant instead`,
-        });
-      } else if (
-        versionProp.isDirectLiteral &&
-        NONZERO_ZERO_ZERO_SEMVER.test(versionProp.stringValue)
-      ) {
-        sink.push({
-          offset: mapOffset(versionProp.offset),
-          rule: 'fixed-netscript-version-property',
-          version: versionProp.stringValue,
-          message:
-            `published source hardcodes NetScript-like version "${versionProp.stringValue}"; import the package's generated version constant instead`,
-        });
+    const versionCandidates = properties
+      .filter((prop) => prop.key === 'version')
+      .flatMap((prop) => prop.candidates)
+      .filter((candidate) => SEMVER_LITERAL.test(candidate.value));
+
+    if (versionCandidates.length > 0) {
+      const netscriptName = properties
+        .filter((prop) => prop.key === 'name')
+        .flatMap((prop) => prop.candidates)
+        .find((candidate) => NETSCRIPT_IDENTITY_NAME.test(candidate.value));
+      const mcpInfo = isMcpInfoPrefix(tokens, matchIndex, openBrace, prefixCastStartByTarget);
+
+      for (const versionProp of versionCandidates) {
+        if (netscriptName) {
+          sink.push({
+            offset: mapOffset(versionProp.offset),
+            rule: 'netscript-identity-version',
+            version: versionProp.value,
+            message:
+              `NetScript identity "${netscriptName.value}" hardcodes version "${versionProp.value}"; import the package's generated version constant instead`,
+          });
+        } else if (mcpInfo) {
+          sink.push({
+            offset: mapOffset(versionProp.offset),
+            rule: 'mcp-info-fixed-version',
+            version: versionProp.value,
+            message:
+              `MCP identity object hardcodes version "${versionProp.value}"; import the package's generated version constant instead`,
+          });
+        } else if (
+          versionProp.isDirectLiteral &&
+          NONZERO_ZERO_ZERO_SEMVER.test(versionProp.value)
+        ) {
+          sink.push({
+            offset: mapOffset(versionProp.offset),
+            rule: 'fixed-netscript-version-property',
+            version: versionProp.value,
+            message:
+              `published source hardcodes NetScript-like version "${versionProp.value}"; import the package's generated version constant instead`,
+          });
+        }
       }
     }
   };
@@ -2542,19 +3041,18 @@ function analyzeSourceSegment(
         let cur = i + 1;
         if (tokens[cur]?.text === '*') cur++;
         if (tokens[cur]?.kind === 'ident') cur++;
-        if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, end);
+        if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, end, matchIndex);
         if (cur < end && tokens[cur]!.text === '(') {
           const closeParen = matchIndex[cur]!;
           if (closeParen > cur && closeParen < end) {
             let bodyStart = closeParen + 1;
             if (bodyStart < end && tokens[bodyStart]!.text === ':') {
-              bodyStart = skipTypeExpr(
+              bodyStart = skipReturnTypeBeforeBody(
                 tokens,
                 matchIndex,
                 source,
                 bodyStart + 1,
                 end,
-                new Set(['{', ';']),
               );
             }
             if (bodyStart < end && tokens[bodyStart]!.text === '{') {
@@ -2562,6 +3060,7 @@ function analyzeSourceSegment(
               if (bodyClose > bodyStart && bodyClose < end) {
                 pushScope();
                 bindFunctionParams(cur, closeParen);
+                precollectScopeBindings(bodyStart + 1, bodyClose);
                 walkRange(bodyStart + 1, bodyClose);
                 popScope();
                 i = bodyClose + 1;
@@ -2593,6 +3092,7 @@ function analyzeSourceSegment(
             if (openParen >= 0 && closeParen > openParen) {
               bindFunctionParams(openParen, closeParen);
             }
+            precollectScopeBindings(cur + 1, bodyClose);
             walkRange(cur + 1, bodyClose);
             popScope();
             i = bodyClose + 1;
@@ -2616,6 +3116,7 @@ function analyzeSourceSegment(
               if (bodyClose > afterParen && bodyClose < end) {
                 pushScope();
                 walkRange(cur + 1, closeParen);
+                precollectScopeBindings(afterParen + 1, bodyClose);
                 walkRange(afterParen + 1, bodyClose);
                 popScope();
                 i = bodyClose + 1;
@@ -2637,6 +3138,7 @@ function analyzeSourceSegment(
           if (bodyStart < end && tokens[bodyStart]!.text === '{') {
             const bodyClose = matchIndex[bodyStart]!;
             if (bodyClose > bodyStart && bodyClose < end) {
+              precollectScopeBindings(bodyStart + 1, bodyClose);
               walkRange(bodyStart + 1, bodyClose);
               popScope();
               i = bodyClose + 1;
@@ -2659,6 +3161,7 @@ function analyzeSourceSegment(
         if (bodyStart < end && tokens[bodyStart]!.text === '{') {
           const bodyClose = matchIndex[bodyStart]!;
           if (bodyClose > bodyStart && bodyClose < end) {
+            precollectScopeBindings(bodyStart + 1, bodyClose);
             walkRange(bodyStart + 1, bodyClose);
             popScope();
             i = bodyClose + 1;
@@ -2679,7 +3182,7 @@ function analyzeSourceSegment(
         let cur = i + 1;
         while (cur < end && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') {
           if (tokens[cur]!.text === '<') {
-            cur = skipBalancedAngles(tokens, cur, end);
+            cur = skipBalancedAngles(tokens, cur, end, matchIndex);
             continue;
           }
           cur++;
@@ -2706,7 +3209,7 @@ function analyzeSourceSegment(
       ) {
         let afterName = i + 1;
         if (afterName < end && tokens[afterName]!.text === '<') {
-          const afterAngles = skipBalancedAngles(tokens, afterName, end);
+          const afterAngles = skipBalancedAngles(tokens, afterName, end, matchIndex);
           if (tokens[afterAngles]?.text === '(') afterName = afterAngles;
         }
         if (afterName < end && tokens[afterName]!.text === '(') {
@@ -2714,13 +3217,13 @@ function analyzeSourceSegment(
           if (closeParen > afterName && closeParen < end) {
             let bodyStart = closeParen + 1;
             if (bodyStart < end && tokens[bodyStart]!.text === ':') {
-              bodyStart = skipTypeExpr(
+              bodyStart = skipReturnTypeBeforeBody(
                 tokens,
                 matchIndex,
                 source,
                 bodyStart + 1,
                 end,
-                new Set(['{', ';', '=>']),
+                new Set([';', '=>']),
               );
             }
             if (
@@ -2732,6 +3235,7 @@ function analyzeSourceSegment(
               if (bodyClose > bodyStart && bodyClose < end) {
                 pushScope();
                 bindFunctionParams(afterName, closeParen);
+                precollectScopeBindings(bodyStart + 1, bodyClose);
                 walkRange(bodyStart + 1, bodyClose);
                 popScope();
                 i = bodyClose + 1;
@@ -2765,6 +3269,45 @@ function analyzeSourceSegment(
         continue;
       }
 
+      // 13b. Prefix angle-bracket type assertion `<Type>expr` (and generic arrow `<T>(...) =>`)
+      // in non-TSX files. Skip the type inside `<...>` and link the target expression back to `<`.
+      if (
+        !isTsx &&
+        tok.kind === 'punct' &&
+        tok.text === '<' &&
+        (i === start || isObjectLiteralOpen(tokens, i, prefixCastStartByTarget))
+      ) {
+        const gt = findAngleClose(tokens, i, end, matchIndex);
+        const afterGt = gt + 1;
+        if (gt > i && afterGt < end) {
+          const target = tokens[afterGt]!;
+          if (
+            target.text === '(' &&
+            findArrowAfterParen(tokens, matchIndex, source, afterGt, end) >= 0
+          ) {
+            i = afterGt;
+            continue;
+          }
+          if (
+            target.text === '{' ||
+            target.text === '(' ||
+            target.text === '[' ||
+            target.text === '<' ||
+            target.kind === 'string' ||
+            target.kind === 'template' ||
+            target.kind === 'tplHead' ||
+            target.kind === 'ident'
+          ) {
+            prefixCastStartByTarget.set(
+              afterGt,
+              prefixCastStartByTarget.get(i) ?? i,
+            );
+            i = afterGt;
+            continue;
+          }
+        }
+      }
+
       // 14. Template literals (plain or interpolated).
       if (tok.kind === 'template' || tok.kind === 'tplHead') {
         i = inspectTemplateLiteral(i) + 1;
@@ -2777,10 +3320,11 @@ function analyzeSourceSegment(
         if (close > i && close < end) {
           if (tok.isJsxExprOpen) {
             walkRange(i + 1, close);
-          } else if (isObjectLiteralOpen(tokens, i)) {
+          } else if (isObjectLiteralOpen(tokens, i, prefixCastStartByTarget)) {
             inspectObjectLiteral(i, close);
           } else {
             pushScope();
+            precollectScopeBindings(i + 1, close);
             walkRange(i + 1, close);
             popScope();
           }

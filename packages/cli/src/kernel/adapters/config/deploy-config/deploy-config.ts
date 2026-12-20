@@ -204,7 +204,7 @@ export async function loadDeployConfig(options?: LoadDeployConfigOptions): Promi
 
   return {
     name: ns.Name ?? netscriptConfig.name ?? 'netscript-app',
-    version: ns.Version ?? netscriptConfig.version ?? '1.0.0',
+    version: ns.Version ?? netscriptConfig.version ?? '1.0.0', // package-version-literal-ok: user app deploy default
     projectRoot,
     deployDir,
 
