@@ -626,14 +626,6 @@ summary::-webkit-details-marker {
   }
 }
 
-@media (scripting: none) {
-  [data-drawing] {
-    visibility: visible !important;
-    height: auto !important;
-    overflow: visible !important;
-  }
-}
-
 .diagram-list > li + li {
   margin-block-start: var(--ns-space-3);
 }

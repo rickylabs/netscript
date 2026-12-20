@@ -117,6 +117,13 @@
     visibility: hidden;
   }
 }
+@media (scripting: none) {
+  [data-drawing] {
+    visibility: visible !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
 
 /* plates to press */
 .sim .pl {

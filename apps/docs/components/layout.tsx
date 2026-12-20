@@ -104,11 +104,12 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
     <article class='docs-article'>
       {assets.diagramWidths.length > 0 && (
         <style>
-          {assets.diagramWidths.map((w) => `@container(width<${w}px){.diagram-${w}{display:none}}`)
-            .join('') +
+          {assets.diagramWidths.map((w) =>
+            `@container(max-width:${w - 1}px){.diagram-${w}{display:none}}`
+          ).join('') +
             `@media(forced-colors:none){${
               assets.diagramWidths.map((w) =>
-                `@container(width>=${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
+                `@container(min-width:${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
               ).join('')
             }}`}
         </style>
