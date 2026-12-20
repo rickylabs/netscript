@@ -65,7 +65,16 @@ export async function resolveUiStyleSources(input: {
   if (style.item.type !== 'registry:style') {
     throw new Error('Configured style is not registry:style');
   }
+  const { getStyleSheets, joinStyleSheet } = await import('@netscript/fresh-ui/registry-v2');
   const map = componentMap.parse(style.item.meta?.components);
+  const sheets = new Map(
+    Object.entries(getStyleSheets(style.item)).map(([name, path]) => [
+      uiDependencyReference(style, name),
+      style.files.find((file) => file.path === path)!,
+    ]),
+  );
+  // A style with stylesheets draws the shared components, so a component it does not name is fine.
+  const shared = sheets.size > 0;
   const aliases = new Map<string, string>();
   const replacements = new Map<string, UiResolvedItem>();
   const extras = new Map<string, UiResolvedItem>();
@@ -83,7 +92,7 @@ export async function resolveUiStyleSources(input: {
       ? map[entry.ref] ?? map[entry.item.name]
       : undefined;
     if (!source) {
-      if (!pack && (changed || compatible) && componentTypes.has(entry.item.type)) {
+      if (!shared && !pack && (changed || compatible) && componentTypes.has(entry.item.type)) {
         throw new Error(`Style has no source for installed component: ${entry.ref}`);
       }
       continue;
@@ -105,12 +114,28 @@ export async function resolveUiStyleSources(input: {
     replacements.set(entry.ref, replacement);
     for (const extra of graph) extras.set(extra.ref, extra);
   }
+  /** The component's own files, with the stylesheet of the style at the end of its CSS file. */
+  const styled = (logical: UiResolvedItem, source: UiResolvedItem): UiResolvedItem['files'] => {
+    if (isUiComponentStyle(logical)) {
+      const paths = Object.values(getStyleSheets(logical.item));
+      return logical.files.filter((file) => !paths.includes(file.path));
+    }
+    const sheet = sheets.get(logical.ref);
+    if (!sheet) return source.files;
+    const own = source.files.filter((file) => (file.target ?? file.path).endsWith('.css'));
+    if (own.length !== 1) {
+      throw new Error(`Style ${style.ref} needs exactly one stylesheet in: ${logical.ref}`);
+    }
+    return source.files.map((file) =>
+      file === own[0] ? { ...file, content: joinStyleSheet(file.content, sheet.content) } : file
+    );
+  };
   const selected = new Map(entries.map((entry) => [entry.ref, entry]));
   for (const extra of extras.values()) {
     if (!aliases.has(extra.ref) && !selected.has(extra.ref)) selected.set(extra.ref, extra);
   }
   // The style itself is installed for provenance even when it declares no files.
-  if (chosen || mapped || styleRef !== UI_DEFAULT_STYLE) selected.set(style.ref, style);
+  if (chosen || mapped || shared || styleRef !== UI_DEFAULT_STYLE) selected.set(style.ref, style);
   return {
     config,
     changed,
@@ -118,6 +143,7 @@ export async function resolveUiStyleSources(input: {
       const source = replacements.get(logical.ref) ?? logical;
       return {
         ...source,
+        files: styled(logical, source),
         ref: logical.ref,
         sourceRef: source.sourceRef ?? source.ref,
         resolvedDependencies: (source.resolvedDependencies ??

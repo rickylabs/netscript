@@ -17,7 +17,7 @@
   min-width: 0;
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='page-header'][data-part='root'] {
     gap: var(--ns-section-gap);
@@ -114,7 +114,7 @@
 .ns-page-header__tabs {
   min-inline-size: 0;
 }
-:root[data-theme='terminal'] .ns-page-header .ns-page-header__title {
+:root:where([data-theme='terminal']) .ns-page-header .ns-page-header__title {
   font-size: 1.25rem;
 }
 @media (min-width: 40rem) {

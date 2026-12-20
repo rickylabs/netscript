@@ -1,19 +1,17 @@
 import type { ThemeSettings } from '@netscript/fresh-ui/token-config';
 import { resolve } from '@std/path';
-import { z } from 'zod';
 import { type ResolvedUiPreset, resolveUiPreset } from './resolve-preset.ts';
 import { applyRemoteUiPreset } from './apply-remote-preset.ts';
 import { UI_DEFAULT_ICON_LIBRARY, type UiThemeSettings } from '../../../../domain/ui/ui-config.ts';
 import type { UiReferencePreset } from '../../../../domain/ui/ui-preset.ts';
 import { uiContentHash } from '../../../../domain/ui/ui-lock.ts';
-import { readUiConfig, readUiLock, writeUiMetadata } from '../config-lock.ts';
-import { prepareUiRegistryInstall } from '../install-registry.ts';
+import { readUiConfig, readUiLock, recordManagedFiles, writeUiMetadata } from '../config-lock.ts';
+import { prepareUiRegistryInstall, UiRegistryConflictError } from '../install-registry.ts';
 import { createUiRegistryClient, type UiRegistryDependencies } from '../registry-client.ts';
 import { stageUiPresetTokens } from './preset-tokens.ts';
+import { findThemeItem, themeStyleChange } from './theme-style.ts';
 import { planUiWrites } from '../ui-write-plan.ts';
 import { createPathContainment } from '../../../paths/path-containment.ts';
-
-const presetMetadata = z.object({ id: z.string() }).passthrough();
 
 /** The settings of a theme code that `assets/tokens.css` holds. */
 function brandSettings({ icons: _icons, ...brand }: ThemeSettings): UiThemeSettings {
@@ -56,7 +54,7 @@ export interface UiPresetApplyInput {
   readonly force?: boolean;
 }
 
-/** Apply theme/font through the existing compiler; component sources change only for explicit style. */
+/** Apply a theme, its component style and a font. `only` leaves the component style as it is. */
 export async function applyUiPreset(
   input: UiPresetApplyInput,
   deps: UiRegistryDependencies,
@@ -90,17 +88,27 @@ export async function applyUiPreset(
   }
   let config = await readUiConfig(root, plan.fs);
   const client = await createUiRegistryClient(config, deps);
-  if (!only.size && parts.style) {
-    const style = await client.item(parts.style);
+  const styleRef = only.size
+    ? undefined
+    : parts.style ?? await themeStyleChange(client, preset.theme, config);
+  if (styleRef) {
+    const style = await client.item(styleRef);
     if (style.item.type !== 'registry:style' || !style.item.meta?.components) {
       throw new Error('Preset style must declare a registry:style component source map');
     }
     const install = await prepareUiRegistryInstall({
       root,
-      names: [parts.style],
+      names: [styleRef],
       strict: true,
       replaceManaged: false,
-    }, staged);
+    }, staged).catch((error) => {
+      if (!(error instanceof UiRegistryConflictError)) throw error;
+      throw new UiRegistryConflictError(
+        error.files,
+        error.diffs,
+        `The component style ${styleRef} changes these files. Take it over by hand, or use --only theme,font to keep the components as they are.`,
+      );
+    });
     await install.plan.commit();
     config = install.config;
   }
@@ -132,12 +140,9 @@ export async function applyUiPreset(
     if (theme) {
       // Without a block in the stylesheet, a record of earlier settings is out of date.
       config = { ...config, settings: result.settings };
-      const item = (await client.catalog()).items.find((item) =>
-        item.type === 'registry:theme' &&
-        presetMetadata.safeParse(item.meta?.preset).data?.id === result.preset
-      );
-      if (!item) throw new Error(`No registry theme documents for preset: ${result.preset}`);
-      const resolved = await client.item(item.name);
+      const found = await findThemeItem(client, result.preset);
+      if (!found) throw new Error(`No registry theme documents for preset: ${result.preset}`);
+      const resolved = await client.item(found.item.name);
       tokenOwner = resolved.ref;
       const docs = resolved.files.filter((file) =>
         file.target?.startsWith('.agents/skills/fresh-ui-theme-') ||
@@ -189,15 +194,7 @@ export async function applyUiPreset(
       owner.files.push({ target, content, hash: await uiContentHash(content), managed: true });
     }
   }
-  for (const item of Object.values(lock.items)) {
-    for (const file of item.files.filter((file) => file.managed)) {
-      const { path } = await project.resolve(file.target);
-      if (await plan.fs.exists(path)) {
-        file.content = await plan.fs.readFile(path);
-        file.hash = await uiContentHash(file.content);
-      }
-    }
-  }
+  await recordManagedFiles(lock, project, plan.fs);
   await writeUiMetadata(root, config, lock, plan.fs);
   await plan.commit(deps.paths);
   return {

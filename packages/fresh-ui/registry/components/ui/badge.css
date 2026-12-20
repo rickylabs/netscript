@@ -102,7 +102,7 @@
   display: none;
 }
 
-:root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   & .ns-badge {
     gap: var(--ns-space-1-5);
     height: var(--ns-badge-height);

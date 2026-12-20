@@ -12,7 +12,8 @@ import {
   loadExampleServiceAppTemplateAssets,
   loadResourceSliceTemplateAssets,
 } from '../../../adapters/templates/scaffold-template-assets.ts';
-import { DEFAULT_UI_INIT_ITEMS, installUiRegistryItems } from '../../ui/registry.ts';
+import { DEFAULT_UI_INIT_ITEMS } from '../../ui/registry.ts';
+import { installUiRegistry } from '../../ui/v2/install-registry.ts';
 import type { InitPipelineContext } from '../context.ts';
 import { adjustLocalBase } from '../support/helpers.ts';
 import { createScaffoldPlan } from '../../../domain/scaffold/scaffold-plan.ts';
@@ -221,8 +222,8 @@ export async function writeNormalizedAppFiles(
     join(appDir, SCAFFOLD_FILES.TSCONFIG_APP),
     generateAppTsConfig(),
   );
-  const uiInstall = await installUiRegistryItems({
-    projectRoot: appDir,
+  const uiInstall = await installUiRegistry({
+    root: appDir,
     names: [
       ...DEFAULT_UI_INIT_ITEMS,
       'command-palette',
@@ -233,13 +234,10 @@ export async function writeNormalizedAppFiles(
       'chips-input',
     ],
     theme: UI_DEFAULT_THEME,
-    overwrite: true,
+    force: true,
   }, { fs: context.fs });
-  for (const copiedFile of uiInstall.copiedFiles) {
+  for (const copiedFile of uiInstall.plan.writes.keys()) {
     if (!filesCreated.includes(copiedFile)) filesCreated.push(copiedFile);
-  }
-  if (!filesCreated.includes(uiInstall.stylesPath)) {
-    filesCreated.push(uiInstall.stylesPath);
   }
   await write(join(assetsDir, 'design.css'), appDesignCssTemplate);
   await write(

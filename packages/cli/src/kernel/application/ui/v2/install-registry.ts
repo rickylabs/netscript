@@ -8,8 +8,9 @@ import {
 import type { UiConfig } from '../../../domain/ui/ui-config.ts';
 import { UI_CONFIG_FILE, UI_LOCK_FILE } from '../../../domain/ui/ui-config.ts';
 import { createPathContainment } from '../../paths/path-containment.ts';
-import { readUiConfig, readUiLock, writeUiMetadata } from './config-lock.ts';
-import { planUiCopies, type UiCopyFile, uiTargetPath } from './copy-files.ts';
+import { adoptUiCopies, uiLockItem } from './adopt-copies.ts';
+import { readUiConfig, readUiLock, recordManagedFiles, writeUiMetadata } from './config-lock.ts';
+import { planUiCopies, type UiCopyFile } from './copy-files.ts';
 import { applyRegistryEffects, registryCssFiles } from './registry-effects.ts';
 import {
   canonicalUiRef,
@@ -20,6 +21,7 @@ import {
 } from './registry-client.ts';
 import { isUiComponentStyle, resolveUiStyleSources } from './style-sources.ts';
 import { retireUiStyleFiles, uiRetiringComponentStyles } from './style-history.ts';
+import { keepOneUiTheme, retireUiThemes } from './theme-history.ts';
 import { planUiWrites, type UiWritePlan } from './ui-write-plan.ts';
 
 /** Comparison of installed baseline, current local bytes and the currently resolved registry. */
@@ -35,11 +37,15 @@ export interface UiRegistryDiff {
 
 /** Edited-file refusal includes every filename and its diff before any planned write commits. */
 export class UiRegistryConflictError extends Error {
-  constructor(readonly files: readonly string[], readonly diffs: readonly UiRegistryDiff[]) {
+  constructor(
+    readonly files: readonly string[],
+    readonly diffs: readonly UiRegistryDiff[],
+    advice = '',
+  ) {
     super(
       `Refusing to overwrite edited registry copies:\n${files.join('\n')}\n${
         diffs.filter((diff) => diff.localEdited).map((diff) => diff.localDiff).join('\n')
-      }`,
+      }${advice && `\n${advice}`}`,
     );
     this.name = 'UiRegistryConflictError';
   }
@@ -84,41 +90,37 @@ export async function prepareUiRegistryInstall(
   const names = input.names.map(canonicalUiRef);
   for (const name of [UI_CONFIG_FILE, UI_LOCK_FILE]) await project.resolve(name);
   let config = input.config ?? await readUiConfig(root, deps.fs);
-  const previous = await readUiLock(root, deps.fs);
+  let previous = await readUiLock(root, deps.fs);
   const previousStyle = previous?.appliedStyle ?? config.style;
-  const styled = input.entries ? undefined : await resolveUiStyleSources({
-    client: await createUiRegistryClient(config, deps),
-    config,
-    previous,
-    names,
-    theme: input.theme,
-    selectStyle: input.selectStyle,
-  });
+  const client = await createUiRegistryClient(config, deps);
+  const resolveStyle = (previous: UiLock | undefined) =>
+    resolveUiStyleSources({
+      client,
+      config,
+      previous,
+      names,
+      theme: input.theme,
+      selectStyle: input.selectStyle,
+    });
+  let styled = input.entries ? undefined : await resolveStyle(previous);
+  if (styled?.changed) {
+    // Components that the history does not know also change their look, or nothing changes.
+    const known = previous;
+    previous = await adoptUiCopies({ root, config, client, fs: deps.fs, project, previous });
+    if (previous !== known) styled = await resolveStyle(previous);
+  }
   config = styled?.config ?? config;
-  const resolved = input.entries ?? styled!.entries;
+  const themed = keepOneUiTheme(input.entries ?? styled!.entries, {
+    names,
+    theme: input.theme && canonicalUiRef(input.theme),
+    previous,
+  });
+  const resolved = input.entries ?? themed.entries;
   const retiring = styled
     ? uiRetiringComponentStyles(previous, previousStyle, config.style, resolved)
     : new Set<string>();
   const entries = resolved.filter((entry) => !retiring.has(entry.ref));
   const strict = input.strict || styled?.changed || retiring.size > 0;
-  if (styled?.changed && !previous) {
-    const client = await createUiRegistryClient(config, deps);
-    const untracked: string[] = [];
-    for (const item of (await client.catalog()).items) {
-      if (!['registry:component', 'registry:ui', 'registry:block'].includes(item.type)) continue;
-      for (const file of item.files ?? []) {
-        const target = uiTargetPath(root, file, config);
-        if (await deps.fs.exists((await project.resolve(target)).path)) untracked.push(target);
-      }
-    }
-    if (untracked.length) {
-      throw new Error(
-        `Style regeneration requires an installed lock baseline for these copies:\n${
-          untracked.join('\n')
-        }`,
-      );
-    }
-  }
   const copies = planUiCopies(root, entries, config);
   const css = await registryCssFiles(root, entries, copies, config);
   const files = [...copies, ...css.files];
@@ -185,7 +187,8 @@ export async function prepareUiRegistryInstall(
         );
       }
       if (edited && (!input.force || strict)) {
-        drifted.add(file.target);
+        // Another style does not touch this file, so the app keeps its own version of it.
+        if (!styled?.changed || baseline?.content !== file.content) drifted.add(file.target);
         if (baseline) records.push(baseline);
         continue;
       }
@@ -205,25 +208,14 @@ export async function prepareUiRegistryInstall(
         managed: file.managed,
       });
     }
-    lock.items[entry.ref] = {
-      source: entry.source,
-      sourceHash: await uiContentHash(JSON.stringify({ ...entry.item, files: entry.files })),
-      type: entry.item.type,
-      ...(isUiComponentStyle(entry) ? { componentStyle: true } : {}),
-      requested: names.includes(entry.ref) || previous?.items[entry.ref]?.requested || false,
+    lock.items[entry.ref] = await uiLockItem(entry, {
       files: records,
-      registryDependencies: entry.resolvedDependencies
-        ? [...entry.resolvedDependencies]
-        : (entry.item.registryDependencies ?? []).map((value) =>
-          uiDependencyReference(entry, value)
-        ),
-      dependencies: [
-        ...(entry.item.dependencies ?? []),
-        ...(entry.item.devDependencies ?? []),
-        ...(entry.item.font?.dependency ? [entry.item.font.dependency] : []),
-      ],
-      cssImports: [...(css.imports.get(entry.ref) ?? [])],
-    };
+      requested: names.includes(entry.ref) || previous?.items[entry.ref]?.requested || false,
+      componentStyle: isUiComponentStyle(entry),
+      cssImports: css.imports.get(entry.ref) ?? [],
+      registryDependencies: entry.resolvedDependencies ??
+        (entry.item.registryDependencies ?? []).map((value) => uiDependencyReference(entry, value)),
+    });
   }
   await retireUiStyleFiles({
     previous,
@@ -241,11 +233,14 @@ export async function prepareUiRegistryInstall(
         baselineHash: file.hash,
         localHash,
         registryHash: await uiContentHash(''),
-        localDiff: uiFileDiff(file.content, current, file.target),
+        localDiff: uiFileDiff(file.content ?? current, current, file.target),
         registryDiff: uiFileDiff(current, '', file.target, ['local', 'registry']),
       });
     },
   });
+  if (themed.theme && resolved.some((entry) => entry.ref === themed.theme)) {
+    await retireUiThemes({ lock, theme: themed.theme, entries: resolved, plan, project });
+  }
   if (styled) lock.appliedStyle = config.style;
   if (strict && drifted.size) throw new UiRegistryConflictError([...drifted], diffs);
   if (!input.diff) {
@@ -262,15 +257,7 @@ export async function prepareUiRegistryInstall(
         )?.content
         : undefined,
     });
-    for (const item of Object.values(lock.items)) {
-      for (const file of item.files.filter((file) => file.managed)) {
-        const { path } = await project.resolve(file.target);
-        if (await plan.fs.exists(path)) {
-          file.content = await plan.fs.readFile(path);
-          file.hash = await uiContentHash(file.content);
-        }
-      }
-    }
+    await recordManagedFiles(lock, project, plan.fs);
     await writeUiMetadata(root, config, lock, plan.fs);
   }
   return {
