@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button, FilterForm, Input, Select, PageHeader, Pagination } from '@app/components/ui/mod.ts';
 import { RecordTable } from '../(_components)/record-table.tsx';
 import { scaffoldLocale, scaffoldPageHref, scaffoldRecordCount, scaffoldStatuses, type ScaffoldRecords } from '@app/lib/scaffold-contract.ts';
@@ -8,7 +9,7 @@ import { definePage } from '@app/utils.ts';
 function RecordsView({ records, locale }: { readonly records: ScaffoldRecords; readonly locale?: string }) {
   const page = records.page ?? 1;
   return <div class='workspace-page'>
-    <PageHeader class='workspace-heading'><PageHeader.Layout><PageHeader.Main><PageHeader.Intro><h1>Records</h1><p>Owners, amounts and status across your workspace.</p></PageHeader.Intro></PageHeader.Main><PageHeader.Actions><Button type='link' href={appRoutes.dashboard.href()} variant='outline'>Overview</Button>{ {{hasService}} && <Button type='link' href={appRoutes.serviceExample.href()}>Open service ↗</Button>}</PageHeader.Actions></PageHeader.Layout></PageHeader>
+    <PageHeader class='workspace-heading'><PageHeader.Layout><PageHeader.Main><PageHeader.Intro><h1>Records</h1><p>Owners, amounts and status across your workspace.</p></PageHeader.Intro></PageHeader.Main><PageHeader.Actions><Button type='link' href={appRoutes.dashboard.href()} variant='outline'>Overview</Button>{ {{hasService}} && <Button type='link' href={appRoutes.serviceExample.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>Open service</Button>}</PageHeader.Actions></PageHeader.Layout></PageHeader>
     <section class='workspace-section'><header class='workspace-section-heading'><h2>All records {records.total !== undefined && <span class='workspace-count'>{records.total}</span>}</h2></header>
       <FilterForm action={appRoutes.records.href()} method='get' f-client-nav={false} class='workspace-filters'><FilterForm.Body>
         <label class='workspace-filter-search'><span class='workspace-sr-only'>Search records</span><Input type='search' name='search' value={records.query?.search ?? ''} placeholder='Search by reference, name or owner' /></label>
@@ -27,7 +28,7 @@ function RecordsView({ records, locale }: { readonly records: ScaffoldRecords; r
   </div>;
 }
 export const recordsPage = definePage().withRoute(appRoutes.records)
-  .withMeta(() => ({ title: '{{name}} — Records' }))
+  .withMeta(() => ({ title: 'Records | {{name}}' }))
   .withLayer('records', RecordsView, { loader: async (ctx) => ({ records: await loadScaffoldRecords(ctx.req), locale: scaffoldLocale(ctx.req) }) })
   .withLayout((slots) => slots.records())
   .withHandler('GET', async (ctx) => {

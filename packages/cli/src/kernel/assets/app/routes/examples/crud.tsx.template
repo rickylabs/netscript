@@ -5,7 +5,7 @@ import { definePage } from '@app/utils.ts';
 export const crudExamplePage = definePage()
   .withRoute(routes.examples.crud.$route)
   .withMeta(() => ({
-    title: '{{name}} — directory pattern demo',
+    title: 'Directory pattern | {{name}}',
     description: 'Empty table reference. Open Records for connected service data.',
   }))
   .withLayer('crud', CrudExampleView, () => ({
