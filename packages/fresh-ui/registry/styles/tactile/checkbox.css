@@ -1,0 +1,12 @@
+.ns-choice .ns-checkbox + .ns-checkbox__indicator {
+  width: var(--ns-size-checkbox);
+  height: var(--ns-size-checkbox);
+  border-radius: var(--ns-radius-checkbox);
+  & svg {
+    width: var(--ns-space-5);
+    height: var(--ns-space-5);
+  }
+}
+.ns-choice .ns-checkbox:checked + .ns-checkbox__indicator {
+  color: var(--ns-primary-text);
+}

@@ -142,6 +142,6 @@ preview inventory.
 3. Let the preview draw it, so that the page shows what the commands write.
 
 The preset names its component style. The preview loads the same stylesheets that `ui:apply` adds
-to the app. Bloom, Brutal, Cupertino, Tonal, Fluent and Liquid each have their own style. Other presets
+to the app. Bloom, Brutal, Cupertino, Fluent, Liquid, Tactile and Tonal each have their own style. Other presets
 use the shared Utility rules.
 A code with an unknown setting or value fails with a message. The builder never drops a part of it.

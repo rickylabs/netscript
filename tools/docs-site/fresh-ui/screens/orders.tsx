@@ -7,9 +7,10 @@ import { Input } from '@app/components/ui/input.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
 import { ORDER_COUNTS, ORDER_STATUS, ORDERS, type OrderStatus } from './shop.ts';
+import { Pages } from './pages.tsx';
 import { OrderFigures } from './order-figures.tsx';
 import { OrderEditor } from './order-editor.tsx';
-import { OrderTable, Pages, screenHref, ShopShell } from './shell.tsx';
+import { OrderTable, screenHref, ShopShell } from './shell.tsx';
 
 const FILTERS = [
   {
