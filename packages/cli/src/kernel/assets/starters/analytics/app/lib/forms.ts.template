@@ -17,6 +17,7 @@ export function refused<Field extends string>(
   error: unknown,
 ): FormState<Field> {
   const errors = fieldErrors(error) as FormState<Field>['errors'];
-  const known = Object.keys(errors).some((name) => name in values);
-  return { values, errors, problem: known ? undefined : explain(error) };
+  const names = Object.keys(errors);
+  const isComplete = names.length > 0 && names.every((name) => name in values);
+  return { values, errors, problem: isComplete ? undefined : explain(error) };
 }

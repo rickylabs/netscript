@@ -95,11 +95,11 @@ function ranking(total: number, locale?: string) {
 
 /** The own events of a report. Each name links to its latest events. */
 export function eventList(
-  { events }: OverviewReport,
+  { events, ownEvents }: OverviewReport,
   hrefOf: (name: string) => string,
   locale?: string,
 ): RankedList {
-  const row = ranking(events.reduce((sum, { count }) => sum + count, 0), locale);
+  const row = ranking(ownEvents, locale);
   return {
     title: 'Own events',
     what: 'Event',

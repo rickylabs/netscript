@@ -9,8 +9,9 @@ export const handler = define.handlers({
   async GET(ctx) {
     const { workspace, site } = openSite(ctx.state);
     const report = await loadLive(ctx.req, workspace.id, site.id);
-    return report.state === 'ready'
-      ? Response.json(report.data, { headers })
+    if (report.state === 'ready') return Response.json(report.data, { headers });
+    return report.state === 'missing'
+      ? new Response('This site does not exist.', { status: 404, headers })
       : new Response('The service does not answer.', { status: 503, headers });
   },
 });

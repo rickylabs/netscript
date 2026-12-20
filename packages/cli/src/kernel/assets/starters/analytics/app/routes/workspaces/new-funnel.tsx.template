@@ -1,7 +1,6 @@
 import { PageHeader } from '@app/components/ui/mod.ts';
-import { redirect } from '@app/lib/calls.ts';
 import { emptyFunnel, type FunnelForm, funnelsAddress, submitFunnel } from '@app/lib/funnels.ts';
-import { openSite } from '@app/lib/workspaces.ts';
+import { openSite, sendMemberTo } from '@app/lib/workspaces.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { FunnelFields } from '../../../../../(_components)/funnel-form.tsx';
@@ -23,13 +22,13 @@ export const newFunnelPage = definePage().withRoute(appRoutes.newFunnel)
   .withLayout((slots) => slots.funnel())
   .withHandler('GET', (ctx) => {
     const { workspace, site } = openSite(ctx.state);
-    return workspace.role === 'owner'
-      ? { data: { form: emptyFunnel } }
-      : redirect(funnelsAddress(workspace, site));
+    return sendMemberTo(funnelsAddress(workspace, site), workspace) ??
+      { data: { form: emptyFunnel } };
   })
   .withHandler('POST', async (ctx) => {
     const { workspace, site } = openSite(ctx.state);
-    const form = await submitFunnel(ctx.req, workspace, site);
+    const form = sendMemberTo(funnelsAddress(workspace, site), workspace) ??
+      await submitFunnel(ctx.req, workspace, site);
     return form instanceof Response ? form : { data: { form } };
   })
   .build();

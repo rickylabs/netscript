@@ -11,6 +11,7 @@ import { appRoutes } from '@app/router.ts';
 import { define } from '@app/utils.ts';
 import { SignedIn } from './(_components)/signed-in.tsx';
 
+const SETTINGS = 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6';
 const navIcons: Readonly<Record<string, string>> = {
   Overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   Live: 'M3 12h4l3-8 4 16 3-8h4',
@@ -19,8 +20,8 @@ const navIcons: Readonly<Record<string, string>> = {
   Sites: 'M3 4h18v16H3z M3 9h18 M6 6.5h.01 M9 6.5h.01',
   Members:
     'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2 M16 4a4 4 0 0 1 0 7 M19 14a5 5 0 0 1 3 5v2',
-  Settings: 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
-  'Workspace settings': 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
+  Settings: SETTINGS,
+  'Workspace settings': SETTINGS,
   Workspaces: 'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',
   Design: 'M3 3h18v18H3z M3 9h18 M9 9v12',
 };

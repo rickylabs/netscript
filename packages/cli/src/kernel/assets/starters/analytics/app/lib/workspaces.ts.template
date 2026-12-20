@@ -23,6 +23,12 @@ export function openSite(state: State) {
   return { ...openWorkspace(state), site };
 }
 
+/** Only an owner opens a page that changes something. The service checks each change as well. */
+export const sendMemberTo = (
+  address: string,
+  { role }: Pick<WorkspaceMembership, 'role'>,
+): Response | undefined => role === 'owner' ? undefined : redirect(address);
+
 export const ROLE_NAMES = { owner: 'Owner', member: 'Member' } as const;
 
 export const workspaceAddress = ({ slug }: Pick<WorkspaceMembership, 'slug'>): string =>

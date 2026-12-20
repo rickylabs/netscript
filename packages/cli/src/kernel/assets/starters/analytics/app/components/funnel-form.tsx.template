@@ -25,7 +25,7 @@ function Step({ index, form: { values, errors } }: { index: number; form: Funnel
           name={`match${index}`}
           label='Path or name'
           error={errors[`match${index}`]}
-          placeholder={index === 0 ? '/pricing' : index === 1 ? 'sign_up' : undefined}
+          placeholder={index === 0 ? '/pricing' : index === 1 ? '/sign-up' : undefined}
           maxLength={500}
           autoCapitalize='none'
           spellcheck={false}
@@ -34,6 +34,7 @@ function Step({ index, form: { values, errors } }: { index: number; form: Funnel
         <TextField
           name={`label${index}`}
           label='Title'
+          error={errors[`label${index}`]}
           maxLength={80}
           value={values[`label${index}`]}
         />

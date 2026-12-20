@@ -175,6 +175,8 @@ export function buildOverviewReport(input: {
     pageViews: { value: now.pageViews, before: then.pageViews },
     bounceRate: { value: now.bounceRate, before: then.bounceRate },
     averageVisitSeconds: { value: now.averageVisitSeconds, before: then.averageVisitSeconds },
+    ownEvents: input.current.breakdowns
+      .reduce((sum, row) => row.dimension === 'event' ? sum + row.count : sum, 0),
     series: buildSeries(input.days, input.periods, input.current, input.before),
     pages: rank('page').map((row) => ({
       path: row.value,

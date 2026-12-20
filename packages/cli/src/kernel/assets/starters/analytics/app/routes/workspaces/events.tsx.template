@@ -44,11 +44,10 @@ interface LatestProps extends Loaded<typeof loadEvents> {
 
 function LatestEvents({ data, names, nextCursor, address, name, isFirst, locale }: LatestProps) {
   const countryName = countryNames(locale);
-  const page = (before?: string) =>
-    `${address}?${new URLSearchParams({
-      ...(name && { event: name }),
-      ...(before && { before }),
-    })}`;
+  const page = (before?: string) => {
+    const query = new URLSearchParams({ ...(name && { event: name }), ...(before && { before }) });
+    return query.size > 0 ? `${address}?${query}` : address;
+  };
   return (
     <ReportSection title='Latest events'>
       <FilterForm action={address} f-client-nav={false} class='workspace-filters'>
@@ -148,7 +147,14 @@ function EventsView(
         description={domain}
         actions={report && !isEmpty && <ReportPeriod address={address} days={days} />}
       />
-      {events.state !== 'ready'
+      {events.state === 'missing'
+        ? (
+          <EmptyState class='workspace-empty' heading='These events do not exist'>
+            <p>The address of this page is not complete.</p>
+            <Button type='link' href={address}>Show all events</Button>
+          </EmptyState>
+        )
+        : events.state !== 'ready'
         ? (
           <EmptyState class='workspace-empty' heading='The events are not available'>
             <p>Start the analytics service, then reload this page.</p>
@@ -163,15 +169,21 @@ function EventsView(
         )
         : (
           <>
-            {report?.state === 'ready' && (
-              <RankedList
-                {...eventList(
-                  report.data,
-                  (event) => `${address}?${new URLSearchParams({ event })}`,
-                  locale,
-                )}
-              />
-            )}
+            {report?.state === 'ready'
+              ? (
+                <RankedList
+                  {...eventList(
+                    report.data,
+                    (event) => `${address}?${new URLSearchParams({ event })}`,
+                    locale,
+                  )}
+                />
+              )
+              : report && (
+                <EmptyState class='workspace-empty'>
+                  The number of own events is not available.
+                </EmptyState>
+              )}
             <LatestEvents
               {...events.data}
               address={address}

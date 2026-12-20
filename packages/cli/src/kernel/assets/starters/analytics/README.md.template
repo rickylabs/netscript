@@ -69,8 +69,8 @@ workspace, but it always keeps one owner.
 
 The script also counts the pages of an app that changes its address without loading a page. To count
 something else, such as a sign-up, call `analytics.track('sign_up', { plan: 'team' })`. An event has
-at most ten properties. Page views and own events show up on the page **Live** within seconds. The
-other reports read totals, so they follow after about a minute.
+at most ten properties. Page views and own events show up within seconds on **Live**, in the funnels
+and among the latest events. The other numbers come from totals, so they follow after about a minute.
 
 ## Follow the way to a goal
 

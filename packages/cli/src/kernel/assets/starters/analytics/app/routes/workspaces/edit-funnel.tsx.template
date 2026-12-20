@@ -1,6 +1,5 @@
 /** Change or remove a funnel. */
 import { Button, PageHeader } from '@app/components/ui/mod.ts';
-import { redirect } from '@app/lib/calls.ts';
 import {
   type FunnelForm,
   funnelForm,
@@ -8,7 +7,7 @@ import {
   loadFunnel,
   submitFunnel,
 } from '@app/lib/funnels.ts';
-import { openSite } from '@app/lib/workspaces.ts';
+import { openSite, sendMemberTo } from '@app/lib/workspaces.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage, type State } from '@app/utils.ts';
 import { FunnelFields } from '../../../../../../(_components)/funnel-form.tsx';
@@ -44,7 +43,8 @@ async function openFunnel(
   },
 ) {
   const { workspace, site } = openSite(state);
-  if (workspace.role !== 'owner') return redirect(funnelsAddress(workspace, site));
+  const elsewhere = sendMemberTo(funnelsAddress(workspace, site), workspace);
+  if (elsewhere) return elsewhere;
   const funnel = await loadFunnel(req, workspace.id, site.id, params.funnel ?? '');
   if (funnel.state === 'ready') return { workspace, site, funnel: funnel.data };
   return funnel.state === 'missing'

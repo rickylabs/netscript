@@ -19,7 +19,9 @@ interface LiveReportProps {
 }
 
 async function fetchReport(address: string): Promise<Report> {
-  const response = await fetch(address);
+  const response = await fetch(address, { redirect: 'manual' });
+  // The session has ended, or the site is gone. The whole page has the right answer for both.
+  if (response.type === 'opaqueredirect' || response.status === 404) location.reload();
   if (!response.ok) throw new Error(`The live report answered with ${response.status}.`);
   return await response.json();
 }

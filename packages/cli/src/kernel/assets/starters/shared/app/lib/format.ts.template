@@ -1,7 +1,7 @@
 /** Numbers and dates in the language of the visitor. */
 
-/** The first language of the visitor that this server can write. */
-export function localeOf(request: Request): string | undefined {
+/** The first language of the visitor that this server can write, or else English. */
+export function localeOf(request: Request): string {
   const wishes = (request.headers.get('accept-language') ?? '').split(',').map((part) => {
     const [language = '', ...parameters] = part.trim().split(';');
     const quality = parameters.map((value) => value.trim()).find((value) => /^q=/i.test(value));
@@ -16,7 +16,7 @@ export function localeOf(request: Request): string | undefined {
       } catch {
         return false; // Not a language, such as "*".
       }
-    });
+    }) ?? 'en';
 }
 
 /** A day, such as "19 Dec 2026". A day starts at midnight in UTC. */

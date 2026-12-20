@@ -22,6 +22,9 @@ export const problem = (error: unknown, key: 'status' | 'code' | 'message' | 'da
 
 export const isNotFound = (error: unknown) => problem(error, 'status') === 404;
 
+/** Whether the address asks for something that cannot exist, such as a page with a wrong number. */
+const isInvalid = (error: unknown) => problem(error, 'code') === 'VALIDATION_ERROR';
+
 /** The first message for each field that a service refused. */
 export function fieldErrors(error: unknown): Record<string, string> {
   const { fieldErrors = {} } = (problem(error, 'data') ?? {}) as {
@@ -49,7 +52,7 @@ export async function read<T>(what: string, call: () => Promise<T>) {
   try {
     return { state: 'ready' as const, data: await call() };
   } catch (error) {
-    if (isNotFound(error)) return { state: 'missing' as const };
+    if (isNotFound(error) || isInvalid(error)) return { state: 'missing' as const };
     console.error(`${what} could not be read`, error);
     return { state: 'unavailable' as const };
   }

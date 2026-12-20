@@ -48,14 +48,8 @@ async function probeReports(staff: Visitor): Promise<void> {
   for (const page of [`${funnels}/new`, `${funnel}/edit`]) {
     assert(await redirectOf(staff, page) === funnels, `A member opened ${page}`);
   }
-  assert(
-    await staff.submit(`${funnels}/new`, {
-      name: 'Taken',
-      match0: '/',
-      match1: '/work',
-    }) === null,
-    'A member added a funnel',
-  );
+  await staff.submit(`${funnels}/new`, { name: 'Taken', match0: '/', match1: '/work' });
+  assert(!(await staff.html(funnels)).includes('Taken'), 'A member added a funnel');
   await staff.submit(`${funnel}/edit`, { remove: 'yes' });
   assert(await statusOf(staff, funnel) === 200, 'A member removed a funnel');
 }
@@ -83,10 +77,11 @@ async function addFunnel(owner: Visitor, funnels: string): Promise<string> {
       `The form saved a funnel with ${JSON.stringify(wrong)}`,
     );
   }
-  const funnel = await owner.submit(`${funnels}/new`, steps);
+  const funnel = await owner.submit(`${funnels}/new`, { ...steps, name: 'Draft' });
   assert(funnel && funnel.startsWith(`${funnels}/`), `No new funnel (${funnel})`);
+  assert(await owner.submit(`${funnel}/edit`, steps) === funnel, 'The funnel was not saved again');
   const form = await owner.html(`${funnel}/edit`);
-  for (const value of ['/', '/pricing', 'sign_up', 'Signed up']) {
+  for (const value of ['Sign-up', '/', '/pricing', 'sign_up', 'Signed up']) {
     assert(form.includes(`value="${value}"`), `The funnel did not keep ${value}`);
   }
   return funnel;
@@ -104,15 +99,30 @@ async function probeVisit(owner: Visitor, site: string, funnel: string): Promise
   for (const row of [/Visitors now 1 /, /Page views 2 /, / sign_up \/pricing Unknown Desktop/]) {
     assert(row.test(now), `The live page does not show ${row.source}: ${now}`);
   }
-  const events = `${site}/events?event=sign_up`;
-  const latest = textOf(await owner.html(events));
-  assert(/sign_up \/pricing plan: team Direct/.test(latest), `No own event: ${latest}`);
+  for (const address of [`${site}/events`, `${site}/events?event=sign_up`]) {
+    const latest = textOf(await owner.html(address));
+    assert(/sign_up \/pricing plan: team Direct/.test(latest), `No own event: ${latest}`);
+  }
+  const wrong = textOf(await owner.html(`${site}/events?before=nothing`));
+  assert(wrong.includes('These events do not exist'), `A wrong address has a list: ${wrong}`);
   const report = textOf(await owner.html(`${funnel}?days=1`));
   for (
-    const row of [/Conversion 100% /, / \/ 1 100% First step/, /Signed up sign_up 1 100% 100%/]
+    const row of [
+      /Conversion 100% /,
+      / \/ 1 100% First step/,
+      / \/pricing 1 100% 100%/,
+      /Signed up sign_up 1 100% 100%/,
+    ]
   ) {
     assert(row.test(report), `The funnel does not show ${row.source}: ${report}`);
   }
+}
+
+/** A visit ends at midnight in UTC. Shortly before, wait for the new day. */
+async function stayInOneDay(): Promise<void> {
+  const day = 24 * 60 * 60_000;
+  const rest = day - Date.now() % day;
+  if (rest < 3 * 60_000) await new Promise((resolve) => setTimeout(resolve, rest + 1000));
 }
 
 /** The report counts an event of the new website once, and only for its own domain. */
@@ -211,6 +221,8 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
   ) {
     assert(row.test(report), `The report does not show ${row.source}: ${report}`);
   }
+  const events = textOf(await owner.html(`${site}/events?days=1`));
+  assert(/Change sign_up 1 100% New /.test(events), `No number of own events: ${events}`);
   assert(!report.includes('/elsewhere'), 'The report counts another domain');
   assert(!report.includes('secret'), 'The report shows the query of an address');
 
@@ -270,12 +282,23 @@ async function probePeople(base: string, owner: Visitor): Promise<void> {
     await redirectOf(guest, settings) === workspace,
     'A member opened the settings of the workspace',
   );
-  assert(await guest.submit(settings, { name: 'Taken' }) === null, 'A member changed the name');
+  await guest.submit(settings, { name: 'Taken' });
+  assert(!(await owner.html(workspace)).includes('Taken'), 'A member changed the name');
 
   assert(await owner.submit(members, { owner: person }) === members, 'The role did not change');
   assert(await guest.submit(settings, { name: `Hazel ${mark}` }) === settings, 'No new name');
   assert((await owner.html(workspace)).includes(`Hazel ${mark}`), 'The old name is still there');
+  const owners = [...(await owner.html(members)).matchAll(/name="member" value="([^"]+)"/g)];
+  const first = owners.map(([, id]) => id).find((id) => id !== person);
+  assert(first, 'The page does not show both owners');
   assert(await owner.submit(members, { member: person }) === members, 'The role did not change');
+  for (const action of ['remove', 'member']) {
+    assert(
+      await guest.submit(members, { [action]: first }) === null,
+      'A former owner changed the other one',
+    );
+  }
+  assert(await redirectOf(guest, settings) === workspace, 'A former owner still has the settings');
   assert(
     await guest.submit(members, { remove: person }) === '/workspaces',
     'A member could not leave the workspace',
@@ -300,6 +323,7 @@ export async function probeAnalytics(appHost: string, appName: string): Promise<
   const owner = await signIn(base, 'owner@example.com', '/workspaces/acme');
   await probeReports(owner);
   await probePeople(base, owner);
+  await stayInOneDay();
   const seconds = await probeCollect(base, owner);
   console.log(
     JSON.stringify({

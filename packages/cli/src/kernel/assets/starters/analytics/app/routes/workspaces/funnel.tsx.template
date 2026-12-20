@@ -60,11 +60,13 @@ function Steps(
             label: 'Of the first step',
             cell: (step) => (
               <span class='funnel-share'>
-                <Progress
-                  size='sm'
-                  value={(step.conversionRate ?? 0) * 100}
-                  label={`Visits that reach ${stepName(step)}`}
-                />
+                {step.conversionRate !== null && (
+                  <Progress
+                    size='sm'
+                    value={step.conversionRate * 100}
+                    label={`Visits that reach ${stepName(step)}`}
+                  />
+                )}
                 {shareText(step.conversionRate, locale)}
               </span>
             ),
@@ -112,7 +114,8 @@ function FunnelView({ address, isOwner, days, report, locale }: FunnelProps) {
       <Steps steps={report.steps} locale={locale} />
       <p class='report-note'>
         A visit counts for a step when it has reached the steps before it in this order. It can open
-        other pages in between. A visit ends after 30 minutes without an event, and at midnight.
+        other pages in between. A visit ends after 30 minutes without an event, and at midnight in
+        UTC.
       </p>
     </div>
   );

@@ -91,8 +91,16 @@ function stepsOf(values: Readonly<Record<string, string>>, rows: number) {
       match: isPage ? pathOf(text) : text,
       label: values[`label${index}`] || undefined,
     });
-    if (step.success) steps.push(step.data);
-    else errors[`match${index}`] = isPage ? 'Enter a path such as /pricing.' : 'Enter a name.';
+    if (step.success) {
+      steps.push(step.data);
+      continue;
+    }
+    if (step.error.issues.some(({ path }) => path[0] === 'label')) {
+      errors[`label${index}`] = 'Enter a shorter title.';
+    }
+    if (step.error.issues.some(({ path }) => path[0] !== 'label')) {
+      errors[`match${index}`] = isPage ? 'Enter a path such as /pricing.' : 'Enter a name.';
+    }
   }
   if (steps.length < MIN_FUNNEL_STEPS && Object.keys(errors).length === 0) {
     const empty = Array.from({ length: rows }, (_, index) => `match${index}`)
@@ -133,6 +141,7 @@ export async function submitFunnel(
     }
   }
   if (form.has('more')) return { values, errors: {}, rows: Math.min(rows + 1, MAX_FUNNEL_STEPS) };
+  rows = Math.max(rows, MIN_FUNNEL_STEPS);
 
   const { steps, errors } = stepsOf(values, rows);
   if (!values.name) errors.name = 'Enter a name.';

@@ -1,9 +1,9 @@
 /** The name of a workspace. */
 import { Alert, Button, PageHeader } from '@app/components/ui/mod.ts';
-import { redirect } from '@app/lib/calls.ts';
 import {
   openWorkspace,
   renameWorkspace,
+  sendMemberTo,
   workspaceAddress,
   type WorkspaceForm,
 } from '@app/lib/workspaces.ts';
@@ -43,10 +43,12 @@ export const workspaceSettingsPage = definePage().withRoute(appRoutes.workspaceS
   .withLayout((slots) => slots.settings())
   .withHandler('GET', (ctx) => {
     const { workspace } = openWorkspace(ctx.state);
-    return workspace.role === 'owner' ? { data: {} } : redirect(workspaceAddress(workspace));
+    return sendMemberTo(workspaceAddress(workspace), workspace) ?? { data: {} };
   })
   .withHandler('POST', async (ctx) => {
-    const form = await renameWorkspace(ctx.req, openWorkspace(ctx.state).workspace);
+    const { workspace } = openWorkspace(ctx.state);
+    const form = sendMemberTo(workspaceAddress(workspace), workspace) ??
+      await renameWorkspace(ctx.req, workspace);
     return form instanceof Response ? form : { data: { form } };
   })
   .build();
