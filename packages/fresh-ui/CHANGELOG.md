@@ -4,18 +4,23 @@
 
 - Cards, tables and tabs get their shape from the theme. Frame, distance, row height, lines, stripes,
   rounded rows and the form of the chosen tab come from the roles `--ns-card-*`, `--ns-table-*` and
-  `--ns-tabs-*`. Before, only Studio Utility used them and the other themes shared one shape. NS One
-  does not change.
+  `--ns-tabs-*`. Before, only Studio Utility used them and the other themes shared one shape. Cards
+  and tables of NS One do not change.
 - A card is one surface without lines between title, content and buttons. The Studio themes keep a
   quiet line between them and a footer with its own ground.
 - Studio Utility: rows of `ResponsiveTable` and `DataGrid` are 44 px high, and the lines between them
   go from edge to edge.
-- `Tabs` has a style in every theme. It had one in Studio Utility only.
+- `Tabs` has a style in every theme, also in NS One. It had one in Studio Utility only.
 - `ToggleGroup`: in a narrow place a joined row scrolls sideways, separate buttons wrap, and a count
   stays beside its label. The count of an idle choice has enough contrast to read.
 - `DataGrid`: the header of a number column stands above its numbers. The header cell has the
-  `data-variant` of its column.
-- Liquid and macOS 27: the window is lighter than its cards and its sidebar. The cards were hard to see.
+  `data-variant` of its column. A row that opens something shows hover in every theme.
+- `ResponsiveTable`: `layout='row'` keeps the columns at every width, for a short list such as a
+  ranking. Without it, the rows turn into cards with labels in a narrow place, as before.
+- Rows and chosen tabs stay visible with forced colors, and the lines between rows are printed.
+- The title of a card without a description stands in the middle of its action.
+- Liquid and macOS 27: the window has another ground than its cards and its sidebar. The cards were
+  hard to see.
 - Add four parts for lists and records: `ProductCard` (picture, name and price in one link), `Price`
   (an amount, a lowest amount or a range in the format of a language), `Quantity` (a number with one
   button less and one more) and `Facts` (labels with their values in rows).

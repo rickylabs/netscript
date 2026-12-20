@@ -435,8 +435,8 @@ export interface FreshUiTableProps extends FreshUiBuilderBaseProps {
   readonly variant?: 'text' | 'strong' | 'num' | 'data' | 'muted';
   /** Zebra striping mode. */
   readonly zebra?: 'false' | 'true';
-  /** Responsive row layout mode. */
-  readonly layout?: 'row' | 'stacked';
+  /** Cards with labels in a narrow place (auto), or columns at every width (row). */
+  readonly layout?: 'auto' | 'row';
   /** Caption slot child. */
   readonly caption?: A2uiChildInput;
   /** Summary slot child. */

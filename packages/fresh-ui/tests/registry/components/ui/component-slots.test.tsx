@@ -210,6 +210,20 @@ Deno.test('a hidden caption still names the table', () => {
   assert(!table(false).includes('data-hidden'));
 });
 
+Deno.test('a table keeps its columns only when it is told to', () => {
+  const table = (layout?: 'auto' | 'row') =>
+    render(
+      <ResponsiveTable
+        columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
+        rows={['Ada']}
+        getRowKey={(name) => name}
+        layout={layout}
+      />,
+    );
+  assertStringIncludes(table('row'), 'data-layout="row"');
+  for (const html of [table(), table('auto')]) assert(!html.includes('layout'));
+});
+
 Deno.test('every button of an alert dialog has a size', () => {
   const buttons = render(alertDialog('Total')).match(/<button\b[^>]*>/g) ?? [];
   assertEquals(buttons.length, 3);

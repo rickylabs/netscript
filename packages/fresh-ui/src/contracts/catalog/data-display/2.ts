@@ -53,9 +53,12 @@ export const data_display_2: readonly ComponentContract[] = [
       },
       'layout': {
         'kind': 'enum',
+        'default': 'auto',
+        'description':
+          'auto turns the rows into cards with labels when the table gets narrow; row keeps the columns at every width.',
         'values': [
+          'auto',
           'row',
-          'stacked',
         ],
       },
       'columns': {
@@ -177,9 +180,9 @@ export const data_display_2: readonly ComponentContract[] = [
         ],
       },
       'data-layout': {
+        'parts': ['root'],
         'values': [
           'row',
-          'stacked',
         ],
       },
       'data-hidden': {

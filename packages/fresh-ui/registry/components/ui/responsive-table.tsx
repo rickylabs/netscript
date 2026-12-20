@@ -26,6 +26,11 @@ export interface ResponsiveTableProps<Row>
   captionHidden?: boolean;
   emptyState?: Renderable;
   summary?: Renderable;
+  /**
+   * `auto` turns the rows into cards with labels when the table gets narrow. `row` keeps the
+   * columns at every width, for a short list such as a ranking.
+   */
+  layout?: 'auto' | 'row';
   class?: string;
 }
 
@@ -42,6 +47,7 @@ export function ResponsiveTable<Row>(
     captionHidden = false,
     emptyState = 'No records to display.',
     summary,
+    layout = 'auto',
     class: className,
     ...props
   }: ResponsiveTableProps<Row>,
@@ -52,6 +58,7 @@ export function ResponsiveTable<Row>(
       class={cn('ns-responsive-table', className)}
       data-part='root'
       data-scope='table'
+      data-layout={layout === 'row' ? 'row' : undefined}
       data-empty={rows.length === 0 ? 'true' : undefined}
     >
       <div class='ns-responsive-table__scroller' data-part='scroller' data-scope='table'>

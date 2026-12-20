@@ -258,20 +258,25 @@
   }
 
   /* The rule is a layer of the ground, so it stays straight under round corners.
-     The states of a row set only its colour. */
+     Hover lies on the ground, so a stripe stays where a theme has no hover color. */
   & .ns-data-grid__body > :where(.ns-data-grid__row) {
+    --ns-table-fill: var(--ns-table-row-bg);
+    --ns-table-over: transparent;
+    --ns-table-rule: var(--ns-table-row-rule-width);
     border-radius: var(--ns-table-row-radius);
-    background: var(--ns-table-row-bg) linear-gradient(var(--ns-table-row-rule),
-      var(--ns-table-row-rule)) 0 100% / 100%
-      var(--ns-table-row-rule-width) no-repeat;
-  }
+    background:
+      linear-gradient(var(--ns-table-row-rule), var(--ns-table-row-rule)) 0 100% / 100%
+      var(--ns-table-rule) no-repeat,
+      linear-gradient(var(--ns-table-over), var(--ns-table-over)),
+      var(--ns-table-fill);
 
-  & .ns-data-grid__body > :where(.ns-data-grid__row:nth-child(even)) {
-    background-color: var(--ns-table-zebra);
-  }
+    &:nth-child(even) {
+      --ns-table-fill: var(--ns-table-zebra);
+    }
 
-  & .ns-data-grid__body > :where(.ns-data-grid__row:last-child) {
-    background-size: 0 0;
+    &:last-child {
+      --ns-table-rule: 0px;
+    }
   }
 
   & .ns-data-grid__row + .ns-data-grid__row {
@@ -287,11 +292,17 @@
     letter-spacing: var(--ns-tracking-body);
   }
 
-  & [data-scope='data-table'][data-part='row']:hover {
-    background-color: var(--ns-table-hover);
+  & .ns-data-grid__row[data-interactive]:hover {
+    --ns-table-over: var(--ns-table-hover);
+    background-color: var(--ns-table-fill);
+  }
+
+  & .ns-data-grid__row:hover {
+    --ns-table-over: var(--ns-table-hover);
   }
 
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']) {
+    --ns-table-over: transparent;
     background-color: var(--ns-selected);
   }
 
@@ -345,6 +356,22 @@
     outline-offset: var(--ns-focus-ring-offset);
   }
 
+  /* Lines between columns fill the row and stand at the start of the next column. */
+  @container ns-data-grid (width > 640px) {
+    & .ns-data-grid__row > * {
+      align-self: stretch;
+      align-content: center;
+      margin-block: calc(-1 * var(--ns-space-1));
+      padding-block: var(--ns-space-2);
+    }
+
+    & .ns-data-grid__row > :not(:last-child) {
+      margin-inline-end: calc(-1 * var(--ns-inline-gap));
+      padding-inline-end: calc(var(--ns-space-2) + var(--ns-inline-gap));
+      border-inline-end: var(--ns-table-cell-rule-width) solid var(--ns-table-cell-rule);
+    }
+  }
+
   /* Keep the header rail horizontal even when shared Card styles load later. */
   & [data-scope='data-table'][data-part='header'] {
     flex-direction: row;
@@ -353,6 +380,25 @@
 }
 :where(:root[data-theme='studio'], :root[data-theme='studio-utility']) .ns-card.ns-data-table {
   background: var(--ns-studio-table-bg);
+}
+
+/* These themes have no hover color for a row. A row that can be opened takes the common one. */
+:root:where([data-theme='studio'][data-flavor]:not([data-flavor='utility'], [data-flavor='cloud'])) .ns-data-grid__row[data-interactive='true'] {
+  --ns-table-hover: var(--ns-hover);
+}
+
+/* Paper and forced colors have no grounds, so rules and choices are lines there. */
+@media print, (forced-colors: active) {
+  .ns-data-grid__body > .ns-data-grid__row {
+    border-block-end: var(--ns-border-width) solid var(--ns-border);
+  }
+}
+
+@media (forced-colors: active) {
+  .ns-data-grid__row:is([aria-selected='true'], [data-state='selected']) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* One wide table grid sizes intrinsic tracks once; narrow rows keep their
@@ -392,6 +438,6 @@
 }
 
 /* The table head of Workshop is too dark for the muted text color. */
-:root:where([data-flavor='workshop']) .ns-data-grid__header-cell {
+:root:where([data-theme='studio'][data-flavor='workshop']) .ns-data-grid__header-cell {
   color: color-mix(in oklab, var(--ns-fg) 10%, var(--ns-muted-fg));
 }

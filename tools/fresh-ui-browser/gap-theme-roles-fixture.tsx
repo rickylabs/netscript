@@ -44,6 +44,14 @@ export function ThemeRoles() {
           <Tabs.Content value='overview'>Overview panel</Tabs.Content>
           <Tabs.Content value='orders'>Orders panel</Tabs.Content>
         </Tabs.Root>
+        <Tabs.Root defaultValue='profile' orientation='vertical'>
+          <Tabs.List aria-label='Settings'>
+            <Tabs.Trigger value='profile'>Profile</Tabs.Trigger>
+            <Tabs.Trigger value='notifications'>Notifications</Tabs.Trigger>
+          </Tabs.List>
+          <Tabs.Content value='profile'>Profile panel</Tabs.Content>
+          <Tabs.Content value='notifications'>Notifications panel</Tabs.Content>
+        </Tabs.Root>
       </section>
       <section aria-label='Orders'>
         <DataTable>
@@ -59,7 +67,12 @@ export function ThemeRoles() {
             <DataGrid
               label='Latest orders'
               columns={columns}
-              rows={orders.map((data) => ({ id: data.id, data, selected: data.id === 'SO-10480' }))}
+              rows={orders.map((data) => ({
+                id: data.id,
+                data,
+                selected: data.id === 'SO-10480',
+                href: data.id === 'SO-10482' ? '#SO-10482' : undefined,
+              }))}
             />
           </DataTable.Body>
           <DataTable.Footer>1 to 3 of 3,182</DataTable.Footer>
@@ -78,10 +91,25 @@ export function ThemeRoles() {
           summary='3 orders'
         />
       </section>
+      <section aria-label='Ranking'>
+        <ResponsiveTable
+          caption='Best customers'
+          layout='row'
+          columns={[
+            { key: 'customer', label: 'Customer', cell: (order: Order) => order.customer },
+            { key: 'total', label: 'Total', align: 'end', cell: (order: Order) => order.total },
+          ]}
+          rows={[...orders]}
+          getRowKey={(order: Order) => order.id}
+        />
+      </section>
       <section aria-label='Card'>
         <Card>
           <Card.Header>
             <Card.Title>Delivery</Card.Title>
+            <Card.Action>
+              <Button size='lg'>Edit</Button>
+            </Card.Action>
           </Card.Header>
           <Card.Body>Geneva, two parcels.</Card.Body>
           <Card.Footer>

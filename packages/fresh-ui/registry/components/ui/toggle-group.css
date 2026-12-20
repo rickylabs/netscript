@@ -4,11 +4,11 @@
   gap: var(--ns-control-gap);
   align-items: center;
 }
-/* A count stays beside its label. Separate buttons wrap, a joined track scrolls. */
+/* Separate buttons wrap, a joined track scrolls and keeps a count beside its label. */
 .ns-toggle-group {
   flex-wrap: wrap;
 }
-.ns-toggle-group .ns-toggle {
+.ns-toggle-group[data-variant='segmented'] .ns-toggle {
   flex: none;
   white-space: nowrap;
 }
@@ -25,6 +25,9 @@
 .ns-toggle-group[data-orientation='vertical'] [data-part='track'] {
   flex-direction: column;
   align-items: stretch;
+}
+.ns-toggle-group[data-orientation='vertical'] .ns-toggle {
+  justify-content: flex-start;
 }
 .ns-toggle-group[data-variant='segmented'] [data-part='track'] {
   background: var(--ns-muted);
@@ -80,10 +83,23 @@
   }
 }
 
-/* Fluent marks the choice with a short line below it. */
-:root:where([data-theme='fluent'], [data-theme='fluent-2-web']) .ns-toggle-group[data-variant='segmented'] .ns-toggle[data-selected='true'] {
-  background: linear-gradient(var(--ns-marker), var(--ns-marker)) 50% 100% / var(--ns-space-4) 3px
-    no-repeat;
+/* Fluent marks the choice with a short line below it, or before it in a column. */
+:root:where([data-theme='fluent'], [data-theme='fluent-2-web']) .ns-toggle-group[data-variant='segmented'] {
+  & .ns-toggle[data-selected='true'] {
+    background:
+      linear-gradient(var(--ns-marker), var(--ns-marker)) 50% 100% / var(--ns-space-4) 3px
+      no-repeat,
+      var(--ns-tabs-sel-bg);
+  }
+
+  &[data-orientation='vertical'] .ns-toggle[data-selected='true'] {
+    background-position: 0 50%, 0 0;
+    background-size: 3px var(--ns-space-4), auto;
+
+    &:dir(rtl) {
+      background-position: 100% 50%, 0 0;
+    }
+  }
 }
 
 :root:where([data-theme='pixel']) .ns-toggle-group[data-variant='segmented'] .ns-toggle[data-selected='true'] {
@@ -91,7 +107,7 @@
 }
 
 /* The track of Playful is too dark for the muted text color. */
-:root:where([data-flavor='playful']) .ns-toggle-group[data-variant='segmented'] .ns-toggle:not([data-selected='true']) {
+:root:where([data-theme='studio'][data-flavor='playful']) .ns-toggle-group[data-variant='segmented'] .ns-toggle:not([data-selected='true']) {
   color: color-mix(in oklab, var(--ns-fg) 10%, var(--ns-muted-fg));
 }
 
@@ -114,4 +130,12 @@
 
 .ns-toggle[data-selected='true'] .ns-toggle-group__count {
   opacity: 0.7;
+}
+
+/* Forced colors remove grounds and shadows, which mark the choice. */
+@media (forced-colors: active) {
+  .ns-toggle-group .ns-toggle[data-selected='true'] {
+    background: SelectedItem !important;
+    color: SelectedItemText;
+  }
 }
