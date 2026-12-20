@@ -1,4 +1,13 @@
-import { BRAND_RADIUS_PRESETS, type BrandRadiusPreset } from '@netscript/fresh-ui/token-config';
+import {
+  BRAND_RADIUS_PRESETS,
+  type BrandRadiusPreset,
+  isThemeGray,
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+  type ThemeGroundPreset,
+  type ThemeTintLevel,
+} from '@netscript/fresh-ui/token-config';
 import type { BrandThemeResult } from '@netscript/fresh-ui/tokens';
 import type { UiConfig, UiThemeSettings } from '../../domain/ui/ui-config.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
@@ -21,6 +30,9 @@ export interface ApplyBrandThemeInput {
   readonly root: string;
   readonly primary?: string;
   readonly primaryDark?: string;
+  readonly gray?: string;
+  readonly tint?: ThemeTintLevel;
+  readonly ground?: ThemeGroundPreset;
   readonly radius?: BrandRadiusPreset;
   readonly font?: string;
   /** Start from the theme instead of the settings that the app already has. */
@@ -40,6 +52,39 @@ export interface ApplyBrandThemeResult {
   /** The stylesheet had brand settings without a record, and this run replaced them. */
   readonly replacedUnrecorded: boolean;
   readonly brand: BrandThemeResult;
+}
+
+/** Validate a CLI `--gray` argument against Fresh UI's gray families and `hue-0`..`hue-359`. */
+export function parseBrandGrayPreset(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  if (isThemeGray(normalized)) return normalized;
+  throw new Error(
+    `Invalid --gray "${value}": expected one of ${
+      THEME_GRAY_NAMES.join(', ')
+    }, or hue-0 to hue-359.`,
+  );
+}
+
+/** Validate a CLI `--tint` argument against Fresh UI's tint levels. */
+export function parseBrandTintPreset(value: string): ThemeTintLevel {
+  const normalized = value.trim().toLowerCase();
+  if ((THEME_TINT_LEVELS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeTintLevel;
+  }
+  throw new Error(
+    `Invalid --tint "${value}": expected one of ${THEME_TINT_LEVELS.join(', ')}.`,
+  );
+}
+
+/** Validate a CLI `--ground` argument against Fresh UI's ground presets. */
+export function parseBrandGroundPreset(value: string): ThemeGroundPreset {
+  const normalized = value.trim().toLowerCase();
+  if ((THEME_GROUND_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeGroundPreset;
+  }
+  throw new Error(
+    `Invalid --ground "${value}": expected one of ${THEME_GROUND_PRESETS.join(', ')}.`,
+  );
 }
 
 /** Validate a CLI `--radius` argument against Fresh UI's canonical radius presets. */
@@ -108,6 +153,9 @@ export async function writeBrandTheme(
     ...(preset ? { preset } : {}),
     primary: wanted.primary,
     primaryDark: wanted['primary-dark'],
+    gray: wanted.gray,
+    tint: wanted.tint,
+    ground: wanted.ground,
     radius: wanted.radius,
     font: wanted.font,
   };
@@ -122,6 +170,9 @@ export async function writeBrandTheme(
     settings: {
       ...(wanted.primary ? { primary: brand.lightPrimary } : {}),
       ...(wanted['primary-dark'] ? { 'primary-dark': brand.darkPrimary } : {}),
+      ...(brand.gray ? { gray: brand.gray } : {}),
+      ...(brand.tint && brand.tint !== 'medium' ? { tint: brand.tint } : {}),
+      ...(brand.ground ? { ground: brand.ground } : {}),
       ...(brand.radius ? { radius: brand.radius } : {}),
       ...(brand.font ? { font: brand.font } : {}),
     },
@@ -130,10 +181,11 @@ export async function writeBrandTheme(
 }
 
 /**
- * Apply brand settings (`--primary`, `--primary-dark`, `--radius`, `--font`) to an application's
- * `assets/tokens.css`, together with the settings of earlier runs. Every other token stays. Roles
- * that would miss their WCAG AA contrast take the closest passing shade before any write.
- * `components.json` records the settings. Never adds a theme item or changes other files.
+ * Apply brand and surface settings (`--primary`, `--primary-dark`, `--gray`, `--tint`, `--ground`,
+ * `--radius`, `--font`) to an application's `assets/tokens.css`, together with the settings of
+ * earlier runs. Every other token stays. Roles that would miss their WCAG AA contrast take the
+ * closest passing shade before any write. `components.json` records the settings. Never adds a
+ * theme item or changes other files.
  */
 export async function applyBrandTheme(
   input: ApplyBrandThemeInput,
@@ -141,12 +193,16 @@ export async function applyBrandTheme(
 ): Promise<ApplyBrandThemeResult> {
   if (
     input.primary === undefined && input.primaryDark === undefined &&
+    input.gray === undefined && input.tint === undefined && input.ground === undefined &&
     input.radius === undefined && input.font === undefined && !input.reset
   ) {
     throw new Error(
-      'Specify at least one brand setting: --primary <color>, --primary-dark <color>, --radius sharp|default|soft, or --font <family>. --reset goes back to the theme.',
+      'Specify at least one setting: --primary <color>, --primary-dark <color>, --gray <family|hue-N>, --tint low|medium|high, --ground white|soft|tinted|paper|deep, --radius sharp|default|soft, or --font <family>. --reset goes back to the theme.',
     );
   }
+  const gray = input.gray !== undefined ? parseBrandGrayPreset(input.gray) : undefined;
+  const tint = input.tint !== undefined ? parseBrandTintPreset(input.tint) : undefined;
+  const ground = input.ground !== undefined ? parseBrandGroundPreset(input.ground) : undefined;
   if (input.radius !== undefined) {
     parseBrandRadiusPreset(input.radius);
   }
@@ -159,6 +215,9 @@ export async function applyBrandTheme(
   const given = Object.entries({
     primary: input.primary,
     'primary-dark': input.primaryDark,
+    gray,
+    tint,
+    ground,
     radius: input.radius,
     font: input.font,
   }).filter(([, value]) => value !== undefined);

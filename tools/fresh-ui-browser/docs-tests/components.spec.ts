@@ -330,7 +330,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(page.locator('[data-current="primary"]')).toHaveText('Theme default');
   await expect(page.locator('[data-group-count="color"]')).toHaveText('');
   await expect(page.locator('[data-pairs-title]')).toHaveText(
-    /^All \d+ color pairs have enough contrast$/,
+    /^All \d+ checked color pairs have enough contrast$/,
   );
   await expect(field).toHaveValue('not-a-color');
   // The field gets empty again by hand or with Reset, and the reason goes away.
@@ -444,7 +444,7 @@ test('a color check that does not load keeps the builder usable and the color in
   // The address kept the color, so a reload that loads the check shows it.
   await page.unrouteAll();
   await page.reload();
-  await expect(title).toHaveText(/^All \d+ color pairs have enough contrast$/);
+  await expect(title).toHaveText(/^All \d+ checked color pairs have enough contrast$/);
   await expect(code).toHaveValue('ns2_bloom.primary-0b5fff');
   expect(errors).toEqual([]);
 });

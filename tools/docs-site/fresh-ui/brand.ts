@@ -1,8 +1,8 @@
 /**
- * A reader's own color in the theme builder, from the function behind `netscript ui:theme`.
+ * A reader's own colors in the theme builder, from the function behind `netscript ui:theme`.
  *
- * The builder and the preview import this module with the first own color or with the list of color
- * pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
+ * The builder and the preview import this module with the first own color, gray or page, or with the
+ * list of color pairs. It carries Color.js and the contrast checker, so it must stay out of the initial requests.
  *
  * @module
  */
@@ -19,13 +19,6 @@ import {
   type CssTokenScheme,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 
-/** The reader's colors. An empty string stands for the color of the theme. */
-export interface BrandColors {
-  readonly primary: string;
-  /** A separate color for dark mode. Without it, dark mode uses `primary`. */
-  readonly primaryDark: string;
-}
-
 /** One part of the interface in the reader's color. */
 export interface BrandPart {
   readonly label: string;
@@ -37,7 +30,7 @@ export interface BrandPart {
   readonly adjusted: boolean;
 }
 
-/** The outcome of the colors on one theme. Colors that cannot be used leave the theme unchanged. */
+/** The outcome of the settings on one theme. Colors that cannot be used leave the theme unchanged. */
 export interface BrandOutcome {
   /** The override block that `ui:theme` appends to `assets/tokens.css`, or an empty string. */
   readonly css: string;
@@ -47,7 +40,7 @@ export interface BrandOutcome {
   readonly parts: Readonly<Record<CssTokenScheme, readonly BrandPart[]>>;
   /** Every pair of colors that was checked, in light and dark. */
   readonly pairs: readonly CssContrastMeasurement[];
-  /** The colors as the theme code holds them. */
+  /** The settings as the theme code holds them. */
   readonly settings: ThemeSettings;
   /** The colors that buttons use in each mode, in hex. */
   readonly light?: string;
@@ -112,10 +105,14 @@ function brandParts(
 }
 
 /**
- * Apply the colors to a theme stylesheet exactly as `netscript ui:theme` does. Without a color,
+ * Apply the settings to a theme stylesheet exactly as `netscript ui:theme` does. Without a setting,
  * the outcome has only the pairs of the theme.
  */
-export function applyBrand(existingCss: string, preset: string, colors: BrandColors): BrandOutcome {
+export function applyBrand(
+  existingCss: string,
+  preset: string,
+  { primary, 'primary-dark': primaryDark, gray, tint, ground }: ThemeSettings,
+): BrandOutcome {
   const unchanged = (): BrandOutcome => ({
     css: '',
     message: '',
@@ -123,14 +120,11 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
     pairs: checkTokensCssContrast(existingCss, { preset }).results,
     settings: {},
   });
-  if (!colors.primary && !colors.primaryDark) return unchanged();
+  const given = Object.entries({ primary, primaryDark, gray, tint, ground })
+    .filter(([, value]) => value);
+  if (!given.length) return unchanged();
   try {
-    const result = generateBrandTheme({
-      existingCss,
-      preset,
-      ...(colors.primary ? { primary: colors.primary } : {}),
-      ...(colors.primaryDark ? { primaryDark: colors.primaryDark } : {}),
-    });
+    const result = generateBrandTheme({ existingCss, preset, ...Object.fromEntries(given) });
     const { css, contrast, lightPrimary, darkPrimary } = result;
     return {
       css: css.slice(css.indexOf(BRAND_THEME_START_MARKER)),
@@ -143,8 +137,11 @@ export function applyBrand(existingCss: string, preset: string, colors: BrandCol
       light: lightPrimary,
       dark: darkPrimary,
       settings: {
-        ...(colors.primary ? { primary: lightPrimary } : {}),
-        ...(colors.primaryDark ? { 'primary-dark': darkPrimary } : {}),
+        ...(primary && { primary: lightPrimary }),
+        ...(primaryDark && { 'primary-dark': darkPrimary }),
+        ...(gray && { gray }),
+        ...(tint && { tint }),
+        ...(ground && { ground }),
       },
     };
   } catch (error) {
@@ -195,8 +192,8 @@ export function colorPairs(
 
 const sources = new Map<string, Promise<string>>();
 
-/** Load the stylesheet that an app of this theme starts with, then apply the colors. */
-export async function brandTheme(preset: string, colors: BrandColors): Promise<BrandOutcome> {
+/** Load the stylesheet that an app of this theme starts with, then apply the settings. */
+export async function brandTheme(preset: string, settings: ThemeSettings): Promise<BrandOutcome> {
   let source = sources.get(preset);
   if (!source) {
     source = fetch(new URL(`../presets/${preset}.source.txt`, import.meta.url)).then((response) => {
@@ -206,5 +203,5 @@ export async function brandTheme(preset: string, colors: BrandColors): Promise<B
     sources.set(preset, source);
     source.catch(() => sources.delete(preset));
   }
-  return applyBrand(await source, preset, colors);
+  return applyBrand(await source, preset, settings);
 }
