@@ -4,4 +4,5 @@ import { TEMPLATE_KEYS, type TemplateKey } from '../../../assets/manifest.ts';
 export const reportFiles = (app: string): readonly (readonly [string, TemplateKey])[] => [
   [`apps/${app}/lib/figures.ts`, TEMPLATE_KEYS.starterFigures],
   [`apps/${app}/routes/(_components)/report-parts.tsx`, TEMPLATE_KEYS.starterReportParts],
+  [`apps/${app}/routes/(_components)/report-period.tsx`, TEMPLATE_KEYS.starterReportPeriod],
 ];

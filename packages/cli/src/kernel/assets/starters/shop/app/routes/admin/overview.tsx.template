@@ -17,7 +17,8 @@ import type { ReportDays } from '../../../../contracts/versions/v1/shop.contract
 import { ActivityPanel, JobsPanel } from '../(_components)/live-panels.tsx';
 import { RecordTable } from '../(_components)/record-table.tsx';
 import { NeedsAttention } from '../(_components)/needs-attention.tsx';
-import { ReportFigures, ReportPeriod, ReportSection } from '../(_components)/report-parts.tsx';
+import { ReportFigures, ReportSection } from '../(_components)/report-parts.tsx';
+import { ReportPeriod } from '../(_components)/report-period.tsx';
 import { ProductPicture } from '../(_components)/store-products.tsx';
 
 const LATEST_ORDERS = 7;

@@ -1,0 +1,49 @@
+/** What happens on a site right now. */
+import { EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import LiveReport from '@app/islands/LiveReport.tsx';
+import { localeOf } from '@app/lib/format.ts';
+import { loadLive } from '@app/lib/reports.ts';
+import { openSite, siteAddress } from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+
+interface LiveProps {
+  readonly domain: string;
+  /** The address of this page. */
+  readonly address: string;
+  readonly report: Awaited<ReturnType<typeof loadLive>>;
+  readonly locale?: string;
+}
+
+function LiveView({ domain, address, report, locale }: LiveProps) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='Live' description={domain} />
+      {report.state === 'ready'
+        ? <LiveReport address={`${address}/report`} report={report.data} locale={locale} />
+        : (
+          <EmptyState class='workspace-empty' heading='The live report is not available'>
+            <p>Start the analytics service, then reload this page.</p>
+          </EmptyState>
+        )}
+    </div>
+  );
+}
+
+export const livePage = definePage().withRoute(appRoutes.live)
+  .withMeta(() => ({ title: 'Live | {{projectName}}' }))
+  .withLayer('live', LiveView, {
+    loader: async (ctx) => {
+      const { workspace, site } = openSite(ctx.state);
+      return {
+        domain: site.domain,
+        address: `${siteAddress(workspace, site)}/live`,
+        report: await loadLive(ctx.req, workspace.id, site.id),
+        locale: localeOf(ctx.req),
+      };
+    },
+  })
+  .withLayout((slots) => slots.live())
+  .build();
+export const { handler, default: page } = livePage;
+export { page as default };

@@ -206,7 +206,6 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
     primaryFg: token('primary-fg'),
     accent: token('accent'),
     chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
-    gray: [3, 6, 9, 12].map((step) => token(`gray-${step}`)),
   };
 }
 
@@ -263,8 +262,15 @@ export function iconSamples(): Record<string, string[]> {
 /** The earlier default shares the Studio theme mode, so it carries an explicit name. */
 const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
 
-/** Builder choices for every shipped token preset, with resolved thumbnail colors. */
-export async function presetChoices(): Promise<PresetChoice[]> {
+/**
+ * Builder choices for every shipped token preset, with resolved thumbnail colors.
+ *
+ * @param closestSurfaces Finds the gray, tint and page that come closest to a theme. The generator
+ * passes it in, because it needs Color.js and the rights that Color.js asks for.
+ */
+export async function presetChoices(
+  closestSurfaces?: typeof import('./surface-samples.ts').closestSurfaces,
+): Promise<PresetChoice[]> {
   const manifest = JSON.parse(await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/tokens.json')));
   return TOKEN_PRESETS.map((preset) => {
     const schemes = manifest.presets[preset.id].schemes;
@@ -281,7 +287,7 @@ export async function presetChoices(): Promise<PresetChoice[]> {
       label: PRESET_LABELS[preset.id] ??
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
-      gray: preset.grayMode,
+      surfaces: closestSurfaces?.({ light: token, dark: tokenResolver(schemes.dark) }),
       radius: token('radius-control'),
       fonts: {
         heading: fontFamily(token('font-heading')),
@@ -388,12 +394,15 @@ export async function generate(): Promise<ComponentCatalog> {
       .filter((file) => file.path.endsWith('.css') && !file.path.includes('/theme/'))
       .map((file) => file.path)
   ));
+  // The check of a finished build imports this file without the rights that Color.js asks for.
+  const { closestSurfaces, surfaceSamples } = await import('./surface-samples.ts');
   const catalog = {
     inputHash: await inputHash(),
     componentCssSources: [...cssPaths].sort(),
     components,
-    presets: await presetChoices(),
+    presets: await presetChoices(closestSurfaces),
     icons: iconSamples(),
+    surfaces: surfaceSamples(),
   };
   await Deno.writeTextFile(join(OUTPUT, 'catalog.json'), JSON.stringify(catalog));
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));
