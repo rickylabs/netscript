@@ -28,7 +28,9 @@ before starting the host.
 
 <!-- role: meta -->
 
-[Explore plugin contributions](/explore/?path=plugin-contributions&node=plugin)
+<!-- system-path: Plugin contributions -->
+
+[Open path in Explorer](/explore/?view=system&scenario=plugin-contributions&scale=path&path=plugin-contributions&node=plugin)
 
 <!-- role: step -->
 
@@ -150,4 +152,4 @@ the workspace configuration before inspecting service health.
 
 <!-- role: next -->
 
-- [Run a polyglot task](/guides/jobs/run-a-polyglot-task/)
+- [Operate, compile and deploy](/guides/operations/deploy-and-operate/)

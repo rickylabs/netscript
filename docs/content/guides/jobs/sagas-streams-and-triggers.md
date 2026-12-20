@@ -2,11 +2,11 @@
 type: guide
 title: Coordinate workflows, streams and triggers
 status: shipped
-task: Keep an order moving when a payment or a subscriber is late
+task: Expire an invitation and replay membership changes after a disconnect
 when: A workflow spans requests and clients can disconnect
 touches:
-  - { path: plugins/sagas/orders.ts, ownership: yours }
-  - { path: services/orders/shipment-events.ts, ownership: yours }
+  - { path: plugins/sagas/invitations.ts, ownership: yours }
+  - { path: services/members/acceptances.ts, ownership: yours }
 commands:
   - netscript generate plugins
 symbols:
@@ -23,12 +23,14 @@ symbols:
 
 <!-- role: lede -->
 
-Give a paid order a shipping deadline. Store the decision in a saga and publish changes to a durable
-stream so a phone can catch up after a disconnect.
+Give an invitation an acceptance deadline. Store the decision in a saga and publish changes to a
+durable stream so a phone can catch up after a disconnect.
 
 <!-- role: meta -->
 
-[Explore streams](/explore/?scale=map&node=plugin-streams)
+<!-- system-path: Streams -->
+
+[Open path in Explorer](/explore/?view=system&scenario=plugin-streams&scale=map&node=plugin-streams)
 
 <!-- role: step -->
 
@@ -36,10 +38,10 @@ stream so a phone can catch up after a disconnect.
 
 <!-- role: body -->
 
-Install the triggers, workers, sagas and streams plugins in the workspace. Set the payment webhook
-verifier to `hmac-sha256` and supply the signing secret on the server. Verify the raw request body
-before accepting a payment. Use the provider event ID to deduplicate retries and the order ID to
-correlate saga messages.
+Install the triggers, workers, sagas and streams plugins in the workspace. Set the invitation
+webhook verifier to `hmac-sha256` and supply the signing secret on the server. Verify the raw
+request body before recording an acceptance. Use the provider event ID to deduplicate retries and
+the invitation ID to correlate saga messages.
 
 A scheduled trigger can reconcile missing events. Set its `timezone` to an IANA name such as
 `Europe/Paris` for local business days with `@netscript/cron`. For file imports, use a file-watch
@@ -47,17 +49,17 @@ trigger backed by `@netscript/watchers`. Wait for a complete file before enqueue
 
 <!-- role: step -->
 
-## Set a shipping deadline
+## Set an acceptance deadline
 
 <!-- role: body -->
 
-Register this definition in the sagas plugin. Publish `Paid` and `Shipped` to the same instance. The
-timer sends `Late` back to the workflow. The compensation handler records that the order needs a
-refund.
+Register this definition in the sagas plugin. Publish `Sent` and `Accepted` to the same instance.
+The timer sends `Late` back to the workflow. The compensation handler records that the invitation
+needs to be revoked.
 
 <!-- role: code -->
 
-<!-- file: plugins/sagas/orders.ts -->
+<!-- file: plugins/sagas/invitations.ts -->
 
 ```ts
 import {
@@ -68,23 +70,23 @@ import {
   schedule,
 } from '@netscript/plugin-sagas-core';
 
-type Order = { orderId: string };
+type Invitation = { invitationId: string };
 
-export default defineSaga('ship-order')
+export default defineSaga('invite-member')
   .durability('t1')
-  .state({ refundDue: false })
-  .on<'Paid', Order>('Paid', (_, event) => [
+  .state({ revocationDue: false })
+  .on<'Sent', Invitation>('Sent', (_, event) => [
     schedule({ type: 'Late', payload: event.payload }, '1d'),
   ])
-  .on<'Shipped', Order>('Shipped', (_, event) => [
+  .on<'Accepted', Invitation>('Accepted', (_, event) => [
     sagaComplete(event.payload),
   ])
-  .on<'Late', Order>('Late', (_, event) => [
-    sagaCompensate({ type: 'Late', payload: event.payload }, 'Shipping deadline'),
+  .on<'Late', Invitation>('Late', (_, event) => [
+    sagaCompensate({ type: 'Late', payload: event.payload }, 'Acceptance deadline'),
   ])
-  .compensate<'Late', Order>('Late', (saga, event) => {
-    saga.state = { refundDue: true };
-    return [sagaFail('Refund due for ' + event.payload.orderId)];
+  .compensate<'Late', Invitation>('Late', (saga, event) => {
+    saga.state = { revocationDue: true };
+    return [sagaFail('Revocation due for ' + event.payload.invitationId)];
   })
   .build();
 ```
@@ -97,31 +99,32 @@ workflows, `defineAgent` from `@netscript/plugin-sagas-core/agent` returns the s
 
 <!-- role: callout -->
 
-**Compensation records a decision.** A worker still has to issue the refund. Give the refund a
-stable payment key and check the provider receipt before repeating a charge reversal.
+**Compensation records a decision.** A worker still has to revoke the invitation. Use the invitation
+ID as the idempotency key and check that it is still pending before revoking it.
 
 <!-- role: step -->
 
-## Validate each shipment
+## Validate each acceptance
 
 <!-- role: body -->
 
 Validate at both ends of the queue. This example selects PostgreSQL explicitly. The queue adapters
-under `@netscript/queue/adapters/` are `postgres`, `deno-kv`, `redis` and `amqp` for RabbitMQ.
+under `@netscript/queue/adapters/` are `postgres`, `deno-kv`, `redis` and `amqp`. Set
+`provider: QueueProvider.RabbitMQ` (`'rabbitmq'`) to select the `amqp` adapter.
 
 <!-- role: code -->
 
-<!-- file: services/orders/shipment-events.ts -->
+<!-- file: services/members/acceptances.ts -->
 
 ```ts
 import { createTypedQueue, QueueProvider } from '@netscript/queue';
 import { z } from 'zod';
 
-export const shipments = createTypedQueue(
-  'shipment-events',
+export const acceptances = createTypedQueue(
+  'acceptances',
   z.object({
-    orderId: z.string().min(1),
-    shipmentId: z.string().min(1),
+    invitationId: z.string().min(1),
+    memberId: z.string().min(1),
   }),
   {
     provider: QueueProvider.Postgres,
@@ -136,7 +139,7 @@ export const shipments = createTypedQueue(
 
 A bad enqueue throws `QueueValidationError`. A bad delivery gets a negative acknowledgement without
 requeue. Configure the backend dead letter queue (DLQ) and inspect `validation_failed` before
-replay. Acknowledge a valid delivery after recording the shipment.
+replay. Acknowledge a valid delivery after recording the acceptance.
 
 For related KV state, use `@netscript/kv/kvdex` for typed collections, `./singleflight` to share a
 concurrent lookup and `./quota` to limit requests per tenant.
@@ -147,10 +150,15 @@ concurrent lookup and `./quota` to limit requests per tenant.
 
 <!-- role: body -->
 
-Set `records.outbox` to `'required'` on the shipment command. Write the shipment and its outgoing
-event in the same transaction. Have a relay enqueue a [delivery job](/guides/jobs/run-a-job/) only
-from committed outbox rows. Sign the body, send the event ID as an idempotency key and record the
-response before acknowledging delivery.
+Set `records.outbox` to `'required'` on the acceptance command. Write the membership and its
+outgoing event in the same transaction. Have a relay enqueue a
+[delivery job](/guides/jobs/run-a-job/) only from committed outbox rows. Sign the body, send the
+event ID as an idempotency key and record the response before acknowledging delivery.
+
+If the receiver was offline when retries ran out, inspect the first record in the delivery queue's
+`DeadLetterStorePort` with `await store.list({ limit: 1 })`. Once the receiver recovers, run
+`await store.reprocess(({ payload }) => deliveries.enqueue(payload), { limit: 1 })` on that queue's
+store. Keep the original event ID in the payload and verify one receipt at the receiver.
 
 <!-- role: step -->
 
@@ -158,10 +166,10 @@ response before acknowledging delivery.
 
 <!-- role: body -->
 
-Use `createDurableStream` from `@netscript/plugin-streams-core` with a schema for shipment changes.
-Set `retention: { kind: 'ttl', ttlSeconds: 604800 }` at creation for a seven-day lifetime. Omitting
-retention leaves the log unbounded. Keep stream credentials on the server. Authorize the order at
-the proxy and recheck access during live delivery.
+Use `createDurableStream` from `@netscript/plugin-streams-core` with a schema for membership
+changes. Set `retention: { kind: 'ttl', ttlSeconds: 604800 }` at creation for a seven-day lifetime.
+Omitting retention leaves the log unbounded. Keep stream credentials on the server. Authorize access
+to the member list at the proxy and recheck access during live delivery.
 
 Read history over HTTP, then follow server-sent events (SSE) from the last applied offset. Reserve
 `@netscript/plugin-streams-core/tcp-sse` for an internal Deno loopback listener using plain HTTP.
@@ -177,10 +185,10 @@ fetch, entity parser and key selector. Subscribe with `useStreamLiveQueryV1` fro
 
 <!-- role: body -->
 
-Disconnect the phone after payment, ship the order and reconnect. Check that the saved offset
-advances and the collection shows one shipment. On a second order, let the timer fire without
-shipping. Check the failed saga for `refundDue` and verify one refund receipt.
+Disconnect the phone, accept an invitation and reconnect. Check that the saved offset advances and
+the collection shows one new member. Let a second invitation expire. In Aspire, check the saga
+runner logs for the failure and verify that the worker revoked the pending invitation.
 
 <!-- role: next -->
 
-- [Build a durable AI chat](/guides/ai/build-a-durable-chat/)
+- [Send multi-channel notifications](/guides/notifications/send-notifications/)

@@ -31,7 +31,9 @@ deploying a new build.
 
 <!-- role: meta -->
 
-[Explore Aspire](/explore/?scale=map&node=aspire)
+<!-- system-path: Aspire -->
+
+[Open path in Explorer](/explore/?view=system&scenario=aspire&scale=map&node=aspire)
 
 <!-- role: step -->
 
@@ -105,7 +107,7 @@ type Stop = () => Promise<void>;
 export async function stopApp(db: Stop, queue: Stop, jobs: Stop, api: Stop) {
   const host = createRuntimeHost({
     drains: [
-      { id: 'orders', phase: 'database', drain: db },
+      { id: 'members', phase: 'database', drain: db },
       { id: 'events', phase: 'queue', drain: queue },
       { id: 'shipping', phase: 'workers', drain: jobs },
       { id: 'http', phase: 'service', drain: api },
@@ -141,7 +143,7 @@ For containers, package each process with its runtime files and run the executab
 command. Supply credentials at startup. Check readiness and send a test request before directing
 traffic to the new instance.
 
-For a stateless entrypoint, run `netscript deploy deno-deploy plan --org acme --app orders` and
+For a stateless entrypoint, run `netscript deploy deno-deploy plan --org acme --app members` and
 review the platform checks. Use `up` in place of `plan` to deploy a preview to Deno Deploy. Keep
 persistent workers and local file watchers on a host that runs them continuously.
 
@@ -155,9 +157,9 @@ Add `createNetScriptVitePlugin()` from `@netscript/fresh/vite` to the Fresh app'
 chart styles load. The 16 server-rendered components in `@netscript/charts` include 12 question
 components and four plots. Check the chart and its table view before shipping.
 
-The 166 Fresh UI registry items include 105 components and 12 blocks. The five style packs are
-`style-cupertino`, `style-tonal`, `style-fluent`, `style-liquid` or `style-utility`. Start with one
-of the 24 presets in the [theme builder](/create/) and save the `ns2_` code to reproduce the theme.
+Fresh UI includes built-in style packs such as `style-utility`, `style-cupertino`, `style-tonal`,
+`style-fluent`, `style-liquid`, `style-bloom` and `style-brutal`. Start with one of the 24 presets
+in the [theme builder](/create/) and save the `ns2_` code to reproduce the theme.
 
 <!-- role: step -->
 
@@ -182,7 +184,7 @@ netscript deploy desktop release serve
 <!-- role: body -->
 
 Point a previous installation at the release server. Verify that the client accepts the signed
-manifest with the configured public key and that the updated app opens the same order.
+manifest with the configured public key and that the updated app opens the same member record.
 
 <!-- role: next -->
 

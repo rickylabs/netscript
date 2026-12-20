@@ -2,12 +2,12 @@
 type: guide
 title: Configure authentication and directory access
 status: shipped
-task: Restrict orders to active members of a directory group
+task: Restrict the member list to an active directory group
 when: A signed-in user can lose access before the session expires
 touches:
   - { path: auth/session.ts, ownership: yours }
   - { path: directory.ts, ownership: yours }
-  - { path: orders/authorize.ts, ownership: yours }
+  - { path: members/authorize.ts, ownership: yours }
 commands:
   - netscript plugin install @netscript/plugin-auth
 symbols:
@@ -23,12 +23,14 @@ symbols:
 
 <!-- role: lede -->
 
-Protect an orders operation with a live group check. A disabled account must lose access even when
-the browser still has a valid session.
+Protect the member list with a live group check. A disabled account must lose access even when the
+browser still has a valid session.
 
 <!-- role: meta -->
 
-[Explore authentication and directory access](/explore/?path=auth-directory&node=directory-ldap)
+<!-- system-path: Authentication and directory access -->
+
+[Open path in Explorer](/explore/?view=system&scenario=auth-directory&scale=path&path=auth-directory&node=directory-ldap)
 
 <!-- role: step -->
 
@@ -100,7 +102,7 @@ export const directory = await createLdapDirectoryPort({
   directoryInstance: 'corp',
   urls: ['ldaps://dc.acme.example:636'],
   baseDn: 'DC=acme,DC=example',
-  bindDn: 'CN=orders,OU=ServiceAccounts,DC=acme,DC=example',
+  bindDn: 'CN=members,OU=ServiceAccounts,DC=acme,DC=example',
   bindPasswordFile: passwordFile,
   tls: { caFile: '/etc/ssl/certs/corp-root-ca.pem' },
 });
@@ -119,18 +121,18 @@ request handling.
 <!-- role: body -->
 
 Look up the authenticated subject's `DirectoryRef` in your server-side mapping. It pairs the
-directory instance with the immutable `objectGUID`. Take the approved group ID from the orders
+directory instance with the immutable `objectGUID`. Take the approved group ID from the members
 policy.
 
 <!-- role: code -->
 
-<!-- file: orders/authorize.ts -->
+<!-- file: members/authorize.ts -->
 
 ```ts
 import type { DirectoryPort, DirectoryRef } from '@netscript/plugin-directory-core';
 import { isDirectoryUserActive } from '@netscript/plugin-directory-core/domain';
 
-export async function canReadOrders(
+export async function canReadMembers(
   directory: DirectoryPort,
   user: DirectoryRef,
   groupId: string,
@@ -149,9 +151,9 @@ export async function canReadOrders(
 
 <!-- role: body -->
 
-The AD adapter checks transitive membership against the supplied candidates. Call the orders handler
-only on `true`. Return 403 on denial. If a directory call times out, fail the request and keep the
-handler closed.
+The AD adapter checks transitive membership against the supplied candidates. Call the members
+handler only on `true`. Return 403 on denial. If a directory call times out, fail the request and
+keep the handler closed.
 
 <!-- role: step -->
 
@@ -159,9 +161,9 @@ handler closed.
 
 <!-- role: body -->
 
-Sign in as a nested group member and read an order. Disable the account, wait for the controller to
-reflect the change and repeat the request with the same cookie. Check for 403 and confirm that the
-orders handler recorded no second read.
+Sign in as a nested group member and read a member record. In Aspire, locate the service request.
+Disable the account, wait for the controller to reflect the change and repeat the request with the
+same cookie. Check for 403 and confirm that the members handler recorded no second read.
 
 Sign out with a credential to end the caller's session. Send `{ "everywhere": true }` to
 `POST /api/v1/auth/signout` for global sign-out across the caller's sessions on the active backend.
@@ -169,4 +171,4 @@ Check a second browser. With WorkOS, run the revocation worker to finish provide
 
 <!-- role: next -->
 
-- [Send multi-channel notifications](/guides/notifications/send-notifications/)
+- [Coordinate workflows, streams and triggers](/guides/jobs/sagas-streams-and-triggers/)

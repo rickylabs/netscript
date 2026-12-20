@@ -1,61 +1,93 @@
-.docs-article .docs-search {
-  width: 100%;
-  margin-top: var(--ns-space-6);
-  padding-inline: var(--ns-space-4);
-  border: 1px solid var(--ns-border);
-  background: var(--ns-code-bg);
-  color: var(--ns-muted-fg);
-  font-size: var(--ns-text-body);
+.guide-filter {
+  margin-top: 24px;
 }
 
-.docs-article .docs-search kbd {
-  margin-inline-start: auto;
+.guide-filter input {
+  width: 100%;
+  min-height: 54px;
+  padding-inline: 20px;
+  appearance: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--ns-depth-well);
+  color: var(--ns-fg);
+  box-shadow: inset 0 3px var(--ns-depth-wall-top), inset -3px 0 var(--ns-depth-wall-right);
+}
+
+.guide-filter input::placeholder {
+  color: var(--ns-muted-fg);
+}
+
+.guide-filter p:not(:empty) {
+  margin-top: 16px;
+}
+
+.docs-article:has(.guide-filter input:not(:placeholder-shown)) .docs-next {
+  display: none;
 }
 
 .docs-section {
-  border-top: 1px solid var(--ns-border);
-  margin-top: var(--ns-space-7);
-  padding-top: var(--ns-space-5);
+  margin: 0;
 }
 
-.docs-section h2 {
-  font-size: var(--ns-text-label);
-  line-height: var(--ns-leading-label);
-  letter-spacing: normal;
+.guide-group:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 24px 32px;
+  border-top: 1px solid var(--ns-border);
+}
+
+.guide-group > svg {
+  flex: none;
+}
+
+.guide-group > div {
+  flex: 1;
+}
+
+.guide-group h2 {
+  font: 14px/20px var(--ns-font-sans);
   color: var(--ns-muted-fg);
 }
 
-.docs-body {
+.guide-links {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--ns-space-2) var(--ns-space-5);
-  margin-top: var(--ns-space-2);
+  gap: 8px 20px;
+  margin-top: 8px;
 }
 
-.docs-body p:first-child {
-  flex: 1 1 var(--ns-sidebar-width);
+.guide-links p:first-child {
+  flex: 1 1 16rem;
   font-weight: var(--ns-weight-label);
 }
 
-.docs-body p:last-child {
-  margin: 0;
-  font: var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-mono);
-}
-
-.docs-body p:last-child a {
+.guide-links p:last-child a {
+  font: 13px/20px var(--ns-font-mono);
   color: var(--ns-accent-text);
 }
 
-.docs-body a:not(:hover) {
+.guide-links a:not(:hover) {
   text-decoration: none;
 }
 
-.docs-body p:first-child a {
+.guide-links p:first-child a {
   display: block;
   width: fit-content;
 }
 
-.docs-body p:first-child a::after {
+.guide-links p:first-child a::after {
   content: ' →';
+}
+
+.docs-article > header {
+  margin-bottom: 30px;
+}
+
+@media print {
+  .guide-filter {
+    display: none;
+  }
 }

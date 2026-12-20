@@ -37,53 +37,33 @@
         {
           "title": "Guides",
           "pages": [
-            "guides"
+            "guides",
+            "guides/jobs/run-a-polyglot-task",
+            "guides/ai/build-a-durable-chat",
+            "guides/auth/configure-auth-and-directory",
+            "guides/jobs/sagas-streams-and-triggers",
+            "guides/notifications/send-notifications",
+            "guides/plugins/author-a-plugin",
+            "guides/operations/deploy-and-operate"
           ]
         },
         {
-          "title": "Services and commands",
+          "title": "Services and contracts",
           "pages": [
             "guides/apis/define-a-contract",
             "guides/apis/handle-a-missing-record"
           ]
         },
         {
-          "title": "Plugins",
-          "pages": [
-            "guides/plugins/author-a-plugin"
-          ]
-        },
-        {
           "title": "Background processing",
           "pages": [
-            "guides/jobs/run-a-job",
-            "guides/jobs/run-a-polyglot-task",
-            "guides/jobs/sagas-streams-and-triggers"
-          ]
-        },
-        {
-          "title": "AI and generative UI",
-          "pages": [
-            "guides/ai/build-a-durable-chat"
-          ]
-        },
-        {
-          "title": "Identity and notifications",
-          "pages": [
-            "guides/auth/configure-auth-and-directory",
-            "guides/notifications/send-notifications"
+            "guides/jobs/run-a-job"
           ]
         },
         {
           "title": "Components and themes",
           "pages": [
             "guides/ui/change-the-theme"
-          ]
-        },
-        {
-          "title": "Operations and deployment",
-          "pages": [
-            "guides/operations/deploy-and-operate"
           ]
         }
       ]

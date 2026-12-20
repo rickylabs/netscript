@@ -2,8 +2,8 @@
 type: guide
 title: Send multi-channel notifications
 status: shipped
-task: Deliver an order update to an inbox and subscribed devices
-when: Users choose where and when they receive order updates
+task: Deliver an invitation update to an inbox and subscribed devices
+when: Users choose where and when they receive invitation updates
 touches:
   - { path: notifications/contract.ts, ownership: yours }
   - { path: notifications/dispatch.ts, ownership: yours }
@@ -20,22 +20,25 @@ symbols:
 
 <!-- role: lede -->
 
-Send an order approval to a customer's inbox and push devices. Use the same order event for retries
-and check delivery separately from acceptance.
+Send an invitation acceptance to the sender's inbox and push devices. Use the same invitation event
+for retries and check delivery separately from acceptance.
 
 <!-- role: meta -->
 
-[Explore notifications](/explore/?scale=map&node=plugin-notifications)
+<!-- system-path: Notifications -->
+
+[Open path in Explorer](/explore/?view=system&scenario=plugin-notifications&scale=map&node=plugin-notifications)
 
 <!-- role: step -->
 
-## Define the order event
+## Define the invitation event
 
 <!-- role: body -->
 
 Install `@netscript/plugin-notifications`. The connector in `plugins/notifications` exposes 36 oRPC
-procedures. The contract adds the required `describe` procedure to 35 HTTP paths. A separate SSE
-proxy streams inbox changes. Share the contract between the service and the processor child.
+procedures. Each has an HTTP route. The 36 routes include 35 notification routes and the required
+`GET /describe`. A separate SSE proxy streams inbox changes. Share the contract between the service
+and the processor child.
 
 <!-- role: code -->
 
@@ -55,10 +58,10 @@ export const contract = defineNotificationContract({
   },
   kinds: [
     defineNotificationKind({
-      kind: 'order.approved',
+      kind: 'invitation.accepted',
       category: 'updates',
       severity: 'info',
-      payload: z.object({ orderId: z.string() }),
+      payload: z.object({ invitationId: z.string() }),
     }),
   ],
 });
@@ -66,9 +69,9 @@ export const contract = defineNotificationContract({
 
 <!-- role: body -->
 
-Use `defineNotificationProjections` to render an `inApp` title from `orderId` and a `push` preview
-that omits order details. Enable email and SMS only after adding their projections and verified
-recipient addresses.
+Use `defineNotificationProjections` to render an `inApp` title from `invitationId` and a `push`
+preview that omits invitation details. Enable email and SMS only after adding their projections and
+verified recipient addresses.
 
 <!-- role: step -->
 
@@ -76,11 +79,11 @@ recipient addresses.
 
 <!-- role: table -->
 
-| Channel | Processor setup                                                                                                                                                                                     |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Email   | Pass a transport from `@netscript/email/smtp`, `./resend` or `./bird` to `createEmailChannelAdapter`. Resolve verified addresses with `./verification` and check provider events with `./webhooks`. |
-| SMS     | Choose `@netscript/sms/bird` or `./twilio`. Use `@netscript/sms/webhooks` for signed delivery events.                                                                                               |
-| Push    | Use `@netscript/push-fcm` for FCM HTTP v1 device tokens and `@netscript/push-webpush` for Web Push subscriptions.                                                                                   |
+| Channel | Processor setup                                                                                                                                                                                                                                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Email   | Import `createEmailChannelAdapter` from `@netscript/plugin-notifications-core/channels`. Pass a transport from `@netscript/email/smtp`, `./resend` or `./bird`. Resolve addresses with `@netscript/email/verification` and check events with `@netscript/email/webhooks`. |
+| SMS     | Choose `@netscript/sms/bird` or `./twilio`. Use `@netscript/sms/webhooks` for signed delivery events.                                                                                                                                                                     |
+| Push    | Use `@netscript/push-fcm` for FCM HTTP v1 device tokens and `@netscript/push-webpush` for Web Push subscriptions.                                                                                                                                                         |
 
 <!-- role: body -->
 
@@ -91,12 +94,12 @@ provider message ID.
 
 <!-- role: step -->
 
-## Dispatch from the order service
+## Dispatch from the invitations service
 
 <!-- role: body -->
 
-Use a server credential authorized for the order's tenant. Reuse the idempotency key when retrying
-the same approval. Pass a distinct event ID for a later approval of the same order.
+Use a server credential authorized for the invitation's tenant. Reuse the idempotency key when
+retrying the same acceptance. Pass a distinct event ID for each new acceptance.
 
 <!-- role: code -->
 
@@ -114,10 +117,10 @@ export async function notify(origin: string, token: string, eventId: string) {
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      kind: 'order.approved',
+      kind: 'invitation.accepted',
       idempotencyKey: eventId,
       recipient: { type: 'principal', principalId: 'user-1' },
-      payload: { orderId: 'ord-42' },
+      payload: { invitationId: 'inv-42' },
       ttlSeconds: 1800,
     }),
   });
@@ -132,9 +135,9 @@ export async function notify(origin: string, token: string, eventId: string) {
 
 <!-- role: body -->
 
-Dispatch twice with one event ID. Look for one inbox item and check the SSE update. A `committed`
-result records acceptance. Inspect the processor outcome in the DevTools console or MCP App
-Inspector to confirm provider delivery.
+Dispatch twice with one event ID. In Aspire Traces, locate both dispatch requests. Look for one
+inbox item and check the SSE update. A `committed` result records acceptance. Inspect the processor
+outcome in the DevTools console or MCP App Inspector to confirm provider delivery.
 
 Mute push for the updates category and dispatch a new event. Confirm the inbox still receives it.
 Then enable push and set quiet hours in the recipient's time zone. Compare the next eligible
@@ -143,4 +146,4 @@ suppression.
 
 <!-- role: next -->
 
-- [Operate, compile and deploy](/guides/operations/deploy-and-operate/)
+- [Author and validate a plugin](/guides/plugins/author-a-plugin/)

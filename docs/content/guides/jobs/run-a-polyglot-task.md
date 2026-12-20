@@ -24,7 +24,9 @@ follow the subprocess in an Aspire trace.
 
 <!-- role: meta -->
 
-[Explore the polyglot task](/explore/?path=polyglot-task&node=plugin-workers-core)
+<!-- system-path: Polyglot task -->
+
+[Open path in Explorer](/explore/?view=system&scenario=polyglot-task&scale=path&path=polyglot-task&node=plugin-workers-core)
 
 <!-- role: step -->
 
@@ -37,19 +39,9 @@ Windows. Pick the adapter that matches the entrypoint. The default is `deno`.
 
 <!-- role: code -->
 
-<!-- file: python -->
+<!-- runtime: Python -->
 
-```ts
-import { defineTask } from '@netscript/plugin-workers-core/builders';
-
-const score = defineTask('score')
-  .runtime('python')
-  .entrypoint('./scripts/score.py')
-  .timeout(30_000)
-  .build();
-```
-
-<!-- file: deno -->
+<!-- file: Deno -->
 
 ```ts
 import { defineTask } from '@netscript/plugin-workers-core/builders';
@@ -62,7 +54,19 @@ const score = defineTask('score')
   .build();
 ```
 
-<!-- file: dotnet -->
+<!-- file: Python -->
+
+```ts
+import { defineTask } from '@netscript/plugin-workers-core/builders';
+
+const score = defineTask('score')
+  .runtime('python')
+  .entrypoint('./scripts/score.py')
+  .timeout(30_000)
+  .build();
+```
+
+<!-- file: .NET -->
 
 ```ts
 import { defineTask } from '@netscript/plugin-workers-core/builders';
@@ -74,7 +78,7 @@ const score = defineTask('score')
   .build();
 ```
 
-<!-- file: shell -->
+<!-- file: Shell -->
 
 ```ts
 import { defineTask } from '@netscript/plugin-workers-core/builders';
@@ -86,7 +90,7 @@ const score = defineTask('score')
   .build();
 ```
 
-<!-- file: powershell -->
+<!-- file: PowerShell -->
 
 ```ts
 import { defineTask } from '@netscript/plugin-workers-core/builders';
@@ -110,7 +114,7 @@ const score = defineTask('score')
   .build();
 ```
 
-<!-- file: executable -->
+<!-- file: Executable -->
 
 ```ts
 import { defineTask } from '@netscript/plugin-workers-core/builders';
@@ -206,6 +210,8 @@ fail the job when execution fails.
 
 <!-- role: callout -->
 
+<!-- tone: info -->
+
 **A successful task can return null.** The executor parses the last stdout line as a JSON object. An
 array, a trailing log message or a multiline object leaves `run.result` null.
 
@@ -263,4 +269,4 @@ child under one trace ID.
 
 <!-- role: next -->
 
-- [Coordinate workflows, streams and triggers](/guides/jobs/sagas-streams-and-triggers/)
+- [Build a durable AI chat](/guides/ai/build-a-durable-chat/)

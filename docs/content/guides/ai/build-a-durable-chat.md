@@ -8,7 +8,7 @@ touches:
   - { path: ai/session.ts, ownership: yours }
   - { path: ai/write-turn.ts, ownership: yours }
   - { path: ai/live.ts, ownership: yours }
-  - { path: ai/tools/orders.ts, ownership: yours }
+  - { path: ai/tools/invitations.ts, ownership: yours }
 symbols:
   - '@netscript/fresh/ai#resolveChatSnapshot'
   - '@netscript/fresh/ai#toNetScriptChatResponse'
@@ -28,7 +28,9 @@ results and pending approvals as the first.
 
 <!-- role: meta -->
 
-[Explore durable AI chat](/explore/?path=durable-ai-chat&node=ai)
+<!-- system-path: Durable AI chat -->
+
+[Open path in Explorer](/explore/?view=system&scenario=durable-ai-chat&scale=path&path=durable-ai-chat&node=ai)
 
 <!-- role: step -->
 
@@ -100,9 +102,9 @@ export function writeTurn(
 <!-- role: body -->
 
 Use a globally unique turn ID that stays fixed on retry. Increase the generation on each new claim.
-The `fenced-chat-session-writer` sends the producer ID, epoch and sequence with each append. Once
-the new epoch writes, stop the old executor on `stale-epoch`. Previously accepted chunks remain in
-the log.
+With `producer` set, `toNetScriptChatResponse` sends the producer ID, epoch and sequence with each
+append. Stop the old executor when it receives a `NetScriptChatProducerError` with
+`kind: 'stale-epoch'`. Previously accepted chunks remain in the log.
 
 <!-- role: step -->
 
@@ -110,12 +112,16 @@ the log.
 
 <!-- role: body -->
 
-Mount `createNetScriptChatStreamProxy` under `/api/chat-stream`. Resolve the target from the session
-path. Supply both `authorize` and `recheck` so the server gates admission and can revoke a live
-subscription. Keep upstream stream credentials on the server.
+Mount `createNetScriptChatStreamProxy` on a catch-all route such as
+`routes/api/chat-stream/[...path].ts`. The connection appends
+`/v1/stream/netscript/ai/chat/{sessionId}` to `/api/chat-stream`. Resolve the target from the
+session path. Supply both `authorize` and `recheck` so the server gates admission and can revoke a
+live subscription. Keep upstream stream credentials on the server.
 
 Render the `resolveChatSnapshot` seed on the server and pass it to the island. Both server rendering
-and live updates use `projectChatSnapshot`. Pair the seed messages with their exact offset.
+and live updates use `projectChatSnapshot`. Pair `seed.nativeMessages` with `seed.offset` to
+preserve tool calls, pending approvals, A2UI surfaces and MCP App parts on reload. `seed.messages`
+contains only the text projection.
 
 <!-- role: code -->
 
@@ -128,7 +134,7 @@ export function resume(sessionId: string, seed: NetScriptChatSnapshot) {
   const baseUrl = location.origin + '/api/chat-stream';
   return createNetScriptChatConnection({
     target: { sessionId, baseUrl },
-    initialMessages: seed.messages,
+    initialMessages: seed.nativeMessages,
     initialOffset: seed.offset ?? undefined,
   });
 }
@@ -147,23 +153,23 @@ writing after the tab closes.
 <!-- role: body -->
 
 Apply role-based access control (RBAC) on the server. Build the tool per request using roles from
-the verified principal. The order reader must also scope its query to that principal's tenant.
+the verified principal. The invitation reader must also scope its query to that principal's tenant.
 
 <!-- role: code -->
 
-<!-- file: ai/tools/orders.ts -->
+<!-- file: ai/tools/invitations.ts -->
 
 ```ts
 import { defineAiTool } from '@netscript/ai/tools';
 import { z } from 'zod';
 
-export function ordersTool(roles: readonly string[], read: () => Promise<number>) {
-  return defineAiTool('weeklyOrders')
-    .describe('Read the order count for this week')
+export function invitationsTool(roles: readonly string[], read: () => Promise<number>) {
+  return defineAiTool('weeklyInvitations')
+    .describe('Read the invitation count for this week')
     .input(z.object({}))
     .server(async () => {
       if (!roles.includes('admin')) throw new Error('Access denied');
-      return { orders: await read() };
+      return { invitations: await read() };
     });
 }
 ```
