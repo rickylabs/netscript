@@ -20,7 +20,7 @@ symbols:
 # Handle a missing record
 
 <!-- role: lede -->
-Someone opens a link to a member who no longer exists. Return `null` for that case and respond with 404. A failed service goes to the error page.
+Someone opens a link to a member who no longer exists. Return `null` for that case and respond with 404. A failed service call renders the error page.
 
 <!-- role: meta -->
 You need a project with a service and a database. This one has a `members` service and a `Member` table. You add three files.

@@ -3,7 +3,7 @@
  * `apps/docs/content/` parser, heading ID generator, and link resolver.
  */
 import { dirname, join, relative } from 'jsr:@std/path@^1';
-import { pageKey, resolveLinks } from '../../../../apps/docs/content/links.ts';
+import { GENERATED_KEYS, pageKey, resolveLinks } from '../../../../apps/docs/content/links.ts';
 import {
   headingId,
   lineOf,
@@ -206,6 +206,7 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
 
   const linkProblems = new Problems();
   resolveLinks(pageList, {
+    generatedKeys: GENERATED_KEYS,
     baseUrl: 'https://rickylabs.github.io/netscript/next/preview/',
     contentDir,
     currentSiteUrl: 'https://rickylabs.github.io/netscript/next/',

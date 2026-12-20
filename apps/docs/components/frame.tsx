@@ -51,7 +51,7 @@ export function Header({ site, page }: FrameProps): VNode {
   );
 }
 
-/** The sections of the site. A section without a page is text, because a link would lead nowhere. */
+/** Show a section once it has a destination. */
 function Sections({ site, page }: FrameProps): VNode {
   // The home page belongs to the first section.
   const current = page?.key === ''
@@ -62,18 +62,15 @@ function Sections({ site, page }: FrameProps): VNode {
       <ul>
         {site.contents.map((section) => {
           const first = section.groups[0]?.pages[0];
+          if (!first) return null;
           return (
             <li key={section.title}>
-              {first
-                ? (
-                  <a
-                    href={pageAddress(site.baseUrl, first.key)}
-                    aria-current={section === current ? 'true' : undefined}
-                  >
-                    {section.title}
-                  </a>
-                )
-                : <span>{section.title}</span>}
+              <a
+                href={pageAddress(site.baseUrl, first.key)}
+                aria-current={section === current ? 'true' : undefined}
+              >
+                {section.title}
+              </a>
             </li>
           );
         })}
@@ -95,14 +92,19 @@ export function ContentsList({ site, page }: FrameProps): VNode | null {
   const place = findGroup(site.contents, page?.key);
   if (!place) return null;
   // The reference has hundreds of pages. Show the current package beside the article.
-  const groups = place.section.title === 'Reference' ? [place.group] : place.section.groups;
+  const reference = place.section.title === 'Reference';
+  const hub = page?.key === 'reference';
+  const groups = reference ? [place.group] : place.section.groups;
   return (
     <nav class='docs-contents' aria-label={`Pages in ${place.section.title}`}>
       <div class='docs-contents__groups'>
+        {reference && !hub && <a href={pageAddress(site.baseUrl, 'reference')}>All reference</a>}
         {groups.map((group) => (
           <section key={group.title}>
             <h2 aria-current={group === place.group ? 'true' : undefined}>{group.title}</h2>
-            <PageLinks site={site} page={page} group={group} />
+            {hub
+              ? <SectionLinks page={page} depth={3} />
+              : <PageLinks site={site} page={page} group={group} />}
           </section>
         ))}
       </div>
@@ -188,11 +190,11 @@ function MenuGroups({ site, page }: FrameProps): VNode {
 }
 
 /** The sections of the page as links. */
-function SectionLinks({ page }: { page: Page }): VNode {
+function SectionLinks({ page, depth = 2 }: { page: Page; depth?: 2 | 3 }): VNode {
   return (
-    <ul class='docs-section-links'>
+    <ul class={depth === 2 ? 'docs-section-links' : undefined}>
       {page.blocks.flatMap(({ nodes }) => nodes).map((node) =>
-        node.type === 'heading' && node.depth === 2
+        node.type === 'heading' && node.depth === depth
           ? (
             <li key={headingId(node)}>
               <a href={`#${headingId(node)}`}>
@@ -251,7 +253,9 @@ export function Footer({ site, page }: FrameProps): VNode {
             <section key={section.title}>
               <h2>{section.title}</h2>
               <ul>
-                {section.groups.map(({ title, pages: [first] }) => (
+                {(section.title === 'Reference' ? section.groups.slice(0, 1) : section.groups).map((
+                  { title, pages: [first] },
+                ) => (
                   <li key={title}>
                     <a href={pageAddress(site.baseUrl, first.key)}>{title}</a>
                   </li>

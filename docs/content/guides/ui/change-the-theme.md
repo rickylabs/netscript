@@ -127,7 +127,7 @@ ns2_cupertino.primary-1f7a4d
 ```
 
 <!-- role: body -->
-Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. A code replaces all settings of the app. Corners and font are not part of it, so they go back to the theme. Without an icon set in the code, the app uses Lucide.
+Pass it to `ui:apply --preset` in an existing app, or to `init --preset` for a new one. A code replaces all settings of the app. Corners and font are not part of the code, so they reset to the theme's defaults. Without an icon set in the code, the app uses Lucide.
 
 <!-- role: section -->
 ## Limits

@@ -146,6 +146,15 @@ main:first-child {
   scrollbar-width: thin;
 }
 
+/* Keep the route back to the index visible while scrolling through a long package. */
+.docs-columns .docs-contents__groups > a {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ns-bg);
+  font-weight: var(--ns-weight-strong);
+}
+
 .docs-contents h2 {
   padding: 5px 0;
   font-size: var(--ns-text-body);

@@ -2,6 +2,7 @@ import { fromFileUrl, join } from '@std/path';
 import cliPackage from '../../../packages/cli/deno.json' with { type: 'json' };
 import { parseDocsChannel, resolveDocsSiteBaseUrl } from '../../../tools/docs-site/channels.ts';
 import { readDocsVersions } from '../../../tools/docs-site/resolve-versions.ts';
+import { GENERATED_KEYS } from '../content/links.ts';
 import type { SiteOptions } from '../content/site.ts';
 import { readToolVersions } from '../content/tokens.ts';
 
@@ -35,6 +36,7 @@ export async function siteOptions(): Promise<SiteOptions> {
   const toolchain = await Deno.readTextFile(join(REPO_ROOT, '.github', 'toolchain.env'));
   return {
     repoRoot: REPO_ROOT,
+    generatedKeys: GENERATED_KEYS,
     baseUrl: siteAddress().href,
     preview: Deno.env.get('DOCS_PREVIEW') === '1',
     ...(Deno.env.get('DOCS_TEST_PAGES') === '1' ? { testPages: TEST_PAGES } : {}),

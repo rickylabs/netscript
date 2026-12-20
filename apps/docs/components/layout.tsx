@@ -109,7 +109,11 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
   const taken = placed.filter(({ notes, wide }) => notes.length > 0 || wide);
   const nextTaken = (line: number) => taken.find((row) => row.line > line)?.line ?? rows.length + 2;
   return (
-    <article class='docs-article' data-benchmarks={benchmarks || undefined}>
+    <article
+      class='docs-article'
+      data-reference-hub={page.key === 'reference' || undefined}
+      data-benchmarks={benchmarks || undefined}
+    >
       {assets.diagramWidths.length > 0 && (
         <style>
           {assets.diagramWidths.map((w) =>
@@ -317,7 +321,7 @@ function RowContent(
 
 function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
   const place = findGroup(site.contents, page.key);
-  if (!place) return null;
+  if (!place || page.key === 'reference') return null;
   const { section, group } = place;
   return (
     <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
@@ -335,7 +339,7 @@ function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
 function Replaces({ site, page }: { site: Site; page: Page }): VNode {
   return (
     <section class='docs-replaces' aria-labelledby='replaces'>
-      <p id='replaces'>Pages of the current documentation that this page replaces</p>
+      <p id='replaces'>Replaces these current pages</p>
       <ul>
         {page.replaces.map((address) => (
           <li key={address}>
