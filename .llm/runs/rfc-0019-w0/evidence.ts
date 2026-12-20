@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 
 // Preserve the original ancestry anchor. The graph must match the newer integration tree.
-export const integration = 'b71268586e3c2c89053a62e83b350ea63e0dab47';
+export const integration = '9e6afb7cb9d4390b8f8fbc13752f2bfee124a9a7';
 export const base = 'e39d5eb60b90d7bbd59422ff5204988584f60179';
 export const pinnedMain = '56e359733eb824bedc07c656d09ed11fee1586e4';
 export const companion = '47538f705e862a155c77f638816332f05ae78c3a';

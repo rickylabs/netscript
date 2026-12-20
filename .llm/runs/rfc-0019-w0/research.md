@@ -7,7 +7,7 @@ identifies the receipt. A reference to a private measurement still requires veri
 
 ## Scope and provenance
 
-- The integration input is `next` at `b71268586e3c2c89053a62e83b350ea63e0dab47`.
+- The integration input is `next` at `9e6afb7cb9d4390b8f8fbc13752f2bfee124a9a7`.
   The observed `origin/main` was `9cd73eeaafcd14cb9bad7bbb2cfabea0b1e6896a`. Keep
   `e39d5eb60b90d7bbd59422ff5204988584f60179` as the original proposal's ancestry anchor.
   RFC 0019 pins NetScript 0.0.10 at `56e359733eb824bedc07c656d09ed11fee1586e4`.
@@ -208,7 +208,7 @@ conflicts with the existing Git ref. [Draft #2987](https://github.com/rickylabs/
 proposes the shared rules. There is no release authorization in this record.
 
 The original graph had 46 members and 385 paths. The integration check pins packages, plugins, apps,
-examples, toolchain pins, root manifest and lock to `next` at `b71268586e3c2c89053a62e83b350ea63e0dab47`.
+examples, toolchain pins, root manifest and lock to `next` at `9e6afb7cb9d4390b8f8fbc13752f2bfee124a9a7`.
 This revision has 48 publishable members and 419 public paths, including
 type edges and JSON exports. Its `currentOrder` is the observed topological order. Its
 `candidateOrder` and `pins` are the W0 projection for the same base with the six planned Drizzle
