@@ -1,4 +1,16 @@
-/* The plain look of the documentation, on the roles of the fresh-ui theme. */
+/* The text of the documentation, on the roles of the theme. */
+
+:root {
+  /* The width of the notes, the space between text and notes, and the two title sizes of a phone
+     have no role in the theme. */
+  --docs-notes: 22.5rem;
+  --docs-text: calc(var(--ns-prose-measure) + var(--ns-space-4));
+  --docs-contents: var(--ns-sidebar-width);
+  --docs-header: var(--ns-topbar-height);
+  --docs-page: var(--ns-page-padding-x);
+
+  scroll-padding-top: calc(var(--docs-header) + var(--ns-space-6));
+}
 
 *,
 *::before,
@@ -10,134 +22,156 @@ body {
   margin: 0;
   background: var(--ns-bg);
   color: var(--ns-fg);
-  font-family: var(--ns-font-sans);
-  font-size: 1rem;
-  line-height: 1.6;
+  font: var(--ns-weight-body) var(--ns-prose-body-size) / var(--ns-prose-body-line)
+    var(--ns-font-sans);
+  -webkit-text-size-adjust: 100%;
+}
+
+:is(h1, h2, h3, p, ul, ol, dl, dd, pre, blockquote, fieldset) {
+  margin: 0;
+  padding: 0;
+}
+
+:is(h1, h2, h3, strong, dt) {
+  font-weight: var(--ns-weight-heading);
+}
+
+:is(nav, footer, .docs-folders, .docs-menu__groups) :is(ul, ol),
+.docs-page-list {
+  list-style: none;
 }
 
 a {
-  color: inherit;
-  text-underline-offset: 0.2em;
+  color: var(--ns-depth-link);
+  text-decoration: underline 1.5px var(--ns-link-underline);
+  text-underline-offset: 4px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+:is(nav, header, footer, .docs-page-bar) a {
+  text-decoration: none;
 }
 
 :focus-visible {
-  outline: 2px solid var(--ns-ring);
-  outline-offset: 2px;
+  outline: var(--ns-focus-ring-width) solid var(--ns-ring);
+  outline-offset: var(--ns-focus-ring-offset);
 }
 
-main {
-  max-width: 45rem;
-  margin: 0 auto;
-  padding: 2rem 1rem 6rem;
+/* These get the focus from a link and take no key. */
+:is(main, footer, h2, h3):focus {
   outline: none;
 }
 
-h1,
-h2,
-h3 {
-  margin: 2.5rem 0 0.75rem;
-  line-height: 1.2;
-}
-
-h1 {
-  margin-top: 0;
-  font-size: 2.25rem;
-}
-
 code,
-pre {
+pre,
+.ns-code code {
   font-family: var(--ns-font-mono);
-  font-size: 0.875em;
   font-variant-ligatures: none;
+  letter-spacing: -0.01em;
+}
+
+code {
+  overflow-wrap: anywhere;
+  font-size: 0.94em;
+}
+
+/* A word with a hyphen, such as `--reset`, stays on one line. */
+code > span {
+  white-space: nowrap;
 }
 
 pre {
   overflow-x: auto;
-  margin: 0 0 1rem;
-  padding: 1rem;
-  border: 1px solid var(--ns-border);
-  background: var(--ns-surface);
 }
 
 pre code {
   font-size: inherit;
 }
 
-p code,
-li code {
-  overflow-wrap: anywhere;
+button,
+input {
+  font: inherit;
 }
 
-table {
-  display: block;
-  overflow-x: auto;
-  border-collapse: collapse;
-}
-
-th,
-td {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--ns-border);
-  text-align: start;
-  vertical-align: top;
+.docs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .docs-skip {
   position: absolute;
-  inset-inline-start: 1rem;
-  translate: 0 -200%;
-  padding: 0.5rem 1rem;
+  z-index: var(--ns-z-modal);
+  left: var(--ns-space-4);
+  padding: var(--ns-space-2) var(--ns-space-4);
   background: var(--ns-bg);
+  font-size: var(--ns-text-body);
+  translate: 0 -200%;
 }
 
 .docs-skip:focus {
-  translate: 0 1rem;
+  translate: 0 var(--ns-space-2);
 }
 
 .docs-banner {
-  margin: 0;
-  padding: 0.5rem 1rem;
+  padding: var(--ns-space-2) var(--docs-page);
   border-bottom: 1px solid var(--ns-border);
   background: var(--ns-surface);
-  font-size: 0.875rem;
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
 }
 
-.docs-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--ns-border);
+/* The sides of a raised part, as `styles/netscript/surface-styles.css` draws them for a card. */
+:is(.docs-step__number, .docs-contents [aria-current='page']) {
+  position: relative;
 }
 
-.docs-brand {
-  font-weight: 600;
-  text-decoration: none;
+:is(.docs-step__number, .docs-contents [aria-current='page'])::before,
+:is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+  content: '';
+  position: absolute;
+  left: -6px;
+  background: var(--docs-left, var(--ns-depth-left-signal));
 }
 
-.docs-file {
-  margin: 0 0 0.25rem;
-  color: var(--ns-muted-fg);
-  font-size: 0.875rem;
+:is(.docs-step__number, .docs-contents [aria-current='page'])::before {
+  top: 1px;
+  width: 3px;
+  height: calc(100% + 3px);
+  clip-path: polygon(100% 0, 100% calc(100% - 3px), 0 100%, 0 3px);
 }
 
-.docs-replaces {
-  margin-top: 4rem;
-  border-top: 1px solid var(--ns-border);
+:is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+  top: calc(100% + 3px);
+  left: -4px;
+  width: calc(100% + 3px);
+  height: 3px;
+  background: var(--docs-bottom, var(--ns-depth-bottom-signal));
+  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
 }
 
-[data-role='eyebrow'],
-[data-role='meta'],
-[data-role='margin-note'] {
-  color: var(--ns-muted-fg);
-  font-size: 0.875rem;
+@media (max-width: 1199px) {
+  :root {
+    --docs-contents: 13rem;
+  }
 }
 
-[data-role='lede'] {
-  font-size: 1.25rem;
+@media (max-width: 767px) {
+  :root {
+    --docs-header: 3.5rem;
+    --docs-page: var(--ns-space-4);
+  }
 }
 
-/* Message, cause and fix stand on their own lines. */
-[data-role='recovery'] {
-  white-space: pre-line;
+@media (forced-colors: active) {
+  :is(.docs-step__number, .docs-contents [aria-current='page'])::before,
+  :is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+    content: none;
+  }
 }

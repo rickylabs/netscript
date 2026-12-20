@@ -1,0 +1,52 @@
+/**
+ * Removes the styles that no page can use.
+ *
+ * The site has one theme. A component of the registry also has rules for other themes, and a theme
+ * has a value for every component. Both are a third of the styles that a page would load.
+ */
+import type { Plugin, UserConfig } from 'vite';
+
+type Styles = NonNullable<UserConfig['css']>;
+
+/** Drops the rules that apply to a theme of the Studio family only. */
+export const ONE_THEME: Styles = {
+  postcss: {
+    plugins: [{
+      postcssPlugin: 'docs:one-theme',
+      Rule(rule) {
+        if (rule.selector.startsWith(":root:where([data-theme='studio")) rule.remove();
+      },
+    }],
+  },
+};
+
+/** The values that the markup of an icon reads. `tests/layout_test.tsx` finds a missing one. */
+const READ_BY_ICONS = ['--ns-icon-stroke-width'];
+
+/** Drops the values of the theme that nothing reads. */
+export function usedValues(): Plugin {
+  return {
+    name: 'docs:used-values',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        if (file.type !== 'asset' || !file.fileName.endsWith('.css')) continue;
+        const css = typeof file.source === 'string'
+          ? file.source
+          : new TextDecoder().decode(file.source);
+        file.source = removeUnusedValues(css);
+      }
+    },
+  };
+}
+
+/** A value can be the only reader of another one, so the search repeats until nothing changes. */
+export function removeUnusedValues(css: string): string {
+  const used = new Set(READ_BY_ICONS);
+  for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(name);
+  const result = css.replace(
+    /(--ns-[\w-]+)\s*:[^;{}]*(?:;|(?=\}))/g,
+    (declaration, name) => used.has(name) ? declaration : '',
+  );
+  return result === css ? css : removeUnusedValues(result);
+}
