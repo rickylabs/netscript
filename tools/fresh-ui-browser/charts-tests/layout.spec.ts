@@ -71,3 +71,46 @@ test('a chart keeps its height in every state', async ({ page }) => {
     expect(new Set(heights).size, `${settings}: ${heights}`).toBe(1);
   }
 });
+
+test('a text with words and numbers reads from left to right in right-to-left text', async ({ page }) => {
+  for (const name of ['time', 'spread', 'marks']) {
+    await openCharts(page, { page: name, dir: 'rtl' });
+    const figures = page.locator('.ns-plot');
+    for (const summary of await figures.locator('summary').all()) await summary.click();
+    for (const slider of await figures.locator('[data-part=keys]').all()) {
+      await slider.evaluate((input: HTMLInputElement) => {
+        input.value = input.min;
+        input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      });
+    }
+    const turned = await figures.evaluateAll((roots) =>
+      roots.flatMap((root) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const turned: string[] = [];
+        while (walker.nextNode()) {
+          const { currentNode: node } = walker;
+          const text = node.textContent ?? '';
+          if (!/\d/.test(text) || text.length < 2 || !node.parentElement!.checkVisibility()) {
+            continue;
+          }
+          const boxOf = (from: number) => {
+            const range = document.createRange();
+            range.setStart(node, from);
+            range.setEnd(node, from + 1);
+            return range.getBoundingClientRect();
+          };
+          const letters = Array.from({ length: text.length }, (_, i) => boxOf(i))
+            .filter(({ width }) => width);
+          // Inside a line, each letter stands to the right of the one before it.
+          const back = letters.some((letter, i) =>
+            i && Math.abs(letter.top - letters[i - 1].top) < 2 &&
+            letter.left < letters[i - 1].left - 0.5
+          );
+          if (back) turned.push(text);
+        }
+        return turned;
+      })
+    );
+    expect(turned, name).toEqual([]);
+  }
+});

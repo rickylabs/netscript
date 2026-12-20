@@ -42,7 +42,8 @@ Deno.test('no color is fixed, because the theme decides', () => {
   // A mask reads only how opaque a color is, so its black has no look.
   const visible = rules.replace(/-?-?[\w-]*mask[\w-]*:[^;}]*/g, '');
   assertEquals(visible.match(/#[0-9a-f]{3,8}\b/gi) ?? [], []);
-  assertEquals(visible.match(/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/g) ?? [], []);
+  // A color that is made from a role with `from` is not fixed.
+  assertEquals(visible.match(/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\((?!from )/g) ?? [], []);
   assertEquals(visible.match(/:\s*(?:black|white|red|green|blue|gray|grey)\b/g) ?? [], []);
 });
 

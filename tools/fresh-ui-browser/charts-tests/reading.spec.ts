@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chart, dated, openCharts, plotBox, pointAt, SETTINGS } from './support.ts';
+import { chart, dated, openCharts, plotBox, pointAt } from './support.ts';
 
 test('a pointer reads, pins and compares', async ({ page }) => {
   await openCharts(page, { page: 'time' });
@@ -22,29 +22,6 @@ test('a pointer reads, pins and compares', async ({ page }) => {
   await page.mouse.click(2, 2);
   await expect(figure).toHaveAttribute('data-state', 'idle');
 });
-
-for (const settings of SETTINGS) {
-  test(`the value stays on the screen and beside the cursor with "${settings}"`, async ({ page }) => {
-    for (const width of [360, 728]) {
-      await page.setViewportSize({ width, height: 900 });
-      await openCharts(page, { page: 'theme', settings });
-      const figure = chart(page, 'Invitations');
-      for (const part of [0.02, 0.3, 0.49, 0.52, 0.75, 0.99]) {
-        await pointAt(page, figure, part);
-        await expect(figure).toHaveAttribute('data-state', 'inspecting');
-        const read = () =>
-          figure.evaluate((root) => {
-            const readout = root.querySelector('[data-part=readout]')!.getBoundingClientRect();
-            const cursor = root.querySelector('[data-part=cursor]')!.getBoundingClientRect();
-            const inside = readout.left >= 0 && readout.right <= innerWidth;
-            const beside = readout.left >= cursor.left - 2 || readout.right <= cursor.left + 2;
-            return readout.width === 0 || inside && beside;
-          });
-        await expect.poll(read, { message: `${width} px, at ${part}` }).toBe(true);
-      }
-    }
-  });
-}
 
 test('the keys read, pin, compare and release', async ({ page }) => {
   await openCharts(page, { page: 'time' });

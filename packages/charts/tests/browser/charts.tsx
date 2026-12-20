@@ -33,6 +33,19 @@ const invitations: OverTimeProps<Day> = {
 };
 const answers = { title: 'Time until an answer', description: 'In hours', label: 'Invitations' };
 
+/** Names that are longer than every chart. */
+const LONG = 'Invitations that the members of the engineering department at Acme have';
+const longNames: OverTimeProps<Day> = {
+  ...invitations,
+  label: `${LONG} sent`,
+  before: { y: 'monthBefore', label: `${LONG} sent in the month before` },
+  count: { y: 'declined', label: `${LONG} declined` },
+  parts: [{ y: 'members', label: `${LONG} sent to members` }, {
+    y: 'guests',
+    label: `${LONG} sent to guests`,
+  }],
+};
+
 const Release = createMark<{ at: Date; children: ComponentChildren }>(
   'release',
   ({ chart, at, children }) => (
@@ -94,12 +107,61 @@ function islandOnly<Handler>(handler: Handler): Handler | undefined {
   return typeof document === 'undefined' ? undefined : handler;
 }
 
-const time = (form: FormOf<'time'>) => () => (
-  <OverTime {...invitations} form={form} title={`Invitations, ${form}`} />
+const time = (props: OverTimeProps<Day>) => (form: FormOf<'time'>) => () => (
+  <OverTime {...props} form={form} title={`Invitations, ${form}`} />
 );
-const spread = (form: FormOf<'spread'>) => () => (
-  <Spread {...answers} data={bin(hours, 4, 48)} form={form} title={`Answers, ${form}`} />
+const spread = (label: string) => (form: FormOf<'spread'>) => () => (
+  <Spread
+    {...answers}
+    label={label}
+    data={bin(hours, 4, 48)}
+    form={form}
+    title={`Answers, ${form}`}
+  />
 );
+
+/** A chart of numbers that charts often draw wrong. Each title names the numbers and the form. */
+const hard = (
+  name: string,
+  numbers: readonly (number | null)[],
+  form: FormOf<'time'>,
+  goal?: number,
+) =>
+() => {
+  const data = days(numbers.length).map((row, i) => {
+    const sent = numbers[i];
+    const members = sent === null ? null : Math.round(sent * 0.7);
+    return {
+      ...row,
+      sent,
+      before: sent === null ? null : Math.round(sent * 0.85),
+      members,
+      guests: sent === null ? null : sent - Number(members),
+    };
+  });
+  return (
+    <OverTime
+      title={`${name}, ${form}`}
+      data={data}
+      x='day'
+      y='sent'
+      label='Sent'
+      before={{ y: 'before', label: 'Month before' }}
+      parts={[{ y: 'members', label: 'Members' }, { y: 'guests', label: 'Guests' }]}
+      count={{ y: 'sent', label: 'Sent below the axis' }}
+      goal={goal === undefined ? goal : { value: goal, label: `Goal ${goal}` }}
+      form={form}
+    />
+  );
+};
+const GAPS = [20, null, 30, null, 10];
+const MIXED = [-12, -4, 1, 7, 13];
+/** Steps of different widths, as a query with its own limits gives them. */
+const STEPS = [{ from: 0, to: 8, count: 100 }, { from: 8, to: 9, count: 10 }, {
+  from: 9,
+  to: 45,
+  count: 4,
+}];
 const forms = <Name extends string>(names: readonly Name[], chart: (name: Name) => () => VNode) =>
   Object.fromEntries(names.map((name) => [name, chart(name)]));
 
@@ -110,8 +172,33 @@ export const PAGES: Readonly<Record<string, Readonly<Record<string, () => VNode>
     time: () => <OverTime {...invitations} />,
     spread: () => <Spread {...answers} data={bin(hours, 4, 48)} />,
   },
-  time: forms(CHART_QUESTIONS.time, time),
-  spread: forms(CHART_QUESTIONS.spread, spread),
+  time: forms(CHART_QUESTIONS.time, time(invitations)),
+  spread: forms(CHART_QUESTIONS.spread, spread(answers.label)),
+  'long names': {
+    ...forms(CHART_QUESTIONS.time, time(longNames)),
+    ...Object.fromEntries(
+      CHART_QUESTIONS.spread.map((form) => [`spread ${form}`, spread(`${LONG} answered`)(form)]),
+    ),
+  },
+  /** Few rows, missing and negative values, steps of different widths and many rows. */
+  hard: {
+    oneBar: hard('One', [12], 'bars', 8),
+    onePoint: hard('One', [12], 'area', 8),
+    twoBars: hard('Two', [12, 2], 'bars', 8),
+    twoPoints: hard('Two', [12, 2], 'line', 8),
+    gapsSlim: hard('Gaps', GAPS, 'slim', 8),
+    gapsPills: hard('Gaps', GAPS, 'pills', 8),
+    gapsStack: hard('Gaps', GAPS, 'stack', 8),
+    gapsLimit: hard('Gaps', GAPS, 'limit', 8),
+    mixedSlim: hard('Mixed', MIXED, 'slim', 8),
+    mixedPills: hard('Mixed', MIXED, 'pills', 8),
+    mixedStack: hard('Mixed', MIXED, 'stack', 8),
+    negativeLevel: hard('Negative', [-5, -10, -12, -7], 'level', -8),
+    manyBars: hard('Many', days(400).map((row) => row.invitations), 'bars', 8),
+    manySlim: hard('Many', days(400).map((row) => row.invitations), 'slim', 8),
+    manyPills: hard('Many', days(400).map((row) => row.invitations), 'pills', 8),
+    steps: () => <Spread title='Steps' label='Invitations' data={STEPS} form='bars' />,
+  },
   marks: {
     ranges: Ranges,
     composed: () => (

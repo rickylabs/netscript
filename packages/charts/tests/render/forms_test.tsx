@@ -29,7 +29,7 @@ Deno.test('Spread draws every form with its middle', async (t) => {
       const page = html(<Spread {...ANSWERS} form={form} />);
       assertStringIncludes(page, `data-form="${form}"`);
       assertStringIncludes(page, 'Median');
-      assertStringIncludes(page, '<span>median</span>');
+      assertStringIncludes(page, '<bdi>median</bdi>');
       assert(!/NaN|undefined|Infinity|\[object/.test(page), form);
     });
   }

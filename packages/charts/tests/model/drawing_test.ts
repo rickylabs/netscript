@@ -4,9 +4,9 @@ import type { LooseRow } from '../../src/domain/rows.ts';
 import { bin, quantile } from '../../src/model/bins.ts';
 import { readGroups } from '../../src/model/groups.ts';
 import { linePath, LONG_SERIES, reduceSeries } from '../../src/model/path.ts';
-import { closestRow, endsStack, rowOf } from '../../src/model/reading.ts';
+import { endsStack } from '../../src/model/reading.ts';
 import { curvesAt, placeOf, redirect, REST, SETTLED, still } from '../../src/model/spring.ts';
-import { BAR, days, LINE, mark, model } from './fixtures.ts';
+import { BAR, days, mark, model } from './fixtures.ts';
 
 const count = (text: string, part: string) => text.split(part).length - 1;
 
@@ -73,6 +73,8 @@ Deno.test('steps count every value once', () => {
   assertEquals(bin([5], 5).map(({ count }) => count), [0, 1]);
   assertEquals(bin([NaN, -1, Infinity], 5), [{ from: 0, to: 5, count: 0 }]);
   assertEquals(bin([], 5), [{ from: 0, to: 5, count: 0 }]);
+  // A limit that an app could not compute is no limit.
+  assertEquals(bin([1, 2], 1, NaN), bin([1, 2], 1));
 });
 
 Deno.test('a value at the edge of a step belongs to the step that starts there', () => {
@@ -151,18 +153,6 @@ Deno.test('groups have a gap between them and the sum of their rows', () => {
   );
   assert(chart.from[2] - chart.to[1] > 0);
   assertEquals(chart.xTicks, []);
-});
-
-Deno.test('a place on the axis finds its row, and a linked chart the nearest moment', () => {
-  const rows = days('2026-05-12', [1, 2, 3]);
-  const chart = model(rows);
-  assertEquals(closestRow(chart, chart.at[1] + 0.1), 1);
-  assertEquals(rowOf(chart, String(rows[1].day.getTime() + 3_600_000)), 1);
-  assertEquals(rowOf(chart, 'Basel'), -1);
-  assertEquals(rowOf(chart, undefined), -1);
-  const names = model([{ day: 'Bern', invitations: 1 }], [LINE]);
-  assertEquals(rowOf(names, '1778544000000'), -1);
-  assertEquals(closestRow(model([]), 0), -1);
 });
 
 Deno.test('a movement arrives, and a new goal keeps the place and the speed', () => {

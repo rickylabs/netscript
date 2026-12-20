@@ -10,7 +10,7 @@ const problemsOf = (
   rows: readonly object[],
   marks: readonly ModelMark[] = [LINE],
   scale?: 'log',
-) => findProblems({ data: rowsOf(rows), x: 'day', scale }, marks).map(problemText);
+) => findProblems({ data: rowsOf(rows), x: 'day', scale }, marks, rows.length).map(problemText);
 
 Deno.test('rows in another order are sorted, and the data of the app stays as it is', () => {
   const rows = days('2026-05-12', [1, 2, 3]).reverse();
@@ -142,6 +142,17 @@ Deno.test('the warning names the columns under the axis and of the totals too', 
   const text = (column: string) =>
     `Values that are not numbers in "${column}": 2. They show as gaps. Use null for a missing value.`;
   assertEquals(problemsOf(rows, marks), [text('declined'), text('sent')]);
+});
+
+Deno.test('many bars have a warning that names their number and a better form', () => {
+  const rows = days('2026-05-12', Array.from({ length: 400 }, (_, i) => i));
+  const text = (count: number) =>
+    `The chart shows ${count} rows as bars. From 150 rows on, a line is easier to read. Draw a ` +
+    'line or an area, add the rows up to weeks or months, or show fewer rows with view.';
+  assertEquals(problemsOf(rows, [BAR]), [text(400)]);
+  assertEquals(problemsOf(rows.slice(0, 150), [BAR]), [text(150)]);
+  assertEquals(problemsOf(rows.slice(0, 149), [BAR]), []);
+  assertEquals(problemsOf(rows, [LINE]), []);
 });
 
 Deno.test('both hours that a clock change repeats have their own place and name', () => {

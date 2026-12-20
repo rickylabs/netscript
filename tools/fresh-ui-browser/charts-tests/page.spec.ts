@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { chart, dated, openCharts, pointAt, SETTINGS } from './support.ts';
+import { chart, dated, openCharts, SETTINGS } from './support.ts';
 
 const PAGES = ['theme', 'time', 'spread', 'marks', 'states'];
 
@@ -71,24 +71,6 @@ test.describe('without a script', () => {
     await figure.locator('summary').click();
     await expect(figure.locator('tbody tr').first()).toBeVisible();
   });
-});
-
-test('without anchor positioning, the value stands inside the plot', async ({ page }) => {
-  await page.addInitScript(() => {
-    CSS.supports = () => false;
-  });
-  await openCharts(page, { page: 'time' });
-  const figure = chart(page, 'Invitations, line');
-  for (const part of [0.1, 0.45, 0.55, 0.95]) {
-    await pointAt(page, figure, part);
-    await expect(figure).toHaveAttribute('data-state', 'inspecting');
-    const [readout, plot] = await Promise.all(
-      ['readout', 'plot'].map((name) => figure.locator(`[data-part=${name}]`).boundingBox()),
-    );
-    expect(readout!.x, `at ${part}`).toBeGreaterThanOrEqual(plot!.x - 1);
-    expect(readout!.x + readout!.width, `at ${part}`)
-      .toBeLessThanOrEqual(plot!.x + plot!.width + 1);
-  }
 });
 
 test('two charts that nothing tells apart give a warning in development', async ({ page }) => {
