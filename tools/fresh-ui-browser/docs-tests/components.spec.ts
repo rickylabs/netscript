@@ -893,14 +893,35 @@ test('the components screen shows an open dialog and menu that also work', async
   // An entry of the navigation leads to the part that shows it.
   await page.goto('assets/fresh-ui/screens/?component=orders');
   await expect(root).toHaveAttribute('data-preview-ready', 'orders');
-  await page.locator('a[href="?component=components#products"]').evaluate((link) =>
+  await page.locator('a[href="?component=components&part=products"]').evaluate((link) =>
     (link as HTMLElement).click()
   );
   await expect(root).toHaveAttribute('data-preview-ready', 'components');
   await expect(page.locator('#products')).toBeInViewport();
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
-  expect(new URL(page.url()).hash).toBe('#products');
+  expect(new URL(page.url()).searchParams.get('part')).toBe('products');
   expect(errors).toEqual([]);
+});
+
+test('the components screen names its messages and filters its products', async ({ page }) => {
+  await page.goto('assets/fresh-ui/screens/?component=components');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'components');
+  const email = page.getByRole('textbox', { name: 'Email' });
+  await expect(email).toHaveAccessibleDescription('Enter a complete email address.');
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('textbox', { name: 'Note' }))
+    .toHaveAccessibleDescription('Only your team can read this. 33 / 200');
+
+  const products = page.locator('#products');
+  const name = products.locator('strong');
+  await expect(name).toHaveCount(6);
+  await products.getByRole('button', { name: 'Sold out' }).click();
+  await expect(name).toHaveText(['Brass candlestick']);
+  await expect(products.getByText('1 of 5')).toBeVisible();
+
+  const highest = page.getByRole('slider', { name: 'Highest price' });
+  await highest.press('ArrowRight');
+  await expect(page.getByText('$40 to $145')).toBeVisible();
 });
 
 test('amounts and states keep their place in the theme with the widest text', async ({ page }) => {

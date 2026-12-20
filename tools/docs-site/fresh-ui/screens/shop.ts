@@ -2,8 +2,8 @@ import type { IconName } from '@netscript/fresh-ui/primitives';
 
 /**
  * Invented content of one shop, Acme, for all preview screens. Every screen takes its data as
- * properties, so an app can give the same layout its own rows. The numbers agree with each other,
- * and `shop_test.ts` checks them.
+ * properties, so an app can give the same layout its own rows. `shop_test.ts` checks that the
+ * orders, products, amounts and totals in this file agree with each other.
  */
 
 /** Order states with the badge tone and the icon of each. */
@@ -124,12 +124,14 @@ export interface ShopTask {
   readonly icon: IconName;
   readonly tone: 'warning' | 'destructive' | 'info' | 'muted';
   readonly screen: string;
+  /** The part of the screen that shows it, if it is not the whole one. */
+  readonly part?: string;
 }
 
 export const TASKS: readonly ShopTask[] = [
   {
     title: '3 payments overdue',
-    detail: '$18,240.00, oldest from 18 November',
+    detail: '$18,240.00 since 18 November',
     icon: 'clock',
     tone: 'warning',
     screen: 'orders',
@@ -146,7 +148,8 @@ export const TASKS: readonly ShopTask[] = [
     detail: '4 left in Geneva',
     icon: 'package',
     tone: 'muted',
-    screen: 'components#products',
+    screen: 'components',
+    part: 'products',
   },
   {
     title: '12 checkouts not paid',

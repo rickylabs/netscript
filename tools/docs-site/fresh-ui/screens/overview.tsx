@@ -82,8 +82,8 @@ export function OverviewPage({ data }: { data: OverviewData }) {
           aside={<Count>{data.tasks.length}</Count>}
         >
           <Item.Group separators>
-            {data.tasks.map(({ screen, ...task }) => (
-              <TaskRow key={task.title} {...task} href={screenHref(screen)} />
+            {data.tasks.map(({ screen, part, ...task }) => (
+              <TaskRow key={task.title} {...task} href={screenHref(screen, part)} />
             ))}
           </Item.Group>
         </Widget>

@@ -30,6 +30,16 @@ Deno.test('the weeks, the categories and the figures show the same revenue and o
   assertEquals(figure('Refund rate').detail, `${ORDER_COUNTS.refunded} orders`);
 });
 
+Deno.test('the change of each figure follows from its value in the weeks before', () => {
+  const number = (text: string): number => Number(text.replace(/[^\d.]/g, ''));
+  for (const { label, value, change, detail } of FIGURES) {
+    if (label === 'Refund rate') continue;
+    const before = number(detail);
+    const percent = (number(value) - before) / before * 100;
+    assertEquals(change, `+${percent.toFixed(1)}%`, label);
+  }
+});
+
 Deno.test('the categories also add up in thousands, as the chart shows them', () => {
   const thousands = CATEGORIES.map(({ value }) => Math.round(value / 1000));
   assertEquals(sum(thousands), Math.round(sum(WEEKS.map(({ value }) => value)) / 1000));

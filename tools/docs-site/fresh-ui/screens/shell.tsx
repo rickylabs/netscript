@@ -12,14 +12,14 @@ import { Search } from '@app/components/ui/search.tsx';
 import { SidebarShell } from '@app/components/ui/sidebar-shell.tsx';
 import SidebarToggle from '@app/islands/SidebarToggle.tsx';
 import { shopIconSet } from './icons.ts';
-import { money, ORDER_STATUS, type ShopOrder } from './shop.ts';
+import { money, ORDER_COUNTS, ORDER_STATUS, type ShopOrder } from './shop.ts';
 
 /** What a component of the registry accepts as content. */
 type Content = ComponentProps<typeof Card>['children'];
 
 /** Screen links use the preview query, so a full-page preview navigates the same way. */
-export function screenHref(screen: string): string {
-  return `?component=${screen}`;
+export function screenHref(screen: string, part?: string): string {
+  return `?component=${screen}${part ? `&part=${part}` : ''}`;
 }
 
 /** Ask the preview host to show another screen; it keeps the builder's screen tabs in sync. */
@@ -27,11 +27,16 @@ export function navigate(screen: string): void {
   dispatchEvent(new CustomEvent('ns-preview-navigate', { detail: screen }));
 }
 
-const item = (screen: string, label: string, icon: IconName, count?: string) => ({
-  href: screenHref(screen),
+const item = (
+  screen: string,
+  label: string,
+  icon: IconName,
+  { part, count }: { part?: string; count?: number } = {},
+) => ({
+  href: screenHref(screen, part),
   label,
   icon: <Icon name={icon} size={16} />,
-  count,
+  count: count === undefined ? undefined : String(count),
 });
 
 /** Every entry leads to a screen of the preview, or to the part of a screen that shows it. */
@@ -40,10 +45,10 @@ const NAVIGATION = [
     label: 'Shop',
     items: [
       item('overview', 'Overview', 'layout-grid'),
-      item('orders', 'Orders', 'package', '118'),
-      item('components#products', 'Products', 'tag'),
-      item('components#customer', 'Customers', 'users'),
-      item('components#delivery', 'Delivery', 'truck'),
+      item('orders', 'Orders', 'package', { count: ORDER_COUNTS.awaiting }),
+      item('components', 'Products', 'tag', { part: 'products' }),
+      item('components', 'Customers', 'users', { part: 'customer' }),
+      item('components', 'Delivery', 'truck', { part: 'delivery' }),
     ],
   },
   {

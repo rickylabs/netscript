@@ -196,17 +196,19 @@ export async function start(
     }, { capture: true, signal });
   }
   /** Scroll to the part of the screen that the address names. */
-  const showPart = (): void =>
-    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  const showPart = (): void => {
+    const part = new URLSearchParams(location.search).get('part');
+    if (part) document.getElementById(part)?.scrollIntoView();
+  };
   let opened = 0;
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
-  const open = (target: string): void => {
-    const [screen, part] = target.split('#');
-    if (!loaders[screen]) return;
+  const open = (screen: string | null, part?: string | null): void => {
+    if (!screen || !loaders[screen]) return;
     if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
     const url = new URL(location.href);
     url.searchParams.set('component', screen);
-    url.hash = part ?? '';
+    if (part) url.searchParams.set('part', part);
+    else url.searchParams.delete('part');
     history.replaceState(null, '', url);
     const id = ++opened;
     update({ component: screen });
@@ -221,7 +223,8 @@ export async function start(
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
     if (!link) return;
     event.preventDefault();
-    open(link.getAttribute('href')!.slice('?component='.length));
+    const query = new URLSearchParams(link.getAttribute('href')!);
+    open(query.get('component'), query.get('part'));
   });
   addEventListener('ns-preview-navigate', (event) => open((event as CustomEvent<string>).detail));
   // Example forms demonstrate controls; submitting must not navigate the static preview.

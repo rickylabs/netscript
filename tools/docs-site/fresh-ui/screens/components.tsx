@@ -88,6 +88,8 @@ function CustomerForm() {
           name='email'
           defaultValue='elena.garcia'
           error
+          aria-invalid='true'
+          aria-describedby='email-error'
           iconStart={<Icon name='mail' />}
         />
       </FormField>
@@ -110,6 +112,7 @@ function CustomerForm() {
           name='note'
           rows={2}
           defaultValue='Leaves parcels with the neighbor.'
+          aria-describedby='note-description note-counter'
         />
       </FormField>
     </Widget>
@@ -160,9 +163,30 @@ function DeliveryChoice() {
   );
 }
 
-const PRODUCT_TOTAL = Object.values(PRODUCT_COUNTS).reduce((sum, count) => sum + count, 0);
+const PRODUCT_FILTERS = [
+  {
+    value: 'all',
+    label: 'All',
+    count: Object.values(PRODUCT_COUNTS).reduce((sum, count) => sum + count, 0),
+    rows: PRODUCTS,
+  },
+  {
+    value: 'active',
+    label: 'Active',
+    count: PRODUCT_COUNTS.active,
+    rows: PRODUCTS.filter(({ status }) => status !== 'draft' && status !== 'out'),
+  },
+  ...(['draft', 'out'] as const).map((value) => ({
+    value,
+    label: PRODUCT_STATUS[value].label,
+    count: PRODUCT_COUNTS[value],
+    rows: PRODUCTS.filter(({ status }) => status === value),
+  })),
+];
 
 function ProductTable() {
+  const [filter, setFilter] = useState('all');
+  const { rows, count } = PRODUCT_FILTERS.find(({ value }) => value === filter)!;
   return (
     <Card id='products' class='shop-widget' data-wide>
       <Card.Header class='shop-tools'>
@@ -171,13 +195,9 @@ function ProductTable() {
           label='Products by state'
           variant='segmented'
           size='sm'
-          defaultValue={['all']}
-          items={[
-            { value: 'all', label: 'All', count: PRODUCT_TOTAL },
-            { value: 'active', label: 'Active', count: PRODUCT_COUNTS.active },
-            { value: 'draft', label: 'Draft', count: PRODUCT_COUNTS.draft },
-            { value: 'out', label: 'Sold out', count: PRODUCT_COUNTS.out },
-          ]}
+          items={PRODUCT_FILTERS.map(({ value, label, count }) => ({ value, label, count }))}
+          value={[filter]}
+          onValueChange={([value]) => setFilter(value ?? 'all')}
         />
         <div class='shop-filters'>
           <Button size='sm' variant='outline' icon={<Icon name='filter' size={16} />}>
@@ -189,7 +209,7 @@ function ProductTable() {
       <ResponsiveTable
         caption='Products'
         captionHidden
-        rows={PRODUCTS}
+        rows={rows}
         getRowKey={(product) => product.sku}
         columns={[
           {
@@ -236,9 +256,9 @@ function ProductTable() {
       <Card.Footer>
         <Pages
           label='Product pages'
-          meta={`${PRODUCTS.length} of ${PRODUCT_TOTAL}`}
-          href={screenHref('components#products')}
-          last={Math.ceil(PRODUCT_TOTAL / PRODUCTS.length)}
+          meta={`${rows.length} of ${count}`}
+          href={screenHref('components', 'products')}
+          last={Math.ceil(count / PRODUCTS.length)}
         />
       </Card.Footer>
     </Card>
@@ -288,7 +308,7 @@ function RefundDialog() {
         mediaIcon={<Icon name='undo' size='1.25em' />}
         summary={
           <Facts
-            rows={[['Paid', money(148)], ['Stoneware mug set', money(-73)]]}
+            rows={[['Paid', money(148)], ['Kept: Stoneware mug set', money(-73)]]}
             total={['Refund', money(75)]}
           />
         }
@@ -338,7 +358,10 @@ function OrderMenu() {
           </ActionMenu.Content>
         </ActionMenu.Root>
       </div>
-      <Person name={mine ? 'Nora Keller' : 'Not assigned'} detail='Packing' />
+      <Person
+        name={mine ? 'Nora Keller' : 'Not assigned'}
+        detail={mine ? 'Packs this order' : 'Nobody packs this order'}
+      />
     </Widget>
   );
 }
@@ -387,6 +410,7 @@ function NotificationSettings() {
 }
 
 function ProductFilter() {
+  const [price, setPrice] = useState<readonly number[]>([40, 144]);
   return (
     <Widget
       title='Filters'
@@ -394,13 +418,17 @@ function ProductFilter() {
       aside={<Button size='xs' variant='link'>Reset</Button>}
       footer={<Button>Show 128 products</Button>}
     >
+      <span class='shop-row'>
+        Price
+        <output class='shop-num'>{price.map((value) => `$${value}`).join(' to ')}</output>
+      </span>
       <Slider
         label='Price in dollars'
         labels={['Lowest price', 'Highest price']}
         thumbs={2}
         max={200}
-        defaultValues={[40, 144]}
-        value
+        values={price}
+        onValuesChange={setPrice}
       />
       <Checkbox defaultChecked>In stock</Checkbox>
       <Checkbox defaultChecked>Almost sold out</Checkbox>
@@ -536,7 +564,7 @@ function Returns() {
 function States() {
   const states = [
     { label: 'Normal' },
-    { label: 'Error', error: true },
+    { label: 'Error', error: true, 'aria-invalid': true },
     { label: 'Disabled', disabled: true },
   ];
   return (
@@ -600,7 +628,7 @@ function Components() {
       <div class='shop-page'>
         <PageHeader
           title='Components'
-          description='Fifteen everyday tasks in the shop'
+          description='Everyday tasks in the shop, and the states of the controls'
         />
         <div class='shop-grid'>
           <OrderSummary />

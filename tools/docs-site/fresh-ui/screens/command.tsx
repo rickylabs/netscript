@@ -20,6 +20,19 @@ function Command() {
             open
             searchLabel='Search Acme'
             placeholder='Orders, customers, commands'
+            footer={
+              <>
+                <span>
+                  <kbd>↑↓</kbd> to move
+                </span>
+                <span>
+                  <kbd>↵</kbd> to open
+                </span>
+                <span>
+                  <kbd>esc</kbd> to clear
+                </span>
+              </>
+            }
             groups={[
               {
                 id: 'orders',
