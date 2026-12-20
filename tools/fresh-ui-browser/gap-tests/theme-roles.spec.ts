@@ -157,7 +157,7 @@ test('data-grid/a-theme-without-a-hover-color', async ({ page }) => {
   const rows = page.getByRole('table', { name: 'Latest orders' }).locator('tbody tr');
   // The first row opens an order, the second one only shows it. The stripe stays below the tint.
   await rows.first().hover();
-  await expect(rows.first()).toHaveCSS('background-image', /0 0 0 \/ 0\.12\)/);
+  await expect(rows.first()).toHaveCSS('background-image', /0 0 0 \/ 0\.096\)/);
   await rows.nth(1).hover();
   await expect(rows.nth(1)).toHaveCSS('background-image', /0 0 0 \/ 0\.06\)/);
   await expect(rows.nth(1)).toHaveCSS('background-color', 'rgb(4, 5, 6)');
@@ -165,6 +165,12 @@ test('data-grid/a-theme-without-a-hover-color', async ({ page }) => {
   await item.hover();
   expect(await item.evaluate((row) => getComputedStyle(row).getPropertyValue('--ns-table-tint')))
     .toContain('0.5%');
+  // Playful tints with the color of its focus ring.
+  await setTheme(page, 'studio/playful', { '--ns-ring': 'rgb(0, 0, 255)' });
+  await rows.first().hover();
+  await expect(rows.first()).toHaveCSS('background-image', /0 0 1 \/ 0\.24\)/);
+  await rows.nth(1).hover();
+  await expect(rows.nth(1)).toHaveCSS('background-image', /0 0 1 \/ 0\.18\)/);
 });
 
 test('data-grid/lines-between-columns-fill-the-row', async ({ page }) => {

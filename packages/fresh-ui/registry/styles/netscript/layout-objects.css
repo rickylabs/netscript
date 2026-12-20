@@ -1,11 +1,5 @@
 /* NetScript: tabs stand on one line, and the current one has a rule of 2px. */
-[data-scope='tabs'][data-part='list'] {
-  display: flex;
-  gap: var(--ns-tabs-gap);
-}
-
 [data-scope='tabs'][data-part='list'][aria-orientation='vertical'] {
-  flex-direction: column;
   align-items: start;
   gap: 0;
 }
@@ -17,12 +11,9 @@
   border-block-end: 2px solid transparent;
   background: transparent;
   color: var(--ns-muted-fg);
-  font-family: var(--ns-font-sans);
-  font-size: var(--ns-text-body);
   font-weight: var(--ns-weight-strong);
   line-height: 22px;
   white-space: nowrap;
-  cursor: pointer;
   transition: color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
     border-color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
 }
@@ -37,11 +28,6 @@
 
 [data-scope='tabs'][data-part='trigger'][data-state='active']::before {
   content: none;
-}
-
-[data-scope='tabs'][data-part='trigger']:focus-visible {
-  outline: var(--ns-focus-ring-width) solid var(--ns-ring);
-  outline-offset: var(--ns-focus-ring-offset);
 }
 
 [data-scope='tabs'][data-part='trigger']:disabled {

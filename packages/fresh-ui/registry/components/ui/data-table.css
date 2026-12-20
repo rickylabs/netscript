@@ -387,21 +387,21 @@
 }
 
 /* The hover color of these themes is also the ground of some rows. A tint above it shows on every
-   ground, twice as strong when the row can be opened. */
+   ground, stronger when the row can be opened. */
 :root:where([data-theme='liquid'], [data-theme='macos-27'], [data-theme='studio'][data-flavor]:not([data-flavor='utility'], [data-flavor='cloud'])) .ns-data-grid__row:where(:not([aria-selected='true'], [data-state='selected'])):hover {
   --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 0.5%), transparent);
 
   &[data-interactive='true'] {
-    --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%), transparent);
+    --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 0.8%), transparent);
   }
 }
 
-/* Rows of Playful are white on a violet ground, so a gray one looks switched off. */
+/* Playful has a violet ground. A gray row on it looks switched off. */
 :root:where([data-theme='studio'][data-flavor='playful']) .ns-data-grid__row:where(:not([aria-selected='true'], [data-state='selected'])):hover {
   --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 1.5%), transparent);
 
   &[data-interactive='true'] {
-    --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 3%), transparent);
+    --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 2%), transparent);
   }
 }
 

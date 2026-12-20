@@ -348,7 +348,7 @@
   --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 0.5%), transparent);
 }
 
-/* Rows of Playful are white on a violet ground, so a gray one looks switched off. */
+/* Playful has a violet ground. A gray row on it looks switched off. */
 :root:where([data-theme='studio'][data-flavor='playful']) .ns-responsive-table__row:hover {
   --ns-table-tint: color-mix(in srgb, var(--ns-ring) calc(var(--ns-state-hover-opacity) * 1.5%), transparent);
 }
