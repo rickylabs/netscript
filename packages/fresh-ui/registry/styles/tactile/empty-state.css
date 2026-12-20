@@ -1,0 +1,5 @@
+.ns-empty-state[data-scope] {
+  background: none;
+  border: none;
+  color: var(--ns-tactile-text-body);
+}

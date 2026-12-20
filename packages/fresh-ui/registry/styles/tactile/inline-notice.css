@@ -1,0 +1,18 @@
+.ns-inline-notice[data-scope] {
+  color: var(--ns-tactile-text-body);
+  background: none;
+  border: 0;
+  padding-inline: 0;
+  & [data-part='icon'] {
+    color: var(--ns-primary-text);
+  }
+  &[data-variant='warning'] [data-part='icon'] {
+    color: var(--ns-tactile-text-warning);
+  }
+  &[data-variant='success'] [data-part='icon'] {
+    color: var(--ns-tactile-text-success);
+  }
+  &[data-variant='destructive'] [data-part='icon'] {
+    color: var(--ns-tactile-text-danger);
+  }
+}

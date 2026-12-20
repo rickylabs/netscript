@@ -240,10 +240,10 @@ Deno.test('a new brand color replaces the old one in every role that components 
     '^(chart|info|success|warning|destructive|important|badge-solid|code-syntax|aurora|block|kpi-bg' +
       '|(amber|blue|copper|ember|grass|gray|green|indigo|lime|orange|red|teal|tomato|violet)-\\d)',
   );
-  // People, wallpaper, Bloom paper and status palettes can share a hue with the old primary.
+  // People, wallpaper, Bloom paper, Tactile surfaces and status lights keep their own colors.
   // The brand badge is the one badge whose colors must follow the new primary.
   const fixedPalette =
-    /^(fluent-(avatar-|wallpaper-|system-|badge-(success|warning|danger|informative)-)|liquid-(tag-|accent-system$|status-shipped-fg$|warning-text$|switch-)|bloom-(rose|lavender|error|warn|peach|mint|butter|on-ink-card)$)/;
+    /^(tactile-(led-|glow-(blue|red|amber|green)$|text-(body|danger|disabled|muted|strong|success|warning)$|shadow-|inset-|edge-|groove-|surface-(base|tone|disabled)$|convex-|concave-)|fluent-(avatar-|wallpaper-|system-|badge-(success|warning|danger|informative)-)|liquid-(tag-|accent-system$|status-shipped-fg$|warning-text$|switch-)|bloom-(rose|lavender|error|warn|peach|mint|butter|on-ink-card)$)/;
   // The tinted grays of Playful, Ledger, Cloud and Tactile. They belong to the gray of the theme.
   const tintedGray = new RegExp(
     '^(bg|surface|card|muted|hover|border|input-border|component-(card-bg|input-border)|material' +

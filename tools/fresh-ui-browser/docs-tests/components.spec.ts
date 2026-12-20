@@ -1,4 +1,6 @@
 import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
+import chartFigure from '../../../packages/charts/src/styles/figure.sheet.ts';
+import chartGoal from '../../../packages/charts/src/styles/goal.sheet.ts';
 import chartTrend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import { expect, type Response as BrowserResponse, test } from '@playwright/test';
 import type { ComponentCatalog } from '../../docs-site/fresh-ui/catalog.ts';
@@ -59,6 +61,8 @@ test(
       'components.css': componentSources,
       'charts.css': [
         'packages/charts/src/styles/base.sheet.ts',
+        'packages/charts/src/styles/figure.sheet.ts',
+        'packages/charts/src/styles/goal.sheet.ts',
         'packages/charts/src/styles/trend.sheet.ts',
       ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
@@ -86,7 +90,7 @@ test(
       const sheet = (module: string | { default: string }) =>
         typeof module === 'string' ? module : module.default;
       const source = asset.path === 'charts.css'
-        ? [chartBase, chartTrend].map(sheet).join('\n')
+        ? [chartBase, chartFigure, chartGoal, chartTrend].map(sheet).join('\n')
         : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(
           '\n',
         );
