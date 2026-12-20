@@ -20,6 +20,7 @@ interface TextareaProps
 export function Textarea({ class: className, error = false, ...props }: TextareaProps): VNode {
   return (
     <textarea
+      aria-invalid={error || undefined}
       {...props}
       class={cn('ns-textarea', className)}
       data-invalid={error ? 'true' : undefined}

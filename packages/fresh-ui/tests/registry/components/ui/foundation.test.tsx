@@ -61,11 +61,12 @@ Deno.test('Textarea exposes the semantic invalid state when requested', () => {
   assertStrictEquals(element.props['data-invalid'], 'true');
 });
 
-Deno.test('IconButton composes Button with icon sizing and an accessible label', () => {
+Deno.test('IconButton composes Button with a size and an accessible label', () => {
   const element: unknown = IconButton({ label: 'Refresh', icon: '↻', type: 'button' });
   assertVNode(element, 'Expected IconButton to return a vnode');
   assertStrictEquals(element.type, Button, 'Expected IconButton to compose the shared Button seam');
-  assertStrictEquals(element.props.size, 'icon', 'Expected IconButton to force icon sizing');
+  assertStrictEquals(element.props.size, 'md', 'Expected IconButton to have the size of a Button');
+  assertStrictEquals(element.props['data-icon'], 'true', 'Expected IconButton to be square');
   assertStrictEquals(
     element.props['aria-label'],
     'Refresh',

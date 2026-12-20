@@ -41,6 +41,7 @@
 import { walk } from 'jsr:@std/fs@^1.0.0/walk';
 import { parseArgs } from 'jsr:@std/cli@^1.0.0/parse-args';
 import { dirname, fromFileUrl, join, normalize, relative, resolve } from 'jsr:@std/path@^1.0.0';
+import { checkR2Links } from '../docs/grade/r2-links.ts';
 
 const args = parseArgs(Deno.args, {
   string: ['root'],
@@ -209,7 +210,10 @@ function isExternal(target: string): boolean {
 async function main(): Promise<void> {
   const explicitRoots = (args.root as string[] | undefined) ?? [];
   const useDefaults = explicitRoots.length === 0;
-  const roots = useDefaults ? [...DEFAULT_DIR_ROOTS, ...ROOT_SURFACE_FILES] : explicitRoots;
+  const rawRoots = useDefaults ? [...DEFAULT_DIR_ROOTS, ...ROOT_SURFACE_FILES] : explicitRoots;
+  const roots = rawRoots.filter((r) =>
+    norm(r) !== 'docs/content' && !norm(r).startsWith('docs/content/')
+  );
   const checkOrphans = args['check-orphans'] as boolean;
 
   const docs = await collectDocs(roots);
@@ -339,9 +343,47 @@ async function main(): Promise<void> {
     }
   }
 
+  // Also check user-facing `docs/content/` pages with the shared `apps/docs/content/` link & anchor pass.
+  let docsContentScanned = 0;
+  const includeDocsContent = useDefaults ||
+    explicitRoots.some((r) => norm(r) === 'docs/content' || norm(r).startsWith('docs/content/'));
+  const scannedRoots = includeDocsContent && !roots.includes('docs/content')
+    ? [...roots, 'docs/content']
+    : roots;
+  if (includeDocsContent && (await exists(join(REPO_ROOT, 'docs/content')))) {
+    const contentDocs: string[] = [];
+    for await (
+      const entry of walk(join(REPO_ROOT, 'docs/content'), {
+        match: [/\.md$/i],
+        skip: [/node_modules/, /\.git/, /(?:^|\/)_[^/]+/],
+      })
+    ) {
+      contentDocs.push(norm(relative(REPO_ROOT, entry.path)));
+    }
+    contentDocs.sort();
+    for (const doc of contentDocs) {
+      docsContentScanned++;
+      const source = await Deno.readTextFile(join(REPO_ROOT, doc));
+      const r2 = await checkR2Links({
+        file: doc,
+        source,
+        contentDir: 'docs/content',
+        repoRoot: REPO_ROOT,
+      });
+      for (const item of r2.findings) {
+        findings.push({
+          kind: item.message.includes('anchor "#') ? 'broken-anchor' : 'broken-link',
+          source: item.file,
+          detail: item.message,
+          line: item.line,
+        });
+      }
+    }
+  }
+
   const summary = {
-    rootsScanned: roots,
-    docsScanned: docs.length,
+    rootsScanned: scannedRoots,
+    docsScanned: docs.length + docsContentScanned,
     checkOrphans,
     totals: {
       brokenLinks: findings.filter((f) => f.kind === 'broken-link').length,

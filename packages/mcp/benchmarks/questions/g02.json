@@ -1,0 +1,116 @@
+[
+  {
+    "id": "g02-q01",
+    "group": 2,
+    "question": "How do I coordinate a multi-step workflow and run a compensation step when a payment never arrives?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/sagas", "tutorials/storefront/04-checkout-saga", "comparisons/backend"],
+      "new": ["guides/workflows/undo-and-time-out"]
+    },
+    "facts": ["defineSaga", "sagaCompensate", ".compensate"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g02-q02",
+    "group": 2,
+    "question": "How do I emit a delayed timeout message from a workflow handler rather than attaching a cron schedule?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/sagas", "reference/plugin-sagas-core"],
+      "new": ["guides/workflows/undo-and-time-out", "guides/workflows/coordinate-steps"]
+    },
+    "facts": ["defineSaga", "schedule(", ["delay", "delayed", "timeout"]],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g02-q03",
+    "group": 2,
+    "question": "How do I publish ordered entity updates from a service so reconnecting browsers catch up from their last committed position?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/streams", "durable-workflows/how-to/publish-a-durable-stream"],
+      "new": ["guides/live-data/publish-changes"]
+    },
+    "facts": ["defineStreamSchema", "upsert", "flush", "offset"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g02-q04",
+    "group": 2,
+    "question": "How do I configure retention with a TTL or absolute expiration timestamp on a durable stream?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/how-to/bound-stream-retention", "durable-workflows/streams", "reference/plugin-streams-core"],
+      "new": ["guides/live-data/publish-changes"]
+    },
+    "facts": [["retention"], "ttlSeconds", "expiresAt"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g02-q05",
+    "group": 2,
+    "question": "How do I store a temporary value that expires automatically after fifteen minutes?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "data-persistence/kv-queues-cron",
+        "data-persistence/how-to/queue-kv-cron",
+        "reference/kv",
+        "services-sdk/how-to/protect-an-anonymous-route"
+      ],
+      "new": ["guides/data/keep-short-lived-state"]
+    },
+    "facts": ["getKv", "expireIn"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g02-q06",
+    "group": 2,
+    "question": "Which broker backends are detected automatically for queues, what is the local fallback, and how do I force PostgreSQL?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "data-persistence/how-to/choose-a-queue-provider",
+        "data-persistence/kv-queues-cron",
+        "data-persistence/how-to/queue-kv-cron",
+        "glossary"
+      ],
+      "new": ["guides/data/keep-short-lived-state"]
+    },
+    "facts": ["createQueue", "QueueProvider", "RabbitMQ", "Redis", "Deno KV", "PostgreSQL"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g02-q07",
+    "group": 2,
+    "question": "How do I authorize a browser client on the server before admitting its subscription to a durable stream?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/how-to/authorize-a-durable-stream", "durable-workflows/streams"],
+      "new": ["guides/live-data/show-live-rows"]
+    },
+    "facts": ["defineStreamEndpoint", "bindStreamProxy", "authorize"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g02-q08",
+    "group": 2,
+    "question": "How do I subscribe to a durable stream from a browser island and resume from the last offset?",
+    "api": "same",
+    "pages": {
+      "old": ["durable-workflows/streams", "durable-workflows/how-to/authorize-a-durable-stream", "reference/fresh"],
+      "new": ["guides/live-data/show-live-rows"]
+    },
+    "facts": ["createNetScriptStreamEventSourceV1", "proxyUrl", "offset"],
+    "removed": [],
+    "compile": true
+  }
+]

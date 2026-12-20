@@ -198,6 +198,10 @@ export const navigation_1: readonly ComponentContract[] = [
         'name': 'icon',
         'when': 'previous/next key or tile supplied',
       },
+      {
+        'name': 'label',
+        'when': 'previous/next key supplied; visually hidden on a phone',
+      },
     ],
     'attributes': {
       'data-variant': {

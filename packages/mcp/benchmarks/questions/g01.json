@@ -1,0 +1,141 @@
+[
+  {
+    "id": "g01-q01",
+    "group": 1,
+    "question": "Can I run an existing Python script from a background worker with a time limit without rewriting it in TypeScript?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "background-processing/polyglot-tasks",
+        "background-processing/how-to/run-a-polyglot-task",
+        "tutorials/erp-sync/03-polyglot-transform",
+        "comparisons/backend",
+        "background-processing/how-to/tune-worker-runtime"
+      ],
+      "new": ["guides/jobs/run-a-python-task"]
+    },
+    "facts": ["defineTask", ".runtime(", "python", ".entrypoint(", ".timeout("],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g01-q02",
+    "group": 1,
+    "question": "How do I verify an incoming webhook signature and queue a background job before returning a response?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "durable-workflows/triggers",
+        "tutorials/storefront/05-shipping-webhook",
+        "comparisons/backend",
+        "background-processing/workers",
+        "reference/triggers",
+        "reference/plugin-triggers-core"
+      ],
+      "new": ["guides/jobs/receive-a-webhook"]
+    },
+    "facts": ["defineWebhook", "verifier", "hmac-sha256", "secretEnv", "enqueueJob"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g01-q03",
+    "group": 1,
+    "question": "How do I schedule a recurring cron trigger that enqueues a background job?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "durable-workflows/triggers",
+        "tutorials/erp-sync/04-queue-and-cron",
+        "comparisons/backend",
+        "durable-workflows/how-to/bound-stream-retention",
+        "reference/plugin-triggers-core",
+        "tutorials/erp-sync"
+      ],
+      "new": ["guides/jobs/run-on-a-schedule"]
+    },
+    "facts": ["defineScheduledTrigger", "enqueueJob", "cron"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g01-q04",
+    "group": 1,
+    "question": "How do I restrict network, filesystem, and environment permissions for a Deno task run by a worker?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "background-processing/how-to/restrict-worker-task-permissions",
+        "background-processing/polyglot-tasks",
+        "background-processing/how-to/run-a-polyglot-task"
+      ],
+      "new": ["concepts/process-isolation", "guides/jobs/run-a-python-task"]
+    },
+    "facts": [".permissions(", "--allow-net", "--allow-read", "--allow-env"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q05",
+    "group": 1,
+    "question": "How are web apps, versioned contracts, services, plugins, and worker entrypoints laid out in a scaffolded workspace?",
+    "api": "same",
+    "pages": {
+      "old": ["quickstart", "orchestration-runtime/cli-scaffold", "explanation/architecture"],
+      "new": ["start/project-structure"]
+    },
+    "facts": ["apps/", "contracts/versions/v1/", "services/", "plugins/", "workers/mod.ts"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q06",
+    "group": 1,
+    "question": "Which headers and replay checks protect outbound webhook deliveries from forged or replayed requests?",
+    "api": "same",
+    "pages": {
+      "old": ["orchestration-runtime/how-to/outbound-webhooks"],
+      "new": ["guides/jobs/receive-a-webhook"]
+    },
+    "facts": [
+      ["Webhook-Id", "webhook-id"],
+      ["Webhook-Timestamp", "webhook-timestamp"],
+      ["Webhook-Signature", "webhook-signature"],
+      ["raw body", "rawBody"],
+      ["timestamp skew", "five minutes", "replay"],
+      ["Idempotency-Key", "idempotency-key"]
+    ],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q07",
+    "group": 1,
+    "question": "When should deferrable work move from an HTTP handler into a background job based on latency and retry needs?",
+    "api": "same",
+    "pages": {
+      "old": ["background-processing/workers", "background-processing"],
+      "new": ["guides/jobs"]
+    },
+    "facts": ["defineJobHandler", "enqueueJob", ["retries", "retry"], ["latency", "outside the request", "request-serving"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g01-q08",
+    "group": 1,
+    "question": "How does a script started by a worker return a structured result back to the caller?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "background-processing/polyglot-tasks",
+        "background-processing/how-to/run-a-polyglot-task",
+        "tutorials/erp-sync/03-polyglot-transform"
+      ],
+      "new": ["guides/jobs/run-a-python-task", "concepts/process-isolation"]
+    },
+    "facts": ["defineTask", "stdout", ["last line", "final line"], "JSON"],
+    "removed": [],
+    "compile": false
+  }
+]

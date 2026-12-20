@@ -1865,6 +1865,9 @@
         "theme-seed",
         "button"
       ],
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
       "type": "registry:component",
       "files": [
         {
@@ -3171,11 +3174,15 @@
     },
     {
       "name": "filter-form",
-      "description": "Card-backed filter block for search, faceting, and action rails above directory tables.",
+      "description": "Filters of a list as a form: in a row above it, in a column beside it, and as a sheet on a phone.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
-        "card"
+        "card",
+        "cn",
+        "badge",
+        "button",
+        "icon-button"
       ],
       "type": "registry:block",
       "files": [
@@ -3207,7 +3214,10 @@
             }
           ]
         }
-      }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ]
     },
     {
       "name": "stats-grid",
@@ -4121,7 +4131,11 @@
           "notification-tabs": "notification-tabs",
           "notification-toast": "notification-toast",
           "push-device-list": "push-device-list",
-          "push-permission-banner": "push-permission-banner"
+          "push-permission-banner": "push-permission-banner",
+          "product-card": "product-card",
+          "price": "price",
+          "quantity": "quantity",
+          "facts": "facts"
         },
         "netscriptStyleExtensions": []
       }
@@ -6294,6 +6308,167 @@
             {
               "layer": "components",
               "content": "@import './ui/action-bar.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "product-card",
+      "type": "registry:component",
+      "description": "Picture, name and price of a product in one link.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/product-card.tsx",
+          "type": "registry:component",
+          "target": "@ui/product-card.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/product-card.css",
+          "type": "registry:file",
+          "target": "@assets/ui/product-card.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "shop",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/product-card.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "price",
+      "type": "registry:component",
+      "description": "Amount of money in the format of a language: one amount, a lowest amount or a range.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/price.tsx",
+          "type": "registry:component",
+          "target": "@ui/price.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/price.css",
+          "type": "registry:file",
+          "target": "@assets/ui/price.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "shop",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/price.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "quantity",
+      "type": "registry:component",
+      "description": "Number with a button for one less and one for one more, as a form field or as a form action.",
+      "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.12"
+      ],
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/quantity.tsx",
+          "type": "registry:component",
+          "target": "@ui/quantity.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/quantity.css",
+          "type": "registry:file",
+          "target": "@assets/ui/quantity.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "shop",
+            "forms",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/quantity.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "facts",
+      "type": "registry:component",
+      "description": "Labels with their values in rows, for the details of a record or the totals of an order.",
+      "author": "NetScript",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/facts.tsx",
+          "type": "registry:component",
+          "target": "@ui/facts.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/facts.css",
+          "type": "registry:file",
+          "target": "@assets/ui/facts.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed",
+        "cn"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "display",
+            "contract"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/facts.css';"
             }
           ]
         }

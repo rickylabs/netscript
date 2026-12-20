@@ -8,7 +8,7 @@
 }
 .ns-calendar__month {
   flex: 1;
-  min-inline-size: calc(var(--ns-control-height-sm) * 7);
+  min-inline-size: min(100%, calc(var(--ns-control-height-sm) * 7));
   max-inline-size: 22rem;
 }
 .ns-calendar [data-part='header'] {
@@ -116,7 +116,7 @@
 .ns-calendar__outside {
   display: inline-grid;
   place-items: center;
-  inline-size: var(--ns-control-height-sm);
+  inline-size: 100%;
   block-size: var(--ns-control-height-sm);
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-small);

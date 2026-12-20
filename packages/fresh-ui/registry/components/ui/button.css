@@ -73,14 +73,22 @@
 
 .ns-btn[data-size='sm'] {
   --ns-btn-icon: var(--ns-size-icon-sm, 14px);
+  --ns-btn-square: var(--ns-control-height-sm);
 }
 
 .ns-btn[data-size='lg'] {
   --ns-btn-icon: var(--ns-size-icon-lg, 20px);
+  --ns-btn-square: var(--ns-control-height-lg);
+}
+
+.ns-btn[data-icon='true'][data-size='lg'] {
+  --ns-btn-icon: var(--ns-size-icon-md, 16px);
 }
 
 .ns-btn :is([data-part='icon-start'], [data-part='icon-end']) > svg[data-scope='icon'][width='1em'],
+.ns-btn:is([data-size='icon'], [data-icon='true']) svg[data-scope='icon'][width='1em'],
 .ns-btn .ns-btn__spinner {
+  display: block;
   flex-shrink: 0;
   width: var(--ns-btn-icon);
   height: var(--ns-btn-icon);
@@ -119,7 +127,6 @@
 }
 
 :where(.ns-btn)[data-variant='ghost']:hover {
-  background: color-mix(in srgb, var(--ns-fg) 4%, transparent);
   color: var(--ns-fg);
 }
 
@@ -132,8 +139,17 @@
 }
 
 :where(.ns-btn)[data-variant='outline']:hover {
-  background: color-mix(in srgb, var(--ns-fg) 4%, transparent);
   border-color: var(--ns-border-strong);
+}
+
+/* Without a fill of their own, both show hover and press with the strengths of the theme. */
+:where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):where(:not(:disabled, [aria-disabled='true'])):hover {
+  background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity, 4) * 1%),
+    transparent);
+}
+:where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):where(:not(:disabled, [aria-disabled='true'])):active {
+  background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-pressed-opacity, 8) * 1%),
+    transparent);
 }
 
 /* Destructive */
@@ -169,14 +185,15 @@
   gap: var(--ns-control-gap);
 }
 
-/* Pressing collapses the edge. */
+/* Each size has the corners of the theme, and pressing collapses the edge. */
 :where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-btn[data-variant] {
+  border-radius: var(--ns-component-button-radius);
   --ns-btn-edge: var(--ns-control-shadow-color);
   --ns-btn-hover: 0px;
   --ns-btn-active: 99px;
 }
 
-:where(.ns-btn)[data-size='sm'] {
+:where(.ns-btn):is([data-size='xs'], [data-size='sm']) {
   font-size: var(--ns-text-xs);
   padding: var(--ns-space-1-5) var(--ns-space-3);
   border-radius: var(--ns-radius-sm);
@@ -184,11 +201,10 @@
 
 .ns-btn[data-size='xs'] {
   --ns-btn-icon: var(--ns-size-icon-sm, 14px);
+  --ns-btn-square: var(--ns-control-height-xs);
   min-height: var(--ns-control-height-xs);
-  font-size: var(--ns-text-xs);
   padding: 0 var(--ns-space-2);
   gap: var(--ns-space-1);
-  border-radius: var(--ns-radius-sm);
 }
 
 :where(.ns-btn)[data-size='lg'] {
@@ -209,16 +225,27 @@
   min-height: var(--ns-control-height-sm);
 }
 
-:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) :where(.ns-btn):is([data-size='icon'], [data-icon='true']) {
-  width: var(--ns-component-button-height);
-  height: var(--ns-component-button-height);
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) :where(.ns-btn):is([data-size='icon'], [data-icon='true'])[data-size] {
+  width: var(--ns-btn-square, var(--ns-component-button-height));
+  height: var(--ns-btn-square, var(--ns-component-button-height));
   padding: 0;
   gap: 0;
 }
 
-:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) :where(.ns-btn):is([data-size='icon'], [data-icon='true']):where(.ns-btn)[data-size='sm'] {
-  width: var(--ns-control-height-sm);
-  height: var(--ns-control-height-sm);
+/* A small icon button reacts on the size of a finger. */
+@media (pointer: coarse) {
+  :where(.ns-btn[data-scope='icon-button']) {
+    position: relative;
+  }
+
+  .ns-btn[data-scope='icon-button']::after {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
@@ -251,15 +278,8 @@
   }
 
   & .ns-btn[data-size]:is([data-size='icon'], [data-icon='true']) {
-    width: var(--ns-control-height);
-    height: var(--ns-control-height);
     padding: 0;
     gap: 0;
-  }
-
-  & .ns-btn[data-icon='true'][data-size='sm'] {
-    width: var(--ns-control-height-sm);
-    height: var(--ns-control-height-sm);
   }
 
   & .ns-btn[data-size][data-variant='primary'] {

@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 157,
+  'total': 161,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -455,7 +455,7 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'kind': 'block',
     'layer': 3,
     'description':
-      'Card-backed filter block for search, faceting, and action rails above directory tables.',
+      'Filters of a list as a form: in a row above it, in a column beside it, and as a sheet on a phone.',
   },
   {
     'name': 'stats-grid',
@@ -887,6 +887,33 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'kind': 'component',
     'layer': 2,
     'description': 'Floating or inline group of actions for a page or a selection.',
+  },
+  {
+    'name': 'product-card',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Picture, name and price of a product in one link.',
+  },
+  {
+    'name': 'price',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Amount of money in the format of a language: one amount, a lowest amount or a range.',
+  },
+  {
+    'name': 'quantity',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Number with a button for one less and one for one more, as a form field or as a form action.',
+  },
+  {
+    'name': 'facts',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Labels with their values in rows, for the details of a record or the totals of an order.',
   },
   {
     'name': 'secret-field',
