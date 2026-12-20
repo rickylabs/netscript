@@ -2,7 +2,7 @@
   {
     "id": "g06-q01",
     "group": 6,
-    "question": "How do I compose a server-rendered page with named data layers using the page builder?",
+    "question": "How do I build a server-rendered page that loads data from a service before returning HTML?",
     "api": "changed",
     "pages": {
       "old": ["web-layer/builders"],
@@ -41,26 +41,26 @@
   {
     "id": "g06-q04",
     "group": 6,
-    "question": "Where do interactive Preact islands live so only their JavaScript ships to the browser?",
+    "question": "Which two directory conventions let a Fresh app discover browser islands and which server call mounts them?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/interactive"],
+      "old": ["web-layer/generated-surface", "web-layer/server", "web-layer/fresh-ui", "web-layer/interactive"],
       "new": ["guides/pages/add-an-island"]
     },
-    "facts": ["islands/", "Preact"],
+    "facts": ["islands/", "(_islands)", "fresh("],
     "removed": [],
     "compile": false
   },
   {
     "id": "g06-q05",
     "group": 6,
-    "question": "How do I pass cached server loader data into a browser island without triggering a duplicate fetch on first render?",
+    "question": "How do I hydrate server-loaded data into a browser component without triggering a duplicate client request on initial render?",
     "api": "same",
     "pages": {
       "old": ["web-layer/query-bridge"],
       "new": ["guides/pages/add-an-island"]
     },
-    "facts": ["QueryIsland", "clientKey"],
+    "facts": ["QueryIsland", "clientKey", ["hydrate", "hydrated", "initialData"]],
     "removed": [],
     "compile": true
   },
@@ -80,26 +80,26 @@
   {
     "id": "g06-q07",
     "group": 6,
-    "question": "What happens to generated route files when I rename or move a route file in a Fresh app?",
+    "question": "What updates automatically and what must I reconcile manually when I rename or move a route file in a web app?",
     "api": "same",
     "pages": {
       "old": ["web-layer/generated-surface"],
       "new": ["guides/pages/build-a-page"]
     },
-    "facts": ["appRoutes", "routes/"],
+    "facts": ["appRoutes", "router.ts"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g06-q08",
     "group": 6,
-    "question": "When should I use a server-rendered layer versus an interactive island?",
+    "question": "Which components stay server-only and which ship JavaScript to execute in the browser?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/interactive", "web-layer/layers"],
+      "old": ["web-layer", "web-layer/interactive", "web-layer/layers"],
       "new": ["guides/pages"]
     },
-    "facts": ["islands/", "Preact"],
+    "facts": ["islands/", "definePage()", ["hydrate", "hydration"]],
     "removed": [],
     "compile": false
   }

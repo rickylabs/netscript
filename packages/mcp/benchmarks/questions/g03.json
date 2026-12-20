@@ -15,78 +15,78 @@
   {
     "id": "g03-q02",
     "group": 3,
-    "question": "Which email transports does @netscript/email support and how does it route multi-tenant delivery?",
+    "question": "Which email transports are supported and which helper routes outgoing mail per tenant?",
     "api": "same",
     "pages": {
       "old": ["reference/email"],
       "new": ["guides/notifications/send-email-and-sms"]
     },
-    "facts": ["@netscript/email", "SMTP", "Resend"],
+    "facts": ["@netscript/email", "SMTP", "Resend", "Bird", "createEmailTenantRouter"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g03-q03",
     "group": 3,
-    "question": "What does @netscript/sms provide for GSM-7 and UCS-2 message segmentation?",
+    "question": "Which helper analyzes SMS message segments and what are the single-part and multipart character limits for GSM-7 and UCS-2?",
     "api": "same",
     "pages": {
       "old": ["reference/sms"],
       "new": ["guides/notifications/send-email-and-sms"]
     },
-    "facts": ["@netscript/sms", "GSM-7", "UCS-2"],
+    "facts": ["analyzeSmsSegments", "160", "70", "153", "67"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g03-q04",
     "group": 3,
-    "question": "Which standards does @netscript/push-webpush use to sign and encrypt browser push messages?",
+    "question": "Which signing algorithm, auth scheme, and payload encryption format secure browser push messages?",
     "api": "same",
     "pages": {
       "old": ["reference/push-webpush"],
       "new": ["guides/notifications/send-push"]
     },
-    "facts": ["VAPID", "RFC 8292", "RFC 8030"],
+    "facts": ["VAPID", "ES256", "aes128gcm"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g03-q05",
     "group": 3,
-    "question": "How do I send mobile push notifications through Firebase Cloud Messaging?",
+    "question": "Which provider factory and credential type send mobile push notifications through Firebase Cloud Messaging?",
     "api": "same",
     "pages": {
       "old": ["reference/push-fcm", "reference/plugin-notifications"],
       "new": ["guides/notifications/send-push"]
     },
-    "facts": ["@netscript/push-fcm", "FCM"],
+    "facts": ["createFcmProvider", "FcmServiceAccountCredentials"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g03-q06",
     "group": 3,
-    "question": "How do I copy a UI button component into my web app source so I can edit its markup and styles?",
+    "question": "How do I copy a UI button component into my web app source from a specific project root so I can edit it?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/fresh-ui", "web-layer/how-to/customize-fresh-ui"],
+      "old": ["quickstart", "web-layer/fresh-ui", "web-layer/how-to/customize-fresh-ui"],
       "new": ["guides/ui/add-a-component"]
     },
-    "facts": ["netscript ui:add", "tokens.css"],
+    "facts": ["netscript ui:add", "--project-root", ["copy-source", "component source", "copied into"]],
     "removed": [],
     "compile": false
   },
   {
     "id": "g03-q07",
     "group": 3,
-    "question": "Where should I put custom token overrides so rebuilding assets/tokens.css does not overwrite my changes?",
+    "question": "Where should I store custom design token overrides and which command rebuilds the generated stylesheet?",
     "api": "same",
     "pages": {
-      "old": ["web-layer/how-to/upgrade-tokens-v2", "web-layer/how-to/theme-your-app"],
+      "old": ["web-layer/how-to/theme-your-app", "web-layer/how-to/upgrade-tokens-v2"],
       "new": ["guides/ui/make-your-own-theme"]
     },
-    "facts": ["tokens.css", "ui:apply"],
+    "facts": ["tokens/semantic.tokens.json", "tokens.config.json", "override", "tokens build"],
     "removed": [],
     "compile": false
   },

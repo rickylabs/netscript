@@ -2,13 +2,13 @@
   {
     "id": "g13-q01",
     "group": 13,
-    "question": "When is plain Fresh or Hono a better fit than adopting NetScript?",
+    "question": "When is a lighter single-process web or HTTP framework a better fit than adopting NetScript?",
     "api": "same",
     "pages": {
       "old": ["why", "comparisons/backend"],
       "new": ["why"]
     },
-    "facts": ["Fresh", "Hono"],
+    "facts": [["static site", "short-lived prototype"], ["request/response", "small HTTP service"]],
     "removed": [],
     "compile": false
   },
@@ -21,7 +21,7 @@
       "old": ["comparisons/backend", "comparisons"],
       "new": ["why"]
     },
-    "facts": ["Encore", "Hono"],
+    "facts": [["infrastructure model", "platform workflow"], ["generated resource wiring", "persistence policy"]],
     "removed": [],
     "compile": false
   },
@@ -41,39 +41,39 @@
   {
     "id": "g13-q04",
     "group": 13,
-    "question": "What does durability tier t1 mean for a saga?",
+    "question": "What does durability tier t1 mean for a saga and where is it configured?",
     "api": "same",
     "pages": {
-      "old": ["glossary", "durable-workflows/sagas"],
-      "new": ["glossary"]
+      "old": ["explanation/durability-model", "glossary", "durable-workflows/sagas"],
+      "new": ["glossary", "concepts/durability"]
     },
-    "facts": ["t1", "durability"],
+    "facts": ["t1", "default", ["durable store", "store"], ["kv", "prisma", "Postgres"]],
     "removed": [],
     "compile": false
   },
   {
     "id": "g13-q05",
     "group": 13,
-    "question": "What is a Principal in NetScript authentication and which package defines it?",
+    "question": "Which package defines the authenticated Principal interface and what fields does it carry?",
     "api": "same",
     "pages": {
       "old": ["glossary", "identity-access/auth"],
       "new": ["glossary"]
     },
-    "facts": ["Principal", "@netscript/service/auth"],
+    "facts": ["@netscript/service/auth", "subject", "scopes", "roles", "scheme"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g13-q06",
     "group": 13,
-    "question": "How are benchmark workloads measured and where are the raw receipts stored?",
+    "question": "Which benchmark matrix workload, CPU sizing, and source repository back the published Postgres performance numbers?",
     "api": "same",
     "pages": {
       "old": ["comparisons/benchmarks", "comparisons"],
       "new": ["compare/methodology"]
     },
-    "facts": ["benchmark", "latency"],
+    "facts": ["pg18-matrix", "vCPU", "rickylabs/laravel-framework-benchmarking-2026"],
     "removed": [],
     "compile": false
   },
@@ -93,13 +93,13 @@
   {
     "id": "g13-q08",
     "group": 13,
-    "question": "Can I deploy a NetScript service outside Aspire without vendor lock-in?",
+    "question": "Can I run and deploy a NetScript service outside Aspire, and what must I supply myself when running independently?",
     "api": "same",
     "pages": {
       "old": ["why", "orchestration-runtime/how-to/deploy"],
       "new": ["concepts/portability"]
     },
-    "facts": ["Aspire", "netscript compile"],
+    "facts": ["--no-aspire", "appsettings.json", "PORT"],
     "removed": [],
     "compile": false
   }

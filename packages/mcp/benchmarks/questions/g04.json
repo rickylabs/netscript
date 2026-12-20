@@ -47,33 +47,33 @@
       "old": ["orchestration-runtime/how-to/detached-start-agents-ci", "orchestration-runtime/how-to/deploy-local-aspire"],
       "new": ["guides/ops/start-the-workspace"]
     },
-    "facts": ["aspire start", "aspire stop"],
+    "facts": ["aspire start", "--non-interactive", "aspire stop"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g04-q05",
     "group": 4,
-    "question": "How do I tell whether a scaffolded file is safe to edit or will be overwritten when I run a CLI generator?",
+    "question": "Which ownership categories mark scaffolded files and which category is rewritten when generators run again?",
     "api": "same",
     "pages": {
-      "old": ["orchestration-runtime/cli-scaffold", "web-layer/generated-surface"],
+      "old": ["quickstart", "orchestration-runtime/cli-scaffold", "web-layer/generated-surface"],
       "new": ["concepts/ownership"]
     },
-    "facts": ["generated", "appsettings.json"],
+    "facts": [["[owned]", "yours"], ["[generated]", "generated"], ["overwritten", "rewritten", "replaced"]],
     "removed": [],
     "compile": false
   },
   {
     "id": "g04-q06",
     "group": 4,
-    "question": "How do I tune worker concurrency, backoff retries, and shutdown drain times under load?",
+    "question": "Which environment variable and handler options tune worker concurrency, retry count, retry delay, and shutdown drain timeout?",
     "api": "same",
     "pages": {
-      "old": ["background-processing/how-to/tune-worker-runtime", "orchestration-runtime/how-to/graceful-shutdown"],
+      "old": ["background-processing/how-to/tune-worker-runtime"],
       "new": ["guides/ops/tune-throughput"]
     },
-    "facts": ["concurrency", "shutdown"],
+    "facts": ["WORKERS_CONCURRENCY", "maxRetries", "delayMs", "drainTimeoutMs"],
     "removed": [],
     "compile": false
   },
@@ -93,13 +93,13 @@
   {
     "id": "g04-q08",
     "group": 4,
-    "question": "How do I drain in-flight HTTP requests and active jobs cleanly when a process receives SIGTERM?",
+    "question": "Which hooks and manager drain in-flight HTTP requests and background workers cleanly on SIGTERM?",
     "api": "same",
     "pages": {
       "old": ["orchestration-runtime/how-to/graceful-shutdown"],
       "new": ["guides/ops/tune-throughput", "guides/ops/deploy-with-containers"]
     },
-    "facts": ["SIGTERM", "drain"],
+    "facts": [".onShutdown(", "serve(", "ShutdownManager"],
     "removed": [],
     "compile": false
   }

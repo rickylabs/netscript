@@ -2,13 +2,13 @@
   {
     "id": "g07-q01",
     "group": 7,
-    "question": "How do I create a typed client for another service and pass options like headers or retries?",
+    "question": "How do I forward typed request headers when constructing a service client?",
     "api": "same",
     "pages": {
       "old": ["services-sdk/sdk", "services-sdk/how-to/discover-services"],
       "new": ["guides/apis/call-a-service"]
     },
-    "facts": ["createServiceClient", "appsettings.json"],
+    "facts": ["createServiceClient", "headerKeys", "contributions"],
     "removed": [],
     "compile": true
   },
@@ -41,13 +41,13 @@
   {
     "id": "g07-q04",
     "group": 7,
-    "question": "How do I expose OpenAPI documentation and a Scalar explorer from my service?",
+    "question": "How do I expose an OpenAPI specification and interactive API docs from my service?",
     "api": "same",
     "pages": {
       "old": ["services-sdk/how-to/expose-openapi-scalar"],
       "new": ["guides/apis/inspect-a-contract"]
     },
-    "facts": ["OpenAPI", "Scalar"],
+    "facts": ["openapi", "/api/openapi.json", "/api/docs"],
     "removed": [],
     "compile": false
   },
@@ -67,13 +67,13 @@
   {
     "id": "g07-q06",
     "group": 7,
-    "question": "Why does my browser list not refresh after a mutation when I invalidate with key() instead of clientKey()?",
+    "question": "My browser list stays stale after a mutation saves. Which cache key helper should I pass to browser query invalidation instead of the server cache key?",
     "api": "same",
     "pages": {
       "old": ["services-sdk/sdk", "web-layer/query-bridge"],
       "new": ["guides/apis/share-cached-reads"]
     },
-    "facts": ["clientKey", "key"],
+    "facts": ["invalidateQueries", "TanStack", "KV", "clientKey()"],
     "removed": [],
     "compile": false
   },
@@ -93,13 +93,13 @@
   {
     "id": "g07-q08",
     "group": 7,
-    "question": "How do I add a raw HTTP route beside my contract router on a service?",
+    "question": "How do I mount a raw JSON GET endpoint beside a contract router on a service?",
     "api": "same",
     "pages": {
       "old": ["reference/service", "services-sdk/services"],
       "new": ["guides/apis"]
     },
-    "facts": ["createService", "route"],
+    "facts": ["createService", ".route(", "c.json("],
     "removed": [],
     "compile": true
   }

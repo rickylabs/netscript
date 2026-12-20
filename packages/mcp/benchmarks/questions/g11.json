@@ -41,46 +41,46 @@
   {
     "id": "g11-q04",
     "group": 11,
-    "question": "How do I stream live activity rows to an open browser page without polling?",
+    "question": "How do I publish live activity events from a service and subscribe to them from a browser page without polling?",
     "api": "same",
     "pages": {
       "old": ["tutorials/live-dashboard/05-live-stream"],
       "new": ["learn/members/04"]
     },
-    "facts": ["defineStreamSchema", "upsert"],
+    "facts": ["defineStreamSchema", "upsert", ["EventSource", "createNetScriptStreamEventSourceV1", "useLiveQuery"]],
     "removed": [],
     "compile": true
   },
   {
     "id": "g11-q05",
     "group": 11,
-    "question": "How do I wire a cache-first query factory from the SDK into a page loader and island?",
+    "question": "How do I compose a server-cached service query with a page loader and hydrated browser island?",
     "api": "same",
     "pages": {
       "old": ["tutorials/live-dashboard/03-sdk-cache-first-query", "tutorials/live-dashboard/04-definePage-QueryIsland"],
       "new": ["learn/members/01"]
     },
-    "facts": ["QueryIsland", "clientKey"],
+    "facts": ["QueryIsland", "clientKey", ["loader", "withLayer"]],
     "removed": [],
     "compile": true
   },
   {
     "id": "g11-q06",
     "group": 11,
-    "question": "How do I coordinate a checkout or invitation workflow with compensation when a step fails?",
+    "question": "How do I coordinate a checkout or invitation workflow and run a compensating action when a later step fails?",
     "api": "same",
     "pages": {
-      "old": ["tutorials/storefront/04-checkout-saga"],
+      "old": ["tutorials/storefront/04-checkout-saga", "durable-workflows/sagas"],
       "new": ["learn/members/02"]
     },
-    "facts": ["defineSaga", "compensate"],
+    "facts": ["defineSaga", ["sagaCompensate", ".compensate("]],
     "removed": [],
     "compile": false
   },
   {
     "id": "g11-q07",
     "group": 11,
-    "question": "How do I add a persisted data model and query it from a service in a multi-chapter walkthrough?",
+    "question": "How do I add a new persisted entity to the schema and return its records from a service endpoint?",
     "api": "changed",
     "pages": {
       "old": ["tutorials/workspace/03-workspace-data", "tutorials/storefront/02-catalog-service"],
@@ -93,13 +93,13 @@
   {
     "id": "g11-q08",
     "group": 11,
-    "question": "How do I run an import job and a scheduled cron trigger together in one application?",
+    "question": "How do I combine an import job handler with a scheduled trigger that enqueues it on a cadence?",
     "api": "same",
     "pages": {
       "old": ["tutorials/erp-sync/02-import-job", "tutorials/erp-sync/04-queue-and-cron"],
       "new": ["learn/members/02"]
     },
-    "facts": ["defineJobHandler"],
+    "facts": ["defineJobHandler", "defineScheduledTrigger", "enqueueJob"],
     "removed": [],
     "compile": false
   }

@@ -15,26 +15,26 @@
   {
     "id": "g02-q02",
     "group": 2,
-    "question": "How do I schedule a delayed timeout event inside a long-running workflow?",
+    "question": "How do I emit a delayed timeout message from a workflow handler rather than attaching a cron schedule?",
     "api": "same",
     "pages": {
       "old": ["durable-workflows/sagas"],
       "new": ["guides/workflows/undo-and-time-out", "guides/workflows/coordinate-steps"]
     },
-    "facts": ["defineSaga", "schedule("],
+    "facts": ["schedule(", "scheduled", "scheduler"],
     "removed": [],
     "compile": true
   },
   {
     "id": "g02-q03",
     "group": 2,
-    "question": "How do I publish ordered entity updates from a service so connected browsers receive missed events after reconnecting?",
+    "question": "How do I publish ordered entity updates from a service so reconnecting browsers catch up from their last committed position?",
     "api": "same",
     "pages": {
       "old": ["durable-workflows/streams", "durable-workflows/how-to/publish-a-durable-stream"],
       "new": ["guides/live-data/publish-changes"]
     },
-    "facts": ["defineStreamSchema", "upsert", "flush"],
+    "facts": ["defineStreamSchema", "upsert", "flush", "offset"],
     "removed": [],
     "compile": true
   },
@@ -67,26 +67,26 @@
   {
     "id": "g02-q06",
     "group": 2,
-    "question": "Which queue brokers are auto-detected by createQueue and how do I select PostgreSQL instead?",
+    "question": "Which broker backends are detected automatically for queues, what is the local fallback, and how do I force PostgreSQL?",
     "api": "same",
     "pages": {
       "old": ["data-persistence/how-to/choose-a-queue-provider", "data-persistence/kv-queues-cron"],
       "new": ["guides/data/keep-short-lived-state"]
     },
-    "facts": ["createQueue", "QueueProvider", "PostgreSQL", "RabbitMQ", "Redis"],
+    "facts": ["createQueue", "QueueProvider", "RabbitMQ", "Redis", "Deno KV", "PostgreSQL"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g02-q07",
     "group": 2,
-    "question": "How do I authorize a browser client before letting it subscribe to a durable stream?",
+    "question": "How do I authorize a browser client on the server before admitting its subscription to a durable stream?",
     "api": "same",
     "pages": {
       "old": ["durable-workflows/how-to/authorize-a-durable-stream"],
       "new": ["guides/live-data/show-live-rows"]
     },
-    "facts": ["401", "403"],
+    "facts": ["defineStreamEndpoint", "bindStreamProxy", "authorize"],
     "removed": [],
     "compile": false
   },
@@ -99,7 +99,7 @@
       "old": ["durable-workflows/streams"],
       "new": ["guides/live-data/show-live-rows"]
     },
-    "facts": ["buildStreamUrl", "defineStreamSchema"],
+    "facts": ["createNetScriptStreamEventSourceV1", "offset"],
     "removed": [],
     "compile": true
   }

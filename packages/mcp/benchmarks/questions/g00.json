@@ -2,20 +2,20 @@
   {
     "id": "g00-q01",
     "group": 0,
-    "question": "How do I scaffold a new project with Postgres and start the local workspace for the first time?",
+    "question": "How do I create a new workspace configured for Postgres and bring up the local services for the first time?",
     "api": "same",
     "pages": {
       "old": ["quickstart"],
       "new": ["start/create-a-project"]
     },
-    "facts": ["netscript init", "aspire:start"],
+    "facts": ["netscript init", "--db postgres", "aspire:start"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g00-q02",
     "group": 0,
-    "question": "My first local start failed with A task was canceled. What caused the timeout and how do I allow more time?",
+    "question": "My first local startup timed out while preparing containers. Which wrapper task allows longer startup time and which environment variable raises the limit?",
     "api": "same",
     "pages": {
       "old": ["quickstart"],
@@ -28,7 +28,7 @@
   {
     "id": "g00-q03",
     "group": 0,
-    "question": "How do I apply a built-in visual preset across every page in my web app without editing each component?",
+    "question": "How do I apply a built-in visual theme across every page in my web app without editing each component?",
     "api": "same",
     "pages": {
       "old": ["web-layer/how-to/theme-your-app"],
@@ -41,26 +41,26 @@
   {
     "id": "g00-q04",
     "group": 0,
-    "question": "How do I run work outside an HTTP request so a crash does not drop it and retries do not repeat side effects?",
+    "question": "How do I run work outside an HTTP request so a crash does not drop it and repeated deliveries do not duplicate side effects?",
     "api": "same",
     "pages": {
       "old": ["background-processing/workers"],
       "new": ["guides/jobs/run-a-job"]
     },
-    "facts": ["defineJobHandler", "idempotencyKey", "createSuccessResult"],
+    "facts": ["defineJobHandler", "idempotencyKey", "createSuccessResult", ["at-least-once", "run twice"]],
     "removed": [],
     "compile": true
   },
   {
     "id": "g00-q05",
     "group": 0,
-    "question": "What state survives when a worker or workflow process restarts halfway through a multi-step flow?",
+    "question": "Which workflow state survives a process restart and what is lost if it is kept only in memory?",
     "api": "same",
     "pages": {
       "old": ["explanation/durability-model"],
       "new": ["concepts/durability"]
     },
-    "facts": ["defineSaga", "compensate"],
+    "facts": ["defineSaga", ["durable store", "persisted state", "checkpoint"], ["in-memory", "process memory", "local state"]],
     "removed": [],
     "compile": false
   },

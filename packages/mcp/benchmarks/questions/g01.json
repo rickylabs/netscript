@@ -41,65 +41,65 @@
   {
     "id": "g01-q04",
     "group": 1,
-    "question": "How do I restrict network, filesystem, and environment permissions for a subprocess task run by a worker?",
+    "question": "How do I restrict network, filesystem, and environment permissions for a Deno task run by a worker?",
     "api": "same",
     "pages": {
       "old": ["background-processing/how-to/restrict-worker-task-permissions", "background-processing/polyglot-tasks"],
       "new": ["concepts/process-isolation", "guides/jobs/run-a-python-task"]
     },
-    "facts": ["permissions", "defineTask"],
+    "facts": [".permissions(", "net", "read", "env"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g01-q05",
     "group": 1,
-    "question": "How are contracts, services, web apps, and workers arranged across folders in a generated workspace?",
+    "question": "How are web apps, versioned contracts, services, plugins, and worker entrypoints laid out in a scaffolded workspace?",
     "api": "same",
     "pages": {
-      "old": ["explanation/architecture", "orchestration-runtime/cli-scaffold"],
+      "old": ["quickstart", "orchestration-runtime/cli-scaffold", "explanation/architecture"],
       "new": ["start/project-structure"]
     },
-    "facts": ["contracts", "services", "apps"],
+    "facts": ["apps/", "contracts/versions/v1/", "services/", "plugins/", "workers/mod.ts"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g01-q06",
     "group": 1,
-    "question": "How do I sign outbound webhook requests and check timestamp skew so receivers reject replayed payloads?",
+    "question": "Which headers and replay checks protect outbound webhook deliveries from forged or replayed requests?",
     "api": "same",
     "pages": {
       "old": ["orchestration-runtime/how-to/outbound-webhooks"],
       "new": ["guides/jobs/receive-a-webhook"]
     },
-    "facts": ["secretReference", "signature"],
+    "facts": ["webhook-id", "webhook-timestamp", "webhook-signature", "secretReference"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g01-q07",
     "group": 1,
-    "question": "When should I use a background job instead of running the work inside an HTTP service handler?",
+    "question": "When should deferrable work move from an HTTP handler into a background job based on latency and retry needs?",
     "api": "same",
     "pages": {
       "old": ["background-processing/workers", "background-processing"],
       "new": ["guides/jobs"]
     },
-    "facts": ["defineJobHandler", "enqueueJob"],
+    "facts": ["defineJobHandler", "enqueueJob", ["retries", "retry"], ["latency", "outside the request", "request-serving"]],
     "removed": [],
     "compile": false
   },
   {
     "id": "g01-q08",
     "group": 1,
-    "question": "How does a polyglot task return structured data from its subprocess back to the worker?",
+    "question": "How does a script started by a worker return a structured result back to the caller?",
     "api": "same",
     "pages": {
       "old": ["background-processing/polyglot-tasks", "background-processing/how-to/run-a-polyglot-task"],
       "new": ["guides/jobs/run-a-python-task", "concepts/process-isolation"]
     },
-    "facts": ["defineTask", "entrypoint"],
+    "facts": ["stdout", ["last line", "final line"], "JSON"],
     "removed": [],
     "compile": false
   }

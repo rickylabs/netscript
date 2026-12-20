@@ -15,26 +15,26 @@
   {
     "id": "g08-q02",
     "group": 8,
-    "question": "Which authentication backends ship with NetScript and which one starts browser sign-in flows itself?",
+    "question": "Which authentication backends ship with NetScript and which one supports interactive browser sign-in itself?",
     "api": "same",
     "pages": {
       "old": ["identity-access/auth", "identity-access/how-to/add-authentication"],
       "new": ["guides/auth", "guides/auth/sign-in-users"]
     },
-    "facts": ["kv-oauth", "workos", "better-auth"],
+    "facts": ["kv-oauth", "workos", "better-auth", ["backend.interactive", "interactive sign-in", "starts sign-in"]],
     "removed": [],
     "compile": false
   },
   {
     "id": "g08-q03",
     "group": 8,
-    "question": "Why does sign-in return AUTH_PROVIDER_ERROR when I switch to WorkOS or Better Auth?",
+    "question": "Why does browser sign-in fail with HTTP 502 after switching from the default backend to WorkOS or Better Auth?",
     "api": "same",
     "pages": {
-      "old": ["identity-access/auth"],
+      "old": ["identity-access/auth", "identity-access/how-to/add-authentication"],
       "new": ["guides/auth/sign-in-users"]
     },
-    "facts": ["AUTH_PROVIDER_ERROR", "kv-oauth"],
+    "facts": ["backend.interactive", "502", "kv-oauth"],
     "removed": [],
     "compile": false
   },
@@ -80,26 +80,30 @@
   {
     "id": "g08-q07",
     "group": 8,
-    "question": "Which directory servers are supported for live LDAP group checks?",
+    "question": "Which directory servers are supported for live LDAP group checks and which package provides the adapter?",
     "api": "same",
     "pages": {
       "old": ["identity-access/directory", "reference/directory-ldap"],
       "new": ["guides/auth/check-a-directory-group"]
     },
-    "facts": ["Active Directory", "LDAP"],
+    "facts": ["Active Directory", "Samba AD", "@netscript/directory-ldap"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g08-q08",
     "group": 8,
-    "question": "How do I install the auth plugin and configure the default OAuth backend in an existing project?",
+    "question": "Which commands install the auth plugin, select the default OAuth backend, and which environment variable seals its sessions?",
     "api": "same",
     "pages": {
       "old": ["identity-access/how-to/add-authentication"],
       "new": ["guides/auth/sign-in-users"]
     },
-    "facts": ["kv-oauth", "auth"],
+    "facts": [
+      "netscript plugin install @netscript/plugin-auth",
+      "netscript plugin auth backend set kv-oauth",
+      "NETSCRIPT_AUTH_KV_OAUTH_KEY"
+    ],
     "removed": [],
     "compile": false
   }

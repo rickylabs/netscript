@@ -2,13 +2,13 @@
   {
     "id": "g12-q01",
     "group": 12,
-    "question": "How do I install the documentation and tool config for my installed NetScript version into a coding agent workspace?",
+    "question": "How do I install release-matched offline documentation and MCP tool config for a coding agent into my project?",
     "api": "same",
     "pages": {
       "old": ["ai/agent-tooling"],
       "new": ["agents"]
     },
-    "facts": ["netscript agent init", "deno doc"],
+    "facts": ["netscript agent init", "list_docs"],
     "removed": [],
     "compile": false
   },
@@ -93,13 +93,13 @@
   {
     "id": "g12-q08",
     "group": 12,
-    "question": "How does a coding agent verify a feature against running telemetry and logs after editing code?",
+    "question": "Which MCP diagnostic tools let a coding agent inspect recent runs and runtime errors in a running project?",
     "api": "same",
     "pages": {
       "old": ["ai/agent-tooling", "reference/mcp"],
       "new": ["learn/with-an-agent/03", "agents"]
     },
-    "facts": ["netscript agent mcp", "get_doc"],
+    "facts": ["list_runs", "get_run", "get_recent_errors"],
     "removed": [],
     "compile": false
   }

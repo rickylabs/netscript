@@ -41,26 +41,26 @@
   {
     "id": "g09-q04",
     "group": 9,
-    "question": "What happens when a client retries a command with the same idempotency key but a different request payload?",
+    "question": "What error code is returned when a client retries a command with the same idempotency key and a different request payload?",
     "api": "same",
     "pages": {
       "old": ["services-sdk/commands", "services-sdk/command-security"],
       "new": ["guides/apis/accept-retries-safely"]
     },
-    "facts": ["idempotencyKey", "CommandError"],
+    "facts": ["idempotencyKey", "CommandError", "idempotency_key_reuse"],
     "removed": [],
     "compile": false
   },
   {
     "id": "g09-q05",
     "group": 9,
-    "question": "How do I run the outbox relay so committed command events reach downstream consumers reliably?",
+    "question": "How do I configure and drain the PostgreSQL command outbox relay so committed events reach downstream consumers?",
     "api": "same",
     "pages": {
       "old": ["services-sdk/command-relay", "services-sdk/commands"],
       "new": ["guides/apis/accept-retries-safely"]
     },
-    "facts": ["outbox", "relay"],
+    "facts": ["createCommandOutboxRelay", "createPostgresCommandOutboxRelayStore", "drainOnce"],
     "removed": [],
     "compile": false
   },

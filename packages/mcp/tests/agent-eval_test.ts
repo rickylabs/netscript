@@ -390,3 +390,51 @@ Deno.test('open benchmark questions have 8 valid entries per group across g00 to
     assert(question.pages.new.length > 0, `${question.id}: must list expected new pages`);
   }
 });
+
+Deno.test('same-API open questions reject five unrelated technical pages', async () => {
+  const dir = new URL('../benchmarks/questions', import.meta.url).pathname;
+  const questions = await loadQuestions(dir);
+  const unrelatedPages: ReadonlyArray<{ name: string; content: string }> = [
+    {
+      name: 'http-router-notes',
+      content:
+        '# HTTP routing notes\n\nConfigure a small router with path parameters, status codes like 200 and 404, ' +
+        'headers, middleware, cookies, and JSON responses. Keep handlers stateless and test routes locally.\n',
+    },
+    {
+      name: 'sql-indexing-guide',
+      content:
+        '# SQL indexing guide\n\nUse B-tree and GIN indexes on tables with foreign keys, composite keys, ' +
+        'transactions, and query plans. Run EXPLAIN ANALYZE before changing a schema migration.\n',
+    },
+    {
+      name: 'css-layout-primer',
+      content:
+        '# CSS layout primer\n\nCombine flexbox, grid tracks, custom properties, responsive breakpoints, ' +
+        'and focus rings. Keep color contrast readable across light and dark palettes.\n',
+    },
+    {
+      name: 'container-networking',
+      content:
+        '# Container networking\n\nAttach services to a user-defined bridge network, expose ports explicitly, ' +
+        'configure DNS aliases, and run health checks with timeouts and restart limits.\n',
+    },
+    {
+      name: 'typescript-style-guide',
+      content:
+        '# TypeScript style guide\n\nPrefer readonly interfaces, discriminated unions, explicit return types ' +
+        'on exported functions, and strict compiler checks across workspace modules.\n',
+    },
+  ];
+
+  const falsePasses: string[] = [];
+  for (const question of questions) {
+    if (question.api !== 'same') continue;
+    for (const page of unrelatedPages) {
+      if (question.facts.every((fact) => factMatches(page.content, fact))) {
+        falsePasses.push(`${question.id} matched ${page.name}`);
+      }
+    }
+  }
+  assertEquals(falsePasses, [], `Unrelated pages matched answer keys: ${falsePasses.join(', ')}`);
+});

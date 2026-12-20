@@ -1,8 +1,14 @@
 import { assert, assertEquals } from '@std/assert';
-import type { DocQuestion } from '../../../packages/mcp/benchmarks/agent-eval.ts';
-import { compareFrozenQuestions } from './check-questions-freeze.ts';
+import { join } from 'jsr:@std/path@^1';
+import { type DocQuestion, loadQuestions } from '../../../packages/mcp/benchmarks/agent-eval.ts';
+import { checkCopy } from './copy-policy.ts';
+import {
+  compareFrozenQuestions,
+  findJsonIdLines,
+  runFreezeCheck,
+} from './check-questions-freeze.ts';
 
-const baseQuestion: DocQuestion = {
+const sameQuestion: DocQuestion = {
   id: 'g00-q01',
   group: 0,
   question: 'How do I scaffold a new project?',
@@ -13,18 +19,162 @@ const baseQuestion: DocQuestion = {
   compile: false,
 };
 
-Deno.test('compareFrozenQuestions allows unchanged questions and filling in changed facts', () => {
-  const updatedFacts: DocQuestion = { ...baseQuestion, facts: ['netscript init', 'aspire:start'] };
-  assertEquals(compareFrozenQuestions([baseQuestion], [updatedFacts], 'g00.json'), []);
+const pendingChangedQuestion: DocQuestion = {
+  id: 'g00-q02',
+  group: 0,
+  question: 'How do I wire the updated contract builder?',
+  api: 'changed',
+  pages: { old: ['services-sdk/contracts'], new: ['guides/services/create-a-service'] },
+  facts: [],
+  removed: [],
+  compile: true,
+};
+
+Deno.test('compareFrozenQuestions permits only the pending changed-API transition to populated keys', () => {
+  // Unchanged same-API and pending->populated changed-API transition both pass.
+  const populatedChanged: DocQuestion = {
+    ...pendingChangedQuestion,
+    facts: ['defineContract', 'createHandler'],
+    removed: ['legacyCreateContract'],
+  };
+  assertEquals(
+    compareFrozenQuestions(
+      [sameQuestion, pendingChangedQuestion],
+      [sameQuestion, populatedChanged],
+      'g00.json',
+    ),
+    [],
+  );
+
+  // Editing an already-populated changed-API question fails.
+  const editedAgain: DocQuestion = {
+    ...populatedChanged,
+    facts: ['defineContract'],
+  };
+  const secondEditProblems = compareFrozenQuestions(
+    [populatedChanged],
+    [editedAgain],
+    'g00.json',
+  );
+  assertEquals(secondEditProblems.length, 1);
+  assert(secondEditProblems[0]!.message.includes('changed facts'));
 });
 
-Deno.test('compareFrozenQuestions rejects edited wording and deleted questions', () => {
-  const edited: DocQuestion = { ...baseQuestion, question: 'How do I create an app?' };
-  const editProblems = compareFrozenQuestions([baseQuestion], [edited], 'g00.json');
-  assertEquals(editProblems.length, 1);
-  assert(editProblems[0].message.includes('text changed'));
+Deno.test('compareFrozenQuestions rejects edits to any frozen field on a same-API question and reports real lines', () => {
+  const mutated: DocQuestion = {
+    id: 'g00-q01',
+    group: 1,
+    question: 'How do I create an app?',
+    api: 'changed',
+    pages: { old: ['other-old'], new: ['other-new'] },
+    facts: ['netscript init', 'extra'],
+    removed: ['oldThing'],
+    compile: true,
+  };
+  const raw = JSON.stringify([pendingChangedQuestion, mutated], null, 2);
+  const lineMap = findJsonIdLines(raw);
+  const problems = compareFrozenQuestions([sameQuestion], [mutated], 'g00.json', lineMap);
+  assertEquals(problems.length, 8);
+  assert(problems.every((p) => p.line > 1), 'expected real line numbers > 1 for second JSON entry');
 
-  const deleteProblems = compareFrozenQuestions([baseQuestion], [], 'g00.json');
+  const deleteProblems = compareFrozenQuestions([sameQuestion], [], 'g00.json');
   assertEquals(deleteProblems.length, 1);
-  assert(deleteProblems[0].message.includes('was deleted'));
+  assert(deleteProblems[0]!.message.includes('was deleted'));
+});
+
+async function git(cwd: string, args: readonly string[]): Promise<void> {
+  const out = await new Deno.Command('git', {
+    args: [...args],
+    cwd,
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  if (!out.success) {
+    throw new Error(`git ${args.join(' ')} failed: ${new TextDecoder().decode(out.stderr)}`);
+  }
+}
+
+Deno.test('runFreezeCheck resolves merge-base, fails closed on missing refs, and enforces freeze in a real git repo', async () => {
+  const repo = await Deno.makeTempDir();
+  try {
+    await git(repo, ['init', '-b', 'next']);
+    await git(repo, ['config', 'user.email', 'test@example.com']);
+    await git(repo, ['config', 'user.name', 'Test User']);
+    await Deno.writeTextFile(join(repo, 'README.md'), 'init\n');
+    await git(repo, ['add', 'README.md']);
+    await git(repo, ['commit', '-m', 'init']);
+
+    // Missing ref MUST fail closed (never PASS).
+    const missingRef = await runFreezeCheck({ repoRoot: repo, baseRef: 'non-existing-review-ref' });
+    assertEquals(missingRef.ok, false);
+    assert(missingRef.message.includes('not found'));
+
+    // Feature branch introducing questions for the first time passes.
+    await git(repo, ['checkout', '-b', 'feat/add-questions']);
+    const qDir = join(repo, 'packages/mcp/benchmarks/questions');
+    await Deno.mkdir(qDir, { recursive: true });
+    const qFile = join(qDir, 'g00.json');
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([sameQuestion, pendingChangedQuestion], null, 2),
+    );
+    await git(repo, ['add', qFile]);
+    await git(repo, ['commit', '-m', 'introduce questions']);
+
+    const intro = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(intro.ok, true);
+    assert(intro.message.includes('initial introduction'));
+
+    // Merge into next, then branch off to test edits.
+    await git(repo, ['checkout', 'next']);
+    await git(repo, ['merge', '--ff-only', 'feat/add-questions']);
+    await git(repo, ['checkout', '-b', 'feat/edit-questions']);
+
+    // Completing pending changed-API facts passes.
+    const completedChanged: DocQuestion = {
+      ...pendingChangedQuestion,
+      facts: ['defineContract'],
+      removed: ['legacyContract'],
+    };
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([sameQuestion, completedChanged], null, 2),
+    );
+    const allowedTransition = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(allowedTransition.ok, true);
+
+    // Mutating same-API facts fails with exact line number.
+    const badSame: DocQuestion = {
+      ...sameQuestion,
+      facts: ['netscript init', 'tampered'],
+    };
+    await Deno.writeTextFile(
+      qFile,
+      JSON.stringify([badSame, completedChanged], null, 2),
+    );
+    const rejected = await runFreezeCheck({ repoRoot: repo, baseRef: 'next' });
+    assertEquals(rejected.ok, false);
+    assertEquals(rejected.problems.length, 1);
+    assert(rejected.problems[0]!.line > 1);
+
+    // Approved mode (CI maintainer label) permits the change.
+    const approved = await runFreezeCheck({ repoRoot: repo, baseRef: 'next', approved: true });
+    assertEquals(approved.ok, true);
+  } finally {
+    await Deno.remove(repo, { recursive: true });
+  }
+});
+
+Deno.test('all 112 open benchmark questions pass copy-policy with zero findings', async () => {
+  const qDir = new URL('../../../packages/mcp/benchmarks/questions', import.meta.url).pathname;
+  const questions = await loadQuestions(qDir);
+  assertEquals(questions.length, 112);
+  const failures: string[] = [];
+  for (const q of questions) {
+    const findings = checkCopy(q.question);
+    if (findings.length > 0) {
+      failures.push(`${q.id}: ${findings.map((f) => f.rule).join(',')}`);
+    }
+  }
+  assertEquals(failures, []);
 });
