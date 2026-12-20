@@ -169,6 +169,11 @@ export async function start(
       // Preact runs the effects of the first render after the next frame.
       if (control?.isConnected) requestAnimationFrame(() => setTimeout(() => control.click()));
     }
+    // Keep the reader's place during theme edits. A new screen starts at its top, before
+    // a link to a particular part of that screen scrolls it into view.
+    if (!failure && root.dataset.previewReady && root.dataset.previewReady !== component) {
+      scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
     resize();
     if (failure) throw failure;
     root.dataset.previewReady = component;

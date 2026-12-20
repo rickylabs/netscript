@@ -807,6 +807,23 @@ test(
   },
 );
 
+test('a screen opens at its top while edits keep the place in the current screen', async ({ page }) => {
+  const root = preview(page);
+  await pick(page, 'screen', 'components');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  await root.evaluate((html) =>
+    html.ownerDocument.defaultView!.scrollTo({ top: 1200, behavior: 'instant' })
+  );
+  await expect.poll(() => root.evaluate((html) => html.scrollTop)).toBeGreaterThan(800);
+  await page.locator('[data-choices="corners"]').selectOption('round');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.corners-round');
+  await expect.poll(() => root.evaluate((html) => html.scrollTop)).toBeGreaterThan(800);
+  await pick(page, 'screen', 'command');
+  await expect(root).toHaveAttribute('data-preview-ready', 'command');
+  await expect.poll(() => root.evaluate((html) => html.scrollTop)).toBe(0);
+  await expect(root.locator('.shop-command-layer input').first()).toBeInViewport();
+});
+
 test('quick settings follow edits, import, individual corner overrides and undo', async ({ page }) => {
   const color = page.locator('#ns-quick-color');
   const corners = page.locator('[data-choices="corners"]');
