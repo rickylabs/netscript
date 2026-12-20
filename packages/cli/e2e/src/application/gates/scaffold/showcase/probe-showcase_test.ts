@@ -1,6 +1,9 @@
 import { assertEquals } from '@std/assert';
 import { renderedOrderActivity } from './probe-showcase.ts';
-import { createShowcaseSuite } from '../../../../../suites/scaffold/showcase-suite.ts';
+import {
+  createAnalyticsSuite,
+  createShowcaseSuite,
+} from '../../../../../suites/scaffold/starter-suites.ts';
 import { GATE } from '../../../../domain/cli-surface.ts';
 
 Deno.test('showcase requires its order in the ready stream panel, excluding scripts and unrelated rows', () => {
@@ -23,14 +26,28 @@ Deno.test('showcase requires its order in the ready stream panel, excluding scri
   );
 });
 
-Deno.test('showcase suite follows init/setup/start without background wiring fixtures', () => {
+Deno.test('the suites of the starters follow init/setup/start without background wiring fixtures', () => {
   assertEquals(createShowcaseSuite().gates.map((gate) => gate.id), [
     GATE.SHOWCASE_INIT,
     GATE.SHOWCASE_SETUP,
     GATE.SHOWCASE_CHECK,
     GATE.SHOWCASE_BUILD,
+    GATE.GENERATED_APP_CHECK,
     GATE.SHOWCASE_START,
     GATE.SHOWCASE_WALKTHROUGH,
+    GATE.CLEANUP_ASPIRE_STOP,
+  ]);
+  const onPostgres = createAnalyticsSuite({ database: 'postgres' }).gates.map((gate) => gate.id);
+  assertEquals(onPostgres.includes(GATE.ANALYTICS_DATABASE), false);
+  assertEquals(createAnalyticsSuite().gates.map((gate) => gate.id), [
+    GATE.ANALYTICS_INIT,
+    GATE.ANALYTICS_SETUP,
+    GATE.ANALYTICS_CHECK,
+    GATE.ANALYTICS_BUILD,
+    GATE.GENERATED_APP_CHECK,
+    GATE.ANALYTICS_START,
+    GATE.ANALYTICS_WALKTHROUGH,
+    GATE.ANALYTICS_DATABASE,
     GATE.CLEANUP_ASPIRE_STOP,
   ]);
 });

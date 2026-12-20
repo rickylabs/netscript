@@ -1,0 +1,58 @@
+/** Robots, device and browser, read from the user agent. */
+import type { DeviceKind } from '../../../../contracts/versions/v1/analytics.contract.ts';
+
+/** Robots that can run the script of a website, and programs that could call the intake. Cubot is a phone. */
+const ROBOT_PATTERN = new RegExp(
+  [
+    '(?<!cu)bot\\b',
+    'crawler',
+    'spider',
+    'slurp',
+    'bingpreview',
+    'mediapartners',
+    'facebookexternalhit',
+    'headless',
+    'phantomjs',
+    'playwright',
+    'puppeteer',
+    'lighthouse',
+    'curl\\/',
+    'wget\\/',
+    'python-',
+    'go-http-client',
+    'node-fetch',
+    'undici',
+  ].join('|'),
+  'i',
+);
+
+/** A browser always says who it is, so a request without a user agent counts as a robot too. */
+export const isRobot = (userAgent: string): boolean =>
+  !userAgent.trim() || ROBOT_PATTERN.test(userAgent);
+
+export function parseUserAgent(userAgent: string): {
+  readonly device: DeviceKind;
+  readonly browser: string;
+} {
+  return {
+    device: detectDevice(userAgent),
+    browser: detectBrowser(userAgent),
+  };
+}
+
+function detectDevice(ua: string): DeviceKind {
+  if (/ipad|tablet|playbook|silk|(?:android(?!.*mobile))/i.test(ua)) return 'tablet';
+  if (/mobile|iphone|ipod|blackberry|opera mini|iemobile|wpdesktop/i.test(ua)) return 'mobile';
+  if (/windows|macintosh|mac os x|linux|cros|x11/i.test(ua)) return 'desktop';
+  return 'other';
+}
+
+function detectBrowser(ua: string): string {
+  // Most browsers also name Chrome or Safari, so the special ones come first.
+  if (/edg(?:e|a|ios)?\//i.test(ua)) return 'Edge';
+  if (/opr\/|opera/i.test(ua)) return 'Opera';
+  if (/firefox\/|fxios\//i.test(ua)) return 'Firefox';
+  if (/chrome\/|crios\//i.test(ua)) return 'Chrome';
+  if (/safari\//i.test(ua)) return 'Safari';
+  return 'Other';
+}

@@ -54,8 +54,12 @@ path	class	owner	disposition
 .llm/tools/docs/fixtures/resolved-plugin-caveats.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/generate-child-health-docs.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/generated-carriers.md	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/grade/grade_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/grade/r6-versions.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/jsdoc-example-corpus_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/publish-carrier-repair.mjs	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/walks_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/walks.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/e2e/prepull-runtime-images_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/e2e/prepull-runtime-images.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/e2e/resolve-postgres-image.cs	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
@@ -114,6 +118,10 @@ docs/architecture/doctrine/07-composition-and-extension.md	doc:doctrine	archival
 docs/architecture/doctrine/09-anti-patterns-and-fitness-functions.md	doc:doctrine	archival	exempt — doctrine changes need their own run
 docs/architecture/doctrine/10-codebase-verdict-and-handoff.md	doc:doctrine	archival	exempt — doctrine changes need their own run
 docs/architecture/doctrine/11-plugin-thinness-and-base-seams.md	doc:doctrine	archival	exempt — doctrine changes need their own run
+docs/content/_data/baseline.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/_data/coverage-owners.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/_data/coverage.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/_data/walks.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/presentation/brand/catalog.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/render.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/results.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
@@ -442,6 +450,7 @@ packages/cli/e2e/src/application/gates/scaffold/service-env/service-env-evidence
 packages/cli/e2e/src/application/gates/scaffold/service-env/service-env-evidence.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/service-env/service-env-gates_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/service-env/verify-service-env.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
+packages/cli/e2e/src/application/gates/scaffold/showcase/probe-analytics.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-showcase_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-showcase.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/validate-aspire-task-traces_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
@@ -468,7 +477,7 @@ packages/cli/e2e/src/presentation/cli/commands/run-command.ts	e2e	S2/S3/S10	runt
 packages/cli/e2e/suites/quickstart/quickstart-walk-suite.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/suites/quickstart/readme-quickstart-suite.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/suites/scaffold/capability-suites.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
-packages/cli/e2e/suites/scaffold/showcase-suite.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
+packages/cli/e2e/suites/scaffold/starter-suites.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/adapters/reporting/pretty-reporter_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/agent/agent-mcp-stdio_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/tests/application/builders/runtime-auth-env_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
@@ -588,7 +597,7 @@ packages/cli/src/kernel/adapters/service/aspire-surface-inventory.ts	cli:other	S
 packages/cli/src/kernel/adapters/service/aspire-surface-renderer.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/service/workspace-mutator_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/service/workspace-mutator.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
-packages/cli/src/kernel/adapters/starters/shop/scaffold-shop.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/src/kernel/adapters/starters/shared/guides.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/templates/scaffold-template-assets.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/kernel/adapters/windows/environment/env-file-content.ts	windows-env	S13	ASPIRE_DASHBOARD_PORT default decision (same as telemetry example)
 packages/cli/src/kernel/adapters/windows/environment/env-file-dashboard_test.ts	windows-env	S13	ASPIRE_DASHBOARD_PORT default decision (same as telemetry example)
@@ -641,6 +650,9 @@ packages/cli/src/kernel/assets/generated/aspire/helpers/installation-secret.ts.t
 packages/cli/src/kernel/assets/generated/workspace/netscript-config-1.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/manifest.ts	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/skills.generated.ts	generated:barrel	derived	deno task gen:assets-barrel; gate check:assets-barrel
+packages/cli/src/kernel/assets/starters/analytics/README.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/analytics/service/main.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/analytics/setup.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shared/app/routes/health.tsx.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shared/service/adapters/mail.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shop/README.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
@@ -887,6 +899,9 @@ packages/fresh/src/runtime/desktop/types.ts	package:other	S4	mention only (servi
 packages/fresh/tests/_fixtures/generated-app.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/kv/adapters/redis/connection.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/kv/tests/auto-detect_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/mcp/benchmarks/questions/g00.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
+packages/mcp/benchmarks/questions/g04.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
+packages/mcp/benchmarks/questions/g13.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/benchmarks/source-material.ts	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/cli.ts	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/deno.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated

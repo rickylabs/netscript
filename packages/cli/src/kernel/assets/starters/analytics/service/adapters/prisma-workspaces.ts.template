@@ -1,0 +1,238 @@
+/** Workspaces, members and invitations on the project database. */
+import type { PrismaClient } from '@database';
+import {
+  type Invitation,
+  type Member,
+  type WorkspaceDetail,
+  WorkspaceRoleSchema,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { MemberChanges, WorkspaceStore } from '../application/workspaces.ts';
+
+function toWorkspaceDetail(
+  workspace: { id: number; slug: string; name: string; createdAt: Date; updatedAt: Date },
+  role: string,
+): WorkspaceDetail {
+  return {
+    id: workspace.id,
+    slug: workspace.slug,
+    name: workspace.name,
+    role: WorkspaceRoleSchema.parse(role),
+    createdAt: workspace.createdAt.toISOString(),
+    updatedAt: workspace.updatedAt.toISOString(),
+  };
+}
+
+function toMember(row: {
+  userId: string;
+  role: string;
+  createdAt: Date;
+  user: { name: string; email: string };
+}): Member {
+  return {
+    userId: row.userId,
+    name: row.user.name,
+    email: row.user.email,
+    role: WorkspaceRoleSchema.parse(row.role),
+    joinedAt: row.createdAt.toISOString(),
+  };
+}
+
+function toInvitation(row: {
+  id: number;
+  workspaceId: number;
+  email: string;
+  role: string;
+  expiresAt: Date;
+  createdAt: Date;
+}): Invitation {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    email: row.email,
+    role: WorkspaceRoleSchema.parse(row.role),
+    expiresAt: row.expiresAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+type Transaction = Pick<
+  PrismaClient,
+  'workspace' | 'workspaceMember' | 'workspaceInvitation'
+>;
+
+/** Until the end of the transaction, every other change of the members waits. */
+const lock = (transaction: Transaction, workspaceId: number) =>
+  transaction.workspace.updateMany({
+    where: { id: workspaceId },
+    data: { updatedAt: new Date() },
+  });
+
+const withPerson = { user: { select: { name: true, email: true } } } as const;
+
+function memberChanges(transaction: Transaction, workspaceId: number): MemberChanges {
+  const member = (userId: string) => ({ workspaceId_userId: { workspaceId, userId } });
+  return {
+    async roleOf(userId) {
+      const row = await transaction.workspaceMember.findUnique({
+        where: member(userId),
+        select: { role: true },
+      });
+      return row && WorkspaceRoleSchema.parse(row.role);
+    },
+    async hasEmail(email) {
+      const where = { workspaceId, user: { email } };
+      return await transaction.workspaceMember.count({ where }) > 0;
+    },
+    countOwners() {
+      return transaction.workspaceMember.count({ where: { workspaceId, role: 'owner' } });
+    },
+    async changeRole(userId, role) {
+      return toMember(
+        await transaction.workspaceMember.update({
+          where: member(userId),
+          data: { role },
+          include: withPerson,
+        }),
+      );
+    },
+    async remove(userId) {
+      await transaction.workspaceMember.delete({ where: member(userId) });
+    },
+    async invite({ email, ...input }) {
+      return toInvitation(
+        await transaction.workspaceInvitation.upsert({
+          where: { workspaceId_email: { workspaceId, email } },
+          create: { workspaceId, email, ...input },
+          update: input,
+        }),
+      );
+    },
+  };
+}
+
+export function createPrismaWorkspaceStore(database: PrismaClient): WorkspaceStore {
+  return {
+    async listForUser(userId) {
+      const rows = await database.workspaceMember.findMany({
+        where: { userId },
+        include: { workspace: { select: { id: true, slug: true, name: true } } },
+        orderBy: [{ workspace: { name: 'asc' } }, { workspaceId: 'asc' }],
+      });
+      return rows.map((row) => ({
+        id: row.workspace.id,
+        slug: row.workspace.slug,
+        name: row.workspace.name,
+        role: WorkspaceRoleSchema.parse(row.role),
+      }));
+    },
+
+    async memberRole(workspaceId, userId) {
+      const row = await database.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        select: { role: true },
+      });
+      return row ? WorkspaceRoleSchema.parse(row.role) : null;
+    },
+
+    async findWorkspace(workspaceId, userId) {
+      const row = await database.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        include: { workspace: true },
+      });
+      return row ? toWorkspaceDetail(row.workspace, row.role) : null;
+    },
+
+    async createWorkspace(userId, { name, slug }) {
+      const workspace = await database.workspace.create({
+        data: {
+          name,
+          slug,
+          members: { create: { userId, role: 'owner' } },
+        },
+      });
+      return toWorkspaceDetail(workspace, 'owner');
+    },
+
+    async renameWorkspace(workspaceId, userId, name) {
+      return await database.$transaction(async (transaction) => {
+        const membership = await transaction.workspaceMember.findUnique({
+          where: { workspaceId_userId: { workspaceId, userId } },
+          select: { role: true },
+        });
+        if (!membership) return null;
+        const workspace = await transaction.workspace.update({
+          where: { id: workspaceId },
+          data: { name },
+        });
+        return toWorkspaceDetail(workspace, membership.role);
+      });
+    },
+
+    async listMembers(workspaceId) {
+      const rows = await database.workspaceMember.findMany({
+        where: { workspaceId },
+        include: withPerson,
+        orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }],
+      });
+      return rows.map(toMember);
+    },
+
+    changeMembers(workspaceId, work) {
+      return database.$transaction(async (transaction) => {
+        await lock(transaction, workspaceId);
+        return await work(memberChanges(transaction, workspaceId));
+      });
+    },
+
+    async listInvitations(workspaceId, now) {
+      const rows = await database.workspaceInvitation.findMany({
+        where: { workspaceId, expiresAt: { gt: now } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      return rows.map(toInvitation);
+    },
+
+    async invitationsFor(email, now) {
+      const rows = await database.workspaceInvitation.findMany({
+        where: { email, expiresAt: { gt: now } },
+        include: { workspace: { select: { name: true } } },
+        orderBy: { id: 'asc' },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        workspaceName: row.workspace.name,
+        role: WorkspaceRoleSchema.parse(row.role),
+        expiresAt: row.expiresAt.toISOString(),
+      }));
+    },
+
+    async revokeInvitation(workspaceId, invitationId) {
+      const { count } = await database.workspaceInvitation.deleteMany({
+        where: { id: invitationId, workspaceId },
+      });
+      return count > 0;
+    },
+
+    async acceptInvitation(invitationId, person, now) {
+      return await database.$transaction(async (transaction) => {
+        const where = { id: invitationId, email: person.email, expiresAt: { gt: now } };
+        const found = await transaction.workspaceInvitation.findFirst({ where });
+        if (!found) return null;
+        await lock(transaction, found.workspaceId);
+        // An owner could change the invitation until now, so only this second look counts.
+        const invitation = await transaction.workspaceInvitation.findFirst({ where });
+        // Taking an invitation back does not wait for the lock. Then there is nothing to remove.
+        const { count } = await transaction.workspaceInvitation.deleteMany({ where });
+        if (!invitation || count === 0) return null;
+        const { workspaceId, role } = invitation;
+        const member = await transaction.workspaceMember.upsert({
+          where: { workspaceId_userId: { workspaceId, userId: person.id } },
+          create: { workspaceId, userId: person.id, role },
+          update: {},
+          include: { workspace: true },
+        });
+        return toWorkspaceDetail(member.workspace, member.role);
+      });
+    },
+  };
+}

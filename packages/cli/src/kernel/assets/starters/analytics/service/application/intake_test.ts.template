@@ -1,0 +1,111 @@
+import { assert, assertEquals, assertNotEquals } from '@std/assert';
+import {
+  CollectInputSchema,
+  type QueuedEvent,
+  QueuedEventSchema,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { createIntake } from './intake.ts';
+
+const VISITOR = {
+  address: '203.0.113.99',
+  userAgent:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+  country: 'CH',
+};
+
+function createFixture() {
+  const clock = { now: new Date('2026-03-10T12:00:00Z') };
+  const queued: QueuedEvent[] = [];
+  const salts = new Map<string, string>();
+  const intake = createIntake({
+    sites: {
+      findByPublicKey: (key) =>
+        Promise.resolve(key === 'acme-key' ? { id: 1, domain: 'acme.example' } : null),
+    },
+    salts: {
+      getOrCreate(day, createSalt) {
+        if (!salts.has(day)) salts.set(day, createSalt());
+        return Promise.resolve(salts.get(day)!);
+      },
+      deleteBefore: () => Promise.resolve(0),
+    },
+    queue: {
+      add(event) {
+        queued.push(event);
+        return Promise.resolve();
+      },
+    },
+    events: {
+      store: () => Promise.reject(new Error('The intake must not write to the database.')),
+    },
+    now: () => clock.now,
+  });
+  return { intake, queued, clock };
+}
+
+const input = (url: string, site = 'acme-key') => ({ site, id: crypto.randomUUID(), url });
+
+Deno.test('a robot, an unknown site and a foreign address count nothing', async () => {
+  const { intake, queued } = createFixture();
+  const page = 'https://acme.example/pricing';
+  const robot = { ...VISITOR, userAgent: 'Googlebot/2.1' };
+  assertEquals(await intake.collect(input(page), robot), false);
+  assertEquals(await intake.collect(input(page, 'another-key'), VISITOR), false);
+  assertEquals(await intake.collect(input('https://evil.example/'), VISITOR), false);
+  assertEquals(queued, []);
+  assertEquals(await intake.collect(input(page), VISITOR), true);
+  assertEquals(queued.length, 1);
+});
+
+Deno.test('the queue gets the time of the service and the hash of the visitor, not the address', async () => {
+  const { intake, queued, clock } = createFixture();
+  await intake.collect({
+    ...input('https://docs.acme.example/guide?token=secret&utm_source=newsletter#top'),
+    referrer: 'https://search.example/find?q=private',
+    name: 'download',
+    properties: { asset: 'guide' },
+  }, VISITOR);
+  await intake.collect({
+    ...input('https://acme.example/'),
+    referrer: 'https://search.example/find?q=private',
+    properties: { left: 'out' },
+  }, VISITOR);
+
+  const [own, view] = queued.map((event) => QueuedEventSchema.parse(event));
+  assertEquals(
+    [own!.kind, own!.path, own!.name, own!.source, own!.properties],
+    ['event', '/guide', 'download', 'newsletter', { asset: 'guide' }],
+  );
+  assertEquals(
+    [view!.kind, view!.path, view!.name, view!.source, view!.properties],
+    ['pageview', '/', null, 'search.example', null],
+  );
+  assertEquals([own!.occurredAt, own!.country], [clock.now.toISOString(), 'CH']);
+  const sent = JSON.stringify(queued);
+  for (const secret of [VISITOR.address, VISITOR.userAgent, 'token', 'private']) {
+    assert(!sent.includes(secret), secret);
+  }
+
+  // The next day has another salt, so the same person gets another hash.
+  clock.now = new Date('2026-03-11T00:00:00Z');
+  await intake.collect(input('https://acme.example/'), VISITOR);
+  assertEquals(own!.visitorHash, view!.visitorHash);
+  assertNotEquals(queued[2]!.visitorHash, own!.visitorHash);
+});
+
+Deno.test('the largest event fits into a message of the queue', async () => {
+  const { intake, queued } = createFixture();
+  // These characters take the most bytes: three each in UTF-8.
+  const wide = (length: number) => '\u6f22'.repeat(length);
+  const largest = CollectInputSchema.parse({
+    ...input(`https://acme.example/?utm_source=${encodeURIComponent(wide(200))}`),
+    name: wide(64),
+    properties: Object.fromEntries(
+      Array.from({ length: 10 }, (_, index) => [`${index}${wide(39)}`, wide(200)]),
+    ),
+  });
+  assertEquals(await intake.collect(largest, VISITOR), true);
+  const { byteLength } = new TextEncoder().encode(JSON.stringify(queued[0]));
+  // Deno KV takes 64 KiB, and the queue adds its own data to the event.
+  assert(byteLength < 32 * 1024, `${byteLength} bytes`);
+});

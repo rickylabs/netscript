@@ -1,0 +1,106 @@
+[
+  {
+    "id": "g03-q01",
+    "group": 3,
+    "question": "How do I declare a typed notification kind and bundle multiple kinds into one contract?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/plugin-notifications-core"],
+      "new": ["guides/notifications/define-a-notification"]
+    },
+    "facts": ["defineNotificationKind", "defineNotificationContract"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g03-q02",
+    "group": 3,
+    "question": "Which email transports are supported and which helper routes outgoing mail per tenant?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/email"],
+      "new": ["guides/notifications/send-email-and-sms"]
+    },
+    "facts": ["@netscript/email", "SMTP", "Resend", "Bird", "createEmailTenantRouter"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q03",
+    "group": 3,
+    "question": "Which helper analyzes SMS message segments and what are the single-part and multipart character limits for GSM-7 and UCS-2?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/sms"],
+      "new": ["guides/notifications/send-email-and-sms"]
+    },
+    "facts": ["analyzeSmsSegments", "160", "70", "153", "67"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q04",
+    "group": 3,
+    "question": "Which signing algorithm, auth scheme, and payload encryption format secure browser push messages?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/push-webpush"],
+      "new": ["guides/notifications/send-push"]
+    },
+    "facts": ["VAPID", "ES256", "aes128gcm"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q05",
+    "group": 3,
+    "question": "Which provider factory and credential type send mobile push notifications through Firebase Cloud Messaging?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/push-fcm", "reference/plugin-notifications"],
+      "new": ["guides/notifications/send-push"]
+    },
+    "facts": ["createFcmProvider", "FcmServiceAccountCredentials"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q06",
+    "group": 3,
+    "question": "How do I copy a UI button component into my web app source from a specific project root so I can edit it?",
+    "api": "same",
+    "pages": {
+      "old": ["quickstart", "web-layer/fresh-ui", "web-layer/how-to/customize-fresh-ui", "cli-reference", "reference/cli/commands"],
+      "new": ["guides/ui/add-a-component"]
+    },
+    "facts": ["netscript ui:add", "--project-root", ["copy-source", "component source", "copied into"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q07",
+    "group": 3,
+    "question": "Where should I store custom design token overrides and which command rebuilds the generated stylesheet?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/theme-your-app", "web-layer/how-to/upgrade-tokens-v2", "reference/cli/commands"],
+      "new": ["guides/ui/make-your-own-theme"]
+    },
+    "facts": ["tokens/semantic.tokens.json", "tokens.config.json", "\"override\"", "netscript tokens build"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g03-q08",
+    "group": 3,
+    "question": "Where can I inspect the design tokens and composition rules in a running scaffolded web app?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/customize-fresh-ui", "web-layer/fresh-ui", "quickstart"],
+      "new": ["guides/ui/change-a-component"]
+    },
+    "facts": ["/design/tokens", "/design/composition"],
+    "removed": [],
+    "compile": false
+  }
+]

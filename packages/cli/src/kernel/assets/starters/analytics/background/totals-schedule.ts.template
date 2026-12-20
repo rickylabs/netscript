@@ -1,0 +1,22 @@
+import { defineScheduledTrigger, enqueueJob } from '@netscript/plugin-triggers-core/builders';
+import type { JobDefinition } from '@netscript/plugin-workers-core';
+
+const buildTotals = {
+  id: 'build-totals' as JobDefinition<'build-totals'>['id'],
+  name: 'Build analytics totals',
+  topic: 'default',
+} satisfies JobDefinition<'build-totals'>;
+
+/** A report of today is at most a minute behind. */
+export const totalsSchedule = defineScheduledTrigger(
+  () => Promise.resolve([enqueueJob(buildTotals, { payload: {} })]),
+  {
+    id: 'totals-schedule',
+    description: 'Builds the totals of changed days and deletes old salts.',
+    cron: '* * * * *',
+    timezone: 'UTC',
+    tags: ['analytics'],
+  },
+);
+
+export default totalsSchedule;

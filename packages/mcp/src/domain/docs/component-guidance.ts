@@ -1,3 +1,4 @@
+import { compareDocsCodePoints } from './docs-corpus-port.ts';
 import type { GuidanceResult } from './guidance-contract.ts';
 import type { IndexedGuidanceSection } from './guidance-parser.ts';
 import { guidanceContentTerms } from './guidance-terms.ts';
@@ -43,10 +44,10 @@ export function componentGuidance(
     if (previous) previous.sections.push(section);
     else candidates.set(section.slug, { alias, sections: [section] });
   }
-  const match =
-    [...candidates.values()].sort((a, b) =>
-      b.alias.length - a.alias.length || a.sections[0]!.slug.localeCompare(b.sections[0]!.slug)
-    )[0];
+  const match = [...candidates.values()].sort((a, b) =>
+    b.alias.length - a.alias.length ||
+    compareDocsCodePoints(a.sections[0]!.slug, b.sections[0]!.slug)
+  )[0];
   if (!match) return undefined;
   const preferred = /keyboard|shortcut/i.test(intent)
     ? 'keyboard'
@@ -59,7 +60,7 @@ export function componentGuidance(
     : 'usage-and-examples';
   const ordered = [...match.sections].sort((a, b) =>
     Number(b.section === preferred) - Number(a.section === preferred) ||
-    a.level - b.level || a.section.localeCompare(b.section)
+    a.level - b.level || compareDocsCodePoints(a.section, b.section)
   );
   return {
     intent: guidanceOneLine(intent),
@@ -73,7 +74,7 @@ export function componentGuidance(
 }
 
 function words(value: string): string {
-  return ' ' + value.toLocaleLowerCase().replace(/[^\p{Letter}\p{Number}]+/gu, ' ').trim() + ' ';
+  return ' ' + value.toLowerCase().replace(/[^\p{Letter}\p{Number}]+/gu, ' ').trim() + ' ';
 }
 
 /** Recognize the generated reference namespace independently of optional corpus slug prefixes. */

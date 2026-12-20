@@ -1,0 +1,69 @@
+import { assertEquals, assertMatch, assertRejects } from '@std/assert';
+import type { Site } from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { AnalyticsValidationError } from './errors.ts';
+import { createSites, type SiteStore } from './sites.ts';
+
+function createMemorySiteStore(): SiteStore {
+  let nextId = 1;
+  const rows = new Map<number, Site>();
+
+  return {
+    list(workspaceId) {
+      return Promise.resolve([...rows.values()].filter((site) => site.workspaceId === workspaceId));
+    },
+    create(workspaceId, { name, domain, publicKey }) {
+      const duplicate = [...rows.values()].some(
+        (site) => site.workspaceId === workspaceId && site.domain === domain,
+      );
+      if (duplicate) return Promise.resolve({ ok: false, reason: 'duplicate-domain' });
+      const site: Site = {
+        id: nextId++,
+        workspaceId,
+        name,
+        domain,
+        publicKey,
+        createdAt: '2026-03-10T10:00:00.000Z',
+      };
+      rows.set(site.id, site);
+      return Promise.resolve({ ok: true, site });
+    },
+    update(workspaceId, siteId, { name, domain }) {
+      const existing = rows.get(siteId);
+      if (!existing || existing.workspaceId !== workspaceId) {
+        return Promise.resolve({ ok: false, reason: 'not-found' });
+      }
+      const duplicate = [...rows.values()].some(
+        (site) => site.workspaceId === workspaceId && site.id !== siteId && site.domain === domain,
+      );
+      if (duplicate) return Promise.resolve({ ok: false, reason: 'duplicate-domain' });
+      const updated = { ...existing, name, domain };
+      rows.set(siteId, updated);
+      return Promise.resolve({ ok: true, site: updated });
+    },
+    remove(workspaceId, siteId) {
+      const existing = rows.get(siteId);
+      if (!existing || existing.workspaceId !== workspaceId) return Promise.resolve(false);
+      rows.delete(siteId);
+      return Promise.resolve(true);
+    },
+  };
+}
+
+Deno.test('site creation generates a public key and rejects duplicate domains within a workspace', async () => {
+  const sites = createSites(createMemorySiteStore());
+  const created = await sites.create(1, { name: 'Acme', domain: 'ACME.EXAMPLE' });
+  assertEquals(created.domain, 'acme.example');
+  assertMatch(created.publicKey, /^site_[0-9a-f]{24}$/);
+
+  await assertRejects(
+    () => sites.create(1, { name: 'Duplicate', domain: 'acme.example' }),
+    AnalyticsValidationError,
+    'already exists',
+  );
+  // Another workspace can track the same domain independently.
+  const otherWorkspace = await sites.create(2, { name: 'Acme copy', domain: 'acme.example' });
+  assertEquals(otherWorkspace.workspaceId, 2);
+  // Updating or removing with the wrong workspaceId fails cleanly.
+  assertEquals(await sites.update(2, created.id, { name: 'Hacked', domain: 'x.example' }), null);
+  assertEquals(await sites.remove(2, created.id), false);
+});

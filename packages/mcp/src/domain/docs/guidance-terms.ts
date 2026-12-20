@@ -49,7 +49,7 @@ export function normalizeGuidanceToken(value: string): string {
 
 /** Split text into words carrying their literal and stemmed forms. */
 export function guidanceTerms(value: string): GuidanceTerm[] {
-  return (value.toLocaleLowerCase().match(/[\p{Letter}\p{Number}]+/gu) ?? [])
+  return (value.toLowerCase().match(/[\p{Letter}\p{Number}]+/gu) ?? [])
     .map((text) => ({
       text,
       literal: literalGuidanceToken(text),

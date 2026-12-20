@@ -1,0 +1,209 @@
+/** The overview, the live view, funnels and the list of own events. */
+import type {
+  CustomEvent,
+  EventListInput,
+  EventListOutput,
+  Funnel,
+  FunnelReport,
+  LiveReport,
+  OverviewReport,
+  ReportDays,
+  SiteFigures,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { buildFunnelReport, countSteps } from '../domain/funnel.ts';
+import {
+  buildLiveReport,
+  buildOverviewReport,
+  liveWindowStart,
+  type PeriodTotalsData,
+  reportPeriods,
+} from '../domain/report.ts';
+import { utcDay } from '../domain/visitor.ts';
+import { type StoredEventRecord, summarizeDay } from '../domain/visits.ts';
+import { AnalyticsValidationError } from './errors.ts';
+
+const DAY_MS = 24 * 60 * 60_000;
+/** How many full days the list of sites covers. */
+const SITE_FIGURE_DAYS = 7;
+
+export interface EventCursor {
+  readonly occurredAt: Date;
+  readonly eventId: string;
+}
+
+/** Every method takes the workspace, so the number of a site alone gives nobody its data. */
+export interface ReportStore {
+  /** The totals of every site in the workspace. Days without visits are missing. */
+  siteTotals(workspaceId: number, fromDay: string, toDay: string): Promise<
+    readonly {
+      readonly siteId: number;
+      readonly day: string;
+      readonly visitors: number;
+      readonly pageViews: number;
+    }[]
+  >;
+  siteExists(workspaceId: number, siteId: number): Promise<boolean>;
+  periodTotals(
+    workspaceId: number,
+    siteId: number,
+    fromDay: string,
+    toDay: string,
+    includeHourly: boolean,
+  ): Promise<PeriodTotalsData>;
+  dayEvents(
+    workspaceId: number,
+    siteId: number,
+    day: string,
+    until: Date,
+  ): Promise<readonly StoredEventRecord[]>;
+  eventsSince(
+    workspaceId: number,
+    siteId: number,
+    from: Date,
+  ): Promise<readonly StoredEventRecord[]>;
+  findFunnel(workspaceId: number, siteId: number, funnelId: number): Promise<Funnel | null>;
+  listCustomEvents(
+    workspaceId: number,
+    siteId: number,
+    options: {
+      readonly name?: string;
+      readonly limit: number;
+      readonly cursor?: EventCursor;
+    },
+  ): Promise<{
+    readonly rows: readonly CustomEvent[];
+    readonly names: readonly string[];
+    readonly hasMore: boolean;
+  }>;
+}
+
+export function encodeEventCursor(
+  event: { readonly occurredAt: string; readonly eventId: string },
+): string {
+  return `${event.occurredAt}|${event.eventId}`;
+}
+
+export function decodeEventCursor(raw: string): EventCursor {
+  const [time = '', eventId = ''] = raw.split('|');
+  const occurredAt = new Date(time);
+  const cursor = { occurredAt, eventId };
+  const isOwn = !Number.isNaN(occurredAt.getTime()) &&
+    encodeEventCursor({ occurredAt: occurredAt.toISOString(), eventId }) === raw;
+  if (isOwn && eventId) return cursor;
+  throw new AnalyticsValidationError('This cursor did not come from the list.', 'cursor');
+}
+
+export function createReports(store: ReportStore, now: () => Date = () => new Date()) {
+  return {
+    /** Only sites with visits in one of the two periods have a row. */
+    async sites(workspaceId: number): Promise<SiteFigures> {
+      const dayBefore = (days: number) => utcDay(new Date(now().getTime() - days * DAY_MS));
+      const start = dayBefore(SITE_FIGURE_DAYS);
+      const rows = await store.siteTotals(
+        workspaceId,
+        dayBefore(2 * SITE_FIGURE_DAYS),
+        dayBefore(1),
+      );
+      const figures = new Map<number, SiteFigures['data'][number]>();
+      for (const { siteId, day, visitors, pageViews } of rows) {
+        const site = figures.get(siteId) ??
+          { siteId, dailyVisitors: { value: 0, before: 0 }, pageViews: { value: 0, before: 0 } };
+        const period = day >= start ? 'value' : 'before';
+        site.dailyVisitors[period] += visitors;
+        site.pageViews[period] += pageViews;
+        figures.set(siteId, site);
+      }
+      return { days: SITE_FIGURE_DAYS, data: [...figures.values()] };
+    },
+
+    async overview(
+      workspaceId: number,
+      siteId: number,
+      days: ReportDays,
+    ): Promise<OverviewReport | null> {
+      if (!(await store.siteExists(workspaceId, siteId))) return null;
+      const periods = reportPeriods(days, now());
+      const includeHourly = days === 1;
+
+      const fullBeforeEndDay = days > 1
+        ? utcDay(new Date(periods.before.to.getTime() - DAY_MS))
+        : null;
+
+      const [current, fullBefore, partialEvents] = await Promise.all([
+        store.periodTotals(
+          workspaceId,
+          siteId,
+          periods.current.fromDay,
+          periods.current.toDay,
+          includeHourly,
+        ),
+        fullBeforeEndDay
+          ? store.periodTotals(
+            workspaceId,
+            siteId,
+            periods.before.fromDay,
+            fullBeforeEndDay,
+            false,
+          )
+          : Promise.resolve<PeriodTotalsData>({ daily: [], hourly: [], breakdowns: [] }),
+        // The period before ends at this time of the day, so its last day comes from the events.
+        store.dayEvents(workspaceId, siteId, periods.before.toDay, periods.before.to),
+      ]);
+
+      const partialSummary = summarizeDay(periods.before.toDay, partialEvents);
+      const before: PeriodTotalsData = {
+        daily: partialEvents.length > 0
+          ? [...fullBefore.daily, partialSummary.total]
+          : fullBefore.daily,
+        hourly: includeHourly ? partialSummary.hourly : [],
+        breakdowns: [...fullBefore.breakdowns, ...partialSummary.breakdowns],
+      };
+
+      return buildOverviewReport({ siteId, days, periods, current, before });
+    },
+
+    async live(workspaceId: number, siteId: number): Promise<LiveReport | null> {
+      if (!(await store.siteExists(workspaceId, siteId))) return null;
+      const current = now();
+      const events = await store.eventsSince(workspaceId, siteId, liveWindowStart(current));
+      return buildLiveReport(siteId, current, events);
+    },
+
+    async funnel(
+      workspaceId: number,
+      siteId: number,
+      funnelId: number,
+      days: ReportDays,
+    ): Promise<FunnelReport | null> {
+      const funnel = await store.findFunnel(workspaceId, siteId, funnelId);
+      if (!funnel) return null;
+      const period = reportPeriods(days, now()).current;
+      const reached = funnel.steps.map(() => 0);
+      // One day after the other, so that a busy site does not fill the memory. No visit crosses midnight.
+      for (let index = 0; index < days; index++) {
+        const day = utcDay(new Date(period.from.getTime() + index * DAY_MS));
+        const events = await store.dayEvents(workspaceId, siteId, day, period.to);
+        countSteps(funnel.steps, events).forEach((visits, step) => reached[step]! += visits);
+      }
+      return buildFunnelReport({ funnel, days, period, reached });
+    },
+
+    async listEvents(input: EventListInput): Promise<EventListOutput | null> {
+      if (!(await store.siteExists(input.workspaceId, input.siteId))) return null;
+      const cursor = input.cursor ? decodeEventCursor(input.cursor) : undefined;
+      const { rows, names, hasMore } = await store.listCustomEvents(
+        input.workspaceId,
+        input.siteId,
+        { name: input.name, limit: input.limit, cursor },
+      );
+      const last = rows.at(-1);
+      return {
+        data: [...rows],
+        names: [...names],
+        nextCursor: hasMore && last ? encodeEventCursor(last) : null,
+      };
+    },
+  };
+}
+
+export type Reports = ReturnType<typeof createReports>;
