@@ -3,7 +3,7 @@
  * @layer 2
  * @depends theme-seed
  * @description Table of keys and values to edit, for example environment variables. A row can be
- * secret, and double or invalid keys are marked.
+ * secret, and duplicate or invalid keys are marked.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';

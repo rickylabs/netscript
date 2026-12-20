@@ -2,7 +2,8 @@
  * @component Search
  * @layer 2
  * @depends theme-seed
- * @description Field in the top bar that opens the command palette and shows its shortcut.
+ * @description Button that looks like a search field and shows a shortcut. Your app opens the
+ * command palette with it.
  */
 
 import type { ButtonHTMLAttributes, VNode } from 'preact';

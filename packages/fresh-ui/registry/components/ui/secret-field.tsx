@@ -3,7 +3,7 @@
  * @layer 2
  * @depends theme-seed
  * @description Field for a password or a key. It never shows the stored value, and the form says
- * whether to keep, replace or delete it.
+ * whether to keep, replace or clear it.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import {

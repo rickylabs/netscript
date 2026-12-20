@@ -1463,7 +1463,7 @@
     },
     {
       "name": "sheet-styles",
-      "description": "Styles of a sheet that opens from the side of the page.",
+      "description": "Styles of a sheet that opens from the right, or from the bottom on a phone.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -1783,7 +1783,7 @@
     },
     {
       "name": "layout-objects",
-      "description": "CSS classes for page layouts: shell, stack, cluster, grid, sidebar, section, split, toolbar, scroll region and content rail. They have no colors of their own.",
+      "description": "CSS classes for page layouts: shell, stack, cluster, grid, switcher, cover, sidebar, section, split, toolbar, scroll region, content rail and dashboard. Their colors come from the theme.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2307,7 +2307,7 @@
     },
     {
       "name": "citation-chip",
-      "description": "Number in an answer that links to its source.",
+      "description": "Button with a number inside an answer. It selects the source.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -2700,7 +2700,7 @@
     },
     {
       "name": "command-palette",
-      "description": "Search and commands in a dialog that opens with a shortcut. Results stand in groups.",
+      "description": "Search and commands in groups, in a dialog or in the page. Your app opens it, for example with a shortcut.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -2745,7 +2745,7 @@
     },
     {
       "name": "search",
-      "description": "Field in the top bar that opens the command palette and shows its shortcut.",
+      "description": "Button that looks like a search field and shows a shortcut. Your app opens the command palette with it.",
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12"
@@ -2869,7 +2869,7 @@
     },
     {
       "name": "alert",
-      "description": "Message for a part of a page: success, warning, information or error. It stays until it is closed.",
+      "description": "Message for a part of a page, in six tones from neutral to destructive. It stays on the page, and a close button is optional.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3221,7 +3221,7 @@
     },
     {
       "name": "stats-grid",
-      "description": "Key figures in a row of cards, each with a change and its meaning.",
+      "description": "Key figures in a grid of cards, each with an optional change and its meaning.",
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12"
@@ -3305,7 +3305,7 @@
     },
     {
       "name": "data-table",
-      "description": "Table with a header for filters, rows to select, actions and a footer for pages.",
+      "description": "Card around a table, with a header, rows and a footer. Filters, selection and paging come from your app.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3429,7 +3429,7 @@
     },
     {
       "name": "empty-state",
-      "description": "Title, text and action for a list or a page without content.",
+      "description": "Title and content for a list or a page that has nothing to show.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed",
@@ -3758,7 +3758,7 @@
     },
     {
       "name": "desktop-notification",
-      "description": "Preview of a desktop notification with a button that sends it.",
+      "description": "Preview of a desktop notification. An optional button asks the desktop app to send it.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -3883,7 +3883,7 @@
     },
     {
       "name": "desktop-only",
-      "description": "Shows its content only inside the desktop app.",
+      "description": "Shows its content only inside the desktop app. Elsewhere, and until the page is ready, it shows other content that you choose.",
       "author": "NetScript",
       "registryDependencies": [
         "theme-seed"
@@ -3915,7 +3915,7 @@
     },
     {
       "name": "mcp-ui-widget",
-      "description": "Shows an MCP ui:// page in a sandboxed frame with the theme of the app.",
+      "description": "Shows an MCP ui:// page in a sandboxed frame. The page can run scripts and has no access to the app. A change of the theme loads it again.",
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12"
@@ -4143,7 +4143,7 @@
     {
       "name": "button-group",
       "type": "registry:component",
-      "description": "Buttons joined in one row, with optional separators and text.",
+      "description": "Buttons joined in a row or a column, with optional separators and text.",
       "author": "NetScript",
       "files": [
         {
@@ -5998,7 +5998,7 @@
     {
       "name": "file-tree",
       "type": "registry:component",
-      "description": "Folders and files with comments and the owner of each file.",
+      "description": "Read-only list of folders and files, with comments and a mark for owned, generated and guidance files.",
       "author": "NetScript",
       "files": [
         {
@@ -6232,7 +6232,7 @@
     {
       "name": "hero",
       "type": "registry:component",
-      "description": "Start of a page: title, text, actions and a picture beside them.",
+      "description": "Start of a page: title, text, actions and optional content beside or below them.",
       "author": "NetScript",
       "files": [
         {
@@ -6272,7 +6272,7 @@
     {
       "name": "action-bar",
       "type": "registry:component",
-      "description": "Bar with the actions of a page or a selection. It floats above the content or stands in its row.",
+      "description": "Bar with the actions of a page or a selection. It floats at the bottom edge or stays in the page.",
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12"
@@ -6477,7 +6477,7 @@
     {
       "name": "secret-field",
       "type": "registry:component",
-      "description": "Field for a password or a key. It never shows the stored value, and the form says whether to keep, replace or delete it.",
+      "description": "Field for a password or a key. It never shows the stored value, and the form says whether to keep, replace or clear it.",
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12"
@@ -6520,7 +6520,7 @@
     {
       "name": "key-value-editor",
       "type": "registry:component",
-      "description": "Table of keys and values to edit, for example environment variables. A row can be secret, and double or invalid keys are marked.",
+      "description": "Table of keys and values to edit, for example environment variables. A row can be secret, and duplicate or invalid keys are marked.",
       "author": "NetScript",
       "dependencies": [
         "jsr:@netscript/fresh-ui@0.0.12"
@@ -7034,7 +7034,7 @@
       "name": "notification-popover",
       "type": "registry:component",
       "author": "NetScript",
-      "description": "Inbox in a window below the bell.",
+      "description": "Inbox in a popover below the bell.",
       "files": [
         {
           "path": "packages/fresh-ui/registry/components/ui/notification-popover.tsx",

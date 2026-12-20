@@ -2,7 +2,8 @@
  * @component McpUiWidget
  * @layer 3
  * @depends theme-seed
- * @description Shows an MCP ui:// page in a sandboxed frame with the theme of the app.
+ * @description Shows an MCP ui:// page in a sandboxed frame. The page can run scripts and has no
+ * access to the app. A change of the theme loads it again.
  *
  * Renders an `<iframe>` against a caller-supplied, already-resolved `ui://`
  * source — the origin owned by the `@netscript/fresh/ai` sandbox route handler

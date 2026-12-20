@@ -2,7 +2,7 @@
  * @component CitationChip
  * @layer 2
  * @depends theme-seed
- * @description Number in an answer that links to its source.
+ * @description Button with a number inside an answer. It selects the source.
  */
 
 import type { ButtonHTMLAttributes, VNode } from 'preact';

@@ -2,7 +2,7 @@
  * @component ButtonGroup
  * @layer 2
  * @depends theme-seed button
- * @description Buttons joined in one row, with optional separators and text.
+ * @description Buttons joined in a row or a column, with optional separators and text.
  */
 import { toChildArray } from 'preact';
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';

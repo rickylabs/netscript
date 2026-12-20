@@ -2,7 +2,8 @@
  * @component DesktopOnly
  * @layer 2
  * @depends theme-seed
- * @description Shows its content only inside the desktop app.
+ * @description Shows its content only inside the desktop app. Elsewhere, and until the page is
+ * ready, it shows other content that you choose.
  */
 
 import { DEFAULT_DESKTOP_RPC_BINDING } from '@netscript/sdk/desktop';

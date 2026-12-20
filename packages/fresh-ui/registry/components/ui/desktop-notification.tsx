@@ -2,7 +2,8 @@
  * @component DesktopNotification
  * @layer 2
  * @depends theme-seed
- * @description Preview of a desktop notification with a button that sends it.
+ * @description Preview of a desktop notification. An optional button asks the desktop app to send
+ * it.
  */
 
 import type { VNode } from 'preact';

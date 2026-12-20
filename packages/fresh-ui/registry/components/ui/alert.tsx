@@ -2,8 +2,8 @@
  * @component Alert
  * @layer 2
  * @depends theme-seed
- * @description Message for a part of a page: success, warning, information or error. It stays until
- * it is closed.
+ * @description Message for a part of a page, in six tones from neutral to destructive. It stays on
+ * the page, and a close button is optional.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

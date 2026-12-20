@@ -2,7 +2,7 @@
  * @component Hero
  * @layer 2
  * @depends theme-seed, cn
- * @description Start of a page: title, text, actions and a picture beside them.
+ * @description Start of a page: title, text, actions and optional content beside or below them.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

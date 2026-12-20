@@ -2,7 +2,8 @@
  * @component CommandPalette
  * @layer 2
  * @depends theme-seed, kbd, spinner
- * @description Search and commands in a dialog that opens with a shortcut. Results stand in groups.
+ * @description Search and commands in groups, in a dialog or in the page. Your app opens it, for
+ * example with a shortcut.
  */
 import type { VNode } from 'preact';
 import { useEffect, useId, useState } from 'preact/hooks';
