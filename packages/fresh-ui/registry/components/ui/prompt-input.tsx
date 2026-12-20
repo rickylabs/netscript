@@ -2,11 +2,8 @@
  * @component PromptInput
  * @layer 2
  * @depends theme-seed
- * @description Chat composer: an auto-grow textarea over a toolbar of toggle
- * pills (deep research / grounding), a ModelSelector, attach/screenshot/voice
- * affordances, and a send button. With `onSubmit`, the app gets the text. Without
- * it, the browser sends the form with the text, the model and the toggles.
- * Textarea auto-grow is CSS-native and Enter-to-send is an app-island enhancement.
+ * @description Chat field that grows with the text. It supports attachments, tools and a model
+ * choice. The browser sends the form unless the app handles submission.
  */
 
 import type {

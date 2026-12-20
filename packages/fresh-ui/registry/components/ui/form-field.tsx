@@ -2,8 +2,7 @@
  * @component FormField
  * @layer 2
  * @depends Label
- * @description Composed field wrapper for labels, help text, counters and error messaging, and a
- * group for related fields.
+ * @description Label, control, hint and error of one field.
  */
 
 import type { FieldsetHTMLAttributes, HTMLAttributes, VNode } from 'preact';

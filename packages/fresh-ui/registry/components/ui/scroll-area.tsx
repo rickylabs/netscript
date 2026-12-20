@@ -2,7 +2,7 @@
  * @component ScrollArea
  * @layer 2
  * @depends theme-seed, cn
- * @description Named native scrolling viewport with no simulated scrollbar controls.
+ * @description Area that scrolls, with a name for screen readers and keyboard scrolling.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

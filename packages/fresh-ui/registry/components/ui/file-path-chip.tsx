@@ -2,7 +2,7 @@
  * @component FilePathChip
  * @layer 2
  * @depends theme-seed, cn
- * @description Exact copyable path with real clipboard outcomes and stale-result protection.
+ * @description Path of a file with a copy button.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';

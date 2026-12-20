@@ -2,7 +2,7 @@
  * @component CodeBlock
  * @layer 2
  * @depends theme-seed
- * @description Escaped code, file tabs, diff rows and native clipboard feedback. Hydrate for tabs/copy.
+ * @description Code with colors, file tabs, changed lines and a copy button.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';

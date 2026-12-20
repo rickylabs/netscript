@@ -2,7 +2,8 @@
  * @component Alert
  * @layer 2
  * @depends theme-seed
- * @description Persistent feedback banner with optional native dismissal and controlled visibility.
+ * @description Message for a part of a page, in six tones from neutral to destructive. It stays on
+ * the page, and a close button is optional.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

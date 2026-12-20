@@ -2,7 +2,7 @@
  * @component DesktopWindowChrome
  * @layer 2
  * @depends theme-seed
- * @description Accessible title-bar actions for documented Deno Desktop window operations.
+ * @description Title bar of a desktop window with its buttons.
  */
 
 import type { ComponentChildren, VNode } from 'preact';

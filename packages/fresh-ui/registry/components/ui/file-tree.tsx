@@ -2,7 +2,8 @@
  * @component FileTree
  * @layer 2
  * @depends theme-seed, cn
- * @description Read-only native file lists with ownership annotations and caller labels.
+ * @description Read-only list of folders and files, with comments and a mark for owned, generated
+ * and guidance files.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';

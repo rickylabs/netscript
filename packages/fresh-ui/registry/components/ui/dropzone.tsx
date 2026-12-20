@@ -2,8 +2,7 @@
  * @component Dropzone
  * @layer 2
  * @depends theme-seed
- * @description File-drop affordance — a dashed drop target with icon, label,
- * hint, and reusable file ingest for drag-drop, focused paste, and picker input.
+ * @description Area that takes files by drag and drop. A click opens the file dialog.
  */
 
 import type {

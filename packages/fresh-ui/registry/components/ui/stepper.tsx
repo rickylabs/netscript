@@ -2,7 +2,7 @@
  * @component Stepper
  * @layer 2
  * @depends theme-seed
- * @description Ordered progress steps; only actual links participate in native keyboard navigation.
+ * @description Steps of a process with the state of each one, in a row or a column.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';

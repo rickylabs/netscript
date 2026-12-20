@@ -2,7 +2,7 @@
  * @component Card
  * @layer 2
  * @depends theme-seed
- * @description Elevated content surface for dashboard tiles, summaries, and grouped content.
+ * @description Surface with a title, content and a footer for actions.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';
