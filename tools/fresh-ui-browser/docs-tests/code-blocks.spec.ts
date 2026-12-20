@@ -210,6 +210,56 @@ test('code: the copied text has the code alone', async ({ page }) => {
   expect(wrong).not.toContain('TS2345');
 });
 
+test('code: blocks scroll by default and toggle wrap with hanging indentation', async ({ page }) => {
+  const block = blockWith(page, 'MembersContractV1');
+  const pre = block.locator('pre');
+  const wrap = block.getByRole('button', { name: 'Wrap lines' });
+  const longLine = block.locator('.code-block__line').filter({ hasText: 'ALREADY_MEMBER' }).first();
+
+  await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+  await expect(block).not.toHaveAttribute('data-wrap');
+  const scrollMetrics = await longLine.evaluate((el) => ({
+    whiteSpace: getComputedStyle(el).whiteSpace,
+    height: el.getBoundingClientRect().height,
+    lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+  }));
+  expect(scrollMetrics.whiteSpace).toBe('pre');
+  expect(scrollMetrics.height).toBeLessThanOrEqual(scrollMetrics.lineHeight + 2);
+  if (isPhone(page)) {
+    expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      page.viewportSize()!.width,
+    );
+  }
+
+  await wrap.click();
+  await expect(block).toHaveAttribute('data-wrap', '');
+  const scrollBtn = block.getByRole('button', { name: 'Scroll lines' });
+  await expect(scrollBtn).toHaveAttribute('aria-pressed', 'true');
+  const wrapMetrics = await longLine.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      whiteSpace: style.whiteSpace,
+      paddingLeft: parseFloat(style.paddingLeft),
+      textIndent: parseFloat(style.textIndent),
+    };
+  });
+  expect(wrapMetrics.whiteSpace).toBe('pre-wrap');
+  expect(wrapMetrics.textIndent).toBeLessThan(0);
+  expect(wrapMetrics.paddingLeft + wrapMetrics.textIndent).toBeGreaterThan(0);
+
+  const copied = await copiedFrom(page, block);
+  expect(copied).toContain("if (result.isDefined && result.error.code === 'ALREADY_MEMBER') {");
+
+  await scrollBtn.click();
+  await expect(block).not.toHaveAttribute('data-wrap');
+  await expect(block.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  expect(await longLine.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe('pre');
+});
+
 test(
   'code: without a script every file, version and example is readable',
   async ({ browser }, info) => {
