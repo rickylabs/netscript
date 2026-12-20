@@ -131,7 +131,7 @@ export function rank(index: Hit[], query: string): Hit[] {
       score = priority[hit.kind];
     } else if (
       words.length && hit.keywords && words.every((w) => hit.keywords!.toLowerCase().includes(w))
-    ) score = 5;
+    ) score = hit.scope === 'Guides' ? 4.5 : 5;
     else if (name.startsWith(q)) score = 6;
     else if (name.includes(q)) score = 7;
     else continue;
