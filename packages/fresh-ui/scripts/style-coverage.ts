@@ -1,17 +1,23 @@
 /**
  * The coverage list of a component style: `registry/styles/<style>/coverage.json` names every
- * component that somebody looked at in this style, with a fingerprint of its props, parts and CSS.
+ * component that somebody looked at in this style, with a fingerprint of its contract and its CSS.
  *
- * - `styles:check` fails when a component is new, changed or gone since then.
+ * - `styles:check` fails when a component is new, changed or gone since then. It reads the styles that
+ *   a theme names, and a new default value does not count: a style draws every value.
  * - `styles:seen <style> [component ...]` writes the fingerprints after you looked.
  */
-import type { ComponentContract } from '../src/contracts/component-contract.ts';
+import type {
+  ComponentContract,
+  ComponentContractCatalog,
+} from '../src/contracts/component-contract.ts';
 import type { Registry } from '../src/registry/registry-contract.ts';
+import { isSourceStyleItem } from '../src/registry/style-extensions.ts';
+import { normalizeSelector, parseTopLevelCssBlocks } from '../src/tokens/theme/css-syntax.ts';
 
 /** Component name to the fingerprint that somebody looked at. */
 export type StyleCoverage = Readonly<Record<string, string>>;
 
-/** A component with CSS, as it is now. */
+/** A component, or a stylesheet that several components share, as it is now. */
 export interface StyledComponent {
   readonly name: string;
   readonly fingerprint: string;
@@ -23,32 +29,40 @@ export interface StyledComponent {
 const UTILITY_RULE = ":root:where([data-theme='studio-utility']";
 const COMPONENT_PAGE = 'the component page /design-system/components/ of the docs';
 
-/** The rules of a formatted stylesheet that other styles share, without comments and indentation. */
+/** The rules that every style shares, also inside `@media` and `@container`, without comments. */
 export function sharedRules(css: string): readonly string[] {
-  return css.replace(/\/\*[\s\S]*?\*\//g, '').split(/^\}$/m)
-    .map((rule) => rule.replace(/\s+/g, ' ').trim())
-    .filter((rule) => rule !== '' && !rule.startsWith(UTILITY_RULE));
+  return parseTopLevelCssBlocks(css)
+    .filter(({ kind, header }) => kind !== 'comment' && !header.startsWith(UTILITY_RULE))
+    .map(({ kind, raw, header, body }) =>
+      kind === 'at-rule' && body.trim() !== ''
+        ? `${header} { ${sharedRules(body).join(' ')} }`
+        : normalizeSelector(raw)
+    );
 }
 
-/** Fingerprint of everything in a component that a style can draw. Prose does not count. */
+type DrawnContract = Pick<ComponentContract, 'props' | 'parts' | 'attributes' | 'slots'>;
+
+/** Everything in a contract that a style can draw. Callbacks, defaults, prose and plans do not count. */
+function drawnContract({ props, parts, attributes, slots }: DrawnContract): readonly string[][] {
+  const line = (name: string, values: readonly string[] = []) =>
+    [name, ...[...values].sort()].join(' ');
+  return [
+    Object.entries(props).filter(([, { kind }]) => kind !== 'callback')
+      .map(([name, { values }]) => line(name, values)),
+    Object.entries(attributes).map(([name, { values, plannedValues = [] }]) =>
+      line(name, values.filter((value) => !plannedValues.includes(value)))
+    ),
+    parts.filter(({ planned }) => !planned).map(({ name }) => name),
+    slots.map(({ name, part }) => line(name, [part])),
+  ].map((lines) => lines.sort());
+}
+
+/** Fingerprint of a component: its contract and its CSS. */
 export async function fingerprint(
-  contract: Pick<ComponentContract, 'props' | 'parts' | 'attributes' | 'slots'> | undefined,
+  contract: DrawnContract | undefined,
   css: readonly string[],
 ): Promise<string> {
-  const values = (
-    entries: Readonly<Record<string, { readonly values?: readonly string[] }>> = {},
-  ) =>
-    Object.entries(entries).map(([name, { values = [] }]) =>
-      [name, ...[...values].sort()].join(' ')
-    )
-      .sort();
-  const drawn = [
-    values(contract?.props),
-    values(contract?.attributes),
-    contract?.parts.map(({ name }) => name).sort() ?? [],
-    contract?.slots.map(({ name }) => name).sort() ?? [],
-    css.flatMap(sharedRules),
-  ];
+  const drawn = [...contract ? drawnContract(contract) : [], css.flatMap(sharedRules)];
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(JSON.stringify(drawn)),
@@ -72,7 +86,7 @@ export function checkStyleCoverage(
         }. Look at ${place}, then run: ${command(name)}`,
     ),
     ...Object.keys(seen).filter((name) => !known.has(name)).map((name) =>
-      `${style}: "${name}" is no component with CSS any more. Run: ${command(name)}`
+      `${style}: "${name}" is no component any more. Run: ${command(name)}`
     ),
   ];
 }
@@ -95,36 +109,39 @@ async function readScreens(): Promise<ReadonlyMap<string, string>> {
 }
 
 /**
- * Read every item with CSS: components, and the stylesheets that several of them share, such as the
- * one of all form controls. The CSS of the themes is no part of a style.
+ * Read every component that ships, and the stylesheets that several of them share, such as the one
+ * of all form controls. The CSS of the themes and of the styles is no component.
  */
-export async function readStyledComponents(): Promise<readonly StyledComponent[]> {
-  const [registry, contracts, screens]: [
-    Registry,
-    { components: readonly ComponentContract[] },
-    ReadonlyMap<string, string>,
-  ] = await Promise.all([readJson('registry.json'), readJson('contracts.json'), readScreens()]);
-  const components = registry.items
-    .map(({ name, files = [] }) => ({
+export async function readStyledComponents(
+  { items }: Registry,
+): Promise<readonly StyledComponent[]> {
+  const [catalog, screens]: [ComponentContractCatalog, ReadonlyMap<string, string>] = await Promise
+    .all([readJson('contracts.json'), readScreens()]);
+  const contracts = new Map(
+    catalog.components.filter(({ shipped }) => shipped)
+      .map((contract) => [contract.name, contract]),
+  );
+  const sheets = new Map(
+    items.filter((item) => !isSourceStyleItem(item)).map(({ name, files = [] }) => [
       name,
-      css: files.map(({ path }) => path)
+      files.map(({ path }) => path)
         .filter((path) => path.endsWith('.css') && !path.includes('/registry/theme/')).sort(),
-    }))
-    .filter(({ css }) => css.length > 0)
-    .sort((a, b) => a.name < b.name ? -1 : 1);
-  return await Promise.all(components.map(async ({ name, css }) => {
-    const screen = [...screens].find(([, source]) => source.includes(`/${name}.tsx'`))?.[0];
-    return {
-      name,
-      fingerprint: await fingerprint(
-        contracts.components.find((contract) => contract.name === name),
-        await Promise.all(
-          css.map((path) => Deno.readTextFile(new URL(`../../${path}`, packageRoot))),
-        ),
-      ),
-      place: screen ? `the screen "${screen}" of the theme builder` : COMPONENT_PAGE,
-    };
-  }));
+    ]),
+  );
+  const names = [...sheets].filter(([, css]) => css.length > 0).map(([name]) => name);
+  return await Promise.all(
+    [...new Set([...contracts.keys(), ...names])].sort().map(async (name) => {
+      const screen = [...screens].find(([, source]) => source.includes(`/${name}.tsx'`))?.[0];
+      const css = (sheets.get(name) ?? []).map((path) =>
+        Deno.readTextFile(new URL(`../../${path}`, packageRoot))
+      );
+      return {
+        name,
+        fingerprint: await fingerprint(contracts.get(name), await Promise.all(css)),
+        place: screen ? `the screen "${screen}" of the theme builder` : COMPONENT_PAGE,
+      };
+    }),
+  );
 }
 
 const coveragePath = (style: string): URL =>
@@ -139,32 +156,38 @@ async function readCoverage(style: string): Promise<StyleCoverage> {
   }
 }
 
+const readRegistry = (): Promise<Registry> => readJson('registry.json');
+
 /** Check the list of every style that a theme names in `meta.preset.style`. */
-export async function checkStyles(): Promise<readonly string[]> {
-  const registry: Registry = await readJson('registry.json');
+export async function checkStyles(
+  registry?: Registry,
+  readList: (style: string) => Promise<StyleCoverage> = readCoverage,
+): Promise<readonly string[]> {
+  registry ??= await readRegistry();
   const styles = new Set(
     registry.items.map(({ meta }) => (meta?.preset as { style?: string } | undefined)?.style)
       .filter((style) => style !== undefined)
       .map((style) => style.replace(/^style-/, '')),
   );
-  const components = await readStyledComponents();
+  if (styles.size === 0) return [];
+  const components = await readStyledComponents(registry);
   const findings = await Promise.all(
     [...styles].sort().map(async (style) =>
-      checkStyleCoverage(style, await readCoverage(style), components)
+      checkStyleCoverage(style, await readList(style), components)
     ),
   );
   return findings.flat();
 }
 
 async function markSeen(style: string, names: readonly string[]): Promise<void> {
-  const components = await readStyledComponents();
+  const components = await readStyledComponents(await readRegistry());
   const chosen = names.length > 0 ? names : components.map(({ name }) => name);
   const list = { ...await readCoverage(style) };
   for (const name of chosen) {
     const component = components.find((component) => component.name === name);
     if (component) list[name] = component.fingerprint;
     else if (name in list) delete list[name];
-    else throw new Error(`"${name}" is no component with CSS.`);
+    else throw new Error(`"${name}" is no component.`);
   }
   const sorted = Object.entries(list).sort(([a], [b]) => a < b ? -1 : 1);
   await Deno.mkdir(new URL('./', coveragePath(style)), { recursive: true });
@@ -179,7 +202,7 @@ if (import.meta.main) {
   const [command, style, ...names] = Deno.args;
   if (command === 'check') {
     const findings = await checkStyles();
-    console.log(findings.join('\n') || 'Every style covers every component.');
+    console.log(findings.join('\n') || 'Every style that a theme names covers every component.');
     if (findings.length > 0) Deno.exit(1);
   } else if (command === 'seen' && style) {
     await markSeen(style.replace(/^style-/, ''), names);

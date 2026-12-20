@@ -1,4 +1,4 @@
-import { assertEquals, assertNotEquals } from '@std/assert';
+import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import {
   checkStyleCoverage,
   checkStyles,
@@ -6,6 +6,11 @@ import {
   readStyledComponents,
   sharedRules,
 } from '../../scripts/style-coverage.ts';
+import type { Registry } from '../../src/registry/registry-contract.ts';
+
+const registry: Registry = JSON.parse(
+  await Deno.readTextFile(new URL('../../registry.json', import.meta.url)),
+);
 
 const css = `/* The button */
 .ns-btn {
@@ -21,10 +26,22 @@ const css = `/* The button */
 :where(:root[data-theme]:not([data-theme='ns-one'])) .ns-btn {
   gap: var(--ns-space-2);
 }
+
+@media (max-width: 40rem) {
+  .ns-btn {
+    inline-size: 100%;
+  }
+  :root:where([data-theme='studio-utility']) .ns-btn {
+    border-radius: 0;
+  }
+}
 `;
 const contract = {
-  props: { size: { kind: 'enum', values: ['sm', 'md'], description: 'Height.' } },
-  attributes: { 'data-size': { values: ['sm', 'md'] } },
+  props: {
+    size: { kind: 'enum', values: ['sm', 'md'], description: 'Height.' },
+    onPress: { kind: 'callback' },
+  },
+  attributes: { 'data-size': { values: ['sm', 'md', 'lg'], plannedValues: ['lg'] } },
   parts: [{ name: 'root' }, { name: 'label' }],
   slots: [{ name: 'children', part: 'label' }],
 } as const;
@@ -33,44 +50,80 @@ Deno.test('every style that a theme names covers every component', async () => {
   assertEquals(await checkStyles(), []);
 });
 
-Deno.test('every component with CSS says where to look at it', async () => {
-  const components = await readStyledComponents();
+Deno.test('a theme that names a style needs a list with every component', async () => {
+  const components = await readStyledComponents(registry);
+  const named = {
+    ...registry,
+    items: registry.items.map((item) =>
+      item.name === 'theme-cupertino'
+        ? { ...item, meta: { ...item.meta, preset: { style: 'style-cupertino' } } }
+        : item
+    ),
+  };
+  const list = Object.fromEntries(components.map(({ name, fingerprint }) => [name, fingerprint]));
+  assertEquals(await checkStyles(named, () => Promise.resolve(list)), []);
+  const { button: _button, ...rest } = list;
+  const findings = await checkStyles(named, () => Promise.resolve({ ...rest, input: 'before' }));
+  assertEquals(findings.map((line) => /^cupertino: "([^"]+)" (is not|changed)/.exec(line)?.[1]), [
+    'button',
+    'input',
+  ]);
+});
+
+Deno.test('the components are the contracts that ship and the shared stylesheets', async () => {
+  const components = await readStyledComponents(registry);
   const places = new Map(components.map(({ name, place }) => [name, place]));
-  assertEquals(
-    places.get('toast'),
-    'the component page /design-system/components/ of the docs',
-  );
-  assertEquals(places.has('form-control-styles'), true);
-  assertEquals(places.has('theme-cupertino'), false);
-  assertEquals(
-    [...places.values()].some((place) => place.endsWith('" of the theme builder')),
-    true,
-  );
-  assertEquals(new Set(components.map(({ fingerprint }) => fingerprint)).size, components.length);
+  assertEquals(places.get('toast'), 'the component page /design-system/components/ of the docs');
+  for (const name of ['input', 'icon-button', 'dialog', 'form-control-styles']) {
+    assert(places.has(name), name);
+  }
+  for (const name of ['theme-cupertino', 'style-utility']) assert(!places.has(name), name);
+  assert([...places.values()].some((place) => place.endsWith('" of the theme builder')));
+  const withStyle = {
+    ...registry,
+    items: [...registry.items, {
+      name: 'style-cupertino',
+      type: 'registry:style',
+      files: [{
+        path: 'packages/fresh-ui/registry/components/ui/button.css',
+        type: 'registry:file',
+      }],
+      meta: { components: {} },
+    }],
+  } as Registry;
+  assertEquals((await readStyledComponents(withStyle)).length, components.length);
 });
 
 Deno.test('the shared rules leave out comments and the rules of Studio Utility', () => {
   assertEquals(sharedRules(css), [
-    '.ns-btn { padding: var(--ns-space-2);',
-    ":where(:root[data-theme]:not([data-theme='ns-one'])) .ns-btn { gap: var(--ns-space-2);",
+    '.ns-btn { padding: var(--ns-space-2); }',
+    ":where(:root[data-theme]:not([data-theme='ns-one'])) .ns-btn { gap: var(--ns-space-2); }",
+    '@media (max-width: 40rem) { .ns-btn { inline-size: 100%; } }',
   ]);
 });
 
 Deno.test('a fingerprint changes with the look and not with the words', async () => {
   const before = await fingerprint(contract, [css]);
+  const { size } = contract.props;
   const same = [
     fingerprint(contract, [
-      css.replace('The button', 'A button').replace('radius: 0', 'radius: 1px'),
+      css.replace('The button', 'A button').replaceAll('radius: 0', 'radius: 1px'),
     ]),
-    fingerprint({ ...contract, props: { size: { kind: 'enum', values: ['md', 'sm'] } } }, [css]),
+    fingerprint({ ...contract, props: { size: { ...size, values: ['md', 'sm'] } } }, [css]),
+    fingerprint({ ...contract, props: { size: { ...size, default: 'sm' } } }, [css]),
   ];
   const changed = [
     fingerprint(contract, [css.replace('padding', 'margin')]),
     fingerprint(contract, [css.replace('gap', 'column-gap')]),
+    fingerprint(contract, [css.replace('100%', '50%')]),
     fingerprint({ ...contract, parts: [...contract.parts, { name: 'icon' }] }, [css]),
     fingerprint({ ...contract, attributes: { 'data-size': { values: ['sm'] } } }, [css]),
-    fingerprint({ ...contract, props: { size: { kind: 'enum', values: ['sm'] } } }, [css]),
-    fingerprint({ ...contract, slots: [] }, [css]),
+    fingerprint(
+      { ...contract, attributes: { 'data-size': { values: ['sm', 'md', 'lg'] } } },
+      [css],
+    ),
+    fingerprint({ ...contract, props: { size: { ...size, values: ['sm'] } } }, [css]),
+    fingerprint({ ...contract, slots: [{ name: 'children', part: 'root' }] }, [css]),
   ];
   for (const result of same) assertEquals(await result, before);
   for (const result of changed) assertNotEquals(await result, before);
@@ -88,7 +141,7 @@ Deno.test('the check names new, changed and removed components', () => {
     [
       'cupertino: "button" changed since somebody looked at it. Look at the screen "orders" of the theme builder, then run: deno task styles:seen cupertino button',
       'cupertino: "card" is not in the list. Look at the screen "orders" of the theme builder, then run: deno task styles:seen cupertino card',
-      'cupertino: "menu" is no component with CSS any more. Run: deno task styles:seen cupertino menu',
+      'cupertino: "menu" is no component any more. Run: deno task styles:seen cupertino menu',
     ],
   );
 });
