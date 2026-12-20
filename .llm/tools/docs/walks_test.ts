@@ -1,21 +1,38 @@
-import { assertEquals, assertRejects } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import { join } from 'jsr:@std/path@^1';
 import {
   countVisibleWordsWithoutCode,
+  extractVisibleLinks,
+  findAnchorOffset,
   measureWalks,
   normalizeSitePath,
+  resolveVisibleLinkHref,
   type WalkDefinition,
 } from './walks.ts';
 
-Deno.test('normalizeSitePath strips base path, index.html, query and hash', () => {
+Deno.test('normalizeSitePath and resolveVisibleLinkHref handle base path and relative URLs', () => {
   assertEquals(normalizeSitePath('/netscript/quickstart/#verify', '/netscript/'), '/quickstart/');
   assertEquals(normalizeSitePath('/netscript/', '/netscript/'), '/');
   assertEquals(normalizeSitePath('/guides/jobs/index.html?x=1', '/'), '/guides/jobs/');
+
+  assertEquals(
+    resolveVisibleLinkHref('../other/', '/guides/jobs/', '/netscript/'),
+    '/guides/other/',
+  );
+  assertEquals(resolveVisibleLinkHref('./child/', '/guides/', '/netscript/'), '/guides/child/');
+  assertEquals(resolveVisibleLinkHref('/other-app/page/', '/guides/', '/netscript/'), null);
+  assertEquals(resolveVisibleLinkHref('https://example.com/x', '/', '/netscript/'), null);
+  assertEquals(resolveVisibleLinkHref('#local', '/', '/netscript/'), null);
 });
 
-Deno.test('countVisibleWordsWithoutCode strips pre, code, script, style and svg', () => {
+Deno.test('countVisibleWordsWithoutCode excludes hidden elements, sr-only, code, script, style, comments, and svg', () => {
   const html = `
+    <!-- commented words ignored -->
     <p>Start the local stack with <code>deno task aspire:start</code>.</p>
+    <div hidden><p>Hidden attribute words</p></div>
+    <span aria-hidden="true">Aria hidden words</span>
+    <span style="display: none">Display none words</span>
+    <span class="sr-only">Screen reader words</span>
     <pre><code>netscript init my-app --yes</code></pre>
     <svg><text>Diagram label</text></svg>
     <script>const ignored = "words";</script>
@@ -24,43 +41,120 @@ Deno.test('countVisibleWordsWithoutCode strips pre, code, script, style and svg'
   assertEquals(countVisibleWordsWithoutCode(html), 8);
 });
 
-Deno.test('measureWalks counts clicks, pages and visible words deterministically and supports dead ends', async () => {
+Deno.test('extractVisibleLinks ignores HTML comments, data-href, and hidden links', () => {
+  const pageHtml = `<!doctype html><html><body>
+    <nav>
+      <!-- <a href="/netscript/commented/">Commented</a> -->
+      <a data-href="/netscript/data-href/">Not a link</a>
+      <a hidden href="/netscript/hidden-attr/">Hidden</a>
+      <div style="display:none"><a href="/netscript/display-none/">Hidden div</a></div>
+      <a href="/netscript/nav-target/">Nav target</a>
+    </nav>
+    <article class="ns-prose">
+      <p>One two three.</p>
+      <a href="/netscript/article-target/">Article target</a>
+    </article>
+  </body></html>`;
+  const articleHtml =
+    '<p>One two three.</p><a href="/netscript/article-target/">Article target</a>';
+  const links = extractVisibleLinks(pageHtml, articleHtml, '/', '/netscript/');
+  assertEquals(links.has('/commented/'), false);
+  assertEquals(links.has('/data-href/'), false);
+  assertEquals(links.has('/hidden-attr/'), false);
+  assertEquals(links.has('/display-none/'), false);
+  assertEquals(links.get('/nav-target/'), 0);
+  assertEquals(links.get('/article-target/'), 3);
+});
+
+Deno.test('findAnchorOffset matches exact case-sensitive id only and rejects data-id and commented ids', () => {
+  const html = `
+    <!-- <h2 id="target">Commented</h2> -->
+    <h2 data-id="target">Data ID</h2>
+    <h2 id="Target">Wrong Case</h2>
+    <h2 id="real-target">Real Target</h2>
+  `;
+  assertEquals(findAnchorOffset(html, 'target'), -1);
+  assertEquals(findAnchorOffset(html, 'Target') >= 0, true);
+  assertEquals(findAnchorOffset(html, 'real-target') >= 0, true);
+});
+
+Deno.test('measureWalks finds shortest path, breaks ties by words then alphabet, checks anchors/evidence, and proves dead ends', async () => {
   const site = await Deno.makeTempDir();
   try {
-    await Deno.mkdir(join(site, 'quickstart'), { recursive: true });
+    for (const dir of ['a', 'b', 'c', 'd', 'goal', 'tie-a', 'tie-b']) {
+      await Deno.mkdir(join(site, dir), { recursive: true });
+    }
     await Deno.writeTextFile(
       join(site, 'index.html'),
-      `<!doctype html><html><body><article class="ns-prose">
-        <p>Welcome home.</p>
-        <a href="/netscript/quickstart/">Quickstart</a>
-      </article></body></html>`,
+      `<!doctype html><html><body>
+        <nav><a href="/netscript/tie-b/">Tie B</a><a href="/netscript/tie-a/">Tie A</a></nav>
+        <article class="ns-prose">
+          <p>Start.</p>
+          <a href="/netscript/a/">Go A</a>
+          <p>Extra words before B: one two three four five.</p>
+          <a href="/netscript/b/">Go B</a>
+        </article></body></html>`,
+    );
+    // Both /a/ and /b/ reach /goal/ in 2 clicks; /a/ has fewer words (1 word before link on / vs 8).
+    await Deno.writeTextFile(
+      join(site, 'a/index.html'),
+      '<!doctype html><html><body><article class="ns-prose"><a href="../goal/">Goal</a></article></body></html>',
     );
     await Deno.writeTextFile(
-      join(site, 'quickstart/index.html'),
+      join(site, 'b/index.html'),
+      '<!doctype html><html><body><article class="ns-prose"><a href="../goal/">Goal</a></article></body></html>',
+    );
+    // Equal clicks and equal words: alphabetical /tie-a/ wins over /tie-b/.
+    await Deno.writeTextFile(
+      join(site, 'tie-a/index.html'),
+      '<!doctype html><html><body><nav><a href="/netscript/d/">D</a></nav><article class="ns-prose"></article></body></html>',
+    );
+    await Deno.writeTextFile(
+      join(site, 'tie-b/index.html'),
+      '<!doctype html><html><body><nav><a href="/netscript/d/">D</a></nav><article class="ns-prose"></article></body></html>',
+    );
+    await Deno.writeTextFile(
+      join(site, 'd/index.html'),
+      '<!doctype html><html><body><article class="ns-prose"><h2 id="ans">Answer</h2><p>Exact proof token.</p></article></body></html>',
+    );
+    await Deno.writeTextFile(
+      join(site, 'goal/index.html'),
       `<!doctype html><html><body><article class="ns-prose">
-        <h1>Quickstart</h1>
-        <p>Install the tool first.</p>
-        <pre><code>netscript init</code></pre>
+        <h1>Goal</h1>
+        <p>Read two words.</p>
         <h2 id="verify">Verify</h2>
-        <p>After the answer.</p>
+        <p>Run netscript check to verify.</p>
       </article></body></html>`,
     );
 
     const walks: WalkDefinition[] = [
       {
-        id: 'w1',
+        id: 'w-words-tie',
         group: 0,
-        task: 'First run',
+        task: 'Reach goal',
         kind: 'ux-study',
-        old: { start: '/', steps: ['/quickstart/'], answerAnchor: 'verify' },
+        old: {
+          start: '/',
+          requiredPages: ['/goal/'],
+          answerAnchor: 'verify',
+          answerEvidence: ['netscript check'],
+        },
         new: null,
       },
       {
-        id: 'w2',
+        id: 'w-dead-end',
         group: 13,
         task: 'Upgrade',
         kind: 'ux-study',
-        old: { start: '/', steps: [], answerAnchor: null },
+        old: {
+          start: '/',
+          requiredPages: [],
+          answerAnchor: null,
+          deadEndSearch: {
+            requiredTerms: ['upgrade', 'migration-guide'],
+            description: 'No upgrade migration guide exists.',
+          },
+        },
         new: null,
       },
     ];
@@ -73,35 +167,125 @@ Deno.test('measureWalks counts clicks, pages and visible words deterministically
     });
     assertEquals(report.reachedWalks, 1);
     assertEquals(report.deadEnds, 1);
-    assertEquals(report.walks[0], {
-      id: 'w1',
-      group: 0,
-      task: 'First run',
-      kind: 'ux-study',
-      reached: true,
-      clicks: 1,
-      pages: 2,
-      wordsBeforeAnswer: 7,
-      finalPage: '/quickstart/',
-      answerAnchor: 'verify',
-    });
-    assertEquals(report.walks[1].reached, false);
-    assertEquals(report.walks[1].clicks, null);
+    assertEquals(report.walks[0]!.path, ['/', '/a/', '/goal/']);
+    assertEquals(report.walks[0]!.clicks, 2);
+    assertEquals(report.walks[0]!.pages, 3);
+    assertEquals(report.walks[0]!.wordsBeforeAnswer, 5); // "Start." (1) + "Goal Read two words." (4)
+    assertEquals(report.walks[1]!.reached, false);
+    assert((report.walks[1]!.deadEndEvidence?.reachablePagesChecked ?? 0) >= 5);
 
-    const broken: WalkDefinition[] = [
-      {
-        id: 'bad',
+    // Equal clicks and equal visible words break ties alphabetically (/tie-a/ before /tie-b/).
+    const alphaReport = await measureWalks({
+      walks: [{
+        id: 'w-alpha-tie',
         group: 0,
-        task: 'Broken link',
+        task: 'Alphabetical tie break',
         kind: 'new',
-        old: { start: '/', steps: ['/missing/'], answerAnchor: 'verify' },
+        old: {
+          start: '/',
+          requiredPages: ['/d/'],
+          answerAnchor: 'ans',
+          answerEvidence: ['Exact proof token'],
+        },
         new: null,
-      },
-    ];
+      }],
+      siteDir: site,
+      side: 'old',
+      basePath: '/netscript/',
+    });
+    assertEquals(alphaReport.walks[0]!.path, ['/', '/tie-a/', '/d/']);
+
+    // Missing anchor MUST fail (covers the surviving missing-anchor fault!).
     await assertRejects(
-      () => measureWalks({ walks: broken, siteDir: site, side: 'old', basePath: '/netscript/' }),
+      () =>
+        measureWalks({
+          walks: [{
+            id: 'missing-anchor',
+            group: 0,
+            task: 'Missing anchor',
+            kind: 'new',
+            old: { start: '/', requiredPages: ['/goal/'], answerAnchor: 'does-not-exist' },
+            new: null,
+          }],
+          siteDir: site,
+          side: 'old',
+          basePath: '/netscript/',
+        }),
       Error,
-      'no matching href exists',
+      'no matching case-sensitive id',
+    );
+
+    // Missing answer evidence at the anchor MUST fail.
+    await assertRejects(
+      () =>
+        measureWalks({
+          walks: [{
+            id: 'missing-evidence',
+            group: 0,
+            task: 'Wrong endpoint',
+            kind: 'new',
+            old: {
+              start: '/',
+              requiredPages: ['/goal/'],
+              answerAnchor: 'verify',
+              answerEvidence: ['NONEXISTENT_PROOF'],
+            },
+            new: null,
+          }],
+          siteDir: site,
+          side: 'old',
+          basePath: '/netscript/',
+        }),
+      Error,
+      'missing expected answer evidence',
+    );
+
+    // False dead-end claim when a reachable page matches requiredTerms MUST fail!
+    await assertRejects(
+      () =>
+        measureWalks({
+          walks: [{
+            id: 'false-dead-end',
+            group: 0,
+            task: 'False dead end',
+            kind: 'new',
+            old: {
+              start: '/',
+              requiredPages: [],
+              answerAnchor: null,
+              deadEndSearch: {
+                requiredTerms: ['netscript check'],
+                description: 'Should fail because /goal/ has this text.',
+              },
+            },
+            new: null,
+          }],
+          siteDir: site,
+          side: 'old',
+          basePath: '/netscript/',
+        }),
+      Error,
+      'claimed a dead end',
+    );
+
+    // Null endpoint without deadEndSearch MUST fail!
+    await assertRejects(
+      () =>
+        measureWalks({
+          walks: [{
+            id: 'unproved-dead-end',
+            group: 0,
+            task: 'Unproved dead end',
+            kind: 'new',
+            old: { start: '/', requiredPages: [], answerAnchor: null },
+            new: null,
+          }],
+          siteDir: site,
+          side: 'old',
+          basePath: '/netscript/',
+        }),
+      Error,
+      'without a deadEndSearch proof',
     );
   } finally {
     await Deno.remove(site, { recursive: true });

@@ -427,10 +427,14 @@ Each task starts in a fresh copy of the example project without network access. 
 the four docs tools. The test file is added after the agent stops. A run ends after 40 tool calls or 30
 minutes. Both limits are choices of this plan.
 
-**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the links to follow and the
-anchor of the answer in each set. `deno task docs:walks` counts clicks, pages and the visible words above
-the answer, without code. The UX study took its 10 walks by reading the stable site. The script repeats
-them on the baseline build, so both sides are counted the same way. Six walks are new.
+**Walks.** `docs/content/_data/walks.json` lists for each walk the start page, the pages the task needs in
+order, the anchor of the answer and its evidence, or a search proving a dead end when no reachable page
+answers the task. `deno task docs:walks` finds the shortest path over visible links itself on both sides
+with the same code: links in the header, navigation, menus and article text count alike. When two paths
+have the same click count, the one with fewer visible words wins, then alphabetical path order. The tool
+reports the path it found, clicks, pages and visible prose words above the answer, without code. The UX
+study took its 10 walks by reading the stable site. The script repeats them on the baseline build, so both
+sides are counted the same way. Six walks are new.
 
 | Group | Walk |
 | ---: | --- |

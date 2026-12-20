@@ -6,13 +6,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": ["/quickstart/"],
-      "answerAnchor": "verify-your-progress"
+      "requiredPages": ["/quickstart/"],
+      "answerAnchor": "verify-your-progress",
+      "answerEvidence": ["netscript --help"]
     },
     "new": {
       "start": "/",
-      "steps": ["/start/create-a-project/"],
-      "answerAnchor": "check-the-result"
+      "requiredPages": ["/start/create-a-project/"],
+      "answerAnchor": "check-the-result",
+      "answerEvidence": ["aspire"]
     }
   },
   {
@@ -22,13 +24,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": ["/quickstart/"],
-      "answerAnchor": "troubleshooting"
+      "requiredPages": ["/quickstart/"],
+      "answerAnchor": "troubleshooting",
+      "answerEvidence": ["aspire restore", "docker info"]
     },
     "new": {
       "start": "/",
-      "steps": ["/start/create-a-project/"],
-      "answerAnchor": "errors"
+      "requiredPages": ["/start/create-a-project/"],
+      "answerAnchor": "errors",
+      "answerEvidence": ["aspire"]
     }
   },
   {
@@ -38,17 +42,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": [
-        "/how-to/",
-        "/background-processing/workers/",
-        "/background-processing/how-to/tune-worker-runtime/"
-      ],
-      "answerAnchor": "declare-job-retry-and-dead-letter-behavior-with-the-handler"
+      "requiredPages": ["/background-processing/how-to/tune-worker-runtime/"],
+      "answerAnchor": "declare-job-retry-and-dead-letter-behavior-with-the-handler",
+      "answerEvidence": ["maxRetries", "delayMs"]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/jobs/run-a-job/"],
-      "answerAnchor": "retries"
+      "requiredPages": ["/guides/jobs/run-a-job/"],
+      "answerAnchor": "retries",
+      "answerEvidence": ["maxRetries"]
     }
   },
   {
@@ -58,13 +60,15 @@
     "kind": "new",
     "old": {
       "start": "/",
-      "steps": ["/durable-workflows/", "/durable-workflows/sagas/"],
-      "answerAnchor": "minimal-example-an-order-saga-with-compensation"
+      "requiredPages": ["/durable-workflows/sagas/"],
+      "answerAnchor": "minimal-example-an-order-saga-with-compensation",
+      "answerEvidence": [".compensate("]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/workflows/", "/guides/workflows/undo-and-time-out/"],
-      "answerAnchor": "compensation"
+      "requiredPages": ["/guides/workflows/undo-and-time-out/"],
+      "answerAnchor": "compensation",
+      "answerEvidence": ["compensate"]
     }
   },
   {
@@ -74,13 +78,18 @@
     "kind": "new",
     "old": {
       "start": "/",
-      "steps": ["/reference/", "/reference/plugin-notifications-core/"],
-      "answerAnchor": "sub-path-exports"
+      "requiredPages": [],
+      "answerAnchor": null,
+      "deadEndSearch": {
+        "requiredTerms": ["defineNotificationKind("],
+        "description": "No reachable guide or reference page on the baseline site contains a working example showing how to define and send a notification (only sub-path export tables exist)."
+      }
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/notifications/", "/guides/notifications/define-a-notification/"],
-      "answerAnchor": "define-the-kind"
+      "requiredPages": ["/guides/notifications/define-a-notification/"],
+      "answerAnchor": "define-the-kind",
+      "answerEvidence": ["defineNotificationKind"]
     }
   },
   {
@@ -90,13 +99,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": ["/quickstart/"],
-      "answerAnchor": "know-what-you-own"
+      "requiredPages": ["/quickstart/"],
+      "answerAnchor": "know-what-you-own",
+      "answerEvidence": ["[owned]", "[generated]", "[guidance]"]
     },
     "new": {
       "start": "/",
-      "steps": ["/concepts/ownership/"],
-      "answerAnchor": "generated-files"
+      "requiredPages": ["/concepts/ownership/"],
+      "answerAnchor": "generated-files",
+      "answerEvidence": ["generated"]
     }
   },
   {
@@ -106,13 +117,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": ["/how-to/", "/ai/engine/"],
-      "answerAnchor": "tools"
+      "requiredPages": ["/ai/engine/"],
+      "answerAnchor": "tools",
+      "answerEvidence": ["defineAiTool"]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/ai/", "/guides/ai/define-a-tool/"],
-      "answerAnchor": "define-the-tool"
+      "requiredPages": ["/guides/ai/define-a-tool/"],
+      "answerAnchor": "define-the-tool",
+      "answerEvidence": ["defineAiTool"]
     }
   },
   {
@@ -122,20 +135,18 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": [
-        "/how-to/",
+      "requiredPages": [
         "/services-sdk/how-to/add-a-service/",
-        "/services-sdk/how-to/discover-services/",
-        "/tutorials/",
-        "/tutorials/live-dashboard/",
         "/tutorials/live-dashboard/04-definePage-QueryIsland/"
       ],
-      "answerAnchor": "step-2-define-the-page-and-cache-first-resource-pipeline"
+      "answerAnchor": "step-2-define-the-page-and-cache-first-resource-pipeline",
+      "answerEvidence": ["definePage", "withResource"]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/pages/", "/guides/pages/build-a-page/"],
-      "answerAnchor": "load-the-service"
+      "requiredPages": ["/guides/pages/build-a-page/"],
+      "answerAnchor": "load-the-service",
+      "answerEvidence": ["definePage"]
     }
   },
   {
@@ -145,13 +156,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": ["/how-to/", "/services-sdk/sdk/"],
-      "answerAnchor": "constructing-the-client-factory"
+      "requiredPages": ["/services-sdk/sdk/"],
+      "answerAnchor": "constructing-the-client-factory",
+      "answerEvidence": ["createServiceClient", "createQueryFactories"]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/apis/call-a-service/"],
-      "answerAnchor": "options"
+      "requiredPages": ["/guides/apis/call-a-service/"],
+      "answerAnchor": "options",
+      "answerEvidence": ["createServiceClient"]
     }
   },
   {
@@ -161,13 +174,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": ["/how-to/", "/identity-access/auth/"],
-      "answerAnchor": "verify-sessions-from-another-plugins-service"
+      "requiredPages": ["/identity-access/how-to/add-authentication/"],
+      "answerAnchor": "protect-a-plugin-api",
+      "answerEvidence": ["createAuthServiceAuthenticator", "createContractAuthorizer", "authentication: 'required'"]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/auth/", "/guides/auth/protect-an-operation/"],
-      "answerAnchor": "require-a-role"
+      "requiredPages": ["/guides/auth/protect-an-operation/"],
+      "answerAnchor": "require-a-role",
+      "answerEvidence": ["required"]
     }
   },
   {
@@ -177,17 +192,15 @@
     "kind": "new",
     "old": {
       "start": "/",
-      "steps": [
-        "/how-to/",
-        "/data-persistence/database/",
-        "/data-persistence/how-to/database-migration/"
-      ],
-      "answerAnchor": "iterate-on-the-schema"
+      "requiredPages": ["/data-persistence/how-to/database-migration/"],
+      "answerAnchor": "iterate-on-the-schema",
+      "answerEvidence": ["netscript db migrate", "netscript db generate"]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/data/", "/guides/data/add-a-model/"],
-      "answerAnchor": "apply-the-change"
+      "requiredPages": ["/guides/data/add-a-model/"],
+      "answerAnchor": "apply-the-change",
+      "answerEvidence": ["db migrate"]
     }
   },
   {
@@ -197,13 +210,15 @@
     "kind": "new",
     "old": {
       "start": "/",
-      "steps": ["/how-to/", "/orchestration-runtime/how-to/add-a-plugin/"],
-      "answerAnchor": "step-4-verify-the-plugin-is-registered"
+      "requiredPages": ["/orchestration-runtime/how-to/add-a-plugin/"],
+      "answerAnchor": "step-4-verify-the-plugin-is-registered",
+      "answerEvidence": ["netscript plugin list", "netscript plugin doctor"]
     },
     "new": {
       "start": "/",
-      "steps": ["/guides/plugins/", "/guides/plugins/install-a-plugin/"],
-      "answerAnchor": "check-the-result"
+      "requiredPages": ["/guides/plugins/install-a-plugin/"],
+      "answerAnchor": "check-the-result",
+      "answerEvidence": ["plugin"]
     }
   },
   {
@@ -213,17 +228,15 @@
     "kind": "new",
     "old": {
       "start": "/",
-      "steps": [
-        "/tutorials/",
-        "/tutorials/live-dashboard/",
-        "/tutorials/live-dashboard/01-scaffold/"
-      ],
-      "answerAnchor": "verify-your-progress"
+      "requiredPages": ["/tutorials/live-dashboard/01-scaffold/"],
+      "answerAnchor": "verify-your-progress",
+      "answerEvidence": ["aspire start"]
     },
     "new": {
       "start": "/",
-      "steps": ["/learn/members/01/"],
-      "answerAnchor": "check-the-result"
+      "requiredPages": ["/learn/members/01/"],
+      "answerAnchor": "check-the-result",
+      "answerEvidence": ["members"]
     }
   },
   {
@@ -233,13 +246,15 @@
     "kind": "new",
     "old": {
       "start": "/",
-      "steps": ["/how-to/", "/ai/agent-tooling/"],
-      "answerAnchor": "install-into-a-project"
+      "requiredPages": ["/ai/agent-tooling/"],
+      "answerAnchor": "install-into-a-project",
+      "answerEvidence": ["netscript agent init"]
     },
     "new": {
       "start": "/",
-      "steps": ["/agents/"],
-      "answerAnchor": "install"
+      "requiredPages": ["/agents/"],
+      "answerAnchor": "install",
+      "answerEvidence": ["netscript agent init"]
     }
   },
   {
@@ -249,13 +264,15 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": ["/why/", "/comparisons/", "/comparisons/backend/"],
-      "answerAnchor": "choose-a-scenario"
+      "requiredPages": ["/comparisons/backend/"],
+      "answerAnchor": "choose-a-scenario",
+      "answerEvidence": ["order backend", "NetScript"]
     },
     "new": {
       "start": "/",
-      "steps": ["/why/"],
-      "answerAnchor": "when-to-choose-something-else"
+      "requiredPages": ["/why/"],
+      "answerAnchor": "when-to-choose-something-else",
+      "answerEvidence": ["Fresh"]
     }
   },
   {
@@ -265,13 +282,19 @@
     "kind": "ux-study",
     "old": {
       "start": "/",
-      "steps": [],
-      "answerAnchor": null
+      "requiredPages": [],
+      "answerAnchor": null,
+      "deadEndSearch": {
+        "requiredTerms": ["upgrade", "release", "breaking"],
+        "excludePaths": ["upgrade-tokens-v2", "aspire"],
+        "description": "No reachable general release-upgrade guide exists on the baseline site (only design-token v2 and Aspire pages mention upgrades)."
+      }
     },
     "new": {
       "start": "/",
-      "steps": ["/upgrade/"],
-      "answerAnchor": "steps"
+      "requiredPages": ["/upgrade/"],
+      "answerAnchor": "steps",
+      "answerEvidence": ["upgrade"]
     }
   }
 ]
