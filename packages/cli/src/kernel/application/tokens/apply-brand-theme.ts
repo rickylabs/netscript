@@ -2,6 +2,8 @@ import {
   BRAND_RADIUS_PRESETS,
   type BrandRadiusPreset,
   isThemeGray,
+  findCatalogFont,
+  THEME_FONT_IDS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
@@ -9,6 +11,7 @@ import {
   type ThemeTintLevel,
 } from '@netscript/fresh-ui/token-config';
 import type { BrandThemeResult } from '@netscript/fresh-ui/tokens';
+import { TOKEN_PRESET_FILE } from '../../domain/tokens/token-config.ts';
 import type { UiConfig, UiThemeSettings } from '../../domain/ui/ui-config.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { TokenEnginePort } from '../../ports/token-engine-port.ts';
@@ -33,6 +36,10 @@ export interface ApplyBrandThemeInput {
   readonly gray?: string;
   readonly tint?: ThemeTintLevel;
   readonly ground?: ThemeGroundPreset;
+  readonly body?: string;
+  readonly heading?: string;
+  readonly labelFont?: string;
+  readonly numberFont?: string;
   readonly radius?: BrandRadiusPreset;
   readonly font?: string;
   /** Start from the theme instead of the settings that the app already has. */
@@ -97,6 +104,18 @@ export function parseBrandRadiusPreset(value: string): BrandRadiusPreset {
   );
 }
 
+/** Validate a CLI font argument (`--body`, `--heading`, `--label-font`, `--number-font`) against Fresh UI's catalog. */
+export function parseBrandFontPreset(
+  value: string,
+  option: '--body' | '--heading' | '--label-font' | '--number-font',
+): string {
+  const found = findCatalogFont(value);
+  if (found) return found.id;
+  throw new Error(
+    `Invalid ${option} "${value}": expected one of ${THEME_FONT_IDS.join(', ')}.`,
+  );
+}
+
 /** The app's own theme settings, and its stylesheet without the block that they wrote. */
 export interface AppThemeState {
   /** Absent when the app records none, also for the block of an earlier `ui:theme`. */
@@ -156,14 +175,44 @@ export async function writeBrandTheme(
     gray: wanted.gray,
     tint: wanted.tint,
     ground: wanted.ground,
+    body: wanted.body,
+    heading: wanted.heading,
+    labelFont: wanted['label-font'],
+    numberFont: wanted['number-font'],
     radius: wanted.radius,
     font: wanted.font,
   };
   const brand = tokenEngine?.generateBrandTheme
     ? await tokenEngine.generateBrandTheme(brandInput)
     : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme(brandInput);
-  const changed = brand.css !== existingCss;
-  if (changed) await fs.writeFile(path, brand.css);
+  const cssChanged = brand.css !== existingCss;
+  if (cssChanged) await fs.writeFile(path, brand.css);
+
+  let presetChanged = false;
+  const presetRelPath = `${config.aliases.assets}/${TOKEN_PRESET_FILE}`;
+  const presetResolved = await project.resolve(presetRelPath);
+  if (await fs.exists(presetResolved.path)) {
+    const existingPresetRaw = await fs.readFile(presetResolved.path);
+    const parsedPreset = JSON.parse(existingPresetRaw) as Record<string, unknown>;
+    if (brand.fontImports !== undefined) {
+      const nextPresetRaw = `${
+        JSON.stringify({ ...parsedPreset, fontImports: brand.fontImports }, null, 2)
+      }\n`;
+      if (nextPresetRaw !== existingPresetRaw) {
+        await fs.writeFile(presetResolved.path, nextPresetRaw);
+        presetChanged = true;
+      }
+    } else if (Object.hasOwn(parsedPreset, 'fontImports')) {
+      const { fontImports: _removed, ...rest } = parsedPreset;
+      const nextPresetRaw = `${JSON.stringify(rest, null, 2)}\n`;
+      if (nextPresetRaw !== existingPresetRaw) {
+        await fs.writeFile(presetResolved.path, nextPresetRaw);
+        presetChanged = true;
+      }
+    }
+  }
+
+  const changed = cssChanged || presetChanged;
   return {
     target,
     changed,
@@ -173,6 +222,10 @@ export async function writeBrandTheme(
       ...(brand.gray ? { gray: brand.gray } : {}),
       ...(brand.tint && brand.tint !== 'medium' ? { tint: brand.tint } : {}),
       ...(brand.ground ? { ground: brand.ground } : {}),
+      ...(brand.body ? { body: brand.body } : {}),
+      ...(brand.heading ? { heading: brand.heading } : {}),
+      ...(brand.labelFont ? { 'label-font': brand.labelFont } : {}),
+      ...(brand.numberFont ? { 'number-font': brand.numberFont } : {}),
       ...(brand.radius ? { radius: brand.radius } : {}),
       ...(brand.font ? { font: brand.font } : {}),
     },
@@ -181,11 +234,12 @@ export async function writeBrandTheme(
 }
 
 /**
- * Apply brand and surface settings (`--primary`, `--primary-dark`, `--gray`, `--tint`, `--ground`,
- * `--radius`, `--font`) to an application's `assets/tokens.css`, together with the settings of
- * earlier runs. Every other token stays. Roles that would miss their WCAG AA contrast take the
- * closest passing shade before any write. `components.json` records the settings. Never adds a
- * theme item or changes other files.
+ * Apply brand, surface, and font settings (`--primary`, `--primary-dark`, `--gray`, `--tint`,
+ * `--ground`, `--body`, `--heading`, `--label-font`, `--number-font`, `--radius`, `--font`) to an
+ * application's `assets/tokens.css`, together with the settings of earlier runs. When catalog font
+ * settings are active, `assets/theme-preset.json` receives the resolved `fontImports` list. Roles
+ * that would miss their WCAG AA contrast take the closest passing shade before any write.
+ * `components.json` records the settings. Never adds a theme item or changes other files.
  */
 export async function applyBrandTheme(
   input: ApplyBrandThemeInput,
@@ -194,15 +248,32 @@ export async function applyBrandTheme(
   if (
     input.primary === undefined && input.primaryDark === undefined &&
     input.gray === undefined && input.tint === undefined && input.ground === undefined &&
+    input.body === undefined && input.heading === undefined &&
+    input.labelFont === undefined && input.numberFont === undefined &&
     input.radius === undefined && input.font === undefined && !input.reset
   ) {
     throw new Error(
-      'Specify at least one setting: --primary <color>, --primary-dark <color>, --gray <family|hue-N>, --tint low|medium|high, --ground white|soft|tinted|paper|deep, --radius sharp|default|soft, or --font <family>. --reset goes back to the theme.',
+      'Specify at least one setting: --primary <color>, --primary-dark <color>, --gray <family|hue-N>, --tint low|medium|high, --ground white|soft|tinted|paper|deep, --body <font>, --heading <font>, --label-font <font>, --number-font <font>, --radius sharp|default|soft, or --font <family>. --reset goes back to the theme.',
+    );
+  }
+  if (input.font !== undefined && input.body !== undefined) {
+    throw new Error(
+      'Cannot use --font and --body together. Use --body for a catalog font, or --font for a custom CSS font stack.',
     );
   }
   const gray = input.gray !== undefined ? parseBrandGrayPreset(input.gray) : undefined;
   const tint = input.tint !== undefined ? parseBrandTintPreset(input.tint) : undefined;
   const ground = input.ground !== undefined ? parseBrandGroundPreset(input.ground) : undefined;
+  const body = input.body !== undefined ? parseBrandFontPreset(input.body, '--body') : undefined;
+  const heading = input.heading !== undefined
+    ? parseBrandFontPreset(input.heading, '--heading')
+    : undefined;
+  const labelFont = input.labelFont !== undefined
+    ? parseBrandFontPreset(input.labelFont, '--label-font')
+    : undefined;
+  const numberFont = input.numberFont !== undefined
+    ? parseBrandFontPreset(input.numberFont, '--number-font')
+    : undefined;
   if (input.radius !== undefined) {
     parseBrandRadiusPreset(input.radius);
   }
@@ -218,6 +289,10 @@ export async function applyBrandTheme(
     gray,
     tint,
     ground,
+    body,
+    heading,
+    'label-font': labelFont,
+    'number-font': numberFont,
     radius: input.radius,
     font: input.font,
   }).filter(([, value]) => value !== undefined);

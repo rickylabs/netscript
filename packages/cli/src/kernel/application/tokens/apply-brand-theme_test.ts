@@ -388,3 +388,98 @@ Deno.test('#2869: ui:theme rejects symlinked assets/tokens.css before any outsid
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cleanly, and preserves them on tokens build', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const baseCss = await loadPresetCss('studio-cloud');
+  const initialPreset = `${
+    JSON.stringify(
+      {
+        version: 2,
+        id: 'studio-cloud',
+        language: 'studio',
+        flavor: 'cloud',
+        density: 'comfortable',
+        sourceDensity: 'Comfortable',
+      },
+      null,
+      2,
+    )
+  }\n`;
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  await fs.writeFile('/app/assets/tokens.css', baseCss);
+  await fs.writeFile('/app/assets/theme-preset.json', initialPreset);
+  const tokenEngine = new FreshUiTokenEngine();
+  const run = async (...args: string[]): Promise<string> => {
+    const lines: string[] = [];
+    await createUiThemeCommand({
+      installDependencies: { fs, tokenEngine },
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (line) => lines.push(line),
+    }).throwErrors().parse(args);
+    return lines.join('\n');
+  };
+
+  // Without own fonts, assets/theme-preset.json stays byte-for-byte unchanged.
+  await run('--primary', '#0f7a5a');
+  assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
+
+  // Applying catalog fonts writes exact resolved fontImports into theme-preset.json.
+  const payload = JSON.parse(
+    await run(
+      '--body',
+      'inter',
+      '--heading',
+      'newsreader',
+      '--label-font',
+      'space-mono',
+      '--number-font',
+      'geist-mono',
+      '--json',
+    ),
+  );
+  assertEquals(payload.body, 'inter');
+  assertEquals(payload.heading, 'newsreader');
+  assertEquals(payload.labelFont, 'space-mono');
+  assertEquals(payload.numberFont, 'geist-mono');
+  assertEquals(payload.fontImports, [
+    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap',
+    'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap',
+    'https://fonts.googleapis.com/css2?family=Newsreader:wght@700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Space+Mono:wght@400&display=swap',
+  ]);
+  const presetWithFonts = JSON.parse(await fs.readFile('/app/assets/theme-preset.json'));
+  assertEquals(presetWithFonts.fontImports, payload.fontImports);
+
+  // tokens build preserves both the brand block and fontImports for the same preset.
+  await buildAppTokens({ root: '/app' }, { fs, tokenEngine });
+  assertEquals(
+    JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).fontImports,
+    payload.fontImports,
+  );
+
+  // Text output prints the applied font roles.
+  const textOut = await run('--heading', 'instrument-serif');
+  assertStringIncludes(textOut, 'body: inter');
+  assertStringIncludes(textOut, 'heading: instrument-serif');
+  assertStringIncludes(textOut, 'label-font: space-mono');
+  assertStringIncludes(textOut, 'number-font: geist-mono');
+
+  // --font + --body is rejected with a clear message; unknown font ids list the catalog.
+  await assertRejects(
+    () => run('--font', 'Plus Jakarta Sans', '--body', 'figtree'),
+    Error,
+    'Cannot use --font and --body together',
+  );
+  await assertRejects(
+    () => run('--body', 'not-a-font'),
+    Error,
+    'Invalid --body "not-a-font": expected one of ',
+  );
+
+  // --reset removes fontImports from theme-preset.json and restores tokens.css.
+  await run('--reset');
+  assertEquals(await fs.readFile('/app/assets/theme-preset.json'), initialPreset);
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
+});

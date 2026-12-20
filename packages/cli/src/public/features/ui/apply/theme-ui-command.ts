@@ -1,6 +1,7 @@
 import { Command } from '@cliffy/command';
 import {
   applyBrandTheme,
+  parseBrandFontPreset,
   parseBrandGrayPreset,
   parseBrandGroundPreset,
   parseBrandRadiusPreset,
@@ -23,6 +24,10 @@ interface UiThemeCommandOptions {
   readonly gray?: string;
   readonly tint?: string;
   readonly ground?: string;
+  readonly body?: string;
+  readonly heading?: string;
+  readonly labelFont?: string;
+  readonly numberFont?: string;
   readonly radius?: string;
   readonly font?: string;
   readonly reset?: boolean;
@@ -57,8 +62,18 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       '--ground <preset:string>',
       'How light the page and the cards are (white, soft, tinted, paper, or deep)',
     )
+    .option(
+      '--body <font:string>',
+      'Catalog font id for body copy (cannot be combined with --font)',
+    )
+    .option('--heading <font:string>', 'Catalog font id for headings')
+    .option('--label-font <font:string>', 'Catalog font id for labels and eyebrows')
+    .option('--number-font <font:string>', 'Catalog font id for data tables and numbers')
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
-    .option('--font <family:string>', 'Brand sans-serif font family or CSS stack')
+    .option(
+      '--font <family:string>',
+      'Custom sans-serif font family or CSS stack outside the catalog',
+    )
     .option('--reset', 'Drop the settings of earlier runs and start from the theme', {
       default: false,
     })
@@ -78,6 +93,18 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       const ground = options.ground !== undefined
         ? parseBrandGroundPreset(options.ground)
         : undefined;
+      const body = options.body !== undefined
+        ? parseBrandFontPreset(options.body, '--body')
+        : undefined;
+      const heading = options.heading !== undefined
+        ? parseBrandFontPreset(options.heading, '--heading')
+        : undefined;
+      const labelFont = options.labelFont !== undefined
+        ? parseBrandFontPreset(options.labelFont, '--label-font')
+        : undefined;
+      const numberFont = options.numberFont !== undefined
+        ? parseBrandFontPreset(options.numberFont, '--number-font')
+        : undefined;
       const radius = options.radius !== undefined
         ? parseBrandRadiusPreset(options.radius)
         : undefined;
@@ -89,6 +116,10 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           gray,
           tint,
           ground,
+          body,
+          heading,
+          labelFont,
+          numberFont,
           radius,
           font: options.font,
           reset: options.reset,
@@ -116,6 +147,11 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               gray: result.brand.gray,
               tint: result.brand.tint,
               ground: result.brand.ground,
+              body: result.brand.body,
+              heading: result.brand.heading,
+              labelFont: result.brand.labelFont,
+              numberFont: result.brand.numberFont,
+              fontImports: result.brand.fontImports,
               radius: result.brand.radius,
               font: result.brand.font,
               adjustments: result.brand.adjustments,
@@ -167,6 +203,10 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       if (result.brand.gray) print(`  gray: ${result.brand.gray}`);
       if (result.brand.tint) print(`  tint: ${result.brand.tint}`);
       if (result.brand.ground) print(`  ground: ${result.brand.ground}`);
+      if (result.brand.body) print(`  body: ${result.brand.body}`);
+      if (result.brand.heading) print(`  heading: ${result.brand.heading}`);
+      if (result.brand.labelFont) print(`  label-font: ${result.brand.labelFont}`);
+      if (result.brand.numberFont) print(`  number-font: ${result.brand.numberFont}`);
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
       print(
