@@ -1,27 +1,21 @@
-/** Connects the analytics contract to the application use cases and enforces workspace boundaries. */
+/** The analytics API, version 1. It decides who sees a workspace and who may change it. */
 import { notFound } from '@netscript/contracts';
 import type { ServiceHandlerContext } from '@netscript/service';
 import { v1 } from '@{{projectName}}/contracts';
 import type { WorkspaceRole } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import { type AccountIdentity, signedInIdentity } from '../application/accounts.ts';
-import {
-  AnalyticsForbiddenError,
-  AnalyticsValidationError,
-  InvitationError,
-} from '../application/errors.ts';
+import { AnalyticsForbiddenError, AnalyticsValidationError } from '../application/errors.ts';
 import type { Funnels } from '../application/funnels.ts';
-import type { Intake } from '../application/intake.ts';
+import type { Intake, Sender } from '../application/intake.ts';
 import type { Reports } from '../application/reports.ts';
 import type { Sites } from '../application/sites.ts';
 import type { Totals } from '../application/totals.ts';
 import type { Workspaces } from '../application/workspaces.ts';
 import { health } from './health.ts';
 
-/** Request metadata populated by the HTTP transport via `withContext`. */
+/** What `service.ts` reads from each request. */
 export interface AnalyticsRequestContext {
-  readonly clientAddress: string;
-  readonly userAgent: string;
-  readonly country: string | null;
+  readonly sender: Sender;
 }
 
 export interface AnalyticsV1Dependencies {
@@ -43,10 +37,7 @@ export function createAnalyticsV1(
     Parameters<typeof contract.workspaces.get.handler>[0]
   >[0]['errors'];
 
-  /**
-   * Verifies that the signed-in person belongs to `workspaceId` with at least `requiredRole`.
-   * Non-members always receive NOT_FOUND so workspace existence is never disclosed.
-   */
+  /** For somebody who is not a member, a workspace does not exist. So they get NOT_FOUND. */
   async function requireWorkspace(
     context: HandlerContext,
     workspaceId: number,
@@ -71,7 +62,7 @@ export function createAnalyticsV1(
     if (error instanceof AnalyticsForbiddenError) {
       throw errors.FORBIDDEN({
         message: error.message,
-        data: { requiredRole: error.requiredRole },
+        data: { requiredRole: 'owner' },
       });
     }
     if (error instanceof AnalyticsValidationError) {
@@ -83,40 +74,18 @@ export function createAnalyticsV1(
         },
       });
     }
-    if (error instanceof InvitationError) {
-      // Do not confirm whether a token exists for another workspace or another email address.
-      if (error.reason === 'not-found' || error.reason === 'wrong-email') {
-        notFound({ errors, resourceId: 'invitation', message: 'Invitation not found' });
-      }
-      throw errors.VALIDATION_ERROR({
-        message: error.message,
-        data: { formErrors: [error.message], fieldErrors: {} },
-      });
-    }
     throw error;
   };
 
   return {
     health,
     collect: contract.collect.handler(({ input, context }) =>
-      intake.collect(
-        input,
-        context.clientAddress ?? 'unknown',
-        context.userAgent ?? '',
-        context.country ?? null,
-      )
+      intake.collect(input, context.sender)
     ),
     account: {
-      get: contract.account.get.handler(async ({ context }) => {
-        const { account } = signedInIdentity(context.principal);
-        const list = await workspaces.listForUser(account.id);
-        return {
-          id: account.id,
-          name: account.name,
-          email: account.email,
-          workspaces: [...list],
-        };
-      }),
+      get: contract.account.get.handler(({ context }) =>
+        workspaces.account(signedInIdentity(context.principal).account)
+      ),
     },
     workspaces: {
       get: contract.workspaces.get.handler(async ({ input, context, errors }) => {
@@ -194,12 +163,13 @@ export function createAnalyticsV1(
         }
         return { revoked: true as const };
       }),
-      accept: contract.invitations.accept.handler(({ input, context, errors }) => {
+      accept: contract.invitations.accept.handler(async ({ input, context, errors }) => {
         const { account } = signedInIdentity(context.principal);
-        return workspaces.acceptInvitation(input.token, {
-          id: account.id,
-          email: account.email,
-        }).catch((error) => handleDomainError(error, errors));
+        const workspace = await workspaces.acceptInvitation(input.invitationId, account);
+        if (!workspace) {
+          notFound({ errors, resourceId: input.invitationId, message: 'Invitation not found' });
+        }
+        return workspace;
       }),
     },
     sites: {

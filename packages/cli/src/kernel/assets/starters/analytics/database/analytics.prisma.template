@@ -24,23 +24,20 @@ model WorkspaceMember {
   @@index([userId])
 }
 
-/// Pending invitation to join a workspace. Bound to one lower-case email address for seven days.
+/// An open invitation to a workspace. It belongs to one email address in lower case.
+/// It goes away when the person accepts it or an owner takes it back.
 model WorkspaceInvitation {
   id          Int       @id @default(autoincrement())
   workspaceId Int
   email       String
   role        String    @default("member")
-  // Secret token sent to the invited person. Never placed in a URL path.
-  token       String    @unique
   invitedById String
   expiresAt   DateTime
-  acceptedAt  DateTime?
-  revokedAt   DateTime?
   createdAt   DateTime  @default(now())
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   invitedBy   AuthUser  @relation(fields: [invitedById], references: [id], onDelete: Cascade)
 
-  @@index([workspaceId])
+  @@unique([workspaceId, email])
   @@index([email])
 }
 
@@ -57,44 +54,41 @@ model Site {
   updatedAt       DateTime         @updatedAt
   workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   events          AnalyticsEvent[]
-  dirtyDays       DirtyDay[]
+  changedDays     ChangedDay[]
   dailyTotals     DailyTotal[]
   hourlyTotals    HourlyTotal[]
   dailyBreakdowns DailyBreakdown[]
   funnels         Funnel[]
 
   @@unique([workspaceId, domain])
-  @@index([workspaceId])
 }
 
-/// Random salt for one UTC day (YYYY-MM-DD). Deleted after two days so visitors cannot be linked across days.
+/// The random salt of one UTC day (YYYY-MM-DD). After two days it is deleted, and nobody can link visitors any more.
 model DailySalt {
   day       String   @id
   salt      String
   createdAt DateTime @default(now())
 }
 
-/// One stored page view or own event. Composite primary key prevents duplicate delivery from counting twice.
+/// A page view or an own event. The primary key keeps an event that arrives twice from counting twice.
 model AnalyticsEvent {
   siteId         Int
   eventId        String
   occurredAt     DateTime
-  // UTC calendar day (YYYY-MM-DD) of occurredAt, used to rebuild daily totals without engine-specific SQL.
+  // The UTC day (YYYY-MM-DD) of occurredAt.
   day            String
-  // First 16 bytes of HMAC-SHA-256 over site, address and user agent with the daily salt, as hex.
+  // A keyed hash of site, address and user agent. Its key is the salt of the day.
   visitorHash    String
   // pageview or event. The contract lists the allowed values.
   kind           String
   path           String
   name           String?
+  // utm_source of the address, or the host of the referring page. Empty for a direct visit.
   source         String?
-  referrer       String?
   country        String?
   device         String
   browser        String
-  language       String?
-  timeZone       String?
-  // Serialized short key-value map for own events. Stored as text so SQLite and PostgreSQL behave identically.
+  // JSON of the short texts that an own event brings.
   propertiesText String?
   site           Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
 
@@ -105,19 +99,17 @@ model AnalyticsEvent {
   @@index([siteId, kind, name, occurredAt])
 }
 
-/// Marks a site and UTC day whose events changed since the last rebuild of totals.
-model DirtyDay {
+/// The mark of a day with new events. The next run of the totals job builds the day again and removes the mark.
+model ChangedDay {
   siteId    Int
   day       String
-  // Incremented on each new batch so a rebuild clears the mark only when no newer change arrived.
-  version   Int      @default(1)
-  updatedAt DateTime @updatedAt
+  changedAt DateTime
   site      Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
 
   @@id([siteId, day])
 }
 
-/// Rebuilt summary for one site and one UTC day. Written only by rebuilding from stored events.
+/// The figures of one site and one UTC day. Only the totals job writes them, always from the stored events.
 model DailyTotal {
   siteId               Int
   day                  String
@@ -131,7 +123,7 @@ model DailyTotal {
   @@id([siteId, day])
 }
 
-/// Rebuilt hourly counts for one site and UTC day, used for single-day reports.
+/// The figures of one hour, for the report of a single day.
 model HourlyTotal {
   siteId    Int
   day       String
@@ -144,11 +136,12 @@ model HourlyTotal {
   @@id([siteId, day, hour])
 }
 
-/// Rebuilt top-list counts for one site, UTC day and dimension (page, entry_page, source, country, device, browser, event).
+/// One row of a list, such as a page or a country, on one day. The contract lists the dimensions.
 model DailyBreakdown {
   siteId    Int
   day       String
   dimension String
+  // Empty when the value is not known, as for the source of a direct visit.
   value     String
   count     Int
   visitors  Int
@@ -158,7 +151,7 @@ model DailyBreakdown {
   @@index([siteId, dimension, day])
 }
 
-/// Ordered sequence of 2 to 8 steps evaluated within single visits on one site.
+/// Steps that a visit should take in this order, such as home, prices, sign-up.
 model Funnel {
   id          Int          @id @default(autoincrement())
   workspaceId Int
@@ -173,7 +166,7 @@ model Funnel {
   @@index([workspaceId, siteId])
 }
 
-/// One step of a funnel. Stored in a table instead of JSON or arrays so SQLite and PostgreSQL match.
+/// One step of a funnel.
 model FunnelStep {
   funnelId Int
   position Int

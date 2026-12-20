@@ -47,13 +47,18 @@ Deno.test('overview fills empty days, computes exact multi-day rates and caps li
       visitDurationSeconds: 250,
     },
   ];
-  const currentBreakdowns: BreakdownRow[] = Array.from({ length: 12 }, (_, index) => ({
-    day: '2026-03-04',
-    dimension: 'page',
-    value: `/page-${String(index + 1).padStart(2, '0')}`,
-    count: 20 - index,
-    visitors: 10 - Math.min(index, 9),
-  }));
+  const currentBreakdowns: BreakdownRow[] = [
+    ...Array.from({ length: 12 }, (_, index) => ({
+      day: '2026-03-04',
+      dimension: 'page' as const,
+      value: `/page-${String(index + 1).padStart(2, '0')}`,
+      count: 20 - index,
+      visitors: 10 - Math.min(index, 9),
+    })),
+    { day: '2026-03-04', dimension: 'source', value: '', count: 2, visitors: 2 },
+    { day: '2026-03-10', dimension: 'source', value: 'newsletter', count: 1, visitors: 1 },
+    { day: '2026-03-10', dimension: 'country', value: '', count: 3, visitors: 3 },
+  ];
 
   const report = buildOverviewReport({
     siteId: 1,
@@ -82,6 +87,9 @@ Deno.test('overview fills empty days, computes exact multi-day rates and caps li
   assertEquals(report.series[1]!.visits, 0);
   assertEquals(report.pages.length, 10);
   assertEquals(report.pages[0]!.path, '/page-01');
+  // The page finds the words for a direct visit and for an unknown country.
+  assertEquals(report.sources.map((row) => row.source), [null, 'newsletter']);
+  assertEquals(report.countries.map((row) => row.country), [null]);
 });
 
 Deno.test('single-day overview returns 24 UTC hour rows and null rates without visits', () => {

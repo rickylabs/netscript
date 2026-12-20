@@ -14,7 +14,7 @@ export interface BuildTotalsPorts {
   };
 }
 
-/** Rebuilds daily totals for every changed site and UTC day and prunes expired daily salts. */
+/** Build the totals of every changed day again, and delete the salts of old days. */
 export function createBuildTotalsJob(ports: BuildTotalsPorts = { totals: analytics.totals }) {
   return defineJobHandler(payload, async (job) => {
     job.signal.throwIfAborted();

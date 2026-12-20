@@ -11,11 +11,11 @@ export interface StoreEventsPorts {
     store(
       input: StoreEventsInput,
       options: CallOptions,
-    ): Promise<{ stored: number; skipped: number; dirtyDays: number }>;
+    ): Promise<{ stored: number; skipped: number }>;
   };
 }
 
-/** Persists a queued event batch via the internal analytics procedure. Repeated delivery changes nothing. */
+/** Store events from the queue. A second delivery of the same events changes nothing. */
 export function createStoreEventsJob(ports: StoreEventsPorts = { events: analytics.events }) {
   return defineJobHandler(StoreEventsInputSchema, async (job) => {
     job.signal.throwIfAborted();

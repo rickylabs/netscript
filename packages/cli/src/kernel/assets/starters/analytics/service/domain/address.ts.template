@@ -1,15 +1,14 @@
-/** URL, host, referrer and proxy country cleaning rules. */
+/** What stays of an address: the path, the source and the country. */
 
 const MAX_PATH_LENGTH = 500;
 const MAX_SOURCE_LENGTH = 100;
-const MAX_COUNTRY_LENGTH = 64;
 
-/** Lower-case domain name without leading or trailing dots. */
+/** Lower case, without a dot at the start or the end. */
 export function normalizeDomain(domain: string): string {
   return domain.trim().toLowerCase().replace(/^\.+|\.+$/g, '');
 }
 
-/** True when `host` equals `siteDomain` or is a subdomain of it. */
+/** Is it the domain of the site or a subdomain of it? */
 export function hostBelongsToSite(host: string, siteDomain: string): boolean {
   const normalizedHost = normalizeDomain(host);
   const normalizedSite = normalizeDomain(siteDomain);
@@ -22,10 +21,7 @@ export interface CleanedUrl {
   readonly utmSource: string | null;
 }
 
-/**
- * Validates that `rawUrl` uses HTTP(S) and belongs to `siteDomain`.
- * Strips query parameters and hash fragments, retaining only `utm_source`.
- */
+/** Keep the path and `utm_source`. The rest of a query can hold a name or a token. */
 export function cleanEventUrl(rawUrl: string, siteDomain: string): CleanedUrl | null {
   let parsed: URL;
   try {
@@ -37,7 +33,7 @@ export function cleanEventUrl(rawUrl: string, siteDomain: string): CleanedUrl | 
   if (!hostBelongsToSite(parsed.hostname, siteDomain)) return null;
 
   let path = parsed.pathname || '/';
-  // Collapse trailing slash on non-root paths so /docs and /docs/ count as the same page.
+  // /docs and /docs/ are the same page.
   if (path.length > 1 && path.endsWith('/')) {
     path = path.replace(/\/+$/, '') || '/';
   }
@@ -45,15 +41,12 @@ export function cleanEventUrl(rawUrl: string, siteDomain: string): CleanedUrl | 
     path = path.slice(0, MAX_PATH_LENGTH);
   }
 
-  const rawUtm = parsed.searchParams.get('utm_source')?.trim();
+  const rawUtm = parsed.searchParams.get('utm_source')?.replaceAll('\0', '').trim();
   const utmSource = rawUtm ? rawUtm.slice(0, MAX_SOURCE_LENGTH) : null;
   return { path, utmSource };
 }
 
-/**
- * Extracts only the lower-case host name from a referrer URL.
- * Returns null for invalid referrers or hosts belonging to the site itself.
- */
+/** Keep the host of the page before. A page of the same site is no source. */
 export function cleanReferrer(rawReferrer: string | undefined, siteDomain: string): string | null {
   if (!rawReferrer) return null;
   let parsed: URL;
@@ -68,13 +61,8 @@ export function cleanReferrer(rawReferrer: string | undefined, siteDomain: strin
   return host;
 }
 
-/** Normalizes a proxy-provided country header value, returning null when absent or unknown. */
-export function normalizeCountry(raw: string | undefined | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > MAX_COUNTRY_LENGTH) return null;
-  const upper = trimmed.toUpperCase();
-  // Proxy sentinel values for unknown or anonymized addresses count as unknown.
-  if (upper === 'XX' || upper === 'T1' || upper === 'UNKNOWN') return null;
-  return /^[A-Z]{2}$/.test(upper) ? upper : trimmed;
+/** Read the country that a proxy has found. `XX` and `T1` stand for an unknown one and for Tor. */
+export function readCountry(header: string | undefined): string | null {
+  const code = header?.trim().toUpperCase() ?? '';
+  return /^[A-Z]{2}$/.test(code) && code !== 'XX' ? code : null;
 }

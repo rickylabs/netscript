@@ -1,4 +1,4 @@
-/** Report and funnel storage on the project database. Every query scopes by workspaceId. */
+/** Reports and funnels on the project database. Every query names the workspace, not only the site. */
 import type { PrismaClient } from '@database';
 import {
   BreakdownDimensionSchema,
@@ -6,18 +6,14 @@ import {
   EventKindSchema,
   EventPropertiesSchema,
   type Funnel,
+  type FunnelStepInput,
 } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import type { FunnelStore } from '../application/funnels.ts';
 import type { ReportStore } from '../application/reports.ts';
 import type { StoredEventRecord } from '../domain/visits.ts';
 
 function parseProperties(raw: string | null): Record<string, string> {
-  if (!raw) return {};
-  try {
-    return EventPropertiesSchema.catch({}).parse(JSON.parse(raw));
-  } catch {
-    return {};
-  }
+  return raw ? EventPropertiesSchema.parse(JSON.parse(raw)) : {};
 }
 
 function toStoredEvent(row: {
@@ -62,18 +58,18 @@ function toFunnel(row: {
     workspaceId: row.workspaceId,
     siteId: row.siteId,
     name: row.name,
-    steps: row.steps
-      .toSorted((a, b) => a.position - b.position)
-      .map((step) => ({
-        position: step.position,
-        kind: EventKindSchema.parse(step.kind),
-        match: step.match,
-        label: step.label,
-      })),
+    steps: row.steps.map((step) => ({
+      position: step.position,
+      kind: EventKindSchema.parse(step.kind),
+      match: step.match,
+      label: step.label,
+    })),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
+
+const withSteps = { steps: { orderBy: { position: 'asc' } } } as const;
 
 export function createPrismaReportStore(database: PrismaClient): ReportStore {
   return {
@@ -113,48 +109,26 @@ export function createPrismaReportStore(database: PrismaClient): ReportStore {
       };
     },
 
-    async dayEventsUpTo(workspaceId, siteId, day, upTo) {
+    async dayEvents(workspaceId, siteId, day, until) {
       const rows = await database.analyticsEvent.findMany({
-        where: {
-          siteId,
-          site: { workspaceId },
-          day,
-          occurredAt: { lte: upTo },
-        },
-        orderBy: [{ occurredAt: 'asc' }, { eventId: 'asc' }],
+        where: { siteId, site: { workspaceId }, day, occurredAt: { lte: until } },
       });
       return rows.map(toStoredEvent);
     },
 
-    async eventsInRange(workspaceId, siteId, from, to) {
+    async eventsSince(workspaceId, siteId, from) {
       const rows = await database.analyticsEvent.findMany({
-        where: {
-          siteId,
-          site: { workspaceId },
-          occurredAt: { gte: from, lte: to },
-        },
-        orderBy: [{ occurredAt: 'asc' }, { eventId: 'asc' }],
+        where: { siteId, site: { workspaceId }, occurredAt: { gte: from } },
       });
       return rows.map(toStoredEvent);
     },
 
     async findFunnel(workspaceId, siteId, funnelId) {
       const row = await database.funnel.findFirst({
-        where: { id: funnelId, workspaceId, siteId, site: { workspaceId } },
-        include: { steps: { orderBy: { position: 'asc' } } },
+        where: { id: funnelId, workspaceId, siteId },
+        include: withSteps,
       });
-      if (!row) return null;
-      return {
-        id: row.id,
-        siteId: row.siteId,
-        name: row.name,
-        steps: row.steps.map((step) => ({
-          position: step.position,
-          kind: EventKindSchema.parse(step.kind),
-          match: step.match,
-          label: step.label,
-        })),
-      };
+      return row && toFunnel(row);
     },
 
     async listCustomEvents(workspaceId, siteId, { name, limit, cursor }) {
@@ -213,81 +187,62 @@ export function createPrismaReportStore(database: PrismaClient): ReportStore {
   };
 }
 
+const toStepRows = (steps: readonly FunnelStepInput[]) =>
+  steps.map((step, position) => ({
+    position,
+    kind: step.kind,
+    match: step.match,
+    label: step.label ?? null,
+  }));
+
 export function createPrismaFunnelStore(database: PrismaClient): FunnelStore {
+  const siteExists = async (workspaceId: number, siteId: number) =>
+    await database.site.count({ where: { id: siteId, workspaceId } }) > 0;
+
   return {
     async list(workspaceId, siteId) {
-      const exists = await database.site.count({ where: { id: siteId, workspaceId } });
-      if (exists === 0) return null;
+      if (!await siteExists(workspaceId, siteId)) return null;
       const rows = await database.funnel.findMany({
-        where: { workspaceId, siteId, site: { workspaceId } },
-        include: { steps: { orderBy: { position: 'asc' } } },
+        where: { workspaceId, siteId },
+        include: withSteps,
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
       return rows.map(toFunnel);
     },
 
     async create(workspaceId, siteId, { name, steps }) {
-      const exists = await database.site.count({ where: { id: siteId, workspaceId } });
-      if (exists === 0) return null;
-      const row = await database.funnel.create({
-        data: {
-          workspaceId,
-          siteId,
-          name,
-          steps: {
-            create: steps.map((step, position) => ({
-              position,
-              kind: step.kind,
-              match: step.match,
-              label: step.label ?? null,
-            })),
-          },
-        },
-        include: { steps: { orderBy: { position: 'asc' } } },
-      });
-      return toFunnel(row);
+      if (!await siteExists(workspaceId, siteId)) return null;
+      return toFunnel(
+        await database.funnel.create({
+          data: { workspaceId, siteId, name, steps: { create: toStepRows(steps) } },
+          include: withSteps,
+        }),
+      );
     },
 
     async update(workspaceId, siteId, funnelId, { name, steps }) {
-      return await database.$transaction(async (tx) => {
-        const existing = await tx.funnel.findFirst({
-          where: { id: funnelId, workspaceId, siteId, site: { workspaceId } },
-          select: { id: true },
+      return await database.$transaction(async (transaction) => {
+        const { count } = await transaction.funnel.updateMany({
+          where: { id: funnelId, workspaceId, siteId },
+          data: { name },
         });
-        if (!existing) return null;
-        await tx.funnelStep.deleteMany({ where: { funnelId } });
-        const row = await tx.funnel.update({
-          where: { id: funnelId },
-          data: {
-            name,
-            steps: {
-              create: steps.map((step, position) => ({
-                position,
-                kind: step.kind,
-                match: step.match,
-                label: step.label ?? null,
-              })),
-            },
-          },
-          include: { steps: { orderBy: { position: 'asc' } } },
-        });
-        return toFunnel(row);
+        if (count === 0) return null;
+        await transaction.funnelStep.deleteMany({ where: { funnelId } });
+        return toFunnel(
+          await transaction.funnel.update({
+            where: { id: funnelId },
+            data: { steps: { create: toStepRows(steps) } },
+            include: withSteps,
+          }),
+        );
       });
     },
 
     async remove(workspaceId, siteId, funnelId) {
-      return await database.$transaction(async (tx) => {
-        const existing = await tx.funnel.findFirst({
-          where: { id: funnelId, workspaceId, siteId, site: { workspaceId } },
-          select: { id: true },
-        });
-        if (!existing) return false;
-        await tx.funnelStep.deleteMany({ where: { funnelId } });
-        const { count } = await tx.funnel.deleteMany({
-          where: { id: funnelId, workspaceId, siteId },
-        });
-        return count > 0;
+      const { count } = await database.funnel.deleteMany({
+        where: { id: funnelId, workspaceId, siteId },
       });
+      return count > 0;
     },
   };
 }

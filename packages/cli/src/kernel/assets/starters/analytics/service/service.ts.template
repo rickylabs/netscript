@@ -1,4 +1,4 @@
-/** The analytics service: its API, contract-driven access rules, and request metadata context. */
+/** The analytics service: its API, who may call it, and who has sent a request. */
 import {
   createServicePreset,
   type DefineServiceOptions,
@@ -9,14 +9,14 @@ import {
   createCompositeAuthenticator,
   createContractAuthorizer,
 } from '@netscript/service/auth';
-import { normalizeCountry } from './domain/address.ts';
+import { readCountry } from './domain/address.ts';
 import { createRouter, type Router } from './router.ts';
 import type { AnalyticsRequestContext, AnalyticsV1Dependencies } from './routers/v1.ts';
 
 export interface AnalyticsServiceDependencies extends AnalyticsV1Dependencies {
-  /** Ways to prove an identity: an internal job of this installation, or a signed-in person. */
+  /** Ways to prove an identity: a background job of this installation, or a signed-in person. */
   readonly authenticators: readonly AuthenticatorPort[];
-  /** Optional proxy header name that carries a country code. Unset means country stays null. */
+  /** The header in which a proxy puts the country. Without it, the country stays unknown. */
   readonly countryHeader?: string;
   readonly port: number;
   readonly database?: DefineServiceOptions['db'];
@@ -26,15 +26,13 @@ export function createAnalyticsService(
   { authenticators, countryHeader, port, database, ...useCases }: AnalyticsServiceDependencies,
 ): ServiceBuilder<Router, AnalyticsRequestContext> {
   const router = createRouter(useCases);
-  const configuredCountryHeader = countryHeader?.trim() || undefined;
-
   return createServicePreset(router, {
     auth: {
       authn: {
         authenticator: createCompositeAuthenticator(authenticators),
         allowAnonymous: ['/health', '/api/docs', '/api/openapi.json'],
       },
-      // The contract decides which procedures are open, signed-in, or internal-only.
+      // The contract says who may call a procedure. Without a rule, nobody can call it.
       authz: { authorizer: createContractAuthorizer(router) },
     },
     name: 'analytics',
@@ -43,20 +41,20 @@ export function createAnalyticsService(
     db: database,
     openapi: {
       title: 'Analytics API',
-      description: 'Multi-workspace web analytics intake, totals, reports and funnels',
+      description: 'Visits of websites, for several workspaces',
     },
     bodyLimit: { maxBytes: 256 * 1024 },
-  }).withContext((context): AnalyticsRequestContext => {
-    const forwarded = context.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-    const realIp = context.req.header('x-real-ip')?.trim();
-    const remote = context.env?.remoteAddr;
-    const remoteHost = remote && 'hostname' in remote ? remote.hostname : '';
+  }).withContext(({ req, env }): AnalyticsRequestContext => {
+    const caller = env?.remoteAddr;
     return {
-      clientAddress: forwarded || realIp || remoteHost || 'unknown',
-      userAgent: context.req.header('user-agent') ?? '',
-      country: configuredCountryHeader
-        ? normalizeCountry(context.req.header(configuredCountryHeader))
-        : null,
+      sender: {
+        // The web app and a proxy name the visitor in this header. Somebody who invents an address
+        // only changes the number of visitors, and other user agents do the same.
+        address: req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
+          (caller && 'hostname' in caller ? caller.hostname : ''),
+        userAgent: req.header('user-agent') ?? '',
+        country: countryHeader ? readCountry(req.header(countryHeader)) : null,
+      },
     };
   });
 }

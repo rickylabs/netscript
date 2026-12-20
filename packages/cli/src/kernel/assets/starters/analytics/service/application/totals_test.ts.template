@@ -1,92 +1,49 @@
-import { assertEquals } from '@std/assert';
-import { type StoredEventRecord, summarizeDay } from '../domain/visits.ts';
-import { createTotals, type TotalsStore } from './totals.ts';
+import { assertEquals, assertRejects } from '@std/assert';
+import { createTotals } from './totals.ts';
 
-Deno.test('a change that arrives while totals are rebuilt leaves the day marked dirty for the next run', async () => {
-  const now = new Date('2026-03-10T12:00:00Z');
-  const dirty = new Map<string, number>([['1:2026-03-10', 1]]);
-  const events: StoredEventRecord[] = [{
-    eventId: 'e1',
-    occurredAt: new Date('2026-03-10T10:00:00Z'),
-    day: '2026-03-10',
-    visitorHash: 'v1',
-    kind: 'pageview',
-    path: '/',
-    name: null,
-    source: null,
-    country: null,
-    device: 'desktop',
-    browser: 'Chrome',
-  }];
-  const totals = new Map<string, ReturnType<typeof summarizeDay>>();
-  const salts = new Map<string, string>([
-    ['2026-03-07', 'old-salt'],
-    ['2026-03-08', 'edge-salt'],
-    ['2026-03-09', 'yesterday-salt'],
-    ['2026-03-10', 'today-salt'],
-  ]);
+const NOW = new Date('2026-03-10T12:00:00Z');
 
-  let injectedConcurrentChange = false;
-  const store: TotalsStore = {
-    listDirtyDays() {
-      return Promise.resolve(
-        [...dirty.keys()].map((key) => {
-          const [siteId, day] = key.split(':');
-          return { siteId: Number(siteId), day: day! };
-        }),
-      );
+Deno.test('a run builds every changed day and deletes the salts of old days', async () => {
+  const built: string[] = [];
+  const totals = createTotals(
+    {
+      changedDays: () =>
+        Promise.resolve([{ siteId: 1, day: '2026-03-09' }, { siteId: 2, day: '2026-03-10' }]),
+      rebuild(siteId, day) {
+        built.push(`${siteId} ${day}`);
+        // Another run was faster with the second day.
+        return Promise.resolve(siteId === 1);
+      },
     },
-    rebuildDay(siteId, day) {
-      const key = `${siteId}:${day}`;
-      const snapshotVersion = dirty.get(key);
-      if (snapshotVersion === undefined) return Promise.resolve(false);
-      const snapshotEvents = [...events];
+    {
+      deleteBefore(day) {
+        assertEquals(day, '2026-03-08');
+        return Promise.resolve(3);
+      },
+    },
+    () => NOW,
+  );
+  assertEquals(await totals.build(), { rebuilt: 1, deletedSalts: 3 });
+  assertEquals(built, ['1 2026-03-09', '2 2026-03-10']);
+});
 
-      // Simulate a new event arriving while the rebuild is in flight.
-      if (!injectedConcurrentChange) {
-        injectedConcurrentChange = true;
-        events.push({
-          ...events[0]!,
-          eventId: 'e2',
-          occurredAt: new Date('2026-03-10T10:05:00Z'),
-          visitorHash: 'v2',
-          path: '/pricing',
-        });
-        dirty.set(key, snapshotVersion + 1);
-      }
-
-      totals.set(key, summarizeDay(day, snapshotEvents));
-      // Clear the dirty mark only if no newer change bumped the version.
-      if (dirty.get(key) === snapshotVersion) {
-        dirty.delete(key);
-      }
+Deno.test('a day that fails keeps neither the other days nor the old salts', async () => {
+  const done: string[] = [];
+  const totals = createTotals({
+    changedDays: () =>
+      Promise.resolve([{ siteId: 1, day: '2026-03-09' }, { siteId: 1, day: '2026-03-10' }]),
+    rebuild(_siteId, day) {
+      if (day === '2026-03-09') return Promise.reject(new Error('This day is broken.'));
+      done.push(day);
       return Promise.resolve(true);
     },
-  };
-
-  const useCase = createTotals(store, {
-    deleteOlderThan(cutoffDay) {
-      let deleted = 0;
-      for (const day of [...salts.keys()]) {
-        if (day < cutoffDay) {
-          salts.delete(day);
-          deleted += 1;
-        }
-      }
-      return Promise.resolve(deleted);
+  }, {
+    deleteBefore() {
+      done.push('salts');
+      return Promise.resolve(0);
     },
-  }, () => now);
-
-  const first = await useCase.build();
-  assertEquals(first, { rebuilt: 1, deletedSalts: 1 });
-  assertEquals(totals.get('1:2026-03-10')!.total.visitors, 1);
-  // Day stays dirty because version changed from 1 to 2 during rebuild.
-  assertEquals(dirty.has('1:2026-03-10'), true);
-  assertEquals([...salts.keys()].sort(), ['2026-03-08', '2026-03-09', '2026-03-10']);
-
-  // Second run picks up the concurrent event and clears the mark.
-  const second = await useCase.build();
-  assertEquals(second, { rebuilt: 1, deletedSalts: 0 });
-  assertEquals(totals.get('1:2026-03-10')!.total.visitors, 2);
-  assertEquals(dirty.has('1:2026-03-10'), false);
+  }, () => NOW);
+  // The job has to fail too, or nobody would hear about the broken day.
+  await assertRejects(() => totals.build(), AggregateError, '1 days failed');
+  assertEquals(done, ['salts', '2026-03-10']);
 });

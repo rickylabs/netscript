@@ -1,11 +1,11 @@
-/** Visit grouping and daily summary computation. Pure functions shared by the service and the seed. */
+/** Visits and the figures of a day. The totals job and the sample data use the same functions. */
 import type {
   BreakdownDimension,
   DeviceKind,
   EventKind,
 } from '../../../../contracts/versions/v1/analytics.contract.ts';
 
-/** Maximum gap between two events in the same visit (30 minutes). */
+/** After a longer pause, the next event starts a new visit. */
 export const VISIT_GAP_MS = 30 * 60_000;
 
 export interface StoredEventRecord {
@@ -32,8 +32,8 @@ export interface Visit {
   readonly pageViews: number;
   readonly isBounce: boolean;
   readonly entryPage: string;
-  readonly source: string;
-  readonly country: string;
+  readonly source: string | null;
+  readonly country: string | null;
   readonly device: DeviceKind;
   readonly browser: string;
 }
@@ -58,6 +58,7 @@ export interface HourlyTotalRow {
 export interface BreakdownRow {
   readonly day: string;
   readonly dimension: BreakdownDimension;
+  /** Empty when the source or the country of a visit is not known. */
   readonly value: string;
   readonly count: number;
   readonly visitors: number;
@@ -83,25 +84,19 @@ function buildVisit(events: readonly StoredEventRecord[]): Visit {
     visitorHash: first.visitorHash,
     startedAt: first.occurredAt,
     endedAt: last.occurredAt,
-    durationSeconds: Math.max(
-      0,
-      Math.round((last.occurredAt.getTime() - first.occurredAt.getTime()) / 1000),
-    ),
+    durationSeconds: Math.round((last.occurredAt.getTime() - first.occurredAt.getTime()) / 1000),
     events,
     pageViews: pageViews.length,
     isBounce: pageViews.length === 1,
     entryPage: pageViews[0]?.path ?? first.path,
-    source: first.source ?? 'Direct',
-    country: first.country ?? 'Unknown',
+    source: first.source,
+    country: first.country,
     device: first.device,
     browser: first.browser,
   };
 }
 
-/**
- * Splits events into visits: runs of events for one visitor on one UTC day with no gap over
- * 30 minutes. Visits never cross UTC midnight because the visitor hash changes there.
- */
+/** Split events into visits. No visit crosses midnight, because the hash of the visitor changes there. */
 export function groupVisits(events: readonly StoredEventRecord[]): Visit[] {
   const byDayVisitor = Map.groupBy(events, (event) => `${event.day}\0${event.visitorHash}`);
   const visits: Visit[] = [];
@@ -127,16 +122,8 @@ interface BreakdownAccumulator {
   readonly visitors: Set<string>;
 }
 
-/** Rebuilds daily totals, hourly buckets and dimension breakdowns from one UTC day's events. */
+/** Count one UTC day from its events. */
 export function summarizeDay(day: string, events: readonly StoredEventRecord[]): DaySummary {
-  if (events.length === 0) {
-    return {
-      total: { day, visitors: 0, visits: 0, pageViews: 0, bounces: 0, visitDurationSeconds: 0 },
-      hourly: [],
-      breakdowns: [],
-    };
-  }
-
   const visits = groupVisits(events);
   const distinctVisitors = new Set<string>();
   const hourlyMap = new Map<
@@ -193,8 +180,8 @@ export function summarizeDay(day: string, events: readonly StoredEventRecord[]):
     visitDurationSeconds += visit.durationSeconds;
     ensureHour(visit.startedAt.getUTCHours()).visits += 1;
     addBreakdown('entry_page', visit.entryPage, visit.visitorHash);
-    addBreakdown('source', visit.source, visit.visitorHash);
-    addBreakdown('country', visit.country, visit.visitorHash);
+    addBreakdown('source', visit.source ?? '', visit.visitorHash);
+    addBreakdown('country', visit.country ?? '', visit.visitorHash);
     addBreakdown('device', visit.device, visit.visitorHash);
     addBreakdown('browser', visit.browser, visit.visitorHash);
   }

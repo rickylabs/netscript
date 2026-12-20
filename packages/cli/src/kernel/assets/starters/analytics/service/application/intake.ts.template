@@ -1,4 +1,4 @@
-/** Event intake and idempotent batch storage. */
+/** The way of an event: from a website into the queue, and from the queue into the database. */
 import type {
   CollectInput,
   QueuedEvent,
@@ -7,36 +7,38 @@ import { cleanEventUrl, cleanReferrer } from '../domain/address.ts';
 import { isRobot, parseUserAgent } from '../domain/user-agent.ts';
 import { generateSalt, hashVisitor, utcDay } from '../domain/visitor.ts';
 
-export interface IntakeSite {
-  readonly id: number;
-  readonly domain: string;
-}
-
-/** Public site lookup used only at intake. */
 export interface SiteLookup {
-  findByPublicKey(publicKey: string): Promise<IntakeSite | null>;
+  findByPublicKey(
+    publicKey: string,
+  ): Promise<{ readonly id: number; readonly domain: string } | null>;
 }
 
-/** Daily salt storage. Salts are rotated each UTC day and pruned after two days. */
 export interface SaltStore {
+  /** Every request of a day gets the same salt, also when two of them create it at the same time. */
   getOrCreate(day: string, createSalt: () => string): Promise<string>;
-  deleteOlderThan(cutoffDay: string): Promise<number>;
+  deleteBefore(day: string): Promise<number>;
 }
 
-/** Background queue port that forwards validated event batches to the `store-events` worker job. */
 export interface EventQueue {
-  enqueueEvents(events: readonly QueuedEvent[]): Promise<void>;
+  add(events: readonly QueuedEvent[]): Promise<void>;
 }
 
-export interface StoreBatchResult {
-  readonly stored: number;
-  readonly skipped: number;
-  readonly dirtyDays: number;
-}
-
-/** Event persistence port. Duplicate `(siteId, eventId)` rows are ignored and new days are marked dirty in one transaction. */
 export interface EventStore {
-  storeBatch(events: readonly QueuedEvent[]): Promise<StoreBatchResult>;
+  /**
+   * Store the events and mark their days as changed, in one transaction. The queue can deliver a
+   * batch twice, so events that are already there are skipped. So are events of a removed site.
+   */
+  store(events: readonly QueuedEvent[]): Promise<{
+    readonly stored: number;
+    readonly skipped: number;
+  }>;
+}
+
+/** Who has sent a request. Only the hash of the visitor is kept. */
+export interface Sender {
+  readonly address: string;
+  readonly userAgent: string;
+  readonly country: string | null;
 }
 
 export interface IntakeDependencies {
@@ -47,89 +49,49 @@ export interface IntakeDependencies {
   readonly now?: () => Date;
 }
 
-export function createIntake(dependencies: IntakeDependencies) {
-  const now = dependencies.now ?? (() => new Date());
-
+export function createIntake(
+  { sites, salts, queue, events, now = () => new Date() }: IntakeDependencies,
+) {
   return {
-    /**
-     * Validates a browser batch, drops robots and foreign hosts, hashes the visitor with the daily
-     * salt, stamps server time, and hands accepted events to the queue port without writing to the database.
-     */
     async collect(
       input: CollectInput,
-      address: string,
-      userAgent: string,
-      country: string | null = null,
+      { address, userAgent, country }: Sender,
     ): Promise<{ readonly accepted: number }> {
       if (isRobot(userAgent)) return { accepted: 0 };
-
-      const site = await dependencies.sites.findByPublicKey(input.site);
+      const site = await sites.findByPublicKey(input.site);
       if (!site) return { accepted: 0 };
+      const views = input.events.flatMap((event) => {
+        const url = cleanEventUrl(event.url, site.domain);
+        return url ? [{ ...event, ...url }] : [];
+      });
+      if (views.length === 0) return { accepted: 0 };
 
+      // The time comes from here, because the clock of a visitor can be wrong.
       const occurredAt = now();
       const day = utcDay(occurredAt);
-      const occurredAtIso = occurredAt.toISOString();
+      const salt = await salts.getOrCreate(day, generateSalt);
+      const visitorHash = await hashVisitor({ siteId: site.id, address, userAgent, salt });
       const { device, browser } = parseUserAgent(userAgent);
 
-      const cleaned: {
-        readonly eventId: string;
-        readonly path: string;
-        readonly name: string | null;
-        readonly source: string | null;
-        readonly referrer: string | null;
-        readonly language: string | null;
-        readonly timeZone: string | null;
-        readonly properties: Record<string, string> | null;
-      }[] = [];
-
-      for (const event of input.events) {
-        const parsed = cleanEventUrl(event.url, site.domain);
-        if (!parsed) continue;
-        const referrer = cleanReferrer(event.referrer, site.domain);
-        cleaned.push({
-          eventId: event.id,
-          path: parsed.path,
-          name: event.name ?? null,
-          source: parsed.utmSource ?? referrer,
-          referrer,
-          language: event.language ?? null,
-          timeZone: event.timeZone ?? null,
-          properties: event.name && event.properties ? event.properties : null,
-        });
-      }
-
-      if (cleaned.length === 0) return { accepted: 0 };
-
-      const salt = await dependencies.salts.getOrCreate(day, generateSalt);
-      const visitorHash = await hashVisitor({ siteId: site.id, address, userAgent, salt });
-
-      const queued: QueuedEvent[] = cleaned.map((event) => ({
+      await queue.add(views.map(({ id, name, path, utmSource, referrer, properties }) => ({
         siteId: site.id,
-        eventId: event.eventId,
-        occurredAt: occurredAtIso,
+        eventId: id,
+        occurredAt: occurredAt.toISOString(),
         day,
         visitorHash,
-        kind: event.name ? 'event' : 'pageview',
-        path: event.path,
-        name: event.name,
-        source: event.source,
-        referrer: event.referrer,
+        kind: name ? 'event' : 'pageview',
+        path,
+        name: name ?? null,
+        source: utmSource ?? cleanReferrer(referrer, site.domain),
         country,
         device,
         browser,
-        language: event.language,
-        timeZone: event.timeZone,
-        properties: event.properties,
-      }));
-
-      await dependencies.queue.enqueueEvents(queued);
-      return { accepted: queued.length };
+        properties: name && properties ? properties : null,
+      })));
+      return { accepted: views.length };
     },
 
-    /** Persists a queued batch idempotently and marks changed UTC days dirty in the same transaction. */
-    store(events: readonly QueuedEvent[]): Promise<StoreBatchResult> {
-      return dependencies.events.storeBatch(events);
-    },
+    store: (batch: readonly QueuedEvent[]) => events.store(batch),
   };
 }
 

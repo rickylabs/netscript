@@ -1,4 +1,4 @@
-/** Internal client used by analytics background jobs to call the analytics service. */
+/** The analytics service, as the background jobs call it. */
 import {
   createInternalCredentialSdkClientContribution,
   createServiceClient,
@@ -7,7 +7,7 @@ import { AnalyticsContractV1 } from '../contracts/versions/v1/analytics.contract
 
 export type CallOptions = { context: { signal: AbortSignal } };
 
-/** Only background jobs of this installation can call internal analytics procedures. */
+/** Its key proves that the call comes from a background job of this installation. */
 export const analytics = createServiceClient({
   contract: AnalyticsContractV1,
   serviceName: 'analytics',

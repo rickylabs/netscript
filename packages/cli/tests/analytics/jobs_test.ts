@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
 import type { JobHandlerDefinition } from '@netscript/plugin-workers-core';
-import { renderJobs } from './rendered-analytics.ts';
+import { renderAnalytics } from './rendered-analytics.ts';
 
 interface RpcOptions {
   context: { signal: AbortSignal };
@@ -12,7 +12,7 @@ interface StoreEventsModule {
       store(
         input: unknown,
         options: RpcOptions,
-      ): Promise<{ stored: number; skipped: number; dirtyDays: number }>;
+      ): Promise<{ stored: number; skipped: number }>;
     };
   }): JobHandlerDefinition<{ events: unknown[] }>;
 }
@@ -28,8 +28,8 @@ interface BuildTotalsModule {
   }): JobHandlerDefinition<Record<string, never>>;
 }
 
-Deno.test('store-events and build-totals jobs forward calls with the job abort signal', async () => {
-  await using jobs = await renderJobs();
+Deno.test('the jobs call the service and stop with it when they are cancelled', async () => {
+  await using jobs = await renderAnalytics();
   const storeModule = await jobs.load<StoreEventsModule>('workers/jobs/store-events.ts');
   const buildModule = await jobs.load<BuildTotalsModule>('workers/jobs/build-totals.ts');
 
@@ -46,12 +46,9 @@ Deno.test('store-events and build-totals jobs forward calls with the job abort s
     path: '/',
     name: null,
     source: null,
-    referrer: null,
     country: null,
     device: 'desktop',
     browser: 'Chrome',
-    language: null,
-    timeZone: null,
     properties: null,
   };
 
@@ -60,7 +57,7 @@ Deno.test('store-events and build-totals jobs forward calls with the job abort s
       store(input, options) {
         assertEquals(options.context.signal, controller.signal);
         seen.push(`store:${(input as { events: unknown[] }).events.length}`);
-        return Promise.resolve({ stored: 1, skipped: 0, dirtyDays: 1 });
+        return Promise.resolve({ stored: 1, skipped: 0 });
       },
     },
   })({

@@ -1,161 +1,115 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import {
   CollectInputSchema,
   type QueuedEvent,
+  QueuedEventSchema,
 } from '../../../../contracts/versions/v1/analytics.contract.ts';
-import { createIntake, type EventStore, type SaltStore } from './intake.ts';
+import { createIntake } from './intake.ts';
 
-const HUMAN_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
-const NOW = new Date('2026-03-10T12:00:00Z');
+const VISITOR = {
+  address: '203.0.113.99',
+  userAgent:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+  country: 'CH',
+};
 
-function createHarness() {
-  const enqueued: QueuedEvent[][] = [];
+function createFixture() {
+  const clock = { now: new Date('2026-03-10T12:00:00Z') };
+  const queued: QueuedEvent[][] = [];
   const salts = new Map<string, string>();
-  const storedKeys = new Set<string>();
-  const dirtyDays = new Map<string, number>();
-
-  const saltStore: SaltStore = {
-    getOrCreate(day, createSalt) {
-      let salt = salts.get(day);
-      if (!salt) {
-        salt = createSalt();
-        salts.set(day, salt);
-      }
-      return Promise.resolve(salt);
-    },
-    deleteOlderThan(cutoffDay) {
-      let deleted = 0;
-      for (const day of [...salts.keys()]) {
-        if (day < cutoffDay) {
-          salts.delete(day);
-          deleted += 1;
-        }
-      }
-      return Promise.resolve(deleted);
-    },
-  };
-
-  const eventStore: EventStore = {
-    storeBatch(events) {
-      let stored = 0;
-      let skipped = 0;
-      const touched = new Set<string>();
-      for (const event of events) {
-        const key = `${event.siteId}:${event.eventId}`;
-        if (storedKeys.has(key)) {
-          skipped += 1;
-          continue;
-        }
-        storedKeys.add(key);
-        stored += 1;
-        touched.add(`${event.siteId}:${event.day}`);
-      }
-      for (const dirtyKey of touched) {
-        dirtyDays.set(dirtyKey, (dirtyDays.get(dirtyKey) ?? 0) + 1);
-      }
-      return Promise.resolve({ stored, skipped, dirtyDays: touched.size });
-    },
-  };
-
   const intake = createIntake({
     sites: {
       findByPublicKey: (key) =>
         Promise.resolve(key === 'acme-key' ? { id: 1, domain: 'acme.example' } : null),
     },
-    salts: saltStore,
+    salts: {
+      getOrCreate(day, createSalt) {
+        if (!salts.has(day)) salts.set(day, createSalt());
+        return Promise.resolve(salts.get(day)!);
+      },
+      deleteBefore: () => Promise.resolve(0),
+    },
     queue: {
-      enqueueEvents: (events) => {
-        enqueued.push([...events]);
+      add(events) {
+        queued.push([...events]);
         return Promise.resolve();
       },
     },
-    events: eventStore,
-    now: () => NOW,
+    events: {
+      store: () => Promise.reject(new Error('The intake must not write to the database.')),
+    },
+    now: () => clock.now,
   });
-
-  return { intake, enqueued, storedKeys, dirtyDays };
+  return { intake, queued, clock };
 }
 
-Deno.test('intake drops robots, unknown keys and foreign hosts without writing to storage', async () => {
-  const { intake, enqueued, storedKeys } = createHarness();
-  const validEvent = {
-    id: crypto.randomUUID(),
-    url: 'https://acme.example/pricing?utm_source=news',
-  };
-
-  assertEquals(
-    await intake.collect(
-      { site: 'acme-key', events: [validEvent] },
-      '198.51.100.1',
-      'Googlebot/2.1',
-    ),
-    { accepted: 0 },
-  );
-  assertEquals(
-    await intake.collect({ site: 'unknown-key', events: [validEvent] }, '198.51.100.1', HUMAN_UA),
-    { accepted: 0 },
-  );
-  assertEquals(
-    await intake.collect(
-      { site: 'acme-key', events: [{ id: crypto.randomUUID(), url: 'https://evil.example/' }] },
-      '198.51.100.1',
-      HUMAN_UA,
-    ),
-    { accepted: 0 },
-  );
-  assertEquals(enqueued.length, 0);
-  assertEquals(storedKeys.size, 0);
+const input = (urls: readonly string[], site = 'acme-key') => ({
+  site,
+  events: urls.map((url) => ({ id: crypto.randomUUID(), url })),
 });
 
-Deno.test('intake accepts 20 events, rejects 21 at the contract schema, and never queues IP addresses', async () => {
-  const { intake, enqueued, storedKeys } = createHarness();
-  const makeEvent = (index: number) => ({
-    id: crypto.randomUUID(),
-    url: `https://docs.acme.example/guide-${index}?secret=drop&utm_source=docs#top`,
-    referrer: 'https://search.example/find',
-  });
+Deno.test('a robot, an unknown site and a foreign address count nothing', async () => {
+  const { intake, queued } = createFixture();
+  const nothing = { accepted: 0 };
+  const page = 'https://acme.example/pricing';
+  assertEquals(
+    await intake.collect(input([page]), { ...VISITOR, userAgent: 'Googlebot/2.1' }),
+    nothing,
+  );
+  assertEquals(await intake.collect(input([page], 'another-key'), VISITOR), nothing);
+  assertEquals(await intake.collect(input(['https://evil.example/']), VISITOR), nothing);
+  assertEquals(queued, []);
 
-  const twenty = CollectInputSchema.parse({
-    site: 'acme-key',
-    events: Array.from({ length: 20 }, (_, i) => makeEvent(i)),
+  // One foreign address does not cost the other events of the batch.
+  assertEquals(await intake.collect(input(['https://evil.example/', page]), VISITOR), {
+    accepted: 1,
   });
-  const twentyOne = CollectInputSchema.safeParse({
-    site: 'acme-key',
-    events: Array.from({ length: 21 }, (_, i) => makeEvent(i)),
-  });
-  assertEquals(twentyOne.success, false);
-
-  const ip = '203.0.113.99';
-  const result = await intake.collect(twenty, ip, HUMAN_UA, 'CH');
-  assertEquals(result, { accepted: 20 });
-  assertEquals(enqueued.length, 1);
-  assertEquals(enqueued[0]!.length, 20);
-  // Intake never writes directly to the event store.
-  assertEquals(storedKeys.size, 0);
-  // The queued payload never contains the IP address or dropped query parameters.
-  const serialized = JSON.stringify(enqueued[0]);
-  assert(!serialized.includes(ip));
-  assert(!serialized.includes('secret=drop'));
-  assertEquals(enqueued[0]![0]!.occurredAt, NOW.toISOString());
-  assertEquals(enqueued[0]![0]!.source, 'docs');
-  assertEquals(enqueued[0]![0]!.country, 'CH');
 });
 
-Deno.test('storing a repeated batch counts new events once and marks dirty days only for new events', async () => {
-  const { intake, enqueued, dirtyDays } = createHarness();
-  const eventId = crypto.randomUUID();
-  await intake.collect(
-    { site: 'acme-key', events: [{ id: eventId, url: 'https://acme.example/' }] },
-    '198.51.100.2',
-    HUMAN_UA,
+Deno.test('a batch has at most 20 events', () => {
+  const batch = (length: number) =>
+    CollectInputSchema.safeParse(
+      input(Array.from({ length }, (_, index) => `https://acme.example/${index}`)),
+    ).success;
+  assertEquals([batch(0), batch(1), batch(20), batch(21)], [false, true, true, false]);
+});
+
+Deno.test('the queue gets the time of the service and the hash of the visitor, not the address', async () => {
+  const { intake, queued, clock } = createFixture();
+  await intake.collect({
+    site: 'acme-key',
+    events: [{
+      id: crypto.randomUUID(),
+      url: 'https://docs.acme.example/guide?token=secret&utm_source=newsletter#top',
+      referrer: 'https://search.example/find?q=private',
+      name: 'download',
+      properties: { asset: 'guide' },
+    }, {
+      id: crypto.randomUUID(),
+      url: 'https://acme.example/',
+      referrer: 'https://search.example/find?q=private',
+      properties: { left: 'out' },
+    }],
+  }, VISITOR);
+
+  const [own, view] = queued[0]!.map((event) => QueuedEventSchema.parse(event));
+  assertEquals(
+    [own!.kind, own!.path, own!.name, own!.source, own!.properties],
+    ['event', '/guide', 'download', 'newsletter', { asset: 'guide' }],
   );
-  const batch = enqueued[0]!;
+  assertEquals(
+    [view!.kind, view!.path, view!.name, view!.source, view!.properties],
+    ['pageview', '/', null, 'search.example', null],
+  );
+  assertEquals([own!.occurredAt, own!.country], [clock.now.toISOString(), 'CH']);
+  const sent = JSON.stringify(queued);
+  for (const secret of [VISITOR.address, VISITOR.userAgent, 'token', 'private']) {
+    assert(!sent.includes(secret), secret);
+  }
 
-  assertEquals(await intake.store(batch), { stored: 1, skipped: 0, dirtyDays: 1 });
-  assertEquals(dirtyDays.get('1:2026-03-10'), 1);
-
-  // Repeated delivery of the same batch changes nothing.
-  assertEquals(await intake.store(batch), { stored: 0, skipped: 1, dirtyDays: 0 });
-  assertEquals(dirtyDays.get('1:2026-03-10'), 1);
+  // The next day has another salt, so the same person gets another hash.
+  clock.now = new Date('2026-03-11T00:00:00Z');
+  await intake.collect(input(['https://acme.example/']), VISITOR);
+  assertEquals(own!.visitorHash, view!.visitorHash);
+  assertNotEquals(queued[1]![0]!.visitorHash, own!.visitorHash);
 });

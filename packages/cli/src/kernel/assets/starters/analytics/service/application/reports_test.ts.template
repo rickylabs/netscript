@@ -1,10 +1,44 @@
-import { assertEquals, assertRejects } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
+import type { Funnel } from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { StoredEventRecord } from '../domain/visits.ts';
 import { AnalyticsValidationError } from './errors.ts';
 import { createReports, decodeEventCursor, type ReportStore } from './reports.ts';
 
 const NOW = new Date('2026-03-10T09:30:00Z');
 
-Deno.test('overview passes workspaceId on every store read and cuts the comparison day at the same time of day', async () => {
+const FUNNEL: Funnel = {
+  id: 5,
+  workspaceId: 1,
+  siteId: 10,
+  name: 'Sign-up flow',
+  steps: [
+    { position: 0, kind: 'pageview', match: '/', label: null },
+    { position: 1, kind: 'event', match: 'sign_up', label: null },
+  ],
+  createdAt: NOW.toISOString(),
+  updatedAt: NOW.toISOString(),
+};
+
+/** A visit of the home page on each of the two days, and a sign-up on the second one. */
+const EVENTS: readonly StoredEventRecord[] = [
+  ['2026-03-09', 'pageview', null] as const,
+  ['2026-03-10', 'pageview', null] as const,
+  ['2026-03-10', 'event', 'sign_up'] as const,
+].map(([day, kind, name], index) => ({
+  eventId: `e${index}`,
+  occurredAt: new Date(`${day}T08:0${index}:00Z`),
+  day,
+  visitorHash: 'v1',
+  kind,
+  path: '/',
+  name,
+  source: null,
+  country: null,
+  device: 'desktop',
+  browser: 'Chrome',
+}));
+
+function createFixture() {
   const calls: string[] = [];
   const store: ReportStore = {
     siteExists(workspaceId, siteId) {
@@ -15,23 +49,23 @@ Deno.test('overview passes workspaceId on every store read and cuts the comparis
       calls.push(`totals ${workspaceId}:${siteId} ${fromDay}..${toDay} hourly=${includeHourly}`);
       return Promise.resolve({ daily: [], hourly: [], breakdowns: [] });
     },
-    dayEventsUpTo(workspaceId, siteId, day, upTo) {
-      calls.push(`partial ${workspaceId}:${siteId} ${day} <= ${upTo.toISOString()}`);
-      return Promise.resolve([]);
+    dayEvents(workspaceId, siteId, day, until) {
+      calls.push(`events ${workspaceId}:${siteId} ${day} until ${until.toISOString()}`);
+      return Promise.resolve(EVENTS.filter((event) => event.day === day));
     },
-    eventsInRange() {
-      return Promise.resolve([]);
-    },
-    findFunnel() {
-      return Promise.resolve(null);
-    },
+    eventsSince: () => Promise.resolve([]),
+    findFunnel: (workspaceId) => Promise.resolve(workspaceId === 1 ? FUNNEL : null),
     listCustomEvents() {
       return Promise.resolve({ rows: [], names: [], hasMore: false });
     },
   };
 
-  const reports = createReports(store, () => NOW);
-  // Site in another workspace returns null without touching totals.
+  return { calls, reports: createReports(store, () => NOW) };
+}
+
+Deno.test('the period before ends at the same time of the day', async () => {
+  const { calls, reports } = createFixture();
+  // For another workspace, the site does not exist, and nothing else is read.
   assertEquals(await reports.overview(2, 10, 7), null);
   assertEquals(calls.splice(0), ['site 2:10']);
 
@@ -41,7 +75,7 @@ Deno.test('overview passes workspaceId on every store read and cuts the comparis
     'site 1:10',
     'totals 1:10 2026-03-04..2026-03-10 hourly=false',
     'totals 1:10 2026-02-25..2026-03-02 hourly=false',
-    'partial 1:10 2026-03-03 <= 2026-03-03T09:30:00.000Z',
+    'events 1:10 2026-03-03 until 2026-03-03T09:30:00.000Z',
   ]);
 
   const one = await reports.overview(1, 10, 1);
@@ -49,17 +83,21 @@ Deno.test('overview passes workspaceId on every store read and cuts the comparis
   assertEquals(calls, [
     'site 1:10',
     'totals 1:10 2026-03-10..2026-03-10 hourly=true',
-    'partial 1:10 2026-03-09 <= 2026-03-09T09:30:00.000Z',
+    'events 1:10 2026-03-09 until 2026-03-09T09:30:00.000Z',
   ]);
 });
 
-Deno.test('event cursor rejects malformed values', async () => {
-  await assertRejects(
-    () => Promise.resolve().then(() => decodeEventCursor('not-a-cursor')),
-    AnalyticsValidationError,
-  );
-  await assertRejects(
-    () => Promise.resolve().then(() => decodeEventCursor('bad-date|event-1')),
-    AnalyticsValidationError,
-  );
+Deno.test('a funnel adds up the days of the period', async () => {
+  const { calls, reports } = createFixture();
+  assertEquals(await reports.funnel(2, 10, 5, 7), null);
+  const report = await reports.funnel(1, 10, 5, 7);
+  assertEquals(report?.steps.map((step) => step.visits), [2, 1]);
+  assertEquals(calls.length, 7);
+  assertEquals(calls[0], 'events 1:10 2026-03-04 until 2026-03-10T09:30:00.000Z');
+});
+
+Deno.test('a cursor that the list has not made is refused', () => {
+  for (const cursor of ['not-a-cursor', 'no-date|event-1', '2026-03-10T09:30:00.000Z|']) {
+    assertThrows(() => decodeEventCursor(cursor), AnalyticsValidationError);
+  }
 });

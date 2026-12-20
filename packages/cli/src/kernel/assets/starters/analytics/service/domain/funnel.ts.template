@@ -1,76 +1,59 @@
-/** Funnel evaluation over visits: steps must be reached in order within one visit. */
+/** Funnels: how far the visits of a site get through a list of steps. */
 import type {
-  EventKind,
+  Funnel,
   FunnelReport,
   ReportDays,
 } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import type { Period } from './report.ts';
 import { groupVisits, type StoredEventRecord } from './visits.ts';
 
-export interface FunnelStepDefinition {
-  readonly position: number;
-  readonly kind: EventKind;
-  readonly match: string;
-  readonly label: string | null;
-}
+type Step = Funnel['steps'][number];
 
-export interface FunnelDefinition {
-  readonly id: number;
-  readonly siteId: number;
-  readonly name: string;
-  readonly steps: readonly FunnelStepDefinition[];
-}
+const matches = (event: StoredEventRecord, step: Step): boolean =>
+  event.kind === step.kind && (step.kind === 'pageview' ? event.path : event.name) === step.match;
 
-function matchesStep(event: StoredEventRecord, step: FunnelStepDefinition): boolean {
-  if (step.kind === 'pageview') {
-    return event.kind === 'pageview' && event.path === step.match;
-  }
-  return event.kind === 'event' && event.name === step.match;
-}
-
-/** Counts visits that reached each funnel step in order within a single visit. */
-export function evaluateFunnel(input: {
-  readonly funnel: FunnelDefinition;
-  readonly days: ReportDays;
-  readonly period: Period;
-  readonly events: readonly StoredEventRecord[];
-}): FunnelReport {
-  const orderedSteps = input.funnel.steps.toSorted((a, b) => a.position - b.position);
-  const reached = orderedSteps.map(() => 0);
-
-  for (const visit of groupVisits(input.events)) {
-    let stepIndex = 0;
+/** Count the visits that reach each step. The steps have to come in this order, with anything in between. */
+export function countSteps(
+  steps: readonly Step[],
+  events: readonly StoredEventRecord[],
+): number[] {
+  const reached = steps.map(() => 0);
+  for (const visit of groupVisits(events)) {
+    let next = 0;
     for (const event of visit.events) {
-      if (stepIndex >= orderedSteps.length) break;
-      if (matchesStep(event, orderedSteps[stepIndex]!)) {
-        reached[stepIndex] = reached[stepIndex]! + 1;
-        stepIndex += 1;
-      }
+      const step = steps[next];
+      if (!step) break;
+      if (matches(event, step)) reached[next++]! += 1;
     }
   }
+  return reached;
+}
 
-  const firstVisits = reached[0] ?? 0;
-  const lastVisits = reached[reached.length - 1] ?? 0;
-
+export function buildFunnelReport(input: {
+  readonly funnel: Funnel;
+  readonly days: ReportDays;
+  readonly period: Period;
+  /** Visits for each step. */
+  readonly reached: readonly number[];
+}): FunnelReport {
+  const { funnel, days, period, reached } = input;
+  const first = reached[0] ?? 0;
+  const share = (visits: number, of: number) => of > 0 ? visits / of : null;
   return {
-    funnelId: input.funnel.id,
-    siteId: input.funnel.siteId,
-    name: input.funnel.name,
-    days: input.days,
-    from: input.period.from.toISOString(),
-    to: input.period.to.toISOString(),
-    overallConversionRate: firstVisits > 0 ? lastVisits / firstVisits : null,
-    steps: orderedSteps.map((step, index) => {
-      const visits = reached[index]!;
-      const previous = index === 0 ? visits : reached[index - 1]!;
+    funnelId: funnel.id,
+    siteId: funnel.siteId,
+    name: funnel.name,
+    days,
+    from: period.from.toISOString(),
+    to: period.to.toISOString(),
+    overallConversionRate: share(reached.at(-1) ?? 0, first),
+    steps: funnel.steps.map((step, index) => {
+      const visits = reached[index] ?? 0;
       return {
-        position: step.position,
-        kind: step.kind,
-        match: step.match,
-        label: step.label,
+        ...step,
         visits,
-        conversionRate: firstVisits > 0 ? visits / firstVisits : null,
-        stepRate: previous > 0 ? visits / previous : null,
+        conversionRate: share(visits, first),
+        stepRate: share(visits, reached[index - 1] ?? visits),
       };
     }),
   };

@@ -1,4 +1,4 @@
-/** Application errors mapped to contract error codes at the router boundary. */
+/** What can go wrong in a way that the caller should read about. The router turns it into an answer. */
 
 export class AnalyticsValidationError extends Error {
   override readonly name = 'AnalyticsValidationError';
@@ -8,25 +8,7 @@ export class AnalyticsValidationError extends Error {
   }
 }
 
+/** Something that only an owner of the workspace can do. */
 export class AnalyticsForbiddenError extends Error {
   override readonly name = 'AnalyticsForbiddenError';
-
-  constructor(message: string, readonly requiredRole = 'owner') {
-    super(message);
-  }
-}
-
-export type InvitationErrorReason =
-  | 'not-found'
-  | 'wrong-email'
-  | 'expired'
-  | 'revoked'
-  | 'already-accepted';
-
-export class InvitationError extends Error {
-  override readonly name = 'InvitationError';
-
-  constructor(readonly reason: InvitationErrorReason, message: string) {
-    super(message);
-  }
 }

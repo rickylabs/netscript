@@ -1,4 +1,4 @@
-/** Site storage on the project database. Every workspace call filters by workspaceId. */
+/** Sites on the project database. */
 import type { PrismaClient } from '@database';
 import type { Site } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import type { SiteLookup } from '../application/intake.ts';
@@ -76,24 +76,9 @@ export function createPrismaSiteStore(database: PrismaClient): SiteStore & SiteL
     },
 
     async remove(workspaceId, siteId) {
-      return await database.$transaction(async (tx) => {
-        const existing = await tx.site.findFirst({
-          where: { id: siteId, workspaceId },
-          select: { id: true },
-        });
-        if (!existing) return false;
-        // Delete dependent rows explicitly in addition to schema cascades so SQLite without
-        // foreign_keys pragma still leaves zero orphan events or totals.
-        await tx.funnelStep.deleteMany({ where: { funnel: { siteId, workspaceId } } });
-        await tx.funnel.deleteMany({ where: { siteId, workspaceId } });
-        await tx.dailyBreakdown.deleteMany({ where: { siteId, site: { workspaceId } } });
-        await tx.hourlyTotal.deleteMany({ where: { siteId, site: { workspaceId } } });
-        await tx.dailyTotal.deleteMany({ where: { siteId, site: { workspaceId } } });
-        await tx.dirtyDay.deleteMany({ where: { siteId, site: { workspaceId } } });
-        await tx.analyticsEvent.deleteMany({ where: { siteId, site: { workspaceId } } });
-        const { count } = await tx.site.deleteMany({ where: { id: siteId, workspaceId } });
-        return count > 0;
-      });
+      // The events, totals and funnels of the site go with it.
+      const { count } = await database.site.deleteMany({ where: { id: siteId, workspaceId } });
+      return count > 0;
     },
   };
 }

@@ -1,137 +1,74 @@
-/** Event and daily salt storage on the project database. */
+/** Events and the salts of the days on the project database. */
 import type { PrismaClient } from '@database';
 import type { QueuedEvent } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import type { EventStore, SaltStore } from '../application/intake.ts';
 
-function isUniqueError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'P2002';
-}
-
-function toEventRow(event: QueuedEvent) {
-  return {
-    siteId: event.siteId,
-    eventId: event.eventId,
-    occurredAt: new Date(event.occurredAt),
-    day: event.day,
-    visitorHash: event.visitorHash,
-    kind: event.kind,
-    path: event.path,
-    name: event.name,
-    source: event.source,
-    referrer: event.referrer,
-    country: event.country,
-    device: event.device,
-    browser: event.browser,
-    language: event.language,
-    timeZone: event.timeZone,
-    propertiesText: event.properties ? JSON.stringify(event.properties) : null,
-  };
-}
-
 export function createPrismaSaltStore(database: PrismaClient): SaltStore {
+  const find = async (day: string) =>
+    (await database.dailySalt.findUnique({ where: { day } }))?.salt;
+
   return {
     async getOrCreate(day, createSalt) {
-      const existing = await database.dailySalt.findUnique({
-        where: { day },
-        select: { salt: true },
-      });
-      if (existing) return existing.salt;
-      try {
-        const created = await database.dailySalt.create({
-          data: { day, salt: createSalt() },
-          select: { salt: true },
-        });
-        return created.salt;
-      } catch (error) {
-        // Two intake calls at UTC midnight can race; both must share the committed salt.
-        if (isUniqueError(error)) {
-          const winner = await database.dailySalt.findUniqueOrThrow({
-            where: { day },
-            select: { salt: true },
+      return await find(day) ??
+        await database.dailySalt.create({ data: { day, salt: createSalt() } })
+          .then(({ salt }) => salt, async (error) => {
+            // At midnight, two requests can both find no salt. The second one takes the salt of the first.
+            const salt = await find(day);
+            if (!salt) throw error;
+            return salt;
           });
-          return winner.salt;
-        }
-        throw error;
-      }
     },
 
-    async deleteOlderThan(cutoffDay) {
-      const { count } = await database.dailySalt.deleteMany({
-        where: { day: { lt: cutoffDay } },
-      });
+    async deleteBefore(day) {
+      const { count } = await database.dailySalt.deleteMany({ where: { day: { lt: day } } });
       return count;
     },
   };
 }
 
+const toRow = ({ properties, occurredAt, ...event }: QueuedEvent) => ({
+  ...event,
+  occurredAt: new Date(occurredAt),
+  propertiesText: properties && JSON.stringify(properties),
+});
+
 export function createPrismaEventStore(database: PrismaClient): EventStore {
   return {
-    async storeBatch(events) {
-      if (events.length === 0) return { stored: 0, skipped: 0, dirtyDays: 0 };
+    async store(events) {
+      // Somebody can remove a site while its events wait in the queue.
+      const sites = await database.site.findMany({
+        where: { id: { in: [...new Set(events.map((event) => event.siteId))] } },
+        select: { id: true },
+      });
+      const siteIds = new Set(sites.map(({ id }) => id));
+      const key = (event: { siteId: number; eventId: string }) =>
+        `${event.siteId} ${event.eventId}`;
+      const waiting = new Map(
+        events.filter((event) => siteIds.has(event.siteId)).map((event) => [key(event), event]),
+      );
+      if (waiting.size === 0) return { stored: 0, skipped: events.length };
+      const days = new Map(
+        [...waiting.values()].map(({ siteId, day }) => [`${siteId} ${day}`, { siteId, day }]),
+      );
 
-      return await database.$transaction(async (tx) => {
-        // Deduplicate repeated keys within the same batch before hitting the database.
-        const uniqueInBatch = new Map<string, QueuedEvent>();
-        for (const event of events) {
-          const key = `${event.siteId}:${event.eventId}`;
-          if (!uniqueInBatch.has(key)) uniqueInBatch.set(key, event);
+      return await database.$transaction(async (transaction) => {
+        // The marks come first. They make a second delivery of the same events, and a rebuild of the
+        // day, wait for the end of this transaction. Sorted, two batches never wait for each other.
+        for (const [, siteId_day] of [...days].sort(([a], [b]) => a < b ? -1 : 1)) {
+          const changedAt = new Date();
+          await transaction.changedDay.upsert({
+            where: { siteId_day },
+            create: { ...siteId_day, changedAt },
+            update: { changedAt },
+          });
         }
-
-        const candidates = [...uniqueInBatch.values()];
-        const existing = await tx.analyticsEvent.findMany({
-          where: {
-            OR: candidates.map(({ siteId, eventId }) => ({ siteId, eventId })),
-          },
+        const stored = await transaction.analyticsEvent.findMany({
+          where: { OR: [...waiting.values()].map(({ siteId, eventId }) => ({ siteId, eventId })) },
           select: { siteId: true, eventId: true },
         });
-        const existingKeys = new Set(
-          existing.map(({ siteId, eventId }) => `${siteId}:${eventId}`),
-        );
-
-        const fresh = candidates.filter(
-          (event) => !existingKeys.has(`${event.siteId}:${event.eventId}`),
-        );
-
-        let insertedEvents: QueuedEvent[] = [];
-        if (fresh.length > 0) {
-          try {
-            await tx.analyticsEvent.createMany({ data: fresh.map(toEventRow) });
-            insertedEvents = fresh;
-          } catch (error) {
-            if (!isUniqueError(error)) throw error;
-            // A concurrent delivery inserted part of the batch; insert remaining rows individually.
-            for (const event of fresh) {
-              try {
-                await tx.analyticsEvent.create({ data: toEventRow(event) });
-                insertedEvents.push(event);
-              } catch (itemError) {
-                if (!isUniqueError(itemError)) throw itemError;
-              }
-            }
-          }
-        }
-
-        const dirtyKeys = new Map<string, { siteId: number; day: string }>();
-        for (const event of insertedEvents) {
-          dirtyKeys.set(`${event.siteId}:${event.day}`, {
-            siteId: event.siteId,
-            day: event.day,
-          });
-        }
-
-        for (const { siteId, day } of dirtyKeys.values()) {
-          await tx.dirtyDay.upsert({
-            where: { siteId_day: { siteId, day } },
-            create: { siteId, day, version: 1 },
-            update: { version: { increment: 1 } },
-          });
-        }
-
-        return {
-          stored: insertedEvents.length,
-          skipped: events.length - insertedEvents.length,
-          dirtyDays: dirtyKeys.size,
-        };
+        for (const event of stored) waiting.delete(key(event));
+        await transaction.analyticsEvent.createMany({ data: [...waiting.values()].map(toRow) });
+        return { stored: waiting.size, skipped: events.length - waiting.size };
       });
     },
   };

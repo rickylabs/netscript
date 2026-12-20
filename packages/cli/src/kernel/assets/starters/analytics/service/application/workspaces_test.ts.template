@@ -5,13 +5,11 @@ import type {
   WorkspaceDetail,
   WorkspaceRole,
 } from '../../../../contracts/versions/v1/analytics.contract.ts';
-import { AnalyticsForbiddenError, AnalyticsValidationError, InvitationError } from './errors.ts';
+import { AnalyticsForbiddenError, AnalyticsValidationError } from './errors.ts';
 import { createWorkspaces, type WorkspaceStore } from './workspaces.ts';
 
-interface StoredInvitation extends Invitation {
-  acceptedAt: Date | null;
-  revokedAt: Date | null;
-}
+const INVITEE = { id: 'u-invitee', name: 'Invitee', email: 'new@example.com' };
+const OTHER = { id: 'u-other', name: 'Other', email: 'other@example.com' };
 
 function createMemoryWorkspaceStore(getNow: () => Date) {
   let nextWorkspaceId = 1;
@@ -19,8 +17,8 @@ function createMemoryWorkspaceStore(getNow: () => Date) {
   const users = new Map<string, { id: string; name: string; email: string }>([
     ['u-owner', { id: 'u-owner', name: 'Owner', email: 'owner@example.com' }],
     ['u-member', { id: 'u-member', name: 'Member', email: 'member@example.com' }],
-    ['u-invitee', { id: 'u-invitee', name: 'Invitee', email: 'new@example.com' }],
-    ['u-other', { id: 'u-other', name: 'Other', email: 'other@example.com' }],
+    [INVITEE.id, INVITEE],
+    [OTHER.id, OTHER],
   ]);
   const workspaces = new Map<
     number,
@@ -30,7 +28,9 @@ function createMemoryWorkspaceStore(getNow: () => Date) {
     string,
     { workspaceId: number; userId: string; role: WorkspaceRole; joinedAt: string }
   >();
-  const invitations = new Map<number, StoredInvitation>();
+  const invitations = new Map<number, Invitation>();
+  const isOpen = (invitation: Invitation, current: Date) =>
+    new Date(invitation.expiresAt).getTime() > current.getTime();
 
   const memberKey = (workspaceId: number, userId: string) => `${workspaceId}:${userId}`;
   const ownersOf = (workspaceId: number) =>
@@ -92,7 +92,7 @@ function createMemoryWorkspaceStore(getNow: () => Date) {
         [...members.values()].filter((m) => m.workspaceId === workspaceId).map(toMember),
       );
     },
-    isMemberByEmail(workspaceId, email) {
+    isMember(workspaceId, email) {
       return Promise.resolve(
         [...members.values()].some(
           (m) => m.workspaceId === workspaceId && users.get(m.userId)?.email === email,
@@ -119,59 +119,58 @@ function createMemoryWorkspaceStore(getNow: () => Date) {
     },
     listInvitations(workspaceId, current) {
       return Promise.resolve(
-        [...invitations.values()]
-          .filter(
-            (inv) =>
-              inv.workspaceId === workspaceId &&
-              inv.acceptedAt === null &&
-              inv.revokedAt === null &&
-              new Date(inv.expiresAt).getTime() > current.getTime(),
-          )
-          .map(({ acceptedAt: _, revokedAt: __, ...inv }) => inv),
+        [...invitations.values()].filter((invitation) =>
+          invitation.workspaceId === workspaceId && isOpen(invitation, current)
+        ),
       );
     },
-    createInvitation(workspaceId, input) {
-      const id = nextInvitationId++;
-      const created: StoredInvitation = {
-        id,
+    invitationsFor(email, current) {
+      return Promise.resolve(
+        [...invitations.values()]
+          .filter((invitation) => invitation.email === email && isOpen(invitation, current))
+          .map(({ id, workspaceId, role, expiresAt }) => ({
+            id,
+            workspaceName: workspaces.get(workspaceId)!.name,
+            role,
+            expiresAt,
+          })),
+      );
+    },
+    saveInvitation(workspaceId, { email, role, expiresAt }) {
+      const known = [...invitations.values()].find((invitation) =>
+        invitation.workspaceId === workspaceId && invitation.email === email
+      );
+      const invitation = {
+        id: known?.id ?? nextInvitationId++,
         workspaceId,
-        email: input.email,
-        role: input.role,
-        token: input.token,
-        expiresAt: input.expiresAt.toISOString(),
+        email,
+        role,
+        expiresAt: expiresAt.toISOString(),
         createdAt: getNow().toISOString(),
-        acceptedAt: null,
-        revokedAt: null,
       };
-      invitations.set(id, created);
-      const { acceptedAt: _, revokedAt: __, ...result } = created;
-      return Promise.resolve(result);
+      invitations.set(invitation.id, invitation);
+      return Promise.resolve(invitation);
     },
-    revokeInvitation(workspaceId, invitationId, current) {
-      const inv = invitations.get(invitationId);
-      if (!inv || inv.workspaceId !== workspaceId || inv.acceptedAt || inv.revokedAt) {
-        return Promise.resolve(false);
-      }
-      inv.revokedAt = current;
-      return Promise.resolve(true);
+    revokeInvitation(workspaceId, invitationId) {
+      return Promise.resolve(
+        invitations.get(invitationId)?.workspaceId === workspaceId &&
+          invitations.delete(invitationId),
+      );
     },
-    acceptInvitation(token, user, current) {
-      const inv = [...invitations.values()].find((item) => item.token === token);
-      if (!inv) return Promise.resolve({ ok: false, reason: 'not-found' });
-      if (inv.email !== user.email) return Promise.resolve({ ok: false, reason: 'wrong-email' });
-      if (inv.revokedAt) return Promise.resolve({ ok: false, reason: 'revoked' });
-      if (inv.acceptedAt) return Promise.resolve({ ok: false, reason: 'already-accepted' });
-      if (new Date(inv.expiresAt).getTime() <= current.getTime()) {
-        return Promise.resolve({ ok: false, reason: 'expired' });
+    acceptInvitation(invitationId, person, current) {
+      const invitation = invitations.get(invitationId);
+      if (!invitation || invitation.email !== person.email || !isOpen(invitation, current)) {
+        return Promise.resolve(null);
       }
-      inv.acceptedAt = current;
-      members.set(memberKey(inv.workspaceId, user.id), {
-        workspaceId: inv.workspaceId,
-        userId: user.id,
-        role: inv.role,
+      invitations.delete(invitationId);
+      const { workspaceId, role } = invitation;
+      members.set(memberKey(workspaceId, person.id), {
+        workspaceId,
+        userId: person.id,
+        role,
         joinedAt: current.toISOString(),
       });
-      return Promise.resolve({ ok: true, workspace: toDetail(inv.workspaceId, inv.role) });
+      return Promise.resolve(toDetail(workspaceId, role));
     },
   };
 
@@ -195,72 +194,49 @@ Deno.test('the last owner can neither leave nor lose the owner role', async () =
     'last owner',
   );
 
-  // Invite a second owner, then the first owner can be demoted or leave.
-  const invite = await useCases.createInvitation(ws.id, 'u-owner', 'NEW@EXAMPLE.COM', 'owner');
-  assertEquals(invite.email, 'new@example.com');
-  await useCases.acceptInvitation(invite.token, { id: 'u-invitee', email: 'new@example.com' });
+  // With a second owner, the first one can give the role away.
+  const invitation = await useCases.createInvitation(ws.id, 'u-owner', INVITEE.email, 'owner');
+  await useCases.acceptInvitation(invitation.id, INVITEE);
 
   const demoted = await useCases.changeRole(ws.id, 'u-owner', 'member');
   assertEquals(demoted?.role, 'member');
-  // A member cannot remove another member.
+  // Now this person is a member, who can leave but not remove anybody.
   await assertRejects(
     () => useCases.removeMember(ws.id, { userId: 'u-owner', role: 'member' }, 'u-invitee'),
     AnalyticsForbiddenError,
   );
-  // A member can leave themselves.
   assertEquals(
     await useCases.removeMember(ws.id, { userId: 'u-owner', role: 'member' }, 'u-owner'),
     true,
   );
 });
 
-Deno.test('invitations enforce matching email, seven-day expiry, revocation and single use', async () => {
+Deno.test('an invitation is for one address, for seven days, and for one use', async () => {
   let clock = new Date('2026-03-10T10:00:00Z');
   const { store } = createMemoryWorkspaceStore(() => clock);
   const useCases = createWorkspaces(store, () => clock);
   const ws = await useCases.create('u-owner', 'Acme');
+  const invite = (email: string) => useCases.createInvitation(ws.id, 'u-owner', email, 'member');
 
-  const first = await useCases.createInvitation(ws.id, 'u-owner', 'new@example.com', 'member');
+  const first = await invite(INVITEE.email);
+  assertEquals(await useCases.acceptInvitation(first.id, OTHER), null);
+  assertEquals((await useCases.account(OTHER)).invitations, []);
+  assertEquals(
+    (await useCases.account(INVITEE)).invitations.map((open) => [open.id, open.workspaceName]),
+    [[first.id, 'Acme']],
+  );
+  assertEquals((await useCases.acceptInvitation(first.id, INVITEE))?.id, ws.id);
+  assertEquals(await useCases.acceptInvitation(first.id, INVITEE), null);
+  assertEquals((await useCases.account(INVITEE)).invitations, []);
+  await assertRejects(() => invite(INVITEE.email), AnalyticsValidationError, 'already a member');
 
-  // Another person with a different email cannot accept it.
-  const wrongEmail = await assertRejects(
-    () => useCases.acceptInvitation(first.token, { id: 'u-other', email: 'other@example.com' }),
-    InvitationError,
-  );
-  assertEquals(wrongEmail.reason, 'wrong-email');
+  const late = await invite(OTHER.email);
+  clock = new Date(clock.getTime() + 7 * 24 * 60 * 60_000);
+  assertEquals(await useCases.acceptInvitation(late.id, OTHER), null);
 
-  // The intended recipient accepts once; a second acceptance fails.
-  const joined = await useCases.acceptInvitation(first.token, {
-    id: 'u-invitee',
-    email: 'NEW@EXAMPLE.COM',
-  });
-  assertEquals(joined.id, ws.id);
-  const usedTwice = await assertRejects(
-    () => useCases.acceptInvitation(first.token, { id: 'u-invitee', email: 'new@example.com' }),
-    InvitationError,
-  );
-  assertEquals(usedTwice.reason, 'already-accepted');
-
-  // An invitation expires after seven days.
-  const expiring = await useCases.createInvitation(ws.id, 'u-owner', 'other@example.com', 'member');
-  clock = new Date(clock.getTime() + 7 * 24 * 60 * 60_000 + 1);
-  const expired = await assertRejects(
-    () => useCases.acceptInvitation(expiring.token, { id: 'u-other', email: 'other@example.com' }),
-    InvitationError,
-  );
-  assertEquals(expired.reason, 'expired');
-
-  // Revoked invitation cannot be accepted.
-  const revocable = await useCases.createInvitation(
-    ws.id,
-    'u-owner',
-    'other@example.com',
-    'member',
-  );
-  assertEquals(await useCases.revokeInvitation(ws.id, revocable.id), true);
-  const revoked = await assertRejects(
-    () => useCases.acceptInvitation(revocable.token, { id: 'u-other', email: 'other@example.com' }),
-    InvitationError,
-  );
-  assertEquals(revoked.reason, 'revoked');
+  // A second invitation renews the first one, and an owner can take it back.
+  const again = await invite(OTHER.email);
+  assertEquals(await useCases.listInvitations(ws.id), [again]);
+  assertEquals(await useCases.revokeInvitation(ws.id, again.id), true);
+  assertEquals(await useCases.acceptInvitation(again.id, OTHER), null);
 });

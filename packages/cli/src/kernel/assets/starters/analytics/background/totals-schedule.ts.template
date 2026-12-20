@@ -7,12 +7,12 @@ const buildTotals = {
   topic: 'default',
 } satisfies JobDefinition<'build-totals'>;
 
-/** Runs every minute to rebuild changed daily totals and prune salts older than two days. */
+/** A report of today is at most a minute behind. */
 export const totalsSchedule = defineScheduledTrigger(
   () => Promise.resolve([enqueueJob(buildTotals, { payload: {} })]),
   {
     id: 'totals-schedule',
-    description: 'Rebuilds daily analytics totals for changed days and deletes expired salts.',
+    description: 'Builds the totals of changed days and deletes old salts.',
     cron: '* * * * *',
     timezone: 'UTC',
     tags: ['analytics'],

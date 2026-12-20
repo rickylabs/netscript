@@ -1,215 +1,143 @@
-import { assert, assertEquals } from '@std/assert';
-import { renderCollectScript } from './rendered-analytics.ts';
+import { assert, assertEquals, assertMatch } from '@std/assert';
+import { renderAnalytics } from './rendered-analytics.ts';
 
-interface ContractModule {
-  CollectInputSchema: {
-    parse(value: unknown): unknown;
-  };
+interface Page {
+  referrer?: string;
+  globalPrivacyControl?: boolean;
+  doNotTrack?: string;
+  prerendering?: boolean;
+  /** The page has no https, so the browser hides `crypto.randomUUID`. */
+  insecure?: boolean;
 }
 
-interface CapturedRequest {
-  readonly url: string;
-  readonly init: RequestInit | undefined;
+/** Cookies and storage that nobody may touch. */
+function forbidden(name: string) {
+  const refuse = (): never => {
+    throw new Error(`The script uses ${name}.`);
+  };
+  return new Proxy({}, { get: refuse, set: refuse });
 }
 
-interface FakeEnvironmentOptions {
-  readonly href?: string;
-  readonly referrer?: string;
-  readonly globalPrivacyControl?: boolean | string;
-  readonly doNotTrack?: string;
-  readonly failFetch?: 'reject' | 'throw';
-  readonly scriptSrc?: string;
-}
-
-function runScriptInFakeWindow(scriptSource: string, options: FakeEnvironmentOptions = {}) {
-  const requests: CapturedRequest[] = [];
-  let storageAccesses = 0;
-  let cookieAccesses = 0;
-  const listeners = new Map<string, Array<() => void>>();
-
-  const locationState = new URL(options.href ?? 'https://acme.example/pricing?utm_source=news');
-  const location = {
-    get href() {
-      return locationState.href;
-    },
-    get pathname() {
-      return locationState.pathname;
-    },
-  };
-
-  const history = {
-    pushState(_state: unknown, _title: string, url?: string | URL | null) {
-      if (url !== undefined && url !== null) {
-        const next = new URL(String(url), locationState.href);
-        locationState.href = next.href;
-      }
-    },
-  };
-
-  const forbidStorage = new Proxy(
-    {},
-    {
-      get() {
-        storageAccesses += 1;
-        throw new Error('Storage access is forbidden');
+/** Run the script in a page that only has what the script needs. */
+function open(script: string, { insecure, prerendering, referrer = '', ...browser }: Page = {}) {
+  const address = new URL('https://acme.example/pricing?utm_source=news');
+  const sent: { url: string; init: RequestInit; event: Record<string, unknown> }[] = [];
+  const listeners: Record<string, () => void> = {};
+  const listen = (name: string, listener: () => void) => listeners[name] = listener;
+  const go = (path: string) => address.href = new URL(path, address).href;
+  const window: Record<string, unknown> = {};
+  const globals = {
+    window,
+    document: Object.defineProperty(
+      {
+        currentScript: {
+          src: 'https://app.example/collect.js',
+          getAttribute: (name: string) => name === 'data-site' ? 'site_key' : null,
+        },
+        referrer,
+        prerendering,
+        addEventListener: listen,
       },
-      set() {
-        storageAccesses += 1;
-        throw new Error('Storage access is forbidden');
-      },
-    },
-  );
-
-  const document: Record<string, unknown> = {
-    currentScript: {
-      src: options.scriptSrc ?? 'https://app.example/collect.js',
-      getAttribute(name: string) {
-        return name === 'data-site' ? 'site_acme_public' : null;
-      },
-    },
-    referrer: options.referrer ?? 'https://search.example/results?q=analytics',
-    visibilityState: 'visible',
-  };
-  Object.defineProperty(document, 'cookie', {
-    get() {
-      cookieAccesses += 1;
-      throw new Error('Cookie access is forbidden');
-    },
-    set() {
-      cookieAccesses += 1;
-      throw new Error('Cookie access is forbidden');
-    },
-  });
-
-  const navigator = {
-    language: 'en-US',
-    globalPrivacyControl: options.globalPrivacyControl,
-    doNotTrack: options.doNotTrack,
-  };
-
-  const windowObj: Record<string, unknown> = {
-    location,
-    history,
-    crypto,
-    localStorage: forbidStorage,
-    sessionStorage: forbidStorage,
-    addEventListener(event: string, fn: () => void) {
-      const list = listeners.get(event) ?? [];
-      list.push(fn);
-      listeners.set(event, list);
-    },
-    fetch(url: string, init?: RequestInit) {
-      requests.push({ url, init });
-      if (options.failFetch === 'throw') throw new Error('Network unavailable');
-      if (options.failFetch === 'reject') {
-        return Promise.reject(new Error('Network timeout'));
-      }
-      return Promise.resolve(new Response(JSON.stringify({ accepted: 1 }), { status: 200 }));
+      'cookie',
+      { get: () => assert(false), set: () => assert(false) },
+    ),
+    navigator: browser,
+    location: address,
+    history: { pushState: (_state: unknown, _title: string, path: string) => go(path) },
+    localStorage: forbidden('localStorage'),
+    sessionStorage: forbidden('sessionStorage'),
+    crypto: insecure
+      ? { getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => crypto.getRandomValues(bytes) }
+      : crypto,
+    addEventListener: listen,
+    fetch(url: string, init: RequestInit) {
+      sent.push({ url, init, event: JSON.parse(String(init.body)).events[0] });
+      return Promise.reject(new Error('The network is down.'));
     },
   };
-
-  const runner = new Function(
-    'window',
-    'document',
-    'navigator',
-    scriptSource,
-  );
-  runner(windowObj, document, navigator);
-
-  const analytics = windowObj.analytics as {
-    track(name: string, props?: Record<string, unknown>): void;
-  };
+  new Function(...Object.keys(globals), script)(...Object.values(globals));
   return {
-    requests,
-    history,
-    analytics,
-    get storageAccesses() {
-      return storageAccesses;
-    },
-    get cookieAccesses() {
-      return cookieAccesses;
-    },
-    triggerPopstate(nextUrl: string) {
-      locationState.href = new URL(nextUrl, locationState.href).href;
-      for (const fn of listeners.get('popstate') ?? []) fn();
-    },
+    sent,
+    globals,
+    go,
+    fire: (name: string) => listeners[name]?.(),
+    track: (...parts: unknown[]) =>
+      (window.analytics as { track(...parts: unknown[]): void }).track(...parts),
   };
 }
 
-Deno.test('collect.js is under 1.5 KB gzipped', async () => {
-  await using rendered = await renderCollectScript();
-  const source = await rendered.readText('apps/web/static/collect.js');
-  const bytes = new TextEncoder().encode(source);
-  const compressed = new Uint8Array(
-    await new Response(
-      new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')),
-    ).arrayBuffer(),
-  );
-  assert(
-    compressed.byteLength < 1536,
-    `Expected collect.js gzip size < 1536 bytes, got ${compressed.byteLength}`,
-  );
-});
-
-Deno.test('collect.js sends first view, pushState navigation, own events and passes CollectInputSchema without cookies or storage', async () => {
-  await using rendered = await renderCollectScript();
-  const source = await rendered.readText('apps/web/static/collect.js');
-  const { CollectInputSchema } = await rendered.load<ContractModule>(
+Deno.test('the script counts views and own events of a website', async (t) => {
+  await using analytics = await renderAnalytics();
+  const script = await Deno.readTextFile(`${analytics.root}/apps/web/static/collect.js`);
+  const { CollectInputSchema } = await analytics.load<{
+    CollectInputSchema: { parse(value: unknown): unknown };
+  }>(
     'contracts/versions/v1/analytics.contract.ts',
   );
 
-  const env = runScriptInFakeWindow(source);
-  assertEquals(env.requests.length, 1);
-  assertEquals(env.requests[0]!.url, 'https://app.example/api/analytics/collect');
-  assertEquals(env.requests[0]!.init?.keepalive, true);
-  assertEquals(env.requests[0]!.init?.credentials, 'omit');
+  await t.step('every page counts once, and only the first one says where it came from', () => {
+    const page = open(script, { referrer: 'https://search.example/find' });
+    page.globals.history.pushState({}, '', '/pricing#faq');
+    page.globals.history.pushState({}, '', '/docs');
+    page.go('/pricing');
+    page.fire('popstate');
+    assertEquals(page.sent.map(({ event }) => [event.url, event.referrer]), [
+      ['https://acme.example/pricing?utm_source=news', 'https://search.example/find'],
+      ['https://acme.example/docs', undefined],
+      ['https://acme.example/pricing', undefined],
+    ]);
+    const { url, init } = page.sent[0]!;
+    assertEquals([url, init.keepalive, init.credentials], [
+      'https://app.example/api/collect',
+      true,
+      'omit',
+    ]);
+  });
 
-  // Same-path pushState (hash change) does not duplicate page view; new path sends page view.
-  env.history.pushState({}, '', '/pricing#faq');
-  assertEquals(env.requests.length, 1);
-  env.history.pushState({}, '', '/docs');
-  assertEquals(env.requests.length, 2);
+  await t.step('the service accepts whatever a page hands to track', () => {
+    const page = open(script, { insecure: true });
+    page.track(' Sign up ', {
+      plan: 'team',
+      seats: 5,
+      empty: '',
+      none: null,
+      long: 'x'.repeat(300),
+    });
+    page.track('y'.repeat(100), Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i, i])));
+    page.track('download');
+    page.track('');
+    assertEquals(page.sent.length, 4);
+    for (const { init, event } of page.sent) {
+      CollectInputSchema.parse(JSON.parse(String(init.body)));
+      assertMatch(String(event.id), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-/);
+    }
+    const { name, properties } = page.sent[1]!.event;
+    assertEquals([name, properties], ['Sign up', {
+      plan: 'team',
+      seats: '5',
+      long: 'x'.repeat(200),
+    }]);
+  });
 
-  // Own event with properties.
-  env.analytics.track('sign_up', { plan: 'team', seats: 5 });
-  assertEquals(env.requests.length, 3);
+  await t.step('a visitor who does not want to be counted sends nothing', () => {
+    for (const wish of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
+      const page = open(script, wish);
+      page.globals.history.pushState({}, '', '/docs');
+      page.track('sign_up');
+      assertEquals(page.sent, []);
+    }
+  });
 
-  // Every request body produced by the script validates against the contract schema.
-  for (const request of env.requests) {
-    const parsed = CollectInputSchema.parse(JSON.parse(String(request.init?.body)));
-    assert(parsed);
-  }
+  await t.step('a page that the browser loads in advance counts when somebody opens it', () => {
+    const page = open(script, { prerendering: true });
+    assertEquals(page.sent.length, 0);
+    page.fire('prerenderingchange');
+    assertEquals(page.sent.length, 1);
+  });
 
-  const customPayload = JSON.parse(String(env.requests[2]!.init?.body));
-  assertEquals(customPayload.events[0].name, 'sign_up');
-  assertEquals(customPayload.events[0].properties, { plan: 'team', seats: '5' });
-  assertEquals(env.cookieAccesses, 0);
-  assertEquals(env.storageAccesses, 0);
-});
-
-Deno.test('collect.js respects Global Privacy Control and Do Not Track', async () => {
-  await using rendered = await renderCollectScript();
-  const source = await rendered.readText('apps/web/static/collect.js');
-
-  for (const privacy of [{ globalPrivacyControl: true }, { doNotTrack: '1' }]) {
-    const env = runScriptInFakeWindow(source, privacy);
-    env.history.pushState({}, '', '/features');
-    env.analytics.track('sign_up', { plan: 'team' });
-    assertEquals(env.requests.length, 0);
-    assertEquals(env.cookieAccesses, 0);
-    assertEquals(env.storageAccesses, 0);
-  }
-});
-
-Deno.test('collect.js swallows failed fetches without throwing into the host page', async () => {
-  await using rendered = await renderCollectScript();
-  const source = await rendered.readText('apps/web/static/collect.js');
-
-  const rejecting = runScriptInFakeWindow(source, { failFetch: 'reject' });
-  rejecting.analytics.track('contact');
-  assertEquals(rejecting.requests.length, 2);
-
-  const throwing = runScriptInFakeWindow(source, { failFetch: 'throw' });
-  throwing.analytics.track('contact');
-  assertEquals(throwing.requests.length, 2);
+  await t.step('the script stays under 1.5 KB', async () => {
+    const zipped = new Blob([script]).stream().pipeThrough(new CompressionStream('gzip'));
+    const { byteLength } = await new Response(zipped).arrayBuffer();
+    assert(byteLength < 1536, `${byteLength} bytes`);
+  });
 });

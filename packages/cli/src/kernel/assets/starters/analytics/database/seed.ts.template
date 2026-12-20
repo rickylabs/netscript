@@ -1,5 +1,6 @@
-/** Deterministic sample data: two workspaces, three sites, 90 days of traffic (~12,000 page views) and rebuilt totals. */
+/** Sample data: two workspaces, three sites and 180 days of traffic. Every run invents the same. */
 import {
+  type DaySummary,
   type StoredEventRecord,
   summarizeDay,
 } from '../../../services/analytics/src/domain/visits.ts';
@@ -7,7 +8,8 @@ import { utcDay } from '../../../services/analytics/src/domain/visitor.ts';
 import { db } from '../mod.ts';
 
 const DAY_MS = 24 * 60 * 60_000;
-const DAYS = 90;
+// Twice the longest report, so that it has a period before.
+const DAYS = 180;
 const CHUNK_SIZE = 500;
 
 const USERS = {
@@ -95,13 +97,13 @@ const SITES: readonly SiteSeedConfig[] = [
   },
 ];
 
-const SOURCES: readonly (readonly [string | null, string | null, number])[] = [
-  [null, null, 0.36],
-  ['search.example', 'search.example', 0.24],
-  ['newsletter', null, 0.16],
-  ['news.example', 'news.example', 0.10],
-  ['forum.example', 'forum.example', 0.08],
-  ['social.example', 'social.example', 0.06],
+const SOURCES: readonly (readonly [string | null, number])[] = [
+  [null, 0.36],
+  ['search.example', 0.24],
+  ['newsletter', 0.16],
+  ['news.example', 0.10],
+  ['forum.example', 0.08],
+  ['social.example', 0.06],
 ];
 
 const COUNTRIES: readonly (readonly [string | null, number])[] = [
@@ -129,33 +131,9 @@ const BROWSERS: readonly (readonly [string, number])[] = [
   ['Opera', 0.03],
 ];
 
-/** Hourly weights across 00..23 UTC, peaking during daytime work hours. */
-const HOUR_WEIGHTS = [
-  1,
-  1,
-  1,
-  1,
-  1,
-  2,
-  4,
-  6,
-  9,
-  11,
-  12,
-  12,
-  11,
-  12,
-  13,
-  12,
-  11,
-  9,
-  7,
-  5,
-  4,
-  3,
-  2,
-  1,
-];
+/** How busy each hour of the day is, from midnight UTC. */
+// deno-fmt-ignore
+const HOUR_WEIGHTS = [1, 1, 1, 1, 1, 2, 4, 6, 9, 11, 12, 12, 11, 12, 13, 12, 11, 9, 7, 5, 4, 3, 2, 1];
 
 function createRandom(seed = 20260310): () => number {
   let state = seed;
@@ -201,9 +179,6 @@ function deterministicVisitorHash(siteIndex: number, dayIndex: number, visitorNu
 
 interface SeedEventRow extends StoredEventRecord {
   readonly siteId: number;
-  readonly referrer: string | null;
-  readonly language: string | null;
-  readonly timeZone: string | null;
   readonly propertiesText: string | null;
 }
 
@@ -225,9 +200,9 @@ function generateSiteEvents(
     const weekDay = dayDate.getUTCDay();
     const isWeekend = weekDay === 0 || weekDay === 6;
 
-    // Steady growth over the 90-day window with quieter weekends.
+    // The traffic grows, and weekends are quieter.
     const progress = (DAYS - 1 - offset) / (DAYS - 1);
-    const growthFactor = 0.65 + progress * 0.85;
+    const growthFactor = 0.4 + progress * 1.1;
     const weekendFactor = isWeekend ? 0.55 : 1.0;
     const noise = 0.88 + random() * 0.24;
     const isToday = offset === 0;
@@ -241,17 +216,17 @@ function generateSiteEvents(
     const maxTimestampMs = isToday ? now.getTime() - 1000 : dayStartMs + DAY_MS - 1000;
 
     for (let visitIndex = 0; visitIndex < visitCount; visitIndex++) {
-      // Roughly 15% of visits are repeat visits by an earlier visitor on the same day.
+      // Some visitors come back on the same day.
       const visitorNum = visitIndex > 3 && random() < 0.15
         ? Math.floor(random() * visitIndex)
         : visitIndex;
       const visitorHash = deterministicVisitorHash(siteIndex, offset, visitorNum);
-      const [source, referrer] = pickWeighted(random, SOURCES) as [string | null, string | null];
+      const [source] = pickWeighted(random, SOURCES) as [string | null];
       const [country] = pickWeighted(random, COUNTRIES) as [string | null];
       const [device] = pickWeighted(random, DEVICES) as ['desktop' | 'mobile' | 'tablet'];
       const [browser] = pickWeighted(random, BROWSERS) as [string];
 
-      // Put a handful of today's visits inside the last 25 minutes so live view has fresh traffic.
+      // A few visits happen right now, for the live view.
       let startMs: number;
       if (isToday && visitIndex >= visitCount - 4) {
         const minutesBack = Math.floor(random() * 24) + 1;
@@ -266,7 +241,6 @@ function generateSiteEvents(
         );
       }
 
-      // 42% bounce (1 page), 35% 2 pages, 16% 3 pages, 7% 4 pages -> average ~1.88 pages/visit.
       const depthRoll = random();
       const pageCount = depthRoll < 0.42 ? 1 : depthRoll < 0.77 ? 2 : depthRoll < 0.93 ? 3 : 4;
       let cursorMs = startMs;
@@ -277,7 +251,7 @@ function generateSiteEvents(
         if (step === 0) {
           path = (pickWeighted(random, config.paths) as [string])[0]!;
         } else if (step === 1 && visitedPaths[0] === '/' && config.paths.length > 1) {
-          // Make the first funnel transition frequent and realistic.
+          // Many visitors go on to the second step of the funnel.
           path = random() < 0.55
             ? config.paths[1]![0]
             : (pickWeighted(random, config.paths) as [string])[0]!;
@@ -296,18 +270,15 @@ function generateSiteEvents(
           path,
           name: null,
           source,
-          referrer,
           country,
           device,
           browser,
-          language: 'en-US',
-          timeZone: 'UTC',
           propertiesText: null,
         });
         cursorMs += (25 + Math.floor(random() * 140)) * 1000;
       }
 
-      // Attach occasional own events on matching pages so funnels and event lists are populated.
+      // On some pages, a few visitors also do something that the site counts.
       for (const [eventName, targetPath, propsText, probability] of config.customEvents) {
         if (visitedPaths.includes(targetPath) && random() < probability) {
           const occurredAt = new Date(Math.min(maxTimestampMs, cursorMs));
@@ -321,12 +292,9 @@ function generateSiteEvents(
             path: targetPath,
             name: eventName,
             source,
-            referrer,
             country,
             device,
             browser,
-            language: 'en-US',
-            timeZone: 'UTC',
             propertiesText: propsText,
           });
           cursorMs += 15_000;
@@ -347,7 +315,7 @@ async function insertChunks<T>(
   }
 }
 
-/** Seeds workspaces, members, sites, funnels, invitation, 90 days of events and rebuilt totals. */
+/** Add the sample data. What is already there stays as it is. */
 export async function seedAnalytics(now = new Date()): Promise<void> {
   const client = await db.getClient();
 
@@ -399,12 +367,11 @@ export async function seedAnalytics(now = new Date()): Promise<void> {
   }
 
   await client.workspaceInvitation.upsert({
-    where: { token: 'seed-invite-acme-analyst' },
+    where: { workspaceId_email: { workspaceId: acme.id, email: 'analyst@acme.example' } },
     create: {
       workspaceId: acme.id,
       email: 'analyst@acme.example',
       role: 'member',
-      token: 'seed-invite-acme-analyst',
       invitedById: acmeOwnerId,
       expiresAt: new Date(now.getTime() + 7 * DAY_MS),
     },
@@ -429,7 +396,6 @@ export async function seedAnalytics(now = new Date()): Promise<void> {
     siteRecords.push({ config, id: saved.id });
   }
 
-  // Create one funnel per workspace if missing.
   const funnelSpecs = [
     {
       workspaceId: acme.id,
@@ -470,7 +436,7 @@ export async function seedAnalytics(now = new Date()): Promise<void> {
     }
   }
 
-  // Generate and insert events + rebuilt totals only for sites that have not been seeded yet.
+  // A site that has events keeps them, so a second run adds nothing.
   const random = createRandom();
   let totalPageViews = 0;
   let totalEvents = 0;
@@ -485,32 +451,9 @@ export async function seedAnalytics(now = new Date()): Promise<void> {
     totalPageViews += events.filter((e) => e.kind === 'pageview').length;
 
     const byDay = Map.groupBy(events, (event) => event.day);
-    const dailyTotals: {
-      siteId: number;
-      day: string;
-      visitors: number;
-      visits: number;
-      pageViews: number;
-      bounces: number;
-      visitDurationSeconds: number;
-    }[] = [];
-    const hourlyTotals: {
-      siteId: number;
-      day: string;
-      hour: number;
-      visitors: number;
-      visits: number;
-      pageViews: number;
-    }[] = [];
-    const breakdowns: {
-      siteId: number;
-      day: string;
-      dimension: string;
-      value: string;
-      count: number;
-      visitors: number;
-    }[] = [];
-
+    const dailyTotals: (DaySummary['total'] & { siteId: number })[] = [];
+    const hourlyTotals: (DaySummary['hourly'][number] & { siteId: number })[] = [];
+    const breakdowns: (DaySummary['breakdowns'][number] & { siteId: number })[] = [];
     for (const [day, dayEvents] of byDay.entries()) {
       const summary = summarizeDay(day, dayEvents);
       dailyTotals.push({ siteId, ...summary.total });
@@ -521,24 +464,7 @@ export async function seedAnalytics(now = new Date()): Promise<void> {
     await client.$transaction(async (tx) => {
       await insertChunks(events, (chunk) =>
         tx.analyticsEvent.createMany({
-          data: chunk.map((event) => ({
-            siteId: event.siteId,
-            eventId: event.eventId,
-            occurredAt: event.occurredAt,
-            day: event.day,
-            visitorHash: event.visitorHash,
-            kind: event.kind,
-            path: event.path,
-            name: event.name,
-            source: event.source,
-            referrer: event.referrer,
-            country: event.country,
-            device: event.device,
-            browser: event.browser,
-            language: event.language,
-            timeZone: event.timeZone,
-            propertiesText: event.propertiesText,
-          })),
+          data: chunk,
         }));
       await insertChunks(dailyTotals, (chunk) => tx.dailyTotal.createMany({ data: chunk }));
       await insertChunks(hourlyTotals, (chunk) => tx.hourlyTotal.createMany({ data: chunk }));

@@ -64,7 +64,7 @@ Deno.test('daily summary computes visitors, bounces, duration, hourly rows and b
       device: 'desktop',
       browser: 'Chrome',
     }),
-    // Second visitor bounces on /pricing with unknown country and direct source.
+    // A direct visit of one page, from an unknown country.
     event('e4', '2026-03-10T14:15:00Z', 'v2', {
       path: '/pricing',
       device: 'mobile',
@@ -96,12 +96,12 @@ Deno.test('daily summary computes visitors, bounces, duration, hourly rows and b
     { value: '/pricing', count: 1, visitors: 1 },
   ]);
   assertEquals(byDimension('source'), [
-    { value: 'Direct', count: 1, visitors: 1 },
+    { value: '', count: 1, visitors: 1 },
     { value: 'newsletter', count: 1, visitors: 1 },
   ]);
   assertEquals(byDimension('country'), [
+    { value: '', count: 1, visitors: 1 },
     { value: 'CH', count: 1, visitors: 1 },
-    { value: 'Unknown', count: 1, visitors: 1 },
   ]);
   assertEquals(byDimension('event'), [
     { value: 'sign_up', count: 1, visitors: 1 },

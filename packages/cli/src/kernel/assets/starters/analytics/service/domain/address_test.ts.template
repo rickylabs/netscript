@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { cleanEventUrl, cleanReferrer, hostBelongsToSite, normalizeCountry } from './address.ts';
+import { cleanEventUrl, cleanReferrer, hostBelongsToSite, readCountry } from './address.ts';
 
 Deno.test('host matching accepts the domain and subdomains and rejects lookalike hosts', () => {
   assert(hostBelongsToSite('acme.example', 'acme.example'));
@@ -20,6 +20,11 @@ Deno.test('URL cleaning strips query and hash while keeping utm_source', () => {
   assertEquals(
     cleanEventUrl('https://docs.acme.example/?token=secret', 'acme.example'),
     { path: '/', utmSource: null },
+  );
+  // PostgreSQL refuses a text with a zero character.
+  assertEquals(
+    cleanEventUrl('https://acme.example/?utm_source=%00news', 'acme.example')?.utmSource,
+    'news',
   );
   assertEquals(
     cleanEventUrl('https://other.example/pricing?utm_source=ads', 'acme.example'),
@@ -43,11 +48,9 @@ Deno.test('referrer cleaning keeps only the external host and drops the own site
   assertEquals(cleanReferrer(undefined, 'acme.example'), null);
 });
 
-Deno.test('country normalization handles proxy headers and sentinel values', () => {
-  assertEquals(normalizeCountry('ch'), 'CH');
-  assertEquals(normalizeCountry('  de  '), 'DE');
-  assertEquals(normalizeCountry('XX'), null);
-  assertEquals(normalizeCountry('T1'), null);
-  assertEquals(normalizeCountry(''), null);
-  assertEquals(normalizeCountry(undefined), null);
+Deno.test('a country is two letters, and anything else is unknown', () => {
+  assertEquals(readCountry(' ch '), 'CH');
+  for (const unknown of ['XX', 'T1', 'Switzerland', '', undefined]) {
+    assertEquals(readCountry(unknown), null);
+  }
 });

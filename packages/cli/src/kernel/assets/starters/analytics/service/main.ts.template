@@ -1,4 +1,4 @@
-/** Analytics service entrypoint: event intake, totals rebuild, workspaces, sites and reports. */
+/** Analytics service: events, totals, reports, workspaces and sites. */
 import { env } from 'node:process';
 import {
   createInternalCredentialAuthenticator,
@@ -10,7 +10,7 @@ import { createPrismaFunnelStore, createPrismaReportStore } from './adapters/pri
 import { createPrismaSiteStore } from './adapters/prisma-sites.ts';
 import { createPrismaTotalsStore } from './adapters/prisma-totals.ts';
 import { createPrismaWorkspaceStore } from './adapters/prisma-workspaces.ts';
-import { createWorkersEventQueue } from './adapters/workers-queue.ts';
+import { createWorkersQueue } from './adapters/workers-queue.ts';
 import { createFunnels } from './application/funnels.ts';
 import { createIntake } from './application/intake.ts';
 import { createReports } from './application/reports.ts';
@@ -29,7 +29,7 @@ export const serviceBuilder = createAnalyticsService({
   intake: createIntake({
     sites: siteStore,
     salts: saltStore,
-    queue: createWorkersEventQueue(),
+    queue: createWorkersQueue(),
     events: createPrismaEventStore(database),
   }),
   totals: createTotals(createPrismaTotalsStore(database), saltStore),
@@ -43,4 +43,5 @@ export const serviceBuilder = createAnalyticsService({
   database: db,
 });
 
+// When the app hosts the service, the app starts it. Only this entrypoint opens a port.
 if (import.meta.main) await serviceBuilder.serve();

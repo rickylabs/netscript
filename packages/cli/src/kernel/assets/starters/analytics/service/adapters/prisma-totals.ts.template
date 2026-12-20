@@ -1,127 +1,51 @@
-/** Transactional rebuild of daily, hourly and breakdown totals from stored events. */
+/** The totals of a day on the project database. */
 import type { PrismaClient } from '@database';
 import {
   DeviceKindSchema,
   EventKindSchema,
 } from '../../../../contracts/versions/v1/analytics.contract.ts';
 import type { TotalsStore } from '../application/totals.ts';
-import { type StoredEventRecord, summarizeDay } from '../domain/visits.ts';
-
-const MAX_RETRIES = 6;
-
-function isRetryableConflict(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  const code = 'code' in error ? String(error.code) : '';
-  if (code === 'P2002' || code === 'P2034' || code === 'P2028') return true;
-  const message = error.message.toLowerCase();
-  return message.includes('sqlite_busy') ||
-    message.includes('database is locked') ||
-    message.includes('deadlock') ||
-    message.includes('write conflict') ||
-    message.includes('unique constraint');
-}
+import { summarizeDay } from '../domain/visits.ts';
 
 export function createPrismaTotalsStore(database: PrismaClient): TotalsStore {
   return {
-    listDirtyDays() {
-      return database.dirtyDay.findMany({
+    changedDays() {
+      return database.changedDay.findMany({
         select: { siteId: true, day: true },
         orderBy: [{ day: 'asc' }, { siteId: 'asc' }],
       });
     },
 
-    async rebuildDay(siteId, day) {
-      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-        try {
-          return await database.$transaction(async (tx) => {
-            // Read the dirty version before reading events so any batch committed after this point
-            // bumps the version and prevents this transaction from clearing the mark.
-            const dirty = await tx.dirtyDay.findUnique({
-              where: { siteId_day: { siteId, day } },
-              select: { version: true },
-            });
+    async rebuild(siteId, day) {
+      const where = { siteId, day };
+      return await database.$transaction(async (transaction) => {
+        // Taking the mark comes first. From here on, new events of the day wait until the totals are
+        // written, and then they set a new mark. Whoever finds no mark has nothing to do.
+        const { count } = await transaction.changedDay.deleteMany({ where });
+        if (count === 0) return false;
 
-            const rows = await tx.analyticsEvent.findMany({
-              where: { siteId, day },
-              orderBy: [{ occurredAt: 'asc' }, { eventId: 'asc' }],
-            });
+        const events = await transaction.analyticsEvent.findMany({ where });
+        const { total, hourly, breakdowns } = summarizeDay(
+          day,
+          events.map((event) => ({
+            ...event,
+            kind: EventKindSchema.parse(event.kind),
+            device: DeviceKindSchema.parse(event.device),
+          })),
+        );
 
-            const records: StoredEventRecord[] = rows.map((row) => ({
-              eventId: row.eventId,
-              occurredAt: row.occurredAt,
-              day: row.day,
-              visitorHash: row.visitorHash,
-              kind: EventKindSchema.parse(row.kind),
-              path: row.path,
-              name: row.name,
-              source: row.source,
-              country: row.country,
-              device: DeviceKindSchema.parse(row.device),
-              browser: row.browser,
-            }));
-
-            const summary = summarizeDay(day, records);
-
-            await tx.dailyBreakdown.deleteMany({ where: { siteId, day } });
-            await tx.hourlyTotal.deleteMany({ where: { siteId, day } });
-            await tx.dailyTotal.deleteMany({ where: { siteId, day } });
-
-            if (records.length > 0) {
-              await tx.dailyTotal.create({
-                data: {
-                  siteId,
-                  day,
-                  visitors: summary.total.visitors,
-                  visits: summary.total.visits,
-                  pageViews: summary.total.pageViews,
-                  bounces: summary.total.bounces,
-                  visitDurationSeconds: summary.total.visitDurationSeconds,
-                },
-              });
-              if (summary.hourly.length > 0) {
-                await tx.hourlyTotal.createMany({
-                  data: summary.hourly.map((hour) => ({
-                    siteId,
-                    day,
-                    hour: hour.hour,
-                    visitors: hour.visitors,
-                    visits: hour.visits,
-                    pageViews: hour.pageViews,
-                  })),
-                });
-              }
-              if (summary.breakdowns.length > 0) {
-                await tx.dailyBreakdown.createMany({
-                  data: summary.breakdowns.map((item) => ({
-                    siteId,
-                    day,
-                    dimension: item.dimension,
-                    value: item.value,
-                    count: item.count,
-                    visitors: item.visitors,
-                  })),
-                });
-              }
-            }
-
-            if (dirty) {
-              await tx.dirtyDay.deleteMany({
-                where: { siteId, day, version: dirty.version },
-              });
-            }
-            return true;
-          });
-        } catch (error) {
-          if (attempt + 1 < MAX_RETRIES && isRetryableConflict(error)) {
-            await new Promise((resolve) =>
-              setTimeout(resolve, 15 * (attempt + 1) + Math.floor(Math.random() * 20))
-            );
-            continue;
-          }
-          throw error;
-        }
-      }
-      return false;
+        await transaction.dailyTotal.deleteMany({ where });
+        await transaction.hourlyTotal.deleteMany({ where });
+        await transaction.dailyBreakdown.deleteMany({ where });
+        await transaction.dailyTotal.create({ data: { siteId, ...total } });
+        await transaction.hourlyTotal.createMany({
+          data: hourly.map((row) => ({ siteId, ...row })),
+        });
+        await transaction.dailyBreakdown.createMany({
+          data: breakdowns.map((row) => ({ siteId, ...row })),
+        });
+        return true;
+      }, { timeout: 30_000 });
     },
   };
 }

@@ -1,62 +1,35 @@
-/** Robot filtering and lightweight device/browser classification from the user agent. */
+/** Robots, device and browser, read from the user agent. */
 import type { DeviceKind } from '../../../../contracts/versions/v1/analytics.contract.ts';
 
+/** Robots that can run the script of a website, and programs that could call the intake. Cubot is a phone. */
 const ROBOT_PATTERN = new RegExp(
   [
-    'bot\\b',
+    '(?<!cu)bot\\b',
     'crawler',
     'spider',
     'slurp',
     'bingpreview',
-    'mediapartners-google',
-    'adsbot',
-    'headlesschrome',
+    'mediapartners',
+    'facebookexternalhit',
+    'headless',
     'phantomjs',
     'playwright',
     'puppeteer',
     'lighthouse',
     'curl\\/',
     'wget\\/',
-    'python-requests',
-    'python-urllib',
+    'python-',
     'go-http-client',
-    'axios\\/',
     'node-fetch',
     'undici',
-    'httpie',
-    'scrapy',
-    'semrush',
-    'ahrefs',
-    'petalbot',
-    'yandex',
-    'baiduspider',
-    'duckduckbot',
-    'facebookexternalhit',
-    'twitterbot',
-    'linkedinbot',
-    'whatsapp',
-    'slackbot',
-    'discordbot',
-    'telegrambot',
-    'applebot',
-    'gptbot',
-    'claudebot',
-    'bytespider',
-    'uptimerobot',
-    'pingdom',
-    'kube-probe',
   ].join('|'),
   'i',
 );
 
-/** True when the user agent belongs to an automated crawler, probe or HTTP client. */
-export function isRobot(userAgent: string): boolean {
-  const trimmed = userAgent.trim();
-  if (!trimmed) return true;
-  return ROBOT_PATTERN.test(trimmed);
-}
+/** A browser always says who it is, so a request without a user agent counts as a robot too. */
+export const isRobot = (userAgent: string): boolean =>
+  !userAgent.trim() || ROBOT_PATTERN.test(userAgent);
 
-/** Classifies device form factor and browser family from a user-agent string without dependencies. */
 export function parseUserAgent(userAgent: string): {
   readonly device: DeviceKind;
   readonly browser: string;
@@ -75,7 +48,7 @@ function detectDevice(ua: string): DeviceKind {
 }
 
 function detectBrowser(ua: string): string {
-  // Check Chromium derivatives before generic Chrome, and Chrome before Safari.
+  // Most browsers also name Chrome or Safari, so the special ones come first.
   if (/edg(?:e|a|ios)?\//i.test(ua)) return 'Edge';
   if (/opr\/|opera/i.test(ua)) return 'Opera';
   if (/firefox\/|fxios\//i.test(ua)) return 'Firefox';

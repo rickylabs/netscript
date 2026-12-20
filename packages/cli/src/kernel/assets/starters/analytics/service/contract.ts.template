@@ -5,7 +5,10 @@ import { z } from 'zod';
 
 const id = z.int32().positive();
 const count = z.number().int().nonnegative();
-const text = (max: number) => z.string().trim().min(1).max(max);
+/** Text without the zero character, which PostgreSQL cannot store. */
+const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\0]+$/);
+/** Two letters, such as CH. */
+const CountrySchema = z.string().regex(/^[A-Z]{2}$/);
 
 export const workspaceRoles = ['owner', 'member'] as const;
 export const WorkspaceRoleSchema = z.enum(workspaceRoles);
@@ -27,48 +30,43 @@ export const breakdownDimensions = [
 ] as const;
 export const BreakdownDimensionSchema = z.enum(breakdownDimensions);
 
-/** Supported overview and funnel window lengths in UTC days. */
+/** How many days a report can cover. A day is a UTC day. */
 export const reportDays = [1, 7, 30, 90] as const;
 export const ReportDaysSchema = z.literal(reportDays);
 
-/** Maximum events accepted in a single collect batch. */
+/** The most events in one call of `collect`. */
 export const MAX_COLLECT_BATCH = 20;
-/** Maximum custom properties on one event. */
+/** The most properties of one event. */
 export const MAX_EVENT_PROPERTIES = 10;
-/** Maximum rows in each overview breakdown list. */
+/** The most rows in each list of a report. */
 export const MAX_BREAKDOWN_ROWS = 10;
-/** Minimum and maximum steps in one funnel. */
 export const MIN_FUNNEL_STEPS = 2;
 export const MAX_FUNNEL_STEPS = 8;
 
 export const EmailSchema = z.email().max(254).toLowerCase();
 
-/** Properties attached to an own event: at most 10 short text values. */
-export const EventPropertiesSchema = z.record(
-  z.string().trim().min(1).max(40),
-  z.string().trim().max(200),
-).refine((props) => Object.keys(props).length <= MAX_EVENT_PROPERTIES, {
-  message: 'At most 10 properties are allowed.',
-});
+/** Short texts that an own event brings, such as `plan: team`. */
+export const EventPropertiesSchema = z.record(text(40), text(200))
+  .refine((properties) => Object.keys(properties).length <= MAX_EVENT_PROPERTIES, {
+    message: `An event can have ${MAX_EVENT_PROPERTIES} properties.`,
+  });
 
-/** One event sent by a website script. Without `name`, the event is a page view. */
+/** What the script of a website sends. Without `name`, the event is a page view. */
 export const CollectEventSchema = z.object({
   id: z.uuid(),
   url: z.url().max(2000),
   referrer: z.string().max(2000).optional(),
-  name: z.string().trim().min(1).max(64).regex(/^[a-zA-Z0-9._-]+$/).optional(),
+  name: text(64).optional(),
   properties: EventPropertiesSchema.optional(),
-  timeZone: z.string().trim().min(1).max(64).optional(),
-  language: z.string().trim().min(1).max(32).optional(),
 });
 
-/** Batch accepted by the open intake endpoint. */
 export const CollectInputSchema = z.object({
-  site: z.string().trim().min(1).max(64),
+  /** The public key of the site. */
+  site: text(64),
   events: z.array(CollectEventSchema).min(1).max(MAX_COLLECT_BATCH),
 });
 
-/** Enriched event handed to the worker queue. Contains the daily visitor hash, never the IP address. */
+/** An event on its way to the database. It has the hash of the visitor, never the IP address. */
 export const QueuedEventSchema = z.object({
   siteId: id,
   eventId: z.uuid(),
@@ -76,15 +74,12 @@ export const QueuedEventSchema = z.object({
   day: z.iso.date(),
   visitorHash: z.string().regex(/^[0-9a-f]{32}$/),
   kind: EventKindSchema,
-  path: z.string().min(1).max(500),
-  name: z.string().min(1).max(64).nullable(),
-  source: z.string().min(1).max(200).nullable(),
-  referrer: z.string().min(1).max(255).nullable(),
-  country: z.string().min(1).max(64).nullable(),
+  path: text(500),
+  name: text(64).nullable(),
+  source: text(255).nullable(),
+  country: CountrySchema.nullable(),
   device: DeviceKindSchema,
-  browser: z.string().min(1).max(64),
-  language: z.string().min(1).max(32).nullable(),
-  timeZone: z.string().min(1).max(64).nullable(),
+  browser: text(64),
   properties: EventPropertiesSchema.nullable(),
 });
 
@@ -99,12 +94,18 @@ export const WorkspaceMembershipSchema = z.object({
   role: WorkspaceRoleSchema,
 });
 
-/** The signed-in person together with every workspace they belong to. */
+/** The signed-in person, their workspaces, and the invitations that they can accept. */
 export const AccountSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
   workspaces: z.array(WorkspaceMembershipSchema),
+  invitations: z.array(z.object({
+    id,
+    workspaceName: z.string(),
+    role: WorkspaceRoleSchema,
+    expiresAt: z.iso.datetime(),
+  })),
 });
 
 export const WorkspaceDetailSchema = z.object({
@@ -129,8 +130,6 @@ export const InvitationSchema = z.object({
   workspaceId: id,
   email: z.string(),
   role: WorkspaceRoleSchema,
-  /** Secret token passed to `invitations.accept`. */
-  token: z.string(),
   expiresAt: z.iso.datetime(),
   createdAt: z.iso.datetime(),
 });
@@ -145,34 +144,31 @@ export const SiteSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 
-/** Domain name without scheme or path, such as `acme.example`. */
+/** A host name without scheme or path, such as `acme.example`. Subdomains belong to it. */
 export const SiteDomainSchema = z.string().trim().toLowerCase().min(1).max(253)
   .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/, {
     message: 'Enter a host name without scheme or path, such as acme.example.',
   });
 
-/** A metric for the current period next to the same metric for the period before it. */
+/** A figure next to the same figure of the period before. */
 const compared = <Value extends z.ZodType>(value: Value) => z.object({ value, before: value });
 
-/**
- * Traffic summary for one site. Every day is a UTC day and the period before ends at the same time
- * of day. Daily visitor counts are summed across days because the visitor salt rotates at UTC midnight.
- */
+/** The traffic of one site. The period before ends at the same time of the day. */
 export const OverviewReportSchema = z.object({
   siteId: id,
   days: ReportDaysSchema,
   granularity: z.enum(['hour', 'day']),
   from: z.iso.datetime(),
   to: z.iso.datetime(),
-  /** Sum of each UTC day's visitors; the same person on two days counts twice because the daily salt rotates at midnight UTC. */
+  /** The visitors of each day, added up. A person who comes on two days counts twice. */
   dailyVisitors: compared(count),
   visits: compared(count),
   pageViews: compared(count),
-  /** Share of visits with one page view, from 0 to 1. Null without visits. */
+  /** The share of visits with one page view, from 0 to 1. Null without visits. */
   bounceRate: compared(z.number().min(0).max(1).nullable()),
-  /** Average length of a visit in seconds. Null without visits. */
+  /** Null without visits. */
   averageVisitSeconds: compared(z.number().nonnegative().nullable()),
-  /** One row per UTC day, or one row per UTC hour when `days` is 1, including empty buckets. */
+  /** One row for each day, or for each hour when `days` is 1. */
   series: z.array(z.object({
     bucket: z.string(),
     dailyVisitors: count,
@@ -195,17 +191,19 @@ export const OverviewReportSchema = z.object({
     visitsBefore: count,
   })),
   sources: z.array(z.object({
-    source: z.string(),
+    /** Null for a direct visit. */
+    source: z.string().nullable(),
     visits: count,
     visitsBefore: count,
   })),
   countries: z.array(z.object({
-    country: z.string(),
+    /** Null when the proxy does not tell the country. */
+    country: z.string().nullable(),
     visits: count,
     visitsBefore: count,
   })),
   devices: z.array(z.object({
-    device: z.string(),
+    device: DeviceKindSchema,
     visits: count,
     visitsBefore: count,
   })),
@@ -223,24 +221,24 @@ export const OverviewReportSchema = z.object({
   })),
 });
 
-/** Live activity read directly from events of the last 30 minutes, not from rebuilt totals. */
+/** What happens now. It comes from the events of the last 30 minutes, not from the totals. */
 export const LiveReportSchema = z.object({
   siteId: id,
   asOf: z.iso.datetime(),
-  /** Distinct visitors seen in the last 5 minutes. */
+  /** Visitors of the last 5 minutes. */
   activeVisitors: count,
-  /** Page views for each of the last 30 UTC minutes, oldest first. */
+  /** One row for each of the last 30 minutes, the oldest first. */
   perMinute: z.array(z.object({
     minute: z.iso.datetime(),
     pageViews: count,
   })),
-  /** Pages viewed in the last 5 minutes, ranked by visitors. */
+  /** Pages of the last 5 minutes. */
   activePages: z.array(z.object({
     path: z.string(),
     visitors: count,
     pageViews: count,
   })),
-  /** Latest 20 events from the last 30 minutes, newest first. */
+  /** The latest 20 events, the newest first. */
   recentEvents: z.array(z.object({
     eventId: z.string(),
     occurredAt: z.iso.datetime(),
@@ -269,27 +267,27 @@ export const CustomEventSchema = z.object({
 export const EventListInputSchema = z.object({
   workspaceId: id,
   siteId: id,
-  name: z.string().trim().min(1).max(64).optional(),
+  name: text(64).optional(),
   limit: z.number().int().min(1).max(100).default(25),
-  cursor: z.string().max(200).optional(),
+  cursor: text(200).optional(),
 });
 
 export const EventListOutputSchema = z.object({
   data: z.array(CustomEventSchema),
-  /** Distinct own event names recorded for this site. */
+  /** Every name that the site has used. */
   names: z.array(z.string()),
+  /** Null on the last page. */
   nextCursor: z.string().nullable(),
-  hasMore: z.boolean(),
 });
 
 export const FunnelStepSchema = z.object({
   kind: EventKindSchema,
-  /** Path starting with `/` for a page view step, or the event name for an own event step. */
+  /** The path of a page view, or the name of an own event. */
   match: text(500),
   label: text(80).optional(),
 }).refine(
   (step) => step.kind !== 'pageview' || step.match.startsWith('/'),
-  { message: 'A page view step must start with /.' },
+  { message: 'The path of a page starts with /.' },
 );
 
 export const FunnelStepsSchema = z.array(FunnelStepSchema)
@@ -318,7 +316,7 @@ export const FunnelReportSchema = z.object({
   days: ReportDaysSchema,
   from: z.iso.datetime(),
   to: z.iso.datetime(),
-  /** Share of visits starting step 1 that reached the final step. Null without step-1 visits. */
+  /** The share of the visits of the first step that reached the last step. Null without visits. */
   overallConversionRate: z.number().min(0).max(1).nullable(),
   steps: z.array(z.object({
     position: count,
@@ -326,9 +324,9 @@ export const FunnelReportSchema = z.object({
     match: z.string(),
     label: z.string().nullable(),
     visits: count,
-    /** Share of step-1 visits that reached this step in order within one visit. */
+    /** The share of the visits of the first step. */
     conversionRate: z.number().min(0).max(1).nullable(),
-    /** Share of the previous step's visits that reached this step in order within one visit. */
+    /** The share of the visits of the step before. */
     stepRate: z.number().min(0).max(1).nullable(),
   })),
 });
@@ -359,7 +357,7 @@ export type FunnelReport = z.infer<typeof FunnelReportSchema>;
 
 /** Everybody can call it. */
 const open = { access: { authentication: 'none' } } as const;
-/** A signed-in person can call it. Workspace handlers check membership and role. */
+/** A signed-in person can call it. The handler checks the role of the person in the workspace. */
 const signedIn = {
   access: { authentication: 'required', authorization: { roles: ['user'] } },
 } as const;
@@ -378,7 +376,7 @@ export const AnalyticsContractV1 = {
       }),
     ),
   },
-  /** Open event intake. Drops robots and foreign hosts, hashes the visitor, and enqueues the batch. */
+  /** Take events of a website. Robots, unknown sites and foreign addresses count as not accepted. */
   collect: baseContract.route({ method: 'POST', path: '/analytics/collect' }).meta(open)
     .input(CollectInputSchema)
     .output(z.object({ accepted: count })),
@@ -425,6 +423,7 @@ export const AnalyticsContractV1 = {
     }).meta(signedIn)
       .input(z.object({ workspaceId: id }))
       .output(z.object({ data: z.array(InvitationSchema) })),
+    /** Invite an email address. Inviting it again renews its invitation. */
     create: baseContract.route({
       method: 'POST',
       path: '/analytics/workspaces/{workspaceId}/invitations',
@@ -441,10 +440,12 @@ export const AnalyticsContractV1 = {
     }).meta(signedIn)
       .input(z.object({ workspaceId: id, invitationId: id }))
       .output(z.object({ revoked: z.literal(true) })),
-    /** Accepts an open invitation whose lower-case email matches the signed-in person. */
-    accept: baseContract.route({ method: 'POST', path: '/analytics/invitations/accept' })
-      .meta(signedIn)
-      .input(z.object({ token: text(128) }))
+    /** Join a workspace. For anybody but the invited person, the invitation does not exist. */
+    accept: baseContract.route({
+      method: 'POST',
+      path: '/analytics/invitations/{invitationId}/accept',
+    }).meta(signedIn)
+      .input(z.object({ invitationId: id }))
       .output(WorkspaceDetailSchema),
   },
   sites: {
@@ -464,7 +465,7 @@ export const AnalyticsContractV1 = {
     }).meta(signedIn)
       .input(z.object({ workspaceId: id, siteId: id, name: text(80), domain: SiteDomainSchema }))
       .output(SiteSchema),
-    /** Removes the site together with all of its stored events, funnels and rebuilt totals. */
+    /** Remove a site with its events, totals and funnels. */
     remove: baseContract.route({
       method: 'DELETE',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}',
@@ -473,11 +474,11 @@ export const AnalyticsContractV1 = {
       .output(z.object({ removed: z.literal(true) })),
   },
   events: {
-    /** Persists a queued batch idempotently and marks affected UTC days dirty in the same transaction. */
+    /** Store events from the queue. An event that is already stored changes nothing. */
     store: baseContract.route({ method: 'POST', path: '/analytics/internal/events' })
       .meta(internal)
       .input(StoreEventsInputSchema)
-      .output(z.object({ stored: count, skipped: count, dirtyDays: count })),
+      .output(z.object({ stored: count, skipped: count })),
     list: baseContract.route({
       method: 'GET',
       path: '/analytics/workspaces/{workspaceId}/sites/{siteId}/events',
@@ -486,7 +487,7 @@ export const AnalyticsContractV1 = {
       .output(EventListOutputSchema),
   },
   totals: {
-    /** Rebuilds totals for every changed site and UTC day, and deletes daily salts older than two days. */
+    /** Build the totals of every changed day again, and delete the salts of old days. */
     build: baseContract.route({ method: 'POST', path: '/analytics/internal/totals/build' })
       .meta(internal)
       .output(z.object({ rebuilt: count, deletedSalts: count })),

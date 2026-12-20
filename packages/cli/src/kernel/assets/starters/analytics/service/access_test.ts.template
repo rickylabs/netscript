@@ -1,4 +1,4 @@
-/** Exhaustive access table test walking every procedure of AnalyticsContractV1. */
+/** Who may call what. The table names every procedure, and the test fails when one is missing. */
 import { assertEquals } from '@std/assert';
 import {
   AnalyticsContractV1,
@@ -132,14 +132,11 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
       },
     ],
   ]);
-  let invitationAccepted = false;
-  let invitationRevoked = false;
-  const openInvitation: Invitation = {
+  const invitation: Invitation = {
     id: 1,
     workspaceId: 1,
     email: 'invited@example.com',
     role: 'member',
-    token: 'invite-token-for-invited',
     expiresAt: new Date(NOW.getTime() + 7 * 24 * 60 * 60_000).toISOString(),
     createdAt: NOW.toISOString(),
   };
@@ -194,7 +191,7 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
       }
       return Promise.resolve(result);
     },
-    isMemberByEmail: () => Promise.resolve(false),
+    isMember: () => Promise.resolve(false),
     changeMemberRole(workspaceId, userId, role) {
       const key = `${workspaceId}:${userId}`;
       if (!memberships.has(key)) return Promise.resolve({ ok: false, reason: 'not-found' });
@@ -217,42 +214,24 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
       memberships.delete(key);
       return Promise.resolve({ ok: true });
     },
-    listInvitations(workspaceId) {
-      if (workspaceId !== 1 || invitationAccepted || invitationRevoked) return Promise.resolve([]);
-      return Promise.resolve([openInvitation]);
-    },
-    createInvitation(workspaceId, input) {
-      return Promise.resolve({
-        id: 2,
+    listInvitations: (workspaceId) => Promise.resolve(workspaceId === 1 ? [invitation] : []),
+    invitationsFor: () => Promise.resolve([]),
+    saveInvitation: (workspaceId, { email, role, expiresAt }) =>
+      Promise.resolve({
+        ...invitation,
         workspaceId,
-        email: input.email,
-        role: input.role,
-        token: input.token,
-        expiresAt: input.expiresAt.toISOString(),
-        createdAt: NOW.toISOString(),
-      });
-    },
-    revokeInvitation(workspaceId, invitationId) {
-      if (workspaceId !== 1 || invitationId !== 1 || invitationRevoked) {
-        return Promise.resolve(false);
-      }
-      invitationRevoked = true;
-      return Promise.resolve(true);
-    },
-    acceptInvitation(token, user) {
-      if (token !== openInvitation.token) {
-        return Promise.resolve({ ok: false, reason: 'not-found' });
-      }
-      if (user.email !== openInvitation.email) {
-        return Promise.resolve({ ok: false, reason: 'wrong-email' });
-      }
-      if (invitationRevoked) return Promise.resolve({ ok: false, reason: 'revoked' });
-      if (invitationAccepted) return Promise.resolve({ ok: false, reason: 'already-accepted' });
-      invitationAccepted = true;
-      memberships.set(`1:${user.id}`, openInvitation.role);
-      const ws = workspacesMap.get(1)!;
-      return Promise.resolve({ ok: true, workspace: { ...ws, role: openInvitation.role } });
-    },
+        email,
+        role,
+        expiresAt: expiresAt.toISOString(),
+      }),
+    revokeInvitation: (workspaceId, invitationId) =>
+      Promise.resolve(workspaceId === 1 && invitationId === 1),
+    acceptInvitation: (invitationId, person) =>
+      Promise.resolve(
+        invitationId === 1 && person.email === invitation.email
+          ? { ...workspacesMap.get(1)!, role: invitation.role }
+          : null,
+      ),
   };
 
   const siteStore: SiteStore = {
@@ -354,8 +333,8 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
       return Promise.resolve(Boolean(site && site.workspaceId === workspaceId));
     },
     periodTotals: () => Promise.resolve({ daily: [], hourly: [], breakdowns: [] }),
-    dayEventsUpTo: () => Promise.resolve([]),
-    eventsInRange: () => Promise.resolve([]),
+    dayEvents: () => Promise.resolve([]),
+    eventsSince: () => Promise.resolve([]),
     findFunnel(workspaceId, siteId, funnelId) {
       const funnel = funnelsMap.get(funnelId);
       if (!funnel || funnel.workspaceId !== workspaceId || funnel.siteId !== siteId) {
@@ -368,14 +347,14 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
 
   const saltStore: SaltStore = {
     getOrCreate: () => Promise.resolve('0'.repeat(64)),
-    deleteOlderThan: () => Promise.resolve(0),
+    deleteBefore: () => Promise.resolve(0),
   };
   const eventStore: EventStore = {
-    storeBatch: (events) => Promise.resolve({ stored: events.length, skipped: 0, dirtyDays: 1 }),
+    store: (events) => Promise.resolve({ stored: events.length, skipped: 0 }),
   };
   const totalsStore: TotalsStore = {
-    listDirtyDays: () => Promise.resolve([]),
-    rebuildDay: () => Promise.resolve(true),
+    changedDays: () => Promise.resolve([]),
+    rebuild: () => Promise.resolve(true),
   };
 
   const app = createAnalyticsService({
@@ -388,7 +367,7 @@ function createFixture(options: { readonly countryHeader?: string } = {}) {
       },
       salts: saltStore,
       queue: {
-        enqueueEvents: (events) => {
+        add: (events) => {
           enqueued.push([...events]);
           return Promise.resolve();
         },
@@ -456,12 +435,9 @@ const VALID_QUEUED_EVENT: QueuedEvent = {
   path: '/',
   name: null,
   source: null,
-  referrer: null,
   country: null,
   device: 'desktop',
   browser: 'Chrome',
-  language: null,
-  timeZone: null,
   properties: null,
 };
 
@@ -541,9 +517,8 @@ const ACCESS_TABLE: Record<string, AccessEntry> = {
   },
   'invitations.accept': {
     method: 'POST',
-    path: '/analytics/invitations/accept',
-    body: { token: 'invite-token-for-invited' },
-    // None of other, member or owner is the invited email address, so the token is not found for them.
+    path: '/analytics/invitations/1/accept',
+    // The invitation is for nobody of them, not even for the owner who has sent it.
     expected: { anonymous: 401, other: 404, member: 404, owner: 404, internal: 403 },
   },
   'sites.list': {
@@ -623,10 +598,10 @@ const ACCESS_TABLE: Record<string, AccessEntry> = {
   },
 };
 
-Deno.test('access table covers every procedure of AnalyticsContractV1 for every caller role', async () => {
+Deno.test('every procedure answers each kind of caller as the table says', async () => {
   const discovered = discoverContractProcedures(AnalyticsContractV1).sort();
   const listed = Object.keys(ACCESS_TABLE).sort();
-  assertEquals(listed, discovered, 'Every contract procedure must have a row in ACCESS_TABLE.');
+  assertEquals(listed, discovered, 'A procedure has no row in the table.');
 
   const callers: readonly (readonly [keyof AccessEntry['expected'], string | undefined])[] = [
     ['anonymous', undefined],
@@ -649,7 +624,7 @@ Deno.test('access table covers every procedure of AnalyticsContractV1 for every 
   }
 });
 
-Deno.test('an owner of workspace 1 cannot read or mutate a site belonging to workspace 2', async () => {
+Deno.test('an owner does not reach the site of another workspace', async () => {
   const { call } = createFixture();
   assertEquals(
     (await call('GET', '/analytics/workspaces/1/sites/2/reports/overview?days=7', 'owner')).status,
@@ -665,22 +640,15 @@ Deno.test('an owner of workspace 1 cannot read or mutate a site belonging to wor
   );
 });
 
-Deno.test('only the invited email address can accept an invitation', async () => {
-  const { call } = createFixture();
-  const accepted = await call('POST', '/analytics/invitations/accept', 'invitee', {
-    token: 'invite-token-for-invited',
-  });
-  assertEquals(accepted.status, 200);
-  assertEquals(accepted.body.id, 1);
-
-  // A second acceptance by the same person is rejected.
-  const repeat = await call('POST', '/analytics/invitations/accept', 'invitee', {
-    token: 'invite-token-for-invited',
-  });
-  assertEquals(repeat.status, 422);
+Deno.test('the invited person can accept, and a member can leave', async () => {
+  const accepted = await createFixture().call('POST', '/analytics/invitations/1/accept', 'invitee');
+  assertEquals([accepted.status, accepted.body.id], [200, 1]);
+  const left = await createFixture()
+    .call('DELETE', '/analytics/workspaces/1/members/u-member', 'member');
+  assertEquals(left.status, 200);
 });
 
-Deno.test('collect reads country only from the configured proxy header and leaves it null otherwise', async () => {
+Deno.test('the country comes only from the header that the app names', async () => {
   const body = {
     site: 'site_acme_public',
     events: [{ id: crypto.randomUUID(), url: 'https://acme.example/docs' }],

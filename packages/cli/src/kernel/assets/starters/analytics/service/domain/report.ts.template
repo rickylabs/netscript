@@ -1,6 +1,7 @@
-/** Overview and live report assembly from pure data. */
+/** The overview and the live view, built from plain rows. */
 import {
   type BreakdownDimension,
+  DeviceKindSchema,
   type LiveReport,
   MAX_BREAKDOWN_ROWS,
   type OverviewReport,
@@ -28,10 +29,10 @@ export interface PeriodTotalsData {
   readonly breakdowns: readonly BreakdownRow[];
 }
 
-/**
- * Computes the current reporting window and the preceding comparison window.
- * Each day starts at UTC midnight; the comparison period ends at the same time of day as `now`.
- */
+/** Order texts in the same way on every computer. */
+const byText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+
+/** Whole days up to now, and the same number of days before them, up to the same time of the day. */
 export function reportPeriods(days: ReportDays, now: Date): {
   readonly current: Period;
   readonly before: Period;
@@ -103,9 +104,7 @@ function rankDimension(
         dailyVisitorsBefore: then.visitors,
       };
     })
-    .sort((a, b) =>
-      b.count - a.count || b.countBefore - a.countBefore || a.value.localeCompare(b.value)
-    )
+    .sort((a, b) => b.count - a.count || b.countBefore - a.countBefore || byText(a.value, b.value))
     .slice(0, MAX_BREAKDOWN_ROWS);
 }
 
@@ -152,7 +151,7 @@ function buildSeries(
   });
 }
 
-/** Assembles the overview report from pre-aggregated daily, hourly and breakdown rows. */
+/** Put the overview together from the totals of both periods. */
 export function buildOverviewReport(input: {
   readonly siteId: number;
   readonly days: ReportDays;
@@ -190,17 +189,17 @@ export function buildOverviewReport(input: {
       visitsBefore: row.countBefore,
     })),
     sources: rank('source').map((row) => ({
-      source: row.value,
+      source: row.value || null,
       visits: row.count,
       visitsBefore: row.countBefore,
     })),
     countries: rank('country').map((row) => ({
-      country: row.value,
+      country: row.value || null,
       visits: row.count,
       visitsBefore: row.countBefore,
     })),
     devices: rank('device').map((row) => ({
-      device: row.value,
+      device: DeviceKindSchema.parse(row.value),
       visits: row.count,
       visitsBefore: row.countBefore,
     })),
@@ -219,7 +218,7 @@ export function buildOverviewReport(input: {
   };
 }
 
-/** Builds the live view directly from raw events of the last 30 minutes. */
+/** Put the live view together from the events of the last 30 minutes. */
 export function buildLiveReport(
   siteId: number,
   now: Date,
@@ -274,15 +273,12 @@ export function buildLiveReport(
       visitors: entry.visitors.size,
       pageViews: entry.pageViews,
     }))
-    .sort((a, b) =>
-      b.visitors - a.visitors || b.pageViews - a.pageViews || a.path.localeCompare(b.path)
-    )
+    .sort((a, b) => b.visitors - a.visitors || b.pageViews - a.pageViews || byText(a.path, b.path))
     .slice(0, MAX_BREAKDOWN_ROWS);
 
   const recentEvents = inWindow
     .toSorted((a, b) =>
-      b.occurredAt.getTime() - a.occurredAt.getTime() ||
-      (b.eventId < a.eventId ? -1 : b.eventId > a.eventId ? 1 : 0)
+      b.occurredAt.getTime() - a.occurredAt.getTime() || byText(b.eventId, a.eventId)
     )
     .slice(0, RECENT_EVENTS_LIMIT)
     .map((event) => ({
