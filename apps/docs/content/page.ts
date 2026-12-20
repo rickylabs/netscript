@@ -10,6 +10,7 @@ import type { Role } from './roles.ts';
 
 /** The nodes between two `role` comments. The layout places a block by its role. */
 export interface Block {
+  readonly preview?: string;
   readonly role: Role;
   /** Line of the role in the file, so that an error names it. */
   readonly line: number;
@@ -24,6 +25,8 @@ export interface Block {
 export interface Page {
   /** Address of the page without slashes at its ends, such as `guides/ui/change-the-theme`. */
   readonly key: string;
+  /** Trusted HTML produced by the theme builder at build time. */
+  readonly builder?: string;
   /** Path of the Markdown file in the repository. */
   readonly file: string;
   readonly frontMatter: FrontMatter;
@@ -175,7 +178,7 @@ function readNotes(comment: string): Record<string, string> {
 }
 
 /** Give every heading an anchor that is unique on its page. */
-function nameHeadings(root: Root): void {
+export function nameHeadings(root: Root): void {
   const used = new Map<string, number>();
   visit(root.children, (node) => {
     if (node.type !== 'heading') return;
