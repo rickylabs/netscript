@@ -5,12 +5,15 @@
 - Choosing Cupertino or Tonal in the builder or with `ui:apply` gives the sidebar, search, avatars,
   badges, tables, summaries, grouped fields, switches and alerts the shapes of that theme.
   The Orders preview keeps edits for each selected order while you try different themes.
-  Switch to a theme
-  without its own component style to restore the shared rules.
+  Switch to a theme without its own component style to restore the shared rules.
 - `ResponsiveTable` accepts `isRowSelected(row, index)`. It marks the rows an app selects.
   The app supplies a labeled checkbox or another control in a cell.
 - A `Badge` with `preferDot` lets Cupertino use a status dot in place of the icon. Setting
   `dot={false}` keeps the icon. Charts in A2UI no longer change the bars of other charts on the page.
+- Subtle badges use the text color of their tone in NS One. Menu items keep a focus ring under
+  the pointer. Sidebar links keep theirs when a theme leaves the ring dimensions unset.
+- A surface can set `--ns-button-quiet-hover` and `--ns-button-quiet-active` for ghost and outline
+  buttons. Both use the theme’s state opacity when the surface supplies no fill.
 
 - The registry and `ui:list --json` describe what each component, style and theme does. Copied files
   with a description in the header use the same wording.
