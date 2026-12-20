@@ -132,7 +132,12 @@ Deno.test('an example shows the message of the compiler at the code that it reje
   });
   assertEquals(wrong.lines[0].number, 7);
   assertEquals(wrong.lines[0].change, 'wrong');
-  assertEquals(wrong.lines[0].tokens.filter(([, , , marked]) => marked), [['{}', '', 0, true]]);
+  assertEquals(wrong.lines[0].tokens.filter(([, , , marked]) => marked), [[
+    '{',
+    'punctuation',
+    0,
+    true,
+  ], ['}', 'punctuation', 0, true]]);
 });
 
 Deno.test('an example without its error stops the build', async () => {
@@ -445,7 +450,13 @@ Deno.test('a type card is in the page once and links to the definition', async (
     ],
   );
   if (first.type !== 'files') throw new Error(first.type);
-  assertEquals(first.files[0].lines[1].tokens, [['safe('], ['db', '', 2], [');']]);
+  assertEquals(first.files[0].lines[1].tokens, [
+    ['safe', 'function'],
+    ['(', 'punctuation'],
+    ['db', '', 2],
+    [')', 'punctuation'],
+    [';', 'punctuation'],
+  ]);
   assertEquals(first.data, '/docs/preview/types/invite.json');
   const [definition] = page.types!.definitions;
   assertEquals(definition.lines.map((line) => line.map(([text]) => text).join('')), [

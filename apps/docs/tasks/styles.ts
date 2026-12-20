@@ -16,6 +16,13 @@ export const ONE_THEME: Styles = {
     plugins: [{
       postcssPlugin: 'docs:one-theme',
       Rule(rule) {
+        // RelatedPages uses only the Card root. Its children are links and icons.
+        if (
+          rule.source?.input.file?.endsWith('/card.css') &&
+          rule.selectors.every((selector) => selector.includes('.ns-card__'))
+        ) {
+          rule.remove();
+        }
         if (rule.selector.startsWith(":root:where([data-theme='studio")) rule.remove();
       },
     }],

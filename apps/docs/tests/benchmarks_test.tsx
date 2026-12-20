@@ -5,8 +5,10 @@ import { compareCopy } from '../content/compare-copies.ts';
 import { writeCopy } from '../content/copies.ts';
 import {
   assertBenchmarkHtml,
+  assertHomeHtml,
   shouldStripBenchmarkAtRule,
   shouldStripBenchmarkSelector,
+  shouldStripHomeSelector,
 } from '../tasks/benchmark-styles-policy.ts';
 import { gzipSize } from '../tasks/page-weight.ts';
 import { read } from './read-site.ts';
@@ -172,4 +174,21 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
     Error,
     'data-form="ring"',
   );
+});
+
+Deno.test('home styles keep shared navigation, code and drawings and guard omitted components', () => {
+  for (
+    const selector of [
+      '.code-function',
+      '.docs-drawing',
+      ':is(nav, .docs-contents)',
+      '.code-block:not(:has(.code-block__tabs))',
+    ]
+  ) {
+    assertEquals(shouldStripHomeSelector(selector), false);
+  }
+  for (const name of ['ns-card', 'docs-article', 'docs-contents__groups', 'code-block__tabs']) {
+    assert(shouldStripHomeSelector('.' + name));
+    assertThrows(() => assertHomeHtml(`<div class="example ${name}">`));
+  }
 });
