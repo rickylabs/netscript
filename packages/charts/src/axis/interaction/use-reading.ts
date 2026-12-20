@@ -16,7 +16,7 @@ export interface ReadingOptions {
   readonly frame: RefObject<HTMLElement | null>;
   readonly model: ChartModel;
   readonly link: ChartLink;
-  readonly visible: { readonly current: AxisRange };
+  readonly visible: { current: AxisRange };
 }
 
 /** The rows that a reader looks at, and the handlers of the plot. */
@@ -60,23 +60,23 @@ export function useReading(options: ReadingOptions): Reading {
   const fromRight = useRef(false);
 
   useEffect(() => {
-    if (!held) return;
     const away = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) link.send({ type: 'escape' });
     };
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
-  }, [held, link]);
+  }, [link]);
+
+  // The figure around the plot is not rendered again.
+  useLayoutEffect(() => {
+    if (root.current) root.current.dataset.state = state.name;
+  }, [state.name]);
 
   // A pointer passes many rows, so only the marks of two rows get an attribute, without a render.
   useLayoutEffect(() => {
-    const within = (read: number) =>
-      model.groups.findIndex(({ first, last }) => read >= first && read <= last);
-    const read = [row, pin].filter((at) => at >= 0).flatMap((at) => [
-      `[data-row="${at}"]`,
-      `[data-group="${within(at)}"]`,
-    ]);
-    const marks = read.length ? [...frame.current?.querySelectorAll(read.join()) ?? []] : [];
+    // A group names all of its rows.
+    const read = `[data-row~="${row}"],[data-row~="${pin}"]`;
+    const marks = frame.current?.querySelectorAll(read) ?? [];
     for (const mark of marks) mark.setAttribute('data-on', '');
     return () => {
       for (const mark of marks) mark.removeAttribute('data-on');

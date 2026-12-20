@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { labelsOnData } from './labels.ts';
-import { chart, openCharts, pointAt, SETTINGS } from './support.ts';
+import { chart, dated, openCharts, pointAt, SETTINGS } from './support.ts';
 
 /** From a small phone to a wide desktop. */
 const WIDTHS = Array.from({ length: 20 }, (_, i) => 290 + i * 50);
@@ -37,7 +37,7 @@ test('the label of the marked value steps back while a reader looks at another o
       );
       return [own.left - root.left, own.top - root.top, root.height];
     });
-  await expect(label).toHaveText('53 Tue 26 May');
+  await expect(label).toHaveText(dated('^53 Tue 26 May$'));
   await expect(label).toHaveCSS('opacity', '1');
   const before = await place();
   await pointAt(page, figure, 0.3);

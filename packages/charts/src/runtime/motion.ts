@@ -20,8 +20,12 @@ export interface Motion {
   moving: boolean;
   /** The present place of a track. */
   at(track: Track): number;
-  /** Send tracks to new ends. They share one clock, so all of them start again together. */
-  move(changes: readonly (readonly [track: Track, to: number])[]): void;
+  /**
+   * Send tracks to new ends. They share one clock, so all of them start again together.
+   *
+   * @param rest Put them there at once.
+   */
+  move(changes: readonly (readonly [track: Track, to: number])[], rest: boolean): void;
   /** Stop without another frame, because the chart is gone. */
   stop(): void;
 }
@@ -49,13 +53,13 @@ export function createMotion(draw: (rest: boolean) => void): Motion {
     curves: REST,
     moving: false,
     at: (track) => placeOf(track, motion.curves),
-    move(changes) {
+    move(changes, rest) {
       const now = performance.now();
       const curves = motion.moving ? curvesAt((now - start) / 1000) : REST;
       for (const [track, to] of changes) redirect(track, to, curves);
       start = now;
       cancelAnimationFrame(frame);
-      show(prefersStillness() ? Infinity : 0);
+      show(rest || prefersStillness() ? Infinity : 0);
     },
     stop() {
       cancelAnimationFrame(frame);

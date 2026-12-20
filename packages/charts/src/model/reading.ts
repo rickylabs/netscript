@@ -27,11 +27,6 @@ export function rowOf({ keys, kind }: ChartModel, key: string | undefined): numb
   return nearest(keys.map(Number), Number(key), 0, keys.length - 1);
 }
 
-/** The part of the visible axis at which a place lies, from 0 at the start to 1 at the end. */
-export function partOf({ x: [from, to] }: ChartModel, place: number): number {
-  return (place - from) / (to - from);
-}
-
 /** Where the plot shows a value of a series. A mirrored shape starts in the middle. */
 export function placeOf([, end]: AxisRange, { props }: Series, value: number): number {
   return props.mirror ? (end + value) / 2 : value;
@@ -95,4 +90,10 @@ export function highest(values: readonly (number | null)[], least: number = 0): 
     (high, value) => value !== null && value > high ? value : high,
     least,
   );
+}
+
+/** The scale of a small drawing beside the chart. It contains zero and all values. */
+export function extentOf(values: readonly (number | null)[]): { low: number; size: number } {
+  const low = -highest(values.map((value) => -(value ?? 0)));
+  return { low, size: highest(values) - low || 1 };
 }

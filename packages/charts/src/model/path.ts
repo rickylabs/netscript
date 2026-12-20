@@ -69,9 +69,17 @@ function smoothPath(x: readonly number[], y: readonly number[]): string {
   let path = '';
   for (let i = 0; i < x.length - 1; i++) {
     const third = (x[i + 1] - x[i]) / 3;
-    path += `C${text(x[i] + third)} ${text(y[i] + tangents[i] * third)} ${text(x[i + 1] - third)} ${
-      text(y[i + 1] - tangents[i + 1] * third)
-    } ${text(x[i + 1])} ${text(y[i + 1])}`;
+    const [left, top, right, bottom] = [x[i], y[i], x[i + 1], y[i + 1]];
+    path += `C${
+      [
+        left + third,
+        top + tangents[i] * third,
+        right - third,
+        bottom - tangents[i + 1] * third,
+        right,
+        bottom,
+      ].map(text).join(' ')
+    }`;
   }
   return path;
 }

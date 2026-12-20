@@ -5,15 +5,13 @@ import { type AxisMessages, fill } from '../../domain/messages.ts';
 import type { ReadoutPoint } from '../../domain/root.ts';
 import type { LooseRow } from '../../domain/rows.ts';
 import type { ChartModel } from '../../model/chart-model.ts';
-import { partOf } from '../../model/reading.ts';
 import { variables } from '../../runtime/style.ts';
 
 /** The values of a position, as the package shows them. */
-function Values({ point, messages }: {
-  readonly point: ReadoutPoint<LooseRow>;
-  readonly messages: AxisMessages;
-}): VNode {
-  const { label, rows, since, pinned } = point;
+function contentOf(
+  { label, rows, since, pinned }: ReadoutPoint<LooseRow>,
+  messages: AxisMessages,
+): VNode {
   return (
     <>
       <strong>{label}</strong>
@@ -40,6 +38,9 @@ function Values({ point, messages }: {
   );
 }
 
+/** Draws the values in place of the package. */
+export type ReadoutContent = (point: ReadoutPoint<LooseRow>) => ChartContent;
+
 interface ReadoutProps {
   readonly model: ChartModel;
   readonly messages: AxisMessages;
@@ -47,7 +48,7 @@ interface ReadoutProps {
   /** The values that a reader looks at. Without them, the box is closed. */
   readonly point: ReadoutPoint<LooseRow> | undefined;
   /** The app draws the values itself. */
-  readonly custom?: (point: ReadoutPoint<LooseRow>) => ChartContent;
+  readonly custom?: ReadoutContent;
 }
 
 /** The box with the values beside the position that a reader looks at. */
@@ -66,11 +67,11 @@ export function Readout({ model, messages, row, point, custom }: ReadoutProps): 
       ref={box}
       data-part='readout'
       data-open={open || undefined}
-      data-side={open && partOf(model, model.at[row]) > 0.5 ? 'start' : 'end'}
+      data-side={open && model.at[row] * 2 > model.x[0] + model.x[1] ? 'start' : 'end'}
       aria-hidden='true'
       style={point && variables({ '--u': model.at[row] })}
     >
-      {point && (custom ? custom(point) : <Values point={point} messages={messages} />)}
+      {point && (custom ? custom(point) : contentOf(point, messages))}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from '@playwright/test';
-import { chart, openCharts } from './support.ts';
+import { chart, dated, openCharts } from './support.ts';
 
 /** The labels of the value axis, without the ones that fade out. */
 const axis = (figure: Locator): Promise<string[]> =>
@@ -73,7 +73,7 @@ test('the overview moves the visible part with its handles and its window', asyn
   await first.focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  await expect(first).toHaveAttribute('aria-valuetext', 'Sun 3 May');
+  await expect(first).toHaveAttribute('aria-valuetext', dated('^Sun 3 May$'));
   await expect.poll(async () => (await range())[0]).toBeCloseTo(2 / 31, 1);
 
   const overview = figure.locator('[data-part=window]');
@@ -83,9 +83,9 @@ test('the overview moves the visible part with its handles and its window', asyn
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 - 200, box.y + 4, { steps: 4 });
   await page.mouse.up();
-  await expect(first).toHaveAttribute('aria-valuetext', 'Fri 1 May');
+  await expect(first).toHaveAttribute('aria-valuetext', dated('^Fri 1 May$'));
   await expect(figure.getByRole('slider', { name: 'Last value' }))
-    .toHaveAttribute('aria-valuetext', 'Fri 29 May');
+    .toHaveAttribute('aria-valuetext', dated('^Fri 29 May$'));
 });
 
 test('a live chart follows the clock and stops on demand', async ({ page }) => {

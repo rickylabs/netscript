@@ -5,11 +5,13 @@ import {
   type FunctionComponent,
   isValidElement,
   toChildArray,
+  type VNode,
 } from 'preact';
 import type { ChartContent, MarkStyle } from '../domain/content.ts';
 import type { AxisMessages } from '../domain/messages.ts';
 import type { Position } from '../domain/rows.ts';
 import type { ChartModel } from '../model/chart-model.ts';
+import type { Column } from '../model/point.ts';
 import type { ModelMark } from '../model/series.ts';
 import { variables } from '../runtime/style.ts';
 
@@ -67,7 +69,16 @@ interface MarkDefinition {
   /** `plot` draws over the grid, `below` gets a row under the axis. */
   readonly slot?: 'plot' | 'below';
   readonly draw?: (props: object, chart: AxisContext, key: number) => ComponentChildren;
+  readonly sums?: ReadSums<object>;
 }
+
+/** What a mark needs to add rows to the table. */
+export interface TableContext extends Pick<AxisContext, 'model' | 'messages'> {
+  readonly columns: readonly Column[];
+}
+
+/** Rows with sums for the table. Each one stands after the row with its index. */
+type ReadSums<Props> = (props: Props, table: TableContext) => ReadonlyMap<number, VNode>;
 
 const definitions = new WeakMap<object, MarkDefinition>();
 
@@ -76,6 +87,7 @@ const definitions = new WeakMap<object, MarkDefinition>();
  *
  * @param name The name of the component. In small letters, it is the kind of the mark.
  * @param draw A component of its own, so it may use hooks. Series have none, the chart draws them.
+ * @param sums Rows that the mark adds to the table.
  * @returns A component that only a chart can hold, because it has no axes anywhere else.
  */
 export function markOf<Props extends object>(
@@ -83,6 +95,7 @@ export function markOf<Props extends object>(
   draw?: FunctionComponent<Props & { readonly chart: AxisContext }>,
   slot: MarkDefinition['slot'] = 'plot',
   kind: string = name.toLowerCase(),
+  sums?: ReadSums<Props>,
 ): ChartMark<object> {
   const Mark = (_props: object): ChartContent => {
     throw new Error(
@@ -94,6 +107,7 @@ export function markOf<Props extends object>(
     kind,
     slot,
     draw: draw && ((props, chart, key) => createElement(draw, { ...props as Props, chart, key })),
+    sums: sums && ((props, table) => sums(props as Props, table)),
   });
   return Mark;
 }
@@ -123,7 +137,7 @@ export function createMark<Props extends object>(
 }
 
 /** A mark inside a chart. */
-export interface HeldMark extends ModelMark, Pick<MarkDefinition, 'slot' | 'draw'> {
+export interface HeldMark extends ModelMark, Pick<MarkDefinition, 'slot' | 'draw' | 'sums'> {
   readonly marks?: readonly HeldMark[];
 }
 

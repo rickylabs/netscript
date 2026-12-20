@@ -1,3 +1,4 @@
+import { dateFormat } from './formats.ts';
 import { levelOf } from './ticks.ts';
 
 const SECOND = 1000;
@@ -25,30 +26,20 @@ const STEPS: readonly TimeStep[] = [
 /** The first day of the clock was a Thursday. Weeks that start here start on a Monday. */
 const MONDAY = -3 * DAY;
 
-const clocks = new Map<string, Intl.DateTimeFormat>();
-
-function clockOf(timeZone: string): Intl.DateTimeFormat {
-  let clock = clocks.get(timeZone);
-  if (!clock) {
-    clock = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-    });
-    clocks.set(timeZone, clock);
-  }
-  return clock;
-}
-
 /** Milliseconds that the wall clock of a zone is ahead of UTC at a moment. */
 function offsetAt(moment: number, timeZone: string): number {
+  const clock = dateFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  });
   const parts: Record<string, number> = {};
-  for (const { type, value } of clockOf(timeZone).formatToParts(moment)) {
+  for (const { type, value } of clock.formatToParts(moment)) {
     parts[type] = Number(value);
   }
   const wall = Date.UTC(

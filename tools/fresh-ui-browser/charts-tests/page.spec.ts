@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { chart, openCharts, pointAt, SETTINGS } from './support.ts';
+import { chart, dated, openCharts, pointAt, SETTINGS } from './support.ts';
 
 const PAGES = ['theme', 'time', 'spread', 'marks', 'states'];
 
@@ -18,7 +18,9 @@ test('a chart in an island gets the settings, the language and the time zone', a
   await expect(chart(page, 'Invitations')).toHaveAttribute('data-form', 'diff');
   await expect(chart(page, 'Time until an answer')).toHaveAttribute('data-form', 'curve');
   // Midnight in UTC is 2 o'clock in Zurich, so the day stays the same. The order is British.
-  await expect(chart(page, 'Invitations').locator('[data-part=marked]')).toHaveText('53 Tue 26 May');
+  await expect(chart(page, 'Invitations').locator('[data-part=marked]')).toHaveText(
+    dated('^53 Tue 26 May$'),
+  );
 });
 
 for (const theme of ['light', 'dark'] as const) {
@@ -63,7 +65,7 @@ test.describe('without a script', () => {
     await expect(figure.locator('[data-part=line]').first()).toBeVisible();
     await expect(figure.locator('[data-part=strip] [data-part=bar]').first()).toBeVisible();
     await expect(page.locator('.ns-plot input, .ns-plot [data-part=pause]')).toHaveCount(0);
-    await expect(figure.locator('[data-part=marked]')).toContainText('Sun 31 May');
+    await expect(figure.locator('[data-part=marked]')).toContainText(dated('Sun 31 May'));
     await figure.locator('summary').click();
     await expect(figure.locator('tbody tr').first()).toBeVisible();
   });

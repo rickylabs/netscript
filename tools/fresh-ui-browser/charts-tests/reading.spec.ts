@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { chart, openCharts, plotBox, pointAt, SETTINGS } from './support.ts';
+import { chart, dated, openCharts, plotBox, pointAt, SETTINGS } from './support.ts';
 
 test('a pointer reads, pins and compares', async ({ page }) => {
   await openCharts(page, { page: 'time' });
@@ -8,13 +8,13 @@ test('a pointer reads, pins and compares', async ({ page }) => {
   await expect(figure).toHaveAttribute('data-state', 'idle');
   await pointAt(page, figure, 0.4);
   await expect(figure).toHaveAttribute('data-state', 'inspecting');
-  await expect(readout.locator('strong')).toHaveText('Wed 13 May');
+  await expect(readout.locator('strong')).toHaveText(dated('^Wed 13 May$'));
   await page.mouse.down();
   await page.mouse.up();
   await expect(figure).toHaveAttribute('data-state', 'pinned');
   await pointAt(page, figure, 0.8);
   await expect(figure).toHaveAttribute('data-state', 'comparing');
-  await expect(readout).toContainText('Change since Wed 13 May');
+  await expect(readout).toContainText(dated('Change since Wed 13 May'));
   await expect(figure.locator('[data-part=pin] [data-part=dot]').first()).toBeVisible();
   // The pointer leaves, and the pinned value stays.
   await page.mouse.move(2, 2);
@@ -53,12 +53,12 @@ test('the keys read, pin, compare and release', async ({ page }) => {
   await slider.focus();
   await page.keyboard.press('ArrowLeft');
   await expect(figure).toHaveAttribute('data-state', 'inspecting');
-  await expect(slider).toHaveAttribute('aria-valuetext', /^Sat 30 May.*Sent/);
+  await expect(slider).toHaveAttribute('aria-valuetext', dated('^Sat 30 May.*Sent'));
   await page.keyboard.press('Enter');
   await expect(figure).toHaveAttribute('data-state', 'pinned');
   await page.keyboard.press('Home');
   await expect(figure).toHaveAttribute('data-state', 'comparing');
-  await expect(slider).toHaveAttribute('aria-valuetext', /^Fri 1 May.*since Sat 30 May/);
+  await expect(slider).toHaveAttribute('aria-valuetext', dated('^Fri 1 May.*since Sat 30 May'));
   await page.keyboard.press('Escape');
   await expect(figure).toHaveAttribute('data-state', 'idle');
 });
@@ -79,7 +79,7 @@ test('right to left, the pointer reads the date under it', async ({ page }) => {
   await openCharts(page, { page: 'time', dir: 'rtl' });
   const figure = chart(page, 'Invitations, line');
   await pointAt(page, figure, 0.1);
-  await expect(figure.locator('[data-part=readout] strong')).toHaveText('Thu 28 May');
+  await expect(figure.locator('[data-part=readout] strong')).toHaveText(dated('^Thu 28 May$'));
 });
 
 test('linked live charts mark the same moment', async ({ page }) => {

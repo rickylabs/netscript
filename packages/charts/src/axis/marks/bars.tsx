@@ -1,90 +1,70 @@
 import { Fragment, type VNode } from 'preact';
-import { type LooseRow, readAmount } from '../../domain/rows.ts';
+import { readAmount } from '../../domain/rows.ts';
 import { roomFor } from '../../model/axes/ticks.ts';
 import type { ChartModel, Series } from '../../model/chart-model.ts';
 import { stackSum } from '../../model/point.ts';
 import { endsStack, highest } from '../../model/reading.ts';
 import { stackOf } from '../../model/series.ts';
 import { rowStyle, variables } from '../../runtime/style.ts';
-import { Marked } from '../parts/marked.tsx';
+import { marked } from '../parts/marked.tsx';
 
-/** The bars that a chart keeps strong. The other ones become quiet. */
-function isStrong(model: ChartModel, { props: { focus } }: Series, row: number): boolean {
-  if (focus === undefined) return true;
-  if (focus === 'peak') return row === model.peak;
-  return focus === 'last' ? row === model.shown[1] : focus(model.rows[row]);
+// A chart can have thousands of bars, so the parts of a bar are functions and not components.
+
+/** Whether a bar is one of those that the chart makes quiet. Nothing writes no attribute. */
+function isQuiet(model: ChartModel, { props: { focus } }: Series, row: number): true | undefined {
+  const strong = focus === undefined ||
+    (focus === 'peak'
+      ? row === model.peak
+      : focus === 'last'
+      ? row === model.shown[1]
+      : focus(model.rows[row]));
+  return strong ? undefined : true;
 }
 
-interface DotsProps {
-  readonly model: ChartModel;
-  readonly series: Series;
-  readonly row: number;
-  readonly strong: boolean;
-  /** How many one dot stands for. */
-  readonly unit: number;
-  /** The highest value and the narrowest row. Both decide the size of every dot. */
-  readonly most: number;
-  readonly narrow: number;
-}
-
-/** Columns of two dots. */
-function Dots({ model, series, row, strong, unit, most, narrow }: DotsProps): VNode {
+/** Columns of two dots. One dot stands for `unit` of them. */
+function dots(model: ChartModel, series: Series, row: number, unit: number): VNode {
   const count = Math.max(0, Math.round((series.values[row] ?? 0) / unit));
-  const style = rowStyle(model, row, {
-    '--full': Math.floor(count / 2),
-    '--left': count % 2,
-    '--most': Math.max(1, Math.ceil(most / unit / 2)),
-    '--narrow': narrow,
-  });
   return (
-    <i data-part='units' data-row={row} data-dim={!strong || undefined} style={style}>
+    <i
+      data-part='units'
+      data-row={row}
+      data-dim={isQuiet(model, series, row)}
+      style={rowStyle(model, row, { '--full': Math.floor(count / 2), '--left': count % 2 })}
+    >
       <b data-fill='units' />
       <b data-fill='units' />
     </i>
   );
 }
 
-function Bar({ model, series, row, strong }: {
-  readonly model: ChartModel;
-  readonly series: Series;
-  readonly row: number;
-  readonly strong: boolean;
-}): VNode {
+function bar(model: ChartModel, series: Series, row: number): VNode {
   const low = series.low[row];
   const high = series.high[row] ?? low;
-  const { split } = series.props;
-  const level = split === undefined ? NaN : model.toY(split);
-  const style = rowStyle(model, row, {
-    '--l': low,
-    '--h': high,
-    '--i': Math.max(0, row - model.shown[0]),
-    '--cut': (high - level) / (high - low || 1),
-  });
+  const level = model.toY(series.props.split ?? NaN);
   return (
     <i
       data-part='bar'
-      data-bar={series.key}
       data-row={row}
+      data-dim={isQuiet(model, series, row)}
+      data-bar={series.key}
       data-fill={high < low ? 'down' : 'up'}
       data-top={endsStack(model, series, row) || undefined}
-      data-dim={!strong || undefined}
       data-cut={level > low && level < high || undefined}
-      style={style}
+      style={rowStyle(model, row, {
+        '--l': low,
+        '--h': high,
+        '--i': Math.max(0, row - model.shown[0]),
+        '--cut': (high - level) / (high - low || 1),
+      })}
     />
   );
 }
 
 /** A short line at the value that the same thing had before. */
-function Earlier({ model, series, row, source }: {
-  readonly model: ChartModel;
-  readonly series: Series;
-  readonly row: number;
-  readonly source: LooseRow;
-}): VNode | null {
-  const { before } = series.props;
-  const value = before ? readAmount(source, before.y) : null;
-  if (value === null || Number.isNaN(model.toY(value))) return null;
-  return <i data-part='was' style={rowStyle(model, row, { '--v': model.toY(value) })} />;
+function earlier(model: ChartModel, { props: { before } }: Series, row: number): VNode | false {
+  const place = model.toY(before ? readAmount(model.rows[row], before.y) ?? NaN : NaN);
+  return !Number.isNaN(place) &&
+    <i data-part='was' style={rowStyle(model, row, { '--v': place })} />;
 }
 
 /** The value that stands at a bar. The last bar of a stack has the sum of the stack. */
@@ -95,14 +75,12 @@ function namedValue(model: ChartModel, series: Series, row: number): number | nu
 }
 
 /** The values at the bars, where the chart is wide enough for all of them. */
-function Values({ model, series }: Pick<DotsProps, 'model' | 'series'>): VNode | null {
+function labels(model: ChartModel, series: Series): VNode[] | VNode | null {
   const [first, last] = model.shown;
   const { slot, props } = series;
   if (props.values === 'peak') {
     const value = model.lead.includes(series) ? namedValue(model, series, model.peak) : null;
-    return value === null
-      ? null
-      : <Marked model={model} row={model.peak} above={0}>{model.short(value)}</Marked>;
+    return value === null ? null : marked(model, model.peak, 0, model.short(value));
   }
   const named = model.keys.flatMap((key, row) => {
     const value = row < first || row > last ? null : namedValue(model, series, row);
@@ -113,22 +91,18 @@ function Values({ model, series }: Pick<DotsProps, 'model' | 'series'>): VNode |
   const room = slot && longest > 6
     ? undefined
     : roomFor((model.x[1] - model.x[0]) / narrowest(model) * (slot ? slot[1] * 1.3 : 1), longest);
-  return room === undefined ? null : (
-    <>
-      {named.map(({ key, row, value, text }) => (
-        <span
-          key={key}
-          data-part='label'
-          data-min={room}
-          data-above={model.mixed || undefined}
-          data-down={value < 0 || undefined}
-          style={rowStyle(model, row, { '--v': series.high[row] ?? undefined })}
-        >
-          {text}
-        </span>
-      ))}
-    </>
-  );
+  return room === undefined ? null : named.map(({ key, row, value, text }) => (
+    <span
+      key={key}
+      data-part='label'
+      data-min={room}
+      data-above={model.mixed || undefined}
+      data-down={value < 0 || undefined}
+      style={rowStyle(model, row, { '--v': series.high[row] ?? undefined })}
+    >
+      {text}
+    </span>
+  ));
 }
 
 /** The width of the narrowest row. */
@@ -137,35 +111,32 @@ function narrowest({ from, to }: ChartModel): number {
 }
 
 /** One row of bars. */
-export function Bars(
-  { model, series }: { readonly model: ChartModel; readonly series: Series },
-): VNode {
+export function bars(model: ChartModel, series: Series): VNode {
   const { props: { track, shape, values, units }, slot } = series;
-  const most = units ? highest(series.values) : 0;
-  const narrow = units ? narrowest(model) : 0;
-  const place = slot ? { '--slot': slot[0] - (slot[1] - 1) / 2, '--of': slot[1] } : {};
   return (
     <div
+      key={series.key}
       data-part='series'
       data-kind='bar'
       data-tone={series.tone}
       data-off={series.off && !series.stack || undefined}
       data-shape={shape}
-      style={variables(place)}
-    >
-      {model.keys.map((key, row) => {
-        const strong = isStrong(model, series, row);
-        return (
-          <Fragment key={key}>
-            {track && <i data-part='track' style={rowStyle(model, row)} />}
-            {units
-              ? <Dots {...{ model, series, row, strong, most, narrow }} unit={units} />
-              : <Bar {...{ model, series, row, strong }} />}
-            <Earlier {...{ model, series, row }} source={model.rows[row]} />
-          </Fragment>
-        );
+      style={variables({
+        '--slot': slot && slot[0] - (slot[1] - 1) / 2,
+        '--of': slot?.[1],
+        // The highest value and the narrowest row decide the size of every dot.
+        '--most': units && Math.max(1, Math.ceil(highest(series.values) / units / 2)),
+        '--narrow': units && narrowest(model),
       })}
-      {values && <Values model={model} series={series} />}
+    >
+      {model.keys.map((key, row) => (
+        <Fragment key={key}>
+          {track && <i data-part='track' style={rowStyle(model, row)} />}
+          {units ? dots(model, series, row, units) : bar(model, series, row)}
+          {earlier(model, series, row)}
+        </Fragment>
+      ))}
+      {values && labels(model, series)}
     </div>
   );
 }

@@ -26,6 +26,13 @@ export function levelOf(index: number): number {
   return index % 8 === 0 ? 0 : index % 4 === 0 ? 1 : index % 2 === 0 ? 2 : 3;
 }
 
+/** The next width at which the stylesheet hides labels, or nothing when no chart is as wide. */
+function widthStep(need: number): number | undefined {
+  // Phones are 320 to 340 pixels wide inside their padding, so this range has one more step.
+  if (need > 320 && need <= 340) return 340;
+  return need > WIDEST ? undefined : Math.ceil(need / STEP) * STEP;
+}
+
 /** A label before it has a width. Level 0 stays longest when the room runs out. */
 type Wish = Tick & { readonly level: number };
 
@@ -40,11 +47,8 @@ export function withRoom(ticks: readonly Wish[], wide: number = 1): Tick[] {
   const all = ticks.length * (longest * CHARACTER * wide + SPACE) + BESIDE;
   return ticks.flatMap((tick) => {
     if (!tick.level) return [tick];
-    const need = all / 2 ** (3 - tick.level);
-    if (need > WIDEST) return [];
-    // Phones are 320 to 340 pixels wide inside their padding, so this range has one more step.
-    const room = need > 320 && need <= 340 ? 340 : Math.ceil(need / STEP) * STEP;
-    return [{ ...tick, room }];
+    const room = widthStep(all / 2 ** (3 - tick.level));
+    return room ? [{ ...tick, room }] : [];
   });
 }
 
@@ -53,8 +57,7 @@ export function withRoom(ticks: readonly Wish[], wide: number = 1): Tick[] {
  * nothing when no chart is wide enough.
  */
 export function roomFor(places: number, characters: number): number | undefined {
-  const need = places * (characters * CHARACTER + 4) + BESIDE;
-  return need > WIDEST ? undefined : Math.ceil(need / STEP) * STEP;
+  return widthStep(places * (characters * CHARACTER + 4) + BESIDE);
 }
 
 /** The labels of an axis with names. Long names are shortened, and the table has all of them. */

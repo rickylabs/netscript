@@ -247,12 +247,12 @@ in all of them. A chart without a value is `empty`.
 
 ### Limits
 
-| Limit                                             | Value                                                      |
-| ------------------------------------------------- | ---------------------------------------------------------- |
-| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it |
-| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts  |
-| Steps that `bin` returns                          | 1,000, and one last step for all higher values             |
-| Script in the browser, compressed, without Preact | SIZE                                                       |
+| Limit                                             | Value                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it  |
+| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts   |
+| Steps that `bin` returns                          | 1,000, and one last step for all higher values              |
+| Script in the browser, compressed, without Preact | 15 KB for `createChart`, 16.5 KB for `OverTime` or `Spread` |
 
 ## Styles
 

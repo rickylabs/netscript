@@ -1,12 +1,12 @@
 import { type LooseRow, type Position, readAmount } from '../domain/rows.ts';
 import type { StripProps } from '../domain/marks.ts';
 import type { RootProps } from '../domain/root.ts';
-import { type Group, readGroups } from './groups.ts';
 import { reduceSeries } from './path.ts';
-import { readRows, toNumber } from './rows.ts';
+import { placeOn, readRows, toNumber } from './rows.ts';
 import { layersOf, leading, type ModelMark, propsOf } from './series.ts';
 import { readSeries, type Series as ReadSeries } from './series.ts';
 import { edgeOf, highest } from './reading.ts';
+import { numberFormat } from './axes/formats.ts';
 import { axisSteps } from './axes/steps.ts';
 import { numberTexts, timeTexts } from './axes/texts.ts';
 import { levelOf, nameTicks, type Tick, withRoom } from './axes/ticks.ts';
@@ -42,12 +42,6 @@ export interface Series extends ReadSeries {
   readonly drawn: readonly number[];
 }
 
-/** A group in axis units. */
-export interface PlacedGroup extends Group {
-  readonly from: number;
-  readonly to: number;
-}
-
 /** A range in axis units. */
 export type AxisRange = readonly [from: number, to: number];
 
@@ -79,7 +73,6 @@ export interface ChartModel {
   readonly series: readonly Series[];
   /** The series that a reader looks at first, or the visible parts of its stack. */
   readonly lead: readonly Series[];
-  readonly groups: readonly PlacedGroup[];
   /** The measures under the axis. */
   readonly strips: readonly StripProps<LooseRow>[];
   /** The visible range of both axes. */
@@ -142,7 +135,7 @@ export function chartModel(
   // The parts of a stack add up, and logarithms do not.
   const scale = layers.some(({ stack }) => stack) ? 'linear' : options.scale ?? 'linear';
   const band = [...layers, ...marks].some(({ kind }) => kind === 'bar' || kind === 'strip');
-  const grouping = propsOf(marks, 'groups').at(0);
+  const [grouping] = propsOf(marks, 'groups');
   const members = grouping && rows.map((row) => grouping.by(row));
   const { listed, starts, ends, step } = axisSteps(source, {
     timeZone,
@@ -155,7 +148,7 @@ export function chartModel(
   // ---- The horizontal axis ----
   const place = (position: Position): number => {
     if (!listed) return toNumber(position);
-    return starts[keys.indexOf(String(kind === 'name' ? position : toNumber(position)))] ?? NaN;
+    return starts[keys.indexOf(String(placeOn(kind, position)))] ?? NaN;
   };
   const count = rows.length;
   // A single point stands in the middle of its axis.
@@ -173,7 +166,7 @@ export function chartModel(
   // ---- The vertical axis ----
   const log = scale === 'log';
   const zero = !log && (options.zero !== false || read.some((series) => series.stack));
-  const rules = propsOf(marks, 'rule').map((rule) => rule.y);
+  const rules = propsOf(marks, 'rule').flatMap(({ y }) => y ?? []);
   const levels = valueAxis(rows, read, shown, { scale, zero, contains: rules });
   const height = (value: number) => log ? Math.log10(value) : value;
   const bottom = height(levels[0]);
@@ -207,7 +200,7 @@ export function chartModel(
 
   // ---- Texts ----
   const { full, short, labels } = numberTexts(locale, format);
-  const along = new Intl.NumberFormat(locale, { maximumFractionDigits: 2, ...options.xFormat });
+  const along = numberFormat(locale, { maximumFractionDigits: 2, ...options.xFormat });
   const span = count ? values[count - 1] - values[0] : 0;
   const times = timeTexts(locale, timeZone, step, span);
   const label = (row: number, beside?: number): string => {
@@ -241,14 +234,11 @@ export function chartModel(
   // ---- The highest marks ----
   const lead = leading(series);
   const y: AxisRange = [floor, top / units.height];
-  let peak = Math.max(shown[0], 0);
-  let best = -Infinity;
-  for (let row = shown[0]; row <= shown[1]; row++) {
-    for (const { high } of lead) {
-      const value = high[row] ?? -Infinity;
-      if (value > best) [peak, best] = [row, value];
-    }
-  }
+  const heights = rows.map((_, row) =>
+    row < shown[0] || row > shown[1]
+      ? -Infinity
+      : highest(lead.map(({ high }) => high[row]), -Infinity)
+  );
   // A line comes from the row before the view and goes on to the one after it.
   const [before, after] = [Math.max(shown[0] - 1, 0), shown[1] + 2];
   const edges = series.filter(({ off }) => !off).flatMap((item) =>
@@ -270,21 +260,16 @@ export function chartModel(
     band,
     series,
     lead,
-    groups: (grouping && members ? readGroups(rows, members, grouping) : [])
-      .map((group) => ({
-        ...group,
-        from: toU(starts[group.first]),
-        to: toU(ends[group.last]),
-      })),
     strips: propsOf(marks, 'strip'),
     x: [toU(range[0]), toU(range[1])],
     y,
     shown,
     xTicks: xTicks(),
     yTicks: levels.map((value, i) => ({ key: String(value), at: toY(value), text: texts[i] })),
-    peak,
-    top: highest([...edges, ...rules.map((rule) => rule === undefined ? null : toY(rule))], y[0]),
-    mixed: rules.some((rule) => rule !== undefined) ||
+    // Without a value, the first visible row counts.
+    peak: Math.max(shown[0], heights.indexOf(highest(heights, -Infinity)), 0),
+    top: highest([...edges, ...rules.map(toY)], y[0]),
+    mixed: rules.length > 0 ||
       layers.some(({ kind, props }) => kind !== 'bar' || props.before || props.track),
     empty: !series.some((item) => item.high.some((value) => value !== null)),
     view(first, last): readonly [Position, Position] {

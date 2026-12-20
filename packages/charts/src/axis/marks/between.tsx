@@ -12,21 +12,23 @@ const FAR = 60;
 function BetweenLines(
   { chart: { model, id }, y, than }: BetweenProps<LooseRow> & { readonly chart: AxisContext },
 ): VNode {
-  const first = model.series.find((series) => series.props.y === y);
-  const second = model.series.find((series) => series.props.y === than);
-  if (!first || !second) {
-    const column = first ? than : y;
+  const indexes = [y, than].map((column) => {
+    const index = model.series.findIndex(({ props }) => props.y === column);
+    if (index >= 0) return index;
     throw new Error(
       `<Between> found no line of the column "${column}". Add a Line or an Area with y='${column}'.`,
     );
-  }
-  // A chart can have several of these marks, and each one needs its own ids.
-  const own = `${id}${model.series.indexOf(first)}-${model.series.indexOf(second)}`;
-  const part = (name: string, outer: number) => (
-    <Shape model={model} series={first} id={`${own}${name}1`} base={outer} part='region'>
-      <Shape model={model} series={second} id={`${own}${name}2`} base={-outer} part={name} />
-    </Shape>
-  );
+  });
+  const [first, second] = indexes.map((index) => model.series[index]);
+  const part = (name: string, outer: number) => {
+    // A chart can have several of these marks, and each one needs its own ids.
+    const own = id + name + indexes.join('-');
+    return (
+      <Shape model={model} series={first} id={`${own}a`} base={outer} part='region'>
+        <Shape model={model} series={second} id={`${own}b`} base={-outer} part={name} />
+      </Shape>
+    );
+  };
   return (
     <div
       data-part='series'

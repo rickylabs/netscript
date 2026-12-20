@@ -33,7 +33,7 @@ import { Brush } from '../axis/marks/brush.tsx';
 import { Groups } from '../axis/marks/groups.tsx';
 import { Strip } from '../axis/marks/strip.tsx';
 import type { ChartContent } from '../domain/content.ts';
-import type { GroupsProps } from '../domain/marks.ts';
+import type { AreaProps, BarProps, GroupsProps } from '../domain/marks.ts';
 import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps, RootProps } from '../domain/root.ts';
 import { type LooseRow, type NumberColumn, readAmount } from '../domain/rows.ts';
@@ -145,60 +145,48 @@ function marksOf(
   peak: 'peak' | undefined,
 ): ChartContent {
   const { y, label, before, goal, parts, groups, count } = props;
+  const { Area, Bar, Line, Stack } = Chart;
   const measure = { y, label };
+  const area = (more?: Partial<AreaProps<LooseRow>>) => <Area key='main' {...measure} {...more} />;
+  const bars = (more: Partial<BarProps<LooseRow>>) => <Bar key='main' {...measure} {...more} />;
   const past = (dash?: boolean) =>
-    before && <Chart.Line key='past' {...before} tone='quiet' dash={dash} />;
+    before && <Line key='past' {...before} tone='quiet' dash={dash} />;
   const over = (row: LooseRow) =>
     goal !== undefined && (readAmount(row, y) ?? -Infinity) > goal.value;
   switch (form) {
     case 'line':
-      return [<Chart.Line key='line' {...measure} />, past(true)];
+      return [<Line key='main' {...measure} />, past(true)];
     case 'pair':
-      return (
-        <>
-          <Chart.Area {...measure} tone={1} />
-          {before && <Chart.Area {...before} tone='quiet' />}
-        </>
-      );
+      return [area({ tone: 1 }), before && <Area key='past' {...before} tone='quiet' />];
     case 'bars':
-      return <Chart.Bar {...measure} before={before} focus={peak} />;
+      return bars({ before, focus: peak });
     case 'slim':
-      return [past(), <Chart.Bar key='bar' {...measure} tone={1} shape='slim' />];
+      return [past(), bars({ tone: 1, shape: 'slim' })];
     case 'diff':
-      return before && (
-        <>
-          <Between<LooseRow> y={y} than={before.y} />
-          {past()}
-          <Chart.Line {...measure} tone={1} />
-        </>
-      );
+      return before && [
+        <Between<LooseRow> key='between' y={y} than={before.y} />,
+        past(),
+        <Line key='main' {...measure} tone={1} />,
+      ];
     case 'stack':
-      return (
-        <Chart.Stack>
-          {parts?.map((part) => <Chart.Bar key={part.y} y={part.y} label={part.label} />)}
-        </Chart.Stack>
-      );
+      return <Stack>{parts?.map(({ y, label }) => <Bar key={y} y={y} label={label} />)}</Stack>;
     case 'weeks':
-      return (
-        <>
-          <Chart.Bar {...measure} before={before} focus='peak' />
-          {groups && <Groups<LooseRow> {...groups} />}
-        </>
-      );
+      return [
+        bars({ before, focus: 'peak' }),
+        groups && <Groups<LooseRow> key='groups' {...groups} />,
+      ];
     case 'pills':
-      return <Chart.Bar {...measure} shape='pill' track focus='peak' />;
+      return bars({ shape: 'pill', track: true, focus: 'peak' });
     case 'limit':
-      return (
-        <>
-          <Chart.Area {...measure} base={goal?.value} />
-          {count && <Strip<LooseRow> {...count} focus={over} />}
-        </>
-      );
+      return [
+        area({ base: goal?.value }),
+        count && <Strip<LooseRow> key='count' {...count} focus={over} />,
+      ];
     case 'level':
-      return <Chart.Bar {...measure} split={goal?.value} focus='peak' />;
+      return bars({ split: goal?.value, focus: 'peak' });
     default:
       return [
-        <Chart.Area key='area' {...measure} />,
+        area(),
         past(true),
         form === 'brush' && <Brush<LooseRow> key='brush' y={y} />,
       ];

@@ -25,16 +25,18 @@ export function useChartId(
   content: () => unknown,
 ): string {
   const [first] = useState(() => `plot${hash(JSON.stringify(content()))}`);
-  useEffect(() => {
-    if (!DEVELOPMENT) return;
-    const id = root.current?.querySelector('[data-part="title"]')?.id ?? '';
-    if (document.querySelectorAll(`[id="${id}"]`).length < 2) return;
-    warnInDevelopment(
-      title,
-      `Another chart of this page has the same id "${id}", so a screen reader and the fill of an ` +
-        'area can use the other chart. Give each of the two charts its own property id.',
-    );
-  }, []);
+  // The constant never changes while a page runs, so the order of the hooks stays the same.
+  if (DEVELOPMENT) {
+    useEffect(() => {
+      const id = root.current?.querySelector('[data-part="title"]')?.id ?? '';
+      if (document.querySelectorAll(`[id="${id}"]`).length < 2) return;
+      warnInDevelopment(
+        title,
+        `Another chart of this page has the same id "${id}", so a screen reader and the fill of ` +
+          'an area can use the other chart. Give each of the two charts its own property id.',
+      );
+    }, []);
+  }
   // An id stands in `url(#…)`, where a space or a bracket would end it.
   return own === undefined ? first : own.replace(/[^\w-]/g, '-');
 }

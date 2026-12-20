@@ -1,4 +1,5 @@
 import { readNumber } from '../../domain/rows.ts';
+import { dateFormat, numberFormat } from './formats.ts';
 import { countsDays, type TimeTick } from './time-ticks.ts';
 
 const MINUTE = 60_000;
@@ -6,19 +7,6 @@ const DAY = 86_400_000;
 
 /** Stands for a missing value. A missing value is never zero. */
 export const DASH = '–';
-
-const formats = new Map<string, Intl.NumberFormat>();
-
-/** A format for numbers. Every chart of a page uses the same ones, because they are slow to make. */
-export function numberFormat(
-  locale: string,
-  options?: Intl.NumberFormatOptions,
-): Intl.NumberFormat {
-  const name = JSON.stringify([locale, options]);
-  const format = formats.get(name) ?? new Intl.NumberFormat(locale, options);
-  formats.set(name, format);
-  return format;
-}
 
 /** The most decimal places that every browser can write. */
 const MOST_DIGITS = 20;
@@ -61,13 +49,12 @@ export function numberTexts(locale: string, format: Intl.NumberFormatOptions): N
       if (number === null) return DASH;
       if (typeof value !== 'string') return (isTiny(number) ? tiny : full).format(number);
       const text = value.trim();
-      const digits = digitsOf(text);
-      const exact = fixed || digits <= minimumFractionDigits ? full : numberFormat(locale, {
+      const digits = fixed ? 0 : digitsOf(text);
+      return numberFormat(locale, {
         ...format,
-        minimumFractionDigits: digits,
+        minimumFractionDigits: Math.max(digits, minimumFractionDigits),
         maximumFractionDigits: Math.max(digits, maximumFractionDigits),
-      });
-      return exact.format(text as `${number}`);
+      }).format(text as `${number}`);
     },
     short: (value) => (isTiny(value) ? tiny : compact(Math.abs(value) < 1 ? 3 : 1)).format(value),
     labels(values): string[] {
@@ -110,13 +97,8 @@ export function timeTexts(
   step: number,
   span: number,
 ): TimeTexts {
-  const formats = new Map<string, Intl.DateTimeFormat>();
-  const write = (moment: number, options: Intl.DateTimeFormatOptions) => {
-    const name = JSON.stringify(options);
-    const format = formats.get(name) ?? new Intl.DateTimeFormat(locale, { timeZone, ...options });
-    formats.set(name, format);
-    return format.format(moment);
-  };
+  const write = (moment: number, options: Intl.DateTimeFormatOptions) =>
+    dateFormat(locale, { timeZone, ...options }).format(moment);
   const clock = (moment: number, length: number) =>
     write(moment, {
       hour: '2-digit',

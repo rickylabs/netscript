@@ -26,7 +26,7 @@
     margin-block-start: 0.25rem;
 
     /* Names without totals. */
-    &:not(:has(b)) {
+    &:not([data-sums]) {
       block-size: 1.875rem;
     }
 

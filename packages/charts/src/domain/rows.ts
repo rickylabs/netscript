@@ -38,13 +38,13 @@ export type Amount = number | `${number}`;
  * ```
  */
 export type NumberColumn<Row> =
-  & { [Key in keyof Row]-?: HoldsNumbers<Row[Key]> extends true ? Key : never }[keyof Row]
+  & {
+    // A column that is always empty has no numbers.
+    [Key in keyof Row]-?: [NonNullable<Row[Key]>] extends [never] ? never
+      : NonNullable<Row[Key]> extends Amount ? Key
+      : never;
+  }[keyof Row]
   & string;
-
-/** A column that is always empty has no numbers. */
-type HoldsNumbers<Value> = [NonNullable<Value>] extends [never] ? false
-  : NonNullable<Value> extends Amount ? true
-  : false;
 
 /**
  * The columns of a row that can stand on the horizontal axis.

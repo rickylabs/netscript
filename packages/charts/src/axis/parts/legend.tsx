@@ -2,26 +2,36 @@ import type { VNode } from 'preact';
 import type { RuleProps } from '../../domain/marks.ts';
 import type { Column } from '../../model/point.ts';
 
-interface LegendProps {
-  readonly columns: readonly Column[];
-  /** The lines at a value, such as a goal. Beside the line, their text would lie on the data. */
-  readonly rules: readonly RuleProps[];
-  /** Whether the script runs. Before that, a checkbox would do nothing. */
-  readonly awake: boolean;
-  readonly toggle: (key: string) => void;
+/** A name with its sign: a series, the earlier values of one, or a line at a value. */
+interface Key extends Pick<Column, 'key' | 'label' | 'tone' | 'series'> {
+  readonly kind: string;
 }
 
-/** The names of the series. In an island, each one is a checkbox that hides its series. */
-export function Legend({ columns, rules, awake, toggle }: LegendProps): VNode | null {
-  const named = columns.filter(({ below }) => !below);
-  if (named.length + rules.length < 2) return null;
-  const last = named.filter(({ series }) => series && !series.off).length < 2;
+/**
+ * The names of the series. In an island, each one is a checkbox that hides its series.
+ *
+ * @param rules The lines at a value, such as a goal. Beside the line, their text would lie on the
+ * data.
+ * @param awake Whether the script runs. Before that, a checkbox would do nothing.
+ */
+export function legend(
+  columns: readonly Column[],
+  rules: readonly RuleProps[],
+  awake: boolean,
+  toggle: (key: string) => void,
+): VNode | null {
+  const keys: readonly Key[] = [
+    ...columns.filter(({ below }) => !below),
+    ...rules.map(({ label }, i) => ({ key: `rule ${i}`, label, tone: 'ink', kind: 'rule' })),
+  ];
+  if (keys.length < 2) return null;
+  const last = keys.filter(({ series }) => series && !series.off).length < 2;
   return (
     <div data-part='legend'>
-      {named.map(({ key, label, tone, kind, series }) => {
-        const Key = series ? 'label' : 'span';
+      {keys.map(({ key, label, tone, kind, series }) => {
+        const Name = series ? 'label' : 'span';
         return (
-          <Key
+          <Name
             key={key}
             data-part='key'
             data-tone={tone}
@@ -41,15 +51,9 @@ export function Legend({ columns, rules, awake, toggle }: LegendProps): VNode | 
             )}
             <i data-part='swatch' />
             {label}
-          </Key>
+          </Name>
         );
       })}
-      {rules.map(({ label }, i) => (
-        <span key={`rule ${i}`} data-part='key' data-tone='ink' data-kind='rule'>
-          <i data-part='swatch' />
-          {label}
-        </span>
-      ))}
     </div>
   );
 }

@@ -25,6 +25,14 @@ export async function openCharts(page: Page, address: Address, script = true): P
   if (script) await expect(page.locator('html')).toHaveAttribute('data-hydrated', '');
 }
 
+/**
+ * A text with the name of a day. The language data of WebKit has a comma after the day of the week,
+ * and the one of Chromium and Firefox has none.
+ */
+export function dated(text: string): RegExp {
+  return new RegExp(text.replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat) /g, '$1,? '));
+}
+
 /** A chart by its title. */
 export function chart(page: Page, title: string): Locator {
   return page.getByRole('figure', { name: title, exact: true });

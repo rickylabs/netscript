@@ -1,47 +1,33 @@
 import { useMemo, useRef } from 'preact/hooks';
-import type { RootProps } from '../../domain/root.ts';
-import type { LooseRow, Position } from '../../domain/rows.ts';
-import { type AxisUnits, type ChartModel, chartModel } from '../../model/chart-model.ts';
+import type { Position } from '../../domain/rows.ts';
+import {
+  type AxisUnits,
+  type ChartModel,
+  chartModel,
+  type ModelOptions,
+} from '../../model/chart-model.ts';
 import type { ModelMark } from '../../model/series.ts';
 
 /** A part of the horizontal axis. */
 export type View = readonly [from: Position, to: Position];
 
-const functions = new WeakMap<object, number>();
-let functionCount = 0;
-
-/** What a mark gives to the axes, without its content. A mark of an app gives nothing. */
-function described({ kind, props, marks }: ModelMark): unknown {
-  if (kind === 'own') return kind;
-  const { children: _, ...values } = props as { readonly children?: unknown };
-  return [kind, values, marks?.map(described)];
-}
-
-/** Values as text, so a render with the same ones keeps the model. A function has a number. */
-function signature(values: readonly unknown[]): string {
-  return JSON.stringify(values, (_, part) => {
-    if (typeof part !== 'function') return part;
-    const known = functions.get(part) ?? ++functionCount;
-    functions.set(part, known);
-    return `function ${known}`;
-  });
-}
-
-/** Compute the model again only when something changes that it depends on. */
+/**
+ * Compute the model when the app renders the chart, and when its own state changes it. A model with
+ * the same values as the one before moves nothing.
+ *
+ * @param props The properties as the app passed them. They are the same when only the chart renders.
+ * @param own What the settings and the reader put in place of some properties.
+ */
 export function useModel(
-  props: RootProps<LooseRow>,
+  props: ModelOptions,
+  own: Required<Pick<ModelOptions, 'curve' | 'locale'>> & Pick<ModelOptions, 'view' | 'timeZone'>,
   marks: readonly ModelMark[],
   hidden: ReadonlySet<string>,
 ): ChartModel {
   const units = useRef<AxisUnits | undefined>(undefined);
-  const { data, x, xTo, view, live, scale, zero, curve, timeZone, locale, format, xFormat, name } =
-    props;
-  const options = [x, xTo, view, live, scale, zero, curve, timeZone, locale, format, xFormat, name];
-  // A pointer renders the chart often, with the same objects each time.
-  const text = useMemo(() => signature([options, marks.map(described)]), [...options, marks]);
   return useMemo(() => {
-    const model = chartModel(props, marks, hidden, units.current);
+    const model = chartModel({ ...props, ...own }, marks, hidden, units.current);
     units.current = model.units;
     return model;
-  }, [data, hidden, text]);
+  }, [props, ...Object.values(own), hidden]);
 }

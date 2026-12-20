@@ -7,36 +7,32 @@ export interface Group {
   readonly label: string;
   readonly short?: string;
   readonly total?: number;
-  /** The column of the total. */
-  readonly y?: string;
-  /** The first and the last row. */
-  readonly first: number;
-  readonly last: number;
+  /** The indexes of its rows, which are neighbours. */
+  readonly rows: readonly number[];
 }
 
 /** Put neighbours with the same name into one group. */
 export function readGroups(
   rows: readonly LooseRow[],
-  members: readonly string[],
-  { label, short, total }: GroupsProps<LooseRow>,
+  { by, label, short, total }: GroupsProps<LooseRow>,
 ): Group[] {
-  const groups: Group[] = [];
-  for (let first = 0; first < members.length;) {
-    let last = first;
-    while (members[last + 1] === members[first]) last++;
-    const part = rows.slice(first, last + 1);
-    groups.push({
-      key: `${members[first]} ${first}`,
-      label: label?.(part) ?? members[first],
+  const members = rows.map((row) => by(row));
+  const parts: number[][] = [];
+  members.forEach((name, row) => {
+    if (name === members[row - 1]) parts[parts.length - 1].push(row);
+    else parts.push([row]);
+  });
+  return parts.map((indexes) => {
+    const name = members[indexes[0]];
+    const part = indexes.map((row) => rows[row]);
+    return {
+      key: `${name} ${indexes[0]}`,
+      label: label?.(part) ?? name,
       short: short?.(part),
       total: total === undefined
-        ? undefined
+        ? total
         : part.reduce((sum, row) => sum + (readAmount(row, total) ?? 0), 0),
-      y: total,
-      first,
-      last,
-    });
-    first = last + 1;
-  }
-  return groups;
+      rows: indexes,
+    };
+  });
 }

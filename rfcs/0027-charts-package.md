@@ -547,16 +547,19 @@ a label and a value, and today it draws horizontal bars:
 
 ### Size and speed
 
-Measured on 2026-12-19 with a working version of every component above, bundled with esbuild and
-compressed with gzip, without Preact:
+Compressed with gzip, without Preact. The first four rows are measured in the package, as Vite
+builds it for an app. The other rows come from a working version of every component above, bundled
+with esbuild, and each of them is measured again when its component enters the package:
 
-| Import                                                                                                        | Script        | Limit in CI |
-| ------------------------------------------------------------------------------------------------------------- | ------------- | ----------- |
-| `createChart`                                                                                                 | 12.2 KB       | 14 KB       |
-| `./over-time`                                                                                                 | 13.6 KB       | 15.5 KB     |
-| `./share`, `./goal`, `./trend`, `./funnel`, `./rows`, `./compare` and the other components without axis marks | 1.7 to 3.8 KB | 4.5 KB each |
-| Every component                                                                                               | 24.1 KB       | 28 KB       |
-| Every stylesheet                                                                                              | 18.4 KB       | 21 KB       |
+| Import                                                                                                        | Script        | Limit in CI                |
+| ------------------------------------------------------------------------------------------------------------- | ------------- | -------------------------- |
+| `createChart`                                                                                                 | 14.6 KB       | 15 KB                      |
+| `./over-time`                                                                                                 | 16.5 KB       | 16.5 KB                    |
+| `./spread`                                                                                                    | 15.8 KB       | 16.5 KB                    |
+| The stylesheets of these three                                                                                | 9.2 KB        | 21 KB, for all stylesheets |
+| `./share`, `./goal`, `./trend`, `./funnel`, `./rows`, `./compare` and the other components without axis marks | 1.7 to 3.8 KB | 4.5 KB each                |
+| Every component                                                                                               | 24.1 KB       | 28 KB                      |
+| Every stylesheet                                                                                              | 18.4 KB       | 21 KB                      |
 
 A page that uses no island sends no script for its charts.
 
@@ -571,19 +574,20 @@ Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows
 
 ### Checks
 
-| Check                                                                                                                                                                                                                                               | Covers                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series                                                                                                                                                                 | Unit tests without a browser                                       |
-| A wrong column or a text column for numbers                                                                                                                                                                                                         | Compile tests                                                      |
-| No cut or overlapping text from 290 to 1,240 px, with five sets of settings                                                                                                                                                                         | Chromium, Firefox, WebKit                                          |
-| Every form in light, dark, right to left, forced colours and each state                                                                                                                                                                             | Chromium, with pictures                                            |
-| Pointer, touch, keyboard, legend, zoom, linked charts, reduced motion                                                                                                                                                                               | Chromium, Firefox, WebKit                                          |
-| A new app with the package from JSR and a chart in a page, in an island and in an island of a package: styles in development and in the build, equal HTML before and after hydration, partial navigation, strict policy for scripts and stylesheets | Scaffold suite and Chromium                                        |
-| Each row of the table of unusual data                                                                                                                                                                                                               | Unit tests                                                         |
-| The page without a script and without anchor positioning                                                                                                                                                                                            | Chromium                                                           |
-| Axe with no finding                                                                                                                                                                                                                                 | Chromium                                                           |
-| Script time for each frame of two live charts                                                                                                                                                                                                       | Chromium, against a limit that the first run on the CI runner sets |
-| Sizes in the table above                                                                                                                                                                                                                            | Build                                                              |
+| Check                                                                                                                                                                                                                                               | Covers                                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series                                                                                                                                                                 | Unit tests without a browser                                                  |
+| A wrong column or a text column for numbers                                                                                                                                                                                                         | Compile tests                                                                 |
+| No cut or overlapping text from 290 to 1,240 px, with five sets of settings                                                                                                                                                                         | Chromium, Firefox, WebKit                                                     |
+| No text on data in any form at 20 widths, left to right and right to left                                                                                                                                                                           | Chromium, Firefox, WebKit                                                     |
+| Every form in light, dark, right to left, forced colours and each state                                                                                                                                                                             | Chromium, with pictures                                                       |
+| Pointer, touch, keyboard, legend, zoom, linked charts, reduced motion                                                                                                                                                                               | Chromium, Firefox, WebKit. Touch not in Firefox, which has no emulation of it |
+| A new app with the package from JSR and a chart in a page, in an island and in an island of a package: styles in development and in the build, equal HTML before and after hydration, partial navigation, strict policy for scripts and stylesheets | Scaffold suite and Chromium                                                   |
+| Each row of the table of unusual data                                                                                                                                                                                                               | Unit tests                                                                    |
+| The page without a script and without anchor positioning                                                                                                                                                                                            | Chromium, Firefox, WebKit                                                     |
+| Axe with no finding                                                                                                                                                                                                                                 | Chromium                                                                      |
+| Script time for each frame of two live charts                                                                                                                                                                                                       | Chromium, against a limit that the first run on the CI runner sets            |
+| Sizes in the table above                                                                                                                                                                                                                            | Build                                                                         |
 
 ## Drawbacks
 

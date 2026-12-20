@@ -28,19 +28,13 @@ type Marks = ReadonlyMap<string, readonly (readonly Track[])[]>;
 interface Moving {
   readonly motion: Motion;
   model: ChartModel;
-  x: [Track, Track];
-  readonly y: readonly [Track, Track];
-  readonly total: Track;
+  /** The ends of both axes in the order of {@link AXES}, and the number in the heading. */
+  readonly ends: readonly Track[];
   marks: Marks;
 }
 
-const pair = ([from, to]: AxisRange): [Track, Track] => [still(from), still(to)];
+const AXES = ['--y0', '--y1', '--x0', '--x1'];
 const BAR_VARIABLES = ['--dl', '--vl', '--dh', '--vh'];
-
-/** Put tracks to their ends without a movement. */
-function settle(changes: readonly Change[]): void {
-  for (const [track, to] of changes) Object.assign(track, still(to));
-}
 
 /** Give each mark its tracks. A row that was there before keeps them and gets new ends. */
 function follow(model: ChartModel, before: Moving | undefined, changes: Change[]): Marks {
@@ -52,7 +46,7 @@ function follow(model: ChartModel, before: Moving | undefined, changes: Change[]
       const ends = kind === 'bar' ? [low[row], top ?? low[row]] : [top ?? NaN];
       return ends.map((end, i) => {
         // A new bar grows from its lower edge, and a new point stands where it belongs.
-        const track = tracks?.[i] ?? still(ends[0]);
+        const track = tracks?.[i] ?? still(before ? ends[0] : end);
         if (Number.isNaN(track.to) || Number.isNaN(end)) return still(end);
         changes.push([track, end]);
         return track;
@@ -81,6 +75,7 @@ export function useMotion(options: MotionOptions): void {
     if (!element) return;
     const state = moving.current;
     const changes: Change[] = [];
+    const goals = [...model.y, ...model.x, total ?? 0];
     if (!state || state.model.units.name !== model.units.name) {
       // Days and names count in different units, so nothing can move from one to the other.
       state?.motion.stop();
@@ -88,33 +83,30 @@ export function useMotion(options: MotionOptions): void {
       moving.current = {
         motion: createMotion((rest) => draw(element, rest)),
         model,
-        x: pair(model.x),
-        y: pair(model.y),
-        total: still(total ?? 0),
+        ends: goals.map(still),
         marks: follow(model, undefined, changes),
       };
-      settle(changes);
       return;
     }
-    const { motion, model: before, x, y } = state;
+    const { motion, model: before } = state;
     if (before === model) return;
 
     const marks = follow(model, state, changes);
-    changes.push([y[0], model.y[0]], [y[1], model.y[1]], [state.total, total ?? 0]);
-    if (dragging.current) state.x = pair(model.x);
-    else changes.push([x[0], model.x[0]], [x[1], model.x[1]]);
+    goals.forEach((goal, i) => {
+      const track = state.ends[i];
+      // The horizontal axis follows a finger or a pointer at once.
+      if (dragging.current && (i === 2 || i === 3)) Object.assign(track, still(goal));
+      else changes.push([track, goal]);
+    });
     state.model = model;
     state.marks = marks;
     if (!live) visible.current = model.x;
     const same = changes.every(([track, to]) => track.to === to);
     const sameHeight = model.y[0] === before.y[0] && model.y[1] === before.y[1];
     // A rolling window moves with the clock. Its values need the spring when their axis changes.
-    if (!motion.moving && (same || live && total === undefined && sameHeight)) {
-      settle(changes);
-      return;
-    }
-    if (root.current) root.current.dataset.entered = '';
-    motion.move(changes);
+    const rest = !motion.moving && (same || live && total === undefined && sameHeight);
+    if (!rest && root.current) root.current.dataset.entered = '';
+    motion.move(changes, rest);
     if (!motion.moving) return;
     for (const bar of element.querySelectorAll<HTMLElement>('[data-bar]')) {
       const [low, high] = marks.get(bar.dataset.bar ?? '')?.[Number(bar.dataset.row)] ?? [];
@@ -129,22 +121,18 @@ export function useMotion(options: MotionOptions): void {
   function draw(element: HTMLElement, rest: boolean): void {
     const state = moving.current;
     if (!state) return;
-    const { motion, model, x, y, marks } = state;
+    const { motion, model, ends, marks } = state;
     const { live, total } = current.current;
     const write = (name: string, value: number) =>
       element.style.setProperty(name, String(round(value)));
     write('--a', motion.curves.a);
     write('--b', motion.curves.b);
-    write('--y0', motion.at(y[0]));
-    write('--y1', motion.at(y[1]));
-    if (!live) {
-      visible.current = [motion.at(x[0]), motion.at(x[1])];
-      write('--x0', visible.current[0]);
-      write('--x1', visible.current[1]);
-    }
+    // The clock writes the horizontal axis of a live chart.
+    AXES.slice(0, live ? 2 : 4).forEach((name, i) => write(name, motion.at(ends[i])));
+    if (!live) visible.current = [motion.at(ends[2]), motion.at(ends[3])];
     if (total !== undefined) {
       const number = root.current?.querySelector('[data-part="value"]')?.firstChild;
-      const value = rest ? state.total.to : Math.round(motion.at(state.total));
+      const value = rest ? ends[4].to : Math.round(motion.at(ends[4]));
       if (number) number.nodeValue = model.full(value);
     }
     for (const series of model.series) {
@@ -161,9 +149,7 @@ export function useMotion(options: MotionOptions): void {
       }
     }
     if (!rest) return;
-    for (const bar of element.querySelectorAll<HTMLElement>('[data-move]')) {
-      delete bar.dataset.move;
-      for (const name of BAR_VARIABLES) bar.style.removeProperty(name);
-    }
+    // The variables of a bar only count while it has the attribute.
+    for (const bar of element.querySelectorAll<HTMLElement>('[data-move]')) delete bar.dataset.move;
   }
 }

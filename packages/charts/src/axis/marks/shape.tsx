@@ -1,5 +1,4 @@
 import type { ComponentChildren, VNode } from 'preact';
-import { useMemo } from 'preact/hooks';
 import type { ChartModel, Series } from '../../model/chart-model.ts';
 import { linePath } from '../../model/path.ts';
 
@@ -18,16 +17,13 @@ export function outline(
   const { drawn: rows } = series;
   const x = rows.map((row) => model.at[row]);
   const y = rows.map((row) => values[row]);
-  if (series.props.open && y.length) {
-    // The first and the last value stand in the middle of their steps, and the steps go further.
-    x.unshift(model.x[0]);
-    y.unshift(y[0]);
-    x.push(model.x[1]);
-    y.push(y[y.length - 1]);
-  }
   // Where two points share a pixel, a curve only adds bytes.
   const curve = rows.length < model.rows.length ? 'straight' : series.curve ?? 'smooth';
-  return linePath(x, y, { curve, base });
+  const options = { curve, base };
+  if (!series.props.open) return linePath(x, y, options);
+  // The first and the last value stand in the middle of their steps, and the steps go further.
+  const [from, to] = model.x;
+  return linePath([from, ...x, to], [y[0], ...y, y[y.length - 1]], options);
 }
 
 interface ShapeProps {
@@ -41,12 +37,11 @@ interface ShapeProps {
 
 /** An element in the shape of a series. Its fill is CSS, so a theme can use any background. */
 export function Shape({ model, series, id, base, part, children }: ShapeProps): VNode {
-  const path = useMemo(() => outline(model, series, base), [model, series, base]);
   return (
     <>
       <svg class='ns-plot-clip' aria-hidden='true'>
         <clipPath id={id} clipPathUnits='objectBoundingBox'>
-          <path d={path} data-path={series.key} data-base={base} />
+          <path d={outline(model, series, base)} data-path={series.key} data-base={base} />
         </clipPath>
       </svg>
       <i data-part={part} style={{ clipPath: `url(#${id})` }}>{children}</i>
@@ -55,11 +50,14 @@ export function Shape({ model, series, id, base, part, children }: ShapeProps): 
 }
 
 /** The line of a series. It keeps its width at every size of the chart. */
-export function Stroke({ model, series }: Pick<ShapeProps, 'model' | 'series'>): VNode {
-  const path = useMemo(() => outline(model, series), [model, series]);
+export function stroke(model: ChartModel, series: Series): VNode {
   return (
     <svg data-part='line' viewBox='0 0 1000 1000' preserveAspectRatio='none' aria-hidden='true'>
-      <path d={path} data-path={series.key} vector-effect='non-scaling-stroke' />
+      <path
+        d={outline(model, series)}
+        data-path={series.key}
+        vector-effect='non-scaling-stroke'
+      />
     </svg>
   );
 }

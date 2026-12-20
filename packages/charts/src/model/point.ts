@@ -21,9 +21,8 @@ export interface Column {
 
 /** The series that have a name, with the quiet ones at the end. */
 function listedSeries({ series }: ChartModel): readonly Series[] {
-  const listed = series.filter(({ props }) => props.listed !== false);
-  const quiet = (item: Series) => item.tone === 'quiet';
-  return [...listed.filter((item) => !quiet(item)), ...listed.filter(quiet)];
+  const quiet = ({ tone }: Series) => Number(tone === 'quiet');
+  return series.filter(({ props }) => props.listed !== false).sort((a, b) => quiet(a) - quiet(b));
 }
 
 /** The earlier values at the bars of some series, and the measures under the axis. */

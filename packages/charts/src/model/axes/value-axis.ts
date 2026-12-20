@@ -8,7 +8,7 @@ export interface ValueAxisOptions {
   /** Whether the axis contains zero. */
   readonly zero: boolean;
   /** Values that the axis contains, such as a goal. */
-  readonly contains: readonly (number | undefined)[];
+  readonly contains: readonly number[];
 }
 
 /** The ticks that close around every value in the visible rows. */
@@ -21,8 +21,8 @@ export function valueAxis(
   const log = scale === 'log';
   let low = Infinity;
   let high = -Infinity;
-  const see = (value: number | null | undefined) => {
-    if (value == null || !Number.isFinite(value) || log && value <= 0) return;
+  const see = (value: number | null) => {
+    if (value === null || !Number.isFinite(value) || log && value <= 0) return;
     low = Math.min(low, value);
     high = Math.max(high, value);
   };

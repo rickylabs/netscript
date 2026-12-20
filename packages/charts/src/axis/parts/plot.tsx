@@ -1,36 +1,51 @@
 import type { ComponentChildren, RefObject, VNode } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { type AxisMessages, fill } from '../../domain/messages.ts';
 import type { ChartModel } from '../../model/chart-model.ts';
-import { stackSum } from '../../model/point.ts';
+import { pointAt, pointText, stackSum } from '../../model/point.ts';
 import { inView, placeOf, topOf } from '../../model/reading.ts';
 import { rowStyle, variables } from '../../runtime/style.ts';
+import { useRedraw } from '../../runtime/use-redraw.ts';
 import type { LeavingTick } from '../interaction/use-leaving.ts';
-import type { Reading } from '../interaction/use-reading.ts';
+import { type LiveWindowOptions, useLiveWindow } from '../interaction/use-live-window.ts';
+import { type ReadingOptions, useReading } from '../interaction/use-reading.ts';
+import { Readout, type ReadoutContent } from './readout.tsx';
 
-interface PlotProps {
-  readonly model: ChartModel;
-  readonly reading: Reading;
+interface PlotProps extends ReadingOptions, LiveWindowOptions {
+  readonly messages: AxisMessages;
+  readonly locale: string;
+  readonly title: string;
+  /** A reader has stopped the live chart. */
+  readonly paused: boolean;
+  /** Whether the script runs. Before that, the plot has no controls. */
+  readonly awake: boolean;
+  readonly blank: boolean;
   /** The row that the chart marks before anyone points at it, or -1. */
   readonly resting: number;
   /** The text at that row. */
   readonly marked: ComponentChildren;
-  /** The slider for the keys: its name and its present value as text. Only in the browser. */
-  readonly keys?: { readonly name: string; readonly text: string };
+  /** The marks under the axis. */
+  readonly below: ComponentChildren;
+  /** The app draws the readout itself. */
+  readonly custom?: ReadoutContent;
   readonly children: ComponentChildren;
 }
 
 /** The place of a reader: a line with a dot at each series, or the column behind the bars. */
-function Cursor({ model, row, part, rest }: {
-  readonly model: ChartModel;
-  readonly row: number;
-  readonly part: 'cursor' | 'pin' | 'column';
-  readonly rest?: boolean;
-}): VNode {
+function cursor(
+  model: ChartModel,
+  row: number,
+  part: 'cursor' | 'pin' | 'column',
+  rest?: boolean,
+): VNode {
   return (
-    <div data-part={part} data-rest={rest || undefined} style={rowStyle(model, row)}>
+    <div key={part} data-part={part} data-rest={rest || undefined} style={rowStyle(model, row)}>
       {part !== 'column' && model.series.map((series) => {
         const { key, kind, tone, off } = series;
         const value = series.high[row];
-        if (kind === 'bar' || off || value === null) return null;
+        if (kind === 'bar' || off || value === null) {
+          return null;
+        }
         const style = variables({ '--v': placeOf(model.y, series, value) });
         return <i key={key} data-part='dot' data-tone={tone} style={style} />;
       })}
@@ -39,7 +54,7 @@ function Cursor({ model, row, part, rest }: {
 }
 
 /** The value and the position, written on the axes. A theme shows it in place of the readout. */
-function Cross({ model, row }: { readonly model: ChartModel; readonly row: number }): VNode {
+function cross(model: ChartModel, row: number): VNode {
   const value = stackSum(model.lead, row);
   return (
     <div
@@ -53,37 +68,45 @@ function Cross({ model, row }: { readonly model: ChartModel; readonly row: numbe
   );
 }
 
-/** The drawing, and everything that a reader does on it. */
+/** The drawing, and everything that a reader does on it. Each step of a reader renders it again. */
 export function Plot(props: PlotProps): VNode {
-  const { model, reading, resting, marked, keys, children } = props;
-  const { row, pin } = reading;
+  const { model, messages, link, awake, resting } = props;
+  const redraw = useRedraw();
+  useEffect(() => link.listen(redraw), [link]);
+  const { row, pin, held, pointer, keys } = useReading(props);
+  useLiveWindow(props, held || props.paused);
+  const point = row < 0 ? undefined : pointAt(model, messages, props.locale, row, pin);
   const [first, last] = model.shown;
   const read = row < 0 ? resting : row;
   return (
-    <div data-part='plot' {...reading.pointer}>
-      <div data-part='marks' aria-hidden='true'>
-        {row >= 0 && model.band && <Cursor model={model} row={row} part='column' />}
-        {children}
+    <>
+      <div data-part='plot' {...pointer}>
+        <div data-part='marks' aria-hidden='true'>
+          {row >= 0 && model.band && cursor(model, row, 'column')}
+          {props.children}
+        </div>
+        <div data-part='over' aria-hidden='true'>
+          {pin !== row && inView(model, pin) && cursor(model, pin, 'pin')}
+          {inView(model, read) && cursor(model, read, 'cursor', row < 0)}
+          {inView(model, resting) && props.marked}
+        </div>
+        {row >= 0 && cross(model, row)}
+        {awake && !props.blank && (
+          <input
+            data-part='keys'
+            type='range'
+            min={first}
+            max={last}
+            value={row < 0 ? last : row}
+            aria-label={fill(messages.values, { title: props.title })}
+            aria-valuetext={point ? pointText(point, messages) : model.label(last)}
+            {...keys}
+          />
+        )}
       </div>
-      <div data-part='over' aria-hidden='true'>
-        {pin !== row && inView(model, pin) && <Cursor model={model} row={pin} part='pin' />}
-        {inView(model, read) && <Cursor model={model} row={read} part='cursor' rest={row < 0} />}
-        {inView(model, resting) && marked}
-      </div>
-      {row >= 0 && <Cross model={model} row={row} />}
-      {keys && (
-        <input
-          data-part='keys'
-          type='range'
-          min={first}
-          max={last}
-          value={row < 0 ? last : row}
-          aria-label={keys.name}
-          aria-valuetext={keys.text}
-          {...reading.keys}
-        />
-      )}
-    </div>
+      {props.below}
+      {awake && <Readout {...{ model, messages, row, point }} custom={props.custom} />}
+    </>
   );
 }
 
@@ -95,17 +118,15 @@ const labels = (ticks: readonly LeavingTick[], axis: '--u' | '--v') =>
     </span>
   ));
 
-interface FrameProps {
-  readonly frame: RefObject<HTMLDivElement | null>;
-  readonly model: ChartModel;
-  readonly blank: boolean;
-  readonly xTicks: readonly LeavingTick[];
-  readonly yTicks: readonly LeavingTick[];
-  readonly children: ComponentChildren;
-}
-
 /** The two axes. The stylesheet computes every position from the four numbers of the frame. */
-export function Frame({ frame, model, blank, xTicks, yTicks, children }: FrameProps): VNode {
+export function axes(
+  frame: RefObject<HTMLDivElement | null>,
+  model: ChartModel,
+  blank: boolean,
+  xTicks: readonly LeavingTick[],
+  yTicks: readonly LeavingTick[],
+  children: ComponentChildren,
+): VNode {
   const { x, y } = model;
   const range = { '--x0': x[0], '--x1': x[1], '--y0': y[0], '--y1': y[1] };
   return (

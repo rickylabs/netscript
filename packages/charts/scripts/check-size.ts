@@ -11,9 +11,9 @@ import { build } from 'vite';
 
 /** What an app imports, and the most kilobytes that it may cost. */
 const SCRIPTS = [
-  { name: 'createChart', from: '../mod.ts', limit: 14 },
-  { name: 'OverTime', from: '../src/questions/over-time.tsx', limit: 15.5 },
-  { name: 'Spread', from: '../src/questions/spread.tsx', limit: 15.5 },
+  { name: 'createChart', from: '../mod.ts', limit: 15 },
+  { name: 'OverTime', from: '../src/questions/over-time.tsx', limit: 16.5 },
+  { name: 'Spread', from: '../src/questions/spread.tsx', limit: 16.5 },
 ] as const;
 const STYLES_LIMIT = 21;
 

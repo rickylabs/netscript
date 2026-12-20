@@ -13,16 +13,19 @@ export interface LiveWindowOptions {
   readonly model: ChartModel;
   /** The length of the window in milliseconds. Without it, the chart does not move. */
   readonly live: number | undefined;
-  /** A reader looks at a value or has pressed Pause. */
-  readonly held: boolean;
   readonly visible: { current: AxisRange };
 }
 
 /**
  * Move the window of a chart with the clock, while the chart is on the screen. A chart that a
  * reader holds does no work, and without movement it takes one step each second.
+ *
+ * @param held A reader looks at a value or has pressed Pause.
  */
-export function useLiveWindow({ frame, model, live, held, visible }: LiveWindowOptions): void {
+export function useLiveWindow(
+  { frame, model, live, visible }: LiveWindowOptions,
+  held: boolean,
+): void {
   const current = useRef({ held, model });
   current.current = { held, model };
   const again = useRef<() => void>(undefined);
@@ -31,36 +34,31 @@ export function useLiveWindow({ frame, model, live, held, visible }: LiveWindowO
     const element = frame.current;
     if (live === undefined || !element) return;
     let request = 0;
-    let timer = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let onScreen = true;
-    let shown = NaN;
     // After a pause, the window runs from where it stood to the present.
-    let back = { distance: 0, start: 0 };
     let stood: number | undefined;
+    let start = 0;
+    let distance = 0;
 
     const draw = () => {
-      request = timer = 0;
       const still = prefersStillness();
-      const time = performance.now();
       const moment = Date.now();
-      const clock = still ? Math.floor(moment / 1000) * 1000 : moment;
-      const since = (time - back.start) / 1000;
+      const clock = still ? moment - moment % 1000 : moment;
+      const since = (moment - start) / 1000;
       const { held, model: { units } } = current.current;
-      let now = clock + (still || since > SETTLED ? 0 : back.distance * curvesAt(since).a);
+      let now = clock + (still || since > SETTLED ? 0 : distance * curvesAt(since).a);
       if (held) now = stood ??= now;
       else if (stood !== undefined) {
-        back = { distance: stood - clock, start: time };
+        [start, distance] = [moment, stood - clock];
         if (!still) now = stood;
         stood = undefined;
       }
       const to = (now - LATE - units.start) / units.width;
       const from = to - live / units.width;
-      if (shown !== to) {
-        shown = to;
-        visible.current = [from, to];
-        element.style.setProperty('--x0', String(from));
-        element.style.setProperty('--x1', String(to));
-      }
+      visible.current = [from, to];
+      element.style.setProperty('--x0', String(from));
+      element.style.setProperty('--x1', String(to));
       if (held || !onScreen) return;
       // The browser itself stops the frames of a hidden tab.
       if (still) timer = setTimeout(draw, 1000 - moment % 1000);
@@ -72,7 +70,6 @@ export function useLiveWindow({ frame, model, live, held, visible }: LiveWindowO
     };
     again.current = () => {
       stop();
-      shown = NaN;
       draw();
     };
     const observer = new IntersectionObserver(([entry]) => {

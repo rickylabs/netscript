@@ -1,20 +1,18 @@
 import type { ComponentChildren, VNode } from 'preact';
 import { useState } from 'preact/hooks';
-import { type AxisMessages, fill } from '../../domain/messages.ts';
+import { fill } from '../../domain/messages.ts';
 import { readColumn } from '../../domain/rows.ts';
-import { DASH, numberFormat } from '../../model/axes/texts.ts';
-import type { ChartModel, PlacedGroup } from '../../model/chart-model.ts';
-import type { Column } from '../../model/point.ts';
+import { numberFormat } from '../../model/axes/formats.ts';
+import { DASH } from '../../model/axes/texts.ts';
 import { inBrowser } from '../../runtime/environment.ts';
+import type { HeldMark, TableContext } from '../create-mark.ts';
 
 /** A table of 100,000 rows would be 5 MB of HTML. */
 const MOST = 500;
 
-interface ValueTableProps {
+interface ValueTableProps extends TableContext {
   readonly id: string;
-  readonly model: ChartModel;
-  readonly columns: readonly Column[];
-  readonly messages: AxisMessages;
+  readonly marks: readonly HeldMark[];
   readonly locale: string;
   /** The heading of the first column. */
   readonly heading: string;
@@ -22,29 +20,9 @@ interface ValueTableProps {
   readonly lazy: boolean;
 }
 
-/** The sum of a group, in the column that it adds up. */
-function GroupSum({ group, columns, model, messages }: {
-  readonly group: PlacedGroup;
-  readonly columns: readonly Column[];
-  readonly model: ChartModel;
-  readonly messages: AxisMessages;
-}): VNode | null {
-  const { label, total, y } = group;
-  if (total === undefined) return null;
-  const own = columns.findIndex((column) => column.y === y);
-  return (
-    <tr data-part='sum'>
-      <th scope='row'>{fill(messages.totalOf, { name: label })}</th>
-      {own < 0
-        ? <td colSpan={columns.length}>{model.full(total)}</td>
-        : columns.map(({ key }, i) => <td key={key}>{i === own && model.full(total)}</td>)}
-    </tr>
-  );
-}
-
 /** The values of every series. It shows everything that the drawing shows. */
 export function ValueTable(
-  { id, model, columns, messages, locale, heading, lazy }: ValueTableProps,
+  { id, marks, model, columns, messages, locale, heading, lazy }: ValueTableProps,
 ): VNode {
   const [open, setOpen] = useState(false);
   const [first, last] = model.shown;
@@ -59,7 +37,7 @@ export function ValueTable(
       </>
     );
   };
-  const sums = new Map(model.groups.map((group) => [group.last, group]));
+  const sums = marks.map((mark) => mark.sums?.(mark.props, { model, columns, messages }));
   const count = numberFormat(locale);
   return (
     <details
@@ -77,16 +55,13 @@ export function ValueTable(
           </thead>
           <tbody>
             {(open || !lazy) && model.keys.slice(first, first + Math.min(total, MOST))
-              .flatMap((key, i) => {
-                const group = sums.get(first + i);
-                return [
-                  <tr key={key}>
-                    <th scope='row'>{model.label(first + i)}</th>
-                    {columns.map(({ key, y }) => <td key={key}>{cell(first + i, y)}</td>)}
-                  </tr>,
-                  group && <GroupSum key={group.key} {...{ group, columns, model, messages }} />,
-                ];
-              })}
+              .flatMap((key, i) => [
+                <tr key={key}>
+                  <th scope='row'>{model.label(first + i)}</th>
+                  {columns.map(({ key, y }) => <td key={key}>{cell(first + i, y)}</td>)}
+                </tr>,
+                sums.map((rows) => rows?.get(first + i)),
+              ])}
           </tbody>
         </table>
         {total > MOST && (

@@ -1,5 +1,8 @@
 import { assert, assertAlmostEquals, assertEquals, assertThrows } from '@std/assert';
+import type { GroupsProps } from '../../src/domain/marks.ts';
+import type { LooseRow } from '../../src/domain/rows.ts';
 import { bin, quantile } from '../../src/model/bins.ts';
+import { readGroups } from '../../src/model/groups.ts';
 import { linePath, LONG_SERIES, reduceSeries } from '../../src/model/path.ts';
 import { closestRow, endsStack, rowOf } from '../../src/model/reading.ts';
 import { curvesAt, placeOf, redirect, REST, SETTLED, still } from '../../src/model/spring.ts';
@@ -134,15 +137,18 @@ Deno.test('only the outer end of each stack is round, above and below zero', () 
 
 Deno.test('groups have a gap between them and the sum of their rows', () => {
   const rows = days('2026-05-12', [1, 2, 3, 4]).map((row, i) => ({ ...row, week: i < 2 ? 1 : 2 }));
-  const groups = mark('groups', {
-    by: (row: { week: number }) => `Week ${row.week}`,
+  const groups = {
+    by: (row: LooseRow) => `Week ${row.week}`,
     total: 'invitations',
-  });
-  const chart = model(rows, [BAR, groups]);
-  assertEquals(chart.groups.map(({ label, total }) => [label, total]), [['Week 1', 3], [
-    'Week 2',
-    7,
-  ]]);
+  } satisfies GroupsProps<LooseRow>;
+  const chart = model(rows, [BAR, mark('groups', groups)]);
+  assertEquals(
+    readGroups(chart.rows, groups).map(({ label, total, rows }) => [label, total, rows]),
+    [
+      ['Week 1', 3, [0, 1]],
+      ['Week 2', 7, [2, 3]],
+    ],
+  );
   assert(chart.from[2] - chart.to[1] > 0);
   assertEquals(chart.xTicks, []);
 });

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 /** Two worktrees can run these tests at the same time on two ports. */
 const port = Number(process.env.CHARTS_PORT ?? '4191');
-const pages = fileURLToPath(new URL('./test-results/charts-pages', import.meta.url));
+const pages = fileURLToPath(new URL(`./test-results/charts-pages-${port}`, import.meta.url));
 
 /** The charts of `packages/charts`, with the stylesheet that Vite writes for an app. */
 export default defineConfig({
@@ -17,12 +17,17 @@ export default defineConfig({
   reporter: [['list'], ['json', { outputFile: './test-results/charts/results.json' }]],
   use: {
     baseURL: `http://127.0.0.1:${port}`,
-    browserName: 'chromium',
     viewport: { width: 760, height: 900 },
     locale: 'en-US',
     timezoneId: 'UTC',
     trace: 'retain-on-failure',
   },
+  projects: [
+    { name: 'chromium', use: { browserName: 'chromium' } },
+    // Firefox has no emulation of a phone. The rules of axe do not depend on the browser.
+    { name: 'firefox', use: { browserName: 'firefox' }, grepInvert: /axe finds|with a finger/ },
+    { name: 'webkit', use: { browserName: 'webkit' }, grepInvert: /axe finds/ },
+  ],
   webServer: {
     command: `deno run --allow-all tests/browser/build.ts '${pages}' && ` +
       `deno run --allow-read --allow-env --allow-net=127.0.0.1 tests/browser/server.tsx '${pages}' ${port}`,

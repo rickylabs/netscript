@@ -48,20 +48,17 @@ const IDLE: ChartState = { name: 'idle' };
  * @returns The next state. The present state is not changed.
  */
 export function nextChartState(state: ChartState, event: ChartEvent): ChartState {
-  if (event.type === 'escape') return IDLE;
-  if (state.name === 'idle' || state.name === 'inspecting') {
-    if (event.type === 'point') return { name: 'inspecting', at: event.at };
-    if (event.type === 'press') return { name: 'pinned', pin: event.at };
-    return IDLE;
+  const pin = 'pin' in state ? state.pin : undefined;
+  if (event.type === 'escape' || event.type === 'leave') {
+    return event.type === 'escape' || pin === undefined ? IDLE : { name: 'pinned', pin };
   }
-  const { pin } = state;
-  if (event.type === 'leave') return { name: 'pinned', pin };
-  if (event.type === 'press') {
-    return event.at === pin
-      ? { name: 'inspecting', at: event.at }
-      : { name: 'pinned', pin: event.at };
+  const { type, at } = event;
+  // A press on the pinned position releases it, and the pointer is still there.
+  if (type === 'press') {
+    return at === pin ? { name: 'inspecting', at } : { name: 'pinned', pin: at };
   }
-  return event.at === pin ? { name: 'pinned', pin } : { name: 'comparing', pin, at: event.at };
+  if (pin === undefined) return { name: 'inspecting', at };
+  return at === pin ? { name: 'pinned', pin } : { name: 'comparing', pin, at };
 }
 
 /**

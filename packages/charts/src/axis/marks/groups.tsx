@@ -1,21 +1,54 @@
 import type { VNode } from 'preact';
 import type { ChartContent } from '../../domain/content.ts';
 import type { GroupsProps } from '../../domain/marks.ts';
+import { fill } from '../../domain/messages.ts';
+import type { LooseRow } from '../../domain/rows.ts';
+import { readGroups } from '../../model/groups.ts';
 import { variables } from '../../runtime/style.ts';
-import { type AxisContext, markOf } from '../create-mark.ts';
+import { type AxisContext, markOf, type TableContext } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
 
-function GroupNames({ chart: { model } }: { readonly chart: AxisContext }): VNode {
+/** The last index of some rows. */
+const lastOf = (rows: readonly number[]): number => rows[rows.length - 1];
+
+function GroupNames(
+  { chart: { model }, ...props }: GroupsProps<LooseRow> & { readonly chart: AxisContext },
+): VNode {
   return (
-    <div data-part='groups' aria-hidden='true'>
-      {model.groups.map(({ key, label, short, total, from, to }, i) => (
-        <span key={key} data-group={i} style={variables({ '--u0': from, '--u1': to })}>
+    <div data-part='groups' data-sums={props.total && ''} aria-hidden='true'>
+      {readGroups(model.rows, props).map(({ key, label, short, total, rows }) => (
+        <span
+          key={key}
+          data-row={rows.join(' ')}
+          style={variables({ '--u0': model.from[rows[0]], '--u1': model.to[lastOf(rows)] })}
+        >
           {total !== undefined && <b>{model.short(total)}</b>}
           <em>{label}</em>
           {short && <small>{short}</small>}
         </span>
       ))}
     </div>
+  );
+}
+
+/** A row of the table with the sum of each group, in the column that it adds up. */
+function groupSums(
+  props: GroupsProps<LooseRow>,
+  { model, columns, messages }: TableContext,
+): ReadonlyMap<number, VNode> {
+  const own = columns.findIndex(({ y }) => y === props.total);
+  return new Map(
+    readGroups(model.rows, props).filter(({ total }) => total !== undefined).map((
+      { key, label, total, rows },
+    ) => [
+      lastOf(rows),
+      <tr key={key} data-part='sum'>
+        <th scope='row'>{fill(messages.totalOf, { name: label })}</th>
+        {own < 0
+          ? <td colSpan={columns.length}>{model.full(total)}</td>
+          : columns.map(({ key }, i) => <td key={key}>{i === own && model.full(total)}</td>)}
+      </tr>,
+    ]),
   );
 }
 
@@ -48,4 +81,6 @@ export const Groups: <Row>(props: GroupsProps<Row>) => ChartContent = /* @__PURE
   'Groups',
   GroupNames,
   'below',
+  'groups',
+  groupSums,
 );

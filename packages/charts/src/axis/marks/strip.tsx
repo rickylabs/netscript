@@ -2,7 +2,7 @@ import type { VNode } from 'preact';
 import type { ChartContent } from '../../domain/content.ts';
 import type { StripProps } from '../../domain/marks.ts';
 import { type LooseRow, readAmount } from '../../domain/rows.ts';
-import { highest } from '../../model/reading.ts';
+import { extentOf } from '../../model/reading.ts';
 import { rowStyle, variables } from '../../runtime/style.ts';
 import { type AxisContext, markOf } from '../create-mark.ts';
 import '../../styles/marks.sheet.ts';
@@ -13,8 +13,7 @@ function StripBars(
   const [first, last] = model.shown;
   const values = model.rows.map((row) => readAmount(row, y) ?? 0);
   // Negative values hang below a line at zero.
-  const low = -highest(values.map((value) => -value));
-  const size = highest(values) - low || 1;
+  const { low, size } = extentOf(values);
   return (
     <div data-part='strip' data-tone='1' aria-hidden='true'>
       <span>{label}</span>

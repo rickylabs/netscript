@@ -4,7 +4,7 @@ import type { ChartContent } from '../../domain/content.ts';
 import type { BrushProps } from '../../domain/marks.ts';
 import { type LooseRow, readAmount } from '../../domain/rows.ts';
 import { linePath, reduceSeries } from '../../model/path.ts';
-import { highest } from '../../model/reading.ts';
+import { extentOf } from '../../model/reading.ts';
 import { inBrowser, useAwake } from '../../runtime/environment.ts';
 import { variables } from '../../runtime/style.ts';
 import { type AxisContext, markOf } from '../create-mark.ts';
@@ -21,18 +21,15 @@ function Overview(
   const [first, last] = model.shown;
   const end = model.rows.length - 1;
   const awake = useAwake();
-  const box = useRef<HTMLDivElement>(null);
-  const held = useRef<{ x: number; way: 1 | -1; first: number; last: number } | undefined>(
-    undefined,
-  );
+  // Moves the window while a pointer holds it.
+  const drag = useRef<(x: number) => void>(undefined);
   // Without rows, the place stays, so nothing jumps when the data arrives.
   if (end < 1) return <div data-part='brush' data-tone='1' />;
   const starts = model.band ? model.from : model.at;
   const ends = model.band ? model.to : model.at;
   const at = (place: number) => (place - starts[0]) / (ends[end] - starts[0]);
   const values = model.rows.map((row) => readAmount(row, y));
-  const low = -highest(values.map((value) => value === null ? null : -value));
-  const size = highest(values) - low || 1;
+  const { low, size } = extentOf(values);
   const height = (value: number) => (value - low) / size * HEIGHT;
   const drawn = reduceSeries(values);
   const path = linePath(
@@ -40,33 +37,27 @@ function Overview(
     drawn.map((row) => values[row] === null ? null : height(values[row])),
     { curve: 'smooth', base: height(0) },
   );
-  const show = (from: number, to: number, moving = true) =>
+  const show = (from: number, to: number, moving: boolean) =>
     chart.show(model.view(from, to), moving);
-  const slider = (name: string, value: number, choose: (row: number) => void) => (
-    <input
-      type='range'
-      min={0}
-      max={end}
-      value={value}
-      aria-label={name}
-      aria-valuetext={model.label(value)}
-      onInput={(event) => choose(Number(event.currentTarget.value))}
-      onChange={() => show(first, last, false)}
-    />
-  );
-  const drag = (event: PointerEvent) => {
-    const start = held.current;
-    const element = box.current;
-    if (!start || !element) return;
-    const rows = Math.round(
-      start.way * (event.clientX - start.x) / (element.clientWidth || 1) * end,
+  const slider = (name: string, value: number, viewOf: (row: number) => [number, number]) => {
+    // Firefox sends both events before the chart is drawn again, so each one reads the slider.
+    const move = (moving: boolean) => (event: { readonly currentTarget: HTMLInputElement }) =>
+      show(...viewOf(Number(event.currentTarget.value)), moving);
+    return (
+      <input
+        type='range'
+        min={0}
+        max={end}
+        value={value}
+        aria-label={name}
+        aria-valuetext={model.label(value)}
+        onInput={move(true)}
+        onChange={move(false)}
+      />
     );
-    const by = Math.max(-start.first, Math.min(end - start.last, rows));
-    if (start.first + by !== first) show(start.first + by, start.last + by);
   };
   return (
     <div
-      ref={box}
       data-part='brush'
       data-tone='1'
       style={variables({ '--from': at(starts[first]), '--to': at(ends[last]) })}
@@ -77,21 +68,28 @@ function Overview(
       <i
         data-part='window'
         {...inBrowser({
-          onPointerDown(event: TargetedPointerEvent<HTMLElement>) {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            const way = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
-            held.current = { x: event.clientX, way, first, last };
+          onPointerDown({ currentTarget, pointerId, clientX }: TargetedPointerEvent<HTMLElement>) {
+            currentTarget.setPointerCapture(pointerId);
+            const { width } = currentTarget.parentElement!.getBoundingClientRect();
+            const way = getComputedStyle(currentTarget).direction === 'rtl' ? -end : end;
+            let before = 0;
+            drag.current = (x) => {
+              const rows = Math.round((x - clientX) / width * way);
+              const by = Math.max(-first, Math.min(end - last, rows));
+              if (by !== before) show(first + by, last + by, true);
+              before = by;
+            };
           },
-          onPointerMove: drag,
+          onPointerMove: ({ clientX }: PointerEvent) => drag.current?.(clientX),
           // This event follows the end of a movement and also its interruption.
           onLostPointerCapture() {
-            held.current = undefined;
+            drag.current = undefined;
             show(first, last, false);
           },
         })}
       />
-      {awake && slider(messages.firstValue, first, (row) => show(Math.min(row, last - 1), last))}
-      {awake && slider(messages.lastValue, last, (row) => show(first, Math.max(row, first + 1)))}
+      {awake && slider(messages.firstValue, first, (row) => [Math.min(row, last - 1), last])}
+      {awake && slider(messages.lastValue, last, (row) => [first, Math.max(row, first + 1)])}
     </div>
   );
 }
