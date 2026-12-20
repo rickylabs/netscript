@@ -317,9 +317,9 @@ when: Writing prose
   });
   assertEquals(pipeProseRes.status, 'FAIL', JSON.stringify(pipeProseRes));
 
-  // Built article HTML excludes pre/code/table/svg when counting words.
+  // Built article HTML excludes pre/code/table/svg and type cards when counting words.
   const html =
-    '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg></article></body></html>';
+    '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg><template><pre>skip</pre><p>Skip the type card.</p></template></article></body></html>';
   assertEquals(countBuiltArticleWords(html), 3);
 
   // Guide limit is 600 words; 650 words -> WARN; 800 words -> FAIL.
