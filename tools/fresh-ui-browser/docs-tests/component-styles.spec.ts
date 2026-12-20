@@ -1,6 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { pick } from './builder-controls.ts';
 
+test('Terminal leaves room between each figure icon and the next label', async ({ page }, info) => {
+  test.skip(info.project.use.viewport!.width === 390, 'The phone grid has its own gap.');
+  await page.goto('assets/fresh-ui/preview/?component=overview&theme=terminal');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  for (const width of [1040, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const gaps = await page.locator('.ns-stats-grid__card').evaluateAll((cards) =>
+      cards.slice(1).flatMap((card, index) => {
+        const previous = cards[index].querySelector('.ns-stats-grid__icon')!
+          .getBoundingClientRect();
+        const next = card.querySelector('.ns-stats-grid__label')!.getBoundingClientRect();
+        return next.top < previous.bottom ? [next.left - previous.right] : [];
+      })
+    );
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(12);
+  }
+});
+
 test('changing the preset replaces its component sheets and keeps the selected order', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -87,6 +106,72 @@ for (const theme of ['cupertino', 'tonal']) {
       true,
     );
   });
+
+  test(
+    `${theme} keeps the order shortcuts, activity and progress usable`,
+    async ({ page }, info) => {
+      await page.goto(`assets/fresh-ui/preview/?component=orders&theme=${theme}`);
+      await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+      await page.getByRole('checkbox', { name: 'Select SO-10480' }).check();
+      const progress = page.getByRole('progressbar', { name: 'Marketplace orders' });
+      await expect(progress).toHaveAttribute('aria-valuenow', '214');
+      await expect(progress).toHaveAttribute('aria-valuemax', '314');
+      const bar = page.getByRole('group', { name: 'Shortcuts for SO-10480' });
+      const add = bar.getByRole('button', { name: 'Add a note' });
+      const phone = info.project.use.viewport!.width === 390;
+      await expect(bar).toHaveCSS('position', phone ? 'static' : 'sticky');
+      if (theme === 'tonal') {
+        const wave = progress.locator('[data-part=bar]');
+        expect(await wave.evaluate((el) => getComputedStyle(el, '::before').backgroundImage))
+          .toContain('radial-gradient');
+        const halves = await wave.evaluate((el) =>
+          ['::before', '::after'].map((part) => getComputedStyle(el, part).maskPosition)
+        );
+        expect(halves).toEqual(['0px 0px', '14px 0px']);
+        const track = await progress.locator('[data-part=track]').boundingBox();
+        expect((await wave.boundingBox())!.width / track!.width).toBeCloseTo(214 / 314, 3);
+        await expect(add).toHaveCSS('width', '64px');
+        await expect(bar.locator('[data-part=actions] button').first()).toHaveCSS('width', '48px');
+        if (!phone) await expect(bar).toHaveCSS('width', '292px');
+      } else {
+        const off = page.locator('.ns-switch:not(:checked) + .ns-switch__track');
+        const gray = await off.evaluate((el) => {
+          const probe = document.createElement('span');
+          el.append(probe);
+          probe.style.background = 'var(--ns-input-border)';
+          const value = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return value;
+        });
+        await expect(off).toHaveCSS('background-color', gray);
+      }
+      const items = page.locator('.shop-editor .shop-item');
+      await expect(items).toHaveCount(4);
+      await page.getByRole('button', { name: 'View all', exact: true }).click();
+      await expect(items).toHaveCount(7);
+      await page.getByRole('button', { name: 'Show less', exact: true }).click();
+      await expect(items).toHaveCount(4);
+      for (
+        const [label, target] of [
+          ['Edit customer email', 'email'],
+          ['Edit tracking number', 'tracking'],
+          ['Edit discount code', 'discount'],
+          ['Add a note', 'note'],
+          ['Filter orders', 'order-search'],
+        ]
+      ) {
+        await bar.getByRole('button', { name: label }).click();
+        const field = page.locator(`#${target}`);
+        await expect(field).toBeFocused();
+        expect(
+          await field.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
+          }),
+        ).toBe(true);
+      }
+    },
+  );
 
   test(
     `${theme} keeps keyboard focus below the sticky bar on the way back to filters`,
@@ -226,9 +311,9 @@ for (const theme of ['cupertino', 'tonal']) {
       expect(actual.filters).toEqual([]);
       if (narrow) {
         expect(actual.height).toBeLessThan(180);
-        const last = await toolbar.locator('.ns-toggle').last().boundingBox();
+        const track = await toolbar.locator('[data-part=track]').boundingBox();
         const filters = await toolbar.locator('.shop-filters').boundingBox();
-        expect(Math.abs(last!.x + last!.width - filters!.x - filters!.width)).toBeLessThan(2);
+        expect(Math.abs(track!.x + track!.width - filters!.x - filters!.width)).toBeLessThan(2);
         await expect(row.locator('.shop-select')).toHaveCSS('min-height', '44px');
         await expect(row.getByRole('link')).toHaveCSS('min-height', '44px');
       } else {

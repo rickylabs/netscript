@@ -116,7 +116,13 @@ body:has(.shop-app) { padding: 0; }
 .shop-states :is(th, td) { padding: var(--ns-space-2); text-align: start; }
 .shop-states th { color: var(--ns-muted-fg); font-weight: var(--ns-weight-label); white-space: nowrap; }
 .shop-detail { align-items: start; }
-.shop-detail .ns-alert + .ns-card { margin-block-start: var(--ns-space-4); }
+.shop-editor { display: grid; min-inline-size: 0; gap: var(--ns-space-6); }
+.shop-editor .ns-progress { margin-block-start: var(--ns-space-3); }
+html:has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
+@media (max-width: 40rem), (max-height: 30rem) {
+  .shop-editor > .ns-action-bar { position: static; justify-content: center; }
+  .shop-editor > .ns-action-bar > [data-part='bar'] { flex-basis: auto; }
+}
 .shop-shipping { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-4); }
 .shop-note { grid-column: 1 / -1; }
 .shop-detail form { container-type: inline-size; }

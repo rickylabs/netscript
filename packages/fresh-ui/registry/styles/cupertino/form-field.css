@@ -34,8 +34,11 @@
     border-color: var(--ns-success);
   }
   & .ns-switch:not(:checked) + .ns-switch__track {
-    background: var(--ns-muted-fg);
-    & .ns-switch__thumb { background: var(--ns-switch-thumb); }
+    background: var(--ns-input-border);
+  }
+  & .ns-switch__track .ns-switch__thumb {
+    background: var(--ns-switch-thumb);
+    box-shadow: 0 2px 4px var(--ns-shadow-color);
   }
   & .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea):not(:disabled) {
     background: transparent;
@@ -49,10 +52,26 @@
   @container (width >= 26rem) {
     & > .ns-field[data-orientation='vertical'] {
       grid-template-columns: 36% minmax(0, 1fr);
-      & > .ns-label { grid-column: 1; margin: 0; }
-      & > .ns-field__control { grid-column: 2; }
-      & > :is(.ns-field__error-row, .ns-help-text) { grid-column: 1 / -1; }
-      & > .ns-field__counter { grid-column: 2; }
+      & > .ns-label {
+        grid-column: 1;
+        margin: 0;
+      }
+      & > .ns-field__control {
+        grid-column: 2;
+      }
+      & > :is(.ns-field__error-row, .ns-help-text) {
+        grid-column: 1 / -1;
+      }
+      & > .ns-field__counter {
+        grid-column: 2;
+      }
+      &:has(.ns-textarea) > .ns-label {
+        align-self: start;
+        padding-block-start: var(--ns-space-2);
+      }
+      & > .ns-field__control > .ns-textarea:not(:disabled) {
+        text-align: start;
+      }
     }
   }
 }

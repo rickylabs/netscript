@@ -17,6 +17,7 @@
     border-radius: 0;
     border-block-end: 1px solid var(--ns-field-line);
     padding-block-start: var(--ns-space-1);
+    font-size: var(--ns-text-heading);
   }
   &:focus-within {
     --ns-field-line: var(--ns-primary-text);

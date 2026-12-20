@@ -1,0 +1,50 @@
+/* Keep the bar's measured width. The two half waves repeat inside it, even for fractional values. */
+@media (forced-colors: none) {
+  .ns-progress[data-variant='primary'][data-size='md'][data-state='rest'] .ns-progress__track {
+    display: flex;
+    align-items: center;
+    background: none;
+    height: 16px;
+    color: var(--ns-primary-text);
+
+    &::after {
+      content: '';
+      flex: 1;
+      height: var(--ns-space-1);
+      margin-inline-start: var(--ns-space-2);
+      background: var(--ns-muted-fg);
+      border-radius: inherit;
+    }
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline-end: 0;
+      width: var(--ns-space-1);
+      height: var(--ns-space-1);
+      border-radius: inherit;
+      background: currentColor;
+    }
+
+    & > .ns-progress__bar {
+      position: relative;
+      flex: none;
+      background: none;
+      border-radius: 0;
+
+      &::before,
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 25% 1px, transparent 7.8px, currentColor 8.5px 11.2px,
+          transparent 11.9px) 0 0 / 28px 16px repeat-x;
+        mask: linear-gradient(to right, currentColor 50%, transparent 50%) 0 0 / 28px 100%;
+      }
+      &::after {
+        transform: scaleY(-1);
+        background-position: 14px 0;
+        mask-position: 14px 0;
+      }
+    }
+  }
+}

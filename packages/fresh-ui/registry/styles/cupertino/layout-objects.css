@@ -1,19 +1,26 @@
 /* Only automatic dashboards get the floating panel. Docs, chat, explicit positions and the
    mobile drawer keep their own geometry. The colours sit behind the panel, inside the page. */
-@media (min-width: 1025px) {
-  .ns-dashboard:where([data-layout='dashboard'][data-sidebar-presentation='auto']):has(> :where(.ns-dashboard__sidebar[data-variant='auto'])) {
+.ns-dashboard:where([data-layout='dashboard'][data-sidebar-presentation='auto']):has(> :where(.ns-dashboard__sidebar[data-variant='auto'])) {
+  background:
+    radial-gradient(ellipse 42% 28% at 42% 92%, color-mix(in srgb, var(--ns-aurora-4) 26%,
+    transparent), transparent),
+    radial-gradient(ellipse 42% 32% at 92% 64%, color-mix(in srgb, var(--ns-aurora-3) 28%,
+    transparent), transparent),
+    radial-gradient(ellipse 46% 35% at 8% 51%, color-mix(in srgb, var(--ns-aurora-2) 42%,
+    transparent), transparent),
+    radial-gradient(ellipse 54% 36% at 66% 6%, color-mix(in srgb, var(--ns-aurora-1) 68%,
+    transparent), transparent),
+    var(--ns-bg);
+
+  & > .ns-dashboard__topbar {
+    background: color-mix(in srgb, var(--ns-material-fill) 25%, transparent);
+    backdrop-filter: blur(var(--ns-space-5));
+    border-block-end: 0;
+  }
+
+  @media (min-width: 1025px) {
     grid-template-columns: calc(var(--ns-sidebar-width) + var(--ns-frame-inset) + var(--ns-space-2))
       minmax(0, 1fr);
-    background:
-      radial-gradient(ellipse 42% 28% at 42% 92%, color-mix(in srgb, var(--ns-aurora-4) 26%,
-      transparent), transparent),
-      radial-gradient(ellipse 42% 32% at 92% 64%, color-mix(in srgb, var(--ns-aurora-3) 28%,
-      transparent), transparent),
-      radial-gradient(ellipse 46% 35% at 8% 51%, color-mix(in srgb, var(--ns-aurora-2) 42%,
-      transparent), transparent),
-      radial-gradient(ellipse 54% 36% at 66% 6%, color-mix(in srgb, var(--ns-aurora-1) 48%,
-      transparent), transparent),
-      var(--ns-bg);
 
     & > .ns-dashboard__sidebar {
       inset-block-start: var(--ns-frame-inset);
@@ -38,12 +45,6 @@
 
     & .ns-dashboard__sidebar-footer {
       border-block-start: 0;
-    }
-
-    & > .ns-dashboard__topbar {
-      background: color-mix(in srgb, var(--ns-material-fill) 25%, transparent);
-      backdrop-filter: blur(var(--ns-space-5));
-      border-block-end: 0;
     }
 
     & .ns-dashboard__nav-item {

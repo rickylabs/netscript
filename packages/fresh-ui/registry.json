@@ -4071,6 +4071,10 @@
       "description": "A navigation rail, connected filters and rounded groups of table rows.",
       "files": [
         {
+          "path": "packages/fresh-ui/registry/styles/tonal/action-bar.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/tonal/alert.css",
           "type": "registry:style"
         },
@@ -4088,6 +4092,10 @@
         },
         {
           "path": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/progress.css",
           "type": "registry:style"
         },
         {
@@ -4114,11 +4122,13 @@
       "meta": {
         "components": {},
         "netscriptStyleSheets": {
+          "action-bar": "packages/fresh-ui/registry/styles/tonal/action-bar.css",
           "alert": "packages/fresh-ui/registry/styles/tonal/alert.css",
           "avatar": "packages/fresh-ui/registry/styles/tonal/avatar.css",
           "badge": "packages/fresh-ui/registry/styles/tonal/badge.css",
           "form-field": "packages/fresh-ui/registry/styles/tonal/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "progress": "packages/fresh-ui/registry/styles/tonal/progress.css",
           "responsive-table": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
           "search": "packages/fresh-ui/registry/styles/tonal/search.css",
           "stats-grid": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",

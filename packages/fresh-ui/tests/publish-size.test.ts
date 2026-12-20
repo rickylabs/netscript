@@ -141,9 +141,10 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
   // and account for all the additional bytes of each style, even when styles share a sheet.
   const limits: Record<string, CssBudget> = {
     // Includes grouped controls and alerts. Charge each style for the switch it installs.
-    // Cupertino measures 11,326 raw / 2,904 gzip. Tonal measures 15,768 raw / 3,669 gzip.
+    // Cupertino measures 11,488 raw / 2,950 gzip. With the floating toolbar and progress wave,
+    // Tonal measures 18,827 raw / 4,342 gzip.
     'style-cupertino': { raw: 12_000, gzip: 3_000 },
-    'style-tonal': { raw: 16_000, gzip: 3_800 },
+    'style-tonal': { raw: 19_000, gzip: 4_400 },
   };
   const shared = new Set(shipped);
   for (const item of freshUiRegistryJson.items) {

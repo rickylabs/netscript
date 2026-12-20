@@ -77,6 +77,8 @@
 }
 .ns-stats-grid__icon {
   display: inline-flex;
+  /* Keep the icon clear of the next label in a grid without gutters. */
+  margin-inline-end: max(0px, var(--ns-space-3) - var(--ns-stats-gap) - var(--ns-kpi-pad-x));
   color: var(--ns-tone-text, var(--ns-muted-fg));
 }
 .ns-stats-grid__card[data-tone='primary'] {

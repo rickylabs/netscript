@@ -96,13 +96,13 @@ export const PAYLOAD_BUDGETS = {
   builderJavaScript: { raw: 38_900, gzip: 15_400 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts on first interaction with Overview.
-  //   Measured 142,598 raw / 55,144 gzip. The builder loads no chart code on first paint.
+  //   Measured 142,609 raw / 55,148 gzip. The builder loads no chart code on first paint.
   previewJavaScript: { raw: 143_000, gzip: 55_200 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
-  // + #3070 four finished chart frames and their series in the HTML, 73,700 raw / 7,245 gzip.
-  finishedScreen: { raw: 74_000, gzip: 7_300 },
+  // + #3070 four finished chart frames, their series and five recent orders, 68,665 raw / 7,090 gzip.
+  finishedScreen: { raw: 69_000, gzip: 7_200 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 

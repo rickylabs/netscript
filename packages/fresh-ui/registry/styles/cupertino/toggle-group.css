@@ -13,8 +13,8 @@
 
   & .ns-toggle[data-selected='true'] {
     font-weight: var(--ns-weight-strong);
-    background: var(--ns-material-fill-strong);
-    box-shadow: var(--ns-shadow-md), inset 0 0 0 1px var(--ns-border-strong);
+    background: color-mix(in srgb, var(--ns-material-fill-strong) 88%, var(--ns-material-stroke));
+    box-shadow: 0 1px 3px var(--ns-elevation-key), 0 3px 8px var(--ns-elevation-ambient);
 
     & .ns-toggle-group__count {
       opacity: 1;
@@ -28,8 +28,8 @@
     & [data-part='track'] {
       display: grid;
       gap: var(--ns-space-1);
-      background: transparent;
-      padding: 0;
+      padding: var(--ns-space-1);
+      border-radius: var(--ns-radius-card);
       grid-template-columns: repeat(2, minmax(0, 1fr));
       inline-size: 100%;
       min-inline-size: 0;
@@ -38,20 +38,10 @@
     & .ns-toggle {
       min-inline-size: 0;
       min-block-size: var(--ns-space-11);
-      border-radius: var(--ns-radius-control);
+      border-radius: var(--ns-radius-input);
       padding-inline: var(--ns-space-1);
       white-space: normal;
       overflow-wrap: anywhere;
-    }
-
-    & .ns-toggle:where(:not(:hover, [data-selected='true'])) {
-      background: var(--ns-material-track);
-    }
-
-    & .ns-toggle[data-selected='true'] {
-      background: var(--ns-primary);
-      color: var(--ns-primary-fg);
-      box-shadow: none;
     }
 
     & .ns-toggle:last-child:nth-child(odd) {

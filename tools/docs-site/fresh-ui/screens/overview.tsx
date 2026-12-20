@@ -123,7 +123,7 @@ export const SHOP_OVERVIEW: OverviewData = {
   weeks: WEEKS,
   categories: CATEGORIES,
   tasks: TASKS,
-  orders: ORDERS,
+  orders: ORDERS.slice(0, 5),
   products: PRODUCTS.slice(0, 3),
 };
 
