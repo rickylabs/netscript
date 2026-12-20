@@ -75,7 +75,8 @@ for (const theme of ['cupertino', 'tonal']) {
 <html lang="en" data-theme="${theme}" data-scheme="${scheme}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Northwind orders · ${theme} · ${scheme}</title>
-<style>${[font, preset, css, ...sheets, layout].join('\n')}</style></head>
+<style>${[font, preset, css, ...sheets].join('\n')}</style>
+<style id="example-layout">${layout}</style></head>
 <body><div id="preview"></div><script type="module">${
       script.replaceAll('</script', '<\\/script')
     }</script></body></html>`;

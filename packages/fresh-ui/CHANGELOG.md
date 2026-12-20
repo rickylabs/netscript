@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `StatsGrid.Card` fits a trend from `@netscript/charts` into its `sparkline` slot. It uses the
+  card colour and leaves the title and change to the card. A hero card has twice the chart height.
+  The theme still decides whether to show the sparkline.
+
 - Cards, tables and tabs get their shape from the theme. Frame, distance, row height, lines, stripes,
   rounded rows and the form of the chosen tab come from the roles `--ns-card-*`, `--ns-table-*` and
   `--ns-tabs-*`. Before, only Studio Utility used them and the other themes shared one shape. Cards

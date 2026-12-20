@@ -100,6 +100,7 @@ for (const theme of ['cupertino', 'tonal'] as const) {
         await page.screenshot({
           path: fileURLToPath(new URL('../test-results/northwind/' + name, import.meta.url)),
           fullPage: true,
+          animations: 'disabled',
           caret: 'hide',
         });
         const { violations } = await new AxeBuilder({ page }).analyze();
@@ -112,7 +113,10 @@ for (const theme of ['cupertino', 'tonal'] as const) {
           const summary = page.getByRole('button', { name: /Edit SO-10480 ·/ });
           await summary.click();
           await expect(editor).toBeVisible();
+          await page.mouse.move(0, 0);
           await page.screenshot({
+            animations: 'disabled',
+            caret: 'hide',
             path: fileURLToPath(
               new URL(
                 '../test-results/northwind/' + theme + '-' + scheme + '-editor.png',
@@ -135,6 +139,31 @@ for (const theme of ['cupertino', 'tonal'] as const) {
       });
     }
   }
+
+  test(theme + ' trend fits the registry card without the Orders stylesheet', async ({ page }) => {
+    await open(page, theme, 'light', 1280);
+    await page.locator('#example-layout').evaluate((style) => style.remove());
+    const card = page.locator('.ns-stats-grid__card').first();
+    const slot = card.locator('[data-part=sparkline]');
+    const plot = slot.locator('.ns-plot');
+    await card.evaluate((node) => node.style.setProperty('--ns-deco-sparkline', '0'));
+    await expect(slot).toBeHidden();
+    await card.evaluate((node) => node.style.setProperty('--ns-deco-sparkline', '1'));
+    await expect(slot).toBeVisible();
+    await expect(slot).toHaveAttribute('inert', '');
+    await expect(slot).toHaveAttribute('aria-hidden', 'true');
+    await expect(plot).toHaveCSS('height', theme === 'tonal' ? '56px' : '28px');
+    await expect(plot.locator('[data-part=series]')).toBeVisible();
+    await expect(plot.locator('[data-part=header]')).toBeHidden();
+    await expect(plot.locator('[data-part=axis-x]')).toBeHidden();
+    await expect(plot.locator('[data-part=data]')).toBeHidden();
+    const ink = await plot.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return ['--ns-chart-1', '--ns-tone-text'].map((key) => style.getPropertyValue(key).trim());
+    });
+    expect(ink[0]).toBeTruthy();
+    expect(ink[0]).toEqual(ink[1]);
+  });
 
   test(
     theme + ' edits the right order after a filter, a sort and a selection',
