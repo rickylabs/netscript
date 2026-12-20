@@ -40,6 +40,7 @@ const GENERATED_OR_VENDOR_DIRS = new Set([
   '.deploy',
   '.git',
   '.fresh',
+  '.generated',
   '.nitro',
   '.output',
   '_cache',

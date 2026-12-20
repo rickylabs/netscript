@@ -659,8 +659,8 @@
   display: block;
   inline-size: min(640px, 100cqi - 32px);
   margin: 6px 16px 10px;
+  border: 1px solid var(--ns-depth-edge);
   background: var(--ns-depth-float);
-  box-shadow: 0 0 0 1px var(--ns-depth-edge);
   font-size: var(--ns-text-caption);
   line-height: 20px;
 }

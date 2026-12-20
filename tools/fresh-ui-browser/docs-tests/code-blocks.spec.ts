@@ -112,6 +112,10 @@ test('code: a long type opens in its card', async ({ page }) => {
   await card.getByRole('button', { name: 'Full type' }).click();
   await expect(card.getByRole('button', { name: 'Full type' })).toHaveCount(0);
   const full = await type();
+  expect(short).toContain('…');
+  expect(full).not.toContain('…');
+  // Both end with the same bracket.
+  expect(full.at(-1)).toBe(short.at(-1));
   expect(full.length).toBeGreaterThan(short.length * 2);
   await card.getByRole('button', { name: 'Copy' }).click();
   await expect(card.getByRole('status')).toHaveText('Copied');
