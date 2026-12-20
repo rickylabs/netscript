@@ -338,6 +338,11 @@ text:
   rows depend on the marks and not on the data, so a chart keeps its height in every state.
 - A rule at a value, such as a goal, has its label in the legend beside a sample of its line.
 - While a reader looks at another value, the readout shows it and the first label steps back.
+- The readout never covers the points that it describes. In a chart from 480 px wide, it stands
+  beside them, takes at most 45 percent of the plot and shortens a long name. In a narrower chart,
+  it stands above the plot, in the place of the legend. A container query chooses the place. The
+  legend and the table have every name in full.
+- The name or the total of a group that has no room is left out and never cut. The table has both.
 
 ### Data
 
@@ -346,7 +351,10 @@ text:
 - Every other column holds `number` or a decimal number as text, such as `'1049.90'`. A single value
   keeps its exact digits in the readout and in the table. Sums and changes are computed as `number`.
   An app that needs an exact total passes it as `figure`.
-- `null` is a gap. The line stops, and the readout shows a dash. A missing value is never zero.
+- `null` is a gap. The line stops, a bar is left out, and the readout shows a dash. A missing value
+  is never zero.
+- A pointer within the width of a bar reads this bar, also when the bars have different widths.
+  Between two bars, it reads the nearest one. Linked charts follow the same rule.
 - `timeZone` decides where a day, a week or a month starts, also on the two days of a clock change.
 - `view` shows a part of the axis. Rows outside it stay in the model, so a zoom needs no request.
 - `format` takes `Intl.NumberFormatOptions`, and `locale` sets the language of numbers and dates.
@@ -366,6 +374,10 @@ text:
 | An hour that a clock change repeats                       | Both hours, each at its own position                             |
 | An unknown time zone                                      | The `RangeError` of `Intl`                                       |
 | The same name twice in `Ranking`                          | Two rows                                                         |
+
+A bar is never wider than its part of the axis. The gap between two bars closes before a bar gets
+thinner than 1 px. With 150 visible rows or more, a chart with bars warns in development that a line
+is easier to read.
 
 A series with more than 1,200 rows is drawn from the minimum and the maximum of each of 600
 sections, so peaks stay. The table shows the first 500 rows of the visible part and says how many
@@ -407,8 +419,8 @@ the result at once, and a live chart moves once each second.
 ### Accessibility
 
 - A chart is a `figure` named by its title. The table in `details` holds everything that the chart
-  draws: the values of every series, earlier values, the measure of `Strip` and the totals of
-  `Groups`.
+  draws: the values of every series, the total of each stack, earlier values, the measure of `Strip`
+  and the totals of `Groups`.
 - Arrow keys, Home and End move through the values of an axis by a transparent range input. Its
   value text has the date, the series and the numbers. Enter pins a value and Escape releases it.
 - Charts without a value axis have no pointer state. They write each value as text: in the drawing,
@@ -418,7 +430,12 @@ the result at once, and a live chart moves once each second.
   by a dash or its end label, never by colour alone.
 - Targets are at least 44 by 44 px with a coarse pointer.
 - Positions use logical properties, and time runs from right to left in right-to-left text.
-- With `forced-colors`, marks use system colours and keep their outlines.
+- Every text with words and numbers has its own direction, so it stays in order inside a page from
+  right to left.
+- With `forced-colors`, marks use system colours and keep their outlines. A line on a bar of the
+  same colour has an edge in the colour of the surface.
+- On paper, marks and the legend keep their colours with the default settings of the browser. The
+  charts of a dark theme have dark marks on white.
 
 `messages` replaces the texts of the package, such as "Loading", "Values as a table", "Pause" and
 "No data yet". A text can have a placeholder, such as `{date}` in "Change since {date}". The
@@ -482,12 +499,9 @@ The sequential and diverging ramps that exist in every theme colour `Hours`, `Da
 ### Browsers
 
 The drawing needs container queries, `:has()`, `subgrid`, `color-mix()` and registered custom
-properties. All current browsers have them since 2024. Two newer features have a replacement:
-
-| Feature            | Without it                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------- |
-| Anchor positioning | The readout stands inside the plot and changes sides at the middle                          |
-| `@scope`           | Marks, axis, grid and readout have their defaults. Forms, variables and colours still apply |
+properties. All current browsers have them since 2024. Settings that apply to one part of a page
+also need `@scope`. Without it, marks, axis, grid and readout have their defaults. Forms, variables
+and colours still apply.
 
 Without a script, every chart is complete except for pointing, pinning, zooming, hiding a series and
 live movement. Without styles, the title, the number and the values remain.
@@ -553,10 +567,10 @@ with esbuild, and each of them is measured again when its component enters the p
 
 | Import                                                                                                        | Script        | Limit in CI                |
 | ------------------------------------------------------------------------------------------------------------- | ------------- | -------------------------- |
-| `createChart`                                                                                                 | 14.6 KB       | 15 KB                      |
-| `./over-time`                                                                                                 | 16.5 KB       | 16.5 KB                    |
-| `./spread`                                                                                                    | 15.8 KB       | 16.5 KB                    |
-| The stylesheets of these three                                                                                | 9.2 KB        | 21 KB, for all stylesheets |
+| `createChart`                                                                                                 | 14.7 KB       | 15 KB                      |
+| `./over-time`                                                                                                 | 16.6 KB       | 17 KB                      |
+| `./spread`                                                                                                    | 15.9 KB       | 16.5 KB                    |
+| The stylesheets of these three                                                                                | 9.7 KB        | 21 KB, for all stylesheets |
 | `./share`, `./goal`, `./trend`, `./funnel`, `./rows`, `./compare` and the other components without axis marks | 1.7 to 3.8 KB | 4.5 KB each                |
 | Every component                                                                                               | 24.1 KB       | 28 KB                      |
 | Every stylesheet                                                                                              | 18.4 KB       | 21 KB                      |
@@ -579,12 +593,14 @@ Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows
 | State machine, ticks, time zones, gaps, logarithmic scale, reduction of long series                                                                                                                                                                 | Unit tests without a browser                                                  |
 | A wrong column or a text column for numbers                                                                                                                                                                                                         | Compile tests                                                                 |
 | No cut or overlapping text from 290 to 1,240 px, with five sets of settings                                                                                                                                                                         | Chromium, Firefox, WebKit                                                     |
+| The readout beside its points and inside the chart, in every form at 290, 390, 480 and 1,240 px                                                                                                                                                     | Chromium, Firefox, WebKit                                                     |
+| The colours of marks and legend on paper, light and dark                                                                                                                                                                                            | Chromium, Firefox, WebKit                                                     |
 | No text on data in any form at 20 widths, left to right and right to left                                                                                                                                                                           | Chromium, Firefox, WebKit                                                     |
 | Every form in light, dark, right to left, forced colours and each state                                                                                                                                                                             | Chromium, with pictures                                                       |
 | Pointer, touch, keyboard, legend, zoom, linked charts, reduced motion                                                                                                                                                                               | Chromium, Firefox, WebKit. Touch not in Firefox, which has no emulation of it |
 | A new app with the package from JSR and a chart in a page, in an island and in an island of a package: styles in development and in the build, equal HTML before and after hydration, partial navigation, strict policy for scripts and stylesheets | Scaffold suite and Chromium                                                   |
 | Each row of the table of unusual data                                                                                                                                                                                                               | Unit tests                                                                    |
-| The page without a script and without anchor positioning                                                                                                                                                                                            | Chromium, Firefox, WebKit                                                     |
+| The page without a script                                                                                                                                                                                                                           | Chromium, Firefox, WebKit                                                     |
 | Axe with no finding                                                                                                                                                                                                                                 | Chromium                                                                      |
 | Script time for each frame of two live charts                                                                                                                                                                                                       | Chromium, against a limit that the first run on the CI runner sets            |
 | Sizes in the table above                                                                                                                                                                                                                            | Build                                                                         |
@@ -606,7 +622,7 @@ Rendering `OverTime` on the server took 7 ms for 500 rows, 28 ms for 10,000 rows
 **TanStack Charts.** It has a good model of marks, and five ideas of this design come from it:
 stable keys, a window that rolls with time, a cursor shared by value, pinning, and the minimum and
 maximum of long series. The library, its Preact adapter and the tooltip have 33.9 KB compressed,
-against 13.6 KB for `OverTime`. It computes the layout in script for a given width, so the HTML of
+against 16.6 KB for `OverTime`. It computes the layout in script for a given width, so the HTML of
 the server fits one width only. Its options are an object. Here, marks are JSX children, and a theme
 changes them with CSS.
 

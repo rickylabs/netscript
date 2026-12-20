@@ -218,9 +218,16 @@ mark the same position.
 | Touch    | Tap a position        | Tap the same position again | Tap another position      | Tap outside the chart   |
 | Keyboard | Arrow keys, Home, End | Enter or Space              | Arrow keys                | Escape                  |
 
-A click on the pinned position releases the pin too. The readout and the text for screen readers
-contain the same values. The table below the chart has everything that the chart draws, also the
-totals of `Groups` and the measure of `Strip`.
+A click on the pinned position releases the pin too. A pointer within the width of a bar reads this
+bar, also when the bars have different widths. Between two bars, it reads the nearest one.
+
+The readout never covers the position that it describes. In a chart from 480 px wide, it stands
+beside the position and shortens a long name. In a narrower chart, it stands above the plot, in the
+place of the legend. The legend and the table have every name in full.
+
+The readout and the text for screen readers contain the same values. The table below the chart has
+everything that the chart draws, also the total of each stack, the totals of `Groups` and the
+measure of `Strip`.
 
 ## Data
 
@@ -228,8 +235,8 @@ totals of `Groups` and the measure of `Strip`.
   order of the rows. Rows with dates or numbers are sorted.
 - The other columns hold a `number`, a decimal number as text such as `'1049.90'`, or `null`. Text
   keeps its digits in the readout and the table. Sums and changes are computed as `number`.
-- `null` is a gap: the line stops, and the readout shows a dash. `NaN`, `Infinity` and other text
-  are gaps too, with a warning in development.
+- `null` is a gap: the line stops, a bar is left out, and the readout shows a dash. `NaN`,
+  `Infinity` and other text are gaps too, with a warning in development.
 - `timeZone` decides where a day, a week and a month start. The default is `UTC`.
 - A name that `Intl` does not know as a time zone throws its `RangeError`.
 - When two rows have the same position, the last one applies, with a warning in development.
@@ -239,20 +246,23 @@ totals of `Groups` and the measure of `Strip`.
   parts add up, with a warning in development.
 
 The ids in the HTML come from the title, the form and the values, so the server and the browser
-compute the same ones. Two charts of a page that have all of them in common need their own `id`. In
-development, the browser console names an id that repeats.
+compute the same ones. Two charts of a page that have all of them in common need their own `id`. Use
+letters, digits, `_` and `-` in it. The chart writes `-` for every other character. In development,
+the browser console names an id that repeats.
 
 `status` is `ready`, `loading`, `empty`, `unavailable` or `partial`. The chart has the same height
 in all of them. A chart without a value is `empty`.
 
 ### Limits
 
-| Limit                                             | Value                                                       |
-| ------------------------------------------------- | ----------------------------------------------------------- |
-| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it  |
-| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts   |
-| Steps that `bin` returns                          | 1,000, and one last step for all higher values              |
-| Script in the browser, compressed, without Preact | 15 KB for `createChart`, 16.5 KB for `OverTime` or `Spread` |
+| Limit                                             | Value                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------- |
+| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it          |
+| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts           |
+| Visible rows with bars                            | Any number, with a warning in development from 150 on               |
+| Names and totals of `Groups` without enough room  | The chart leaves them out, and the table has them                   |
+| Steps that `bin` returns                          | 1,000, and one last step for all higher values                      |
+| Script in the browser, compressed, without Preact | 15 KB for `createChart`, 17 KB for `OverTime`, 16.5 KB for `Spread` |
 
 ## Styles
 
@@ -275,7 +285,8 @@ change only the charts inside it:
 | `--ns-chart-flow`                                          | `1`, or `-1` inside `dir='rtl'`: the direction of the axis   |
 
 In a dark theme, the grid and the tracks get 8 percent more of the text color, so they stay as
-visible as in a light one.
+visible as in a light one. On paper, the marks keep their colors without a setting in the print
+dialog. The charts of a dark theme are printed with dark marks on white.
 
 The rules are in the cascade layer `ns-chart`, so a rule of the app without a layer wins:
 
@@ -321,9 +332,8 @@ None. The package reads no file, no environment variable and no address.
 
 ## Compatibility
 
-The package depends on Preact. In a browser without CSS anchor positioning, the readout stays inside
-the plot. Text from right to left needs `dir='rtl'` on an element around the chart, and `dir='auto'`
-has no effect on a chart.
+The package depends on Preact. Text from right to left needs `dir='rtl'` on an element around the
+chart, and `dir='auto'` has no effect on a chart.
 
 ## License
 

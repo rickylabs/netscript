@@ -65,6 +65,9 @@ export function Invitations({ days }: { days: Day[] }) {
 `area` is the default form. `diff` needs `before`, `limit` and `level` need `goal`, `stack` needs
 `parts`, and `weeks` needs `groups`. Without the property, the chart draws `area` or `bars`.
 
+With 150 visible rows or more, a form with bars warns in development, because a line is easier to
+read.
+
 The highest value has a label that never stands on the data. `rest='last'` names the last value
 instead. The goal has its label in the legend.
 
