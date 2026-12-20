@@ -1,0 +1,14 @@
+.ns-choice .ns-checkbox + .ns-checkbox__indicator {
+  box-sizing: border-box;
+  width: var(--ns-size-checkbox);
+  height: var(--ns-size-checkbox);
+  border: 2px solid var(--ns-border-control);
+  background: var(--ns-card);
+}
+.ns-choice .ns-checkbox:checked + .ns-checkbox__indicator {
+  border-color: var(--ns-primary-fg);
+  background: var(--ns-primary);
+}
+.ns-choice[data-invalid='true'] .ns-checkbox + .ns-checkbox__indicator {
+  border-color: var(--ns-destructive);
+}

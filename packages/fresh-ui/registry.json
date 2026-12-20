@@ -946,7 +946,8 @@
           "language": "brutal",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-brutal"
         },
         "netscript": {
           "kind": "theme",
@@ -4446,6 +4447,114 @@
           "stats-grid": "packages/fresh-ui/registry/styles/bloom/stats-grid.css",
           "switch": "packages/fresh-ui/registry/styles/bloom/switch.css",
           "toggle-group": "packages/fresh-ui/registry/styles/bloom/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-brutal",
+      "type": "registry:style",
+      "title": "Brutal",
+      "description": "Colour blocks with black outlines, hard shadows, joined filters and a yellow selection.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/item.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/pagination.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/brutal/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/brutal/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/brutal/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/brutal/badge.css",
+          "button": "packages/fresh-ui/registry/styles/brutal/button.css",
+          "card": "packages/fresh-ui/registry/styles/brutal/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "checkbox": "packages/fresh-ui/registry/styles/brutal/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/brutal/choice-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/brutal/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/brutal/form-field.css",
+          "item": "packages/fresh-ui/registry/styles/brutal/item.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/brutal/layout-objects.css",
+          "page-header": "packages/fresh-ui/registry/styles/brutal/page-header.css",
+          "pagination": "packages/fresh-ui/registry/styles/brutal/pagination.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/brutal/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/brutal/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/brutal/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/brutal/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/brutal/toggle-group.css"
         }
       }
     },

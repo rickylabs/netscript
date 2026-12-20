@@ -1,0 +1,32 @@
+.ns-pagination {
+  @media (max-width: 23rem) {
+    & .ns-pagination__ellipsis {
+      min-inline-size: var(--ns-space-3);
+    }
+    & .ns-pagination__key[data-type] {
+      min-inline-size: var(--ns-space-8);
+      min-block-size: var(--ns-space-8);
+      padding-inline: 2px;
+    }
+  }
+  & .ns-pagination__key {
+    border: 2px solid var(--ns-border-control);
+    border-radius: var(--ns-nav-radius);
+    min-inline-size: var(--ns-space-9);
+    min-block-size: var(--ns-space-9);
+    background: var(--ns-card);
+    font: var(--ns-weight-label) var(--ns-text-label) / 1 var(--ns-font-label);
+    &[aria-current='page'] {
+      --ns-hover: var(--ns-ink);
+      background: var(--ns-ink);
+      color: var(--ns-ink-fg);
+    }
+    &:not([data-type='page'], [aria-disabled='true']) {
+      box-shadow: min(3px, var(--ns-shadow-control-x)) min(3px, var(--ns-shadow-control-y))
+        var(--ns-ink);
+      &:active {
+        box-shadow: none;
+      }
+    }
+  }
+}

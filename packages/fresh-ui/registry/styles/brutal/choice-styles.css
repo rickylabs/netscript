@@ -1,0 +1,14 @@
+.ns-choice[data-scope] {
+  align-items: center;
+  & .ns-choice__label {
+    font-size: var(--ns-text-body);
+  }
+  @media (pointer: coarse) {
+    min-height: var(--ns-space-11);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & :is(.ns-checkbox__indicator, .ns-switch__track, .ns-switch__thumb) {
+      transition: none;
+    }
+  }
+}

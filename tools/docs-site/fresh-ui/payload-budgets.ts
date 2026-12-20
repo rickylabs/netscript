@@ -102,7 +102,8 @@ export const PAYLOAD_BUDGETS = {
   // + The overview of the shared shop has a full navigation, order figures and a table; its 43 icons
   //   are 25,816 of 62,547 raw bytes: 5,507 gzip. Only the raw ceiling went up, from 40,000.
   // + #3070 four weekly trends and five recent orders, 61,017 raw / 6,111 gzip.
-  finishedScreen: { raw: 64_000, gzip: 6_200 },
+  // + #3070 four bar trends in the StatsGrid blockbars slots, 63,246 raw / 6,322 gzip.
+  finishedScreen: { raw: 64_000, gzip: 6_400 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 

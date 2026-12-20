@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Brutal adds black outlines and offset shadows in both light and dark mode. In Orders,
+  the bars below each figure show five weeks of data. Selected rows turn yellow.
+
 - Bloom adds pastel cards, round controls and a floating selection bar. On Orders, open a
   figure to see its weekly values or select an order to edit it beside the list.
 

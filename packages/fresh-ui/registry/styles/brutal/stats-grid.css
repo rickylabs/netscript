@@ -1,0 +1,78 @@
+.ns-stats-grid[data-joined='false'] {
+  & .ns-stats-grid__icon {
+    display: none;
+  }
+  --ns-kpi-bg-1: var(--ns-block-yellow);
+  --ns-kpi-bg-2: var(--ns-block-blue);
+  --ns-kpi-bg-3: var(--ns-block-pink);
+  --ns-kpi-bg-4: var(--ns-block-green);
+  --ns-stats-gap: var(--ns-space-5);
+  & > .ns-stats-grid__card {
+    display: flex;
+    flex-direction: column;
+    color: var(--ns-block-fg);
+    border: 2px solid var(--ns-ink);
+    box-shadow: var(--ns-shadow-xs);
+    &[data-variant='hero'] {
+      background: var(--ns-ink);
+      color: var(--ns-ink-fg);
+    }
+    & > .ns-stats-grid__body {
+      padding: 18px var(--ns-space-5);
+      gap: var(--ns-space-2-5);
+    }
+    & > .ns-stats-grid__body:has(~ .ns-stats-grid__blockbars) {
+      padding-block-end: var(--ns-space-2-5);
+    }
+    & .ns-stats-grid__label {
+      color: inherit;
+    }
+    & .ns-stats-grid__value {
+      font-size: min(var(--ns-text-kpi), 21cqi);
+      letter-spacing: var(--ns-tracking-kpi);
+      line-height: 1.1;
+    }
+    & .ns-stats-grid__detail {
+      color: inherit;
+      font: var(--ns-text-label) / 1.4 var(--ns-font-data);
+    }
+    & .ns-stats-grid__delta {
+      display: inline-flex;
+      align-items: center;
+      color: var(--ns-ink-fg);
+      background: var(--ns-ink);
+      border-radius: var(--ns-radius-sm);
+      padding: 2px var(--ns-space-1-5);
+    }
+  }
+  & .ns-stats-grid__blockbars {
+    margin-block-start: auto;
+    padding: 0 var(--ns-space-5) 18px;
+    & .ns-plot[data-chart='trend'][data-form='bars'] {
+      color: inherit;
+      --tone: currentColor;
+      block-size: 38px;
+      gap: var(--ns-space-1);
+      & > [data-fill] {
+        color: inherit;
+        background: currentColor;
+        opacity: 1;
+        max-inline-size: none;
+      }
+    }
+  }
+  @media (max-width: 36rem) {
+    --ns-stats-gap: var(--ns-space-4);
+    & > .ns-stats-grid__card > .ns-stats-grid__body {
+      padding: var(--ns-space-3);
+    }
+    & .ns-stats-grid__blockbars {
+      padding: 0 var(--ns-space-3) var(--ns-space-3);
+    }
+    & .ns-stats-grid__detail {
+      display: grid;
+      justify-items: start;
+      gap: var(--ns-space-1);
+    }
+  }
+}

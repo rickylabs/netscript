@@ -42,7 +42,9 @@ test('changing the preset replaces its component sheets and keeps the selected o
   await expect(order).toBeChecked();
   const note = frame.getByRole('textbox', { name: 'Internal note' });
   await note.fill('Leave with the concierge.');
-  for (const theme of ['cupertino', 'tonal', 'fluent', 'liquid', 'bloom', 'studio-utility']) {
+  for (
+    const theme of ['cupertino', 'tonal', 'fluent', 'liquid', 'bloom', 'brutal', 'studio-utility']
+  ) {
     await pick(page, 'theme', theme);
     await expect(root).toHaveAttribute('data-preset', theme);
     const shared = theme === 'studio-utility';
@@ -55,9 +57,12 @@ test('changing the preset replaces its component sheets and keeps the selected o
     await expect(frame.locator('.shop-figure-action').first()).toBeVisible({
       visible: theme === 'bloom',
     });
+    await expect(frame.locator('.ns-stats-grid__blockbars:visible')).toHaveCount(
+      theme === 'brutal' ? 4 : 0,
+    );
     await expect(frame.locator('.shop-editor-avatar')).toBeVisible({ visible: theme === 'tonal' });
     await expect(frame.locator('.shop-editor-status')).toBeVisible({
-      visible: theme === 'fluent' || theme === 'liquid',
+      visible: theme === 'fluent' || theme === 'liquid' || theme === 'brutal',
     });
     await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);

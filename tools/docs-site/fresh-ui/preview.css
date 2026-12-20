@@ -134,9 +134,9 @@ html:is([data-component-style='style-tonal'], [data-component-style='style-liqui
 .shop-detail form .shop-buttons { justify-content: end; }
 .shop-detail form [role='status'] { margin-inline-end: auto; }
 .shop-detail .ns-card + .ns-card { margin-block-start: var(--ns-space-4); }
-html:not([data-component-style='style-fluent'], [data-component-style='style-liquid']) .shop-editor-status,
-html:is([data-component-style='style-fluent'], [data-component-style='style-liquid']) .shop-editor-total { display: none; }
-html[data-component-style='style-fluent'] .ns-card__header:has(> .shop-editor-status) {
+html:not([data-component-style='style-fluent'], [data-component-style='style-liquid'], [data-component-style='style-brutal']) .shop-editor-status,
+html:is([data-component-style='style-fluent'], [data-component-style='style-liquid'], [data-component-style='style-brutal']) .shop-editor-total { display: none; }
+html:is([data-component-style='style-fluent'], [data-component-style='style-brutal']) .ns-card__header:has(> .shop-editor-status) {
   display: flex;
   flex-flow: row wrap;
   align-items: center;
@@ -290,4 +290,55 @@ html[data-component-style='style-bloom'] .shop-page {
 }
 @media (max-width: 640px) {
   .shop-command-layer { padding: var(--ns-space-4) var(--ns-space-3) 0; }
+}
+
+/* Keep other shop presets on their existing figure slots. */
+html:not([data-component-style='style-brutal']) .shop-page { --ns-deco-blockbars: 0; }
+
+/* Brutal keeps the order totals together in the header and the filters on one line when they fit. */
+html[data-component-style='style-brutal'] {
+  & .shop-brand {
+    font: var(--ns-weight-heading) var(--ns-text-heading) / 1 var(--ns-font-heading);
+    text-transform: var(--ns-label-case);
+  }
+  & .shop-mark {
+    inline-size: var(--ns-space-10);
+    block-size: var(--ns-space-10);
+    border: 2px solid var(--ns-ink);
+    border-radius: var(--ns-radius-control);
+    box-shadow: min(3px, var(--ns-shadow-control-x)) min(3px, var(--ns-shadow-control-y)) var(--ns-ink);
+    margin: 3px;
+    font-size: var(--ns-text-heading);
+  }
+  & .shop-page { gap: var(--ns-space-8); }
+  & .shop-tools { container-type: inline-size; }
+  & .shop-filters { flex-basis: min(100%, 20rem); max-inline-size: 21rem; }
+  & .shop-filters .ns-input-frame { flex-basis: min(100%, 14rem); }
+  & .shop-editor-status strong, & .shop-date { font-family: var(--ns-font-data); }
+  & .shop-date { font-size: var(--ns-text-caption); }
+  & .shop-person strong { font-weight: var(--ns-weight-heading); }
+  & .shop-search { inline-size: min(15rem, 34vw); }
+  @media (1025px <= width <= 79rem) {
+    & .shop-search { inline-size: clamp(7rem, 100vw - 58rem, 15rem); }
+    & .shop-search kbd { display: none; }
+  }
+  @media (width <= 40rem) {
+    & .shop-tools { padding-inline: var(--ns-space-3); }
+    & .shop-filters .ns-input-frame { flex-basis: 9rem; }
+    & .shop-filters .ns-btn { padding-inline: var(--ns-space-2); }
+  }
+  /* A long status must leave the name and the order link room beside the checkbox. */
+  @container ns-table (width <= 30rem) {
+    & .shop-orders .ns-responsive-table__row {
+      grid-template-columns: minmax(0, 1fr) auto var(--ns-space-11);
+      grid-template-areas: "customer customer choice" "city status status" "date total total";
+    }
+  }
+  @container ns-table (width < 20rem) {
+    & .shop-orders .ns-responsive-table__row { padding-inline: var(--ns-space-3); }
+  }
+  & .shop-tools > * { min-width: 0; }
+  @container (width < 54rem) {
+    & .shop-tools > .ns-toggle-group { flex-basis: 100%; }
+  }
 }
