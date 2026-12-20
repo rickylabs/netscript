@@ -389,7 +389,7 @@ Deno.test('focus validation accepts valid lexical braces, non-contiguous spans, 
   const shellPage = await readPage(
     CODE + fence(
       'file: Terminal',
-      "echo path\\\\\necho after-escaped\n# comment \\\necho after-comment\necho ok;# sep comment \\\necho after-sep\necho foo\\;#bar \\\n  continued\necho 'open single \\\nstill inside'\necho space \\ \necho after-space\ncurl http://localhost \\\n  -I",
+      "echo path\\\\\necho after-escaped\n# comment \\\necho after-comment\necho ok;# sep comment \\\necho after-sep\necho foo\\;#bar \\\ncontinued\necho 'open single \\\nstill inside'\necho space \\ \necho after-space\ncurl http://localhost \\\n  -I",
       'bash',
     ),
   );
