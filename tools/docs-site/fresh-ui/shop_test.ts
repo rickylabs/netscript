@@ -1,0 +1,66 @@
+import { assertEquals } from '@std/assert';
+import type {} from './screens/icons.ts';
+import {
+  CATEGORIES,
+  FIGURES,
+  money,
+  ORDER_COUNTS,
+  ORDER_LINES,
+  ORDERS,
+  PRODUCT_COUNTS,
+  PRODUCTS,
+  WEEKS,
+} from './screens/shop.ts';
+
+const sum = (values: readonly number[]): number =>
+  values.reduce((total, value) => total + value, 0);
+const figure = (label: string) => FIGURES.find((entry) => entry.label === label)!;
+
+Deno.test('the weeks, the categories and the figures show the same revenue and orders', () => {
+  const revenue = sum(WEEKS.map(({ value }) => value));
+  const orders = sum(Object.values(ORDER_COUNTS));
+  assertEquals(sum(CATEGORIES.map(({ value }) => value)), revenue);
+  assertEquals(figure('Revenue').value, money(revenue).replace('.00', ''));
+  assertEquals(figure('Orders').value, orders.toLocaleString('en-US'));
+  assertEquals(figure('Average order').value, money(revenue / orders));
+  assertEquals(
+    figure('Refund rate').value,
+    `${(ORDER_COUNTS.refunded / orders * 100).toFixed(1)}%`,
+  );
+  assertEquals(figure('Refund rate').detail, `${ORDER_COUNTS.refunded} orders`);
+});
+
+Deno.test('the change of each figure follows from its value in the weeks before', () => {
+  const number = (text: string): number => Number(text.replace(/[^\d.]/g, ''));
+  for (const { label, value, change, detail } of FIGURES) {
+    if (label === 'Refund rate') continue;
+    const before = number(detail);
+    const percent = (number(value) - before) / before * 100;
+    assertEquals(change, `+${percent.toFixed(1)}%`, label);
+  }
+});
+
+Deno.test('the categories also add up in thousands, as the chart shows them', () => {
+  const thousands = CATEGORIES.map(({ value }) => Math.round(value / 1000));
+  assertEquals(sum(thousands), Math.round(sum(WEEKS.map(({ value }) => value)) / 1000));
+});
+
+Deno.test('the products stand in the order of revenue, and only a draft never sold', () => {
+  const revenue = PRODUCTS.map(({ price, sold }) => price * sold);
+  assertEquals(revenue, revenue.toSorted((a, b) => b - a));
+  for (const { status, stock, sold } of PRODUCTS) {
+    assertEquals(sold === 0, status === 'draft');
+    assertEquals(stock === 0, status === 'out' || status === 'coming');
+  }
+  assertEquals(sum(Object.values(PRODUCT_COUNTS)), 231);
+});
+
+Deno.test('the lines of the order on the detail screen match the products and the total', () => {
+  for (const { sku, name, price } of ORDER_LINES) {
+    const product = PRODUCTS.find((entry) => entry.sku === sku)!;
+    assertEquals([name, price], [product.name, product.price]);
+  }
+  const delivery = 10;
+  const total = sum(ORDER_LINES.map(({ quantity, price }) => quantity * price)) + delivery;
+  assertEquals(ORDERS.find(({ id }) => id === 'SO-10482')!.total, total);
+});

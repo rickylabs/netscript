@@ -408,7 +408,7 @@ ${notifSetup}    return <><div class="demo-example">${page.example}</div><p role
 };`,
     );
   }
-  // Component references load their own example; the builder loads only Northwind screens, so
+  // Component references load their own example; the builder loads only Acme screens, so
   // the component loader table stays out of the builder's initial requests.
   await Deno.writeTextFile(
     join(OUTPUT, 'components.ts'),

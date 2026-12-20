@@ -291,7 +291,7 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
   }</span></label>`;
 }
 
-/** The builder: a fixed control panel, a live Northwind preview and the preset output. */
+/** The builder: a fixed control panel, a live Acme preview and the preset output. */
 export function builderPage(
   catalog: ComponentCatalog,
   options: { readonly release?: string } = {},
@@ -425,7 +425,7 @@ export function builderPage(
       label: 'Dark',
     }]) +
     `<a class="ns-builder__full" data-full-page href="${previewSrc}" target="_blank" rel="noopener">Full page<span aria-hidden="true"> ↗</span></a></div>` +
-    `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Northwind preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div></section>`;
+    `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Acme preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div></section>`;
 
   const command = (kind: string, title: string, value: string, note = '') =>
     `<div class="ns-out-command"><div class="ns-out-command__head"><h3>${title}</h3><button type="button" class="ns-copy" data-copy="${kind}" aria-label="Copy command: ${title}">Copy</button></div>${note}<div class="ns-out-code"><code data-preset-command="${kind}">${
@@ -502,7 +502,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: assets +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and set your own color. The preview shows order screens built from Fresh UI components. The first command creates the order starter in the theme you picked.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and set your own color. The preview shows Acme, a sample shop built from Fresh UI components. The first command creates the order starter in the theme you picked.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__main">${stage}${output}</div></div>` +
       `<p class="ns-builder-foot">The builder offers all ${presets.length} shipped themes: ${
         presets.map((p) => code(p.id)).join(', ')
