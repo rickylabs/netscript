@@ -3,7 +3,8 @@ import { base, checked, dir, hashFile, pinnedMain, run } from './evidence.ts';
 import { git } from './provenance.ts';
 import { guarded, recovery } from './baseline.ts';
 import { inspect } from './companion.ts';
-import { inFixture } from './fixture.ts';
+import { executableTemp, inFixture } from './fixture.ts';
+executableTemp();
 const head = git('rev-parse', 'HEAD');
 const main = git('rev-parse', 'origin/main');
 assert.equal(git('rev-parse', pinnedMain + '^{commit}'), pinnedMain);
@@ -44,22 +45,6 @@ const ga = ['drizzle-orm', 'drizzle-kit'].map((name) => {
   return { argv, exit, stderr };
 });
 const scratch = Deno.makeTempDirSync();
-// The Turso client loads a native addon from the isolated fixture on this mount.
-function executableTemp() {
-  if (Deno.build.os !== 'linux') return;
-  const test = scratch + '/exec-check';
-  Deno.writeTextFileSync(test, '#!/bin/sh\nexit 0\n', { mode: 0o700 });
-  try {
-    assert(new Deno.Command(test).outputSync().success);
-  } catch (cause) {
-    throw new Error(
-      'Turso needs executable temporary storage. Set TMPDIR to an executable mount for upstreams.',
-      { cause },
-    );
-  } finally {
-    Deno.removeSync(test);
-  }
-}
 function restore() {
   for (const path of ['aspire.config.json', 'apphost.mts', 'package.json']) {
     Deno.copyFileSync(
@@ -113,7 +98,6 @@ function restore() {
 }
 let aspire;
 try {
-  executableTemp();
   aspire = restore();
 } finally {
   Deno.removeSync(scratch, { recursive: true });

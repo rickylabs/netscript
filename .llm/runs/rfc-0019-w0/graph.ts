@@ -339,6 +339,7 @@ export function cleanWorkspace(root: string): void {
     'status',
     '--porcelain',
     '--untracked-files=all',
+    '--ignore-submodules=none',
     '--',
     ...roots,
   ], root);

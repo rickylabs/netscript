@@ -212,6 +212,14 @@ Deno.test('the integrated upstream probe rejects stale tools, missing Turso and 
       {
         registry: u.registry.filter((r: { name: string }) => r.name !== '@tursodatabase/database'),
       },
+      { aspire: { ...u.aspire, integrations: { ...u.aspire.integrations, extra: 'unexpected' } } },
+      { filters: { ...u.filters, node: 'v26.8.2' } },
+      {
+        filters: {
+          ...u.filters,
+          result: [{ ...u.filters.result[0], publicDocs: true }, u.filters.result[1]],
+        },
+      },
       { filters: { ...u.filters, result: [...u.filters.result].reverse() } },
       { verifiedSource: { ...u.verifiedSource, digest: 'invalid' } },
       { baseline: 'unverified' },

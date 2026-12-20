@@ -281,7 +281,8 @@ export function inspectUpstreams(
   else {
     assert.equal(u.aspire.cli.split('+')[0], version);
     assert.equal(u.aspire.version, version);
-    assert.match(u.filters.node, /^v\d+\.\d+\.\d+$/);
+    assert.match(u.filters.node, /^v24\.\d+\.\d+$/);
+    assert.equal(Object.keys(u.aspire.integrations).length, 4);
     const state = { targetExists: true, siblingExists: true, enumExists: true };
     assert.deepEqual(u.filters, {
       argv: ['deno', 'run', '--frozen', '-A', 'upstreams/kit-filters.ts'],
@@ -289,12 +290,19 @@ export function inspectUpstreams(
       node: u.filters.node,
       result: [
         {
+          filters: ['--schemaFilter=isolated'],
+          exit: 0,
+          attemptedDrop: false,
+          publicDocs: false,
+          ...state,
+        },
+        {
           filters: ['--tablesFilter=docs', '--schemaFilter=public'],
           exit: 1,
           attemptedDrop: true,
+          publicDocs: true,
           ...state,
         },
-        { filters: ['--schemaFilter=isolated'], exit: 0, attemptedDrop: false, ...state },
       ],
     });
   }

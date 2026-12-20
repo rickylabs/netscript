@@ -62,9 +62,10 @@ const result = await cluster(async (url) => {
       const state = await db.query(
         "SELECT to_regclass('" + schema + ".docs') IS NOT NULL, " +
           "to_regclass('public.other_entry') IS NOT NULL, " +
-          "to_regtype('public.priority_level') IS NOT NULL",
+          "to_regtype('public.priority_level') IS NOT NULL, " +
+          "to_regclass('public.docs') IS NOT NULL",
       );
-      assert.deepEqual(state.rows, [[true, true, true]]);
+      assert.deepEqual(state.rows, [[true, true, true, !separate]]);
       return {
         filters,
         exit: response.code,
@@ -72,9 +73,11 @@ const result = await cluster(async (url) => {
         targetExists: state.rows[0][0],
         siblingExists: state.rows[0][1],
         enumExists: state.rows[0][2],
+        publicDocs: state.rows[0][3],
       };
     };
-    return [await push(false), await push(true)];
+    // Prove the scoped push creates no public table before testing the unsafe filter.
+    return [await push(true), await push(false)];
   } finally {
     await db.end();
   }

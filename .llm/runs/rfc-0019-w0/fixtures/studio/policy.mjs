@@ -35,12 +35,14 @@ export async function ready(pgweb, elapsed, navigate, retry) {
 function succeeded(lines, call, matches) {
   const pending = new Set();
   for (const line of lines) {
-    const tid = /^\s*(\d+)\s+/.exec(line)?.[1];
-    if (line.includes("<... " + call + " resumed>")) {
+    const prefix = /^\s*(?:(\d+)\s+)?/.exec(line);
+    const tid = prefix[1];
+    const syscall = line.slice(prefix[0].length);
+    if (syscall.startsWith("<... " + call + " resumed>")) {
       if (pending.delete(tid) && /\)\s+= 0$/.test(line)) return true;
       continue;
     }
-    if (!line.includes(call + "(")) continue;
+    if (!syscall.startsWith(call + "(")) continue;
     pending.delete(tid);
     if (!matches(line)) continue;
     if (/\)\s+= 0$/.test(line)) return true;

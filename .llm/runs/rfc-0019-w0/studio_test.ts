@@ -234,6 +234,8 @@ Deno.test('Studio accepts split execve only for the intended binary and successf
   const success = '19 <... execve resumed>) = 0';
   const launched = (...lines: string[]) => networkEvidence(lines.join('\n')).launched;
   assert(launched(pending, success));
+  assert(!launched('19 write(1, execve("/usr/bin/node", ["node"], 0)) = 0'));
+  assert(!launched(pending, '19 write(1, "<... execve resumed>", 21) = 0'));
   assert(!launched(pending, success.replace('19 ', '20 ')));
   assert(!launched(pending, success.replace('= 0', '= -1 ENOENT')));
   assert(

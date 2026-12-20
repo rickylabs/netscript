@@ -3,6 +3,21 @@ import { fileURLToPath } from 'node:url';
 import { sealedSources } from './commands.ts';
 import { checked } from './evidence.ts';
 
+// Native Turso and browser build dependencies need executable temporary storage.
+export function executableTemp(): void {
+  if (Deno.build.os !== 'linux') return;
+  const file = Deno.makeTempFileSync({ prefix: 'w0-exec-' });
+  try {
+    Deno.writeTextFileSync(file, '#!/bin/sh\nexit 0\n');
+    Deno.chmodSync(file, 0o700);
+    if (!new Deno.Command(file).outputSync().success) throw new Error('execution failed');
+  } catch (cause) {
+    throw new Error('Set TMPDIR to an executable mount for the W0 native dependencies.', { cause });
+  } finally {
+    Deno.removeSync(file);
+  }
+}
+
 // Recreate only tracked fixture files. Ignored node_modules must never supply probe code.
 export const fixtures: URL = new URL('./fixtures/', import.meta.url);
 export async function inFixture<T>(work: (cwd: string) => T | Promise<T>): Promise<T> {
@@ -10,7 +25,9 @@ export async function inFixture<T>(work: (cwd: string) => T | Promise<T>): Promi
   const dir = await Deno.makeTempDir({ prefix: 'w0-fixture-' });
   try {
     const cwd = join(dir, 'fixtures');
-    const names = checked('git', ['ls-files', '-z', '--', '.'], root).split('\0');
+    const names = checked('git', ['--no-replace-objects', 'ls-files', '-z', '--', '.'], root).split(
+      '\0',
+    );
     for (const name of names) {
       if (!name) continue;
       const src = join(root, name), dest = join(cwd, name);

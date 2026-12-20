@@ -64,6 +64,7 @@ async function build(variant: "control" | "derived" | "emitted") {
         "run",
         "-A",
         "--frozen",
+        "--cached-only",
         Deno.args[1],
         cwd,
       ],

@@ -86,7 +86,16 @@ They cannot authenticate the original December observations.
 Treat the first run's failed schema-filter probe as a module resolution error. Its generated
 schema lived outside the Node dependency tree. The later RLS and extension errors cannot
 establish Kit behavior. Use the isolated filter reproduction below for that decision.
-The separate driver probes rechecked the Deno caveats. PGlite 0.3.16 read two rows on the legacy
+A separate retry used the same frozen probe with the temporary directory under its package.
+The schema-scoped push succeeded, added the intended column and kept the other 20 tables.
+Both table-filtered pushes failed. The RLS push tried to drop the sibling enum. Extension
+generation omitted `CREATE EXTENSION`. Do not attribute working tenant queries or extension
+reads to successful provisioning by Kit. The retry's private feature report has SHA-256
+`9f4a33e7de3b08a074b9181d6e9b5325e851a98b37d6af210267f9e1b10a0cf5`.
+
+The private driver results in the
+[replacement receipt](reruns/2f82d7d0adf312a99a72fd332e7760d3a9889eed6235061a9242690a77c05869.json)
+rechecked the Deno caveats. PGlite 0.3.16 read two rows on the legacy
 path. The v1 Postgres path timed out after 2.5 seconds and reported missing
 `execProtocolRawStream`. Turso WASM 0.8.4 failed on `worker.on`. Neither qualifies for promotion.
 W7 must retest the target runtimes. The serverless and sync imports alone prove no remote behavior.
@@ -106,8 +115,13 @@ SDK cache for the per-tenant header. Every response also reads 16 consecutive ro
 The client checks every tenant, ID and amount. An unscoped application read must fail before and
 after the cache warms.
 
+The first pilot failed. Its snapshots crossed a proof response and an authorization refusal,
+which each closed a span. Its short warm-up also exceeded the drift limit. Keep that run out of
+the baseline. The new series accounts for both spans and requires unchanged SQL, cache,
+application and hook counters across the refusal. Freeze the longer warm-up for every pair.
+
 Use one application CPU, four database CPUs and eight clients. After 10 seconds at 50 requests per
-second, compare throughput across the first and second halves of four 10-second warm-up windows.
+second, compare throughput across the first and second halves of four 30-second warm-up windows.
 Reject absolute drift above the predeclared 15% limit. Measure a full 60 seconds at saturation and
 60 seconds at 50 scheduled requests per second. Include queue delay, drain outstanding requests,
 take the nearest-rank p99 and read peak process RSS from Linux VmHWM. Reject errors, drops,
@@ -130,7 +144,8 @@ baseline. CDC reconnect and refresh still require separate delivery and isolatio
   then attempted `DROP TYPE "priority_level"`. PostgreSQL refused the drop because the sibling
   depends on that type. Kit exited 1 and the new table remained. Never infer atomicity from the
   error. Export the named schema and its table, then scope the plan to that schema. The
-  `--schemaFilter=isolated` control exited 0 and preserved the sibling and enum. Refuse shared
+  `--schemaFilter=isolated` control ran first, exited 0 and preserved the sibling and enum without
+  creating `public.docs`. Refuse shared
   schema changes without ownership checks and explicit plan review. Keep forced push confined
   to disposable fixtures.
 - Aspire CLI 17.0.2 regenerated SDK 17.0.2 with PostgreSQL, MySQL, SQL Server and JavaScript
