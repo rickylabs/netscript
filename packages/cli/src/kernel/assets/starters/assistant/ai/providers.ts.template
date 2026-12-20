@@ -1,0 +1,56 @@
+/** Resolve a model reference into a `@netscript/ai` chat provider on demand. */
+import type { ChatModelProviderPort } from '@netscript/ai/ports';
+import { createTestModelProvider } from './test-model.ts';
+import type { EnvRecord } from './models.ts';
+
+export interface ResolvedModel {
+  readonly provider: ChatModelProviderPort;
+  readonly model: string;
+}
+
+/** Lazy-load the SDK for the requested model provider, or return the local test model. */
+export async function resolveModelProvider(
+  modelRef: string,
+  env: EnvRecord = Deno.env.toObject(),
+  options: { readonly wordDelayMs?: number } = {},
+): Promise<ResolvedModel> {
+  const separator = modelRef.indexOf(':');
+  if (separator <= 0 || separator === modelRef.length - 1) {
+    throw new Error(`Invalid model reference "${modelRef}".`);
+  }
+  const providerId = modelRef.slice(0, separator);
+  const model = modelRef.slice(separator + 1);
+
+  if (providerId === 'local') {
+    return {
+      provider: createTestModelProvider({ wordDelayMs: options.wordDelayMs }),
+      model,
+    };
+  }
+  if (providerId === 'anthropic') {
+    const { AnthropicModelProvider } = await import('@netscript/ai/anthropic');
+    return { provider: new AnthropicModelProvider({ models: [model] }), model };
+  }
+  if (providerId === 'openai-compatible') {
+    const { OpenAiCompatibleModelProvider } = await import('@netscript/ai/openai-compatible');
+    return {
+      provider: new OpenAiCompatibleModelProvider({
+        apiKey: env.OPENAI_API_KEY,
+        baseURL: env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',
+        models: [model],
+      }),
+      model,
+    };
+  }
+  if (providerId === 'openrouter') {
+    const { OpenRouterModelProvider } = await import('@netscript/ai/openrouter');
+    return {
+      provider: new OpenRouterModelProvider({
+        apiKey: env.OPENROUTER_API_KEY,
+        models: [model],
+      }),
+      model,
+    };
+  }
+  throw new Error(`Unsupported provider "${providerId}".`);
+}

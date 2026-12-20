@@ -1,0 +1,21 @@
+/** Copy the text of an answer, as it stands on the page. */
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { IconButton, useDone } from '@app/components/ui/icon-button.tsx';
+
+export default function CopyAnswer({ answer }: { /** The id of its element. */ answer: string }) {
+  const [done, showDone] = useDone();
+  return (
+    <IconButton
+      size='sm'
+      variant='ghost'
+      icon={<Icon name='copy' />}
+      label='Copy the answer'
+      done={done}
+      doneLabel='Copied'
+      onClick={async () => {
+        await navigator.clipboard.writeText(document.getElementById(answer)?.innerText ?? '');
+        showDone();
+      }}
+    />
+  );
+}

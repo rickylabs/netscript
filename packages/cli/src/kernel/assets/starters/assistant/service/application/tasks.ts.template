@@ -1,0 +1,216 @@
+/** Scheduled tasks: CRUD, immediate start, due-run dispatch and turn-scoped listing. */
+import type {
+  CreateTaskInput,
+  Task,
+  TaskSchedule,
+  TurnStarted,
+  UpdateTaskInput,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { utcDay } from '../domain/limits.ts';
+import { isValidTimezone, nextTaskRun, resolveTaskNextRun } from '../domain/schedule.ts';
+import { queuedDeadline } from '../domain/turn.ts';
+import { AssistantNotFoundError, AssistantValidationError } from './errors.ts';
+import type { ModelCatalog, Turns } from './turns.ts';
+
+export type ClaimDueTaskResult =
+  | { readonly status: 'started'; readonly userId: string; readonly started: TurnStarted }
+  | { readonly status: 'busy' }
+  | { readonly status: 'skipped' };
+
+export interface ClaimDueTaskOptions {
+  readonly now: Date;
+  readonly day: string;
+  readonly claimExpiresAt: Date;
+  readonly dailyLimit: number;
+  readonly isModelAvailable: (modelId: string) => boolean;
+  readonly nextRun: (schedule: TaskSchedule, after: Date) => Date | null;
+}
+
+export interface TaskStore {
+  list(userId: string): Promise<readonly Task[]>;
+  get(userId: string, taskId: string): Promise<Task | null>;
+  create(
+    userId: string,
+    input: {
+      readonly title: string;
+      readonly message: string;
+      readonly model: string;
+      readonly threadId?: string;
+      readonly schedule: TaskSchedule;
+      readonly paused: boolean;
+      readonly nextRunAt: Date | null;
+      readonly now: Date;
+    },
+  ): Promise<Task | null>;
+  update(
+    userId: string,
+    input: {
+      readonly taskId: string;
+      readonly title: string;
+      readonly message: string;
+      readonly model: string;
+      readonly threadId: string;
+      readonly schedule: TaskSchedule;
+      readonly paused: boolean;
+      readonly nextRunAt: Date | null;
+      readonly now: Date;
+    },
+  ): Promise<
+    | { readonly ok: true; readonly task: Task }
+    | { readonly ok: false; readonly reason: 'task-not-found' | 'thread-not-found' }
+  >;
+  remove(userId: string, taskId: string): Promise<boolean>;
+  listForTurn(turnId: string): Promise<readonly Task[] | null>;
+  listDueIds(now: Date): Promise<readonly string[]>;
+  claimDueTask(taskId: string, options: ClaimDueTaskOptions): Promise<ClaimDueTaskResult>;
+}
+
+export interface TasksDependencies {
+  readonly store: TaskStore;
+  readonly turns: Turns;
+  readonly models: ModelCatalog;
+  readonly dailyLimit: number;
+  readonly now?: () => Date;
+}
+
+export function createTasks(
+  { store, turns, models, dailyLimit, now = () => new Date() }: TasksDependencies,
+) {
+  function validateTaskSchedule(
+    schedule: TaskSchedule,
+    paused: boolean,
+    requestedModel: string | undefined,
+    current: Date,
+  ): { readonly model: string; readonly nextRunAt: Date | null } {
+    if (!isValidTimezone(schedule.timezone)) {
+      throw new AssistantValidationError(
+        `Unknown time zone "${schedule.timezone}".`,
+        'schedule.timezone',
+      );
+    }
+    const model = requestedModel ?? models.defaultModel().id;
+    if (!models.isAvailable(model)) {
+      throw new AssistantValidationError(`Model "${model}" is not available.`, 'model');
+    }
+    const resolved = resolveTaskNextRun(schedule, paused, current);
+    if (!resolved.ok) {
+      throw new AssistantValidationError(resolved.message, 'schedule');
+    }
+    return { model, nextRunAt: resolved.nextRunAt };
+  }
+
+  return {
+    list(userId: string): Promise<readonly Task[]> {
+      return store.list(userId);
+    },
+
+    get(userId: string, taskId: string): Promise<Task | null> {
+      return store.get(userId, taskId);
+    },
+
+    async create(userId: string, input: CreateTaskInput): Promise<Task> {
+      const current = now();
+      const { model, nextRunAt } = validateTaskSchedule(
+        input.schedule,
+        input.paused,
+        input.model,
+        current,
+      );
+      const created = await store.create(userId, {
+        title: input.title,
+        message: input.message,
+        model,
+        threadId: input.threadId,
+        schedule: input.schedule,
+        paused: input.paused,
+        nextRunAt,
+        now: current,
+      });
+      if (!created) throw new AssistantNotFoundError('Thread not found.', input.threadId);
+      return created;
+    },
+
+    async update(userId: string, input: UpdateTaskInput): Promise<Task> {
+      const current = now();
+      const { model, nextRunAt } = validateTaskSchedule(
+        input.schedule,
+        input.paused,
+        input.model,
+        current,
+      );
+      const updated = await store.update(userId, {
+        taskId: input.taskId,
+        title: input.title,
+        message: input.message,
+        model,
+        threadId: input.threadId,
+        schedule: input.schedule,
+        paused: input.paused,
+        nextRunAt,
+        now: current,
+      });
+      if (!updated.ok) {
+        if (updated.reason === 'thread-not-found') {
+          throw new AssistantNotFoundError('Thread not found.', input.threadId);
+        }
+        throw new AssistantNotFoundError('Task not found.', input.taskId);
+      }
+      return updated.task;
+    },
+
+    remove(userId: string, taskId: string): Promise<boolean> {
+      return store.remove(userId, taskId);
+    },
+
+    async start(userId: string, taskId: string): Promise<TurnStarted> {
+      const task = await store.get(userId, taskId);
+      if (!task) throw new AssistantNotFoundError('Task not found.', taskId);
+      return await turns.startTaskTurn({
+        userId,
+        threadId: task.threadId,
+        message: task.message,
+        model: task.model,
+        taskId: task.id,
+      });
+    },
+
+    async startDue(): Promise<{ readonly started: number; readonly skippedBusy: number }> {
+      const dueIds = await store.listDueIds(now());
+      let started = 0;
+      let skippedBusy = 0;
+
+      for (const taskId of dueIds) {
+        try {
+          const current = now();
+          const claimed = await store.claimDueTask(taskId, {
+            now: current,
+            day: utcDay(current),
+            claimExpiresAt: queuedDeadline(current),
+            dailyLimit,
+            isModelAvailable: (modelId) => models.isAvailable(modelId),
+            nextRun: nextTaskRun,
+          });
+          if (claimed.status === 'busy') {
+            skippedBusy += 1;
+            continue;
+          }
+          if (claimed.status !== 'started') continue;
+          // Hand each turn to the worker immediately after its transaction commits.
+          const outcome = await turns.enqueueOrFail(claimed.userId, claimed.started);
+          if (outcome.turn.status !== 'failed') started += 1;
+        } catch (error) {
+          // One failing task must not stop the remaining due tasks.
+          console.error(`Failed to start scheduled task ${taskId}:`, error);
+        }
+      }
+
+      return { started, skippedBusy };
+    },
+
+    listForTurn(turnId: string): Promise<readonly Task[] | null> {
+      return store.listForTurn(turnId);
+    },
+  };
+}
+
+export type Tasks = ReturnType<typeof createTasks>;

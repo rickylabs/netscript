@@ -1,0 +1,29 @@
+import { assert, assertEquals } from '@std/assert';
+import { titleFromMessage } from './title.ts';
+
+Deno.test('titleFromMessage takes the first non-empty line and strips Markdown markers', () => {
+  assertEquals(
+    titleFromMessage('\n\n## **Launch checklist** for Q2\nSecond line ignored'),
+    'Launch checklist for Q2',
+  );
+  assertEquals(titleFromMessage('   - `draft`   notes   '), 'draft notes');
+});
+
+Deno.test('titleFromMessage truncates long messages to at most 80 characters including dots', () => {
+  const long =
+    'Draft a launch communication plan for the autumn release covering documentation, release notes, and team handoffs';
+  const title = titleFromMessage(long);
+  assert(title.length <= 80);
+  assert(title.endsWith('...'));
+  assert(!title.includes('  '));
+
+  // A single long word without spaces must also stay within 80 characters.
+  const noSpaces = 'a'.repeat(120);
+  const cut = titleFromMessage(noSpaces);
+  assertEquals(cut.length, 80);
+  assert(cut.endsWith('...'));
+});
+
+Deno.test('titleFromMessage falls back when only punctuation or whitespace is sent', () => {
+  assertEquals(titleFromMessage('   \n  ###  \n  '), 'New conversation');
+});

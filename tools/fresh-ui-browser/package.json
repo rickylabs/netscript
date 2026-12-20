@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:charts": "playwright test -c charts.playwright.config.ts",
     "baseline": "node capture-baseline.ts",
     "baseline:axe": "node record-axe-baseline.ts"
   },

@@ -30,8 +30,8 @@ export interface StarterProject {
     files: readonly (readonly [path: string, template: TemplateKey])[],
     variables: Readonly<Record<string, string>>,
   ): Promise<void>;
-  /** Add components of the registry that the ordinary scaffold leaves out. */
-  addComponents(components: readonly (readonly [file: string, name: string])[]): Promise<void>;
+  /** Add components of the registry. With a name, `components/ui/mod.ts` exports the component. */
+  addComponents(components: readonly (readonly [file: string, name?: string])[]): Promise<void>;
   /** Write the list of routes, after all pages are there. */
   finish(): Promise<ScaffoldResult>;
 }
@@ -74,7 +74,8 @@ export function openStarterProject(
       filesCreated.push(...copiedFiles);
       await project.patch(`${app}/components/ui/mod.ts`, (source) =>
         source +
-        components.map(([file, name]) => `export { ${name} } from './${file}.tsx';\n`).join(''));
+        components.map(([file, name]) => name ? `export { ${name} } from './${file}.tsx';\n` : '')
+          .join(''));
     },
     async finish() {
       if (!options.dryRun) {

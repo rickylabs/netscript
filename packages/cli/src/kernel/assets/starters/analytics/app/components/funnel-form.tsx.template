@@ -45,7 +45,7 @@ function Step({ index, form: { values, errors } }: { index: number; form: Funnel
 
 export function FunnelFields({ form, submit }: { form: FunnelForm; submit: string }) {
   return (
-    <form class='site-form funnel-form' method='post' f-client-nav={false}>
+    <form class='page-form funnel-form' method='post' f-client-nav={false}>
       {form.problem && <Alert variant='destructive' title={form.problem} />}
       <TextField
         name='name'

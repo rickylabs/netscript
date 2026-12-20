@@ -1,0 +1,111 @@
+/** A change that the assistant proposes. Nothing happens before the person approves it. */
+import { Button } from '@app/components/ui/mod.ts';
+import { Facts } from '@app/components/ui/facts.tsx';
+import { Markdown } from '@app/components/ui/markdown.tsx';
+import { ToolApprovalCard } from '@app/components/ui/tool-approval-card.tsx';
+import { PROPOSALS, scheduleText } from '@app/lib/chat-texts.ts';
+import { dateText } from '@app/lib/format.ts';
+import { appRoutes } from '@app/router.ts';
+import type {
+  Action,
+  PlanTaskActionInput,
+  SaveNoteActionInput,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+
+/** Where the forms of a chat go: to a page, or to a part of the open page with JavaScript. */
+export interface FormTarget {
+  readonly page: string;
+  readonly changes?: string;
+}
+
+/** Without JavaScript, the browser sends a form to the page. */
+export const formTarget = ({ page, changes }: FormTarget) => ({
+  method: 'post' as const,
+  action: page,
+  ...(changes ? { 'f-partial': changes } : { 'f-client-nav': false }),
+});
+
+const STATES = {
+  pending: 'pending',
+  done: 'approved',
+  refused: 'rejected',
+  expired: 'expired',
+} as const;
+
+/** What the person has to know before the decision. */
+function Details({ action, locale }: { action: Action; locale?: string }) {
+  if (action.toolName === 'save_note') {
+    const { body } = action.input as SaveNoteActionInput;
+    return (
+      <details class='proposal-text'>
+        <summary>Show the text</summary>
+        <Markdown>{body}</Markdown>
+      </details>
+    );
+  }
+  if (action.toolName === 'plan_task') {
+    const { message, schedule } = action.input as PlanTaskActionInput;
+    return (
+      <Facts align='start'>
+        <Facts.Row label='Message'>{message}</Facts.Row>
+        <Facts.Row label='When'>{scheduleText(schedule, locale)}</Facts.Row>
+      </Facts>
+    );
+  }
+  return null;
+}
+
+/** The address of what the proposal has created or changed. */
+function resultAddress({ status, targetId, toolName }: Action): string | undefined {
+  if (status !== 'done' || !targetId || toolName === 'delete_note') return undefined;
+  return toolName === 'plan_task'
+    ? appRoutes.task.href({ path: { task: targetId } })
+    : appRoutes.note.href({ path: { note: targetId } });
+}
+
+interface ProposalProps {
+  readonly action: Action;
+  readonly target: FormTarget;
+  readonly locale?: string;
+}
+
+export function Proposal({ action, target, locale }: ProposalProps) {
+  const { risk, effect } = PROPOSALS[action.toolName];
+  const result = resultAddress(action);
+  return (
+    <ToolApprovalCard
+      operation={action.title}
+      summary={effect}
+      state={STATES[action.status]}
+      risk={risk}
+      footnote={action.status === 'pending'
+        ? `You can decide until ${dateText(action.expiresAt, locale)}.`
+        : undefined}
+      actions={
+        <form {...formTarget(target)} class='form-actions'>
+          <Button type='submit' size='sm' variant='outline' name='refuse' value={action.id}>
+            Refuse
+          </Button>
+          <Button
+            type='submit'
+            size='sm'
+            variant={risk === 'high' ? 'destructive' : 'primary'}
+            name='approve'
+            value={action.id}
+          >
+            Approve
+          </Button>
+        </form>
+      }
+    >
+      <Details action={action} locale={locale} />
+      {result && (
+        <div>
+          <Button type='link' size='sm' variant='link' class='proposal-link' href={result}>
+            {action.toolName === 'plan_task' ? 'Open the task' : 'Open the note'}
+          </Button>
+        </div>
+      )}
+    </ToolApprovalCard>
+  );
+}

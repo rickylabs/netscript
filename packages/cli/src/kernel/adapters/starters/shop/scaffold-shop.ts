@@ -56,6 +56,8 @@ export async function scaffoldShop(
     ...starterVariables(options, service),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
+    streamPath: 'CHAT_STREAM_PATH',
+    streamPathModule: './contracts.ts',
   });
   for (const [route, through] of [['fulfil', 'job'], ['webhook', 'webhook']] as const) {
     await write(

@@ -368,7 +368,7 @@ archetypes.
 
 ## Archetype assignments for current packages
 
-Measured 2026-12-16. This table uses the same 48 top-level paths as the verdict table in
+Measured 2026-12-19. This table uses the same 49 top-level paths as the verdict table in
 [`10-codebase-verdict-and-handoff.md`](./10-codebase-verdict-and-handoff.md).
 
 | Path | Archetype |
@@ -379,6 +379,7 @@ Measured 2026-12-16. This table uses the same 48 top-level paths as the verdict 
 | `packages/auth-kv-oauth` | 2 — Integration |
 | `packages/auth-workos` | 2 — Integration |
 | `packages/bench` | 6 — CLI/Tooling |
+| `packages/charts` | 4 — DSL/Builder |
 | `packages/cli` | 6 — CLI/Tooling |
 | `packages/config` | 1 — Small Contract |
 | `packages/contracts` | 1 — Small Contract |
