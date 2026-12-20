@@ -1,0 +1,23 @@
+/* The fonts that the theme names. Their licenses are beside the files in `static/fonts/`. */
+
+@font-face {
+  font-family: 'Host Grotesk';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/host-grotesk-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Fragment Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/fragment-mono-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Fragment Mono';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/fragment-mono-400-italic.woff2') format('woff2');
+}
