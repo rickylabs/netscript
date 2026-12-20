@@ -2,9 +2,19 @@
   background: var(--ns-bloom-peach, var(--ns-muted));
   color: var(--ns-fg);
   font-weight: var(--ns-weight-body);
-  &[data-color='2'] { background: var(--ns-bloom-butter, var(--ns-muted)); }
-  &[data-color='3'] { background: var(--ns-bloom-sky, var(--ns-muted)); }
-  &[data-color='4'] { background: var(--ns-bloom-mint, var(--ns-muted)); }
-  &[data-color='5'] { background: var(--ns-bloom-surface-high, var(--ns-muted)); }
-  &[data-color='6'] { background: var(--ns-bloom-rose, var(--ns-muted)); }
+  &[data-color='2'] {
+    background: var(--ns-bloom-butter, var(--ns-muted));
+  }
+  &[data-color='3'] {
+    background: var(--ns-bloom-sky, var(--ns-muted));
+  }
+  &[data-color='4'] {
+    background: var(--ns-bloom-mint, var(--ns-muted));
+  }
+  &[data-color='5'] {
+    background: var(--ns-bloom-surface-high, var(--ns-muted));
+  }
+  &[data-color='6'] {
+    background: var(--ns-bloom-rose, var(--ns-muted));
+  }
 }

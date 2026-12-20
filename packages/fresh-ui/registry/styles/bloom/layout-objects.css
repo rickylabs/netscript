@@ -1,13 +1,15 @@
-/* Paper arcs stay behind the shell, including the open drawer on a phone. */
 .ns-dashboard[data-layout='dashboard'] {
   --ns-page-gutter: clamp(1rem, 5vw, 4rem);
   --ns-arc: var(--ns-bloom-line, var(--ns-border));
   background:
-    radial-gradient(circle at 92% -16rem, transparent 27.75rem, var(--ns-arc) calc(27.75rem + 1px), transparent calc(27.75rem + 2px)),
-    radial-gradient(circle at 59% 79rem, transparent 34rem, var(--ns-arc) calc(34rem + 1px), transparent calc(34rem + 2px)),
+    radial-gradient(circle at 92% -16rem, transparent 27.75rem, var(--ns-arc) calc(27.75rem + 1px),
+    transparent calc(27.75rem + 2px)),
+    radial-gradient(circle at 59% 79rem, transparent 34rem, var(--ns-arc) calc(34rem + 1px),
+    transparent calc(34rem + 2px)),
     var(--ns-bg);
 
-  & > .ns-dashboard__content, & .ns-dashboard__main > .ns-dashboard__content {
+  & > .ns-dashboard__content,
+  & .ns-dashboard__main > .ns-dashboard__content {
     max-width: 88rem;
   }
   & > .ns-dashboard__topbar {
@@ -20,7 +22,6 @@
   }
 }
 
-/* In automatic navigation the links share the top row with search. */
 @media (min-width: 1025px) {
   .ns-dashboard[data-layout='dashboard'][data-sidebar-presentation='auto'] {
     grid-template-columns: minmax(0, 1fr) auto;

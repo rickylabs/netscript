@@ -9,5 +9,7 @@
     outline-offset: 2px;
     box-shadow: none;
   }
-  &[data-invalid='true'] { border: 1.5px solid var(--ns-bloom-error, var(--ns-destructive)); }
+  &[data-invalid='true'] {
+    border: 1.5px solid var(--ns-bloom-error, var(--ns-destructive));
+  }
 }

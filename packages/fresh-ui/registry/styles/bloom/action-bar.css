@@ -5,11 +5,19 @@
   color: var(--ns-primary-fg);
   border-radius: var(--ns-radius-full);
   box-shadow: 0 12px 32px -8px var(--ns-shadow-color);
-  & > .ns-action-bar__bar { color: inherit; }
+  & > .ns-action-bar__bar {
+    color: inherit;
+  }
   & > .ns-action-bar__bar,
-  & [data-part='actions'] { display: contents; }
-  & .ns-btn[data-variant='ghost'] { color: inherit; }
-  & .ns-btn:focus-visible { outline-color: currentColor; }
+  & [data-part='actions'] {
+    display: contents;
+  }
+  & .ns-btn[data-variant='ghost'] {
+    color: inherit;
+  }
+  & .ns-btn:focus-visible {
+    outline-color: currentColor;
+  }
   & [data-part='main'] .ns-btn {
     background: var(--ns-bloom-peach, var(--ns-card));
     color: var(--ns-fg);

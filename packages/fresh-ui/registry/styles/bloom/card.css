@@ -13,7 +13,9 @@
   &:has(> .ns-responsive-table) {
     border-radius: 0;
     background: transparent;
-    & > :is(.ns-card__header, .ns-card__footer) { padding-inline: var(--ns-space-1); }
+    & > :is(.ns-card__header, .ns-card__footer) {
+      padding-inline: var(--ns-space-1);
+    }
   }
 }
 
@@ -43,7 +45,12 @@
     & .ns-btn[data-variant='ghost'] {
       border-color: var(--ns-bloom-control-outline, var(--ns-border-strong));
     }
-    & .ns-btn[type='submit'] { flex: 1; justify-content: space-between; }
-    & [role='status']:not(:empty) { flex-basis: 100%; }
+    & .ns-btn[type='submit'] {
+      flex: 1;
+      justify-content: space-between;
+    }
+    & [role='status']:not(:empty) {
+      flex-basis: 100%;
+    }
   }
 }

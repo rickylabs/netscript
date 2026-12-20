@@ -24,7 +24,8 @@
     height: var(--ns-space-11);
     font-size: var(--ns-text-body);
   }
-  & strong, &[data-align='end'] {
+  & strong,
+  &[data-align='end'] {
     font: var(--ns-weight-body) clamp(1rem, 3.3cqi, 1.5rem) / 1.15 var(--ns-font-heading);
     letter-spacing: -0.03em;
   }

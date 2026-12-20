@@ -6,7 +6,6 @@
   }
 }
 
-/* Put the label inside the capsule. Wrapped labels add height to the field. */
 .ns-field[data-orientation='vertical']:not([data-form-fields] *):has(> .ns-field__control > :is(.ns-input, .ns-select):only-child) {
   & > .ns-label {
     grid-row: 1;
@@ -30,7 +29,8 @@
       & > .ns-select:not([multiple], [size], :disabled, [data-invalid='true']):dir(ltr) {
         --ns-input-pad-end: var(--ns-space-10);
         appearance: none;
-        background-image: linear-gradient(45deg, transparent 40%, currentColor 41% 59%, transparent 60%),
+        background-image: linear-gradient(45deg, transparent 40%, currentColor 41% 59%, transparent
+          60%),
           linear-gradient(-45deg, transparent 40%, currentColor 41% 59%, transparent 60%);
         background-size: 5px 5px;
         background-position: right 25px center, right 20px center;
@@ -39,7 +39,9 @@
     }
   }
   &[data-state='invalid'] {
-    & > .ns-label, & .ns-error-text, & .ns-field__error-icon {
+    & > .ns-label,
+    & .ns-error-text,
+    & .ns-field__error-icon {
       color: var(--ns-bloom-error, var(--ns-destructive-text));
     }
     & .ns-field__error-icon {
@@ -48,7 +50,9 @@
       top: var(--ns-space-5);
       pointer-events: none;
     }
-    & .ns-input { --ns-input-pad-end: var(--ns-space-12); }
+    & .ns-input {
+      --ns-input-pad-end: var(--ns-space-12);
+    }
     position: relative;
   }
 }

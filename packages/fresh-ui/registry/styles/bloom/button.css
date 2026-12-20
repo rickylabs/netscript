@@ -19,10 +19,15 @@
     opacity: calc(var(--ns-state-disabled-opacity, 38) / 100);
   }
   &[data-variant='primary']:not(:disabled, [aria-disabled='true']) {
-    &:hover { --ns-ink-opacity: var(--ns-state-hover-opacity, 8); }
-    &:active { --ns-ink-opacity: var(--ns-state-pressed-opacity, 12); }
+    &:hover {
+      --ns-ink-opacity: var(--ns-state-hover-opacity, 8);
+    }
+    &:active {
+      --ns-ink-opacity: var(--ns-state-pressed-opacity, 12);
+    }
     &:is(:hover, :active) {
-      background: color-mix(in srgb, var(--ns-primary-fg) calc(var(--ns-ink-opacity) * 1%), var(--ns-primary));
+      background: color-mix(in srgb, var(--ns-primary-fg) calc(var(--ns-ink-opacity) * 1%),
+        var(--ns-primary));
     }
   }
   &:focus-visible {
@@ -30,7 +35,6 @@
   }
 }
 
-/* A prominent action ends in a peach disc. Keep loading spinners in their own slot. */
 :is(.ns-page-header__actions, .ns-card__footer) .ns-btn[data-variant][data-size='md']:not([data-form-buttons] *, [data-icon]) {
   min-height: 52px;
   &[data-variant='primary']:has(> [data-part^='icon-'] > svg) {
