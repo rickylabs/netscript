@@ -1,8 +1,11 @@
 import {
   BRAND_RADIUS_PRESETS,
   isThemeGray,
+  THEME_AREA_SURFACES,
+  THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_INITIAL_SCHEMES,
   THEME_TINT_LEVELS,
 } from '@netscript/fresh-ui/token-config';
 import { z } from 'zod';
@@ -68,6 +71,10 @@ export const UiThemeSettingsSchema = z.object({
   ).optional(),
   tint: z.enum(THEME_TINT_LEVELS).optional(),
   ground: z.enum(THEME_GROUND_PRESETS).optional(),
+  sidebar: z.enum(THEME_AREA_SURFACES).optional(),
+  topbar: z.enum(THEME_AREA_SURFACES).optional(),
+  scheme: z.enum(THEME_INITIAL_SCHEMES).optional(),
+  errors: z.enum(THEME_ERROR_PALETTES).optional(),
   radius: z.enum(BRAND_RADIUS_PRESETS).optional(),
   font: z.string().min(1).optional(),
 }).strict();

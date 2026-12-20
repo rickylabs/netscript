@@ -8,6 +8,7 @@ export interface AppTheme {
     readonly language: string;
     readonly density: string;
     readonly flavor: string | null;
+    readonly scheme?: 'light' | 'dark';
   };
   readonly label: string;
   readonly fontImports: readonly string[];
@@ -29,11 +30,21 @@ export function themeFontImports(id: string): readonly string[] {
   return result;
 }
 
+const initialScheme: 'light' | 'dark' | undefined =
+  'scheme' in configured && (configured.scheme === 'light' || configured.scheme === 'dark')
+    ? configured.scheme
+    : undefined;
+
 /** Production routes depend only on the configured preset and font requests. */
 export function appTheme(): AppTheme {
   return {
     id: configured.id,
-    preset: configured,
+    preset: {
+      language: configured.language,
+      density: configured.density,
+      flavor: configured.flavor,
+      ...(initialScheme ? { scheme: initialScheme } : {}),
+    },
     label: themeLabel(configured.id),
     fontImports: themeFontImports(configured.id),
   };

@@ -388,3 +388,145 @@ Deno.test('#2869: ui:theme rejects symlinked assets/tokens.css before any outsid
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test('ui:theme supports sidebar, topbar, scheme, and errors, prints hints, and keeps app files unchanged without scheme', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const baseCss = await loadPresetCss('studio-cloud');
+  const basePresetJson = JSON.stringify(
+    {
+      version: 2,
+      id: 'studio-cloud',
+      language: 'studio',
+      flavor: 'cloud',
+      density: 'comfortable',
+    },
+    null,
+    2,
+  ) + '\n';
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  await fs.writeFile('/app/assets/tokens.css', baseCss);
+  await fs.writeFile('/app/assets/theme-preset.json', basePresetJson);
+  const oldAppShell =
+    "const THEME_INIT_SCRIPT = `(function(){var t;try{t=localStorage.getItem('ns-theme')}catch(e){}if(t!=='light'&&t!=='dark'){t=matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'}document.documentElement.setAttribute('data-scheme',t)})()`;\n";
+  const oldThemeLib =
+    'export function appTheme() { return { id: configured.id, preset: configured }; }\n';
+  await fs.writeFile('/app/routes/_app.tsx', oldAppShell);
+  await fs.writeFile('/app/lib/theme.ts', oldThemeLib);
+
+  const tokenEngine = new FreshUiTokenEngine();
+  const run = async (...args: string[]): Promise<string> => {
+    const lines: string[] = [];
+    await createUiThemeCommand({
+      installDependencies: { fs, tokenEngine },
+      resolveUiAppRoot: () => Promise.resolve('/app'),
+      print: (line) => lines.push(line),
+    }).parse(args);
+    return lines.join('\n');
+  };
+
+  // Without --scheme, assets/theme-preset.json stays byte-for-byte identical.
+  await run('--primary', '#0f7a5a', '--sidebar', 'dark', '--topbar', 'brand');
+  assertEquals(await fs.readFile('/app/assets/theme-preset.json'), basePresetJson);
+  assertEquals((await checkAppTokens({ root: '/app' }, { fs, tokenEngine })).pass, true);
+
+  // Brand color close to error color prints a hint with the command to change it.
+  const closeOut = await run('--primary', '#dc2626');
+  assertStringIncludes(closeOut, 'close to the error color');
+  assertStringIncludes(closeOut, 'netscript ui:theme --errors magenta');
+
+  // Switching errors to magenta resolves the closeness hint.
+  const resolvedOut = await run('--errors', 'magenta');
+  assert(
+    !resolvedOut.includes('close to the error color'),
+    'hint clears once error color separates',
+  );
+  assertStringIncludes(resolvedOut, 'errors: magenta');
+
+  // Setting --scheme writes theme-preset.json and prints a note for older _app.tsx without editing it.
+  const schemeOut = await run('--scheme', 'dark');
+  assertStringIncludes(schemeOut, 'scheme: dark');
+  assertStringIncludes(schemeOut, 'data-default-scheme={preset.scheme}');
+  assertEquals(
+    await fs.readFile('/app/routes/_app.tsx'),
+    oldAppShell,
+    '_app.tsx must not be edited',
+  );
+  assertEquals(
+    await fs.readFile('/app/lib/theme.ts'),
+    oldThemeLib,
+    'lib/theme.ts must not be edited',
+  );
+  assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).scheme, 'dark');
+
+  // Once the app uses the updated templates, the note disappears.
+  const newAppTemplate = await Deno.readTextFile(
+    new URL('../../assets/app/routes/_app.tsx.template', import.meta.url),
+  );
+  const newThemeTemplate = await Deno.readTextFile(
+    new URL('../../assets/app/lib/theme.ts.template', import.meta.url),
+  );
+  await fs.writeFile('/app/routes/_app.tsx', newAppTemplate);
+  await fs.writeFile('/app/lib/theme.ts', newThemeTemplate);
+  const updatedSchemeJson = JSON.parse(await run('--scheme', 'light', '--json'));
+  assertEquals(updatedSchemeJson.scheme, 'light');
+  assertEquals(updatedSchemeJson.schemeNote, undefined);
+  assertEquals(JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).scheme, 'light');
+
+  // Setting --scheme device removes the optional scheme field.
+  await run('--scheme', 'device');
+  assertEquals('scheme' in JSON.parse(await fs.readFile('/app/assets/theme-preset.json')), false);
+
+  // Invalid values fail with expected lists.
+  await assertRejects(() => run('--sidebar', 'glass'), Error, 'Invalid --sidebar');
+  await assertRejects(() => run('--topbar', 'glass'), Error, 'Invalid --topbar');
+  await assertRejects(() => run('--scheme', 'auto'), Error, 'Invalid --scheme');
+  await assertRejects(() => run('--errors', 'purple'), Error, 'Invalid --errors');
+});
+
+Deno.test('_app.tsx template THEME_INIT_SCRIPT respects visitor choice over scheme and scheme over OS', async () => {
+  const template = await Deno.readTextFile(
+    new URL('../../assets/app/routes/_app.tsx.template', import.meta.url),
+  );
+  const match = template.match(/const THEME_INIT_SCRIPT =\s*`([^`]+)`;/);
+  assert(match, 'THEME_INIT_SCRIPT constant must exist');
+  const script = match[1];
+
+  const evalInit = (options: {
+    saved?: string | null;
+    defaultScheme?: string | null;
+    osLight: boolean;
+  }): string | undefined => {
+    let applied: string | undefined;
+    const fn = new Function(
+      'document',
+      'localStorage',
+      'matchMedia',
+      script,
+    );
+    fn(
+      {
+        documentElement: {
+          getAttribute: (name: string) =>
+            name === 'data-default-scheme' ? (options.defaultScheme ?? null) : null,
+          setAttribute: (name: string, value: string) => {
+            if (name === 'data-scheme') applied = value;
+          },
+        },
+      },
+      { getItem: () => options.saved ?? null },
+      () => ({ matches: options.osLight }),
+    );
+    return applied;
+  };
+
+  // Visitor choice always wins.
+  assertEquals(evalInit({ saved: 'light', defaultScheme: 'dark', osLight: false }), 'light');
+  assertEquals(evalInit({ saved: 'dark', defaultScheme: 'light', osLight: true }), 'dark');
+  // Configured scheme wins over OS for a new visitor.
+  assertEquals(evalInit({ defaultScheme: 'dark', osLight: true }), 'dark');
+  assertEquals(evalInit({ defaultScheme: 'light', osLight: false }), 'light');
+  // Without configured scheme (`device`), OS decides.
+  assertEquals(evalInit({ osLight: true }), 'light');
+  assertEquals(evalInit({ osLight: false }), 'dark');
+});

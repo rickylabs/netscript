@@ -1,8 +1,11 @@
 import { Command } from '@cliffy/command';
 import {
   applyBrandTheme,
+  parseBrandAreaSurface,
+  parseBrandErrorPalette,
   parseBrandGrayPreset,
   parseBrandGroundPreset,
+  parseBrandInitialScheme,
   parseBrandRadiusPreset,
   parseBrandTintPreset,
 } from '../../../../kernel/application/tokens/apply-brand-theme.ts';
@@ -23,6 +26,10 @@ interface UiThemeCommandOptions {
   readonly gray?: string;
   readonly tint?: string;
   readonly ground?: string;
+  readonly sidebar?: string;
+  readonly topbar?: string;
+  readonly scheme?: string;
+  readonly errors?: string;
   readonly radius?: string;
   readonly font?: string;
   readonly reset?: boolean;
@@ -57,6 +64,16 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       '--ground <preset:string>',
       'How light the page and the cards are (white, soft, tinted, paper, or deep)',
     )
+    .option('--sidebar <surface:string>', 'Sidebar surface (page, light, dark, or brand)')
+    .option('--topbar <surface:string>', 'Top bar surface (page, light, dark, or brand)')
+    .option(
+      '--scheme <mode:string>',
+      'Initial color scheme for new visitors (device, light, or dark)',
+    )
+    .option(
+      '--errors <hue:string>',
+      'Error and destructive color hue (orange, crimson, or magenta)',
+    )
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option('--font <family:string>', 'Brand sans-serif font family or CSS stack')
     .option('--reset', 'Drop the settings of earlier runs and start from the theme', {
@@ -78,6 +95,18 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       const ground = options.ground !== undefined
         ? parseBrandGroundPreset(options.ground)
         : undefined;
+      const sidebar = options.sidebar !== undefined
+        ? parseBrandAreaSurface(options.sidebar, '--sidebar')
+        : undefined;
+      const topbar = options.topbar !== undefined
+        ? parseBrandAreaSurface(options.topbar, '--topbar')
+        : undefined;
+      const scheme = options.scheme !== undefined
+        ? parseBrandInitialScheme(options.scheme)
+        : undefined;
+      const errors = options.errors !== undefined
+        ? parseBrandErrorPalette(options.errors)
+        : undefined;
       const radius = options.radius !== undefined
         ? parseBrandRadiusPreset(options.radius)
         : undefined;
@@ -89,6 +118,10 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           gray,
           tint,
           ground,
+          sidebar,
+          topbar,
+          scheme,
+          errors,
           radius,
           font: options.font,
           reset: options.reset,
@@ -116,9 +149,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               gray: result.brand.gray,
               tint: result.brand.tint,
               ground: result.brand.ground,
+              sidebar: result.brand.sidebar,
+              topbar: result.brand.topbar,
+              scheme: result.settings.scheme,
+              errors: result.brand.errors,
               radius: result.brand.radius,
               font: result.brand.font,
               adjustments: result.brand.adjustments,
+              ...(result.errorColorHint ? { errorColorHint: result.errorColorHint } : {}),
+              ...(result.schemeNote ? { schemeNote: result.schemeNote } : {}),
               contrast: {
                 advisory: true,
                 checks: result.brand.contrast.checks,
@@ -152,8 +191,11 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         print(
           '  other shades, because these roles would have too little contrast with this color:',
         );
-        for (const { scheme, role, requested, applied, minimum } of result.brand.adjustments) {
-          print(`  - [${scheme}] --ns-${role}: ${applied} instead of ${requested} (${minimum}:1)`);
+        for (
+          const { scheme: s, area, role, requested, applied, minimum } of result.brand.adjustments
+        ) {
+          const scope = area ? `${s} ${area === 'topbar' ? 'top bar' : area}` : s;
+          print(`  - [${scope}] --ns-${role}: ${applied} instead of ${requested} (${minimum}:1)`);
         }
       }
       if (result.kept.length > 0) {
@@ -167,8 +209,14 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       if (result.brand.gray) print(`  gray: ${result.brand.gray}`);
       if (result.brand.tint) print(`  tint: ${result.brand.tint}`);
       if (result.brand.ground) print(`  ground: ${result.brand.ground}`);
+      if (result.brand.sidebar) print(`  sidebar: ${result.brand.sidebar}`);
+      if (result.brand.topbar) print(`  topbar: ${result.brand.topbar}`);
+      if (result.settings.scheme) print(`  scheme: ${result.settings.scheme}`);
+      if (result.brand.errors) print(`  errors: ${result.brand.errors}`);
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
+      if (result.errorColorHint) print(`  note: ${result.errorColorHint}`);
+      if (result.schemeNote) print(`  note: ${result.schemeNote}`);
       print(
         `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed (advisory best-effort static check — a pass does not guarantee rendered contrast).`,
       );
@@ -177,10 +225,13 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           `  warning: ${result.target} already had ${result.brand.contrast.failures.length} conflict(s) before this change. \`netscript tokens check\` fails until these are fixed:`,
         );
         for (const failure of result.brand.contrast.failures) {
+          const scope = failure.area
+            ? `${failure.scheme} ${failure.area === 'topbar' ? 'top bar' : failure.area}`
+            : failure.scheme;
           print(
             failure.reason
-              ? `  - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
-              : `  - [${failure.scheme}] ${failure.pair}: ${
+              ? `  - [${scope}] ${failure.pair}: ${failure.reason}`
+              : `  - [${scope}] ${failure.pair}: ${
                 failure.ratio.toFixed(2)
               }:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`,
           );
