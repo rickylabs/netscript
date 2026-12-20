@@ -149,11 +149,13 @@
 
 /* A surface can supply a checked fill for both quiet buttons. */
 :where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):where(:not(:disabled, [aria-disabled='true'])):hover {
-  background: var(--ns-button-quiet-hover, color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity, 4) * 1%),
+  background: var(--ns-button-quiet-hover, color-mix(in srgb, var(--ns-fg)
+    calc(var(--ns-state-hover-opacity, 4) * 1%),
     transparent));
 }
 :where(.ns-btn):is([data-variant='ghost'], [data-variant='outline']):where(:not(:disabled, [aria-disabled='true'])):active {
-  background: var(--ns-button-quiet-active, color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-pressed-opacity, 8) * 1%),
+  background: var(--ns-button-quiet-active, color-mix(in srgb, var(--ns-fg)
+    calc(var(--ns-state-pressed-opacity, 8) * 1%),
     transparent));
 }
 
@@ -326,13 +328,15 @@
   }
 
   & .ns-btn[data-size][data-variant='outline']:hover:not(:disabled):not([aria-disabled="true"]) {
-    background: var(--ns-button-quiet-hover, color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
+    background: var(--ns-button-quiet-hover, color-mix(in srgb, var(--ns-fg)
+      calc(var(--ns-state-hover-opacity) * 1%),
       transparent));
     border-color: var(--ns-border-hover);
   }
 
   & .ns-btn[data-size][data-variant='outline']:active:not(:disabled):not([aria-disabled="true"]) {
-    background: var(--ns-button-quiet-active, color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-pressed-opacity) * 1%),
+    background: var(--ns-button-quiet-active, color-mix(in srgb, var(--ns-fg)
+      calc(var(--ns-state-pressed-opacity) * 1%),
       transparent));
     border-color: var(--ns-border-hover);
   }
@@ -344,13 +348,15 @@
   }
 
   & .ns-btn[data-size][data-variant='ghost']:hover:not(:disabled):not([aria-disabled="true"]) {
-    background: var(--ns-button-quiet-hover, color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
+    background: var(--ns-button-quiet-hover, color-mix(in srgb, var(--ns-fg)
+      calc(var(--ns-state-hover-opacity) * 1%),
       transparent));
     color: var(--ns-fg);
   }
 
   & .ns-btn[data-size][data-variant='ghost']:active:not(:disabled):not([aria-disabled="true"]) {
-    background: var(--ns-button-quiet-active, color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-pressed-opacity) * 1%),
+    background: var(--ns-button-quiet-active, color-mix(in srgb, var(--ns-fg)
+      calc(var(--ns-state-pressed-opacity) * 1%),
       transparent));
     color: var(--ns-fg);
   }
