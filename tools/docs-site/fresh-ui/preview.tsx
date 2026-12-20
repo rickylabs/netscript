@@ -198,6 +198,7 @@ export async function start(
   /** Scroll to the part of the screen that the address names. */
   const showPart = (): void =>
     document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+  let opened = 0;
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
   const open = (target: string): void => {
     const [screen, part] = target.split('#');
@@ -207,10 +208,14 @@ export async function start(
     url.searchParams.set('component', screen);
     url.hash = part ?? '';
     history.replaceState(null, '', url);
-    const shown = update({ component: screen });
-    const id = latest;
-    // A later change of the screen scrolls by itself.
-    shown.then(() => id === latest && showPart()).catch(fail);
+    const id = ++opened;
+    update({ component: screen });
+    // Another theme can arrive before the screen is there, so this waits for the last update.
+    const shown = async (): Promise<void> => {
+      for (let last; last !== queue;) await (last = queue);
+      if (id === opened) showPart();
+    };
+    shown().catch(fail);
   };
   mount.addEventListener('click', (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');

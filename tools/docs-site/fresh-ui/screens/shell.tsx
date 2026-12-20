@@ -99,7 +99,7 @@ export function ShopShell(
           <Search
             class='shop-search'
             placeholder='Search'
-            aria-label='Search orders'
+            aria-label='Search orders, customers and commands'
             onOpen={() => navigate('command')}
           />
         }
@@ -157,6 +157,9 @@ export function Count({ children }: { children: Content }) {
   return <Badge variant='muted' dot={false}>{children}</Badge>;
 }
 
+/** An amount or a number does not break. An address can. */
+const isWord = (value: Content): boolean => typeof value === 'string' && !/\s/.test(value);
+
 /** Label and value in rows, as a description list. */
 export function Facts(
   { rows, total }: {
@@ -169,13 +172,13 @@ export function Facts(
       {rows.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd class={isWord(value) ? 'shop-num' : undefined}>{value}</dd>
         </div>
       ))}
       {total && (
         <div class='shop-facts__total'>
           <dt>{total[0]}</dt>
-          <dd>{total[1]}</dd>
+          <dd class={isWord(total[1]) ? 'shop-num' : undefined}>{total[1]}</dd>
         </div>
       )}
     </dl>
@@ -261,12 +264,12 @@ export function Pages(
         <Pagination.Link type='previous' disabled>
           <span class='shop-long'>Previous</span>
         </Pagination.Link>
-        <Pagination.Link href={href} current>1</Pagination.Link>
-        <Pagination.Link href={href}>2</Pagination.Link>
-        <Pagination.Link href={href}>3</Pagination.Link>
-        <Pagination.Ellipsis />
-        <Pagination.Link href={href}>{last}</Pagination.Link>
-        <Pagination.Link type='next' href={href}>
+        {[1, 2, 3].filter((page) => page <= last).map((page) => (
+          <Pagination.Link key={page} href={href} current={page === 1}>{page}</Pagination.Link>
+        ))}
+        {last > 4 && <Pagination.Ellipsis />}
+        {last > 3 && <Pagination.Link href={href}>{last}</Pagination.Link>}
+        <Pagination.Link type='next' href={href} disabled={last < 2}>
           <span class='shop-long'>Next</span>
         </Pagination.Link>
       </Pagination.Actions>

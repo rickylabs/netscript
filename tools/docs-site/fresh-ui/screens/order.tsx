@@ -76,7 +76,7 @@ function Order() {
             </Widget>
             <Widget title='Progress' icon='truck'>
               <Stepper
-                aria-label='Progress of the order'
+                aria-label='Order progress'
                 steps={[
                   {
                     id: 'ordered',

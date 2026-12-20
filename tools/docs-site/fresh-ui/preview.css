@@ -58,6 +58,9 @@ body:has(.shop-app) { padding: 0; }
 .shop-num, .shop-facts dd { font-variant-numeric: tabular-nums; }
 .shop-num { white-space: nowrap; }
 .shop-row > .ns-select { flex: none; inline-size: 7.5rem; }
+/* Without room for both, the list of choices stands below the name. */
+.shop-row:has(> .ns-select) { flex-wrap: wrap; }
+.shop-row:has(> .ns-select) > .shop-person { flex: 1 1 8.5rem; }
 .shop-person { display: inline-flex; font-size: var(--ns-text-sm); align-items: center; gap: var(--ns-space-3); min-width: 0; }
 .shop-person strong, .shop-person small, .shop-file small, .shop-sub { display: block; }
 .shop-person strong, .shop-file strong { font-weight: var(--ns-weight-strong); }
@@ -74,8 +77,9 @@ body:has(.shop-app) { padding: 0; }
 .shop-cover { color: inherit; text-decoration: none; }
 .shop-cover::after { position: absolute; inset: 0; content: ''; }
 .shop-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ns-space-2-5); margin: 0; font-size: var(--ns-text-sm); }
-.shop-facts dt { flex: none; color: var(--ns-muted-fg); }
+.shop-facts dt { min-width: 0; color: var(--ns-muted-fg); }
 .shop-facts dd { min-width: 0; margin: 0; text-align: end; }
+.shop-facts dd.shop-num { flex: none; }
 .shop-facts__total { padding-block-start: var(--ns-space-2-5); border-block-start: var(--ns-border-width) solid var(--ns-border-subtle); font-weight: var(--ns-weight-strong); }
 .shop-facts__total dt { color: inherit; }
 .ns-responsive-table__summary > .shop-facts { inline-size: min(280px, 100%); margin-inline-start: auto; }
@@ -106,8 +110,10 @@ body:has(.shop-app) { padding: 0; }
   .shop-widget[data-wide] { grid-column: auto; }
   .shop-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shop-states thead { display: none; }
-  .shop-states tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
-  .shop-states tbody th { grid-column: 1 / -1; }
+  .shop-states tbody, .shop-states tr { display: grid; }
+  .shop-states tr + tr { margin-block-start: var(--ns-space-3); padding-block-start: var(--ns-space-3); border-block-start: var(--ns-border-width) solid var(--ns-border-subtle); }
+  .shop-states td { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; }
+  .shop-states td::before { color: var(--ns-muted-fg); content: attr(data-label); }
 }
 @media (max-width: 640px) {
   .shop-command-layer { padding: var(--ns-space-4) var(--ns-space-3) 0; }

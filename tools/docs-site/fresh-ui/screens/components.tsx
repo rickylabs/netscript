@@ -80,13 +80,13 @@ function CustomerForm() {
       }
     >
       <FormField label='Name' name='name'>
-        <Input id='name' name='name' value='Elena García' iconStart={<Icon name='user' />} />
+        <Input id='name' name='name' defaultValue='Elena García' iconStart={<Icon name='user' />} />
       </FormField>
       <FormField label='Email' name='email' error='Enter a complete email address.'>
         <Input
           id='email'
           name='email'
-          value='elena.garcia'
+          defaultValue='elena.garcia'
           error
           iconStart={<Icon name='mail' />}
         />
@@ -235,7 +235,7 @@ function ProductTable() {
       />
       <Card.Footer>
         <Pages
-          label='Pages of products'
+          label='Product pages'
           meta={`${PRODUCTS.length} of ${PRODUCT_TOTAL}`}
           href={screenHref('components#products')}
           last={Math.ceil(PRODUCT_TOTAL / PRODUCTS.length)}
@@ -284,7 +284,7 @@ function RefundDialog() {
         }}
         triggerLabel='Open as a dialog'
         title='Refund the cutlery set?'
-        description='SO-10476. Noah Baumann gets the money back in 3 to 5 days.'
+        description='SO-10476. Noah Baumann gets the money back in 3 to 5 working days.'
         mediaIcon={<Icon name='undo' size='1.25em' />}
         summary={
           <Facts
@@ -301,7 +301,7 @@ function RefundDialog() {
   );
 }
 
-/** Closed, it stands on the page through `preview.css`. Its button opens it as a real menu. */
+/** Closed, it stands on the page through `preview.css` as a picture. Its button opens a real menu. */
 function OrderMenu() {
   const [open, setOpen] = useState(false);
   const [mine, setMine] = useState(true);
@@ -312,7 +312,11 @@ function OrderMenu() {
           <ActionMenu.Trigger class='ns-btn' data-variant='outline' data-size='md'>
             Actions <Icon name='chevron-down' size={16} />
           </ActionMenu.Trigger>
-          <ActionMenu.Content class='ns-menu-items__content' aria-label='Actions for SO-10479'>
+          <ActionMenu.Content
+            class='ns-menu-items__content'
+            aria-label='Actions for SO-10479'
+            inert={!open}
+          >
             <MenuItems
               onClose={() => setOpen(false)}
               items={[
@@ -334,7 +338,7 @@ function OrderMenu() {
           </ActionMenu.Content>
         </ActionMenu.Root>
       </div>
-      <Person name={mine ? 'Nora Keller' : 'Nobody'} detail='Packs this order' />
+      <Person name={mine ? 'Nora Keller' : 'Not assigned'} detail='Packing' />
     </Widget>
   );
 }
@@ -363,7 +367,7 @@ function Messages() {
         Elena García, SO-10477, $56.00.
       </InlineNotice>
       <InlineNotice variant='info' title='Enamel pot: 40 arrive on 9 December'>
-        Nobody can order it before that day.
+        Customers can order it from that day.
       </InlineNotice>
     </Widget>
   );
@@ -374,7 +378,9 @@ function NotificationSettings() {
     <Widget title='Notifications' icon='mail'>
       <Switch defaultChecked description='An email for each order'>New orders</Switch>
       <Switch defaultChecked description='When fewer than 5 are left'>Low stock</Switch>
-      <Switch defaultChecked description='At once, also by text message'>Failed payments</Switch>
+      <Switch defaultChecked description='Immediately, also as a text message'>
+        Failed payments
+      </Switch>
       <Switch description='Monday at 08:00'>Weekly report</Switch>
     </Widget>
   );
@@ -411,7 +417,7 @@ function ProductFilter() {
 const FILES = [
   ['products.csv', '148 of 231 rows', 64, 'primary'],
   ['customers.csv', '412 rows added', 100, 'success'],
-  ['prices.csv', 'Row 69 has no price', 30, 'destructive'],
+  ['prices.csv', 'Row 69 of 231 has no price', 30, 'destructive'],
 ] as const;
 
 function FileImport() {
@@ -455,7 +461,7 @@ function NewOrder() {
       }
     >
       <Stepper
-        aria-label='Steps of the order'
+        aria-label='Order steps'
         steps={[
           { id: 'customer', title: 'Customer', status: 'complete' },
           { id: 'products', title: 'Products', status: 'complete' },
@@ -519,7 +525,7 @@ function Returns() {
   return (
     <Widget title='Returns' icon='undo' wide='of-two'>
       <EmptyState heading='No open returns'>
-        <p>A new return appears here.</p>
+        <p>New returns appear here.</p>
         <Button variant='outline' icon={<Icon name='plus' size={16} />}>Create a return</Button>
       </EmptyState>
     </Widget>
@@ -545,34 +551,30 @@ function States() {
         <tbody>
           <tr>
             <th scope='row'>Buttons</th>
-            <td>
-              <div class='shop-buttons'>
-                <Button size='sm'>Save</Button>
-                <Button size='sm' variant='outline'>Print</Button>
-              </div>
-            </td>
-            <td>
-              <Button size='sm' variant='destructive'>Delete</Button>
-            </td>
-            <td>
-              <div class='shop-buttons'>
-                <Button size='sm' disabled>Save</Button>
-                <Button size='sm' variant='outline' disabled>Print</Button>
-              </div>
-            </td>
+            {states.map(({ label, error, disabled }) => (
+              <td key={label} data-label={label}>
+                {error ? <span class='shop-sub'>None</span> : (
+                  <div class='shop-buttons'>
+                    <Button size='sm' disabled={disabled}>Save</Button>
+                    <Button size='sm' variant='outline' disabled={disabled}>Print</Button>
+                    <Button size='sm' variant='destructive' disabled={disabled}>Delete</Button>
+                  </div>
+                )}
+              </td>
+            ))}
           </tr>
           <tr>
             <th scope='row'>Field</th>
             {states.map(({ label, ...state }) => (
-              <td key={label}>
-                <Input aria-label={`Field, ${label}`} value='Cutlery set' {...state} />
+              <td key={label} data-label={label}>
+                <Input aria-label={`Field, ${label}`} defaultValue='Cutlery set' {...state} />
               </td>
             ))}
           </tr>
           <tr>
             <th scope='row'>Checkbox</th>
             {states.map(({ label, ...state }) => (
-              <td key={label}>
+              <td key={label} data-label={label}>
                 <Checkbox defaultChecked {...state}>In stock</Checkbox>
               </td>
             ))}
@@ -580,7 +582,7 @@ function States() {
           <tr>
             <th scope='row'>Switch</th>
             {states.map(({ label, ...state }) => (
-              <td key={label}>
+              <td key={label} data-label={label}>
                 <Switch defaultChecked {...state}>Online</Switch>
               </td>
             ))}
@@ -598,7 +600,7 @@ function Components() {
       <div class='shop-page'>
         <PageHeader
           title='Components'
-          description='Forms, lists, messages and dialogs of the shop'
+          description='Fifteen everyday tasks in the shop'
         />
         <div class='shop-grid'>
           <OrderSummary />

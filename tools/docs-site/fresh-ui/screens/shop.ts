@@ -129,7 +129,7 @@ export interface ShopTask {
 export const TASKS: readonly ShopTask[] = [
   {
     title: '3 payments overdue',
-    detail: '$18,240.00, oldest from 18 Nov',
+    detail: '$18,240.00, oldest from 18 November',
     icon: 'clock',
     tone: 'warning',
     screen: 'orders',

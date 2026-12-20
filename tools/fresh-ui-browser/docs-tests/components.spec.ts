@@ -880,11 +880,15 @@ test('the components screen shows an open dialog and menu that also work', async
 
   const menu = page.locator('.shop-still-menu .ns-menu-items__content');
   await expect(menu).toBeVisible();
+  await expect(menu).toHaveJSProperty('inert', true);
   const actions = page.getByRole('button', { name: 'Actions', exact: true });
   await actions.click();
   await expect(actions).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toHaveJSProperty('inert', false);
+  await expect(menu.getByRole('menuitem', { name: 'Edit order' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(actions).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toHaveJSProperty('inert', true);
 
   // An entry of the navigation leads to the part that shows it.
   await page.goto('assets/fresh-ui/screens/?component=orders');
@@ -897,6 +901,37 @@ test('the components screen shows an open dialog and menu that also work', async
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
   expect(new URL(page.url()).hash).toBe('#products');
   expect(errors).toEqual([]);
+});
+
+test('amounts and states keep their place in the theme with the widest text', async ({ page }) => {
+  await page.goto('assets/fresh-ui/screens/?component=components&theme=studio-atelier');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'components');
+  await page.evaluate(() => document.fonts.ready);
+  const broken = await page.locator('.shop-page').evaluate((root) => {
+    const lines = (node: Element): number => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return new Set([...range.getClientRects()].map(({ bottom }) => Math.round(bottom))).size;
+    };
+    const amounts = [...root.querySelectorAll('.shop-num')].filter((node) =>
+      lines(node) > 1 ||
+      node.getBoundingClientRect().right > node.parentElement!.getBoundingClientRect().right + 1
+    );
+    const cells = [...root.querySelectorAll('.shop-states td > *')].filter((node) =>
+      node.getBoundingClientRect().right > node.parentElement!.getBoundingClientRect().right + 1 ||
+      node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline'
+    );
+    return [...amounts, ...cells].map((node) => node.textContent);
+  });
+  expect(broken).toEqual([]);
+  // On a phone the name of the state stands beside each control, because the header is gone.
+  const named = await page.locator('.shop-states').evaluate((table) =>
+    getComputedStyle(table.querySelector('thead')!).display !== 'none' ||
+    [...table.querySelectorAll('td[data-label]')].every((cell) =>
+      getComputedStyle(cell, '::before').content === `"${cell.getAttribute('data-label')}"`
+    )
+  );
+  expect(named).toBe(true);
 });
 
 test('the command palette of the preview shows its whole placeholder', async ({ page }) => {

@@ -61,7 +61,7 @@ function Orders() {
           <OrderTable rows={rows} caption='Orders' />
           <Card.Footer>
             <Pages
-              label='Pages of orders'
+              label='Order pages'
               meta={`${rows.length} of ${count}`}
               href={screenHref('orders')}
               last={Math.ceil(total / ORDERS.length)}

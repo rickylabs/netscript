@@ -91,7 +91,7 @@ export function OverviewPage({ data }: { data: OverviewData }) {
           <ChartBlock
             variant='bar'
             unit='k'
-            aria-label='Revenue by category in thousand USD'
+            aria-label='Revenue by category in thousands of USD'
             data={data.categories.map((entry) => ({
               ...entry,
               value: Math.round(entry.value / 1000),
