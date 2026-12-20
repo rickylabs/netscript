@@ -1407,13 +1407,17 @@ body > .docs-header {
   color: inherit;
   border: 0;
 }
-.docs-sheet__head,
-.docs-theme-choice {
+.docs-sheet__head {
   display: flex;
   justify-content: space-between;
 }
+.docs-theme-choice {
+  margin: 0;
+  width: fit-content;
+}
 .docs-theme-choice input {
-  appearance: auto;
+  min-height: 0;
+  padding: 0;
 }
 .docs-menu__groups :is(summary,a) {
   display: block;

@@ -129,6 +129,7 @@ function PageLinks({ site, page, group }: FrameProps & { group: ContentsGroup })
           <a
             href={pageAddress(site.baseUrl, key)}
             aria-current={key === page?.key ? 'page' : undefined}
+            class={key === page?.key ? 'docs-raised' : undefined}
           >
             {title}
           </a>

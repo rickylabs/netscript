@@ -63,8 +63,6 @@ await buildSearch(site, DIST_DIR);
 
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
-  // The interactive builder has its own payload policy in tools/docs-site/fresh-ui.
-  if (key === 'create') continue;
   const page = join(key, 'index.html');
   const weight = await weighPage(DIST_DIR, page, site.baseUrl);
   assertPageWeight(page, weight);

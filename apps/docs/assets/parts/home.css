@@ -2,23 +2,11 @@ main:has(> .home) {
   padding: 0 clamp(40px,5.56vw,80px);
 }
 .home {
-  --panel: #f3f4f3;
-  --line: #d6d9db;
-  --hot: #c2380c;
-  --tint: #fff1eb;
-  --surface: white;
   --muted: var(--ns-muted-fg);
-  --rule: 1px solid var(--line);
+  --rule: 1px solid var(--ns-depth-edge);
   --mono: var(--ns-font-mono);
   font-size: 17px;
   line-height: 1.5;
-}
-&[data-scheme=dark] .home {
-  --panel: #17191b;
-  --line: #33383d;
-  --hot: #ff8c63;
-  --tint: #381f16;
-  --surface: #22262b;
 }
 .home * {
   min-width: 0;
@@ -42,14 +30,14 @@ main:has(> .home) {
 .home p {
   color: var(--muted);
 }
-.home a,
+.home a:where(:not(.docs-button)),
 .home button,
 .home select {
   color: inherit;
   font: 500 15px/22px var(--ns-font-sans);
   text-decoration: none;
 }
-.home a,
+.home a:where(:not(.docs-button)),
 .home-command,
 .actions,
 .place-head,
@@ -63,9 +51,12 @@ main:has(> .home) {
   align-items: center;
   gap: 8px;
 }
-.home a:hover {
+.home a:not(.docs-button):hover {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+.home :is(button,select) {
+  border-radius: 0;
 }
 .home button {
   border: 0;
@@ -105,6 +96,14 @@ main:has(> .home) {
 .home-command {
   font: 14px/20px var(--mono);
   gap: 14px;
+  padding: 9px 12px;
+}
+.home-command,
+.placement [role=tablist],
+.example pre,
+.tab-bar {
+  background: var(--ns-depth-well);
+  box-shadow: inset 0 3px var(--ns-depth-wall-top), inset -3px 0 var(--ns-depth-wall-right);
 }
 .home-command pre {
   white-space: pre-wrap;
@@ -116,9 +115,6 @@ main:has(> .home) {
 .home-hero > div .home-command {
   max-width: 556px;
   margin: 42px 0 17px;
-  background: var(--panel);
-  border: var(--rule);
-  border-radius: 7px;
   padding: 0 11px 0 16px;
   min-height: 54px;
 }
@@ -127,25 +123,11 @@ main:has(> .home) {
 }
 .actions a {
   justify-content: center;
-  border: 1px solid var(--ns-depth-edge);
-  border-radius: 6px;
-  background: var(--panel);
-  padding: 0 27px;
-  min-height: 48px;
-}
-.actions a:first-child {
-  background: var(--ns-fg);
-  color: var(--ns-bg);
-  border-color: transparent;
-}
-.actions a:last-child svg {
-  display: none;
 }
 .panel,
 .areas section:first-child {
-  border: var(--rule);
-  border-radius: 9px;
-  background: var(--panel);
+  border: 1px solid var(--ns-border-control);
+  background: var(--ns-depth-plate);
 }
 .placement {
   align-self: start;
@@ -158,22 +140,17 @@ main:has(> .home) {
 }
 .placement [role=tablist] {
   padding: 3px;
-  gap: 4px;
-  border: var(--rule);
-  border-radius: 7px;
-  background: var(--ns-code-bg);
+  gap: 2px;
 }
 .placement button[role=tab] {
   font-size: 14px;
-  padding: 4px 16px;
+  padding: 6px 16px;
   color: var(--muted);
-  border: 1px solid transparent;
 }
 .placement button[role=tab][aria-selected=true] {
-  background: var(--ns-depth-hover);
-  border-color: var(--ns-depth-edge);
+  background: var(--ns-depth-plate);
+  box-shadow: 0 0 0 1px var(--ns-depth-control);
   color: var(--ns-fg);
-  border-radius: 4px;
 }
 .caller {
   padding: 20px 23px 22px;
@@ -192,13 +169,13 @@ main:has(> .home) {
   grid-template-columns: 1fr 24% 1fr;
   position: relative;
   padding: 24px 23px;
-  background: var(--ns-code-bg);
+  background: var(--ns-bg);
+  border-block: var(--rule);
 }
 .enclosure,
 .place-diagram:not([data-separate])::before {
-  border: 1px dashed var(--ns-depth-edge);
-  background: var(--panel);
-  border-radius: 6px;
+  border: 1px dashed var(--ns-depth-control);
+  background: var(--ns-depth-plate);
 }
 .place-diagram:not([data-separate])::before {
   content: '';
@@ -228,22 +205,29 @@ main:has(> .home) {
 .place-diagram:not([data-separate]) .enclosure:last-child {
   padding-inline: 0 24px;
 }
-.node,
+/* Box in drawings/shapes.tsx has 4px sides, 1px away from the face. */
 .home .node {
+  --side: 4px;
   height: 54px;
   font-size: 15px;
   font-weight: 500;
   justify-content: center;
-  border-radius: 6px;
-  background: var(--surface);
-  border: 1px solid var(--ns-depth-edge);
+  background: var(--ns-depth-plate);
+  border: 1px solid var(--ns-depth-control);
 }
-.home .active {
-  color: var(--hot);
+.node::before {
+  top: -1px;
+  left: -6px;
+  height: calc(100% + 6px);
+}
+.node::after {
+  top: calc(100% + 2px);
+  width: calc(100% + 6px);
 }
 .home .node.active {
-  background: var(--tint);
-  border-color: var(--hot);
+  --docs-left: var(--ns-depth-left-signal);
+  --docs-bottom: var(--ns-depth-bottom-signal);
+  border-color: var(--ns-fg);
 }
 .home .edge {
   position: relative;
@@ -259,14 +243,16 @@ main:has(> .home) {
   bottom: calc(50% + 8px);
 }
 .home .edge svg {
+  width: calc(100% - 22px);
+  margin-right: 5px;
   stroke: var(--ns-depth-control);
   stroke-width: 1.5;
   fill: none;
 }
 .home .edge.active,
 .home .edge.active svg {
-  color: var(--hot);
-  stroke: var(--hot);
+  color: var(--ns-depth-left-signal);
+  stroke: var(--ns-depth-left-signal);
   stroke-width: 2.5;
 }
 .placement .edge {
@@ -276,7 +262,7 @@ main:has(> .home) {
   color: var(--ns-fg);
 }
 .placement .home-command {
-  margin: 18px 18px 0 23px;
+  margin: 18px 23px 0;
   gap: 11px;
   font-size: 13px;
 }
@@ -333,6 +319,9 @@ main:has(> .home) {
   justify-content: space-between;
   padding-right: 15px;
 }
+.areas a:hover {
+  color: var(--ns-fg);
+}
 .areas a::after {
   content: '';
   width: 6px;
@@ -387,13 +376,13 @@ main:has(> .home) {
 .tab-bar button[role=tab] {
   height: 100%;
   padding: 3px 16px 0;
-  border-radius: 0;
   border-bottom: 2px solid transparent;
   color: var(--muted);
 }
 .tab-bar button[aria-selected=true] {
-  color: var(--hot);
-  border-color: currentColor;
+  color: var(--ns-fg);
+  background: var(--ns-depth-plate);
+  border-color: var(--ns-brand);
 }
 .home [role=tab]:hover {
   color: var(--ns-fg);
@@ -437,7 +426,6 @@ main:has(> .home) {
   min-height: 380px;
 }
 .example pre {
-  background: var(--ns-code-bg);
   font: 14px/23px var(--mono);
   padding: 18px 0;
 }
@@ -464,7 +452,7 @@ main:has(> .home) {
 }
 .example [data-focus] {
   background: var(--ns-depth-focus-line);
-  border-radius: 0;
+  box-shadow: inset 3px 0 var(--ns-brand);
 }
 .example > div {
   display: flex;
@@ -530,7 +518,6 @@ main:has(> .home) {
   .home-command > svg,
   .caller svg,
   .node svg,
-  .areas section:first-child svg,
   .tab-bar > span {
     display: none;
   }
@@ -555,7 +542,6 @@ main:has(> .home) {
   }
   .place-diagram:not([data-separate]) .edge {
     margin-inline: -10px;
-    z-index: 1;
   }
   .place-diagram {
     padding: 16px 13px;
@@ -579,11 +565,9 @@ main:has(> .home) {
   .home .node {
     font-size: 13px;
     height: 44px;
-    background: var(--ns-depth-hover);
-    border-radius: 4px;
   }
   .placement .home-command {
-    margin: 12px 12px 0 17px;
+    margin: 12px 17px 0;
     font-size: 12px;
     color: var(--muted);
   }
@@ -652,6 +636,7 @@ main:has(> .home) {
   }
   .path .edge > svg {
     width: 14px;
+    margin-right: 0;
   }
   .views {
     padding-inline: 22px;
@@ -749,6 +734,7 @@ main:has(> .home) {
     gap: 10px;
   }
   .actions a {
+    white-space: normal;
     padding: 0 6px;
     flex: 1.55;
     text-align: center;
@@ -856,13 +842,13 @@ main:has(> .home) {
     height: 100%;
     background: none;
     border: 0;
-    border-radius: 0;
-    border-bottom: 2px solid var(--hot);
-    color: var(--hot);
+    padding: 0 32px 0 10px;
+    border-bottom: 2px solid var(--ns-brand);
+    color: var(--ns-fg);
     font-size: 14px;
   }
   .path-choice option {
-    background: var(--panel);
+    background: var(--ns-depth-plate);
     color: var(--ns-fg);
   }
   .path-choice svg {

@@ -3,6 +3,7 @@ import { Icon, type IconName } from '@netscript/fresh-ui/primitives';
 import type { Link, RootContent } from 'mdast';
 import type { VNode } from 'preact';
 import { type Block, type Page, textOf } from '../content/page.ts';
+import { ButtonLink } from './button.tsx';
 import { CopyButton } from './code/block.tsx';
 import { Markdown } from './markdown.tsx';
 
@@ -97,7 +98,7 @@ function Placement({ heading, blocks }: Part): VNode {
           <div class='place-diagram' data-separate={i === 1 || undefined}>
             <div class='enclosure'>
               <span>WEB APP</span>
-              <div class='node'>
+              <div class='docs-raised node'>
                 <Icon name='globe' size={16} />SDK client
               </div>
             </div>
@@ -106,7 +107,7 @@ function Placement({ heading, blocks }: Part): VNode {
             </div>
             <div class='enclosure'>
               {i === 1 && <span>MEMBERS SERVICE</span>}
-              <div class='node active'>
+              <div class='docs-raised node active'>
                 <Icon name='server' size={16} />Members
               </div>
             </div>
@@ -196,7 +197,7 @@ function Path({ heading, blocks }: Part): VNode {
             <a
               key={link.url}
               href={link.url}
-              class={(i % 2 ? 'edge' : 'node') + (i === 3 || i === 4 ? ' active' : '')}
+              class={(i % 2 ? 'edge' : 'docs-raised node') + (i === 3 || i === 4 ? ' active' : '')}
             >
               {i % 2 ? <Edge label={label} /> : (
                 <>
@@ -301,7 +302,15 @@ export function HomePage({ page }: { page: Page }): VNode {
           <Markdown nodes={[...title.nodes, ...lede.nodes]} />
           <Command node={command.nodes[0]} />
           <div class='actions'>
-            <Links node={buttons.nodes[0]} />
+            {links(buttons.nodes[0]).map((link, i) => (
+              <ButtonLink
+                key={link.url}
+                text={textOf(link.children)}
+                href={link.url}
+                primary={i === 0}
+                icon={i === 0 ? 'arrow-right' : undefined}
+              />
+            ))}
           </div>
         </div>
         <Placement {...placement} />

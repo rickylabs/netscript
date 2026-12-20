@@ -16,6 +16,31 @@ async function visit(page: Page, address = ''): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+// Chart points and rings encode data. Create illustrates the radius of other themes.
+async function expectSquareCorners(page: Page): Promise<void> {
+  const rounded = await page.locator('body *').evaluateAll((elements) =>
+    elements.flatMap((element) => {
+      if (
+        element.matches(
+          '[data-chart] i:is([data-part=dot],[data-part=point],[data-part=was]), ' +
+            '[data-form=ring] span[data-part=part], .ns-thumb i, span.ns-corner',
+        )
+      ) return [];
+      const style = getComputedStyle(element);
+      const corners = [
+        style.borderTopLeftRadius,
+        style.borderTopRightRadius,
+        style.borderBottomLeftRadius,
+        style.borderBottomRightRadius,
+      ];
+      return corners.some((corner) => corner.split(' ').some((r) => parseFloat(r) > 0))
+        ? [{ element: element.outerHTML.slice(0, 150), corners }]
+        : [];
+    })
+  );
+  expect(rounded, page.url() + ' at ' + page.viewportSize()?.width + 'px').toEqual([]);
+}
+
 async function expectAccessible(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(
@@ -26,27 +51,9 @@ async function expectAccessible(page: Page): Promise<void> {
 for (const address of PAGES) {
   test(`documentation home: /${address} fits each width`, async ({ page }) => {
     await visit(page, address);
-    const roundedStripes = await page.locator('body *').evaluateAll((elements) =>
-      elements.filter((element) => {
-        const style = getComputedStyle(element);
-        const rounded = [
-          style.borderTopLeftRadius,
-          style.borderTopRightRadius,
-          style.borderBottomLeftRadius,
-          style.borderBottomRightRadius,
-        ].some((r) => parseFloat(r) > 0);
-        const widths = [
-          style.borderLeftWidth,
-          style.borderRightWidth,
-          style.borderTopWidth,
-          style.borderBottomWidth,
-        ].map((w) => parseFloat(w));
-        return rounded && Math.max(...widths) > 1 && new Set(widths).size > 1;
-      }).map((element) => element.outerHTML.slice(0, 150))
-    );
-    expect(roundedStripes).toEqual([]);
     for (const width of [1440, 1200, 1024, 768, 360, 320]) {
       await page.setViewportSize({ width, height: 900 });
+      await expectSquareCorners(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width} px`)
         .toBeLessThanOrEqual(width);
     }
@@ -103,6 +110,7 @@ test(
     for (const width of phone ? [390] : [1440, 1024]) {
       await page.setViewportSize({ width, height: 900 });
       await visit(page);
+      await expectSquareCorners(page);
       const folder = process.env.DOCS_HOME_SCREENSHOTS;
       if (folder) {
         await page.screenshot({
@@ -126,6 +134,14 @@ test(
       if (width < 1200) {
         await expectAccessible(page);
         await page.keyboard.press('Escape');
+      }
+      const actions = page.locator('.actions a.docs-raised');
+      await expect(actions).toHaveCount(2);
+      await expect(page.locator('.actions [data-primary]')).toHaveCount(1);
+      for (const button of await actions.all()) {
+        await expect(button).toHaveCSS('width', '3px', { pseudo: 'before' });
+        await button.hover();
+        await expect(button).toHaveCSS('height', '6px', { pseudo: 'after' });
       }
       const command = page.locator('.home-hero > div .home-command');
       await command.getByRole('button').click();
@@ -220,6 +236,11 @@ test(
         if (width < 1200) await header.getByRole('link', { name: 'Menu' }).click();
         const nav = width < 1200 ? page.locator('#menu') : header.locator('.docs-header__inner');
         await expect(nav.locator('.docs-sections a:visible')).toHaveCount(6);
+        await expect(nav.locator('.docs-sections [aria-current]:visible')).toHaveCSS(
+          'border-bottom-width',
+          '3px',
+        );
+        await expectSquareCorners(page);
       }
     }
   },

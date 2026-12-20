@@ -172,7 +172,7 @@ Deno.test('the frame marks the page and its global section', async () => {
   assertStringIncludes(html, '<h2 aria-current="true">Jobs</h2>');
   assertStringIncludes(
     html,
-    '<a href="/docs/preview/a/" aria-current="page">Run a job</a>',
+    '<a href="/docs/preview/a/" aria-current="page" class="docs-raised">Run a job</a>',
   );
   const inside = [...html.matchAll(/href="(\/[^"#]*)/g)].map(([, address]) => address);
   assertEquals(

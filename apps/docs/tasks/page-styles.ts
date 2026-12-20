@@ -30,7 +30,7 @@ export function partsOf(page: Page): readonly string[] {
   }
   const isHome = page.frontMatter.type === 'home';
   const needed: readonly (readonly [file: string, needed: boolean])[] = [
-    ['button', drawings.has('order')],
+    ['button', isHome || drawings.has('order')],
     [FILE_TREE, parts.has('tree')],
     ['tree', parts.has('tree')],
     ['recovery', parts.has('recovery')],
