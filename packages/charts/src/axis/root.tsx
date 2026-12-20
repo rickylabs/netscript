@@ -1,9 +1,10 @@
-import type { RefObject, VNode } from 'preact';
+import type { VNode } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ENGLISH } from '../domain/messages.ts';
 import type { RootProps } from '../domain/root.ts';
 import type { LooseRow } from '../domain/rows.ts';
 import { createChartLink } from '../domain/state.ts';
+import { Heading } from '../figure/heading.tsx';
 import type { AxisRange } from '../model/chart-model.ts';
 import { columnsOf, leadText, linesOf, totalOf } from '../model/point.ts';
 import { findProblems, problemText } from '../model/problems.ts';
@@ -12,6 +13,7 @@ import { propsOf } from '../model/series.ts';
 import { textRows } from '../model/text-rows.ts';
 import { useChartId } from '../runtime/chart-id.ts';
 import { DEVELOPMENT, useAwake, warnInDevelopment } from '../runtime/environment.ts';
+import { useSameForm } from '../runtime/same-form.ts';
 import { useCurve, useMessages, useSharedSettings } from '../runtime/settings.ts';
 import { variables } from '../runtime/style.ts';
 import { type AxisContext, type HeldMark, heldMarks, places } from './create-mark.ts';
@@ -19,38 +21,12 @@ import { useLeaving } from './interaction/use-leaving.ts';
 import { useModel, type View } from './interaction/use-model.ts';
 import { useMotion } from './interaction/use-motion.ts';
 import { seriesMark } from './marks/series.tsx';
-import { Heading } from './parts/heading.tsx';
 import { legend } from './parts/legend.tsx';
 import { marked } from './parts/marked.tsx';
 import { axes, Plot } from './parts/plot.tsx';
 import { ValueTable } from './parts/value-table.tsx';
 import '../styles/base.sheet.ts';
 import '../styles/axis.sheet.ts';
-
-/**
- * Warn when an island chose another form than the server. Hydration keeps the attributes of the
- * server, so the marks of one form would get the styles of the other one.
- */
-function useSameForm(
-  root: RefObject<HTMLElement | null>,
-  title: string,
-  form: string | undefined,
-): void {
-  useEffect(() => {
-    const { current } = root;
-    if (!current || !form) return;
-    if (DEVELOPMENT && current.dataset.form !== form) {
-      warnInDevelopment(
-        title,
-        `The server drew the form "${current.dataset.form}", and the browser "${form}". Put ` +
-          '<ChartProvider> around every page and <ChartScope> around a deferred part, or set the ' +
-          'property form of this chart.',
-      );
-    }
-    // The figure keeps working: from here on, it has the form of the browser.
-    current.dataset.form = form;
-  }, []);
-}
 
 /**
  * The chart that holds marks. `createChart` gives it the type of a row.

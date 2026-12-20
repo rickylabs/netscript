@@ -170,7 +170,7 @@
 
 @scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
   /* A bar ends with a whole square in both directions. */
-  :scope .ns-plot [data-part='bar'] {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='bar'] {
     --wide: min(
       max(7.5px, round(down, min(var(--space) * 0.84, 3rem), 7.5px)) - 1.5px,
       var(--space)
@@ -181,7 +181,7 @@
 @scope (
   :is([data-chart-marks='squares'], [data-chart-marks='ticks'], [data-chart-marks='hatch'])
 ) to (:scope [data-chart-marks]) {
-  :scope .ns-plot [data-part='units'] > b {
+  :scope .ns-plot:where([data-chart='axes']) [data-part='units'] > b {
     mask:
       repeating-linear-gradient(90deg, transparent 0 0.9px, #000 0 calc(var(--z) - 0.9px),
       transparent 0 var(--z)),
@@ -191,7 +191,7 @@
   }
 }
 @scope ([data-chart-marks]:not([data-chart-marks='solid'])) to (:scope [data-chart-marks]) {
-  :scope .ns-plot {
+  :scope .ns-plot:where([data-chart='axes']) {
     [data-shape='slim'] > [data-part='bar'] {
       background: var(--stem);
       box-shadow: none;

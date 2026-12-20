@@ -1,5 +1,5 @@
 import type { ComponentChildren, VNode } from 'preact';
-import { DASH } from '../../model/axes/texts.ts';
+import { DASH } from '../model/axes/number-texts.ts';
 
 interface HeadingProps {
   readonly id: string;
