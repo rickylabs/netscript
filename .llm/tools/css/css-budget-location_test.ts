@@ -47,7 +47,7 @@ async function runBudgetFixture(
       'registry/theme/presets/ignored.css': theme,
     };
     const styles = [];
-    for (const style of ['cupertino', 'tonal']) {
+    for (const style of ['cupertino', 'tonal', 'fluent']) {
       const path = `registry/styles/${style}/sample.css`;
       const css = `.sample{--style:${style}}\n`;
       await Deno.mkdir(join(root, 'registry/styles', style), { recursive: true });
@@ -125,6 +125,7 @@ Deno.test('CSS inventory is independent of a checkout ancestor named theme', asy
     assertEquals(result.code, 0, result.output);
     assertStringIncludes(result.output, '"style-cupertino":{"files":1');
     assertStringIncludes(result.output, '"style-tonal":{"files":1');
+    assertStringIncludes(result.output, '"style-fluent":{"files":1');
     assertStringIncludes(result.output, '"componentCss":{"files":1');
   }
 });

@@ -1,0 +1,41 @@
+/* A settings group keeps its reading order when it runs out of room for two columns. */
+.ns-field-group:not([data-form-fields] *):has(> .ns-field, > [data-scope='switch']) {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ns-space-1);
+
+  & > .ns-field-group__legend {
+    font: var(--ns-weight-strong) var(--ns-text-body) / var(--ns-leading-body) var(--ns-font-label);
+    margin-block-end: var(--ns-space-2);
+  }
+
+  & > :is(.ns-field, .ns-choice) {
+    min-inline-size: 0;
+    padding: var(--ns-space-4);
+    background: var(--ns-card-bg);
+    border: 1px solid var(--ns-card-border);
+    border-radius: var(--ns-radius-control);
+  }
+  & :is(.ns-label, .ns-choice__label) {
+    font: var(--ns-text-body) / var(--ns-leading-body) var(--ns-font-label);
+  }
+
+  @container (width >= 23rem) {
+    & > .ns-field[data-orientation='vertical']:not(:has(.ns-textarea, .ns-field__counter)) {
+      grid-template-columns: minmax(0, 1fr) 50%;
+      align-items: center;
+      column-gap: var(--ns-space-4);
+      & > .ns-label {
+        grid-column: 1;
+        margin: 0;
+      }
+      & > .ns-field__control {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      &:has(> .ns-help-text, > .ns-field__error-row) > .ns-field__control {
+        grid-row: 1 / 3;
+      }
+    }
+  }
+}

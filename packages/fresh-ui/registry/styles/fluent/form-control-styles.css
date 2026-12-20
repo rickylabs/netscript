@@ -1,0 +1,40 @@
+:is(.ns-input, .ns-select, .ns-textarea):not(:disabled) {
+  --ns-component-input-height: var(--ns-space-8);
+  background: var(--ns-fluent-control-default, var(--ns-card));
+  border-color: var(--ns-fluent-stroke-control, var(--ns-border));
+  &:not(.ns-select) {
+    border-block-end-color: var(--ns-input-border);
+  }
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+  padding-block: var(--ns-space-1);
+
+  &:hover {
+    background: var(--ns-fluent-control-secondary, var(--ns-muted));
+  }
+  &:focus {
+    background: var(--ns-fluent-control-input-active, var(--ns-card));
+    border-block-end-color: var(--ns-primary);
+    box-shadow: inset 0 -1px var(--ns-primary);
+  }
+  &:is([data-invalid='true'], [aria-invalid='true']) {
+    border-color: var(--ns-destructive);
+    &:focus {
+      box-shadow: inset 0 -1px var(--ns-destructive);
+    }
+  }
+  @media (pointer: coarse), (width <= 40rem) {
+    --ns-component-input-height: var(--ns-space-11);
+  }
+  @media (forced-colors: active) {
+    &:focus {
+      outline: 2px solid Highlight;
+    }
+  }
+}
+.ns-select:not(:disabled) {
+  &:focus-visible {
+    outline: 2px solid var(--ns-ring);
+    outline-offset: 1px;
+  }
+}

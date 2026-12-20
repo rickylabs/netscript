@@ -1,0 +1,45 @@
+.ns-card.ns-stats-grid__card[data-variant='default'] > .ns-stats-grid__body {
+  gap: var(--ns-space-0-5);
+  padding-block: var(--ns-space-4);
+  align-content: start;
+
+  & .ns-stats-grid__label {
+    font: var(--ns-text-body) / var(--ns-leading-body) var(--ns-font-label);
+    letter-spacing: var(--ns-tracking-body);
+  }
+
+  & .ns-stats-grid__icon {
+    order: -1;
+    color: var(--ns-tone-text);
+  }
+
+  @container (width < 12rem) {
+    & .ns-stats-grid__delta {
+      display: block;
+    }
+  }
+  @container (width >= 12rem) {
+    & .ns-stats-grid__header {
+      display: contents;
+    }
+    & .ns-stats-grid__icon {
+      grid-row: 1 / 4;
+      align-self: start;
+      margin-inline-end: var(--ns-space-3);
+
+      & svg {
+        width: var(--ns-space-8);
+        height: var(--ns-space-8);
+      }
+    }
+    & :is(.ns-stats-grid__label, .ns-stats-grid__value, .ns-stats-grid__detail) {
+      grid-column: -2;
+    }
+  }
+}
+.ns-stats-grid__body:has(.ns-stats-grid__icon) {
+  grid-template-columns: auto minmax(0, 1fr);
+  & > * {
+    grid-column: 1 / -1;
+  }
+}

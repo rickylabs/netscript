@@ -1,0 +1,59 @@
+/* WinUI uses a lit edge instead of a drop shadow. */
+.ns-btn[data-variant] {
+  font-weight: var(--ns-weight-body);
+  box-shadow: none;
+  transform: none;
+
+  &[data-size='md'] {
+    min-height: var(--ns-space-8);
+    padding-block: var(--ns-space-1);
+    font-size: var(--ns-text-body);
+    line-height: var(--ns-leading-body);
+  }
+
+  &:is([data-variant='secondary'], [data-variant='outline']),
+  &:where(.ns-card__footer *)[data-variant='ghost']:has(+ [type='submit']) {
+    background: var(--ns-fluent-control-default, var(--ns-card));
+    border-color: var(--ns-fluent-stroke-control, var(--ns-border));
+    box-shadow: inset 0 1px var(--ns-fluent-elevation-control-top, transparent),
+      inset 0 -1px var(--ns-fluent-elevation-control-bottom, var(--ns-border));
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      background: var(--ns-button-quiet-hover, var(--ns-fluent-control-secondary, var(--ns-hover)));
+    }
+    &:active:not(:disabled, [aria-disabled='true']) {
+      background: var(--ns-button-quiet-active, var(--ns-fluent-control-tertiary, var(--ns-muted)));
+      box-shadow: none;
+    }
+  }
+
+  &[data-variant='primary'] {
+    border-color: var(--ns-fluent-stroke-on-accent, transparent);
+    box-shadow: inset 0 -1px var(--ns-fluent-elevation-accent-bottom, var(--ns-border));
+    &:is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
+      background: var(--ns-fluent-accent-disabled, var(--ns-muted));
+      color: var(--ns-fluent-text-on-accent-disabled, var(--ns-muted-fg));
+      opacity: 1;
+      box-shadow: none;
+      border-color: transparent;
+    }
+    &:active:not(:disabled, [aria-disabled='true']) {
+      background: color-mix(in srgb, var(--ns-primary) 88%, var(--ns-fg));
+      box-shadow: none;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ns-fluent-focus-outer, var(--ns-ring));
+    outline-offset: 1px;
+    box-shadow: 0 0 0 1px var(--ns-fluent-focus-inner, var(--ns-card));
+  }
+
+  @media (pointer: coarse), (width <= 40rem) {
+    &[data-size] {
+      min-height: var(--ns-space-11);
+    }
+    &[data-variant='primary'] {
+      min-height: var(--ns-space-12);
+    }
+  }
+}

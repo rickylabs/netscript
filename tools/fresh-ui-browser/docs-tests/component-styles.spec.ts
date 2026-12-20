@@ -42,7 +42,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
   await expect(order).toBeChecked();
   const note = frame.getByRole('textbox', { name: 'Internal note' });
   await note.fill('Leave with the concierge.');
-  for (const theme of ['cupertino', 'tonal', 'studio-utility']) {
+  for (const theme of ['cupertino', 'tonal', 'fluent', 'studio-utility']) {
     await pick(page, 'theme', theme);
     await expect(root).toHaveAttribute('data-preset', theme);
     const shared = theme === 'studio-utility';
@@ -50,6 +50,7 @@ test('changing the preset replaces its component sheets and keeps the selected o
     await expect(root).toHaveAttribute('data-component-style', style);
     await expect(frame.locator('.shop-shortcuts')).toBeVisible({ visible: theme === 'tonal' });
     await expect(frame.locator('.shop-editor-avatar')).toBeVisible({ visible: theme === 'tonal' });
+    await expect(frame.locator('.shop-editor-status')).toBeVisible({ visible: theme === 'fluent' });
     await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);
     await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));
@@ -425,3 +426,117 @@ for (const theme of ['cupertino', 'tonal']) {
     },
   );
 }
+
+test(
+  'Fluent keeps the editor beside the list only when both fit',
+  async ({ page }, info) => {
+    const phone = info.project.use.viewport!.width === 390;
+    if (!phone) await page.setViewportSize({ width: 1520, height: 1100 });
+    await page.goto('assets/fresh-ui/preview/?component=orders&theme=fluent');
+    const root = page.locator('html');
+    await expect(root).toHaveAttribute('data-preview-ready', 'orders');
+    await expect(root).toHaveAttribute('data-component-style', 'style-fluent');
+    await page.evaluate(() => document.fonts.ready);
+    const choice = page.getByRole('checkbox', { name: 'Select SO-10480' });
+    await choice.press('Space');
+    const row = page.locator('tbody tr[data-state=selected]');
+    await expect(row).toHaveCount(1);
+    const marker = await row.locator('td').first().evaluate((cell) => {
+      const style = getComputedStyle(cell, '::after');
+      return [style.width, style.height, style.backgroundColor];
+    });
+    expect(marker.slice(0, 2)).toEqual(['3px', phone ? '32px' : '16px']);
+    expect(marker[2]).not.toBe('rgba(0, 0, 0, 0)');
+    if (!phone) {
+      const nav = page.locator('[aria-current=page] .ns-dashboard__nav-marker');
+      await expect(nav).toHaveCSS('background-color', marker[2]);
+      await expect(nav).toHaveCSS('height', '16px');
+    }
+    const editor = page.getByRole('form', { name: 'Edit order SO-10480' });
+    const list = page.locator('.shop-orders');
+    const select = editor.getByRole('combobox', { name: 'Shipping method' });
+    const edge = await select.evaluate((el) => getComputedStyle(el).borderLeftColor);
+    await expect(select).toHaveCSS('border-bottom-color', edge);
+    await expect(editor.locator('.shop-editor-status')).toContainText(
+      'Shipped',
+    );
+    const warning = await page.locator('.ns-alert[data-variant=warning]')
+      .boundingBox();
+    const summary = await page.locator('.ns-stats-grid').boundingBox();
+    expect(warning!.y + warning!.height).toBeLessThan(summary!.y);
+    const table = (await list.boundingBox())!;
+    const form = (await editor.boundingBox())!;
+    if (phone) {
+      expect(form.y).toBeGreaterThan(table.y + table.height);
+      for (const toggle of await page.locator('.shop-tools .ns-toggle').all()) {
+        const box = (await toggle.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.x + box.width).toBeLessThanOrEqual(390);
+      }
+    } else {
+      expect(form.x).toBeGreaterThan(table.x + table.width);
+      expect(form.y).toBeLessThan(table.y);
+    }
+    const field = editor.getByRole('textbox', { name: 'Tracking number' });
+    await field.focus();
+    await expect(field).toHaveCSS('border-bottom-color', marker[2]);
+    await expect(field).toHaveCSS('box-shadow', /inset/);
+    const switches = editor.locator('.ns-switch__track');
+    await expect(switches.first()).toHaveCSS('width', '40px');
+    await expect(switches.first()).toHaveCSS('height', '20px');
+    const avatar = row.locator('.ns-avatar');
+    const color = await avatar.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(page.locator('.shop-item .ns-avatar').nth(2)).toHaveCSS(
+      'background-color',
+      color,
+    );
+    expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    await page.screenshot({
+      path: info.outputPath('fluent-orders.png'),
+      fullPage: true,
+    });
+    await field.fill('ZX-129');
+    if (!phone) {
+      await page.setViewportSize({ width: 1100, height: 900 });
+      const stacked = (await list.boundingBox())!;
+      expect((await editor.boundingBox())!.y).toBeGreaterThan(
+        stacked.y + stacked.height,
+      );
+    }
+    await page.locator('.shop-tools .ns-toggle').filter({ hasText: 'Shipped' })
+      .click();
+    await expect(field).toHaveValue('ZX-129');
+    await expect(avatar).toHaveCSS('background-color', color);
+  },
+);
+
+test('Fluent uses the chart palette and disabled accent brush', async ({ page }) => {
+  const root = page.locator('html');
+  const brush = (name: string) =>
+    root.evaluate((element, token) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(' + token + ')';
+      element.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, name);
+  await page.goto('assets/fresh-ui/preview/?component=overview&theme=fluent');
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  const ink = await brush('--ns-chart-1');
+  for (const bar of ['.ns-colchart__bar', '.ns-chart__bar']) {
+    await expect(page.locator(bar).first()).toHaveCSS('background-color', ink);
+  }
+  await page.goto('assets/fresh-ui/preview/?component=components&theme=fluent');
+  await expect(root).toHaveAttribute('data-preview-ready', 'components');
+  const disabled = page.locator('button[data-variant=primary]:disabled').filter(
+    { hasText: 'Save' },
+  );
+  await expect(disabled.first()).toHaveCSS(
+    'background-color',
+    await brush('--ns-fluent-accent-disabled'),
+  );
+  await expect(disabled.first()).toHaveCSS('opacity', '1');
+});

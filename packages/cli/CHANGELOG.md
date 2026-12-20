@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Switching component styles now updates stylesheets you installed on their own, such as
+  `form-control-styles`. If you edited a stylesheet, the command lists it and stops.
 - `init --from` creates one of three complete applications: `shop`, `assistant` and `analytics`.
   `init --list-starters` prints them. The earlier name `showcase` still selects `shop`.
 - `init --preset`, `ui:init --preset` and `ui:apply --preset` accept a theme code, which holds a theme,

@@ -985,7 +985,8 @@
         "language": "fluent",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-fluent"
       }
     }
   },
