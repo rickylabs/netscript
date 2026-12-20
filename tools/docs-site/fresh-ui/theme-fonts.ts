@@ -12,7 +12,7 @@
  *
  * @module
  */
-import { FONT_CATALOG } from '@netscript/fresh-ui/token-config';
+import { FONT_CATALOG, loadedFontWeights } from '@netscript/fresh-ui/token-config';
 import { fromFileUrl, join } from '@std/path';
 
 const ROOT = fromFileUrl(new URL('../../../', import.meta.url));
@@ -21,8 +21,6 @@ const MANIFEST = join(ROOT, 'packages/fresh-ui/registry/theme/fonts.json');
 export const THEME_FONTS: string = join(ROOT, 'docs/site/assets/fonts/themes');
 /** Committed output: one stylesheet per catalog font, samples, catalog-only WOFF2 files, licenses. */
 export const CATALOG_FONTS: string = join(ROOT, 'docs/site/assets/fonts/catalog');
-/** Preview weights requested for each catalog font stylesheet, where the family provides them. */
-export const CATALOG_PREVIEW_WEIGHTS: readonly number[] = [400, 500, 600, 700];
 /** Families the docs shell already hosts; the preview reuses those files. */
 const HOSTED: Readonly<Record<string, string>> = {
   'Host Grotesk': '../host-grotesk-latin.woff2',
@@ -40,7 +38,7 @@ export interface ThemeFont {
   readonly weights: readonly number[];
 }
 
-/** One catalog font entry with its id and the preview weights its stylesheet imports. */
+/** One catalog font with its id and the weights that an app loads. */
 export interface CatalogPreviewFont extends ThemeFont {
   readonly id: string;
 }
@@ -69,17 +67,14 @@ export async function themeFonts(): Promise<Map<string, ThemeFont[]>> {
   return new Map(Object.entries(imports).map(([id, urls]) => [id, parseFontImports(urls)]));
 }
 
-/** Preview fonts per catalog id, keeping weights 400, 500, 600 and 700 where they exist. */
+/** Preview fonts per catalog id, with the same weights as an app that chooses the font. */
 export function catalogPreviewFonts(): readonly CatalogPreviewFont[] {
-  return FONT_CATALOG.map((entry) => {
-    const weights = CATALOG_PREVIEW_WEIGHTS.filter((weight) => entry.weights.includes(weight));
-    return {
-      id: entry.id,
-      family: entry.family,
-      ...(entry.opticalSize ? { opticalSize: entry.opticalSize } : {}),
-      weights: weights.length > 0 ? weights : [entry.weights[0]],
-    };
-  });
+  return FONT_CATALOG.map((entry) => ({
+    id: entry.id,
+    family: entry.family,
+    ...(entry.opticalSize ? { opticalSize: entry.opticalSize } : {}),
+    weights: loadedFontWeights(entry),
+  }));
 }
 
 interface Subset {
@@ -105,7 +100,7 @@ async function latinSubsets(font: ThemeFont): Promise<Map<number, Subset>> {
   )).text();
   const subsets = new Map<number, Subset>();
   for (const [, body] of css.matchAll(/\/\* latin \*\/\s*@font-face \{([^}]+)\}/g)) {
-    const url = /url\((https:[^)]+\.woff2)\)/.exec(body)?.[1];
+    const url = /url\((https:[^)]+)\) format\('woff2'\)/.exec(body)?.[1];
     const weight = Number(/font-weight: (\d+);/.exec(body)?.[1]);
     const unicodeRange = /unicode-range: ([^;]+);/.exec(body)?.[1];
     if (url && weight && unicodeRange) subsets.set(weight, { url, unicodeRange });
@@ -117,15 +112,13 @@ async function latinSubsets(font: ThemeFont): Promise<Map<number, Subset>> {
 
 const slug = (family: string): string => family.toLowerCase().replaceAll(' ', '-');
 
-/** `@font-face` rules for one stylesheet, limited to the weights that it imports. */
-function fontFaces(
-  fonts: readonly ThemeFont[],
-  files: ReadonlyMap<string, { readonly file: string; readonly unicodeRange: string }>,
-): string {
-  return fonts.flatMap(({ family, weights }) =>
-    weights.map((weight) => {
-      const { file, unicodeRange } = files.get(`${family} ${weight}`)!;
-      return `@font-face {
+interface FontFile {
+  readonly file: string;
+  readonly unicodeRange: string;
+}
+
+const fontFace = (family: string, weight: string, { file, unicodeRange }: FontFile): string =>
+  `@font-face {
   font-family: '${family}';
   font-style: normal;
   font-weight: ${weight};
@@ -134,8 +127,24 @@ function fontFaces(
   unicode-range: ${unicodeRange};
 }
 `;
-    })
+
+/** `@font-face` rules for one theme, limited to the weights that its stylesheet imports. */
+function themeFaces(fonts: readonly ThemeFont[], files: ReadonlyMap<string, FontFile>): string {
+  return fonts.flatMap(({ family, weights }) =>
+    weights.map((weight) => fontFace(family, String(weight), files.get(`${family} ${weight}`)!))
   ).join('\n');
+}
+
+/** `@font-face` rules for one catalog font: one for each file, with the weights that it holds. */
+function catalogFaces(
+  { family, weights }: ThemeFont,
+  files: ReadonlyMap<string, FontFile>,
+): string {
+  const byFile = Map.groupBy(weights, (weight) => files.get(`${family} ${weight}`)!.file);
+  return [...byFile.values()].map((held) => {
+    const range = held.length > 1 ? `${held[0]} ${held.at(-1)}` : String(held[0]);
+    return fontFace(family, range, files.get(`${family} ${held[0]}`)!);
+  }).join('\n');
 }
 
 /** The characters of a sample: the name of the font, and the letters on its row. */
@@ -166,6 +175,14 @@ interface LicenseBundle {
   readonly apache?: string;
 }
 
+/** The copyright notices that the files of a family carry, from the metadata of Google Fonts. */
+async function fileNotices(path: string): Promise<string[]> {
+  const meta = await (await get(
+    `https://raw.githubusercontent.com/google/fonts/main/${path}/METADATA.pb`,
+  )).text();
+  return [...meta.matchAll(/copyright:\s*"([^"]+)"/g)].map(([, notice]) => notice);
+}
+
 /** Collect license texts and copyright notices for the given families (OFL 1.1 or Apache 2.0). */
 async function licenseFiles(families: readonly string[]): Promise<LicenseBundle> {
   let oflBody: string | undefined;
@@ -188,9 +205,10 @@ async function licenseFiles(families: readonly string[]): Promise<LicenseBundle>
       }
       oflBody ??= text.slice(start).trim();
       const notice = text.slice(0, start).split('\n').map((line) => line.trim())
-        .filter((line) => /^copyright/i.test(line)).join('\n');
-      if (!notice) throw new Error(`${family} has no copyright notice`);
-      oflNotices.push(`${family}\n${notice}`);
+        .filter((line) => /^copyright/i.test(line));
+      if (!notice.length) throw new Error(`${family} has no copyright notice`);
+      const all = new Set([...notice, ...await fileNotices(`ofl/${dir}`)]);
+      oflNotices.push(`${family}\n${[...all].join('\n')}`);
       continue;
     }
 
@@ -204,12 +222,9 @@ async function licenseFiles(families: readonly string[]): Promise<LicenseBundle>
         throw new Error(`${family} is not published under the Apache License 2.0`);
       }
       apacheBody ??= text;
-      const meta = await (await get(
-        `https://raw.githubusercontent.com/google/fonts/main/apache/${dir}/METADATA.pb`,
-      )).text();
-      const copyright = /copyright:\s*"([^"]+)"/.exec(meta)?.[1];
-      if (!copyright) throw new Error(`${family} has no copyright notice in METADATA.pb`);
-      apacheNotices.push(`${family}\n${copyright}`);
+      const notices = new Set(await fileNotices(`apache/${dir}`));
+      if (!notices.size) throw new Error(`${family} has no copyright notice in METADATA.pb`);
+      apacheNotices.push(`${family}\n${[...notices].join('\n')}`);
       continue;
     }
 
@@ -219,18 +234,16 @@ async function licenseFiles(families: readonly string[]): Promise<LicenseBundle>
   return {
     ...(oflNotices.length > 0
       ? {
-        ofl:
-          `The font files in this folder are licensed under the SIL Open Font License, Version 1.1.\n\n${
-            oflNotices.join('\n\n')
-          }\n\n${oflBody}\n`,
+        ofl: `The fonts listed here are licensed under the SIL Open Font License, Version 1.1.\n\n${
+          oflNotices.join('\n\n')
+        }\n\n${oflBody}\n`,
       }
       : {}),
     ...(apacheNotices.length > 0
       ? {
-        apache:
-          `The font files listed below are licensed under the Apache License, Version 2.0.\n\n${
-            apacheNotices.join('\n\n')
-          }\n\n${apacheBody}\n`,
+        apache: `The fonts listed here are licensed under the Apache License, Version 2.0.\n\n${
+          apacheNotices.join('\n\n')
+        }\n\n${apacheBody}\n`,
       }
       : {}),
   };
@@ -272,10 +285,9 @@ async function vendorThemeFonts(): Promise<void> {
     await Deno.mkdir(dir, { recursive: true });
   }
 
-  const themeFiles = new Map<string, { file: string; unicodeRange: string }>();
-  const catalogFiles = new Map<string, { file: string; unicodeRange: string }>();
+  const themeFiles = new Map<string, FontFile>();
+  const catalogFiles = new Map<string, FontFile>();
   const themeLicensed = new Set<string>();
-  const catalogLicensed = new Set<string>();
   let themeBytes = 0;
   let catalogBytes = 0;
 
@@ -308,7 +320,6 @@ async function vendorThemeFonts(): Promise<void> {
           await Deno.writeFile(join(THEME_FONTS, name), content);
         } else {
           catalogBytes += content.byteLength;
-          catalogLicensed.add(font.family);
           await Deno.writeFile(join(CATALOG_FONTS, name), content);
         }
         location = { dir, name };
@@ -327,12 +338,12 @@ async function vendorThemeFonts(): Promise<void> {
   }));
 
   for (const [id, fonts] of themes) {
-    await Deno.writeTextFile(join(THEME_FONTS, `${id}.css`), fontFaces(fonts, themeFiles));
+    await Deno.writeTextFile(join(THEME_FONTS, `${id}.css`), themeFaces(fonts, themeFiles));
   }
   for (const entry of catalog) {
     await Deno.writeTextFile(
       join(CATALOG_FONTS, `${entry.id}.css`),
-      fontFaces([entry], catalogFiles),
+      catalogFaces(entry, catalogFiles),
     );
   }
 
@@ -346,7 +357,8 @@ async function vendorThemeFonts(): Promise<void> {
     await Deno.writeTextFile(join(THEME_FONTS, 'APACHE-2.0.txt'), themeLicenses.apache);
   }
 
-  const catalogLicenses = await licenseFiles([...catalogLicensed].sort());
+  // `names.css` holds letters of every font, so every font is in the list.
+  const catalogLicenses = await licenseFiles(catalog.map(({ family }) => family).sort());
   if (catalogLicenses.ofl) {
     await Deno.writeTextFile(join(CATALOG_FONTS, 'OFL.txt'), catalogLicenses.ofl);
   }

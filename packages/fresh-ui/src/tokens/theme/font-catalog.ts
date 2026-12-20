@@ -112,6 +112,11 @@ export const FONT_CATALOG: readonly CatalogFont[] = [
 /** All catalog font identifiers, in catalog order. */
 export const THEME_FONT_IDS: readonly string[] = FONT_CATALOG.map(({ id }) => id);
 
+/** The fonts for the text of an app. Strong words need a bold weight, so a font without one is out. */
+export const TEXT_FONT_IDS: readonly string[] = FONT_CATALOG
+  .filter(({ weights }) => weights.some((weight) => weight >= 600))
+  .map(({ id }) => id);
+
 const BY_ID: ReadonlyMap<string, CatalogFont> = new Map(
   FONT_CATALOG.map((entry) => [entry.id, entry]),
 );
@@ -128,6 +133,14 @@ export function findCatalogFont(id: string): CatalogFont | undefined {
 /** Look up a catalog font by its Google Fonts family name (case-insensitive). */
 export function findCatalogFontByFamily(family: string): CatalogFont | undefined {
   return BY_FAMILY.get(family.trim().toLowerCase());
+}
+
+/**
+ * The weights that an app loads: every one that a theme or a component can ask for. The addresses of
+ * a family answer with one file for all of them, or the browser requests the weights in use.
+ */
+export function loadedFontWeights(entry: CatalogFont): readonly number[] {
+  return entry.weights.filter((weight) => weight >= 300 && weight <= 800);
 }
 
 /** Format a catalog font as a CSS `font-family` declaration value. */

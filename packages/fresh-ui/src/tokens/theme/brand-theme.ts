@@ -467,9 +467,10 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     );
   }
 
-  const fontImports = hasCatalogFont
-    ? resolveThemeFontImports({ ...resolved.light.customProps, ...layers.light.base })
-    : undefined;
+  const fontImports = resolveThemeFontImports(language, {
+    light: { ...resolved.light.customProps, ...layers.light.base },
+    dark: { ...resolved.dark.customProps, ...layers.dark.base },
+  });
 
   const changedTokens = [
     ...new Set(SCHEMES.flatMap((scheme) => Object.keys(layers[scheme].base))),

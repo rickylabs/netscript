@@ -444,20 +444,23 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   assertEquals(payload.labelFont, 'space-mono');
   assertEquals(payload.numberFont, 'geist-mono');
   assertEquals(payload.fontImports, [
-    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap',
-    'https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap',
-    'https://fonts.googleapis.com/css2?family=Newsreader:wght@700;800&display=swap',
-    'https://fonts.googleapis.com/css2?family=Space+Mono:wght@400&display=swap',
+    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Newsreader:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap',
   ]);
   const presetWithFonts = JSON.parse(await fs.readFile('/app/assets/theme-preset.json'));
   assertEquals(presetWithFonts.fontImports, payload.fontImports);
 
-  // tokens build preserves both the brand block and fontImports for the same preset.
+  // tokens build gives the same addresses again, whatever happened to the file that holds them.
+  const presetFile = '/app/assets/theme-preset.json';
+  const written = await fs.readFile(presetFile);
+  await fs.writeFile(presetFile, JSON.stringify({ id: 'studio-cloud', fontImports: ['old.css'] }));
   await buildAppTokens({ root: '/app' }, { fs, tokenEngine });
-  assertEquals(
-    JSON.parse(await fs.readFile('/app/assets/theme-preset.json')).fontImports,
-    payload.fontImports,
-  );
+  assertEquals(await fs.readFile(presetFile), written);
+  await fs.remove(presetFile);
+  await assertRejects(() => run('--body', 'figtree'), Error, 'Missing assets/theme-preset.json');
+  await fs.writeFile(presetFile, written);
 
   // Text output prints the applied font roles.
   const textOut = await run('--heading', 'instrument-serif');
@@ -474,15 +477,16 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   assertEquals([again.body, again.settings.font], ['inter', undefined]);
 
   // An app from before this setting keeps its own loader, so the command says what to write there.
-  assertEquals(again.warnings, []);
+  assertStringIncludes(again.warnings.join(), 'Add a stylesheet link for each address');
   const loader = '/app/lib/theme.ts';
-  await fs.writeFile(loader, 'export const imports = themeFontImports(configured.id);');
-  assertStringIncludes(
-    await run('--body', 'figtree'),
-    'lib/theme.ts does not load the chosen fonts',
-  );
-  await fs.writeFile(loader, 'configured.fontImports ?? themeFontImports(configured.id)');
-  assertEquals(JSON.parse(await run('--body', 'inter', '--json')).warnings, []);
+  const warn = async (code: string): Promise<string> => {
+    await fs.writeFile(loader, code);
+    return JSON.parse(await run('--body', 'inter', '--json')).warnings.join();
+  };
+  const old = 'return { fontImports: themeFontImports(configured.id) };';
+  assertStringIncludes(await warn(old), 'In appTheme(), replace the property fontImports with:');
+  assertStringIncludes(await warn(`// configured.fontImports ?? later\n${old}`), 'replace');
+  assertEquals(await warn('for (const address of theme.fontImports) load(address);'), '');
 
   // --font + --body is rejected with a clear message; unknown font ids list the catalog.
   await assertRejects(

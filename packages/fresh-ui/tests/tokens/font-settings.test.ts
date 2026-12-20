@@ -1,5 +1,12 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
-import { generateBrandTheme, THEME_FONT_IDS, TOKEN_PRESETS } from '../../tokens.ts';
+import {
+  generateBrandTheme,
+  preserveRebuiltTokensCss,
+  TEXT_FONT_IDS,
+  THEME_FONT_IDS,
+  TOKEN_PRESETS,
+} from '../../tokens.ts';
+import { belongsToTheme } from '../../src/tokens/theme/css-contrast.ts';
 import { resolveSegmentedSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
 import { primaryFontFamily, resolveCustomProperty } from '../../src/tokens/theme/font-roles.ts';
 import { segmentTokensCss } from '../../src/tokens/theme/generated-blocks.ts';
@@ -21,12 +28,23 @@ const FONT_ROLES = [
   '--ns-font-mono',
 ] as const;
 
+/** The roles of a stylesheet. Both schemes have the same fonts, so the light ones stand for both. */
 function resolveProps(css: string, preset: string): Readonly<Record<string, string>> {
-  const segmented = segmentTokensCss(css);
-  const resolved = resolveSegmentedSchemeTokens(segmented, preset);
-  assertEquals(resolved.violation, undefined, `${preset}: ${resolved.violation?.reason}`);
-  return resolved.light.customProps;
+  const { light, dark, violation } = resolveSegmentedSchemeTokens(segmentTokensCss(css), preset);
+  assertEquals(violation, undefined, `${preset}: ${violation?.reason}`);
+  for (const role of [...FONT_ROLES, '--ns-studio-font-eyebrow']) {
+    assertEquals(
+      familyOf(light.customProps, role),
+      familyOf(dark.customProps, role),
+      `${preset} ${role}`,
+    );
+  }
+  return light.customProps;
 }
+
+const addressOf = (family: string, weights: string): string =>
+  `https://fonts.googleapis.com/css2?family=${family}:wght@${weights}&display=swap`;
+const LOADED = '300;400;500;600;700;800';
 
 function familyOf(props: Readonly<Record<string, string>>, prop: string): string | undefined {
   return primaryFontFamily(resolveCustomProperty(prop, props));
@@ -132,7 +150,7 @@ Deno.test('all 24 themes x each font setting change only the intended roles', as
   }
 });
 
-Deno.test('weight roles clamp to the closest available weight so the browser draws no fake bold', async () => {
+Deno.test('weight roles clamp to the closest available weight of the font', async () => {
   // Instrument Serif has only weight 400; studio-cloud asks for 700 and 800 on headings & KPIs.
   const cloudCss = await loadPresetCss('studio-cloud');
   const cloudSerif = generateBrandTheme({
@@ -149,9 +167,9 @@ Deno.test('weight roles clamp to the closest available weight so the browser dra
   // Body weights stay intact.
   assertEquals(cloudProps['--ns-weight-strong'], '600');
   assertEquals(cloudSerif.fontImports, [
-    'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap',
-    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap',
-    'https://fonts.googleapis.com/css2?family=Instrument+Serif:wght@400&display=swap',
+    addressOf('Figtree', LOADED),
+    addressOf('Geist+Mono', LOADED),
+    addressOf('Instrument+Serif', '400'),
   ]);
 
   // studio-atelier asks for weight 300 on headings; Instrument Serif clamps up to 400.
@@ -180,9 +198,12 @@ Deno.test('weight roles clamp to the closest available weight so the browser dra
   assertEquals(nsOneProps['--ns-weight-title'], '700');
   assertEquals(nsOneProps['--ns-weight-kpi'], '400');
   assertEquals(nsOneSpace.fontImports, [
-    'https://fonts.googleapis.com/css2?family=DM+Mono:wght@400&display=swap',
-    'https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap',
-    'https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap',
+    addressOf('DM+Mono', '300;400;500'),
+    addressOf(
+      'DM+Sans',
+      '9..40,300;9..40,400;9..40,500;9..40,600;9..40,700;9..40,800',
+    ).replace(':wght', ':opsz,wght'),
+    addressOf('Space+Mono', '400;700'),
   ]);
 
   // Fragment Mono ([400]) on studio-playful label-font clamps label & eyebrow weights from 700 -> 400.
@@ -209,29 +230,64 @@ Deno.test('weight roles clamp to the closest available weight so the browser dra
   assertEquals(ledgerProps['--ns-weight-kpi-sm'], '400');
 });
 
-Deno.test('fontImports includes only resolved families with used weights and drops replaced families', async () => {
-  const cloudCss = await loadPresetCss('studio-cloud');
-  const combined = generateBrandTheme({
-    existingCss: cloudCss,
-    preset: 'studio-cloud',
-    body: 'inter',
-    heading: 'newsreader',
-    numberFont: 'geist-mono',
-  });
-  // Figtree and Manrope are completely replaced; only Geist Mono, Inter, Newsreader remain.
-  assertEquals(combined.fontImports, [
-    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap',
-    'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap',
-    'https://fonts.googleapis.com/css2?family=Newsreader:wght@700;800&display=swap',
-  ]);
+Deno.test('fontImports has every font in use with the weights that components ask for', async () => {
+  for (const { id, language } of TOKEN_PRESETS) {
+    const { css, fontImports } = generateBrandTheme({
+      existingCss: await loadPresetCss(id),
+      preset: id,
+      heading: 'newsreader',
+    });
+    const props = resolveProps(css, id);
+    const used = Object.keys(props)
+      .filter((name) => /^--ns-([\w-]+-)?font-/.test(name))
+      .filter((name) => belongsToTheme(name.slice(5), 'light', language))
+      .flatMap((name) => familyOf(props, name) ?? []);
+    assertEquals(
+      fontImports?.map((address) => new URL(address).searchParams.get('family')!.split(':')[0]),
+      [...new Set(used)].filter((family) => !/^(none|\d)/.test(family)).sort(),
+      id,
+    );
+    assert(fontImports?.includes(addressOf('Newsreader', LOADED)), id);
+  }
 
-  // Without catalog font settings, fontImports is undefined.
-  const colorOnly = generateBrandTheme({
-    existingCss: cloudCss,
-    preset: 'studio-cloud',
-    primary: '#0f7a5a',
-  });
+  // A replaced family is not loaded, and a theme without an own font names no address.
+  const existingCss = await loadPresetCss('studio-cloud');
+  const preset = 'studio-cloud';
+  const own = { body: 'inter', heading: 'newsreader', numberFont: 'geist-mono' };
+  assertEquals(generateBrandTheme({ existingCss, preset, ...own }).fontImports, [
+    addressOf('Geist+Mono', LOADED),
+    addressOf('Inter', LOADED),
+    addressOf('Newsreader', LOADED),
+  ]);
+  const colorOnly = generateBrandTheme({ existingCss, preset, primary: '#0f7a5a' });
   assertEquals(colorOnly.fontImports, undefined);
+  assertEquals(generateBrandTheme({ existingCss, preset, font: 'Inter' }).fontImports, undefined);
+});
+
+Deno.test('a new build of the tokens gives the addresses of the own fonts again', async () => {
+  const theme = await loadPresetCss('studio-cloud');
+  const own = { existingCss: theme, preset: 'studio-cloud' };
+  const fonts = generateBrandTheme({ ...own, heading: 'lora' });
+  const rebuilt = preserveRebuiltTokensCss(fonts.css, theme);
+  assertEquals(rebuilt.css, fonts.css);
+  assertEquals(rebuilt.fontImports, fonts.fontImports);
+  const color = generateBrandTheme({ ...own, primary: '#0f7a5a' });
+  assertEquals(preserveRebuiltTokensCss(color.css, theme).fontImports, undefined);
+});
+
+Deno.test('a font without a bold weight is no font for the text', async () => {
+  const existingCss = await loadPresetCss('studio-cloud');
+  for (const id of ['dm-mono', 'fragment-mono', 'instrument-serif']) {
+    assert(!TEXT_FONT_IDS.includes(id), id);
+    assertThrows(
+      () => generateBrandTheme({ existingCss, preset: 'studio-cloud', body: id }),
+      Error,
+      `Invalid --body "${id}"`,
+    );
+    // For the other roles it counts, and no browser makes a bold weight of its own for it.
+    const { css } = generateBrandTheme({ existingCss, preset: 'studio-cloud', heading: id });
+    assertEquals(resolveProps(css, 'studio-cloud')['--ns-font-synthesis-weight'], 'none');
+  }
 });
 
 Deno.test('font settings are idempotent, preserve CRLF, support reset, and reject conflicts', async () => {
@@ -300,7 +356,9 @@ Deno.test('font settings are idempotent, preserve CRLF, support reset, and rejec
     assertThrows(
       () => generateBrandTheme({ existingCss: cloudCss, preset: 'studio-cloud', [key]: 'nope' }),
       Error,
-      `Invalid ${flag} "nope": expected one of ${THEME_FONT_IDS.join(', ')}.`,
+      `Invalid ${flag} "nope": expected one of ${
+        (key === 'body' ? TEXT_FONT_IDS : THEME_FONT_IDS).join(', ')
+      }.`,
     );
   }
 });

@@ -64,15 +64,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     )
     .option(
       '--body <font:string>',
-      'Font for text, by its id in the catalog, for example figtree',
+      'Font of the text, as an id of the catalog, for example figtree',
     )
-    .option('--heading <font:string>', 'Font for headings, for example newsreader')
-    .option('--label-font <font:string>', 'Font for buttons, labels and badges')
-    .option('--number-font <font:string>', 'Font for numbers in tables and charts')
+    .option('--heading <font:string>', 'Font of the headings, for example newsreader')
+    .option('--label-font <font:string>', 'Font of labels, badges and small titles')
+    .option('--number-font <font:string>', 'Font of data and numbers')
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option(
       '--font <family:string>',
-      'Font for text that is not in the catalog, as a family or a CSS font stack',
+      'Another font for everything, as a family or a CSS font stack. The app loads it itself',
     )
     .option('--reset', 'Drop the settings of earlier runs and start from the theme', {
       default: false,

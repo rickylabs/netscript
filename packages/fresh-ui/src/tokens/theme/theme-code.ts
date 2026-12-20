@@ -8,7 +8,7 @@
  * @module
  */
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
-import { THEME_FONT_IDS } from './font-catalog.ts';
+import { TEXT_FONT_IDS, THEME_FONT_IDS } from './font-catalog.ts';
 import {
   THEME_GRAY_HUE,
   THEME_GRAY_NAMES,
@@ -83,7 +83,7 @@ const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> 
   },
   tint: { values: THEME_TINT_LEVELS, initial: 'medium' },
   ground: { values: THEME_GROUND_PRESETS },
-  body: { values: THEME_FONT_IDS },
+  body: { values: TEXT_FONT_IDS },
   heading: { values: THEME_FONT_IDS },
   'label-font': { values: THEME_FONT_IDS },
   'number-font': { values: THEME_FONT_IDS },

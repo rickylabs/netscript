@@ -1,25 +1,90 @@
-The font files in this folder are licensed under the SIL Open Font License, Version 1.1.
+The fonts listed here are licensed under the SIL Open Font License, Version 1.1.
+
+Bricolage Grotesque
+Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+
+DM Mono
+Copyright 2020 The DM Mono Project Authors (https://www.github.com/googlefonts/dm-mono)
+
+DM Sans
+Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
 
 EB Garamond
 Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
 
+Figtree
+Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+
+Fragment Mono
+Copyright 2022 The Fragment-Mono Project Authors (https://github.com/weiweihuanghuang/fragment-mono)
+
+Fredoka
+Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+
+Funnel Display
+Copyright 2024 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
+Copyright 2023 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
+
+Funnel Sans
+Copyright 2024 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
+Copyright 2023 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
+
+Geist
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+
+Geist Mono
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+
+Hanken Grotesk
+Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
+
+Host Grotesk
+Copyright 2023 The Host Grotesk Project Authors (https://github.com/Element-Type/HostGrotesk)
+
 IBM Plex Mono
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2017 IBM Corp. All rights reserved.
+
+IBM Plex Sans
+Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2019 IBM Corp. All rights reserved.
 
 IBM Plex Sans Condensed
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2019 IBM Corp. All rights reserved.
+
+Instrument Sans
+Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 
 Instrument Serif
 Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
 
+Inter
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+
+JetBrains Mono
+Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
 Lora
 Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name "Lora".
+Copyright 2011 The Lora Project Authors (https://github.com/cyrealtype/Lora-Cyrillic), with Reserved Font Name \
+
+Manrope
+Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
 Merriweather
 Copyright 2020 The Merriweather Project Authors (https://github.com/EbenSorkin/Merriweather4) with Reserved Font Name "Merriweather".
+Copyright 2024 The Merriweather Project Authors (https://github.com/EbenSorkin/Merriweather4) with Reserved Font Name \
 
 Montserrat
 Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
+Copyright 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+
+Newsreader
+Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
 
 Noto Sans
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
@@ -27,26 +92,51 @@ Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-gree
 Noto Serif
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
 
+Nunito
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+
+Nunito Sans
+Copyright 2016 The Nunito Sans Project Authors (https://github.com/Fonthausen/NunitoSans)
+
+Open Sans
+Copyright 2020 The Open Sans Project Authors (https://github.com/googlefonts/opensans)
+
 Outfit
 Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
 
 Oxanium
 Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)
 
+Pixelify Sans
+Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
+
 Playfair Display
 Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display"
+Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name \
 
 Public Sans
 Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans)
 
 Raleway
 Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name "Raleway".
+Copyright 2010 The Raleway Project Authors (impallari@gmail.com), with Reserved Font Name \
 
 Roboto
 Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
 
+Roboto Flex
+Copyright 2017 The Roboto Flex Project Authors (https://github.com/TypeNetwork/Roboto-Flex)
+Copyright 2017 The Roboto Flex Project Authors (https://github.com/googlefonts/roboto-flex)
+
 Source Sans 3
 Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
+© 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’
+
+Space Grotesk
+Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
+
+Space Mono
+Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono)
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

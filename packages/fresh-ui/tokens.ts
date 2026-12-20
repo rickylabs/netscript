@@ -68,6 +68,8 @@ export {
   FONT_KINDS,
   type FontKind,
   formatCatalogFontStack,
+  loadedFontWeights,
+  TEXT_FONT_IDS,
   THEME_FONT_IDS,
 } from './src/tokens/theme/font-catalog.ts';
 export {

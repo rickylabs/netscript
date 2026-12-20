@@ -11,6 +11,7 @@ import {
   closestFontWeight,
   findCatalogFontByFamily,
   formatCatalogFontStack,
+  loadedFontWeights,
 } from './font-catalog.ts';
 import type { CssTokenScheme } from './theme-contract.ts';
 
@@ -37,13 +38,8 @@ const ROLE_WEIGHT_TOKENS: Readonly<Record<string, readonly string[]>> = {
   '--ns-studio-font-eyebrow': ['--ns-studio-weight-eyebrow'],
 };
 
-/** Every font role with the weights that an app loads for it. */
-const IMPORT_ROLES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ...Object.entries(ROLE_WEIGHT_TOKENS),
-  ['--ns-font-data', ['--ns-weight-body']],
-  ['--ns-font-number', ['--ns-weight-body']],
-  ['--ns-font-mono', ['--ns-weight-caption']],
-];
+/** Set only with a font of the catalog, so the stylesheet says that the app has to load fonts. */
+const SYNTHESIS = '--ns-font-synthesis-weight';
 
 /** Resolved catalog fonts requested for a brand theme call. */
 export interface FontRoleSelections {
@@ -154,7 +150,8 @@ export function deriveFontRoleDeclarations(input: {
     }
   }
 
-  const declarations: Record<string, string> = {};
+  // Without it, a browser thickens a font that lacks a bold weight.
+  const declarations: Record<string, string> = { [SYNTHESIS]: 'none' };
   for (const [role, entry] of assigned) {
     declarations[role] = formatCatalogFontStack(entry);
     for (const weightProp of ROLE_WEIGHT_TOKENS[role] ?? []) {
@@ -168,44 +165,25 @@ export function deriveFontRoleDeclarations(input: {
 }
 
 /**
- * Compute the sorted list of Google Fonts `css2` import URLs for the catalog families still used
- * by the resolved theme roles, requesting only the weights those roles use.
+ * The stylesheet addresses of the catalog fonts that the roles of a theme use, sorted by family.
+ * `undefined` when the roles have no font of the catalog as an own choice.
  */
 export function resolveThemeFontImports(
-  effectiveProps: Readonly<Record<string, string>>,
-): readonly string[] {
-  const byFamily = new Map<string, { readonly font: CatalogFont; readonly weights: Set<number> }>();
-
-  for (const [fontProp, weightProps] of IMPORT_ROLES) {
-    if (!(fontProp in effectiveProps)) continue;
-    const family = primaryFontFamily(resolveCustomProperty(fontProp, effectiveProps));
-    if (!family) continue;
-    const entry = findCatalogFontByFamily(family);
-    if (!entry) continue;
-
-    let bucket = byFamily.get(entry.family);
-    if (!bucket) {
-      bucket = { font: entry, weights: new Set<number>() };
-      byFamily.set(entry.family, bucket);
-    }
-
-    let collected = false;
-    for (const weightProp of weightProps) {
-      const weight = numericWeight(weightProp, effectiveProps);
-      if (weight !== undefined) {
-        bucket.weights.add(closestFontWeight(weight, entry.weights));
-        collected = true;
-      }
-    }
-    if (!collected) {
-      const fallbackWeight = fontProp === '--ns-font-eyebrow'
-        ? (numericWeight('--ns-weight-label', effectiveProps) ?? 400)
-        : 400;
-      bucket.weights.add(closestFontWeight(fallbackWeight, entry.weights));
+  language: string | undefined,
+  schemes: Readonly<Record<CssTokenScheme, Readonly<Record<string, string>>>>,
+): readonly string[] | undefined {
+  if (!(SYNTHESIS in schemes.light)) return undefined;
+  const fonts = new Map<string, CatalogFont>();
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const prop of Object.keys(schemes[scheme])) {
+      if (!/^--ns-(?:[\w-]+-)?font-/.test(prop)) continue;
+      if (!belongsToTheme(prop.slice('--ns-'.length), scheme, language)) continue;
+      const family = primaryFontFamily(resolveCustomProperty(prop, schemes[scheme]));
+      const entry = family && findCatalogFontByFamily(family);
+      if (entry) fonts.set(entry.family, entry);
     }
   }
-
-  return [...byFamily.values()]
-    .sort((a, b) => (a.font.family < b.font.family ? -1 : a.font.family > b.font.family ? 1 : 0))
-    .map(({ font, weights }) => catalogFontImportUrl(font, [...weights]));
+  return [...fonts.values()]
+    .sort((a, b) => a.family < b.family ? -1 : 1)
+    .map((entry) => catalogFontImportUrl(entry, loadedFontWeights(entry)));
 }

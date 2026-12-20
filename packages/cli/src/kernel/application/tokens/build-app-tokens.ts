@@ -102,7 +102,7 @@ export async function buildAppTokens(
   const contents = outputFiles.map((name) => result.files[name]);
   const warnings: string[] = [];
   const tokensIndex = outputFiles.indexOf('tokens.css');
-  let preservedBrandBlock = false;
+  let fontImports: readonly string[] | undefined;
   if (
     input.preserveExistingTokensCss !== false &&
     tokensIndex !== -1 &&
@@ -128,34 +128,13 @@ export async function buildAppTokens(
       );
     } else if (preserved.css !== undefined) {
       contents[tokensIndex] = preserved.css;
-      preservedBrandBlock = preserved.preserved &&
-        preserved.css.includes('netscript:brand-theme:start');
+      fontImports = preserved.fontImports;
     }
   }
   const presetIndex = outputFiles.indexOf(TOKEN_PRESET_FILE);
-  if (
-    preservedBrandBlock &&
-    presetIndex !== -1 &&
-    await fs.exists(resolvedOutputs[presetIndex].path)
-  ) {
-    try {
-      const existingPreset = JSON.parse(await fs.readFile(resolvedOutputs[presetIndex].path)) as {
-        readonly id?: unknown;
-        readonly fontImports?: unknown;
-      };
-      if (
-        existingPreset.id === result.preset &&
-        Array.isArray(existingPreset.fontImports) &&
-        existingPreset.fontImports.every((entry) => typeof entry === 'string')
-      ) {
-        const rebuiltPreset = JSON.parse(contents[presetIndex]) as Record<string, unknown>;
-        contents[presetIndex] = `${
-          JSON.stringify({ ...rebuiltPreset, fontImports: existingPreset.fontImports }, null, 2)
-        }\n`;
-      }
-    } catch {
-      // Malformed theme-preset.json is replaced cleanly by the fresh build output.
-    }
+  if (fontImports && presetIndex !== -1) {
+    const rebuilt = JSON.parse(contents[presetIndex]);
+    contents[presetIndex] = `${JSON.stringify({ ...rebuilt, fontImports }, null, 2)}\n`;
   }
   for (let index = 0; index < files.length; index++) {
     await fs.writeFile(

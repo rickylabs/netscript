@@ -241,6 +241,8 @@ export interface RebuiltTokensPreserveResult {
   readonly css?: string;
   /** Whether a brand block or managed app-owned trailing section was preserved. */
   readonly preserved: boolean;
+  /** The stylesheet addresses of the fonts that the preserved brand block chose from the catalog. */
+  readonly fontImports?: readonly string[];
   /** Actionable explanation when `ok` is false and `--force` is required to overwrite. */
   readonly reason?: string;
 }

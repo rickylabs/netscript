@@ -54,19 +54,23 @@ Deno.test('every theme and every catalog font has its local preview stylesheet, 
   for (const entry of catalog) {
     const css = await Deno.readTextFile(`${CATALOG_FONTS}/${entry.id}.css`);
     const hosted = [...css.matchAll(
-      /font-family: '([^']+)';[^}]*?font-weight: (\d+);[^}]*?url\(([^)]+)\)/g,
+      /font-family: '([^']+)';[^}]*?font-weight: (\d+(?: \d+)?);[^}]*?url\(([^)]+)\)/g,
     )];
+    // Every weight that an app loads has exactly one file, and no file promises another weight.
+    const ranges = hosted.map(([, , weight]) => weight.split(' ').map(Number));
     assertEquals(
-      hosted.map(([, family, weight]) => `${family} ${weight}`).sort(),
-      entry.weights.map((weight) => `${entry.family} ${weight}`).sort(),
+      entry.weights.map((weight) =>
+        ranges.filter(([from, to = from]) => from <= weight && weight <= to).length
+      ),
+      entry.weights.map(() => 1),
       `catalog ${entry.id}`,
     );
+    assert(ranges.flat().every((weight) => entry.weights.includes(weight)), entry.id);
+    assert(catalogNotices.has(entry.family), `${entry.family} license notice`);
     for (const [, family, , file] of hosted) {
       assert(!/^(?:https?:)?\/\//.test(file), `catalog ${entry.id} ${family} is a local file`);
       assert((await Deno.stat(`${CATALOG_FONTS}/${file}`)).isFile, `catalog ${entry.id} ${file}`);
-      if (!file.startsWith('../')) {
-        assert(catalogNotices.has(family), `catalog ${family} license notice`);
-      } else if (file.startsWith('../themes/')) {
+      if (file.startsWith('../themes/')) {
         assert(themeNotices.has(family), `shared theme ${family} license notice`);
       }
     }

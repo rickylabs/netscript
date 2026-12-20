@@ -3,6 +3,7 @@ import {
   type BrandRadiusPreset,
   findCatalogFont,
   isThemeGray,
+  TEXT_FONT_IDS,
   THEME_FONT_IDS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
@@ -112,10 +113,9 @@ export function parseBrandFontPreset(
   option: '--body' | '--heading' | '--label-font' | '--number-font',
 ): string {
   const found = findCatalogFont(value);
-  if (found) return found.id;
-  throw new Error(
-    `Invalid ${option} "${value}": expected one of ${THEME_FONT_IDS.join(', ')}.`,
-  );
+  const ids = option === '--body' ? TEXT_FONT_IDS : THEME_FONT_IDS;
+  if (found && ids.includes(found.id)) return found.id;
+  throw new Error(`Invalid ${option} "${value}": expected one of ${ids.join(', ')}.`);
 }
 
 /** The app's own theme settings, and its stylesheet without the block that they wrote. */
@@ -187,12 +187,16 @@ export async function writeBrandTheme(
   const brand = tokenEngine?.generateBrandTheme
     ? await tokenEngine.generateBrandTheme(brandInput)
     : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme(brandInput);
+  const presetTarget = `${config.aliases.assets}/${TOKEN_PRESET_FILE}`;
+  const { path: presetPath } = await project.resolve(presetTarget);
+  if (brand.fontImports && !await fs.exists(presetPath)) {
+    throw new Error(
+      `Missing ${presetTarget}, which holds the addresses of the fonts. Run \`netscript tokens build\` first.`,
+    );
+  }
   const cssChanged = brand.css !== existingCss;
   if (cssChanged) await fs.writeFile(path, brand.css);
 
-  const { path: presetPath } = await project.resolve(
-    `${config.aliases.assets}/${TOKEN_PRESET_FILE}`,
-  );
   let presetChanged = false;
   if (await fs.exists(presetPath)) {
     const { fontImports: earlier, ...recorded } = JSON.parse(await fs.readFile(presetPath));
@@ -203,15 +207,21 @@ export async function writeBrandTheme(
       await fs.writeFile(presetPath, `${JSON.stringify(next, null, 2)}\n`);
     }
   }
-  const { path: loader } = await project.resolve(`${config.aliases.lib}/theme.ts`);
-  const loadsFonts = !brand.fontImports || !await fs.exists(loader) ||
-    (await fs.readFile(loader)).includes('.fontImports ??');
+  const loader = `${config.aliases.lib}/theme.ts`;
+  const { path: loaderPath } = await project.resolve(loader);
+  const loaderCode = await fs.exists(loaderPath)
+    ? (await fs.readFile(loaderPath)).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
+    : '';
+  // The loader of a new app and an own loader read the addresses. The one of an older app does not.
+  const loadsFonts = !brand.fontImports || /\.fontImports\b/.test(loaderCode);
 
   return {
     target,
     changed: cssChanged || presetChanged,
     warnings: loadsFonts ? [] : [
-      `${config.aliases.lib}/theme.ts does not load the chosen fonts. In appTheme(), write: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`,
+      /\bfontImports:\s*themeFontImports\(configured\.id\)/.test(loaderCode)
+        ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
+        : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`,
     ],
     settings: {
       ...(wanted.primary ? { primary: brand.lightPrimary } : {}),
@@ -249,12 +259,12 @@ export async function applyBrandTheme(
     input.radius === undefined && input.font === undefined && !input.reset
   ) {
     throw new Error(
-      'Specify at least one setting: --primary <color>, --primary-dark <color>, --gray <family|hue-N>, --tint low|medium|high, --ground white|soft|tinted|paper|deep, --body <font>, --heading <font>, --label-font <font>, --number-font <font>, --radius sharp|default|soft, or --font <family>. --reset goes back to the theme.',
+      'Choose a setting or pass --reset. netscript ui:theme --help lists the settings.',
     );
   }
   if (input.font !== undefined && input.body !== undefined) {
     throw new Error(
-      'Use --body for a font of the catalog or --font for another font, not both.',
+      'Choose either --body for a font of the catalog or --font for another font, not both.',
     );
   }
   const gray = input.gray !== undefined ? parseBrandGrayPreset(input.gray) : undefined;
