@@ -1,0 +1,185 @@
+/** Workspace, membership and invitation use cases. */
+import type {
+  Invitation,
+  Member,
+  WorkspaceDetail,
+  WorkspaceMembership,
+  WorkspaceRole,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import {
+  AnalyticsForbiddenError,
+  AnalyticsValidationError,
+  InvitationError,
+  type InvitationErrorReason,
+} from './errors.ts';
+
+const INVITATION_TTL_MS = 7 * 24 * 60 * 60_000;
+
+export type ChangeRoleOutcome =
+  | { readonly ok: true; readonly member: Member }
+  | { readonly ok: false; readonly reason: 'not-found' | 'last-owner' };
+
+export type RemoveMemberOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'not-found' | 'last-owner' };
+
+export type AcceptInvitationOutcome =
+  | { readonly ok: true; readonly workspace: WorkspaceDetail }
+  | { readonly ok: false; readonly reason: InvitationErrorReason };
+
+/** Storage port for workspaces, members and invitations. Every workspace operation takes workspaceId. */
+export interface WorkspaceStore {
+  listForUser(userId: string): Promise<readonly WorkspaceMembership[]>;
+  memberRole(workspaceId: number, userId: string): Promise<WorkspaceRole | null>;
+  findWorkspace(workspaceId: number, userId: string): Promise<WorkspaceDetail | null>;
+  createWorkspace(
+    userId: string,
+    input: { readonly name: string; readonly slug: string },
+  ): Promise<WorkspaceDetail>;
+  renameWorkspace(
+    workspaceId: number,
+    userId: string,
+    name: string,
+  ): Promise<WorkspaceDetail | null>;
+  listMembers(workspaceId: number): Promise<readonly Member[]>;
+  isMemberByEmail(workspaceId: number, email: string): Promise<boolean>;
+  changeMemberRole(
+    workspaceId: number,
+    userId: string,
+    role: WorkspaceRole,
+  ): Promise<ChangeRoleOutcome>;
+  removeMember(workspaceId: number, userId: string): Promise<RemoveMemberOutcome>;
+  listInvitations(workspaceId: number, now: Date): Promise<readonly Invitation[]>;
+  createInvitation(
+    workspaceId: number,
+    input: {
+      readonly email: string;
+      readonly role: WorkspaceRole;
+      readonly token: string;
+      readonly invitedById: string;
+      readonly expiresAt: Date;
+    },
+  ): Promise<Invitation>;
+  revokeInvitation(workspaceId: number, invitationId: number, now: Date): Promise<boolean>;
+  acceptInvitation(
+    token: string,
+    user: { readonly id: string; readonly email: string },
+    now: Date,
+  ): Promise<AcceptInvitationOutcome>;
+}
+
+function toSlug(name: string): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const suffix = crypto.randomUUID().slice(0, 8);
+  return `${base || 'workspace'}-${suffix}`;
+}
+
+export function createWorkspaces(store: WorkspaceStore, now: () => Date = () => new Date()) {
+  return {
+    listForUser(userId: string): Promise<readonly WorkspaceMembership[]> {
+      return store.listForUser(userId);
+    },
+
+    memberRole(workspaceId: number, userId: string): Promise<WorkspaceRole | null> {
+      return store.memberRole(workspaceId, userId);
+    },
+
+    get(workspaceId: number, userId: string): Promise<WorkspaceDetail | null> {
+      return store.findWorkspace(workspaceId, userId);
+    },
+
+    create(userId: string, name: string): Promise<WorkspaceDetail> {
+      return store.createWorkspace(userId, { name, slug: toSlug(name) });
+    },
+
+    rename(workspaceId: number, userId: string, name: string): Promise<WorkspaceDetail | null> {
+      return store.renameWorkspace(workspaceId, userId, name);
+    },
+
+    listMembers(workspaceId: number): Promise<readonly Member[]> {
+      return store.listMembers(workspaceId);
+    },
+
+    async changeRole(
+      workspaceId: number,
+      targetUserId: string,
+      role: WorkspaceRole,
+    ): Promise<Member | null> {
+      const outcome = await store.changeMemberRole(workspaceId, targetUserId, role);
+      if (outcome.ok) return outcome.member;
+      if (outcome.reason === 'last-owner') {
+        throw new AnalyticsValidationError('The last owner cannot lose the owner role.', 'role');
+      }
+      return null;
+    },
+
+    async removeMember(
+      workspaceId: number,
+      actor: { readonly userId: string; readonly role: WorkspaceRole },
+      targetUserId: string,
+    ): Promise<boolean> {
+      if (actor.role !== 'owner' && actor.userId !== targetUserId) {
+        throw new AnalyticsForbiddenError('Only an owner can remove another member.', 'owner');
+      }
+      const outcome = await store.removeMember(workspaceId, targetUserId);
+      if (outcome.ok) return true;
+      if (outcome.reason === 'last-owner') {
+        throw new AnalyticsValidationError('The last owner cannot leave the workspace.');
+      }
+      return false;
+    },
+
+    listInvitations(workspaceId: number): Promise<readonly Invitation[]> {
+      return store.listInvitations(workspaceId, now());
+    },
+
+    async createInvitation(
+      workspaceId: number,
+      invitedById: string,
+      email: string,
+      role: WorkspaceRole,
+    ): Promise<Invitation> {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (await store.isMemberByEmail(workspaceId, normalizedEmail)) {
+        throw new AnalyticsValidationError(
+          'This email address is already a member of the workspace.',
+          'email',
+        );
+      }
+      const expiresAt = new Date(now().getTime() + INVITATION_TTL_MS);
+      return store.createInvitation(workspaceId, {
+        email: normalizedEmail,
+        role,
+        token: crypto.randomUUID(),
+        invitedById,
+        expiresAt,
+      });
+    },
+
+    revokeInvitation(workspaceId: number, invitationId: number): Promise<boolean> {
+      return store.revokeInvitation(workspaceId, invitationId, now());
+    },
+
+    async acceptInvitation(
+      token: string,
+      user: { readonly id: string; readonly email: string },
+    ): Promise<WorkspaceDetail> {
+      const outcome = await store.acceptInvitation(
+        token,
+        { id: user.id, email: user.email.trim().toLowerCase() },
+        now(),
+      );
+      if (outcome.ok) return outcome.workspace;
+      const messages: Record<InvitationErrorReason, string> = {
+        'not-found': 'Invitation not found.',
+        'wrong-email': 'This invitation belongs to another email address.',
+        'expired': 'This invitation has expired.',
+        'revoked': 'This invitation has been revoked.',
+        'already-accepted': 'This invitation has already been used.',
+      };
+      throw new InvitationError(outcome.reason, messages[outcome.reason]);
+    },
+  };
+}
+
+export type Workspaces = ReturnType<typeof createWorkspaces>;

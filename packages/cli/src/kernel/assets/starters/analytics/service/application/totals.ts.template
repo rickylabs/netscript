@@ -1,0 +1,40 @@
+/** Scheduled rebuild of daily totals from stored events and daily salt pruning. */
+import { saltCutoffDay } from '../domain/visitor.ts';
+import type { SaltStore } from './intake.ts';
+
+export interface DirtyDayKey {
+  readonly siteId: number;
+  readonly day: string;
+}
+
+/** Storage port for rebuilding daily totals transactionally from stored events. */
+export interface TotalsStore {
+  listDirtyDays(): Promise<readonly DirtyDayKey[]>;
+  /**
+   * Rebuilds all totals rows for `(siteId, day)` inside one transaction from stored events
+   * and clears the dirty mark only if no newer change arrived in the meantime.
+   */
+  rebuildDay(siteId: number, day: string): Promise<boolean>;
+}
+
+export function createTotals(
+  store: TotalsStore,
+  salts: Pick<SaltStore, 'deleteOlderThan'>,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    async build(): Promise<{ readonly rebuilt: number; readonly deletedSalts: number }> {
+      const dirty = await store.listDirtyDays();
+      let rebuilt = 0;
+      for (const { siteId, day } of dirty) {
+        if (await store.rebuildDay(siteId, day)) {
+          rebuilt += 1;
+        }
+      }
+      const deletedSalts = await salts.deleteOlderThan(saltCutoffDay(now()));
+      return { rebuilt, deletedSalts };
+    },
+  };
+}
+
+export type Totals = ReturnType<typeof createTotals>;

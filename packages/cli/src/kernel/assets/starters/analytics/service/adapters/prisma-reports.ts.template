@@ -1,0 +1,293 @@
+/** Report and funnel storage on the project database. Every query scopes by workspaceId. */
+import type { PrismaClient } from '@database';
+import {
+  BreakdownDimensionSchema,
+  DeviceKindSchema,
+  EventKindSchema,
+  EventPropertiesSchema,
+  type Funnel,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { FunnelStore } from '../application/funnels.ts';
+import type { ReportStore } from '../application/reports.ts';
+import type { StoredEventRecord } from '../domain/visits.ts';
+
+function parseProperties(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    return EventPropertiesSchema.catch({}).parse(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+function toStoredEvent(row: {
+  eventId: string;
+  occurredAt: Date;
+  day: string;
+  visitorHash: string;
+  kind: string;
+  path: string;
+  name: string | null;
+  source: string | null;
+  country: string | null;
+  device: string;
+  browser: string;
+}): StoredEventRecord {
+  return {
+    eventId: row.eventId,
+    occurredAt: row.occurredAt,
+    day: row.day,
+    visitorHash: row.visitorHash,
+    kind: EventKindSchema.parse(row.kind),
+    path: row.path,
+    name: row.name,
+    source: row.source,
+    country: row.country,
+    device: DeviceKindSchema.parse(row.device),
+    browser: row.browser,
+  };
+}
+
+function toFunnel(row: {
+  id: number;
+  workspaceId: number;
+  siteId: number;
+  name: string;
+  createdAt: Date;
+  updatedAt: Date;
+  steps: readonly { position: number; kind: string; match: string; label: string | null }[];
+}): Funnel {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    siteId: row.siteId,
+    name: row.name,
+    steps: row.steps
+      .toSorted((a, b) => a.position - b.position)
+      .map((step) => ({
+        position: step.position,
+        kind: EventKindSchema.parse(step.kind),
+        match: step.match,
+        label: step.label,
+      })),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function createPrismaReportStore(database: PrismaClient): ReportStore {
+  return {
+    async siteExists(workspaceId, siteId) {
+      const count = await database.site.count({ where: { id: siteId, workspaceId } });
+      return count > 0;
+    },
+
+    async periodTotals(workspaceId, siteId, fromDay, toDay, includeHourly) {
+      const dayRange = { gte: fromDay, lte: toDay };
+      const scopedSite = { siteId, site: { workspaceId }, day: dayRange };
+      const [daily, hourly, breakdowns] = await Promise.all([
+        database.dailyTotal.findMany({
+          where: scopedSite,
+          orderBy: { day: 'asc' },
+        }),
+        includeHourly
+          ? database.hourlyTotal.findMany({
+            where: scopedSite,
+            orderBy: [{ day: 'asc' }, { hour: 'asc' }],
+          })
+          : Promise.resolve([]),
+        database.dailyBreakdown.findMany({
+          where: scopedSite,
+        }),
+      ]);
+      return {
+        daily,
+        hourly,
+        breakdowns: breakdowns.map((row) => ({
+          day: row.day,
+          dimension: BreakdownDimensionSchema.parse(row.dimension),
+          value: row.value,
+          count: row.count,
+          visitors: row.visitors,
+        })),
+      };
+    },
+
+    async dayEventsUpTo(workspaceId, siteId, day, upTo) {
+      const rows = await database.analyticsEvent.findMany({
+        where: {
+          siteId,
+          site: { workspaceId },
+          day,
+          occurredAt: { lte: upTo },
+        },
+        orderBy: [{ occurredAt: 'asc' }, { eventId: 'asc' }],
+      });
+      return rows.map(toStoredEvent);
+    },
+
+    async eventsInRange(workspaceId, siteId, from, to) {
+      const rows = await database.analyticsEvent.findMany({
+        where: {
+          siteId,
+          site: { workspaceId },
+          occurredAt: { gte: from, lte: to },
+        },
+        orderBy: [{ occurredAt: 'asc' }, { eventId: 'asc' }],
+      });
+      return rows.map(toStoredEvent);
+    },
+
+    async findFunnel(workspaceId, siteId, funnelId) {
+      const row = await database.funnel.findFirst({
+        where: { id: funnelId, workspaceId, siteId, site: { workspaceId } },
+        include: { steps: { orderBy: { position: 'asc' } } },
+      });
+      if (!row) return null;
+      return {
+        id: row.id,
+        siteId: row.siteId,
+        name: row.name,
+        steps: row.steps.map((step) => ({
+          position: step.position,
+          kind: EventKindSchema.parse(step.kind),
+          match: step.match,
+          label: step.label,
+        })),
+      };
+    },
+
+    async listCustomEvents(workspaceId, siteId, { name, limit, cursor }) {
+      const baseWhere = {
+        siteId,
+        site: { workspaceId },
+        kind: 'event',
+        name: name ? name : { not: null },
+      };
+      const where = cursor
+        ? {
+          AND: [
+            baseWhere,
+            {
+              OR: [
+                { occurredAt: { lt: cursor.occurredAt } },
+                { occurredAt: cursor.occurredAt, eventId: { lt: cursor.eventId } },
+              ],
+            },
+          ],
+        }
+        : baseWhere;
+
+      const [rows, nameRows] = await Promise.all([
+        database.analyticsEvent.findMany({
+          where,
+          orderBy: [{ occurredAt: 'desc' }, { eventId: 'desc' }],
+          take: limit + 1,
+        }),
+        database.analyticsEvent.findMany({
+          where: { siteId, site: { workspaceId }, kind: 'event', name: { not: null } },
+          distinct: ['name'],
+          select: { name: true },
+          orderBy: { name: 'asc' },
+        }),
+      ]);
+
+      const hasMore = rows.length > limit;
+      const page = hasMore ? rows.slice(0, limit) : rows;
+      return {
+        rows: page.map((row) => ({
+          eventId: row.eventId,
+          occurredAt: row.occurredAt.toISOString(),
+          path: row.path,
+          name: row.name ?? '',
+          source: row.source,
+          country: row.country,
+          device: DeviceKindSchema.parse(row.device),
+          browser: row.browser,
+          properties: parseProperties(row.propertiesText),
+        })),
+        names: nameRows.flatMap((entry) => (entry.name ? [entry.name] : [])),
+        hasMore,
+      };
+    },
+  };
+}
+
+export function createPrismaFunnelStore(database: PrismaClient): FunnelStore {
+  return {
+    async list(workspaceId, siteId) {
+      const exists = await database.site.count({ where: { id: siteId, workspaceId } });
+      if (exists === 0) return null;
+      const rows = await database.funnel.findMany({
+        where: { workspaceId, siteId, site: { workspaceId } },
+        include: { steps: { orderBy: { position: 'asc' } } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map(toFunnel);
+    },
+
+    async create(workspaceId, siteId, { name, steps }) {
+      const exists = await database.site.count({ where: { id: siteId, workspaceId } });
+      if (exists === 0) return null;
+      const row = await database.funnel.create({
+        data: {
+          workspaceId,
+          siteId,
+          name,
+          steps: {
+            create: steps.map((step, position) => ({
+              position,
+              kind: step.kind,
+              match: step.match,
+              label: step.label ?? null,
+            })),
+          },
+        },
+        include: { steps: { orderBy: { position: 'asc' } } },
+      });
+      return toFunnel(row);
+    },
+
+    async update(workspaceId, siteId, funnelId, { name, steps }) {
+      return await database.$transaction(async (tx) => {
+        const existing = await tx.funnel.findFirst({
+          where: { id: funnelId, workspaceId, siteId, site: { workspaceId } },
+          select: { id: true },
+        });
+        if (!existing) return null;
+        await tx.funnelStep.deleteMany({ where: { funnelId } });
+        const row = await tx.funnel.update({
+          where: { id: funnelId },
+          data: {
+            name,
+            steps: {
+              create: steps.map((step, position) => ({
+                position,
+                kind: step.kind,
+                match: step.match,
+                label: step.label ?? null,
+              })),
+            },
+          },
+          include: { steps: { orderBy: { position: 'asc' } } },
+        });
+        return toFunnel(row);
+      });
+    },
+
+    async remove(workspaceId, siteId, funnelId) {
+      return await database.$transaction(async (tx) => {
+        const existing = await tx.funnel.findFirst({
+          where: { id: funnelId, workspaceId, siteId, site: { workspaceId } },
+          select: { id: true },
+        });
+        if (!existing) return false;
+        await tx.funnelStep.deleteMany({ where: { funnelId } });
+        const { count } = await tx.funnel.deleteMany({
+          where: { id: funnelId, workspaceId, siteId },
+        });
+        return count > 0;
+      });
+    },
+  };
+}

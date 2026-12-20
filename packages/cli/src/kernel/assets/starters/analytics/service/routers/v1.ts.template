@@ -1,0 +1,308 @@
+/** Connects the analytics contract to the application use cases and enforces workspace boundaries. */
+import { notFound } from '@netscript/contracts';
+import type { ServiceHandlerContext } from '@netscript/service';
+import { v1 } from '@{{projectName}}/contracts';
+import type { WorkspaceRole } from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { type AccountIdentity, signedInIdentity } from '../application/accounts.ts';
+import {
+  AnalyticsForbiddenError,
+  AnalyticsValidationError,
+  InvitationError,
+} from '../application/errors.ts';
+import type { Funnels } from '../application/funnels.ts';
+import type { Intake } from '../application/intake.ts';
+import type { Reports } from '../application/reports.ts';
+import type { Sites } from '../application/sites.ts';
+import type { Totals } from '../application/totals.ts';
+import type { Workspaces } from '../application/workspaces.ts';
+import { health } from './health.ts';
+
+/** Request metadata populated by the HTTP transport via `withContext`. */
+export interface AnalyticsRequestContext {
+  readonly clientAddress: string;
+  readonly userAgent: string;
+  readonly country: string | null;
+}
+
+export interface AnalyticsV1Dependencies {
+  readonly intake: Intake;
+  readonly totals: Totals;
+  readonly workspaces: Workspaces;
+  readonly sites: Sites;
+  readonly funnels: Funnels;
+  readonly reports: Reports;
+}
+
+type HandlerContext = ServiceHandlerContext<AnalyticsRequestContext>;
+
+export function createAnalyticsV1(
+  { intake, totals, workspaces, sites, funnels, reports }: AnalyticsV1Dependencies,
+) {
+  const contract = v1.analytics.$context<HandlerContext>();
+  type ErrorFactories = Parameters<
+    Parameters<typeof contract.workspaces.get.handler>[0]
+  >[0]['errors'];
+
+  /**
+   * Verifies that the signed-in person belongs to `workspaceId` with at least `requiredRole`.
+   * Non-members always receive NOT_FOUND so workspace existence is never disclosed.
+   */
+  async function requireWorkspace(
+    context: HandlerContext,
+    workspaceId: number,
+    requiredRole: WorkspaceRole,
+    errors: ErrorFactories,
+  ): Promise<{ readonly account: AccountIdentity; readonly role: WorkspaceRole }> {
+    const { account } = signedInIdentity(context.principal);
+    const role = await workspaces.memberRole(workspaceId, account.id);
+    if (!role) {
+      notFound({ errors, resourceId: workspaceId, message: 'Workspace not found' });
+    }
+    if (requiredRole === 'owner' && role !== 'owner') {
+      throw errors.FORBIDDEN({
+        message: 'This action requires the owner role.',
+        data: { requiredRole: 'owner', userRole: role },
+      });
+    }
+    return { account, role };
+  }
+
+  const handleDomainError = (error: unknown, errors: ErrorFactories): never => {
+    if (error instanceof AnalyticsForbiddenError) {
+      throw errors.FORBIDDEN({
+        message: error.message,
+        data: { requiredRole: error.requiredRole },
+      });
+    }
+    if (error instanceof AnalyticsValidationError) {
+      throw errors.VALIDATION_ERROR({
+        message: error.message,
+        data: {
+          formErrors: error.field ? [] : [error.message],
+          fieldErrors: error.field ? { [error.field]: [error.message] } : {},
+        },
+      });
+    }
+    if (error instanceof InvitationError) {
+      // Do not confirm whether a token exists for another workspace or another email address.
+      if (error.reason === 'not-found' || error.reason === 'wrong-email') {
+        notFound({ errors, resourceId: 'invitation', message: 'Invitation not found' });
+      }
+      throw errors.VALIDATION_ERROR({
+        message: error.message,
+        data: { formErrors: [error.message], fieldErrors: {} },
+      });
+    }
+    throw error;
+  };
+
+  return {
+    health,
+    collect: contract.collect.handler(({ input, context }) =>
+      intake.collect(
+        input,
+        context.clientAddress ?? 'unknown',
+        context.userAgent ?? '',
+        context.country ?? null,
+      )
+    ),
+    account: {
+      get: contract.account.get.handler(async ({ context }) => {
+        const { account } = signedInIdentity(context.principal);
+        const list = await workspaces.listForUser(account.id);
+        return {
+          id: account.id,
+          name: account.name,
+          email: account.email,
+          workspaces: [...list],
+        };
+      }),
+    },
+    workspaces: {
+      get: contract.workspaces.get.handler(async ({ input, context, errors }) => {
+        const { account } = await requireWorkspace(context, input.workspaceId, 'member', errors);
+        const workspace = await workspaces.get(input.workspaceId, account.id);
+        if (!workspace) {
+          notFound({ errors, resourceId: input.workspaceId, message: 'Workspace not found' });
+        }
+        return workspace;
+      }),
+      create: contract.workspaces.create.handler(({ input, context }) => {
+        const { account } = signedInIdentity(context.principal);
+        return workspaces.create(account.id, input.name);
+      }),
+      rename: contract.workspaces.rename.handler(async ({ input, context, errors }) => {
+        const { account } = await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const updated = await workspaces.rename(input.workspaceId, account.id, input.name);
+        if (!updated) {
+          notFound({ errors, resourceId: input.workspaceId, message: 'Workspace not found' });
+        }
+        return updated;
+      }),
+    },
+    members: {
+      list: contract.members.list.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        return { data: [...await workspaces.listMembers(input.workspaceId)] };
+      }),
+      changeRole: contract.members.changeRole.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const updated = await workspaces.changeRole(input.workspaceId, input.userId, input.role)
+          .catch((error) => handleDomainError(error, errors));
+        if (!updated) {
+          notFound({ errors, resourceId: input.userId, message: 'Member not found' });
+        }
+        return updated;
+      }),
+      remove: contract.members.remove.handler(async ({ input, context, errors }) => {
+        const { account, role } = await requireWorkspace(
+          context,
+          input.workspaceId,
+          'member',
+          errors,
+        );
+        const removed = await workspaces.removeMember(
+          input.workspaceId,
+          { userId: account.id, role },
+          input.userId,
+        ).catch((error) => handleDomainError(error, errors));
+        if (!removed) {
+          notFound({ errors, resourceId: input.userId, message: 'Member not found' });
+        }
+        return { removed: true as const };
+      }),
+    },
+    invitations: {
+      list: contract.invitations.list.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        return { data: [...await workspaces.listInvitations(input.workspaceId)] };
+      }),
+      create: contract.invitations.create.handler(async ({ input, context, errors }) => {
+        const { account } = await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        return await workspaces.createInvitation(
+          input.workspaceId,
+          account.id,
+          input.email,
+          input.role,
+        ).catch((error) => handleDomainError(error, errors));
+      }),
+      revoke: contract.invitations.revoke.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const revoked = await workspaces.revokeInvitation(input.workspaceId, input.invitationId);
+        if (!revoked) {
+          notFound({ errors, resourceId: input.invitationId, message: 'Invitation not found' });
+        }
+        return { revoked: true as const };
+      }),
+      accept: contract.invitations.accept.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return workspaces.acceptInvitation(input.token, {
+          id: account.id,
+          email: account.email,
+        }).catch((error) => handleDomainError(error, errors));
+      }),
+    },
+    sites: {
+      list: contract.sites.list.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        return { data: [...await sites.list(input.workspaceId)] };
+      }),
+      create: contract.sites.create.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        return await sites.create(input.workspaceId, { name: input.name, domain: input.domain })
+          .catch((error) => handleDomainError(error, errors));
+      }),
+      update: contract.sites.update.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const updated = await sites.update(input.workspaceId, input.siteId, {
+          name: input.name,
+          domain: input.domain,
+        }).catch((error) => handleDomainError(error, errors));
+        if (!updated) notFound({ errors, resourceId: input.siteId, message: 'Site not found' });
+        return updated;
+      }),
+      remove: contract.sites.remove.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const removed = await sites.remove(input.workspaceId, input.siteId);
+        if (!removed) notFound({ errors, resourceId: input.siteId, message: 'Site not found' });
+        return { removed: true as const };
+      }),
+    },
+    events: {
+      store: contract.events.store.handler(({ input }) => intake.store(input.events)),
+      list: contract.events.list.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        const page = await reports.listEvents(input)
+          .catch((error) => handleDomainError(error, errors));
+        if (!page) notFound({ errors, resourceId: input.siteId, message: 'Site not found' });
+        return page;
+      }),
+    },
+    totals: {
+      build: contract.totals.build.handler(() => totals.build()),
+    },
+    reports: {
+      overview: contract.reports.overview.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        const report = await reports.overview(input.workspaceId, input.siteId, input.days);
+        if (!report) notFound({ errors, resourceId: input.siteId, message: 'Site not found' });
+        return report;
+      }),
+      live: contract.reports.live.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        const report = await reports.live(input.workspaceId, input.siteId);
+        if (!report) notFound({ errors, resourceId: input.siteId, message: 'Site not found' });
+        return report;
+      }),
+      funnel: contract.reports.funnel.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        const report = await reports.funnel(
+          input.workspaceId,
+          input.siteId,
+          input.funnelId,
+          input.days,
+        );
+        if (!report) {
+          notFound({ errors, resourceId: input.funnelId, message: 'Funnel not found' });
+        }
+        return report;
+      }),
+    },
+    funnels: {
+      list: contract.funnels.list.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'member', errors);
+        const list = await funnels.list(input.workspaceId, input.siteId);
+        if (!list) notFound({ errors, resourceId: input.siteId, message: 'Site not found' });
+        return { data: [...list] };
+      }),
+      create: contract.funnels.create.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const created = await funnels.create(input.workspaceId, input.siteId, {
+          name: input.name,
+          steps: input.steps,
+        });
+        if (!created) notFound({ errors, resourceId: input.siteId, message: 'Site not found' });
+        return created;
+      }),
+      update: contract.funnels.update.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const updated = await funnels.update(input.workspaceId, input.siteId, input.funnelId, {
+          name: input.name,
+          steps: input.steps,
+        });
+        if (!updated) {
+          notFound({ errors, resourceId: input.funnelId, message: 'Funnel not found' });
+        }
+        return updated;
+      }),
+      remove: contract.funnels.remove.handler(async ({ input, context, errors }) => {
+        await requireWorkspace(context, input.workspaceId, 'owner', errors);
+        const removed = await funnels.remove(input.workspaceId, input.siteId, input.funnelId);
+        if (!removed) {
+          notFound({ errors, resourceId: input.funnelId, message: 'Funnel not found' });
+        }
+        return { removed: true as const };
+      }),
+    },
+  };
+}

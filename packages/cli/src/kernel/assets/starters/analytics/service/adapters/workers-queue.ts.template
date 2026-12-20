@@ -1,0 +1,21 @@
+/** Queue adapter that hands accepted event batches to the `store-events` worker job. */
+import { createServiceClient } from '@netscript/sdk/client';
+import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
+import type { EventQueue } from '../application/intake.ts';
+
+export function createWorkersEventQueue(): EventQueue {
+  const workers = createServiceClient({
+    contract: workersContract,
+    serviceName: 'workers-api',
+    routerName: 'workers',
+  });
+
+  return {
+    async enqueueEvents(events) {
+      await workers.triggerJob({
+        id: 'store-events',
+        payload: { events },
+      });
+    },
+  };
+}

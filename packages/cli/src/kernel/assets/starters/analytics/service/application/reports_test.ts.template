@@ -1,0 +1,65 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import { AnalyticsValidationError } from './errors.ts';
+import { createReports, decodeEventCursor, type ReportStore } from './reports.ts';
+
+const NOW = new Date('2026-03-10T09:30:00Z');
+
+Deno.test('overview passes workspaceId on every store read and cuts the comparison day at the same time of day', async () => {
+  const calls: string[] = [];
+  const store: ReportStore = {
+    siteExists(workspaceId, siteId) {
+      calls.push(`site ${workspaceId}:${siteId}`);
+      return Promise.resolve(workspaceId === 1 && siteId === 10);
+    },
+    periodTotals(workspaceId, siteId, fromDay, toDay, includeHourly) {
+      calls.push(`totals ${workspaceId}:${siteId} ${fromDay}..${toDay} hourly=${includeHourly}`);
+      return Promise.resolve({ daily: [], hourly: [], breakdowns: [] });
+    },
+    dayEventsUpTo(workspaceId, siteId, day, upTo) {
+      calls.push(`partial ${workspaceId}:${siteId} ${day} <= ${upTo.toISOString()}`);
+      return Promise.resolve([]);
+    },
+    eventsInRange() {
+      return Promise.resolve([]);
+    },
+    findFunnel() {
+      return Promise.resolve(null);
+    },
+    listCustomEvents() {
+      return Promise.resolve({ rows: [], names: [], hasMore: false });
+    },
+  };
+
+  const reports = createReports(store, () => NOW);
+  // Site in another workspace returns null without touching totals.
+  assertEquals(await reports.overview(2, 10, 7), null);
+  assertEquals(calls.splice(0), ['site 2:10']);
+
+  const seven = await reports.overview(1, 10, 7);
+  assertEquals(seven?.days, 7);
+  assertEquals(calls.splice(0), [
+    'site 1:10',
+    'totals 1:10 2026-03-04..2026-03-10 hourly=false',
+    'totals 1:10 2026-02-25..2026-03-02 hourly=false',
+    'partial 1:10 2026-03-03 <= 2026-03-03T09:30:00.000Z',
+  ]);
+
+  const one = await reports.overview(1, 10, 1);
+  assertEquals(one?.granularity, 'hour');
+  assertEquals(calls, [
+    'site 1:10',
+    'totals 1:10 2026-03-10..2026-03-10 hourly=true',
+    'partial 1:10 2026-03-09 <= 2026-03-09T09:30:00.000Z',
+  ]);
+});
+
+Deno.test('event cursor rejects malformed values', async () => {
+  await assertRejects(
+    () => Promise.resolve().then(() => decodeEventCursor('not-a-cursor')),
+    AnalyticsValidationError,
+  );
+  await assertRejects(
+    () => Promise.resolve().then(() => decodeEventCursor('bad-date|event-1')),
+    AnalyticsValidationError,
+  );
+});

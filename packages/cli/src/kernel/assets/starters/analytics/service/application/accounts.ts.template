@@ -1,0 +1,31 @@
+/** Signed-in person identity carried on the request principal. */
+import type { Principal } from '@netscript/service/auth';
+import { z } from 'zod';
+
+const IdentitySchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  email: z.string().toLowerCase(),
+});
+
+export type AccountIdentity = z.infer<typeof IdentitySchema>;
+
+/** Builds a service principal for a signed-in person. Workspace roles are checked live per call. */
+export function accountPrincipal(identity: AccountIdentity, session: string): Principal {
+  return {
+    subject: identity.id,
+    scopes: [],
+    roles: ['user'],
+    scheme: 'bearer',
+    claims: { account: identity, session },
+  };
+}
+
+/** Extracts the signed-in person from an authenticated handler context. */
+export function signedInIdentity(principal: Principal | undefined): {
+  readonly account: AccountIdentity;
+  readonly session: string;
+} {
+  const account = IdentitySchema.parse(principal?.claims.account);
+  return { account, session: String(principal?.claims.session) };
+}

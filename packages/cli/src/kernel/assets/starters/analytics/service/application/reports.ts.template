@@ -1,0 +1,179 @@
+/** Reporting and own-event listing use cases. Every query passes workspaceId. */
+import type {
+  CustomEvent,
+  EventListInput,
+  EventListOutput,
+  FunnelReport,
+  LiveReport,
+  OverviewReport,
+  ReportDays,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import { evaluateFunnel, type FunnelDefinition } from '../domain/funnel.ts';
+import {
+  buildLiveReport,
+  buildOverviewReport,
+  type PeriodTotalsData,
+  reportPeriods,
+} from '../domain/report.ts';
+import { utcDay } from '../domain/visitor.ts';
+import { type StoredEventRecord, summarizeDay } from '../domain/visits.ts';
+import { AnalyticsValidationError } from './errors.ts';
+
+const DAY_MS = 24 * 60 * 60_000;
+const LIVE_WINDOW_MS = 30 * 60_000;
+
+export interface EventCursor {
+  readonly occurredAt: Date;
+  readonly eventId: string;
+}
+
+/** Reporting storage port. Every method requires `workspaceId` so a site ID alone never reaches the database. */
+export interface ReportStore {
+  siteExists(workspaceId: number, siteId: number): Promise<boolean>;
+  periodTotals(
+    workspaceId: number,
+    siteId: number,
+    fromDay: string,
+    toDay: string,
+    includeHourly: boolean,
+  ): Promise<PeriodTotalsData>;
+  dayEventsUpTo(
+    workspaceId: number,
+    siteId: number,
+    day: string,
+    upTo: Date,
+  ): Promise<readonly StoredEventRecord[]>;
+  eventsInRange(
+    workspaceId: number,
+    siteId: number,
+    from: Date,
+    to: Date,
+  ): Promise<readonly StoredEventRecord[]>;
+  findFunnel(
+    workspaceId: number,
+    siteId: number,
+    funnelId: number,
+  ): Promise<FunnelDefinition | null>;
+  listCustomEvents(
+    workspaceId: number,
+    siteId: number,
+    options: {
+      readonly name?: string;
+      readonly limit: number;
+      readonly cursor?: EventCursor;
+    },
+  ): Promise<{
+    readonly rows: readonly CustomEvent[];
+    readonly names: readonly string[];
+    readonly hasMore: boolean;
+  }>;
+}
+
+export function encodeEventCursor(
+  event: { readonly occurredAt: string; readonly eventId: string },
+): string {
+  return `${event.occurredAt}|${event.eventId}`;
+}
+
+export function decodeEventCursor(raw: string): EventCursor {
+  const separator = raw.indexOf('|');
+  if (separator <= 0 || separator === raw.length - 1) {
+    throw new AnalyticsValidationError('Invalid event cursor.', 'cursor');
+  }
+  const occurredAt = new Date(raw.slice(0, separator));
+  const eventId = raw.slice(separator + 1);
+  if (Number.isNaN(occurredAt.getTime()) || !eventId) {
+    throw new AnalyticsValidationError('Invalid event cursor.', 'cursor');
+  }
+  return { occurredAt, eventId };
+}
+
+export function createReports(store: ReportStore, now: () => Date = () => new Date()) {
+  return {
+    async overview(
+      workspaceId: number,
+      siteId: number,
+      days: ReportDays,
+    ): Promise<OverviewReport | null> {
+      if (!(await store.siteExists(workspaceId, siteId))) return null;
+      const periods = reportPeriods(days, now());
+      const includeHourly = days === 1;
+
+      const fullBeforeEndDay = days > 1
+        ? utcDay(new Date(periods.before.to.getTime() - DAY_MS))
+        : null;
+
+      const [current, fullBefore, partialEvents] = await Promise.all([
+        store.periodTotals(
+          workspaceId,
+          siteId,
+          periods.current.fromDay,
+          periods.current.toDay,
+          includeHourly,
+        ),
+        fullBeforeEndDay
+          ? store.periodTotals(
+            workspaceId,
+            siteId,
+            periods.before.fromDay,
+            fullBeforeEndDay,
+            false,
+          )
+          : Promise.resolve<PeriodTotalsData>({ daily: [], hourly: [], breakdowns: [] }),
+        // The comparison period ends at the same time of day as `now`, so its final day is partial.
+        store.dayEventsUpTo(workspaceId, siteId, periods.before.toDay, periods.before.to),
+      ]);
+
+      const partialSummary = summarizeDay(periods.before.toDay, partialEvents);
+      const before: PeriodTotalsData = {
+        daily: partialEvents.length > 0
+          ? [...fullBefore.daily, partialSummary.total]
+          : fullBefore.daily,
+        hourly: includeHourly ? partialSummary.hourly : [],
+        breakdowns: [...fullBefore.breakdowns, ...partialSummary.breakdowns],
+      };
+
+      return buildOverviewReport({ siteId, days, periods, current, before });
+    },
+
+    async live(workspaceId: number, siteId: number): Promise<LiveReport | null> {
+      if (!(await store.siteExists(workspaceId, siteId))) return null;
+      const current = now();
+      const from = new Date(current.getTime() - LIVE_WINDOW_MS);
+      const events = await store.eventsInRange(workspaceId, siteId, from, current);
+      return buildLiveReport(siteId, current, events);
+    },
+
+    async funnel(
+      workspaceId: number,
+      siteId: number,
+      funnelId: number,
+      days: ReportDays,
+    ): Promise<FunnelReport | null> {
+      const funnel = await store.findFunnel(workspaceId, siteId, funnelId);
+      if (!funnel) return null;
+      const period = reportPeriods(days, now()).current;
+      const events = await store.eventsInRange(workspaceId, siteId, period.from, period.to);
+      return evaluateFunnel({ funnel, days, period, events });
+    },
+
+    async listEvents(input: EventListInput): Promise<EventListOutput | null> {
+      if (!(await store.siteExists(input.workspaceId, input.siteId))) return null;
+      const cursor = input.cursor ? decodeEventCursor(input.cursor) : undefined;
+      const { rows, names, hasMore } = await store.listCustomEvents(
+        input.workspaceId,
+        input.siteId,
+        { name: input.name, limit: input.limit, cursor },
+      );
+      const last = rows[rows.length - 1];
+      return {
+        data: [...rows],
+        names: [...names],
+        hasMore,
+        nextCursor: hasMore && last ? encodeEventCursor(last) : null,
+      };
+    },
+  };
+}
+
+export type Reports = ReturnType<typeof createReports>;

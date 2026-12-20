@@ -1,0 +1,62 @@
+/** The analytics service: its API, contract-driven access rules, and request metadata context. */
+import {
+  createServicePreset,
+  type DefineServiceOptions,
+  type ServiceBuilder,
+} from '@netscript/service';
+import {
+  type AuthenticatorPort,
+  createCompositeAuthenticator,
+  createContractAuthorizer,
+} from '@netscript/service/auth';
+import { normalizeCountry } from './domain/address.ts';
+import { createRouter, type Router } from './router.ts';
+import type { AnalyticsRequestContext, AnalyticsV1Dependencies } from './routers/v1.ts';
+
+export interface AnalyticsServiceDependencies extends AnalyticsV1Dependencies {
+  /** Ways to prove an identity: an internal job of this installation, or a signed-in person. */
+  readonly authenticators: readonly AuthenticatorPort[];
+  /** Optional proxy header name that carries a country code. Unset means country stays null. */
+  readonly countryHeader?: string;
+  readonly port: number;
+  readonly database?: DefineServiceOptions['db'];
+}
+
+export function createAnalyticsService(
+  { authenticators, countryHeader, port, database, ...useCases }: AnalyticsServiceDependencies,
+): ServiceBuilder<Router, AnalyticsRequestContext> {
+  const router = createRouter(useCases);
+  const configuredCountryHeader = countryHeader?.trim() || undefined;
+
+  return createServicePreset(router, {
+    auth: {
+      authn: {
+        authenticator: createCompositeAuthenticator(authenticators),
+        allowAnonymous: ['/health', '/api/docs', '/api/openapi.json'],
+      },
+      // The contract decides which procedures are open, signed-in, or internal-only.
+      authz: { authorizer: createContractAuthorizer(router) },
+    },
+    name: 'analytics',
+    version: '1.0.0',
+    port,
+    db: database,
+    openapi: {
+      title: 'Analytics API',
+      description: 'Multi-workspace web analytics intake, totals, reports and funnels',
+    },
+    bodyLimit: { maxBytes: 256 * 1024 },
+  }).withContext((context): AnalyticsRequestContext => {
+    const forwarded = context.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+    const realIp = context.req.header('x-real-ip')?.trim();
+    const remote = context.env?.remoteAddr;
+    const remoteHost = remote && 'hostname' in remote ? remote.hostname : '';
+    return {
+      clientAddress: forwarded || realIp || remoteHost || 'unknown',
+      userAgent: context.req.header('user-agent') ?? '',
+      country: configuredCountryHeader
+        ? normalizeCountry(context.req.header(configuredCountryHeader))
+        : null,
+    };
+  });
+}

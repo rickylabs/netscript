@@ -1,0 +1,46 @@
+/** Analytics service entrypoint: event intake, totals rebuild, workspaces, sites and reports. */
+import { env } from 'node:process';
+import {
+  createInternalCredentialAuthenticator,
+  loadInstallationSecret,
+} from '@netscript/service/auth';
+import { db } from '@database';
+import { createPrismaEventStore, createPrismaSaltStore } from './adapters/prisma-events.ts';
+import { createPrismaFunnelStore, createPrismaReportStore } from './adapters/prisma-reports.ts';
+import { createPrismaSiteStore } from './adapters/prisma-sites.ts';
+import { createPrismaTotalsStore } from './adapters/prisma-totals.ts';
+import { createPrismaWorkspaceStore } from './adapters/prisma-workspaces.ts';
+import { createWorkersEventQueue } from './adapters/workers-queue.ts';
+import { createFunnels } from './application/funnels.ts';
+import { createIntake } from './application/intake.ts';
+import { createReports } from './application/reports.ts';
+import { createSites } from './application/sites.ts';
+import { createTotals } from './application/totals.ts';
+import { createWorkspaces } from './application/workspaces.ts';
+import { createAnalyticsService } from './service.ts';
+
+const database = await db.getClient();
+const secret = await loadInstallationSecret();
+const siteStore = createPrismaSiteStore(database);
+const saltStore = createPrismaSaltStore(database);
+
+export const routerName = 'analytics';
+export const serviceBuilder = createAnalyticsService({
+  intake: createIntake({
+    sites: siteStore,
+    salts: saltStore,
+    queue: createWorkersEventQueue(),
+    events: createPrismaEventStore(database),
+  }),
+  totals: createTotals(createPrismaTotalsStore(database), saltStore),
+  workspaces: createWorkspaces(createPrismaWorkspaceStore(database)),
+  sites: createSites(siteStore),
+  funnels: createFunnels(createPrismaFunnelStore(database)),
+  reports: createReports(createPrismaReportStore(database)),
+  authenticators: [createInternalCredentialAuthenticator({ secret, service: 'analytics' })],
+  countryHeader: env.ANALYTICS_COUNTRY_HEADER,
+  port: parseInt(env.PORT || '{{servicePort}}'),
+  database: db,
+});
+
+if (import.meta.main) await serviceBuilder.serve();
