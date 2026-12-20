@@ -96,6 +96,8 @@ export interface PresetChoice {
   readonly group?: PresetGroup;
   /** Build-only: the settings that come closest to the gray and the page of the theme. */
   readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
+  /** Resolved control radius for comparing the preview with the full catalog. */
+  readonly radius?: string;
   /** Build-only: the settings that come closest to the shape of the theme. */
   readonly shapeSettings?: Required<ShapeSettings>;
   /** Build-only: the font that the theme has for each font setting, by its id in the catalog. */
@@ -290,6 +292,7 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
       {
         swatch: _swatch,
         shape: _shape,
+        radius: _radius,
         shapeSettings: _shapeSettings,
         fonts: _fonts,
         label: _label,

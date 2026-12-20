@@ -301,6 +301,7 @@ export async function presetChoices(
         (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
       group: presetGroup(preset.id, preset.language),
       surfaces: closest?.closestSurfaces({ light: token, dark }),
+      radius: token('radius-control'),
       shapeSettings: closest?.closestShape(token),
       fonts: {
         body: fontId(token('font-sans')),

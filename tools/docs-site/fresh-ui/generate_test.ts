@@ -207,6 +207,7 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
         assert(color && !color.includes('var('), `${preset.id} ${scheme} ${color}`);
       }
     }
+    assert(preset.radius && !preset.radius.includes('var('), `${preset.id} control radius`);
     // The thumbnail draws the cards in the form of the theme.
     const { radius, gap, border, start } = preset.shape!;
     assertEquals(border.length, 4, preset.id);
@@ -369,6 +370,7 @@ Deno.test('browser metadata excludes docs, build-only values and undisplayed tok
       label: 'Studio Utility',
       group: 'studio',
       surfaces: { gray: 'neutral', tint: 'medium', ground: 'white' },
+      radius: '4px',
       shapeSettings: {
         corners: 'sharp',
         'card-corners': 'sharp',
@@ -395,7 +397,18 @@ Deno.test('browser metadata excludes docs, build-only values and undisplayed tok
     }],
   });
   assertEquals(Object.keys(runtime), ['presets']);
-  for (const key of ['label', 'group', 'surfaces', 'shapeSettings', 'fonts', 'swatch', 'shape']) {
+  for (
+    const key of [
+      'label',
+      'group',
+      'surfaces',
+      'radius',
+      'shapeSettings',
+      'fonts',
+      'swatch',
+      'shape',
+    ]
+  ) {
     assert(!(key in runtime.presets[0]), key);
   }
   assertEquals(runtime.presets[0].values, {
