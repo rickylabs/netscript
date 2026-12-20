@@ -133,6 +133,7 @@ Deno.test('dry-run coordinated bump preserves all frozen reference installs in a
         'HEAD',
         'deno.json',
         'deno.lock',
+        'apps',
         'packages',
         'plugins',
         'resources',
