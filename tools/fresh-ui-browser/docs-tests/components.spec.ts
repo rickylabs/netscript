@@ -866,10 +866,12 @@ test('the components screen shows an open dialog and menu that also work', async
   await expect(dialog).toHaveJSProperty('open', false);
   await expect(dialog).toHaveJSProperty('inert', true);
   const open = page.getByRole('button', { name: 'Open as a dialog' });
+  // It stands on the dark ground behind the dialog, so it needs a ground of its own.
+  await expect(open).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await open.click();
   await expect(dialog).toHaveJSProperty('open', true);
   await expect(dialog).toHaveJSProperty('inert', false);
-  await expect(dialog.getByRole('button', { name: 'Keep order' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
   expect(await dialog.evaluate((node) => node.contains(document.activeElement))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveJSProperty('open', false);
@@ -893,7 +895,26 @@ test('the components screen shows an open dialog and menu that also work', async
   await expect(root).toHaveAttribute('data-preview-ready', 'components');
   await expect(page.locator('#products')).toBeInViewport();
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  expect(new URL(page.url()).hash).toBe('#products');
   expect(errors).toEqual([]);
+});
+
+test('the command palette of the preview shows its whole placeholder', async ({ page }) => {
+  await page.goto('assets/fresh-ui/screens/?component=command');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'command');
+  const palette = page.locator('.shop-command-layer .ns-cmdk');
+  const [width, room] = await palette.evaluate((node) => [
+    node.getBoundingClientRect().width,
+    node.closest('.shop-command-layer')!.clientWidth,
+  ]);
+  expect(width).toBeGreaterThan(Math.min(590, room - 40));
+  expect(
+    await palette.getByRole('combobox').evaluate((node) => {
+      const input = node as HTMLInputElement;
+      input.value = input.placeholder;
+      return input.scrollWidth <= input.clientWidth;
+    }),
+  ).toBe(true);
 });
 
 test('builder initial requests obey payload budgets and defer the catalog, codec and unrelated previews', async ({ page }) => {

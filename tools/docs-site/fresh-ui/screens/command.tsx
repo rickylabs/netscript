@@ -19,7 +19,7 @@ function Command() {
             scrim={false}
             open
             searchLabel='Search Acme'
-            placeholder='Search orders, customers or commands…'
+            placeholder='Orders, customers, commands'
             groups={[
               {
                 id: 'orders',

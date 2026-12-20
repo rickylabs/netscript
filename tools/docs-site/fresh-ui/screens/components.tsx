@@ -24,7 +24,7 @@ import { Stepper } from '@app/components/ui/stepper.tsx';
 import { Switch } from '@app/components/ui/switch.tsx';
 import { Textarea } from '@app/components/ui/textarea.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
-import { money, ORDER_LINES, PRODUCT_STATUS, PRODUCTS } from './shop.ts';
+import { money, ORDER_LINES, PRODUCT_COUNTS, PRODUCT_STATUS, PRODUCTS } from './shop.ts';
 import { Count, Facts, Pages, Person, screenHref, ShopShell, Tile, Widget } from './shell.tsx';
 
 const choices = (...labels: string[]) => labels.map((label) => ({ value: label, label }));
@@ -50,7 +50,7 @@ function OrderSummary() {
             <Tile icon={PRODUCTS.find((product) => product.sku === sku)!.icon} />
             <span>
               <strong>{name}</strong>
-              <small>{quantity} pieces</small>
+              <small>{quantity} × {money(price)}</small>
             </span>
           </span>
           <span class='shop-num'>{money(quantity * price)}</span>
@@ -95,21 +95,21 @@ function CustomerForm() {
         <Select
           id='country'
           name='country'
-          defaultValue='Switzerland'
-          options={choices('France', 'Germany', 'Italy', 'Switzerland')}
+          defaultValue='Spain'
+          options={choices('France', 'Italy', 'Spain', 'Switzerland')}
         />
       </FormField>
       <FormField
         label='Note'
         name='note'
         helpText='Only your team can read this.'
-        counter='34 / 200'
+        counter='33 / 200'
       >
         <Textarea
           id='note'
           name='note'
           rows={2}
-          defaultValue='Leaves parcels with the neighbour.'
+          defaultValue='Leaves parcels with the neighbor.'
         />
       </FormField>
     </Widget>
@@ -160,6 +160,8 @@ function DeliveryChoice() {
   );
 }
 
+const PRODUCT_TOTAL = Object.values(PRODUCT_COUNTS).reduce((sum, count) => sum + count, 0);
+
 function ProductTable() {
   return (
     <Card id='products' class='shop-widget' data-wide>
@@ -171,9 +173,10 @@ function ProductTable() {
           size='sm'
           defaultValue={['all']}
           items={[
-            { value: 'all', label: 'All', count: 231 },
-            { value: 'active', label: 'Active', count: 214 },
-            { value: 'draft', label: 'Draft', count: 12 },
+            { value: 'all', label: 'All', count: PRODUCT_TOTAL },
+            { value: 'active', label: 'Active', count: PRODUCT_COUNTS.active },
+            { value: 'draft', label: 'Draft', count: PRODUCT_COUNTS.draft },
+            { value: 'out', label: 'Sold out', count: PRODUCT_COUNTS.out },
           ]}
         />
         <div class='shop-filters'>
@@ -233,9 +236,9 @@ function ProductTable() {
       <Card.Footer>
         <Pages
           label='Pages of products'
-          meta='1 to 6 of 231'
+          meta={`${PRODUCTS.length} of ${PRODUCT_TOTAL}`}
           href={screenHref('components#products')}
-          last={39}
+          last={Math.ceil(PRODUCT_TOTAL / PRODUCTS.length)}
         />
       </Card.Footer>
     </Card>
@@ -280,19 +283,19 @@ function RefundDialog() {
           setOpen(next);
         }}
         triggerLabel='Open as a dialog'
-        title='Refund SO-10477?'
-        description='Elena García gets the money back in 3 to 5 days.'
+        title='Refund the cutlery set?'
+        description='SO-10476. Noah Baumann gets the money back in 3 to 5 days.'
         mediaIcon={<Icon name='undo' size='1.25em' />}
         summary={
           <Facts
-            rows={[['Paid', money(56)], ['Delivery', money(-7)]]}
-            total={['Refund', money(49)]}
+            rows={[['Paid', money(148)], ['Stoneware mug set', money(-73)]]}
+            total={['Refund', money(75)]}
           />
         }
-        cancelLabel='Keep order'
-        actionLabel='Refund $49.00'
+        cancelLabel='Cancel'
+        actionLabel='Refund $75.00'
       >
-        <Checkbox defaultChecked>Put the teapot back in stock</Checkbox>
+        <Checkbox defaultChecked>Put the set back in stock</Checkbox>
       </AlertDialog>
     </div>
   );
@@ -301,18 +304,19 @@ function RefundDialog() {
 /** Closed, it stands on the page through `preview.css`. Its button opens it as a real menu. */
 function OrderMenu() {
   const [open, setOpen] = useState(false);
+  const [mine, setMine] = useState(true);
   return (
-    <Widget title='Order menu' icon='ellipsis'>
+    <Widget title='SO-10479' icon='package'>
       <div class='shop-still-menu'>
         <ActionMenu.Root open={open} onOpenChange={setOpen}>
           <ActionMenu.Trigger class='ns-btn' data-variant='outline' data-size='md'>
             Actions <Icon name='chevron-down' size={16} />
           </ActionMenu.Trigger>
-          <ActionMenu.Content class='ns-menu-items__content' aria-label='Actions for SO-10477'>
+          <ActionMenu.Content class='ns-menu-items__content' aria-label='Actions for SO-10479'>
             <MenuItems
               onClose={() => setOpen(false)}
               items={[
-                { id: 'number', kind: 'label', label: 'SO-10477' },
+                { id: 'order', kind: 'label', label: 'Order' },
                 { id: 'edit', label: 'Edit order', shortcut: 'E' },
                 { id: 'print', label: 'Print packing slip', shortcut: 'P' },
                 { id: 'copy', label: 'Copy order', shortcut: 'C' },
@@ -320,8 +324,8 @@ function OrderMenu() {
                   id: 'mine',
                   kind: 'checkbox',
                   label: 'Assign to me',
-                  checked: true,
-                  onCheckedChange() {},
+                  checked: mine,
+                  onCheckedChange: setMine,
                 },
                 { id: 'line', kind: 'separator' },
                 { id: 'cancel', label: 'Cancel order', intent: 'destructive', shortcut: 'X' },
@@ -330,7 +334,7 @@ function OrderMenu() {
           </ActionMenu.Content>
         </ActionMenu.Root>
       </div>
-      <Person name='Nora Keller' detail='Assigned to this order' />
+      <Person name={mine ? 'Nora Keller' : 'Nobody'} detail='Packs this order' />
     </Widget>
   );
 }
@@ -345,21 +349,21 @@ function Messages() {
         <Button variant='outline' icon={<Icon name='check' size={16} />}>Mark all as read</Button>
       }
     >
-      <InlineNotice variant='success' title='SO-10482 shipped'>
-        Maya Rossi has the tracking link.
+      <InlineNotice variant='success' title='SO-10480 shipped'>
+        Aiko Tanaka has the tracking link.
       </InlineNotice>
       <InlineNotice variant='warning' title='Linen apron: 4 left'>
-        Geneva. At the current rate, sold out in 2 days.
+        The shop sells about 11 a day.
       </InlineNotice>
       <InlineNotice
         variant='destructive'
-        title='Payment declined'
+        title='Payment failed'
         actions={<Button size='xs' variant='link'>Try again</Button>}
       >
-        SO-10477 is still open: $56.00.
+        Elena García, SO-10477, $56.00.
       </InlineNotice>
-      <InlineNotice variant='info' title='Teapots arrive on 9 December'>
-        40 pieces from the supplier.
+      <InlineNotice variant='info' title='Enamel pot: 40 arrive on 9 December'>
+        Nobody can order it before that day.
       </InlineNotice>
     </Widget>
   );
@@ -405,9 +409,9 @@ function ProductFilter() {
 }
 
 const FILES = [
-  ['products.csv', '1,204 of 1,880 rows', 64, 'primary'],
-  ['customers.csv', '3,057 rows added', 100, 'success'],
-  ['prices.csv', 'Row 212 has no price', 30, 'destructive'],
+  ['products.csv', '148 of 231 rows', 64, 'primary'],
+  ['customers.csv', '412 rows added', 100, 'success'],
+  ['prices.csv', 'Row 69 has no price', 30, 'destructive'],
 ] as const;
 
 function FileImport() {
@@ -460,11 +464,11 @@ function NewOrder() {
       />
       <Facts
         rows={[
-          ['2 × Oak tray', money(150)],
-          ['1 × Wool throw', money(118)],
+          ['2 × Cutlery set', money(150)],
+          ['1 × Stoneware mug set', money(73)],
           ['Delivery', money(10)],
         ]}
-        total={['Total', money(278)]}
+        total={['Total', money(233)]}
       />
     </Widget>
   );
@@ -514,8 +518,8 @@ function Team() {
 function Returns() {
   return (
     <Widget title='Returns' icon='undo' wide='of-two'>
-      <EmptyState heading='No returns yet'>
-        <p>When a customer sends something back, you find it here.</p>
+      <EmptyState heading='No open returns'>
+        <p>A new return appears here.</p>
         <Button variant='outline' icon={<Icon name='plus' size={16} />}>Create a return</Button>
       </EmptyState>
     </Widget>
@@ -542,22 +546,26 @@ function States() {
           <tr>
             <th scope='row'>Buttons</th>
             <td>
-              <Button size='sm'>Save</Button>
-              <Button size='sm' variant='outline'>Print</Button>
+              <div class='shop-buttons'>
+                <Button size='sm'>Save</Button>
+                <Button size='sm' variant='outline'>Print</Button>
+              </div>
             </td>
             <td>
               <Button size='sm' variant='destructive'>Delete</Button>
             </td>
             <td>
-              <Button size='sm' disabled>Save</Button>
-              <Button size='sm' variant='outline' disabled>Print</Button>
+              <div class='shop-buttons'>
+                <Button size='sm' disabled>Save</Button>
+                <Button size='sm' variant='outline' disabled>Print</Button>
+              </div>
             </td>
           </tr>
           <tr>
             <th scope='row'>Field</th>
             {states.map(({ label, ...state }) => (
               <td key={label}>
-                <Input aria-label={`Field, ${label}`} value='Oak tray' {...state} />
+                <Input aria-label={`Field, ${label}`} value='Cutlery set' {...state} />
               </td>
             ))}
           </tr>

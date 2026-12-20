@@ -46,7 +46,7 @@ export function OverviewPage({ data }: { data: OverviewData }) {
         actions={
           <>
             <Button variant='outline' icon={<Icon name='calendar' size={16} />}>
-              Last 30 days
+              Last 5 weeks
             </Button>
             <Button icon={<Icon name='plus' size={16} />}>New order</Button>
           </>
@@ -131,7 +131,7 @@ export function OverviewPage({ data }: { data: OverviewData }) {
 
 /** The overview of Acme, also used behind the command palette. */
 export const SHOP_OVERVIEW: OverviewData = {
-  period: '5 November to 4 December 2026',
+  period: '31 October to 4 December 2026, compared with the 5 weeks before',
   figures: FIGURES,
   weeks: WEEKS,
   categories: CATEGORIES,

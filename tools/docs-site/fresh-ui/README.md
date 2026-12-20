@@ -24,9 +24,9 @@ second maintained component inventory. Tests include changed-input and added-com
 
 ## Theme builder
 
-`/create/` is a two-pane builder: a sticky control panel beside a large live preview of four
-Acme screens (`screens/`: overview with KPIs and a chart, orders, order detail and an open
-command palette). The screens compose copy-mode registry components through `@app/components/ui/`
+`/create/` is a two-pane builder: a sticky control panel beside a large live preview of five
+Acme screens (`screens/`: overview, orders, one order, fifteen tasks of a shop, and an open
+command palette). `shop_test.ts` checks that the numbers on them agree. The screens compose copy-mode registry components through `@app/components/ui/`
 and the `SidebarToggle` island; `preview.css` adds only layout glue with `--ns-*` tokens.
 
 Every control is a native radio group inside an exclusive `<details name>` disclosure, so the panel

@@ -5,27 +5,32 @@ import { Card } from '@app/components/ui/card.tsx';
 import { Input } from '@app/components/ui/input.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
-import { ORDERS } from './shop.ts';
+import { ORDER_COUNTS, ORDER_STATUS, ORDERS, type OrderStatus } from './shop.ts';
 import { OrderTable, Pages, screenHref, ShopShell } from './shell.tsx';
 
 const FILTERS = [
-  { value: 'all', label: 'All', count: '3,182' },
-  { value: 'awaiting', label: 'Awaiting payment', count: '118' },
-  { value: 'paid', label: 'Paid', count: '2,094' },
-  { value: 'shipped', label: 'Shipped', count: '883' },
-  { value: 'refunded', label: 'Refunded', count: '57' },
-];
+  {
+    value: 'all',
+    label: 'All',
+    total: Object.values(ORDER_COUNTS).reduce((sum, count) => sum + count, 0),
+  },
+  ...Object.entries(ORDER_COUNTS).map(([status, total]) => ({
+    value: status,
+    label: ORDER_STATUS[status as OrderStatus].label,
+    total,
+  })),
+].map((entry) => ({ ...entry, count: entry.total.toLocaleString('en-US') }));
 
 function Orders() {
   const [filter, setFilter] = useState('all');
   const rows = filter === 'all' ? ORDERS : ORDERS.filter((order) => order.status === filter);
-  const total = FILTERS.find((entry) => entry.value === filter)!.count;
+  const { total, count } = FILTERS.find((entry) => entry.value === filter)!;
   return (
     <ShopShell active='orders'>
       <div class='shop-page'>
         <PageHeader
           title='Orders'
-          description='5 November to 4 December 2026'
+          description='31 October to 4 December 2026'
           actions={
             <>
               <Button variant='outline' icon={<Icon name='download' size={16} />}>Export</Button>
@@ -57,9 +62,9 @@ function Orders() {
           <Card.Footer>
             <Pages
               label='Pages of orders'
-              meta={`1 to ${rows.length} of ${total}`}
+              meta={`${rows.length} of ${count}`}
               href={screenHref('orders')}
-              last={455}
+              last={Math.ceil(total / ORDERS.length)}
             />
           </Card.Footer>
         </Card>

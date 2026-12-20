@@ -2,8 +2,8 @@ import type { IconName } from '@netscript/fresh-ui/primitives';
 
 /**
  * Invented content of one shop, Acme, for all preview screens. Every screen takes its data as
- * properties, so an app can give the same layout its own rows. The numbers agree with each other:
- * the weeks, the categories and the average order all come from the same revenue.
+ * properties, so an app can give the same layout its own rows. The numbers agree with each other,
+ * and `shop_test.ts` checks them.
  */
 
 /** Order states with the badge tone and the icon of each. */
@@ -38,13 +38,22 @@ const order = (
 
 export const ORDERS: readonly ShopOrder[] = [
   order('SO-10482', 'Maya Rossi', 'Geneva', '4 Dec, 14:32', 'paid', 1284),
-  order('SO-10481', 'Jonas Weber', 'Zürich', '4 Dec, 11:05', 'awaiting', 12640),
-  order('SO-10480', 'Aiko Tanaka', 'Basel', '3 Dec, 18:47', 'shipped', 342.5),
-  order('SO-10479', 'Lucas Martin', 'Lyon', '3 Dec, 16:20', 'paid', 89.9),
-  order('SO-10478', 'Priya Shah', 'London', '3 Dec, 09:12', 'refunded', -210),
-  order('SO-10477', 'Elena García', 'Madrid', '2 Dec, 22:41', 'failed', 56),
-  order('SO-10476', 'Noah Baumann', 'Bern', '2 Dec, 17:08', 'paid', 148),
+  order('SO-10481', 'Jonas Weber', 'Zürich', '4 Dec, 14:05', 'awaiting', 2640),
+  order('SO-10480', 'Aiko Tanaka', 'Basel', '4 Dec, 13:47', 'shipped', 342.5),
+  order('SO-10479', 'Lucas Martin', 'Lyon', '4 Dec, 13:20', 'paid', 89.9),
+  order('SO-10478', 'Priya Shah', 'London', '4 Dec, 12:58', 'refunded', 210),
+  order('SO-10477', 'Elena García', 'Madrid', '4 Dec, 12:41', 'failed', 56),
+  order('SO-10476', 'Noah Baumann', 'Bern', '4 Dec, 12:08', 'paid', 148),
 ];
+
+/** Number of orders in each state, over the whole period. */
+export const ORDER_COUNTS: Readonly<Record<OrderStatus, number>> = {
+  awaiting: 118,
+  paid: 2094,
+  shipped: 883,
+  refunded: 57,
+  failed: 30,
+};
 
 /** One figure of the overview. A higher refund rate is bad, so each figure names its tone. */
 export interface ShopFigure {
@@ -62,7 +71,7 @@ export const FIGURES: readonly ShopFigure[] = [
     value: '$284,920',
     change: '+8.2%',
     tone: 'success',
-    detail: '$263,327 before',
+    detail: 'from $263,327',
     icon: 'wallet',
   },
   {
@@ -70,7 +79,7 @@ export const FIGURES: readonly ShopFigure[] = [
     value: '3,182',
     change: '+4.1%',
     tone: 'success',
-    detail: '3,057 before',
+    detail: 'from 3,057',
     icon: 'cart',
   },
   {
@@ -78,7 +87,7 @@ export const FIGURES: readonly ShopFigure[] = [
     value: '$89.54',
     change: '+3.9%',
     tone: 'success',
-    detail: '$86.14 before',
+    detail: 'from $86.14',
     icon: 'receipt',
   },
   {
@@ -91,21 +100,21 @@ export const FIGURES: readonly ShopFigure[] = [
   },
 ];
 
-/** Revenue of each week, in dollars, with the first day of the week. The last one has two days. */
+/** Revenue of each week, in dollars, with the first day of the week. */
 export const WEEKS = [
-  { label: '5 Nov', value: 59754, tone: 'primary' },
-  { label: '12 Nov', value: 62103, tone: 'primary' },
-  { label: '19 Nov', value: 63766, tone: 'primary' },
-  { label: '26 Nov', value: 79376, tone: 'primary' },
-  { label: '3 Dec', value: 19921, tone: 'primary' },
+  { label: '31 Oct', value: 51254, tone: 'primary' },
+  { label: '7 Nov', value: 53803, tone: 'primary' },
+  { label: '14 Nov', value: 55466, tone: 'primary' },
+  { label: '21 Nov', value: 71076, tone: 'primary' },
+  { label: '28 Nov', value: 53321, tone: 'primary' },
 ] as const;
 
 /** Revenue of each category, in dollars. */
 export const CATEGORIES = [
-  { label: 'Kitchen', value: 128214, tone: 'primary' },
+  { label: 'Kitchen', value: 127714, tone: 'primary' },
   { label: 'Tableware', value: 76928, tone: 'primary' },
   { label: 'Textiles', value: 51286, tone: 'primary' },
-  { label: 'Home', value: 28492, tone: 'primary' },
+  { label: 'Home', value: 28992, tone: 'primary' },
 ] as const;
 
 /** Something a person has to look at, with the place where it can be solved. */
@@ -178,26 +187,29 @@ const product = (
   sold: number,
 ): ShopProduct => ({ sku, name, icon, status, stock, price, sold });
 
+/** Number of products in each state. Every state but these two is on sale. */
+export const PRODUCT_COUNTS = { active: 214, draft: 12, out: 5 } as const;
+
 /** In the order of revenue, so the first rows are the best sellers. */
 export const PRODUCTS: readonly ShopProduct[] = [
   product('AC-0412', 'Stoneware mug set', 'mug', 'active', 48, 73, 524),
   product('AC-0388', 'Linen apron', 'shirt', 'low', 4, 80, 371),
-  product('AC-0371', 'Oak tray', 'tray', 'active', 31, 75, 282),
-  product('AC-0365', 'Enamel teapot', 'pot', 'coming', 12, 94, 141),
-  product('AC-0340', 'Wool throw', 'layers', 'draft', 56, 118, 0),
+  product('AC-0371', 'Cutlery set', 'utensils', 'active', 31, 75, 282),
+  product('AC-0365', 'Enamel pot', 'pot', 'coming', 0, 94, 141),
   product('AC-0322', 'Brass candlestick', 'flame', 'out', 0, 62, 96),
+  product('AC-0340', 'Linen napkins', 'layers', 'draft', 56, 38, 0),
 ];
 
 /** Line items of the order on the detail screen, SO-10482. */
 export const ORDER_LINES = [
   { sku: 'AC-0412', name: 'Stoneware mug set', quantity: 8, price: 73 },
-  { sku: 'AC-0371', name: 'Oak tray', quantity: 6, price: 75 },
+  { sku: 'AC-0371', name: 'Cutlery set', quantity: 6, price: 75 },
   { sku: 'AC-0388', name: 'Linen apron', quantity: 3, price: 80 },
 ] as const;
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-/** Format an amount in dollars. A refund has a minus sign. */
+/** Format an amount in dollars, with a real minus sign. */
 export function money(amount: number): string {
   return usd.format(amount).replace('-', '−');
 }

@@ -93,11 +93,12 @@ function Order() {
           </DetailLayout.Main>
           <DetailLayout.Aside>
             <Widget title='Customer' icon='user'>
-              <Person name='Maya Rossi' detail='maya.rossi@acme.example' />
+              <Person name='Maya Rossi' detail='maya.rossi@example.com' />
               <Facts
                 rows={[
                   ['Address', 'Rue du Lac 14, 1204 Geneva'],
-                  ['Orders', `8, ${money(3146)} in total`],
+                  ['Orders', '8'],
+                  ['Spent', money(3146)],
                   ['Customer since', 'March 2024'],
                 ]}
               />
@@ -106,7 +107,7 @@ function Order() {
               <Facts
                 rows={[
                   ['Service', 'Priority, next day'],
-                  ['Tracking', <code key='code'>AC 4829 1176 CH</code>],
+                  ['Tracking', 'After dispatch'],
                   ['Expected', '5 December 2026'],
                 ]}
               />

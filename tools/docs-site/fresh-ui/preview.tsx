@@ -195,6 +195,9 @@ export async function start(
       use();
     }, { capture: true, signal });
   }
+  /** Scroll to the part of the screen that the address names. */
+  const showPart = (): void =>
+    document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
   // Screen links switch in place; inside the builder the builder's screen tabs follow.
   const open = (target: string): void => {
     const [screen, part] = target.split('#');
@@ -202,10 +205,12 @@ export async function start(
     if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
     const url = new URL(location.href);
     url.searchParams.set('component', screen);
+    url.hash = part ?? '';
     history.replaceState(null, '', url);
-    update({ component: screen })
-      .then(() => part && document.getElementById(part)?.scrollIntoView())
-      .catch(fail);
+    const shown = update({ component: screen });
+    const id = latest;
+    // A later change of the screen scrolls by itself.
+    shown.then(() => id === latest && showPart()).catch(fail);
   };
   mount.addEventListener('click', (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
@@ -218,7 +223,7 @@ export async function start(
   mount.addEventListener('submit', (event) => event.preventDefault());
   new ResizeObserver(resize).observe(document.body);
   // A theme that does not load leaves the default theme. The builder can still send another one.
-  await update({}).catch(fail);
+  await update({}).then(showPart).catch(fail);
   if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
 }
 

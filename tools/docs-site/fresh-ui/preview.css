@@ -44,12 +44,20 @@ body:has(.shop-app) { padding: 0; }
 .ns-card > .shop-tools { flex-direction: row; }
 .shop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ns-space-3); }
 .shop-tools > .ns-toggle-group { max-inline-size: 100%; overflow-x: auto; }
+/* More filters than fit fade out at the end, until the reader scrolls to the last one. */
+@supports (animation-timeline: scroll()) {
+  .shop-tools > .ns-toggle-group { animation: shop-more linear; animation-timeline: scroll(self inline); }
+  @keyframes shop-more {
+    from { mask: linear-gradient(to left, transparent, var(--ns-fg) 3rem) left / 100% 100% no-repeat; }
+    to { mask: linear-gradient(to left, transparent, var(--ns-fg) 3rem) left / calc(100% + 3rem) 100% no-repeat; }
+  }
+}
 .shop-tools > .ns-toggle-group > * { flex: none; white-space: nowrap; }
 .shop-row { font-size: var(--ns-text-sm); }
 .shop-row, .shop-facts > div { display: flex; align-items: center; justify-content: space-between; gap: var(--ns-space-4); }
 .shop-num, .shop-facts dd { font-variant-numeric: tabular-nums; }
 .shop-num { white-space: nowrap; }
-.shop-row > .ns-select { flex: none; inline-size: auto; }
+.shop-row > .ns-select { flex: none; inline-size: 7.5rem; }
 .shop-person { display: inline-flex; font-size: var(--ns-text-sm); align-items: center; gap: var(--ns-space-3); min-width: 0; }
 .shop-person strong, .shop-person small, .shop-file small, .shop-sub { display: block; }
 .shop-person strong, .shop-file strong { font-weight: var(--ns-weight-strong); }
@@ -76,18 +84,18 @@ body:has(.shop-app) { padding: 0; }
 .shop-states { inline-size: 100%; border-collapse: collapse; font-size: var(--ns-text-sm); }
 .shop-states :is(th, td) { padding: var(--ns-space-2); text-align: start; }
 .shop-states th { color: var(--ns-muted-fg); font-weight: var(--ns-weight-label); white-space: nowrap; }
-.shop-states td > .ns-btn + .ns-btn { margin-inline-start: var(--ns-space-2); }
 .shop-detail { align-items: start; }
 .shop-detail .ns-card + .ns-card { margin-block-start: var(--ns-space-4); }
 /* A closed dialog and a closed menu stand open on the page, with the markup of the component. */
 .shop-stage { display: grid; place-items: center; align-content: center; gap: var(--ns-space-4); padding: var(--ns-space-4); border-radius: var(--ns-radius-card); background: var(--ns-overlay); }
-.shop-app .shop-stage > .ns-btn { order: 1; background: var(--ns-card); color: var(--ns-card-fg); }
+.shop-app .shop-stage > .ns-btn[data-size][data-variant] { order: 1; background: var(--ns-card); color: var(--ns-card-fg); }
 .shop-stage > .ns-alert-dialog:not([open]) { position: static; display: block; inline-size: 100%; margin: 0; }
 .shop-still-menu > .ns-menu-items__content:not(:popover-open) { position: static; display: block; inline-size: 100%; margin-block: var(--ns-space-3) 0; }
 .shop-command-stage { position: relative; min-height: 560px; }
 .shop-command-backdrop { opacity: 0.35; filter: saturate(0.6); pointer-events: none; user-select: none; }
 .shop-command-layer { position: absolute; inset: 0; display: grid; justify-items: center; align-content: start; padding-top: var(--ns-space-10); background: color-mix(in oklch, var(--ns-bg) 45%, transparent); }
-.shop-command-layer > .ns-cmdk { width: min(600px, 100%); box-shadow: var(--ns-shadow-lg); }
+.shop-command-layer > * { inline-size: min(600px, 100%); }
+.shop-command-layer .ns-cmdk { box-shadow: var(--ns-shadow-lg); }
 .shop-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @container (max-width: 960px) {
   .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -96,6 +104,7 @@ body:has(.shop-app) { padding: 0; }
 @container (max-width: 600px) {
   .shop-grid { grid-template-columns: minmax(0, 1fr); }
   .shop-widget[data-wide] { grid-column: auto; }
+  .shop-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shop-states thead { display: none; }
   .shop-states tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
   .shop-states tbody th { grid-column: 1 / -1; }

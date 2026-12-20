@@ -97,7 +97,7 @@ export const SCREENS = [
   { id: 'orders', label: 'Orders' },
   { id: 'order', label: 'Order' },
   { id: 'components', label: 'Components' },
-  { id: 'command', label: '⌘K' },
+  { id: 'command', label: 'Search' },
 ] as const;
 export const DEFAULT_SCREEN = 'overview';
 /** HTML of the default screen, which the site build renders for the builder. */

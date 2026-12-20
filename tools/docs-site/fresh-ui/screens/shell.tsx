@@ -40,7 +40,7 @@ const NAVIGATION = [
     label: 'Shop',
     items: [
       item('overview', 'Overview', 'layout-grid'),
-      item('orders', 'Orders', 'package', '214'),
+      item('orders', 'Orders', 'package', '118'),
       item('components#products', 'Products', 'tag'),
       item('components#customer', 'Customers', 'users'),
       item('components#delivery', 'Delivery', 'truck'),
@@ -98,7 +98,7 @@ export function ShopShell(
         search={
           <Search
             class='shop-search'
-            placeholder='Search orders'
+            placeholder='Search'
             aria-label='Search orders'
             onOpen={() => navigate('command')}
           />
@@ -258,13 +258,17 @@ export function Pages(
     <Pagination aria-label={label}>
       <Pagination.Meta>{meta}</Pagination.Meta>
       <Pagination.Actions>
-        <Pagination.Link type='previous' disabled />
+        <Pagination.Link type='previous' disabled>
+          <span class='shop-long'>Previous</span>
+        </Pagination.Link>
         <Pagination.Link href={href} current>1</Pagination.Link>
         <Pagination.Link href={href}>2</Pagination.Link>
         <Pagination.Link href={href}>3</Pagination.Link>
         <Pagination.Ellipsis />
         <Pagination.Link href={href}>{last}</Pagination.Link>
-        <Pagination.Link type='next' href={href} />
+        <Pagination.Link type='next' href={href}>
+          <span class='shop-long'>Next</span>
+        </Pagination.Link>
       </Pagination.Actions>
     </Pagination>
   );
