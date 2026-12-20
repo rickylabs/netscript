@@ -51,7 +51,7 @@ export const CHARTS_CATALOG_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEnt
       // The components have different row types. The schema checks their props before Preact sees them.
       const renderer: A2uiComponentRenderer = (props, ctx) =>
         h(
-          Component as unknown as ComponentType<Record<string, unknown>>,
+          Component as ComponentType<object>,
           chartProps(schema, props, ctx.readDynamicValue),
         );
       return Object.freeze({ catalogId: CHARTS_CATALOG_ID, componentName, renderer });
