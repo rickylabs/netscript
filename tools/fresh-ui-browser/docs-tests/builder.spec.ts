@@ -836,6 +836,14 @@ test('the area picker keeps the top bar and its matching swatch in view', async 
   const top = (await page.locator('.docs-topbar').boundingBox())!.height;
   const bar = preview(page).locator('.ns-dashboard__topbar').first();
   await expect.poll(async () => (await bar.boundingBox())!.y).toBeGreaterThanOrEqual(top - 1);
+  // In one mode the fill can match a fixed choice. Only Page follows both modes.
+  const modeCue = (value: string) =>
+    row.locator(`.ns-area[data-value="${value}"]`).evaluate((node) =>
+      getComputedStyle(node, '::after').backgroundImage
+    );
+  expect(await modeCue('page')).toContain('linear-gradient');
+  expect(await modeCue('light')).toBe('none');
+  expect(await modeCue('dark')).toBe('none');
   const sample = row.locator('.ns-area[data-value="brand"] i');
   const before = (await painted(sample)).ground;
   await pick(page, 'topbar', 'brand');
@@ -895,7 +903,11 @@ test('a dark-only warning describes the right field and returns focus there', as
   await expect(warning).toBeVisible();
   await expect(field).toHaveAccessibleDescription(/may look alike in dark mode/);
   await expect(page.locator('[data-builder-result]')).toContainText('may look alike in dark mode');
-  await warning.getByRole('button').click();
+  const action = warning.getByRole('button');
+  const target = (await action.boundingBox())!;
+  expect(target.x).toBeCloseTo((await warning.boundingBox())!.x, 0);
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  await action.click();
   await expect(field).toBeFocused();
   await expect(warning.getByRole('button')).toBeHidden();
 });

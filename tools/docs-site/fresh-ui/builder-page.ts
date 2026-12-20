@@ -466,7 +466,7 @@ function areaSettings(preset: PresetChoice): string {
       FROM_THEME,
       `<div class="ns-color"><div class="ns-areas" data-area-colors${colors}>${
         choices('area', title, options)
-      }</div><p class="ns-hint">Page follows the page background. Brand uses a darker shade in dark mode.</p></div>`,
+      }</div><p class="ns-hint">Page follows the current mode. Light and Dark stay fixed. Brand can darken in dark mode.</p></div>`,
       { own: true, words: `color background ${words}`, visual: picture('theme', 'ns-chip ') },
     );
   }).join('');

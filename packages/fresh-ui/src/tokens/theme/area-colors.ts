@@ -511,6 +511,7 @@ function buildBrandAreaProps(
 
   // 1. Primary, accent, and focus ring roles on the brand surface.
   const primaryHover = brandAreaPrimaryHover(brandFg, brandBg);
+  const activeFill = hexOf(mixOklab(brandBg, surfaceTarget, 0.86));
   const primarySubtle = mixWithTransparent(surfaceTarget, 0.14);
   const primaryBorder = mixWithTransparent(brandFg, 0.3);
   const primaryContainer = mixOklab(brandBg, surfaceTarget, 0.86);
@@ -544,6 +545,9 @@ function buildBrandAreaProps(
       ['brand-fg', 'var(--ns-primary-fg)'],
       ['accent-solid-hover', 'var(--ns-primary-hover)'],
       ['switch-thumb', 'var(--ns-primary-fg)'],
+      // The active link and avatar need distinct fills even on a bright brand background.
+      ['nav-active', activeFill],
+      ['muted', activeFill],
       ['marker', 'var(--ns-fg)'],
       ['studio-signal-marker', 'var(--ns-fg)'],
       ['studio-primary-bg', 'var(--ns-primary)'],
@@ -640,7 +644,7 @@ function buildBrandAreaProps(
   const controls = {
     '--ns-deco-marker': '1',
     '--ns-button-quiet-hover': hexOf(mixOklab(brandBg, surfaceTarget, 0.92)),
-    '--ns-button-quiet-active': hexOf(mixOklab(brandBg, surfaceTarget, 0.86)),
+    '--ns-button-quiet-active': activeFill,
   };
   return { props: areaProps, baseScheme, controls };
 }

@@ -234,6 +234,15 @@ Deno.test('all 24 themes x sidebar and topbar x 4 surfaces pass all contrast and
             const primary = colorOf(areaMap, scheme, 'primary')!;
             const primaryFg = colorOf(areaMap, scheme, 'primary-fg')!;
             const ring = colorOf(areaMap, scheme, 'ring')!;
+            for (const role of ['nav-active', 'muted']) {
+              const fill = colorOf(areaMap, scheme, role);
+              const label = `${id}/${scheme} ${area} ${role}`;
+              assert(fill, label);
+              assert(leastContrast(fg, [fill]) >= 4.5, label);
+              if (id === 'studio-signal' && scheme === 'light') {
+                assert(leastContrast(fill, [bg]) >= 1.25, `${label} on bright lime`);
+              }
+            }
             const fills = new Set([hexOf(bg)]);
             for (const state of ['hover', 'active']) {
               const fill = colorOf(areaMap, scheme, `button-quiet-${state}`);
