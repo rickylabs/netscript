@@ -81,7 +81,7 @@ function analysis(blocks: JsdocExampleBlock[]): JsdocExampleAnalysis {
 
 Deno.test('published-only workspace resolver excludes publish:false members', async () => {
   const surface = await resolveWorkspaceSurface(repositoryRoot, {}, { publishedOnly: true });
-  assertEquals(surface.memberCount, 47);
+  assertEquals(surface.memberCount, 48);
   const packages = toFileUrl(join(repositoryRoot, 'packages')).href;
   assertEquals(surface.imports['@netscript/fresh-runtime'], packages + '/fresh-runtime/mod.ts');
   assertEquals(surface.scopes[packages + '/fresh-runtime/'].rou3, 'npm:rou3@^1.0.0');

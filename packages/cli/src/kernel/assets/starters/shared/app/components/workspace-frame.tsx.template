@@ -1,0 +1,104 @@
+/** The frame around the pages of a signed-in person: navigation, page search and account. */
+import { Breadcrumb, SidebarShell } from '@app/components/ui/mod.ts';
+import SidebarToggle from '@app/islands/ui/SidebarToggle.tsx';
+import ThemeToggle from '@app/islands/ui/ThemeToggle.tsx';
+import WorkspaceCommands, { type CommandGroup } from '@app/islands/WorkspaceCommands.tsx';
+import type { Renderable } from '@app/lib/public-types.ts';
+import { isCurrentNavigation, type NavigationItem } from '@app/navigation.ts';
+import { appRoutes } from '@app/router.ts';
+import { SignedIn } from './signed-in.tsx';
+
+/** A link with its icon, which is the path of a drawing on 24 by 24 units. */
+export interface FrameItem extends NavigationItem {
+  readonly icon: string;
+  readonly count?: Renderable;
+}
+
+export interface NavigationGroup {
+  readonly label: string;
+  readonly items: readonly FrameItem[];
+}
+
+interface WorkspaceFrameProps {
+  readonly pathname: string;
+  readonly navigation: readonly NavigationGroup[];
+  /** The pages above the open one. Its own name comes from the navigation. */
+  readonly path?: readonly { readonly label: string; readonly href: string }[];
+  /** What the page search finds besides the navigation, and its name for a screen reader. */
+  readonly commands?: readonly CommandGroup[];
+  readonly searchLabel: string;
+  readonly account?: { readonly name: string; readonly email: string };
+  readonly children: Renderable;
+}
+
+function NavIcon({ path }: { path: string }) {
+  return (
+    <svg
+      width='16'
+      height='16'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      stroke-width='1.5'
+      stroke-linecap='round'
+      stroke-linejoin='round'
+      aria-hidden='true'
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
+export function WorkspaceFrame(
+  { pathname, navigation, path = [], commands = [], searchLabel, account, children }:
+    WorkspaceFrameProps,
+) {
+  const current = navigation.flatMap(({ items }) => items).find((item) =>
+    // A link can open a place in its page.
+    isCurrentNavigation({ ...item, href: item.href.replace(/#.*/, '') }, pathname)
+  );
+  return (
+    <SidebarShell
+      pathname={pathname}
+      contentId='workspace-content'
+      navigation={navigation.map(({ label, items }) => ({
+        label,
+        items: items.map((item) => ({
+          href: item.href,
+          label: item.label,
+          icon: <NavIcon path={item.icon} />,
+          count: item.count,
+          isActive: () => item === current,
+        })),
+      }))}
+      brand={
+        <a class='workspace-brand' href={appRoutes.home.href()}>
+          <span class='workspace-mark' aria-hidden='true'>N</span>
+          <span data-part='brand-name'>{{ projectName }}</span>
+        </a>
+      }
+      topbarStart={
+        <>
+          <SidebarToggle />
+          <Breadcrumb items={[...path, ...(current ? [{ label: current.label }] : [])]} />
+        </>
+      }
+      search={
+        <WorkspaceCommands
+          searchLabel={searchLabel}
+          groups={[
+            ...navigation.map(({ label, items }) => ({
+              label,
+              items: items.map(({ label: name, href }) => ({ label: name, href })),
+            })),
+            ...commands,
+          ]}
+        />
+      }
+      topbarEnd={<ThemeToggle />}
+      footer={account && <SignedIn name={account.name} email={account.email} />}
+    >
+      {children}
+    </SidebarShell>
+  );
+}

@@ -1,0 +1,98 @@
+/** Pure schedule calculation for tasks in an IANA time zone using Temporal. */
+import type { TaskSchedule } from '../../../../contracts/versions/v1/assistant.contract.ts';
+
+/** Whether `timezone` is a valid IANA time zone accepted by Temporal. */
+export function isValidTimezone(timezone: string): boolean {
+  try {
+    Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(timezone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseTimeOfDay(timeOfDay: string): { readonly hour: number; readonly minute: number } {
+  const [hourText, minuteText] = timeOfDay.split(':');
+  return { hour: Number(hourText), minute: Number(minuteText) };
+}
+
+function zonedAt(
+  date: Temporal.PlainDate,
+  hour: number,
+  minute: number,
+  timezone: string,
+): Date {
+  const zdt = date.toZonedDateTime({
+    timeZone: timezone,
+    plainTime: new Temporal.PlainTime(hour, minute),
+  });
+  return new Date(zdt.epochMilliseconds);
+}
+
+/**
+ * Compute the next UTC instant strictly after `after` for a task schedule.
+ * Uses Temporal's `compatible` disambiguation for DST transitions (the earlier instant on
+ * fall-back, and shifted forward across the gap on spring-forward).
+ * Returns null for a `once` schedule whose instant is at or before `after`.
+ */
+export function nextTaskRun(schedule: TaskSchedule, after: Date): Date | null {
+  const { hour, minute } = parseTimeOfDay(schedule.timeOfDay);
+  const afterMs = after.getTime();
+
+  if (schedule.kind === 'once') {
+    const target = zonedAt(
+      Temporal.PlainDate.from(schedule.runDate),
+      hour,
+      minute,
+      schedule.timezone,
+    );
+    return target.getTime() > afterMs ? target : null;
+  }
+
+  const localNow = Temporal.Instant.fromEpochMilliseconds(afterMs).toZonedDateTimeISO(
+    schedule.timezone,
+  );
+  const today = localNow.toPlainDate();
+
+  if (schedule.kind === 'daily') {
+    for (let offset = 0; offset <= 2; offset++) {
+      const candidate = zonedAt(today.add({ days: offset }), hour, minute, schedule.timezone);
+      if (candidate.getTime() > afterMs) return candidate;
+    }
+    return null;
+  }
+
+  // Weekly: Temporal dayOfWeek is ISO 1 (Monday) to 7 (Sunday).
+  const delta = (schedule.dayOfWeek - today.dayOfWeek + 7) % 7;
+  for (let week = 0; week <= 2; week++) {
+    const candidate = zonedAt(
+      today.add({ days: delta + week * 7 }),
+      hour,
+      minute,
+      schedule.timezone,
+    );
+    if (candidate.getTime() > afterMs) return candidate;
+  }
+  return null;
+}
+
+export type TaskNextRunResolution =
+  | { readonly ok: true; readonly nextRunAt: Date | null }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Shared schedule rule used by task creation, task update and plan_task approval:
+ * a one-time task in the past is refused when it is not paused.
+ */
+export function resolveTaskNextRun(
+  schedule: TaskSchedule,
+  paused: boolean,
+  now: Date,
+): TaskNextRunResolution {
+  if (paused) return { ok: true, nextRunAt: null };
+  const nextRunAt = nextTaskRun(schedule, now);
+  if (schedule.kind === 'once' && !nextRunAt) {
+    return { ok: false, message: 'This time has passed. Choose a later one.' };
+  }
+  return { ok: true, nextRunAt };
+}

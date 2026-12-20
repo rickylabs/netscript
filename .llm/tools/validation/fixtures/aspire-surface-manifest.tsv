@@ -107,6 +107,7 @@ path	class	owner	disposition
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
 apps/docs/content/tokens.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/README.md	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/tests/read-site.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tests/site_test.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 CONTRIBUTING.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
 deno.json	root-config	S1/S13	task wiring for check:aspire-version-parity (S1) and phase-2 flip (S13)
@@ -122,6 +123,10 @@ docs/content/_data/baseline.json	doc:public-page	S11	prose sweep + #1000 termino
 docs/content/_data/coverage-owners.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/coverage.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/walks.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/apis/define-a-contract.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/apis/handle-a-missing-record.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/reference/cli/service-add.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/reference/sdk/client.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/presentation/brand/catalog.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/render.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/results.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
@@ -451,6 +456,7 @@ packages/cli/e2e/src/application/gates/scaffold/service-env/service-env-evidence
 packages/cli/e2e/src/application/gates/scaffold/service-env/service-env-gates_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/service-env/verify-service-env.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-analytics.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
+packages/cli/e2e/src/application/gates/scaffold/showcase/probe-assistant.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-showcase_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/showcase/probe-showcase.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
 packages/cli/e2e/src/application/gates/scaffold/validate-aspire-task-traces_test.ts	e2e	S2/S3/S10	runtime verification (S2); 17.0.0 fixtures (S3); gate upgrades + agent.aspire-mcp-smoke (S10/S9)
@@ -653,6 +659,9 @@ packages/cli/src/kernel/assets/skills.generated.ts	generated:barrel	derived	deno
 packages/cli/src/kernel/assets/starters/analytics/README.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/analytics/service/main.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/analytics/setup.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/assistant/README.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/assistant/service/main.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
+packages/cli/src/kernel/assets/starters/assistant/setup.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shared/app/routes/health.tsx.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shared/service/adapters/mail.ts.template	template:other	S11	prose/link check only (S11 wording); no version literal
 packages/cli/src/kernel/assets/starters/shop/README.md.template	template:other	S11	prose/link check only (S11 wording); no version literal
@@ -865,6 +874,7 @@ packages/cli/src/public/features/services/services-group.ts	cli:other	S4	grep-ve
 packages/cli/src/public/features/ui/apply/url-theme-command_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/infra/permissions/plugin-scaffold-permissions_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/infra/permissions/plugin-scaffold-permissions.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/tests/assistant/browser.mjs	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/authored-browser-topology_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/fresh-runtime-scaffold_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/tests/legacy-apphost-preflight_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected

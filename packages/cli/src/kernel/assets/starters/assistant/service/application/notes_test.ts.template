@@ -1,0 +1,50 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import type { Note } from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { AssistantConflictError, AssistantValidationError } from './errors.ts';
+import { createNotes, type NoteStore } from './notes.ts';
+
+const NOW = new Date('2026-03-10T10:00:00.000Z');
+const NOTE_ID = '00000000-0000-4000-8000-000000000010';
+
+Deno.test('notes.save surfaces CONFLICT on stale version and notes.list rejects bad cursors', async () => {
+  const note: Note = {
+    id: NOTE_ID,
+    title: 'Launch',
+    body: 'v2 text',
+    version: 2,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+  };
+
+  const store: NoteStore = {
+    list: () => Promise.resolve({ rows: [note], hasMore: true }),
+    get: () => Promise.resolve(note),
+    save: (_userId, input) => {
+      if (input.id && input.version !== note.version) {
+        return Promise.resolve({ ok: false, reason: 'version-conflict' });
+      }
+      return Promise.resolve({ ok: true, note: { ...note, version: note.version + 1 } });
+    },
+    remove: () => Promise.resolve(true),
+    searchForTurn: () => Promise.resolve([note]),
+    readForTurn: () => Promise.resolve(note),
+  };
+
+  const notes = createNotes(store, () => NOW);
+
+  await assertRejects(
+    () => notes.save('u-1', { id: NOTE_ID, version: 1, title: 'Old', body: 'Old' }),
+    AssistantConflictError,
+  );
+
+  const saved = await notes.save('u-1', { id: NOTE_ID, version: 2, title: 'New', body: 'New' });
+  assertEquals(saved?.version, 3);
+
+  await assertRejects(
+    () => notes.list('u-1', { limit: 10, cursor: 'not-a-cursor' }),
+    AssistantValidationError,
+  );
+
+  const page = await notes.list('u-1', { limit: 10 });
+  assertEquals(page.nextCursor, `${NOW.toISOString()}|${NOTE_ID}`);
+});

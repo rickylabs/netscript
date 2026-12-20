@@ -1,0 +1,14 @@
+/** Lists that a person can search, with a link to the older entries. Server only. */
+
+/** The search and the place in a list, from the address of its page. */
+export function listInput(request: Request): { search?: string; cursor?: string } {
+  const { searchParams } = new URL(request.url);
+  return {
+    search: searchParams.get('search')?.trim() || undefined,
+    cursor: searchParams.get('before') || undefined,
+  };
+}
+
+/** The address of the entries that come after the last one of a page. */
+export const olderAddress = (address: string, cursor: string, search?: string): string =>
+  `${address}?${new URLSearchParams({ ...(search ? { search } : {}), before: cursor })}`;

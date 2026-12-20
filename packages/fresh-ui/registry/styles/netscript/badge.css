@@ -1,0 +1,53 @@
+/* NetScript: a tinted badge has no frame, and a square in the color of its text stands before it. */
+.ns-badge {
+  box-sizing: border-box;
+  gap: 7px;
+  height: var(--ns-badge-height);
+  padding: 0 var(--ns-badge-padding-x);
+  font-family: var(--ns-font-eyebrow);
+  font-size: var(--ns-text-label);
+  font-weight: var(--ns-weight-label);
+  line-height: var(--ns-leading-label);
+  letter-spacing: var(--ns-tracking-label);
+  border-radius: var(--ns-radius-badge);
+}
+
+.ns-badge:not([data-emphasis='outline']) {
+  border-width: 0;
+}
+
+/* The primary badge is the only one in the signal color. A solid one stays in the ink of a button. */
+.ns-badge[data-variant='primary'] {
+  --ns-tone-text: var(--ns-accent-text);
+  --ns-tone-subtle: var(--ns-accent-subtle);
+  --ns-tone-border: var(--ns-accent-border);
+}
+
+.ns-badge:is([data-variant='secondary'], [data-variant='muted']) {
+  --ns-tone: var(--ns-badge-solid-neutral-bg);
+  --ns-tone-fg: var(--ns-badge-solid-neutral-fg);
+  --ns-tone-text: var(--ns-muted-fg);
+  --ns-tone-subtle: var(--ns-depth-track);
+}
+
+/* The square sits 1px closer to the edge than a text does. */
+.ns-badge__dot:not(.ns-badge__icon + *) {
+  display: block;
+  flex: none;
+  width: var(--ns-space-2);
+  height: var(--ns-space-2);
+  margin-inline-start: -1px;
+  background: currentColor;
+}
+
+@media (forced-colors: active) {
+  .ns-badge,
+  .ns-badge:not([data-emphasis='outline']) {
+    padding-inline: calc(var(--ns-badge-padding-x) - 2px);
+    border: 2px solid CanvasText;
+  }
+
+  .ns-badge__dot:not(.ns-badge__icon + *) {
+    background: CanvasText;
+  }
+}

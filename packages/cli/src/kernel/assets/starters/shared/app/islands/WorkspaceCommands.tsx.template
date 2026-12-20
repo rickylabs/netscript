@@ -1,0 +1,77 @@
+/** Search for a page. Ctrl K or ⌘K opens it. */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Icon } from '@netscript/fresh-ui/primitives';
+import { CommandPalette } from '@app/components/ui/command-palette.tsx';
+
+export interface CommandGroup {
+  readonly label: string;
+  readonly items: readonly {
+    readonly label: string;
+    readonly href: string;
+    readonly text?: string;
+  }[];
+}
+
+export default function WorkspaceCommands(
+  { searchLabel, groups }: {
+    /** What the search finds, such as "Search pages". */
+    readonly searchLabel: string;
+    readonly groups: readonly CommandGroup[];
+  },
+) {
+  const [open, setOpen] = useState(false);
+  const [shortcut, setShortcut] = useState('Ctrl K');
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) setShortcut('⌘K');
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return;
+      event.preventDefault();
+      setOpen((isOpen) => !isOpen);
+    };
+    globalThis.addEventListener('keydown', onKey, true);
+    return () => globalThis.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type='button'
+        class='workspace-search'
+        onClick={() => setOpen(true)}
+        aria-label={searchLabel}
+        aria-haspopup='dialog'
+      >
+        <Icon name='search' />
+        <span>Search…</span>
+        <kbd>{shortcut}</kbd>
+      </button>
+      <CommandPalette
+        class='workspace-palette'
+        open={open}
+        onOpenChange={(next: boolean) => {
+          setOpen(next);
+          if (!next) trigger.current?.focus();
+        }}
+        placeholder={searchLabel}
+        groups={groups.filter(({ items }) => items.length > 0).map(({ label, items }, group) => ({
+          // Two groups can have the same label or the same link.
+          id: `${group}`,
+          label,
+          items: items.map(({ label: name, href, text }) => ({
+            id: `${group} ${href}`,
+            label: name,
+            url: href,
+            type: 'page' as const,
+            excerpt: text ?? href,
+            onSelect: () => {
+              globalThis.location.href = href;
+            },
+          })),
+        }))}
+      />
+    </>
+  );
+}

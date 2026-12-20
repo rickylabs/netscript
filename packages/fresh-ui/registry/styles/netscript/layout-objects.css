@@ -6,24 +6,17 @@
 
 [data-scope='tabs'][data-part='trigger'] {
   min-height: var(--ns-control-height);
-  padding: 2px 2px 0;
-  border: 0;
-  border-block-end: 2px solid transparent;
   background: transparent;
   color: var(--ns-muted-fg);
   font-weight: var(--ns-weight-strong);
   line-height: 22px;
   white-space: nowrap;
   transition: color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
-    border-color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+    box-shadow var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
 }
 
 [data-scope='tabs'][data-part='trigger']:is(:hover, :focus-visible, [data-state='active']) {
   color: var(--ns-fg);
-}
-
-[data-scope='tabs'][data-part='trigger'][data-state='active'] {
-  border-block-end-color: var(--ns-fg);
 }
 
 [data-scope='tabs'][data-part='trigger'][data-state='active']::before {
@@ -54,13 +47,11 @@
   }
 }
 
-/* The current tab keeps a rule when the system replaces every color. */
+/* High contrast has no shadows, so the rule is a border, and it replaces the shared ground. */
 @media (forced-colors: active) {
-  [data-scope='tabs'][data-part='trigger'] {
-    border-block-end-color: Canvas;
-  }
-
   [data-scope='tabs'][data-part='trigger'][data-state='active'] {
-    border-block-end-color: Highlight;
+    padding-block-end: 0;
+    border-block-end: 2px solid Highlight;
+    background: none !important;
   }
 }

@@ -64,7 +64,7 @@ export function reservePort(): number {
 
 /** Wait until a Vite fixture responds or report its early process exit. */
 export async function waitForServer(url: string, child: Deno.ChildProcess): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 600; attempt++) {
     const status = await Promise.race([
       child.status,
       new Promise<undefined>((resolve) => setTimeout(resolve, 50)),

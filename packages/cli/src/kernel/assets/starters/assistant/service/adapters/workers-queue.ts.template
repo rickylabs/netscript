@@ -1,0 +1,17 @@
+/** The queue of answers: every sent or scheduled turn becomes an `answer` job of the workers. */
+import { createServiceClient } from '@netscript/sdk/client';
+import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
+import type { AnswerQueue } from '../application/turns.ts';
+
+export function createWorkersQueue(): AnswerQueue {
+  const workers = createServiceClient({
+    contract: workersContract,
+    serviceName: 'workers-api',
+    routerName: 'workers',
+  });
+  return {
+    async enqueue(turnId) {
+      await workers.triggerJob({ id: 'answer', payload: { turnId } });
+    },
+  };
+}

@@ -1,0 +1,93 @@
+/** One message of a chat with its answer. */
+import { Button, InlineNotice } from '@app/components/ui/mod.ts';
+import { Message } from '@app/components/ui/message.tsx';
+import CopyAnswer from '@app/islands/CopyAnswer.tsx';
+import LiveAnswer from '@app/islands/LiveAnswer.tsx';
+import { isOpen, modelName, TURN_PROBLEMS } from '@app/lib/chat-texts.ts';
+import type { OpenChat } from '@app/lib/chats.ts';
+import { appRoutes } from '@app/router.ts';
+import type { Turn } from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { Answer } from './answer.tsx';
+import { formTarget, Proposal } from './proposal.tsx';
+
+/** The name of the part of the page that shows a turn. */
+export const turnPart = ({ id }: Pick<Turn, 'id'>): string => `turn-${id}`;
+
+interface ChatTurnProps extends OpenChat {
+  readonly turn: Turn;
+  /** The name of the person. */
+  readonly name: string;
+  readonly locale?: string;
+}
+
+export function ChatTurn({ turn, chat, models, name, locale }: ChatTurnProps) {
+  const path = { thread: chat.id, turn: turn.id };
+  const target = {
+    page: appRoutes.chat.href({ path }),
+    changes: appRoutes.changeChat.href({ path }),
+  };
+  const answer = `answer-${turn.id}`;
+  const problem = turn.status === 'failed'
+    ? TURN_PROBLEMS[turn.errorReason ?? 'interrupted']
+    : turn.status === 'stopped'
+    ? 'You stopped this answer.'
+    : undefined;
+  return (
+    <div class='chat-turn' id={turnPart(turn)}>
+      <Message
+        message={{
+          role: 'user',
+          author: { name: turn.kind === 'task' ? 'Task' : name },
+        }}
+      >
+        <p class='chat-question'>{turn.userMessage}</p>
+      </Message>
+      <Message
+        message={{
+          role: 'assistant',
+          author: { name: 'Assistant', agent: true },
+          model: modelName(turn.model, models),
+        }}
+        actions={turn.status === 'done' && <CopyAnswer answer={answer} />}
+      >
+        {isOpen(turn.status)
+          ? (
+            <LiveAnswer
+              turnId={turn.id}
+              stream={appRoutes.turnStream.href({ path })}
+              finished={appRoutes.turn.href({ path })}
+            />
+          )
+          : (
+            <div class='chat-answer' id={answer}>
+              <Answer
+                parts={turn.parts}
+                inPlaceOf={(toolCallId) => {
+                  const action = chat.actions.find((entry) =>
+                    entry.turnId === turn.id && entry.toolCallId === toolCallId
+                  );
+                  return action && (
+                    <Proposal key={action.id} action={action} target={target} locale={locale} />
+                  );
+                }}
+              />
+            </div>
+          )}
+        {problem && (
+          <InlineNotice
+            variant={turn.status === 'failed' ? 'destructive' : 'neutral'}
+            actions={
+              <form {...formTarget(target)} class='chat-retry'>
+                <Button type='submit' size='sm' variant='outline' name='retry' value={turn.id}>
+                  Try again
+                </Button>
+              </form>
+            }
+          >
+            {problem}
+          </InlineNotice>
+        )}
+      </Message>
+    </div>
+  );
+}

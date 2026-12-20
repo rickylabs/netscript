@@ -1,0 +1,297 @@
+/** Pending actions and atomic approval/refusal on the project database. */
+import type { PrismaClient } from '@database';
+import {
+  DeleteNoteActionInputSchema,
+  PlanTaskActionInputSchema,
+  SaveNoteActionInputSchema,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import type { ActionStore, DecideActionResult } from '../application/actions.ts';
+import { isPrismaError, scheduleToColumns, toAction } from './prisma-mappers.ts';
+
+class RollbackDecision extends Error {
+  constructor(readonly outcome: DecideActionResult) {
+    super('rollback-decision');
+  }
+}
+
+export function createPrismaActionStore(database: PrismaClient): ActionStore {
+  return {
+    async listPending(userId, now) {
+      const rows = await database.action.findMany({
+        where: { userId, status: 'pending', expiresAt: { gt: now } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      });
+      return rows.map((row) => toAction(row, now));
+    },
+
+    async propose(input, { expiresAt, now, defaultModel, resolveNextRun }) {
+      try {
+        return await database.$transaction(async (tx) => {
+          // First write in the transaction: conditional update of Turn serializes with expiry/finish.
+          const activeClaim = await tx.turn.updateMany({
+            where: {
+              id: input.turnId,
+              status: 'running',
+              attempt: input.attempt,
+              claimExpiresAt: { gt: now },
+            },
+            data: { attempt: input.attempt },
+          });
+          if (activeClaim.count === 0) {
+            return {
+              ok: false,
+              reason: 'invalid-claim',
+              message: 'Turn claim is not active.',
+            } as const;
+          }
+
+          const turn = await tx.turn.findUniqueOrThrow({
+            where: { id: input.turnId },
+            select: { id: true, userId: true, threadId: true },
+          });
+
+          // A proposal that arrives twice for the same (turnId, toolCallId) returns the first one.
+          const existing = await tx.action.findFirst({
+            where: { turnId: input.turnId, toolCallId: input.toolCallId, userId: turn.userId },
+          });
+          if (existing) {
+            return { ok: true, action: toAction(existing, now) } as const;
+          }
+
+          const checkNoteVersion = async (noteId: string, baseVersion: number) => {
+            const note = await tx.note.findFirst({
+              where: { id: noteId, userId: turn.userId },
+              select: { title: true, version: true },
+            });
+            if (!note) {
+              return { ok: false, reason: 'not-found', message: 'Note not found.' } as const;
+            }
+            if (note.version !== baseVersion) {
+              return {
+                ok: false,
+                reason: 'version-conflict',
+                message: 'This note has changed. Reload it and try again.',
+              } as const;
+            }
+            return { ok: true, title: note.title } as const;
+          };
+
+          let { title } = input;
+          let storedInput: Record<string, unknown>;
+          if (input.toolName === 'save_note') {
+            if (input.input.noteId) {
+              const note = await checkNoteVersion(input.input.noteId, input.input.baseVersion!);
+              if (!note.ok) return note;
+            }
+            storedInput = { ...input.input };
+          } else if (input.toolName === 'delete_note') {
+            const note = await checkNoteVersion(input.input.noteId, input.input.baseVersion);
+            if (!note.ok) return note;
+            // The model names the note by its identifier. A person decides by its title.
+            title = `Delete note: ${note.title}`;
+            storedInput = { ...input.input };
+          } else {
+            const resolved = resolveNextRun(input.input.schedule, false, now);
+            if (!resolved.ok) {
+              return { ok: false, reason: 'invalid-input', message: resolved.message } as const;
+            }
+            const targetThreadId = input.input.threadId ?? turn.threadId;
+            const thread = await tx.thread.findFirst({
+              where: { id: targetThreadId, userId: turn.userId },
+              select: { id: true },
+            });
+            if (!thread) {
+              return { ok: false, reason: 'not-found', message: 'Thread not found.' } as const;
+            }
+            storedInput = {
+              ...input.input,
+              threadId: targetThreadId,
+              model: input.input.model ?? defaultModel,
+            };
+          }
+
+          const created = await tx.action.create({
+            data: {
+              id: crypto.randomUUID(),
+              userId: turn.userId,
+              threadId: turn.threadId,
+              turnId: turn.id,
+              toolCallId: input.toolCallId,
+              toolName: input.toolName,
+              title,
+              inputText: JSON.stringify(storedInput),
+              status: 'pending',
+              expiresAt,
+              createdAt: now,
+            },
+          });
+          return { ok: true, action: toAction(created, now) } as const;
+        });
+      } catch (error) {
+        if (isPrismaError(error, 'P2002')) {
+          const existing = await database.action.findUnique({
+            where: { turnId_toolCallId: { turnId: input.turnId, toolCallId: input.toolCallId } },
+          });
+          if (existing) return { ok: true, action: toAction(existing, now) } as const;
+        }
+        throw error;
+      }
+    },
+
+    async decide(
+      userId,
+      actionId,
+      decision,
+      { now, defaultModel, isModelAvailable, resolveNextRun },
+    ) {
+      try {
+        return await database.$transaction(async (tx) => {
+          const nextStatus = decision === 'approve' ? 'done' : 'refused';
+          // Conditional write ensures a pending action is decided at most once across concurrent calls.
+          const { count } = await tx.action.updateMany({
+            where: { id: actionId, userId, status: 'pending', expiresAt: { gt: now } },
+            data: {
+              status: nextStatus,
+              decidedAt: now,
+              ...(decision === 'refuse' ? { resultText: 'Refused.' } : {}),
+            },
+          });
+
+          if (count === 0) {
+            const existing = await tx.action.findFirst({
+              where: { id: actionId, userId },
+              select: { status: true, expiresAt: true },
+            });
+            if (!existing) return { ok: false, reason: 'not-found' } as const;
+            if (existing.status === 'pending' && existing.expiresAt.getTime() <= now.getTime()) {
+              return { ok: false, reason: 'expired' } as const;
+            }
+            return { ok: false, reason: 'already-decided' } as const;
+          }
+
+          const action = await tx.action.findFirstOrThrow({ where: { id: actionId, userId } });
+          if (decision === 'refuse') {
+            return { ok: true, action: toAction(action, now) } as const;
+          }
+
+          const throwNoteConflictOrMissing = async (noteId: string): Promise<never> => {
+            const stillThere = await tx.note.findFirst({
+              where: { id: noteId, userId },
+              select: { id: true },
+            });
+            throw new RollbackDecision(
+              stillThere
+                ? {
+                  ok: false,
+                  reason: 'version-conflict',
+                  message: 'This note has changed. Reload it and try again.',
+                }
+                : { ok: false, reason: 'missing-target', message: 'The note no longer exists.' },
+            );
+          };
+
+          const rawInput: unknown = JSON.parse(action.inputText);
+          let targetId: string | null = null;
+          let resultText: string;
+
+          if (action.toolName === 'save_note') {
+            const parsed = SaveNoteActionInputSchema.parse(rawInput);
+            if (parsed.noteId) {
+              const updated = await tx.note.updateMany({
+                where: { id: parsed.noteId, userId, version: parsed.baseVersion! },
+                data: {
+                  title: parsed.title,
+                  body: parsed.body,
+                  version: { increment: 1 },
+                  updatedAt: now,
+                },
+              });
+              if (updated.count === 0) await throwNoteConflictOrMissing(parsed.noteId);
+              targetId = parsed.noteId;
+              resultText = `Updated note "${parsed.title}".`;
+            } else {
+              const created = await tx.note.create({
+                data: {
+                  id: crypto.randomUUID(),
+                  userId,
+                  title: parsed.title,
+                  body: parsed.body,
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              });
+              targetId = created.id;
+              resultText = `Created note "${parsed.title}".`;
+            }
+          } else if (action.toolName === 'delete_note') {
+            const parsed = DeleteNoteActionInputSchema.parse(rawInput);
+            const deleted = await tx.note.deleteMany({
+              where: { id: parsed.noteId, userId, version: parsed.baseVersion },
+            });
+            if (deleted.count === 0) await throwNoteConflictOrMissing(parsed.noteId);
+            targetId = parsed.noteId;
+            resultText = 'Deleted note.';
+          } else {
+            const parsed = PlanTaskActionInputSchema.parse(rawInput);
+            const threadId = parsed.threadId ?? action.threadId;
+            const thread = await tx.thread.findFirst({
+              where: { id: threadId, userId },
+              select: { id: true },
+            });
+            if (!thread) {
+              throw new RollbackDecision({
+                ok: false,
+                reason: 'missing-target',
+                message: 'The chat of this task no longer exists.',
+              });
+            }
+            const model = parsed.model ?? defaultModel;
+            if (!isModelAvailable(model)) {
+              throw new RollbackDecision({
+                ok: false,
+                reason: 'missing-target',
+                message: `Model "${model}" is no longer available.`,
+              });
+            }
+            const resolved = resolveNextRun(parsed.schedule, false, now);
+            if (!resolved.ok) {
+              throw new RollbackDecision({
+                ok: false,
+                reason: 'past-schedule',
+                message: resolved.message,
+              });
+            }
+            const created = await tx.task.create({
+              data: {
+                id: crypto.randomUUID(),
+                userId,
+                threadId,
+                title: parsed.title,
+                message: parsed.message,
+                model,
+                ...scheduleToColumns(parsed.schedule),
+                paused: false,
+                nextRunAt: resolved.nextRunAt,
+                createdAt: now,
+                updatedAt: now,
+              },
+            });
+            targetId = created.id;
+            resultText = `Planned task "${parsed.title}".`;
+          }
+
+          await tx.action.updateMany({
+            where: { id: actionId, userId },
+            data: { targetId, resultText },
+          });
+          const finalRow = await tx.action.findFirstOrThrow({ where: { id: actionId, userId } });
+          return { ok: true, action: toAction(finalRow, now) } as const;
+        });
+      } catch (error) {
+        if (error instanceof RollbackDecision) return error.outcome;
+        throw error;
+      }
+    },
+  };
+}
