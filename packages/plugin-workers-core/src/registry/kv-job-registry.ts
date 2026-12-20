@@ -64,7 +64,9 @@ export class KvJobRegistry extends Registry<string, JobDefinition>
     const job = normalizeJobDefinition(input);
     const existing = await this.get(job.id);
     if (
-      existing && (!options?.replaceGenerated || existing.source !== job.source ||
+      existing &&
+      (!options?.replaceGenerated || (job.source !== 'local' && job.source !== 'plugin') ||
+        existing.source !== job.source ||
         existing.pluginId !== job.pluginId)
     ) {
       throw new Error(`Job with id '${job.id}' already exists`);
@@ -156,7 +158,8 @@ export class KvJobRegistry extends Registry<string, JobDefinition>
     const normalized = normalizeJobDefinition(
       { ...existing, ...updates, id: jobId } as RegisterJobInput,
     );
-    const updated = existing.payloadSchemaRequired && !normalized.payloadSchema
+    const updated = existing.payloadSchemaRequired && !normalized.payloadSchema &&
+        !Object.hasOwn(updates, 'payloadSchema')
       ? { ...normalized, payloadSchemaRequired: true as const }
       : normalized;
     await this.register(jobId, updated);

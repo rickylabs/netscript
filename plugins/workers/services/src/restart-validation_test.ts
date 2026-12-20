@@ -54,6 +54,10 @@ Deno.test('triggerJob restores payload validation and refreshes generated jobs a
     assertEquals(stored?.name, 'Invite member');
     assertEquals(stored?.timeout, 8000);
     assertEquals(stored?.schedule, undefined);
+    await restarted.registry.update(id, { payloadSchema: undefined });
+    assertEquals((await restarted.registry.get(id))?.payloadSchemaRequired, undefined);
+    await registerStaticJobDefinitions(restarted.registry, new Map([[id, changed]]));
+    assertEquals((await restarted.trigger()).status, 422);
     await registerStaticJobDefinitions(
       restarted.registry,
       new Map([[id, { ...changed, payloadSchema: undefined }]]),
