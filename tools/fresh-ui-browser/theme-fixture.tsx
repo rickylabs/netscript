@@ -25,6 +25,7 @@ const FORCED = {
   hover: 'hover',
   pressed: 'hover active',
   focus: 'focus focus-visible',
+  open: 'open',
 } as const;
 
 type Forced = keyof typeof FORCED;
@@ -174,12 +175,14 @@ function SplitButton(
     second?: Part;
   },
 ): JSX.Element {
-  const props = (part: Part = {}) => ({ variant, ...part } as Parameters<typeof Button>[0]);
+  // The pointer is on the first button, and so also on the group.
+  const target = force && FORCED[force];
+  const props = (part: Part) => ({ variant, ...part } as Parameters<typeof Button>[0]);
   return (
-    <Case name={`group ${variant} ${state}`} force={force}>
-      <ButtonGroup label='Page'>
-        <Button {...props(first)}>Copy page</Button>
-        <Button {...props(second)} size='icon' aria-label='More'>
+    <Case name={`group ${variant} ${state}`}>
+      <ButtonGroup label='Page' data-target={target}>
+        <Button {...props({ 'data-target': target, ...first })}>Copy page</Button>
+        <Button {...props({ ...second })} size='icon' aria-label='More'>
           <Icon name='chevron-down' />
         </Button>
       </ButtonGroup>
@@ -292,7 +295,7 @@ function Selects(): JSX.Element {
       <Case name='error focus' force='focus' width={240}>
         {field('select-error-focus', { error: true })}
       </Case>
-      <Case name='open' width={240}>{field('select-open')}</Case>
+      <Case name='open' force='open' width={240}>{field('select-open')}</Case>
     </Family>
   );
 }
@@ -419,7 +422,7 @@ function Menus(): JSX.Element {
               <Icon name='link' />
               <span>Copy link</span>
             </ActionMenu.Item>
-            <ActionMenu.Item>
+            <ActionMenu.Item data-target='hover'>
               <Icon name='bot' />
               <span>Ask an agent</span>
             </ActionMenu.Item>

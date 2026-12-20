@@ -2,10 +2,10 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
 /** The pseudo-classes that a case can hold, each with the elements that take them. */
-const STATES = ['hover', 'hover active', 'focus focus-visible', 'focus-within'] as const;
+const STATES = ['hover', 'hover active', 'focus focus-visible', 'focus-within', 'open'] as const;
 
 const CONTROLS =
-  ':is(.ns-btn, .ns-button-group, .ns-input, .ns-select, .ns-textarea, .ns-card, input, [role="tab"][data-target])';
+  ':is(.ns-btn, .ns-input, .ns-select, .ns-textarea, .ns-card, input, [role="tab"][data-target])';
 
 const file = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 

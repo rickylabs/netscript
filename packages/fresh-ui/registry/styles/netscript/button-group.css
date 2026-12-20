@@ -162,6 +162,9 @@
 
 @media (forced-colors: active) {
   :root .ns-button-group[data-scope='button-group'] > .ns-btn[data-size][data-variant]:is([aria-current]:not([aria-current='false']), [aria-pressed='true']) {
+    forced-color-adjust: none;
     border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
   }
 }

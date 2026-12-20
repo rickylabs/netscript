@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { family, open, state } from './page.ts';
+import { family, open } from './page.ts';
 
 const FAMILIES = [
   'button',
@@ -25,12 +25,6 @@ for (const id of FAMILIES) {
     await expect(family(page, id)).toHaveScreenshot(`${id}.png`);
   });
 }
-
-test('select: open', async ({ page, colorScheme }) => {
-  await open(page, colorScheme);
-  await state(page, 'select', 'open').locator('select').click();
-  await expect(state(page, 'select', 'open')).toHaveScreenshot('select-open.png');
-});
 
 test('choices and buttons in high contrast', async ({ page, colorScheme, viewport }) => {
   await open(page, colorScheme);

@@ -1,4 +1,4 @@
-import AxeBuilder from '@axe-core/playwright';
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { Buffer } from 'node:buffer';
 import { color, family, open, state, styles } from './page.ts';
@@ -101,6 +101,14 @@ test.describe('raised surfaces', { tag: '@one-width' }, () => {
           .toEqual(frame);
       }
     }
+  });
+
+  test('an open select is flat and has a frame', async ({ page }) => {
+    const open = state(page, 'select', 'open');
+    expect(await side(open.locator('.ns-field__control'))).toBe('0px');
+    expect(await styles(open.locator('.ns-select'), ['border-top-color'])).toEqual({
+      'border-top-color': await color(page, 'var(--ns-fg)'),
+    });
   });
 
   test('a chosen card keeps both sides in the signal color', async ({ page }) => {
@@ -288,6 +296,17 @@ test.describe('high contrast', { tag: '@one-width' }, () => {
         .toEqual(line);
     }
     expect(await side(state(page, 'card', 'rest').locator('.ns-card'))).toBe('none');
+  });
+
+  test('the chosen button of a group has the color of a selection', async ({ page }) => {
+    const highlight = await color(page, 'Highlight');
+    for (const variant of ['primary', 'secondary']) {
+      const group = state(page, 'button', `group ${variant} chosen`);
+      const background = async (selector: string) =>
+        (await styles(group.locator(selector), ['background-color']))['background-color'];
+      expect(await background('[aria-pressed="true"]'), variant).toBe(highlight);
+      expect(await background('.ns-btn:first-child'), variant).not.toBe(highlight);
+    }
   });
 
   test('each size of a button keeps its padding', async ({ page }) => {
