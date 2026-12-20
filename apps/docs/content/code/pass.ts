@@ -4,7 +4,7 @@ import {
   extractFencedBlocks,
   type FencedBlock,
 } from '../../../../.llm/tools/docs/snippet-extractor.ts';
-import { pageAddress } from '../links.ts';
+import { pageAddress, typesAddress } from '../links.ts';
 import { type Block, lineOf, type Page, visit } from '../page.ts';
 import type { PassContext } from '../site.ts';
 import { type CardContext, PageCards, type ShownSnippet } from './cards.ts';
@@ -89,7 +89,7 @@ async function preparePage(
   }, shown);
   const bySnippet = new Map(shown.map((one) => [one.snippet, cards.read(one)]));
   const types = cards.data();
-  const data = types && pageAddress(context.baseUrl, `types/${page.key}`).replace(/\/$/, '.json');
+  const data = types && typesAddress(context.baseUrl, page.key);
 
   const byNode = new Map(samples.map((sample) => [sample.node, sample]));
   const linesOf = (sample: Sample): CodeLine[] => {

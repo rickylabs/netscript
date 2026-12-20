@@ -13,6 +13,8 @@ export interface SiteOptions {
   readonly baseUrl: string;
   readonly preview: boolean;
   readonly tokens: VersionTokens;
+  /** Another folder with pages, relative to the repository. The browser tests have one. */
+  readonly testPages?: string;
   /** Compiles the code blocks. Without it, the pages have no types. */
   readonly codeCheck?: CodeCheck;
 }
@@ -62,7 +64,7 @@ const COVERAGE_FILE = `${CONTENT_DIR}/_data/coverage.json`;
 
 /** Read `docs/content/` and run every pass. An error names the file and the line. */
 export async function readSite(options: SiteOptions): Promise<Site> {
-  const { repoRoot, baseUrl, preview, tokens, codeCheck } = options;
+  const { repoRoot, baseUrl, preview, tokens, testPages, codeCheck } = options;
   const read = (path: string) => Deno.readTextFile(join(repoRoot, path));
   const planned = await read(PLANNED_FILE);
   const context: PassContext = {
@@ -80,7 +82,10 @@ export async function readSite(options: SiteOptions): Promise<Site> {
       planned.split('\n').findIndex((text) => text.includes(`"${key}":`)) + 1 || 1,
     problems: new Problems(),
   };
-  let pages = await readPages(repoRoot, tokens, context.problems);
+  const folders = [CONTENT_DIR, ...(testPages ? [testPages] : [])];
+  let pages = (await Promise.all(
+    folders.map((folder) => readPages(repoRoot, folder, tokens, context.problems)),
+  )).flat();
   context.problems.stopIfAny();
   for (const pass of PASSES) {
     pages = await pass(pages, context);
@@ -97,10 +102,11 @@ export async function readSite(options: SiteOptions): Promise<Site> {
 
 async function readPages(
   repoRoot: string,
+  folder: string,
   tokens: VersionTokens,
   problems: Problems,
 ): Promise<readonly Page[]> {
-  const contentDir = join(repoRoot, CONTENT_DIR);
+  const contentDir = join(repoRoot, folder);
   const pages: Page[] = [];
   for (const path of await findMarkdown(contentDir)) {
     const file = relative(repoRoot, path).replaceAll('\\', '/');

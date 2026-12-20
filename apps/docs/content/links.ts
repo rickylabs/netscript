@@ -52,6 +52,11 @@ export function pageAddress(baseUrl: string, key: string): string {
   return new URL(key ? `${key}/` : '', baseUrl).pathname;
 }
 
+/** Address of the types that the code of a page loads when the reader opens them. */
+export function typesAddress(baseUrl: string, key: string): string {
+  return new URL(`types/${key || 'index'}.json`, baseUrl).pathname;
+}
+
 /** Key of a page, from its address or from the path of its Markdown file in the content folder. */
 export function pageKey(path: string): string {
   return path.replace(/^\/|\/$/g, '').replace(/\.md$/, '').replace(/(^|\/)index$/, '');
