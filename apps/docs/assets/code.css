@@ -771,9 +771,10 @@
   }
 
   :is(.code-block__views, .code-block__cases) {
-    flex: 1 0 100%;
+    flex: 1 0 calc(100% - 10px);
     order: 1;
     margin-block-start: 6px;
+    margin-inline-end: 10px;
     padding-inline-end: 0;
   }
 
@@ -846,6 +847,11 @@
 
   .code-block__case-name {
     display: block;
+  }
+
+  /* Paper is as narrow as a phone, but it has space for the path. */
+  .code-block .code-block__folder {
+    display: inline;
   }
 
   .code-block code {
