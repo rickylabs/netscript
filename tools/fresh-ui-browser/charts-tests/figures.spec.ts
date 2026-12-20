@@ -55,6 +55,52 @@ test.describe('without movement', () => {
     }
   }
 
+  test('no percentage covers the bars of the steps', async ({ page }) => {
+    await openCharts(page, { page: 'funnel' });
+    for (const width of [320, 390, 1240]) {
+      await page.setViewportSize({ width, height: 900 });
+      const steps = await page.locator('[data-form="lost"] li:has(em)')
+        .evaluateAll((items) =>
+          items.map((item) => {
+            const cell = item.querySelector('[data-part="cell"]')!
+              .getBoundingClientRect();
+            const stay = item.querySelector('[data-part="stay"]')!
+              .getBoundingClientRect();
+            const text = item.querySelector('em')!;
+            return {
+              free: text.getBoundingClientRect().left >= cell.right,
+              error: Math.abs(
+                stay.width / cell.width * 100 - parseFloat(text.textContent!),
+              ),
+            };
+          })
+        );
+      expect(steps).toHaveLength(4);
+      for (const { free, error } of steps) {
+        expect(free).toBe(true);
+        expect(error).toBeLessThan(1);
+      }
+    }
+  });
+
+  test('the lines behind the points stay thin and quiet with every grid', async ({ page }) => {
+    for (const settings of ['plain', 'squares', 'hatch']) {
+      await openCharts(page, { page: 'figures', settings });
+      for (const [part, side] of [['rule-x', 'inline'], ['rule-y', 'block']]) {
+        const line = await page.locator(`[data-part="${part}"]`).first().evaluate((rule, side) => {
+          const style = getComputedStyle(rule);
+          return {
+            width: style.getPropertyValue(`border-${side}-start-width`),
+            color: style.getPropertyValue(`border-${side}-start-color`),
+            ink: style.color,
+          };
+        }, side);
+        expect(line.width, settings).toBe('1px');
+        expect(line.color, settings).not.toBe(line.ink);
+      }
+    }
+  });
+
   test('a chart keeps its height in every state', async ({ page }) => {
     await openCharts(page, { page: 'figure states' });
     for (const width of [390, 1240]) {

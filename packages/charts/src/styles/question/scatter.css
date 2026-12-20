@@ -2,7 +2,8 @@
 .ns-plot[data-chart='scatter'] {
   [data-part='frame'] {
     display: grid;
-    grid-template: 'name name' auto 'axis field' calc(var(--plot-height) * 1.2) '. along' 1.5rem
+    grid-template: 'name name' auto 'axis field' calc(var(--plot-height) * 1.2)
+      '. along' 1.5rem
       '. x' auto / auto minmax(0, 1fr);
     column-gap: 0.625rem;
   }
@@ -85,17 +86,19 @@
       stroke-dasharray: 1 5;
     }
   }
-  [data-part='rule-x'] {
+  :is([data-part='rule-x'], [data-part='rule-y']) {
     position: absolute;
+    border: 0 solid var(--plot-grid);
+  }
+  [data-part='rule-x'] {
     inset-block: 0;
     inset-inline-start: calc(var(--x) * 100%);
-    border-inline-start: 1px solid var(--plot-grid);
+    border-inline-start-width: 1px;
   }
   [data-part='rule-y'] {
-    position: absolute;
     inset-block-end: calc(var(--y) * 100%);
     inset-inline: 0;
-    border-block-start: 1px solid var(--plot-grid);
+    border-block-start-width: 1px;
   }
   :is([data-part='point'], [data-part='cursor']) {
     position: absolute;
@@ -155,7 +158,8 @@
   [data-part='points'] > [data-part='name'] {
     z-index: 1;
     translate:
-      calc(var(--flow) * ((var(--side) - 1) * 50% + var(--side) * (var(--dot) * 0.5px + 4px)))
+      calc(var(--flow) * ((var(--side) - 1) * 50% + var(--side) * (var(--dot) *
+      0.5px + 4px)))
       calc(50% - var(--lift) * (var(--dot) * 0.5px + 10px));
 
     &[data-focus] {
@@ -273,7 +277,8 @@
 @scope ([data-chart-axis='right']) to (:scope [data-chart-axis]) {
   :scope .ns-plot[data-chart='scatter'] {
     [data-part='frame'] {
-      grid-template: 'name name' auto 'field axis' calc(var(--plot-height) * 1.2) 'along .' 1.5rem
+      grid-template: 'name name' auto 'field axis' calc(var(--plot-height) *
+        1.2) 'along .' 1.5rem
         'x .' auto / minmax(0, 1fr) auto;
     }
     [data-part='y-name'] {
@@ -297,6 +302,7 @@
 @scope ([data-chart-grid='dots']) to (:scope [data-chart-grid]) {
   :scope .ns-plot :is([data-part='rule-x'], [data-part='rule-y']) {
     border-style: dotted;
+    border-color: var(--plot-axis);
   }
 }
 @scope ([data-chart-readout='dark']) to (:scope [data-chart-readout]) {

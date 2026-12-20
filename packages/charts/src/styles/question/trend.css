@@ -74,9 +74,11 @@
     block-size: 1.75rem;
     background:
       linear-gradient(var(--plot-track) 0 0) 0 0.25rem / 100% 0.75rem no-repeat,
-      repeating-linear-gradient(90deg, var(--plot-label) 0 1px, transparent 1px calc((100% - 1px) /
+      repeating-linear-gradient(90deg, var(--plot-label) 0 1px, transparent 1px
+      calc((100% - 1px) /
       4)) 0 100% / 100% 0.5rem no-repeat,
-      repeating-linear-gradient(90deg, var(--plot-axis) 0 1px, transparent 1px calc((100% - 1px) /
+      repeating-linear-gradient(90deg, var(--plot-axis) 0 1px, transparent 1px
+      calc((100% - 1px) /
       40)) 0 100% / 100% 0.25rem no-repeat;
 
     > [data-fill] {
@@ -100,9 +102,11 @@
   &[data-form='meter'] {
     block-size: 1.375rem;
 
+    /* The width is a whole number of ticks. */
     > i {
       position: absolute;
-      inset: 0;
+      inset-block: 0;
+      inline-size: calc(round(down, 100% + 2.5px, 5.5px) - 2.5px);
       background: linear-gradient(
         90deg,
         var(--tone) round(var(--q) * 100%, 5.5px),
