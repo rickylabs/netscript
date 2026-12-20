@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** The first page of the shop. */
 import { Button } from '@app/components/ui/mod.ts';
 import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
@@ -21,13 +22,13 @@ function HomePage({ header, products, locale }: HomeProps) {
   const priority = (slug: string) => selection.includes(slug) ? selection.indexOf(slug) : selection.length;
   const productsInOrder = data.toSorted((a,b) => priority(a.slug) - priority(b.slug));
   return (
-    <StoreFrame header={header} current='catalogue' categories={categories}>
+    <StoreFrame header={header} categories={categories}>
       <section class='store-hero'>
         <div>
           <span class='store-kicker'>The winter edit　 /　 01</span>
           <h1>A softer place <br />to land.</h1>
           <p>Natural oak, brushed wool and warm pools of light.</p>
-          <Button type='link' size='lg' href={featured ? appRoutes.product.href({ path: { slug: featured.slug } }) : appRoutes.catalogue.href()}>Shop the edit　 →</Button>
+          <Button type='link' size='lg' href={featured ? appRoutes.product.href({ path: { slug: featured.slug } }) : appRoutes.catalogue.href()}>Shop the edit <Icon name='arrow-right' /></Button>
         </div>
         <img src='/pictures/studio.svg' alt='A solid oak chair with folded wool throws and a pendant light' />
       </section>
@@ -38,7 +39,7 @@ function HomePage({ header, products, locale }: HomeProps) {
           <a class='store-browse' href={appRoutes.catalogue.href()}>Filter and sort</a>
         </header>
         {data.length ? <ProductGrid products={productsInOrder} locale={locale} eager={4} /> : <p>No products yet.</p>}
-        {data.length < total && <a href={appRoutes.catalogue.href()}>Show all {total} products →</a>}
+        {data.length < total && <a href={appRoutes.catalogue.href()}>Show all {total} products <Icon name='arrow-right' /></a>}
       </section>
     </StoreFrame>
   );

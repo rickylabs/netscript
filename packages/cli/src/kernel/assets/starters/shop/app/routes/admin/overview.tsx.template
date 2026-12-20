@@ -70,7 +70,10 @@ function OverviewView(
           </PageHeader.Main>
           <PageHeader.Actions>
             <ReportPeriod address={appRoutes.dashboard.href()} days={days} />
-            <Button type='link' href={appRoutes.newProduct.href()}>Add a product</Button>
+            <Button type='link' href={appRoutes.newProduct.href()} aria-label='Add a product'>
+              <span class='sales-add-long'>Add a product</span>
+              <span class='sales-add-short'>+ Add</span>
+            </Button>
           </PageHeader.Actions>
         </PageHeader.Layout>
       </PageHeader>

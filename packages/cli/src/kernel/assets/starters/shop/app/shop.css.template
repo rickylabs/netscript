@@ -260,7 +260,32 @@
   grid-column: 1 / -1;
   grid-row: 2;
   padding-block: .75rem .625rem;
-  --ns-chart-height: clamp(8.5rem, 10.5vw, 11rem);
+  --ns-chart-height: clamp(8rem, 9vw, 10rem);
+}
+.sales-overview .report-summary [data-part='marked'] [data-part='text'] {
+  border-radius: .5rem;
+  padding: .25rem .5rem;
+}
+.sales-overview .report-summary [data-part='marked']:not([data-line])::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(var(--at) * 100%);
+  inset-block-end: var(--height);
+  border-inline: .3rem solid transparent;
+  border-block-start: .5rem solid var(--ns-tooltip-bg, var(--plot-ink));
+  translate: -50% 0;
+}
+@media (width >= 48rem) {
+  .sales-overview .report-summary .ns-plot:not(:has([data-part='legend'] input:not(:checked)))
+    [data-part='marked'] [data-part='text']::after {
+    content: var(--previous-amount);
+    font-size: .75rem;
+    padding-inline-start: .5rem;
+    border-inline-start: 1px solid currentColor;
+  }
+  .sales-overview .workspace-section,
+  .sales-overview .sales-mix { padding: .75rem 1.125rem; }
+  .sales-overview .workspace-section-heading { padding: 0 0 .5rem; }
 }
 .sales-overview .report-summary .report-panel [data-part='data'] {
   margin-block-start: .25rem;
@@ -332,7 +357,10 @@
   border: 0;
   background: transparent;
   color: var(--ns-fg);
-  font: 500 .8125rem/1.3 inherit;
+  font-family: inherit;
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.3;
   text-align: start;
   cursor: pointer;
 }
@@ -354,9 +382,8 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   text-align: end;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .sales-more-toggle svg {
   flex: none;
@@ -465,6 +492,11 @@
 :root:is([data-scheme='dark'], [data-theme='dark']) .sales-category-delta[data-tone='success'] { color: var(--ns-success-text); }
 :root:is([data-scheme='dark'], [data-theme='dark']) .sales-category-delta[data-tone='destructive'] { color: var(--ns-destructive-text); }
 
+.sales-add-short { display: none; }
+@media (width <= 23rem) {
+  .sales-add-long { display: none; }
+  .sales-add-short { display: inline; }
+}
 .ns-dashboard .sales-overview .workspace-heading [data-part='actions'][data-scope='page-header'] {
   display: flex;
   flex-flow: row wrap;

@@ -98,7 +98,7 @@ export async function runInitCommand(
   const includeService = resolvedOptions.service === true ||
     resolvedOptions.serviceName !== undefined ||
     resolvedOptions.servicePort !== undefined;
-  const preset = resolvedOptions.preset ?? starter?.preset;
+  const preset = resolvedOptions.preset || starter?.preset;
   const dryRun = resolvedOptions.dryRun ?? false;
   let applyPreset: PreparedInitPreset | undefined;
   if (!dryRun && preset) {

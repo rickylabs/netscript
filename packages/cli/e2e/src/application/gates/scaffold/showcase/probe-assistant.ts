@@ -158,6 +158,13 @@ async function probeApproval(visitor: Visitor, base: string): Promise<void> {
   };
   const notes = `/notes?${new URLSearchParams({ search: title })}`;
   const first = await propose();
+  const home = await visitor.html('/chat');
+  const resume = /href="(\/chat\/[^"#]+)#(turn-[\da-f-]+)"/i.exec(home);
+  assert(resume, 'New chat needs a direct link to the proposal');
+  assert(
+    (await visitor.html(resume[1])).includes(`id="${resume[2]}"`),
+    'The approval link misses its turn',
+  );
   assert(
     (await read(visitor, notes)).includes('No note with'),
     'A note was saved without approval',

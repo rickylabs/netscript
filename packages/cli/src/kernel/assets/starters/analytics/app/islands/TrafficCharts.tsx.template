@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** Interactive Overview hero (KPI tabs + OverTime chart) and Breakdown / Pages / Sources trio. */
 import { ChartScope } from '@netscript/charts';
 import { OverTime } from '@netscript/charts/over-time';
@@ -179,7 +180,9 @@ export default function TrafficCharts({
                           ? 'destructive'
                           : undefined)}
                     >
-                      {fig.delta === 'up' ? '↗ ' : fig.delta === 'down' ? '↘ ' : ''}
+                      {(fig.delta === 'up' || fig.delta === 'down') && (
+                        <Icon name={fig.delta === 'up' ? 'arrow-up-right' : 'arrow-down-right'} />
+                      )}
                       {fig.change}
                     </span>
                   )}

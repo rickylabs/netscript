@@ -60,7 +60,7 @@ export async function openNavigation(
   });
   const navigation: NavigationGroup[] = [{ label: 'Workspace', items: workspace }];
   for (const label of ['Today', 'Past week', 'Earlier'] as const) {
-    const recent = groups[label]?.slice(0, 3);
+    const recent = groups[label]?.slice(0, 2);
     if (!recent) continue;
     navigation.push({
       label,

@@ -1,7 +1,8 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** The next scheduled runs and open approvals for this account. */
 import { type loadTasks, taskAddress } from '@app/lib/tasks.ts';
 import type { loadApprovals } from '@app/lib/chats.ts';
-import { nextRunText } from '@app/lib/chat-texts.ts';
+import { nextRunText, taskWeek } from '@app/lib/chat-texts.ts';
 import { appRoutes } from '@app/router.ts';
 
 export interface NoteSidebarProps {
@@ -11,16 +12,12 @@ export interface NoteSidebarProps {
   readonly planning?: boolean;
 }
 
-function Week({ dates, locale }: { dates: readonly string[]; locale?: string }) {
-  const start = new Date();
+function Week({ days, timeZone, locale }: ReturnType<typeof taskWeek> & { locale?: string }) {
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   return (
     <div class='notes-week'>
-      <p>Next 7 days · UTC</p>
-      {Array.from({ length: 7 }, (_, i) => {
-        const date = new Date(start.getTime() + i * 86_400_000);
-        const day = date.toISOString().slice(0, 10);
-        const scheduled = dates.includes(day);
+      <p>Next runs · {timeZone}</p>
+      {days.map(({ date, day, scheduled }, i) => {
         return (
           <time
             key={day}
@@ -39,6 +36,7 @@ function Week({ dates, locale }: { dates: readonly string[]; locale?: string }) 
 }
 
 export function NoteSidebar({ approvals, tasks, locale, planning }: NoteSidebarProps) {
+  const week = tasks.state === 'ready' ? taskWeek(tasks.data.data) : undefined;
   const pending = approvals.state === 'ready' ? approvals.data.data : undefined;
   return (
     <aside class='notes-sidebar'>
@@ -59,21 +57,14 @@ export function NoteSidebar({ approvals, tasks, locale, planning }: NoteSidebarP
         {tasks.state === 'ready'
           ? (
             <>
-              {tasks.data.data.length > 0 && (
-                <Week
-                  dates={tasks.data.data.flatMap((task) =>
-                    task.nextRunAt && !task.paused ? [task.nextRunAt.slice(0, 10)] : []
-                  )}
-                  locale={locale}
-                />
-              )}
+              {week && tasks.data.data.length > 0 && <Week {...week} locale={locale} />}
               {tasks.data.data.length > 0
                 ? (
                   <div class='notes-schedule-card__list'>
                     {tasks.data.data.slice(0, 4).map((task) => (
                       <a key={task.id} class='chat-note-link' href={taskAddress(task)}>
                         <strong>{task.title}</strong>
-                        <span class={task.paused ? 'notes-paused' : undefined}>{task.paused ? 'Paused' : nextRunText(task, locale)}</span>
+                        <span class={task.paused ? 'notes-paused' : undefined}>{task.paused ? 'Paused' : nextRunText(task, locale, week?.timeZone)}</span>
                       </a>
                     ))}
                   </div>
@@ -97,7 +88,7 @@ export function NoteSidebar({ approvals, tasks, locale, planning }: NoteSidebarP
                 <p>Check the time zone and your daily token budget. You can pause a task at any time.</p>
                 <a class='notes-schedule-card__cta' href={appRoutes.usage.href()}>
                   <span>Check usage</span>
-                  <span aria-hidden='true'>→</span>
+                  <Icon name='arrow-right' />
                 </a>
               </>
             )
@@ -112,7 +103,7 @@ export function NoteSidebar({ approvals, tasks, locale, planning }: NoteSidebarP
                 <p>{pending[0].title}</p>
                 <a class='notes-schedule-card__cta' href={appRoutes.approvals.href()}>
                   <span>Review approvals</span>
-                  <span aria-hidden='true'>→</span>
+                  <Icon name='arrow-right' />
                 </a>
               </>
             )
@@ -123,14 +114,14 @@ export function NoteSidebar({ approvals, tasks, locale, planning }: NoteSidebarP
                 <p>No changes are waiting for review.</p>
                 <a class='notes-schedule-card__cta' href={appRoutes.approvals.href()}>
                   <span>View approvals</span>
-                  <span aria-hidden='true'>→</span>
+                  <Icon name='arrow-right' />
                 </a>
               </>
             )
             : (
               <a class='notes-schedule-card__cta' href={appRoutes.tasks.href()}>
                 <span>View all tasks</span>
-                <span aria-hidden='true'>→</span>
+                <Icon name='arrow-right' />
               </a>
             )}
         </footer>

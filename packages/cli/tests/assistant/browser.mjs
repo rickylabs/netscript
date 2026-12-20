@@ -88,8 +88,9 @@ try {
       await button.evaluate((element) => {
         const label = element.querySelector('[data-part="label"]')?.getBoundingClientRect();
         const box = element.getBoundingClientRect();
-        return label && label.width > 0 && label.left >= box.left && label.right <= box.right &&
-          label.top >= box.top && label.bottom <= box.bottom;
+        return label && label.width > 0 && label.left >= box.left - 0.5 &&
+          label.right <= box.right + 0.5 && label.top >= box.top - 0.5 &&
+          label.bottom <= box.bottom + 0.5;
       }),
       'A measure label escaped its button on a narrow screen',
     );

@@ -63,16 +63,26 @@ function total<Row>(rows: readonly Row[], valueOf: (row: Row) => number): number
   return rows.reduce((sum, row) => sum + valueOf(row), 0);
 }
 
+function summarize(orders: readonly ReportedOrder[]) {
+  const sold = orders.filter(isSold);
+  const refundedOrders = orders.filter(({ status }) => status === 'refunded').length;
+  return {
+    revenue: total(sold, ({ amount }) => amount),
+    orders: orders.length,
+    paidOrders: sold.length,
+    refundedOrders,
+  };
+}
+
 /** Revenue is the money of the orders that are paid. A refunded order does not count. */
 function figures({ orders }: ReportedPeriod) {
-  const sold = orders.filter(isSold);
-  const refunded = orders.filter(({ status }) => status === 'refunded').length;
-  const revenue = total(sold, ({ amount }) => amount);
+  const { revenue, orders: count, paidOrders, refundedOrders } = summarize(orders);
+  const settled = paidOrders + refundedOrders;
   return {
     revenue,
-    orders: orders.length,
-    averageOrder: sold.length ? Math.round(revenue / sold.length) : null,
-    refundRate: refunded ? refunded / (refunded + sold.length) : sold.length ? 0 : null,
+    orders: count,
+    averageOrder: paidOrders ? Math.round(revenue / paidOrders) : null,
+    refundRate: settled ? refundedOrders / settled : null,
   };
 }
 
@@ -106,16 +116,19 @@ function daily(
     Math.floor((createdAt.getTime() - from.getTime()) / DAY);
   const now = Map.groupBy(current.orders, dayIn(periods.current));
   const then = Map.groupBy(before.orders, dayIn(periods.before));
-  const revenueOf = (orders: readonly ReportedOrder[]) =>
-    total(orders.filter(isSold), ({ amount }) => amount);
   return Array.from({ length: days }, (_, index) => {
-    const [orders = [], ordersBefore = []] = [now.get(index), then.get(index)];
+    const dayNow = summarize(now.get(index) ?? []);
+    const dayBefore = summarize(then.get(index) ?? []);
     return {
       day: new Date(periods.current.from.getTime() + index * DAY).toISOString().slice(0, 10),
-      revenue: revenueOf(orders),
-      revenueBefore: revenueOf(ordersBefore),
-      orders: orders.length,
-      ordersBefore: ordersBefore.length,
+      revenue: dayNow.revenue,
+      revenueBefore: dayBefore.revenue,
+      orders: dayNow.orders,
+      ordersBefore: dayBefore.orders,
+      paidOrders: dayNow.paidOrders,
+      paidOrdersBefore: dayBefore.paidOrders,
+      refundedOrders: dayNow.refundedOrders,
+      refundedOrdersBefore: dayBefore.refundedOrders,
     };
   });
 }

@@ -1,10 +1,17 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="audio-lines">
-<path id="Vector" d="M1.83333 9.16667V11.9167" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-<path id="Vector_2" d="M5.5 5.5V15.5833" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-<path id="Vector_3" d="M9.16667 2.75V19.25" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-<path id="Vector_4" d="M12.8333 7.33333V13.75" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-<path id="Vector_5" d="M16.5 4.58333V16.5" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-<path id="Vector_6" d="M20.1667 9.16667V11.9167" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
-</g>
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="22" height="22"
+  viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <g id="audio-lines">
+    <path id="Vector" d="M1.83333 9.16667V11.9167" stroke-width="1.65" stroke-linecap="round"
+      stroke-linejoin="round" stroke="white" />
+    <path id="Vector_2" d="M5.5 5.5V15.5833" stroke-width="1.65" stroke-linecap="round"
+      stroke-linejoin="round" stroke="white" />
+    <path id="Vector_3" d="M9.16667 2.75V19.25" stroke-width="1.65" stroke-linecap="round"
+      stroke-linejoin="round" stroke="white" />
+    <path id="Vector_4" d="M12.8333 7.33333V13.75" stroke-width="1.65" stroke-linecap="round"
+      stroke-linejoin="round" stroke="white" />
+    <path id="Vector_5" d="M16.5 4.58333V16.5" stroke-width="1.65" stroke-linecap="round"
+      stroke-linejoin="round" stroke="white" />
+    <path id="Vector_6" d="M20.1667 9.16667V11.9167" stroke-width="1.65" stroke-linecap="round"
+      stroke-linejoin="round" stroke="white" />
+  </g>
 </svg>

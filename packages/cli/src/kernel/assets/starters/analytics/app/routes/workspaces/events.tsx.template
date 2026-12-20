@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** The own events of a site: how often each one happened, and the latest ones. */
 import { ChartScope } from '@netscript/charts';
 import { Share } from '@netscript/charts/share';
@@ -490,7 +491,7 @@ function EventsView({
                         href={eventsHref(address, { days, q: query, device })}
                         aria-label={`Remove ${name} filter`}
                       >
-                        ×
+                        <Icon name='x' />
                       </a>
                     </span>
                   )}
@@ -501,7 +502,7 @@ function EventsView({
                         href={eventsHref(address, { days, event: name, device })}
                         aria-label='Clear search filter'
                       >
-                        ×
+                        <Icon name='x' />
                       </a>
                     </span>
                   )}
@@ -512,7 +513,7 @@ function EventsView({
                         href={eventsHref(address, { days, event: name, q: query })}
                         aria-label={`Remove ${DEVICES[device]} device filter`}
                       >
-                        ×
+                        <Icon name='x' />
                       </a>
                     </span>
                   )}

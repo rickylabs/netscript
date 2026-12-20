@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** One note. */
 import { Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
 import { Markdown } from '@app/components/ui/markdown.tsx';
@@ -46,7 +47,7 @@ function NoteView({ open, locale, tasks, approvals }: NoteProps) {
     <div class='workspace-page'>
       <div class='notes-workspace'>
       <article class='report-panel note-paper'>
-      <a class='note-paper__back' href={appRoutes.notes.href()}>← All notes</a>
+      <a class='note-paper__back' href={appRoutes.notes.href()}><Icon name='arrow-left' /> All notes</a>
       {list && <span class='note-paper__count'>{summary}</span>}
       <PageHeader
         class='workspace-heading'
@@ -65,6 +66,17 @@ function NoteView({ open, locale, tasks, approvals }: NoteProps) {
       <div class='note-text'>
         {text.trim() ? <Markdown>{text}</Markdown> : <p class='chat-note'>This note is empty.</p>}
       </div>
+      <footer class='note-discuss'>
+        <Button
+          type='link'
+          variant='outline'
+          href={appRoutes.newChat.href() + '?' + new URLSearchParams({ note: id })}
+          f-client-nav={false}
+        >
+          Discuss in chat
+        </Button>
+        <span>Review the message before sending it.</span>
+      </footer>
       </article>
       <NoteSidebar tasks={tasks} approvals={approvals} locale={locale} />
       </div>

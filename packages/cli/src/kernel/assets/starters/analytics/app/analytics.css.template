@@ -56,7 +56,7 @@
   font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case);
   color: var(--relay-muted);
 }
 
@@ -856,8 +856,7 @@ button.relay-kpi:hover {
 
   .relay-chart-controls .relay-toggle-chip {
     grid-column: 1 / -1;
-    justify-content: space-between;
-    width: 100%;
+    justify-self: start;
   }
 
   .relay-chart-controls .relay-select {
@@ -2306,4 +2305,8 @@ a.relay-filter-chip {
     height: 1px;
     clip-path: inset(50%);
   }
+}
+
+:root[data-scheme='dark'] .relay-rank-card[data-variant='pages'] .ns-plot[data-chart='ranking'][data-form='bars'] [data-part='name'] {
+  color: var(--relay-ink);
 }

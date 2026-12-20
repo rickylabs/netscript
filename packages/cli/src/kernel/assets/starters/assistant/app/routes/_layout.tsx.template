@@ -22,6 +22,14 @@ export default define.layout(async function RootLayout({ Component, req, state, 
         navigation={await openNavigation(req, state.account)}
         path={isChat ? [{ label: 'Chats', href: appRoutes.chats.href() }] : []}
         searchLabel='Search pages and chats'
+        drawerSearch={
+          <form class='drawer-search' role='search' action={appRoutes.chats.href()} f-client-nav={false}>
+            <svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' aria-hidden='true'>
+              <circle cx='10' cy='10' r='7' /><path d='M15 15l6 6' />
+            </svg>
+            <input name='search' type='search' aria-label='Search chat history' placeholder='Search chats' />
+          </form>
+        }
         account={state.account}
       >
         <Component />

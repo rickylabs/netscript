@@ -29,6 +29,7 @@ interface WorkspaceFrameProps {
   readonly searchLabel: string;
   /** Optional summary above the signed-in account. */
   readonly accessory?: Renderable;
+  readonly drawerSearch?: Renderable;
   readonly account?: { readonly name: string; readonly email: string };
   readonly children: Renderable;
 }
@@ -52,7 +53,7 @@ function NavIcon({ path }: { path: string }) {
 }
 
 export function WorkspaceFrame(
-  { pathname, navigation, path = [], commands = [], searchLabel, accessory, account, children }:
+  { pathname, navigation, path = [], commands = [], searchLabel, accessory, drawerSearch, account, children }:
     WorkspaceFrameProps,
 ) {
   const current = navigation.flatMap(({ items }) => items).find((item) =>
@@ -65,14 +66,15 @@ export function WorkspaceFrame(
       contentId='workspace-content'
       navigation={navigation.map(({ label, items }) => ({
         label,
-        items: items.map((item) => ({
+        items: items.filter((item) => item.href !== appRoutes.design.href()).map((item) => ({
           href: item.href,
           label: item.label,
           icon: <NavIcon path={item.icon} />,
           count: item.count,
           isActive: () => item === current,
         })),
-      }))}
+      })).filter((group) => group.items.length > 0)}
+      brandBadge={drawerSearch}
       brand={
         <a class='workspace-brand' href={appRoutes.home.href()}>
           <span class='workspace-mark' aria-hidden='true'><img src='/mark.svg' alt='' /></span>

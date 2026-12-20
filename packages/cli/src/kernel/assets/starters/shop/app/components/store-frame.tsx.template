@@ -18,18 +18,43 @@ export function StoreFrame(
 ) {
   const { cartCount, signedIn } = header;
   const mark = (page: typeof current) => page === current ? 'page' : undefined;
+  const collections = () => (
+    <>
+      <a href={appRoutes.catalogue.href()} aria-current={!category ? mark('catalogue') : undefined}>
+        Shop all
+      </a>
+      {categories?.map((name) => (
+        <a
+          href={appRoutes.catalogue.href() + '?' + new URLSearchParams({ category: name })}
+          key={name}
+          aria-current={name === category ? 'page' : undefined}
+        >
+          {name}
+        </a>
+      ))}
+    </>
+  );
   return (
     <div class='store'>
       <div class='store-announcement'>Free shipping on every order</div>
       <header class='store-header'>
+        <details class='store-menu'>
+          <summary aria-label='Shop menu'>
+            <Icon name='menu' />
+            <Icon name='x' />
+          </summary>
+          <nav aria-label='Shop menu' f-client-nav={false}>
+            <a href={appRoutes.catalogue.href() + '#search'}>
+              <Icon name='search' /> Search products
+            </a>
+            {collections()}
+            <a href={appRoutes.purchases.href()} aria-current={mark('purchases')}>
+              {signedIn ? 'Your orders' : 'Sign in'}
+            </a>
+          </nav>
+        </details>
         <a class='store-wordmark' href={appRoutes.home.href()}>{{brandName}}</a>
-        <nav class='store-collection' aria-label='Collections'>
-          <a href={appRoutes.catalogue.href()} aria-current={!category ? mark('catalogue') : undefined}>Shop all</a>
-          {categories?.map((name) => (
-            <a href={`${appRoutes.catalogue.href()}?${new URLSearchParams({category:name})}`}
-               key={name} aria-current={name===category?'page':undefined}>{name}</a>
-          ))}
-        </nav>
+        <nav class='store-collection' aria-label='Collections'>{collections()}</nav>
         <nav class='store-actions' aria-label='Shop'>
           <a href={appRoutes.catalogue.href() + '#search'} aria-label='Search products'>
             <Icon name='search' />

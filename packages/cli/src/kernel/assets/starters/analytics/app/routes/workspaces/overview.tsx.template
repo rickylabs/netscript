@@ -126,7 +126,7 @@ interface HeatmapCell {
   readonly visits: number | null;
 }
 
-/** Group daily buckets into ISO Monday–Sunday weekday columns × UTC calendar weeks. */
+/** Group daily buckets into weekday columns and UTC calendar weeks starting on Monday. */
 function buildDailyHeatmap(
   series: OverviewReport['series'],
   locale?: string,
@@ -255,8 +255,10 @@ function SourcesView({
         <div>
           <h1>Traffic sources</h1>
           <p>
-            {number.format(data.visits.value)} visits from {sources.length}{' '}
-            {sources.length === 1 ? 'source' : 'sources'} · Compared with the previous{' '}
+            {number.format(data.visits.value)} visits · {otherVisits > 0
+              ? `Top ${sources.length} sources and ${number.format(otherVisits)} other visits`
+              : `${sources.length} ${sources.length === 1 ? 'source' : 'sources'}`}{' '}
+            · Compared with the previous{' '}
             {days === 1 ? 'day' : `${days} days`}
           </p>
         </div>

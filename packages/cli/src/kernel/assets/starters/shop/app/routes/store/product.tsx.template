@@ -91,16 +91,22 @@ function ProductDetails(
         <form method='post' action={appRoutes.cart.href()} f-client-nav={false}>
           <input type='hidden' name='mode' value='add' />
           <input type='hidden' name='variant' value={selected.id} />
-          {selected.available > 0 && (
-            <ProductQuantity
-              key={selected.id}
-              label={`${product.name}, ${selected.name}`}
-              available={selected.available}
-            />
-          )}
-          <Button type='submit' size='lg' disabled={selected.available === 0}>
-            {selected.available === 0 ? 'Sold out' : 'Add to bag'}
-          </Button>
+          {selected.available > 0
+            ? (
+              <ProductQuantity
+                key={selected.id}
+                label={`${product.name}, ${selected.name}`}
+                available={selected.available}
+                price={selected.price}
+                currency={product.currency}
+                locale={locale}
+              />
+            )
+            : (
+              <Button type='submit' size='lg' disabled>
+                Sold out
+              </Button>
+            )}
         </form>
         <p class='store-muted'>Free standard shipping</p>
         <details class='store-info'>

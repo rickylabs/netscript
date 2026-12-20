@@ -100,7 +100,7 @@ export async function orchestrateMaintainerInit(
     );
   }
 
-  const preset = request.preset ??
+  const preset = request.preset ||
     (request.from ? DEFAULT_STARTER_REGISTRY.require(request.from).preset : undefined);
   let applyPreset: PreparedInitPreset | undefined;
   if (!request.dryRun && preset) {

@@ -49,11 +49,26 @@ export default function UsageCharts({ figures, byDay, today, models, locale }: P
             <StatsGrid.Card
               key={figure.label}
               {...figure}
+              label={figure.label.startsWith('Tokens ')
+                ? (
+                  <span>
+                    <span class='usage-unit'>{figure.label.slice(0, 7)}</span>
+                    <span class='usage-direction'>{figure.label === 'Tokens sent' ? 'Sent' : 'Received'}</span>
+                  </span>
+                )
+                : figure.label}
               detail={figure.change ? <span class='usage-baseline'>{figure.detail}</span> : figure.detail}
             />
           ))}
         </StatsGrid>
-        <div class='report-panel'>
+        <div
+          class='report-panel'
+          style={peak && tokens ? {
+            '--peak-parts': JSON.stringify(
+              `${count.format(peak.tokensIn)} sent · ${count.format(peak.tokensOut)} received`,
+            ),
+          } : undefined}
+        >
           <OverTime
             title={tokens ? 'Daily tokens' : 'Daily answers'}
             actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
@@ -75,7 +90,11 @@ export default function UsageCharts({ figures, byDay, today, models, locale }: P
                     ? ` · ${count.format(above)} ${tokens ? 'tokens' : above === 1 ? 'answer' : 'answers'} above average`
                     : ` · ${count.format(peak[key])} ${tokens ? 'tokens' : peak.turns === 1 ? 'answer' : 'answers'}`}
                 </strong>
-                {tokens && ` · ${count.format(peak.tokensIn)} sent · ${count.format(peak.tokensOut)} received`}
+                {tokens && (
+                  <span class='usage-split-detail'>
+                    {count.format(peak.tokensIn)} sent · {count.format(peak.tokensOut)} received
+                  </span>
+                )}
               </span>
               <span>Daily average <strong>{count.format(average)}</strong></span>
             </p>
@@ -86,6 +105,7 @@ export default function UsageCharts({ figures, byDay, today, models, locale }: P
         <section class='report-panel usage-models-panel'>
           <header class='usage-panel-head'>
             <h2>{modelHeading}</h2>
+            <span class='usage-period'>{byDay.length} days</span>
           </header>
           <ResponsiveTable
             class='usage-models-table'
@@ -97,7 +117,18 @@ export default function UsageCharts({ figures, byDay, today, models, locale }: P
               {
                 key: 'model',
                 label: 'Model',
-                cell: ({ name }) => <span class='usage-model-name'>{name}</span>,
+                cell: ({ name, model }) => (
+                  <span class='usage-model-name'>
+                    <span class='usage-model-icon' aria-hidden='true'>
+                      <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.65' stroke-linejoin='round'>
+                        {model === 'local:test'
+                          ? <path d='M3 4h18v13H3zM12 17v4M7 21h10M6 8l3 3-3 3M12 14h5' />
+                          : <path d='M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5' />}
+                      </svg>
+                    </span>
+                    {name}
+                  </span>
+                ),
               },
               {
                 key: 'share',
@@ -179,8 +210,8 @@ export default function UsageCharts({ figures, byDay, today, models, locale }: P
           {latest && (
             <Facts aria-label='Today’s usage'>
               <Facts.Row label='Answers'>{count.format(latest.turns)}</Facts.Row>
-              <Facts.Row label='Tokens sent'>{count.format(latest.tokensIn)}</Facts.Row>
-              <Facts.Row label='Tokens received'>{count.format(latest.tokensOut)}</Facts.Row>
+              <Facts.Row label='Sent'>{count.format(latest.tokensIn)}</Facts.Row>
+              <Facts.Row label='Received'>{count.format(latest.tokensOut)}</Facts.Row>
             </Facts>
           )}
         </div>

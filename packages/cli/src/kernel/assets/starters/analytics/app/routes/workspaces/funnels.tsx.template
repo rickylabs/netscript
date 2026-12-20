@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** The funnels of a site. */
 import { EmptyState } from '@app/components/ui/mod.ts';
 import { funnelsAddress, loadFunnels } from '@app/lib/funnels.ts';
@@ -138,12 +139,12 @@ function FunnelsView({ address, workspace, sites, site, isOwner, funnels }: Funn
                       {steps.map((step, index) => (
                         <span key={step.position}>
                           <span class='relay-step-pill'>{stepName(step)}</span>
-                          {index < steps.length - 1 ? ' → ' : ''}
+                          {index < steps.length - 1 && <Icon name='arrow-right' />}
                         </span>
                       ))}
                     </div>
                   </div>
-                  <span class='relay-ghost-btn relay-ghost-btn--sm'>View report →</span>
+                  <span class='relay-ghost-btn relay-ghost-btn--sm'>View report <Icon name='arrow-right' /></span>
                 </a>
               ))}
             </div>

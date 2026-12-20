@@ -22,11 +22,11 @@ export const storeHeader = (request: Request) => ({
 export type StoreHeader = ReturnType<typeof storeHeader>;
 
 /** The newest products, for the first page. */
-export function loadNewProducts(request: Request) {
+export function loadNewProducts(request: Request, limit = 24) {
   const { client, context } = shopClient(request);
   return read(
     'Products',
-    () => client.catalogue.list({ ...CatalogueInputSchema.parse({}), limit: 24 }, { context }),
+    () => client.catalogue.list({ ...CatalogueInputSchema.parse({}), limit }, { context }),
   );
 }
 

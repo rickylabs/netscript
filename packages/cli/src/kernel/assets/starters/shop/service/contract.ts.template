@@ -307,6 +307,11 @@ export const SalesReportSchema = z.object({
     ...revenue,
     orders: count,
     ordersBefore: count,
+    /** Paid and shipped orders, whose amounts make up `revenue`. */
+    paidOrders: count,
+    paidOrdersBefore: count,
+    refundedOrders: count,
+    refundedOrdersBefore: count,
   })),
   statuses: z.array(z.object({ status: OrderStatusSchema, orders: count })),
   categories: z.array(z.object({ category: z.string(), ...revenue })),

@@ -31,6 +31,24 @@ const defaults: InitOptions = {
   noAspire: false,
 };
 
+// The app checks CSS and SVG files that the workspace TypeScript check does not visit.
+async function checkAppFormat(project: string) {
+  const result = await new Deno.Command(Deno.execPath(), {
+    cwd: join(project, 'apps/portal'),
+    args: ['fmt', '--check', '.'],
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  const report = decode(result.stdout) + decode(result.stderr);
+  assert(
+    result.success,
+    report.split('\n').filter((line) => /^(from |error)/.test(line)).join('\n') ||
+      report.slice(-500),
+  );
+}
+
 async function netscript(entrypoint: string, ...args: string[]): Promise<string> {
   const result = await new Deno.Command(Deno.execPath(), {
     args: ['run', '-A', `packages/cli/bin/${entrypoint}`, 'init', ...args],
@@ -157,6 +175,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
         tasks: JSON.parse(await Deno.readTextFile(join(target, 'deno.json'))).tasks,
       };
     }));
+    await checkAppFormat(shop.target);
     const read = (path: string) => Deno.readTextFile(join(shop.target, path));
     assert(shop.tasks.setup, 'The documented setup task must exist');
     assert(shop.tasks.netscript, 'The documented CLI task must exist');
@@ -326,6 +345,7 @@ Deno.test('init creates the complete analytics app for both databases', async ()
         ...['--path', parent, '--ci', '--yes', '--no-git'],
       );
     }));
+    await checkAppFormat(join(parent, 'sqlite'));
     const read = (path: string) => Deno.readTextFile(join(parent, path));
     for (
       const [engine, provider, isolation] of [
@@ -404,6 +424,7 @@ Deno.test('init creates the complete assistant app for both databases', async ()
         ...['--path', parent, '--ci', '--yes', '--no-git'],
       );
     }));
+    await checkAppFormat(join(parent, 'sqlite'));
     const read = (path: string) => Deno.readTextFile(join(parent, path));
     for (const [engine, provider] of [['sqlite', 'sqlite'], ['postgres', 'postgresql']]) {
       const source = `${engine}/services/assistant/src/adapters`;

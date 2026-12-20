@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** The cart. Every change is a form, so the page works without JavaScript. */
 import { Alert, Button, Price, ProductCard, Quantity } from '@app/components/ui/mod.ts';
 import { changeCart } from '@app/lib/cart.ts';
@@ -80,7 +81,7 @@ function CartPage({ header, cart, full, locale, suggestions }: CartProps) {
         </header>
         <div class='store-split'>
           <div><CartLines cart={cart.data} locale={locale} />
-            <a class='store-back' href={appRoutes.home.href()}>← Continue shopping</a></div>
+            <a class='store-back' href={appRoutes.home.href()}><Icon name='arrow-left' /> Continue shopping</a></div>
           <aside class='store-summary'>
             <h2>Order summary</h2>
             <Totals amount={amount} currency={currency} locale={locale} />
@@ -91,8 +92,8 @@ function CartPage({ header, cart, full, locale, suggestions }: CartProps) {
               </Alert>
             )}
             {problem
-              ? <Button type='button' size='lg' disabled>Checkout →</Button>
-              : <Button type='link' size='lg' href={appRoutes.checkout.href()}>Checkout →</Button>}
+              ? <Button type='button' size='lg' disabled>Checkout <Icon name='arrow-right' /></Button>
+              : <Button type='link' size='lg' href={appRoutes.checkout.href()}>Checkout <Icon name='arrow-right' /></Button>}
           </aside>
         </div>
         {picks.length > 0 && <section class='store-section store-suggestions'><header><h2>Complete the room</h2></header><ProductGrid products={picks} locale={locale} /></section>}
@@ -108,7 +109,7 @@ export const cartPage = definePage().withRoute(appRoutes.cart)
     loader: async (ctx) => {
       const { cart, cartCount } = ctx.data as OpenCart;
       return {
-        suggestions: cart.state === 'ready' && cart.data.lines.length ? await loadNewProducts(ctx.req) : undefined,
+        suggestions: cart.state === 'ready' ? await loadNewProducts(ctx.req, cart.data.lines.length ? 24 : 1) : undefined,
         // The answer can change the cart, so the cart of this request is not the right one.
         header: { ...storeHeader(ctx.req), cartCount },
         cart,

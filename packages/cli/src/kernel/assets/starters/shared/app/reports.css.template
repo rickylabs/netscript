@@ -126,7 +126,7 @@ details.report-panel .workspace-section {
 }
 .ns-dashboard .ns-dashboard__nav-group-label {
   font: 600 .66rem/1.5 var(--ns-font-sans, sans-serif);
-  text-transform: uppercase;
+  text-transform: var(--ns-label-case);
   letter-spacing: .075em;
   margin-bottom: .25rem;
 }

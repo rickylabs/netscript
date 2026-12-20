@@ -7,7 +7,7 @@ import { useState } from 'preact/hooks';
 import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
 import type { Figure } from '@app/lib/figures.ts';
 import type { Renderable } from '@app/lib/public-types.ts';
-import { salesSeries } from '@app/lib/sales-series.ts';
+import { salesSeries, salesTrends } from '@app/lib/sales-series.ts';
 import type { SalesReport } from '../../../contracts/versions/v1/shop.contract.ts';
 import { MeasurePicker } from '../routes/(_components)/measure-picker.tsx';
 
@@ -32,17 +32,24 @@ export default function SalesCharts({ figures, currency, daily, categories, loca
   const [measure, setMeasure] = useState<Measure>('Revenue');
   const [moreMetrics, setMoreMetrics] = useState(false);
   const sales = measure === 'Revenue';
-  const revenueSeries = salesSeries({ currency, daily, categories }, 'Revenue', locale);
-  const ordersSeries = salesSeries({ currency, daily, categories }, 'Orders', locale);
-  const { values, size } = sales ? revenueSeries : ordersSeries;
-  const revenueTrend = revenueSeries.values.map((day) => day.current);
-  const ordersTrend = ordersSeries.values.map((day) => day.current);
+  const { values, size } = salesSeries({ currency, daily, categories }, measure, locale);
+  const series = salesTrends({ currency, daily }, locale);
   const trends: Partial<Record<string, Renderable>> = {
-    ...(revenueTrend.some((value) => value > 0)
-      ? { Revenue: <Trend values={revenueTrend} form='area' curve='straight' /> }
+    ...(series.revenue.some((value) => value > 0)
+      ? { Revenue: <Trend values={series.revenue} form='area' curve='straight' /> }
       : {}),
-    ...(ordersTrend.some((value) => value > 0)
-      ? { Orders: <Trend values={ordersTrend} form='bars' /> }
+    ...(series.orders.some((value) => value > 0)
+      ? { Orders: <Trend values={series.orders} form='bars' /> }
+      : {}),
+    ...(series.averageOrder.some((value) => value !== null)
+      ? {
+        'Average paid order': (
+          <Trend values={series.averageOrder} form='bars' label='Average amount per paid order' />
+        ),
+      }
+      : {}),
+    ...(series.refundRate.some((value) => value !== null)
+      ? { 'Refund rate': <Trend values={series.refundRate} form='bars' /> }
       : {}),
   };
   const primary = figures.filter((fig) => tabFor(fig.label) !== undefined);
@@ -80,6 +87,12 @@ export default function SalesCharts({ figures, currency, daily, categories, loca
   };
   const scope = sales ? 'Paid and shipped orders' : 'All order states, including refunds';
   const format = { style: 'currency', currency } as const;
+  const peak = values.reduce<typeof values[number] | undefined>(
+    (best, row) => !best || row.current > best.current ? row : best, undefined,
+  );
+  const previous = peak && peak.current > 0
+    ? new Intl.NumberFormat(locale, sales ? format : {}).format(peak.previous)
+    : undefined;
   return (
     <ChartScope
       locale={locale}
@@ -90,7 +103,10 @@ export default function SalesCharts({ figures, currency, daily, categories, loca
         <StatsGrid class='workspace-stats sales-primary-stats'>
           {primary.map(renderFigure)}
         </StatsGrid>
-        <div class='report-panel'>
+        <div
+          class='report-panel'
+          style={previous ? { '--previous-amount': JSON.stringify('Prev. ' + previous) } : undefined}
+        >
           <OverTime
             title={size === 5
               ? `${measure} in five-day periods`

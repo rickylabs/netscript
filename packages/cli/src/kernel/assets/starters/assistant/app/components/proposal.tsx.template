@@ -1,3 +1,4 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** A change that the assistant proposes. Nothing happens before the person approves it. */
 import { Button } from '@app/components/ui/mod.ts';
 import { Facts } from '@app/components/ui/facts.tsx';
@@ -76,7 +77,7 @@ export function Proposal({ action, target, locale, chatHref }: ProposalProps) {
   const result = resultAddress(action);
   const openChat = chatHref && (
     <Button type='link' size='sm' variant='ghost' class='proposal-chat-link' href={chatHref}>
-      Open chat <span aria-hidden='true'>→</span>
+      Open chat <Icon name='arrow-right' />
     </Button>
   );
   return (
@@ -93,7 +94,7 @@ export function Proposal({ action, target, locale, chatHref }: ProposalProps) {
           {openChat}
           <form {...formTarget(target)} class='form-actions'>
             <Button type='submit' size='sm' variant='outline' name='refuse' value={action.id}>
-              Refuse
+              Decline
             </Button>
             <Button
               type='submit'
