@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { audit, order, published } from './graph.ts';
+import { audit, order, project, published } from './graph.ts';
 import { cover, inventory, publicPaths } from './inventory.ts';
 
 Deno.test('expected release surface grows independently of manifest, including JSON and new subpaths', () => {
@@ -120,4 +120,13 @@ Deno.test('candidate discovery fails explicitly on conditional and wildcard expo
   } finally {
     Deno.removeSync(root, { recursive: true });
   }
+});
+
+Deno.test('projecting the Drizzle candidates does not mutate the current graph', () => {
+  const edges: Record<string, string[]> = Object.fromEntries(inventory().map((m) => [m.name, []]));
+  const before = structuredClone(edges);
+  const candidate = project(edges);
+  assert.deepEqual(edges, before);
+  assert.deepEqual(project(edges), candidate);
+  assert.equal(candidate.candidateOrder.length, Object.keys(edges).length + 6);
 });

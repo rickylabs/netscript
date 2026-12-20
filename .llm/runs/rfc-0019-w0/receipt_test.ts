@@ -33,6 +33,13 @@ Deno.test('the old graph cannot qualify the integrated workspace', () => {
   );
 });
 Deno.test('the active evidence retains each unresolved W0 gate and cannot authorize W1', () => {
+  const u = receipt.scope === 'full' ? JSON.parse(output('upstreams')) : {};
+  if (u.verifiedSource || u.baseline) {
+    assert.throws(
+      () => check.upstreams(output('upstreams'), u.head, u.tree, undefined, u.main),
+      /private evidence store required/,
+    );
+  }
   assert.deepEqual(verify(text), [
     ...(receipt.scope === 'transactions-only'
       ? [
@@ -40,9 +47,11 @@ Deno.test('the active evidence retains each unresolved W0 gate and cannot author
         'effect raw transaction handle remains usable after exit',
       ]
       : []),
-    'Lane 8 immutable revision or pinned rerun',
-    'five guarded PG18 baseline runs',
+    ...u.verifiedSource ? [] : ['Lane 8 immutable revision or pinned rerun'],
+    ...u.baseline ? [] : ['five guarded PG18 baseline runs'],
     'Studio offline matrix and PostgreSQL fallback',
+    ...u.verifiedSource ? ['Lane 8 requires private evidence and companion verification'] : [],
+    ...u.baseline ? ['guarded PG18 runs require private evidence verification'] : [],
     ...Deno.permissions.querySync({ name: 'run', command: 'git' }).state === 'granted'
       ? []
       : ['Git verification requires --allow-run=git'],
@@ -188,4 +197,24 @@ Deno.test('raw handle reuse stays blocked even when facade and native plugin che
   const result = JSON.parse(output('transactions'));
   result.failures.at(-1).depth = 0;
   assert.throws(() => check.transactions(JSON.stringify(result)));
+});
+
+Deno.test('the integrated upstream probe rejects stale tools, missing Turso and invalid Kit controls', () => {
+  if (receipt.scope !== 'full') return;
+  const u = JSON.parse(output('upstreams'));
+  const inspect = (value: unknown) =>
+    check.inspectUpstreams(JSON.stringify(value), u.head, u.tree, u.main);
+  inspect(u);
+  for (
+    const patch of [
+      { aspire: { ...u.aspire, cli: '17.0.1' } },
+      { aspire: { ...u.aspire, version: '17.0.0' } },
+      {
+        registry: u.registry.filter((r: { name: string }) => r.name !== '@tursodatabase/database'),
+      },
+      { filters: { ...u.filters, result: [...u.filters.result].reverse() } },
+      { verifiedSource: { ...u.verifiedSource, digest: 'invalid' } },
+      { baseline: 'unverified' },
+    ]
+  ) assert.throws(() => inspect({ ...u, ...patch }));
 });

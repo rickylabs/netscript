@@ -1,20 +1,23 @@
 # RFC 0019 W0 evidence and decisions
 
-**Blocked at the 2026-12-21 integration check.** Issue #2790, part of #2789. W1 requires authenticated Lane 8 inputs or an
-accepted replacement run, five guarded comparisons, the offline matrix including any required
-fallback, transaction handle containment, and independent PLAN-EVAL on the receipt and these
-decisions. The coordinator owns branch protection and missing CI coverage for `next`.
+**Blocked on 2026-12-21.** Issue #2790 belongs to #2789. W1 requires authenticated Lane 8
+evidence, five guarded PG18 runs, the offline Studio matrix with any required fallback,
+transaction handle containment and independent PLAN-EVAL. The [current selector](current.sha256)
+identifies the receipt. A reference to a private measurement still requires verification.
 
 ## Scope and provenance
 
-- The reviewed input for the Drizzle proposal is `next` at
-  `e39d5eb60b90d7bbd59422ff5204988584f60179`, also the observed `origin/main`. RFC 0019's pinned
-  0.0.10 source is `56e359733eb824bedc07c656d09ed11fee1586e4`. First commit
-  `b339b6e74abdf6433da47d4768e8cca13740fe91` has that **next** parent and changes only doctrine 06,
-  doctrine 10 and the debt registry. The six doctrine tests passed. W1 checks the narrow ports and
-  composition root. W9 closes AP-17 and removes AP-3. Each new database member joins both doctrine
-  tables when its manifest lands.
-- CPU 0 only. [The original blocked snapshot](verification-receipt.json) at
+- The integration input is `next` at `b71268586e3c2c89053a62e83b350ea63e0dab47`.
+  The observed `origin/main` was `9cd73eeaafcd14cb9bad7bbb2cfabea0b1e6896a`. Keep
+  `e39d5eb60b90d7bbd59422ff5204988584f60179` as the original proposal's ancestry anchor.
+  RFC 0019 pins NetScript 0.0.10 at `56e359733eb824bedc07c656d09ed11fee1586e4`.
+  The first W0 commit `b339b6e74abdf6433da47d4768e8cca13740fe91` changed doctrine 06, doctrine
+  10 and the debt registry. The six doctrine documentation tests and three doctrine tests passed.
+  W1 checks the narrow ports and composition root. W9 closes AP-17 and removes AP-3. Add each
+  database member to both doctrine tables when its manifest lands.
+- Pull requests to `next` have CI and metadata workflows. A skipped draft job provides no
+  execution evidence. The CI push filter still omits `next`.
+- [The original blocked snapshot](verification-receipt.json) at
   `258b23c8c149250a85c3b3a4499434d525908923` retains its nine raw observations, including two
   superseded files. It mixed revisions and lacked command dependency digests. The verifier checks it
   against that commit for history only. New evidence uses one clean revision and a separate
@@ -70,13 +73,48 @@ scenarios separate, match transaction isolation, hooks and retry behavior, recon
 and check replay, conflict, concurrency, worker death, poison, revocation and cache isolation before
 interpreting complete windows. No ranking or HTTP gain is established.
 
-Reserve the guarded comparison for an approved slot. Freeze dataset, workload, concurrency, image
-and revisions, run five distinct PG18 one-application-CPU trials, record warm-up and cache/policy
-conditions, and keep full-window errors, drops, tail and peak RSS privately. Use paired medians in
-W10 with throughput at least baseline, steady 50 RPS p99 at most 1.25 times baseline, and peak RSS
-at most baseline. Include RLS, hooks, sanitized OTel, SDK caching and views. Require zero lost
-commits, duplicate durable effects, cross-tenant reads and early WAL acknowledgements in
-reconnect/refresh tests.
+## Replacement Lane 8 inputs
+
+The private rerun uses the pinned companion descendant, the 0.0.10 package sources and both
+Drizzle RC.6 pins. Keep the exact application, database, builder, runtime, load and proxy image
+identities with the executed scripts. Record all seven S9 cases, both 30-launch cold-start series,
+the DX and feature results, the three default ceilings, native steady and the additional
+node-postgres ceiling. The native QB ceiling triggered the conditional ramp. Retain the full
+samples and failures. The generated summary and an independent report belong to this rerun.
+They cannot authenticate the original December observations.
+
+Treat the first run's failed schema-filter probe as a module resolution error. Its generated
+schema lived outside the Node dependency tree. The later RLS and extension errors cannot
+establish Kit behavior. Use the isolated filter reproduction below for that decision.
+The separate driver probes rechecked the Deno caveats. PGlite 0.3.16 read two rows on the legacy
+path. The v1 Postgres path timed out after 2.5 seconds and reported missing
+`execProtocolRawStream`. Turso WASM 0.8.4 failed on `worker.on`. Neither qualifies for promotion.
+W7 must retest the target runtimes. The serverless and sync imports alone prove no remote behavior.
+
+## Private measurement protocol
+
+Use the companion's shared benchmark lock. Keep the source snapshot, workload, data, image
+identities, logs and full requests in the private store. The raw-driver run and the guarded service
+answer different questions. Never use a selected window or a single bare-driver pass to rank the
+guarded implementations.
+
+The guarded workload uses seven NetScript packages from the pinned 0.0.10 tree, Prisma 7.10.1 and
+PostgreSQL 18. It reads a security-invoker view over forced RLS with separate migration, application
+and replication principals. The service sets a local role and tenant inside each transaction.
+Eight authenticated tenants exercise before and after hooks, sanitized SQL span export and a warm
+SDK cache for the per-tenant header. Every response also reads 16 consecutive rows from the view.
+The client checks every tenant, ID and amount. An unscoped application read must fail before and
+after the cache warms.
+
+Use one application CPU, four database CPUs and eight clients. After 10 seconds at 50 requests per
+second, compare throughput across the first and second halves of four 10-second warm-up windows.
+Reject absolute drift above the predeclared 15% limit. Measure a full 60 seconds at saturation and
+60 seconds at 50 scheduled requests per second. Include queue delay, drain outstanding requests,
+take the nearest-rank p99 and read peak process RSS from Linux VmHWM. Reject errors, drops,
+conformance failures and mismatched inputs. Five fresh application and database instances supply the
+W0 side of the comparison. W10 uses the same workload and policy for five matched pairs. Require
+median throughput at least baseline, steady p99 at most 1.25 times baseline and peak RSS at most
+baseline. CDC reconnect and refresh still require separate delivery and isolation proofs.
 
 ## Measured boundaries and fallbacks
 
@@ -86,16 +124,25 @@ reconnect/refresh tests.
   push and up. Keep Kit in the control plane. Keep per-space schema filters, explicit approved
   extensions, normalized pull imports, annotated public exports and a dollar-quote-aware migration
   lexer until reverified.
-- Aspire CLI 17.0.1 regenerated SDK 17.0.0 with PostgreSQL, MySQL, SQL Server and JavaScript
+- [Kit filter reproduction](fixtures/upstreams/kit-filters.ts) uses Node 24.20.0 and a disposable
+  PG 18.6 cluster. A sibling table owns a column of type `public.priority_level`. With Kit RC.6,
+  `push --tablesFilter=docs --schemaFilter=public --output=json --force` created `docs` and
+  then attempted `DROP TYPE "priority_level"`. PostgreSQL refused the drop because the sibling
+  depends on that type. Kit exited 1 and the new table remained. Never infer atomicity from the
+  error. Export the named schema and its table, then scope the plan to that schema. The
+  `--schemaFilter=isolated` control exited 0 and preserved the sibling and enum. Refuse shared
+  schema changes without ownership checks and explicit plan review. Keep forced push confined
+  to disposable fixtures.
+- Aspire CLI 17.0.2 regenerated SDK 17.0.2 with PostgreSQL, MySQL, SQL Server and JavaScript
   integrations. The raw receipt holds their SHA-512 integrities and generated SDK SHA-256. The PG
   resource declares `withArgs(args: string[]): PostgresServerResourcePromise;` and
   `withPgWeb(options?: WithPgWebOptions): PostgresServerResourcePromise;`. Pass a single array for
   logical WAL and replication limits. Keep Studio explicit-start. The generated signature does not
   establish offline readiness.
-- Fresh 2.3.3, plugin-vite 1.1.2, Vite 7.3.8, Preact 10.29.8, Zod 4.6.7, Playwright 1.63.0, Chromium
+- The workspace Fresh 3 runtime, Vite 8.4.1, Preact 11.2.0, Zod 4.6.7, Playwright 1.63.0, Chromium
   153.0.8010.12. Production island closure at gzip level 9 includes each static and dynamic JS
-  dependency once. Control 29,369 bytes, derived 115,099 (+85,730, 84 forbidden entries), emitted
-  29,365 (−4, zero forbidden entries). All hydrated SSR and rejected lengths 1 and 13 while
+  dependency once. Control 28,561 bytes, derived 111,277 (+82,716, 63 forbidden entries), emitted
+  28,555 (−6, zero forbidden entries). All hydrated SSR and rejected lengths 1 and 13 while
   accepting 2 and 12. Select automatic pure-Zod `dto-emit` under the unchanged `@database/dto` alias
   on scaffold and schema changes. The fixture hand-emits a single name field with length bounds.
   Dates, decimals, enums and JSONB remain untested. Product wiring belongs to W2/W6. Keep W5 public
@@ -135,7 +182,9 @@ reconnect/refresh tests.
   materialized views under a lock and publish only after commit. Native/serverless Turso and
   node-sqlite remain the intended paths. Gate PGlite on raw stream support, Turso WASM on a working
   runtime, and Bun on W7.
-- Studio remains pending. The isolated harness requires digest-pinned Linux runner images via
+- Studio remains pending. The project Docker daemons had no approved runner set. The probe
+  stopped before building images. This gives no UI verdict and selects no fallback.
+  The isolated harness requires digest-pinned Linux runner images via
   W0_POSTGRES, W0_MYSQL, W0_MSSQL and W0_SQLITE. Each supplies Node 22, npm, openssl, strace, an
   approved vendored UI in /opt/studio for Studio, and the engine server/client in PATH (also pgweb
   on PG). PgWeb is independent of Studio assets. SQL Server requires an appropriately licensed 2022
@@ -158,8 +207,8 @@ Use `next-drizzle-v1` into `next`. Only reviewed integration content can qualify
 conflicts with the existing Git ref. [Draft #2987](https://github.com/rickylabs/netscript/pull/2987)
 proposes the shared rules. There is no release authorization in this record.
 
-The original graph had 46 members and 385 paths. The integration check pins the package trees,
-plugin trees, root manifest and lock to `next` at `b71268586e3c2c89053a62e83b350ea63e0dab47`.
+The original graph had 46 members and 385 paths. The integration check pins packages, plugins, apps,
+examples, toolchain pins, root manifest and lock to `next` at `b71268586e3c2c89053a62e83b350ea63e0dab47`.
 This revision has 48 publishable members and 419 public paths, including
 type edges and JSON exports. Its `currentOrder` is the observed topological order. Its
 `candidateOrder` and `pins` are the W0 projection for the same base with the six planned Drizzle
@@ -186,10 +235,11 @@ published graph remain unverified.
 
 The [local probe](fixtures/upstreams/local.ts) uses two private in-memory databases. Each commits
 the first and last row around an intentionally failed savepoint, then rolls back another outer
-transaction. Both must return exactly those two rows. Use synchronous callbacks and `.run()` with
+transaction. Each failing scope must see its insert before rollback. The final read must return
+exactly the two committed rows. Use synchronous callbacks and `.run()` with
 `drizzle-orm/node-sqlite`. Its RC.6 driver commits when the callback returns. Use awaited callbacks
 with `drizzle-orm/tursodatabase/database` and `@tursodatabase/database@0.8.4`. This check covers
-neither the offline Studio UI nor Turso sync. The latter still needs the W7 multiprocess checks.
+local rollback only. Studio, escaped handles and multiprocess Turso sync need separate checks.
 
 Use an executable temporary filesystem for the upstream command. The native Turso library loads
 from the isolated fixture install. On a `noexec` mount the binding failed to load. The same pin
@@ -299,13 +349,15 @@ On the resulting clean evidence revision, run
 `taskset -c 0 deno run --frozen -A .llm/runs/rfc-0019-w0/replay-scoped.ts` with the same tmpfs.
 It checks the complete scoped output and reruns both parity paths. The defended comparison
 excludes elapsed times only after each run independently satisfies the deadline. The main verifier
-must still exit 1 with six blockers when Git verification is enabled.
+must still exit 1 for a transaction-only capture. Its six blockers include both raw handles.
 
 ## Reproduction and immutable handoff
 
 From the repo root on CPU 0, set W0_COMPANION to the read-only companion checkout. Use the
 [command list](commands.ts) or run `deno run --frozen -A .llm/runs/rfc-0019-w0/capture.ts <id>` for
-one authorized case. The isolated Deno lock and matching Playwright browser are required. Each
+one authorized case. Use Aspire CLI 17.0.2, Node 24.20.0, the isolated Deno lock and the
+matching Playwright browser. The browser builder runs from the integrated Fresh workspace with
+its frozen root lock. Use executable temporary storage for the browser and upstream fixtures. Each
 capture checks the entire checkout before and after execution. Only new hash-matching raw JSON files
 may be untracked. Every command digest covers argv, workspace Git trees, tools, manifests, locks,
 doctrine, research and all fixture bytes. Any change invalidates all eight captures and the deferred
@@ -330,7 +382,8 @@ errors and failed conformance. Keep private results outside the public receipt.
 
 Use `deno run --allow-read .llm/runs/rfc-0019-w0/verify-receipt.ts` for offline inspection. Add
 `--allow-run=git` before the script to verify Git objects, cleanliness and ancestry, which are
-mandatory for acceptance. Pass `original` for the historical snapshot. For a measured rerun, pass
+mandatory for acceptance. Offline inspection lists private inputs as unverified. A review cannot
+use that inspection path. Pass `original` for the historical snapshot. For a measured rerun, pass
 the digest, private store, separate review JSON path (or `-`) and companion root. The reviewed
 commit must contain the same receipt and raw files. An independent PLAN-EVAL must bind the receipt
 and research hashes, reviewed commit, reviewer, decisions and a hashed report. The reviewer must

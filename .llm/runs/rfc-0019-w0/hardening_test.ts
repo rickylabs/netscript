@@ -12,7 +12,7 @@ import { strict as assert } from 'node:assert';
 import { checked, dir, pinnedMain, run, sha } from './evidence.ts';
 import { guarded, recovery } from './baseline.ts';
 import { inFixture } from './fixture.ts';
-import { audit, checkIntegration, published } from './graph.ts';
+import { audit, checkIntegration, cleanWorkspace, published } from './graph.ts';
 import * as gate from './verify-receipt.ts';
 import * as check from './thresholds.ts';
 
@@ -44,6 +44,15 @@ Deno.test('capture refuses dirty root, staged package and untracked docs', () =>
       '-qm',
       'fixture',
     );
+    cleanWorkspace(root);
+    for (const folder of ['packages', 'plugins', 'apps', 'examples']) {
+      const extra = root + '/' + folder + '/new-member';
+      Deno.mkdirSync(extra, { recursive: true });
+      Deno.writeTextFileSync(extra + '/deno.json', '{}');
+      assert.throws(() => cleanWorkspace(root), /uncommitted workspace drift/);
+      Deno.removeSync(extra, { recursive: true });
+    }
+    cleanWorkspace(root);
     for (const path of ['deno.json', 'packages/app.ts', 'docs.md']) {
       Deno.writeTextFileSync(root + '/' + path, '\n', { append: true });
       if (path.startsWith('packages')) git('add', path);
@@ -249,9 +258,10 @@ Deno.test('supplementary file drift cannot enter a rerun unnoticed', () => {
     ),
   );
   const u = JSON.parse(gate.raw(original.commands.upstreams).stdout);
-  check.upstreams(JSON.stringify(u), u.head, u.tree, undefined, u.main);
+  check.historicalUpstreams(JSON.stringify(u), u.head, u.tree, u.main);
+  assert.throws(() => check.upstreams(JSON.stringify(u), u.head, u.tree, undefined, u.main));
   u.archive.files['runs/2026-12-16-netscript-nestjs-profile/REPORT.md'] = sha('drift');
-  assert.throws(() => check.upstreams(JSON.stringify(u), u.head, u.tree));
+  assert.throws(() => check.historicalUpstreams(JSON.stringify(u), u.head, u.tree, u.main));
 });
 
 Deno.test('real Git ancestry and tree bindings reject invented, reversed and stale observations', () => {

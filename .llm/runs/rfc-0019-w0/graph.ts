@@ -121,6 +121,7 @@ export function order(edges: Record<string, string[]>): string[] {
 export function project(
   edges: Record<string, string[]>,
 ): { projected: string[]; candidateOrder: string[] } {
+  edges = structuredClone(edges);
   const core = '@netscript/database-drizzle';
   const projected = [core, ...adapters].filter((x) => !edges[x]);
   if (projected.length) {
@@ -323,10 +324,31 @@ function consumer(pin: string, members?: Member[]) {
     Deno.removeSync(cwd, { recursive: true });
   }
 }
+const roots = [
+  'packages',
+  'plugins',
+  'examples',
+  'apps',
+  'deno.json',
+  'deno.lock',
+  '.github/toolchain.env',
+];
+export function cleanWorkspace(root: string): void {
+  const dirty = checked('git', [
+    '--no-replace-objects',
+    'status',
+    '--porcelain',
+    '--untracked-files=all',
+    '--',
+    ...roots,
+  ], root);
+  assert.equal(dirty, '', 'uncommitted workspace drift');
+}
 // Run during both capture and Git verification. The receipt's SHA field alone cannot
 // establish that the measured packages and shared pins came from the selected next tree.
 export function checkIntegration(commit: string): void {
   checked('git', ['--no-replace-objects', 'merge-base', '--is-ancestor', integration, commit]);
+  if (commit === 'HEAD') cleanWorkspace(Deno.cwd());
   checked('git', [
     '--no-replace-objects',
     'diff',
@@ -336,10 +358,7 @@ export function checkIntegration(commit: string): void {
     integration,
     ...commit === 'HEAD' ? [] : [commit],
     '--',
-    'packages',
-    'plugins',
-    'deno.json',
-    'deno.lock',
+    ...roots,
   ]);
 }
 if (import.meta.main) {

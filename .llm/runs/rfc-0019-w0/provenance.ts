@@ -77,6 +77,7 @@ export function inputs(commit: string): Record<string, string> {
     ...sealedSources.map((name) => dir + '/reruns/' + name),
     'deno.json',
     'deno.lock',
+    '.github/toolchain.env',
     'rfcs/0019-drizzle-v1-database-architecture.md',
     'docs/architecture/doctrine/06-archetypes.md',
     'docs/architecture/doctrine/10-codebase-verdict-and-handoff.md',

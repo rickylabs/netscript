@@ -5,7 +5,7 @@ import { validate } from './verify-studio-offline.ts';
 import { strict as assert } from 'node:assert';
 import { digest, guarded, recovery, revision } from './baseline.ts';
 import { validateArchive } from './companion.ts';
-import { base, integration, pinnedMain } from './evidence.ts';
+import { base, integration, lane, pinnedMain } from './evidence.ts';
 import { candidates, order, project } from './graph.ts';
 import { cover, inventory } from './inventory.ts';
 
@@ -195,7 +195,7 @@ export function graph(stdout: string): void {
   for (const pin of candidates) {
     assert.deepEqual(
       g.pins[pin],
-      order(edges).map((x) => 'jsr:' + x + '@' + pin),
+      projection.candidateOrder.map((x) => 'jsr:' + x + '@' + pin),
     );
   }
   assert.equal(g.negative.length, 2);
@@ -226,6 +226,18 @@ export function localTransactions(stdout: string): void {
     rows: { sqlite: rows, turso: rows },
   });
 }
+// The pinned predecessor used a different CLI, SDK and registry set.
+// Historical observations can only contribute unresolved gates.
+export function historicalUpstreams(
+  stdout: string,
+  head: string,
+  tree: string,
+  main: string,
+): string[] {
+  const { missing, references } = inspectUpstreams(stdout, head, tree, main, true);
+  assert.deepEqual(references, []);
+  return missing;
+}
 export function upstreams(
   stdout: string,
   head: string,
@@ -234,6 +246,27 @@ export function upstreams(
   main: string = base,
   companionRoot?: string,
 ): string[] {
+  const { missing, references } = inspectUpstreams(stdout, head, tree, main);
+  if (references.length) {
+    assert(store, 'private evidence store required');
+    const u = JSON.parse(stdout);
+    if (u.verifiedSource) {
+      assert(companionRoot, 'read-only companion checkout required');
+      assert.deepEqual(recovery(store, u.verifiedSource.digest, companionRoot), u.verifiedSource);
+    }
+    if (u.baseline) guarded(store, u.baseline);
+  }
+  return missing;
+}
+// Reading public hashes does not verify private content. The verifier must
+// append all unauthenticated references to its blockers during offline inspection.
+export function inspectUpstreams(
+  stdout: string,
+  head: string,
+  tree: string,
+  main: string,
+  historical = false,
+): { missing: string[]; references: string[] } {
   const u = JSON.parse(stdout);
   assert.equal(u.head, head);
   assert.equal(u.tree, tree);
@@ -243,17 +276,39 @@ export function upstreams(
   validateArchive(u.archive);
   assert.equal(u.aspire.exit, 0);
   digest(u.aspire.sdkSha256);
-  assert.match(u.aspire.cli, /^17\.0\./);
+  const version = historical ? '17.0.0' : '17.0.2';
+  if (historical) assert.match(u.aspire.cli, /^17\.0\./);
+  else {
+    assert.equal(u.aspire.cli.split('+')[0], version);
+    assert.equal(u.aspire.version, version);
+    assert.match(u.filters.node, /^v\d+\.\d+\.\d+$/);
+    const state = { targetExists: true, siblingExists: true, enumExists: true };
+    assert.deepEqual(u.filters, {
+      argv: ['deno', 'run', '--frozen', '-A', 'upstreams/kit-filters.ts'],
+      exit: 0,
+      node: u.filters.node,
+      result: [
+        {
+          filters: ['--tablesFilter=docs', '--schemaFilter=public'],
+          exit: 1,
+          attemptedDrop: true,
+          ...state,
+        },
+        { filters: ['--schemaFilter=isolated'], exit: 0, attemptedDrop: false, ...state },
+      ],
+    });
+  }
   assert.deepEqual(u.aspire.signatures, [
     'withArgs(args: string[]): PostgresServerResourcePromise;',
     'withPgWeb(options?: WithPgWebOptions): PostgresServerResourcePromise;',
   ]);
   for (const name of ['JavaScript', 'PostgreSQL', 'MySql', 'SqlServer']) {
     assert.match(
-      u.aspire.integrations['Aspire.Hosting.' + name + '/17.0.0'],
+      u.aspire.integrations['Aspire.Hosting.' + name + '/' + version],
       /^[a-zA-Z0-9+/]{86}==$/,
     );
   }
+  assert.equal(u.registry.length, historical ? 5 : 6);
   const pins = Object.fromEntries(
     u.registry.map((r: { name: string; pinned: string; latestStable: string }) => {
       assert(/^\d+\.\d+\.\d+$/.test(r.latestStable));
@@ -267,6 +322,7 @@ export function upstreams(
     'drizzle-pulse': '0.5.0',
     effect: '4.2.0',
     '@effect/sql-pg': '4.2.0',
+    ...historical ? {} : { '@tursodatabase/database': '0.8.4' },
   });
   assert.equal(u.ga.length, 2);
   for (const [i, r] of u.ga.entries()) {
@@ -282,18 +338,22 @@ export function upstreams(
     requiresParse: true,
     embedded: [2],
   });
-  const missing: string[] = [];
-  if (!u.verifiedSource) missing.push('Lane 8 immutable revision or pinned rerun');
+  const missing: string[] = [], references: string[] = [];
+  if (u.verifiedSource === undefined) missing.push('Lane 8 immutable revision or pinned rerun');
   else {
-    assert(store, 'private evidence store required');
-    revision(u.verifiedSource.revision);
-    assert(companionRoot, 'read-only companion checkout required');
-    assert.deepEqual(recovery(store, u.verifiedSource.digest, companionRoot), u.verifiedSource);
+    const source = u.verifiedSource;
+    assert(['original', 'rerun'].includes(source.kind));
+    revision(source.revision);
+    digest(source.digest);
+    assert.deepEqual(Object.keys(source.hashes).sort(), [...lane].sort());
+    for (const path of lane) digest(source.hashes[path]);
+    assert.equal(new Set(Object.values(source.hashes)).size, lane.length);
+    references.push('Lane 8 requires private evidence and companion verification');
   }
-  if (!u.baseline) missing.push('five guarded PG18 baseline runs');
+  if (u.baseline === undefined) missing.push('five guarded PG18 baseline runs');
   else {
-    assert(store, 'private evidence store required');
-    guarded(store, u.baseline);
+    digest(u.baseline);
+    references.push('guarded PG18 runs require private evidence verification');
   }
-  return missing;
+  return { missing, references };
 }

@@ -30,7 +30,7 @@ export function validateArchive(data: Archive): void {
   }
 }
 export function inspect(root: string, archive?: string, inspectLocal: boolean = true): Archive {
-  const git = (...args: string[]) => checked('git', args, root);
+  const git = (...args: string[]) => checked('git', ['--no-replace-objects', ...args], root);
   const head = context.head;
   git('merge-base', '--is-ancestor', companion, head);
   const files: Record<string, string> = {};

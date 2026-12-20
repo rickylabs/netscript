@@ -30,23 +30,19 @@ export async function ready(pgweb, elapsed, navigate, retry) {
   } while (elapsed() < 5000 && await retry());
   return { status, readyMs: null };
 }
-// strace -f can print the address and the result on separate lines. Only
-// the thread that started this loopback bind can confirm that it succeeded.
-function listenerBound(lines, port) {
+// strace -f can split an exec or bind. Match the start, thread and
+// successful return so an unrelated process cannot satisfy the probe.
+function succeeded(lines, call, matches) {
   const pending = new Set();
   for (const line of lines) {
     const tid = /^\s*(\d+)\s+/.exec(line)?.[1];
-    if (line.includes("<... bind resumed>")) {
+    if (line.includes("<... " + call + " resumed>")) {
       if (pending.delete(tid) && /\)\s+= 0$/.test(line)) return true;
       continue;
     }
-    if (!line.includes("bind(")) continue;
+    if (!line.includes(call + "(")) continue;
     pending.delete(tid);
-    if (
-      !line.includes("AF_INET") ||
-      !line.includes("sin_port=htons(" + port + ")") ||
-      !line.includes('"127.0.0.1"')
-    ) continue;
+    if (!matches(line)) continue;
     if (/\)\s+= 0$/.test(line)) return true;
     if (tid && line.endsWith("<unfinished ...>")) pending.add(tid);
   }
@@ -58,11 +54,16 @@ export function networkEvidence(trace, pgweb = false) {
   const lines = trace.split("\n");
   // strace logs each unsuccessful PATH candidate too. Match only the successful exec.
   const binary = pgweb ? "pgweb" : "node";
-  const launched = lines.some((line) =>
-    line.includes("/" + binary + '",') && line.includes("execve(") &&
-    /\)\s+= 0$/.test(line)
+  const launched = succeeded(
+    lines,
+    "execve",
+    (line) => line.split('execve("')[1]?.split('",')[0].endsWith("/" + binary),
   );
-  const bound = listenerBound(lines, pgweb ? 8081 : 4983);
+  const port = pgweb ? 8081 : 4983;
+  const bound = succeeded(lines, "bind", (line) =>
+    line.includes("AF_INET") &&
+    line.includes("sin_port=htons(" + port + ")") &&
+    line.includes('"127.0.0.1"'));
   const server = [];
   for (const line of lines) {
     if (!line.includes("AF_INET")) continue;

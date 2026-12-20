@@ -45,7 +45,16 @@ export async function probe(
   const child = await inFixture((cwd) =>
     new Deno.Command(Deno.execPath(), {
       cwd,
-      args: ['run', '--quiet', '--frozen', ...offline, '-A', entry, ...args],
+      args: [
+        'run',
+        '--quiet',
+        '--frozen',
+        ...entry === 'dto-browser/build.ts' ? ['--unstable-no-legacy-abort'] : [],
+        ...offline,
+        '-A',
+        entry,
+        ...args,
+      ],
       stdout: validate ? 'piped' : 'inherit',
       stderr: 'inherit',
     }).output()

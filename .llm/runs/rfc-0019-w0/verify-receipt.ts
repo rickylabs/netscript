@@ -93,7 +93,7 @@ function previousBlockers(head?: string): string[] {
   const upstream = raw(old.commands.upstreams);
   assert.equal(upstream.exit, 1);
   return [
-    ...check.upstreams(upstream.stdout, old.revision, old.tree, undefined, old.originMain),
+    ...check.historicalUpstreams(upstream.stdout, old.revision, old.tree, old.originMain),
     'Studio offline matrix and PostgreSQL fallback',
   ];
 }
@@ -169,6 +169,7 @@ export function verify(
   assert.deepEqual(r.policy, policy, 'missing or changed W0 decision');
 
   const issues: string[] = [];
+  const unverified: string[] = [];
   for (const [id, args] of Object.entries(commands)) {
     const hash = r.commands[id];
     if (partial && !transactionCommands.includes(id)) continue;
@@ -190,14 +191,21 @@ export function verify(
     assert(typeof run.stderr === 'string' && typeof run.stdout === 'string' && run.stdout.trim());
     if (id === 'upstreams') {
       check.localTransactions(run.stdout);
-      const missing = check.upstreams(
-        run.stdout,
-        run.revision,
-        run.tree,
-        store,
-        r.originMain,
-        companionRoot,
-      );
+      let missing: string[];
+      if (!store && !reviewText) {
+        const publicOnly = check.inspectUpstreams(run.stdout, run.revision, run.tree, r.originMain);
+        unverified.push(...publicOnly.references);
+        missing = publicOnly.missing;
+      } else {
+        missing = check.upstreams(
+          run.stdout,
+          run.revision,
+          run.tree,
+          store,
+          r.originMain,
+          companionRoot,
+        );
+      }
       assert.equal(run.exit, missing.length ? 1 : 0);
       issues.push(...missing);
       continue;
@@ -237,6 +245,7 @@ export function verify(
   if (partial) issues.push(...pending);
   if (r.commands.studio === null) assert.equal(r.studio, 'pending');
   assert.equal(r.status, issues.length ? 'blocked' : 'measured');
+  issues.push(...unverified);
   if (!head) issues.push('Git verification requires --allow-run=git');
   if (!reviewText) issues.push('independent PLAN-EVAL on this receipt');
   else {

@@ -26,6 +26,10 @@ function syncRows() {
       assert.throws(() =>
         tx.transaction((nested) => {
           nested.insert(items).values(discard).run();
+          assert.deepEqual(
+            nested.select().from(items).orderBy(items.id).all(),
+            [first, discard],
+          );
           throw stop;
         }), (e) => e === stop);
       tx.insert(items).values(last).run();
@@ -33,6 +37,11 @@ function syncRows() {
     assert.throws(() =>
       db.transaction((tx) => {
         tx.insert(items).values(discard).run();
+        assert.deepEqual(tx.select().from(items).orderBy(items.id).all(), [
+          first,
+          discard,
+          last,
+        ]);
         throw stop;
       }), (e) => e === stop);
     return db.select().from(items).orderBy(items.id).all();
@@ -51,6 +60,10 @@ async function asyncRows() {
       await assert.rejects(
         tx.transaction(async (nested) => {
           await nested.insert(items).values(discard);
+          assert.deepEqual(
+            await nested.select().from(items).orderBy(items.id),
+            [first, discard],
+          );
           throw stop;
         }),
         (e) => e === stop,
@@ -60,6 +73,11 @@ async function asyncRows() {
     await assert.rejects(
       db.transaction(async (tx) => {
         await tx.insert(items).values(discard);
+        assert.deepEqual(await tx.select().from(items).orderBy(items.id), [
+          first,
+          discard,
+          last,
+        ]);
         throw stop;
       }),
       (e) => e === stop,

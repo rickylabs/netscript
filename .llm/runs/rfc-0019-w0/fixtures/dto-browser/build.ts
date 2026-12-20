@@ -1,21 +1,29 @@
 import { strict as assert } from "node:assert";
+import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { chromium } from "playwright";
 import { schema } from "./derived.ts";
 
 type Entry = { file: string; imports?: string[]; dynamicImports?: string[] };
+const runtime = Deno.args[0];
 const browser = await chromium.launch({ headless: true });
 async function build(variant: "control" | "derived" | "emitted") {
   const cwd = await Deno.makeTempDir();
   try {
     await Deno.copyFile("deno.lock", join(cwd, "deno.lock"));
     const config = JSON.parse(await Deno.readTextFile("deno.json"));
-    delete config.imports["@database/dto"];
+    if (variant === "control") delete config.imports["@database/dto"];
+    else config.imports["@database/dto"] = "./" + variant + ".ts";
     await Deno.writeTextFile(join(cwd, "deno.json"), JSON.stringify(config));
-    for (
-      const name of ["main.ts", "vite.config.ts", "Form.tsx", "derived.ts"]
-    ) await Deno.copyFile("dto-browser/" + name, join(cwd, name));
+    await Deno.mkdir(join(cwd, "routes"));
+    await Deno.copyFile(
+      "dto-browser/routes/index.ts",
+      join(cwd, "routes/index.ts"),
+    );
+    for (const name of ["Form.tsx", "derived.ts"]) {
+      await Deno.copyFile("dto-browser/" + name, join(cwd, name));
+    }
     // Control validates the identical fields directly. W0 exercises dto-emit in isolation.
     if (variant === "control") {
       const source = await Deno.readTextFile("dto-browser/Form.tsx");
@@ -37,13 +45,31 @@ async function build(variant: "control" | "derived" | "emitted") {
         `import {z} from 'zod';export const schema=z.object({name:z.string().min(${minLength}).max(${maxLength})});`,
       );
     }
-    const cmd = await new Deno.Command(Deno.execPath(), {
+    const install = await new Deno.Command(Deno.execPath(), {
       cwd,
-      env: { W0_SCHEMA: variant },
-      args: ["run", "--frozen", "-A", "npm:vite@7.3.8", "build"],
+      args: [
+        "install",
+        "--cached-only",
+        "--frozen",
+        "--entrypoint",
+        "routes/index.ts",
+      ],
+    }).output();
+    if (!install.success) {
+      throw new Error(new TextDecoder().decode(install.stderr));
+    }
+    const cmd = await new Deno.Command(Deno.execPath(), {
+      cwd: runtime,
+      args: [
+        "run",
+        "-A",
+        "--frozen",
+        Deno.args[1],
+        cwd,
+      ],
     }).output();
     if (!cmd.success) throw new Error(new TextDecoder().decode(cmd.stderr));
-    const root = join(cwd, "_fresh/client");
+    const root = join(cwd, ".output/public");
     const manifest: Record<string, Entry> = JSON.parse(
       await Deno.readTextFile(join(root, ".vite/manifest.json")),
     );
@@ -73,15 +99,43 @@ async function build(variant: "control" | "derived" | "emitted") {
       ) visit(child);
     };
     visit("Form.tsx");
-    const module = await import(
-      new URL("file://" + join(cwd, "_fresh/server.js")).href
+    // Nitro splits the server entry differently depending on the import graph.
+    const entries = ["_ssr", "_chunks"].map((d) =>
+      join(cwd, ".output/server", d, "ssr.mjs")
+    ).filter((path) => {
+      try {
+        return Deno.lstatSync(path).isFile;
+      } catch (e) {
+        if (e instanceof Deno.errors.NotFound) return false;
+        throw e;
+      }
+    });
+    assert.equal(
+      entries.length,
+      1,
+      new TextDecoder().decode(cmd.stdout).slice(-900),
     );
+    const [entry] = entries;
+    const ssr = (await import(pathToFileURL(entry).href)).default;
     const server = Deno.serve(
       { hostname: "127.0.0.1", port: 0, onListen() {} },
-      module.default.fetch,
+      async (req) => {
+        const path = new URL(req.url).pathname;
+        if (path.startsWith("/assets/")) {
+          return new Response(await Deno.readFile(join(root, path)), {
+            headers: {
+              "Content-Type": path.endsWith(".css")
+                ? "text/css"
+                : "text/javascript",
+            },
+          });
+        }
+        if (path === "/favicon.ico") return new Response(null, { status: 204 });
+        return ssr.fetch(req);
+      },
     );
+    const page = await browser.newPage();
     try {
-      const page = await browser.newPage();
       const origin = "http://127.0.0.1:" + server.addr.port;
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(e.message));
@@ -96,7 +150,6 @@ async function build(variant: "control" | "derived" | "emitted") {
       }
       assert.deepEqual(validation, ["invalid", "valid", "valid", "invalid"]);
       assert.deepEqual(errors, []);
-      await page.close();
       return {
         variant,
         exit: cmd.code,
@@ -109,6 +162,7 @@ async function build(variant: "control" | "derived" | "emitted") {
         gzip: Object.values(chunks).reduce((a, b) => a + b, 0),
       };
     } finally {
+      await page.close();
       await server.shutdown();
     }
   } finally {

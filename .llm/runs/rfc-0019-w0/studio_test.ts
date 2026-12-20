@@ -228,3 +228,19 @@ Deno.test('UI success at the deadline is inclusive and late responses fail', asy
     assert.equal(result.readyMs, ms === 5000 ? 5000 : null);
   }
 });
+
+Deno.test('Studio accepts split execve only for the intended binary and successful thread', () => {
+  const pending = '19 execve("/usr/bin/node", ["node"], 0x7ffd1200 <unfinished ...>';
+  const success = '19 <... execve resumed>) = 0';
+  const launched = (...lines: string[]) => networkEvidence(lines.join('\n')).launched;
+  assert(launched(pending, success));
+  assert(!launched(pending, success.replace('19 ', '20 ')));
+  assert(!launched(pending, success.replace('= 0', '= -1 ENOENT')));
+  assert(
+    !launched(
+      pending.replace('/usr/bin/node', '/usr/bin/env').replace('["node"]', '["/bin/node", "app"]'),
+      success,
+    ),
+  );
+  assert(!launched(pending, success.replace('= 0', '= -1 ENOENT'), success));
+});
