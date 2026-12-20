@@ -2237,6 +2237,111 @@ function findExprCommaEnd(
   return limit;
 }
 
+interface ParsedObjectMethod {
+  readonly computedKeyStart: number;
+  readonly computedKeyEnd: number;
+  readonly openParen: number;
+  readonly closeParen: number;
+  readonly bodyOpen: number;
+  readonly bodyClose: number;
+}
+
+/**
+ * True when `tokens[idx + 1]` can start a method/member name (or generator `*` after `async`),
+ * ensuring contextual keywords like `get`, `set`, `async`, or `static` are treated as method
+ * names rather than modifiers when followed by `<`, `(`, `:`, `,`, `?`, `!`, `=`, `;`, or `}`.
+ */
+function canFollowMemberModifier(
+  tokens: readonly Token[],
+  idx: number,
+  limit: number,
+  allowStar: boolean,
+  allowPrivateHash = false,
+): boolean {
+  if (idx + 1 >= limit) return false;
+  const next = tokens[idx + 1]!;
+  if (next.kind === 'ident' || next.kind === 'string' || next.kind === 'number') return true;
+  if (next.kind === 'punct') {
+    if (next.text === '[') return true;
+    if (allowStar && next.text === '*') return true;
+    if (allowPrivateHash && next.text === '#') return true;
+  }
+  return false;
+}
+
+/**
+ * Shared parser for object-literal methods, getters, setters, async methods, generator methods,
+ * and computed methods: `[async | get | set] [*] (name | [expr]) [<...>] (params) [: Ret] { body }`.
+ * Used identically by member splitting, assignment propagation, and object inspection.
+ */
+function parseObjectMethod(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  start: number,
+  limit: number,
+): ParsedObjectMethod | undefined {
+  let head = start;
+  const first = tokens[head];
+  if (
+    first?.kind === 'ident' &&
+    (first.text === 'async' || first.text === 'get' || first.text === 'set') &&
+    canFollowMemberModifier(tokens, head, limit, first.text === 'async')
+  ) {
+    head++;
+  }
+  if (head < limit && tokens[head]!.text === '*') head++;
+  if (head >= limit) return undefined;
+
+  let computedKeyStart = -1;
+  let computedKeyEnd = -1;
+  let afterName = -1;
+  if (tokens[head]!.kind === 'punct' && tokens[head]!.text === '[') {
+    const closeBracket = matchIndex[head]!;
+    if (closeBracket <= head || closeBracket >= limit) return undefined;
+    if (tokens[closeBracket + 1]?.kind === 'punct' && tokens[closeBracket + 1]?.text === ':') {
+      return undefined;
+    }
+    computedKeyStart = head + 1;
+    computedKeyEnd = closeBracket;
+    afterName = closeBracket + 1;
+  } else if (
+    tokens[head]!.kind === 'ident' ||
+    tokens[head]!.kind === 'string' ||
+    tokens[head]!.kind === 'number'
+  ) {
+    afterName = head + 1;
+  } else {
+    return undefined;
+  }
+
+  let p = afterName;
+  if (p < limit && tokens[p]!.text === '<') {
+    p = skipBalancedAngles(tokens, p, limit, matchIndex);
+  }
+  if (p >= limit || tokens[p]!.text !== '(') return undefined;
+  const openParen = p;
+  const closeParen = matchIndex[openParen]!;
+  if (closeParen <= openParen || closeParen >= limit) return undefined;
+
+  let bodyOpen = closeParen + 1;
+  if (bodyOpen < limit && tokens[bodyOpen]!.text === ':') {
+    bodyOpen = skipReturnTypeBeforeBody(
+      tokens,
+      matchIndex,
+      source,
+      bodyOpen + 1,
+      limit,
+      new Set([',']),
+    );
+  }
+  if (bodyOpen >= limit || tokens[bodyOpen]!.text !== '{') return undefined;
+  const bodyClose = matchIndex[bodyOpen]!;
+  if (bodyClose <= bodyOpen || bodyClose >= limit) return undefined;
+
+  return { computedKeyStart, computedKeyEnd, openParen, closeParen, bodyOpen, bodyClose };
+}
+
 /**
  * Find the end of one object-literal member (`...spread`, method/getter/setter with optional
  * generic type constraints and return type, computed property, `key: value`, or shorthand `ident`)
@@ -2255,74 +2360,25 @@ function findObjectMemberEnd(
     return findExprCommaEnd(tokens, matchIndex, source, start + 1, closeBrace);
   }
 
-  let head = start;
-  if (
-    tokens[head]?.kind === 'ident' &&
-    (tokens[head]!.text === 'async' || tokens[head]!.text === 'get' ||
-      tokens[head]!.text === 'set') &&
-    head + 1 < closeBrace &&
-    tokens[head + 1]!.text !== ':' &&
-    tokens[head + 1]!.text !== ',' &&
-    tokens[head + 1]!.text !== '('
-  ) {
-    head++;
-  }
-  if (tokens[head]?.text === '*') head++;
+  const method = parseObjectMethod(tokens, matchIndex, source, start, closeBrace);
+  if (method) return method.bodyClose + 1;
 
-  let afterName = -1;
-  if (tokens[head]?.kind === 'punct' && tokens[head]!.text === '[') {
-    const closeBracket = matchIndex[head]!;
-    if (closeBracket > head && closeBracket < closeBrace) {
-      if (
-        tokens[closeBracket + 1]?.kind === 'punct' &&
-        tokens[closeBracket + 1]?.text === ':'
-      ) {
-        return findExprCommaEnd(tokens, matchIndex, source, closeBracket + 2, closeBrace);
-      }
-      afterName = closeBracket + 1;
+  if (first.kind === 'punct' && first.text === '[') {
+    const closeBracket = matchIndex[start]!;
+    if (
+      closeBracket > start &&
+      closeBracket < closeBrace &&
+      tokens[closeBracket + 1]?.kind === 'punct' &&
+      tokens[closeBracket + 1]?.text === ':'
+    ) {
+      return findExprCommaEnd(tokens, matchIndex, source, closeBracket + 2, closeBrace);
     }
   } else if (
-    tokens[head]?.kind === 'ident' ||
-    tokens[head]?.kind === 'string' ||
-    tokens[head]?.kind === 'number'
+    (first.kind === 'ident' || first.kind === 'string' || first.kind === 'number') &&
+    tokens[start + 1]?.kind === 'punct' &&
+    tokens[start + 1]?.text === ':'
   ) {
-    if (
-      head === start &&
-      tokens[head + 1]?.kind === 'punct' &&
-      tokens[head + 1]?.text === ':'
-    ) {
-      return findExprCommaEnd(tokens, matchIndex, source, head + 2, closeBrace);
-    }
-    afterName = head + 1;
-  }
-
-  if (afterName > 0) {
-    let p = afterName;
-    if (p < closeBrace && tokens[p]!.text === '<') {
-      p = skipBalancedAngles(tokens, p, closeBrace, matchIndex);
-    }
-    if (p < closeBrace && tokens[p]!.text === '(') {
-      const closeParen = matchIndex[p]!;
-      if (closeParen > p && closeParen < closeBrace) {
-        let bodyOpen = closeParen + 1;
-        if (bodyOpen < closeBrace && tokens[bodyOpen]!.text === ':') {
-          bodyOpen = skipReturnTypeBeforeBody(
-            tokens,
-            matchIndex,
-            source,
-            bodyOpen + 1,
-            closeBrace,
-            new Set([',']),
-          );
-        }
-        if (bodyOpen < closeBrace && tokens[bodyOpen]!.text === '{') {
-          const bodyClose = matchIndex[bodyOpen]!;
-          if (bodyClose > bodyOpen && bodyClose < closeBrace) {
-            return bodyClose + 1;
-          }
-        }
-      }
-    }
+    return findExprCommaEnd(tokens, matchIndex, source, start + 2, closeBrace);
   }
 
   return findExprCommaEnd(tokens, matchIndex, source, start, closeBrace);
@@ -3821,70 +3877,37 @@ function analyzeSourceSegment(
           continue;
         }
 
-        // Object method / getter / setter (including computed `[expr](...) { ... }`).
-        let methodHead = cur;
-        if (
-          tokens[methodHead]?.kind === 'ident' &&
-          (tokens[methodHead]!.text === 'async' || tokens[methodHead]!.text === 'get' ||
-            tokens[methodHead]!.text === 'set') &&
-          methodHead + 1 < entryEnd &&
-          tokens[methodHead + 1]!.text !== ':' &&
-          tokens[methodHead + 1]!.text !== ',' &&
-          tokens[methodHead + 1]!.text !== '('
-        ) {
-          methodHead++;
-        }
-        if (tokens[methodHead]?.text === '*') methodHead++;
-        let afterMethodName = -1;
-        if (tokens[methodHead]?.kind === 'punct' && tokens[methodHead]!.text === '[') {
-          const closeBracket = matchIndex[methodHead]!;
-          if (closeBracket > methodHead && closeBracket < entryEnd) {
-            recordMutation(resolveAssignmentsInBlock(methodHead + 1, closeBracket));
-            if (
-              tokens[closeBracket + 1]?.kind === 'punct' && tokens[closeBracket + 1]?.text === ':'
-            ) {
-              recordMutation(resolveAssignmentsInBlock(closeBracket + 2, entryEnd));
-              cur = entryEnd + 1;
-              continue;
-            }
-            afterMethodName = closeBracket + 1;
+        // Object method / getter / setter / async / generator (including computed `[expr](...) { ... }`).
+        const method = parseObjectMethod(tokens, matchIndex, source, cur, entryEnd);
+        if (method) {
+          if (method.computedKeyStart >= 0) {
+            recordMutation(
+              resolveAssignmentsInBlock(method.computedKeyStart, method.computedKeyEnd),
+            );
           }
-        } else if (
-          tokens[methodHead]?.kind === 'ident' ||
-          tokens[methodHead]?.kind === 'string' ||
-          tokens[methodHead]?.kind === 'number'
-        ) {
-          afterMethodName = methodHead + 1;
+          pushScope('function');
+          const fnDepth = scopes.length - 1;
+          prebindParamList(method.openParen, method.closeParen);
+          const bodyMut = precollectScopeBindings(method.bodyOpen + 1, method.bodyClose);
+          popScope();
+          if (bodyMut < fnDepth) recordMutation(bodyMut);
+          cur = entryEnd + 1;
+          continue;
         }
-        if (afterMethodName > 0 && tokens[afterMethodName]?.text === '<') {
-          afterMethodName = skipBalancedAngles(tokens, afterMethodName, entryEnd, matchIndex);
-        }
-        if (afterMethodName > 0 && tokens[afterMethodName]?.text === '(') {
-          const closeParen = matchIndex[afterMethodName]!;
-          if (closeParen > afterMethodName && closeParen < entryEnd) {
-            let bodyOpen = closeParen + 1;
-            if (tokens[bodyOpen]?.text === ':') {
-              bodyOpen = skipReturnTypeBeforeBody(
-                tokens,
-                matchIndex,
-                source,
-                bodyOpen + 1,
-                entryEnd,
-              );
-            }
-            if (tokens[bodyOpen]?.text === '{') {
-              const bodyClose = matchIndex[bodyOpen]!;
-              if (bodyClose > bodyOpen && bodyClose < entryEnd) {
-                pushScope('function');
-                const fnDepth = scopes.length - 1;
-                prebindParamList(afterMethodName, closeParen);
-                const bodyMut = precollectScopeBindings(bodyOpen + 1, bodyClose);
-                popScope();
-                if (bodyMut < fnDepth) recordMutation(bodyMut);
-                cur = entryEnd + 1;
-                continue;
-              }
-            }
+
+        // Computed property `[expr]: value`.
+        if (first.kind === 'punct' && first.text === '[') {
+          const closeBracket = matchIndex[cur]!;
+          if (
+            closeBracket > cur &&
+            closeBracket < entryEnd &&
+            tokens[closeBracket + 1]?.kind === 'punct' &&
+            tokens[closeBracket + 1]?.text === ':'
+          ) {
+            recordMutation(resolveAssignmentsInBlock(cur + 1, closeBracket));
+            recordMutation(resolveAssignmentsInBlock(closeBracket + 2, entryEnd));
+            cur = entryEnd + 1;
+            continue;
           }
         }
 
@@ -3941,10 +3964,15 @@ function analyzeSourceSegment(
           cur < closeBrace &&
           tokens[cur]!.kind === 'ident' &&
           CLASS_MEMBER_MODIFIERS.has(tokens[cur]!.text) &&
-          tokens[cur + 1]?.text !== '(' &&
-          tokens[cur + 1]?.text !== ':' &&
-          tokens[cur + 1]?.text !== '=' &&
-          tokens[cur + 1]?.text !== ';'
+          canFollowMemberModifier(
+            tokens,
+            cur,
+            closeBrace,
+            tokens[cur]!.text === 'async' || tokens[cur]!.text === 'public' ||
+              tokens[cur]!.text === 'private' || tokens[cur]!.text === 'protected' ||
+              tokens[cur]!.text === 'static' || tokens[cur]!.text === 'override',
+            true,
+          )
         ) {
           if (tokens[cur]!.text === 'declare' || tokens[cur]!.text === 'abstract') {
             isAmbient = true;
@@ -3955,10 +3983,7 @@ function analyzeSourceSegment(
           cur < closeBrace &&
           tokens[cur]!.kind === 'ident' &&
           (tokens[cur]!.text === 'get' || tokens[cur]!.text === 'set') &&
-          tokens[cur + 1]?.text !== '(' &&
-          tokens[cur + 1]?.text !== ':' &&
-          tokens[cur + 1]?.text !== '=' &&
-          tokens[cur + 1]?.text !== ';'
+          canFollowMemberModifier(tokens, cur, closeBrace, false, true)
         ) {
           cur++;
         }
@@ -4254,7 +4279,22 @@ function analyzeSourceSegment(
         continue;
       }
 
-      // Computed property `[expr]: value` or computed method `[expr](...) { ... }`.
+      // Object method / getter / setter / async / generator (including computed `[expr](...) { ... }`).
+      const method = parseObjectMethod(tokens, matchIndex, source, cur, entryEnd);
+      if (method) {
+        if (method.computedKeyStart >= 0) {
+          walkRange(method.computedKeyStart, method.computedKeyEnd);
+        }
+        pushScope('function');
+        bindFunctionParams(method.openParen, method.closeParen);
+        precollectScopeBindings(method.bodyOpen + 1, method.bodyClose);
+        walkRange(method.bodyOpen + 1, method.bodyClose);
+        popScope();
+        cur = entryEnd + 1;
+        continue;
+      }
+
+      // Computed property `[expr]: value`.
       if (first.kind === 'punct' && first.text === '[') {
         const closeBracket = matchIndex[cur]!;
         if (
@@ -4294,92 +4334,9 @@ function analyzeSourceSegment(
           cur = entryEnd + 1;
           continue;
         }
-        if (closeBracket > cur && closeBracket < entryEnd) {
-          let afterBracket = closeBracket + 1;
-          if (tokens[afterBracket]?.text === '<') {
-            afterBracket = skipBalancedAngles(tokens, afterBracket, entryEnd, matchIndex);
-          }
-          if (tokens[afterBracket]?.text === '(') {
-            const closeParen = matchIndex[afterBracket]!;
-            if (closeParen > afterBracket && closeParen < entryEnd) {
-              let bodyOpen = closeParen + 1;
-              if (tokens[bodyOpen]?.text === ':') {
-                bodyOpen = skipReturnTypeBeforeBody(
-                  tokens,
-                  matchIndex,
-                  source,
-                  bodyOpen + 1,
-                  entryEnd,
-                );
-              }
-              if (tokens[bodyOpen]?.text === '{') {
-                const bodyClose = matchIndex[bodyOpen]!;
-                if (bodyClose > bodyOpen && bodyClose < entryEnd) {
-                  walkRange(cur + 1, closeBracket);
-                  pushScope('function');
-                  bindFunctionParams(afterBracket, closeParen);
-                  precollectScopeBindings(bodyOpen + 1, bodyClose);
-                  walkRange(bodyOpen + 1, bodyClose);
-                  popScope();
-                  cur = entryEnd + 1;
-                  continue;
-                }
-              }
-            }
-          }
-        }
         walkRange(cur, entryEnd);
         cur = entryEnd + 1;
         continue;
-      }
-
-      // Object method or getter/setter: `[async] [get|set] [*] name [<...>] (...) [: Ret] { ... }`.
-      let methodHead = cur;
-      if (
-        tokens[methodHead]?.kind === 'ident' &&
-        (tokens[methodHead]!.text === 'async' || tokens[methodHead]!.text === 'get' ||
-          tokens[methodHead]!.text === 'set') &&
-        methodHead + 1 < entryEnd &&
-        tokens[methodHead + 1]!.text !== ':' &&
-        tokens[methodHead + 1]!.text !== ',' &&
-        tokens[methodHead + 1]!.text !== '('
-      ) {
-        methodHead++;
-      }
-      if (tokens[methodHead]?.text === '*') methodHead++;
-      let afterMethodName = methodHead + 1;
-      if (tokens[afterMethodName]?.text === '<') {
-        afterMethodName = skipBalancedAngles(tokens, afterMethodName, entryEnd, matchIndex);
-      }
-      if (
-        (tokens[methodHead]?.kind === 'ident' || tokens[methodHead]?.kind === 'string') &&
-        tokens[afterMethodName]?.text === '('
-      ) {
-        const closeParen = matchIndex[afterMethodName]!;
-        if (closeParen > afterMethodName && closeParen < entryEnd) {
-          let bodyOpen = closeParen + 1;
-          if (tokens[bodyOpen]?.text === ':') {
-            bodyOpen = skipReturnTypeBeforeBody(
-              tokens,
-              matchIndex,
-              source,
-              bodyOpen + 1,
-              entryEnd,
-            );
-          }
-          if (tokens[bodyOpen]?.text === '{') {
-            const bodyClose = matchIndex[bodyOpen]!;
-            if (bodyClose > bodyOpen && bodyClose < entryEnd) {
-              pushScope('function');
-              bindFunctionParams(afterMethodName, closeParen);
-              precollectScopeBindings(bodyOpen + 1, bodyClose);
-              walkRange(bodyOpen + 1, bodyClose);
-              popScope();
-              cur = entryEnd + 1;
-              continue;
-            }
-          }
-        }
       }
 
       // Standard `key: value` or shorthand `key`.
@@ -5066,20 +5023,32 @@ function analyzeSourceSegment(
         }
       }
 
-      // 12. Class method `methodName [<...>] (params) [: ReturnType] { body }`.
+      // 12. Class method `(name | 'name' | [expr]) [<...>] (params) [: ReturnType] { body }`.
       if (
         inClassBody &&
-        tok.kind === 'ident' &&
-        !CONTROL_HEADER_KEYWORDS.has(tok.text) &&
-        tok.text !== 'class' &&
+        ((tok.kind === 'ident' &&
+          !CONTROL_HEADER_KEYWORDS.has(tok.text) &&
+          tok.text !== 'class') ||
+          tok.kind === 'string' ||
+          (tok.kind === 'punct' && tok.text === '[')) &&
         (i === start || tokens[i - 1]!.text !== '.')
       ) {
+        let computedKeyEnd = -1;
         let afterName = i + 1;
-        if (afterName < end && tokens[afterName]!.text === '<') {
+        if (tok.kind === 'punct' && tok.text === '[') {
+          const closeBracket = matchIndex[i]!;
+          if (closeBracket > i && closeBracket < end) {
+            computedKeyEnd = closeBracket;
+            afterName = closeBracket + 1;
+          } else {
+            afterName = -1;
+          }
+        }
+        if (afterName > 0 && afterName < end && tokens[afterName]!.text === '<') {
           const afterAngles = skipBalancedAngles(tokens, afterName, end, matchIndex);
           if (tokens[afterAngles]?.text === '(') afterName = afterAngles;
         }
-        if (afterName < end && tokens[afterName]!.text === '(') {
+        if (afterName > 0 && afterName < end && tokens[afterName]!.text === '(') {
           const closeParen = matchIndex[afterName]!;
           if (closeParen > afterName && closeParen < end) {
             let bodyStart = closeParen + 1;
@@ -5100,6 +5069,7 @@ function analyzeSourceSegment(
             ) {
               const bodyClose = matchIndex[bodyStart]!;
               if (bodyClose > bodyStart && bodyClose < end) {
+                if (computedKeyEnd > i) walkRange(i + 1, computedKeyEnd);
                 pushScope('function');
                 bindFunctionParams(afterName, closeParen);
                 precollectScopeBindings(bodyStart + 1, bodyClose);
