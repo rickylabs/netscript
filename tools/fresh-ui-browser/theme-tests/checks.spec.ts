@@ -233,6 +233,56 @@ test(
   },
 );
 
+test.describe('contrast of controls', { tag: '@one-width' }, () => {
+  /** The contrast of two opaque colors, as WCAG defines it. */
+  const contrast = (first: string, second: string): number => {
+    const [dark, light] = [first, second].map((color) => {
+      const [red, green, blue] = color.match(/[\d.]+/g)!.slice(0, 3).map((part) => {
+        const value = Number(part) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    }).sort((a, b) => a - b);
+    return (light + 0.05) / (dark + 0.05);
+  };
+
+  test('the border of a field has 3:1 with the page', async ({ page }) => {
+    const background = await color(page, 'var(--ns-bg)');
+    for (
+      const [id, names, selector] of [
+        ['input', ['rest', 'hover'], '.ns-input, .ns-textarea'],
+        ['select', ['rest', 'hover'], '.ns-select'],
+      ] as const
+    ) {
+      for (const name of names) {
+        for (const field of await state(page, id, name).locator(selector).all()) {
+          const border = await styles(field, ['border-top-width', 'border-top-color']);
+          expect(border['border-top-width'], `${id} ${name}`).toBe('1px');
+          expect(contrast(border['border-top-color'], background), `${id} ${name}`)
+            .toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+    const area = await styles(page.locator('.ns-textarea').first(), ['border-top-color']);
+    expect(contrast(area['border-top-color'], background)).toBeGreaterThanOrEqual(3);
+  });
+
+  test('a disabled switch shows its position', async ({ page, colorScheme }) => {
+    const found = [];
+    for (const name of ['off disabled', 'on disabled']) {
+      const item = state(page, 'switch', name);
+      found.push([
+        (await styles(item.locator('.ns-switch__thumb'), ['background-color']))['background-color'],
+        (await styles(item.locator('.ns-switch__track'), ['background-color']))['background-color'],
+      ]);
+    }
+    expect(found[1]).toEqual(found[0]);
+    expect(contrast(found[1][0], found[1][1])).toBeGreaterThanOrEqual(
+      colorScheme === 'dark' ? 3 : 2.5,
+    );
+  });
+});
+
 test.describe('motion', { tag: '@one-width' }, () => {
   test('nothing moves with reduced motion', async ({ page }) => {
     const moving = await page.evaluate(() =>
