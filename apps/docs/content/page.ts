@@ -3,6 +3,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import { type FrontMatter, frontMatterLength, readFrontMatter } from './front-matter.ts';
+import type { CodeBlock, TypeData } from './code/model.ts';
 import type { Problems } from './problems.ts';
 
 /** The nodes between two `role` comments. The layout places a block by its role. */
@@ -23,6 +24,17 @@ export interface Page {
   readonly blocks: readonly Block[];
   /** Addresses of the current pages that this page replaces. */
   readonly replaces: readonly string[];
+  /** Types and definitions that the browser loads when the reader opens one. */
+  readonly types?: TypeData;
+}
+
+declare module 'mdast' {
+  interface CodeData {
+    /** The notes above the block, such as `file` and `focus`. */
+    notes?: Readonly<Record<string, string>>;
+    /** The block that the page shows. `content/code/pass.ts` adds it. */
+    block?: CodeBlock;
+  }
 }
 
 /** The nodes that `components/markdown.tsx` renders. */
@@ -90,6 +102,8 @@ export function headingId(heading: Heading): string | undefined {
 
 function readBlocks(root: Root, file: string, problems: Problems): Block[] {
   const blocks: { role: string; notes: Record<string, string>; nodes: RootContent[] }[] = [];
+  // The notes above a code block belong to this block, so one role can have several files.
+  let codeNotes: Record<string, string> = {};
   for (const node of root.children) {
     if (node.type === 'html') {
       const comment = /^<!--\s*([\s\S]*?)\s*-->$/.exec(node.value)?.[1];
@@ -105,8 +119,11 @@ function readBlocks(root: Root, file: string, problems: Problems): Block[] {
       const notes = readNotes(comment);
       if (notes.role) blocks.push({ role: notes.role, notes: {}, nodes: [] });
       else Object.assign(blocks.at(-1)?.notes ?? {}, notes);
+      codeNotes = notes.role ? {} : { ...codeNotes, ...notes };
       continue;
     }
+    if (node.type === 'code') node.data = { ...node.data, notes: codeNotes };
+    codeNotes = {};
     visit([node], (inner) => {
       if (!SUPPORTED_NODES.has(inner.type)) {
         problems.add(

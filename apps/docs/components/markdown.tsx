@@ -1,6 +1,7 @@
 import type { Nodes, TableRow } from 'mdast';
 import type { ComponentChildren, VNode } from 'preact';
 import { headingId } from '../content/page.ts';
+import { CodeBlock } from './code/block.tsx';
 
 /** Render the nodes that `content/page.ts` accepts. */
 export function Markdown({ nodes }: { nodes: readonly Nodes[] }): VNode {
@@ -28,12 +29,7 @@ function renderNode(node: Nodes): ComponentChildren {
     case 'link':
       return <a href={node.url}>{node.children.map(renderNode)}</a>;
     case 'code':
-      return (
-        // The keyboard can scroll a long line into view.
-        <pre
-          tabIndex={0}
-        ><code class={node.lang ? `language-${node.lang}` : undefined}>{node.value}</code></pre>
-      );
+      return <CodeBlock node={node} />;
     case 'list': {
       const List = node.ordered ? 'ol' : 'ul';
       return <List start={node.start ?? undefined}>{node.children.map(renderNode)}</List>;
