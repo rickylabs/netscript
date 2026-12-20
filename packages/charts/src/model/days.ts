@@ -14,7 +14,7 @@ const SATURDAY = 'AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY';
  * the page of the server would then differ from the one of the browser.
  */
 export function firstWeekday(locale: string): number {
-  const region = new Intl.Locale(locale).maximize().region ?? '';
+  const region = new Intl.Locale(locale).maximize().region ?? '001';
   return region === 'MV' ? 5 : SATURDAY.includes(region) ? 6 : SUNDAY.includes(region) ? 0 : 1;
 }
 
