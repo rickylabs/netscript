@@ -4,7 +4,8 @@
  * Usage:
  *   deno task docs:agent-eval --old <dir> [--new <dir>] [--questions <dir|file>] [--group <n>] [--measure 1|2|1,2] [--json]
  *   deno task docs:agent-eval --counts-only --old <dir> [--new <dir>] --questions <private-dir> [--json]
- *   deno task docs:agent-eval --measure 3 | --measure 4
+ *   deno task docs:agent-eval --measure 1,2,3 --old <dir> --new <dir> --group 1 --runs <dir>
+ *   deno task docs:agent-eval --embedded --measure 3 --dry-run
  *
  * Measures 1 (right page) and 2 (answer in reach, with token counts) run offline through the MCP
  * server and one immutable FilesystemDocsCorpus snapshot per folder. Both folders are measured with
@@ -14,8 +15,7 @@
  * second call when both results name the same page). A second metric (`twoPages`) fetches the first
  * two distinct pages across all recommendations.
  *
- * Measures 3 (model answers) and 4 (tasks) define their data types and options here and report that
- * they are not available yet.
+ * Measure 3 runs the configured reader three times. Measure 4 is reserved for tasks.
  */
 import { ReleaseEmbeddedDocsCorpus } from '../src/infrastructure/release-embedded-docs-corpus.ts';
 import { type ExtraChecks, type ExtraScore, scoreExtras, summarizeExtra } from './extra-checks.ts';
@@ -163,38 +163,6 @@ export interface CountsOnlyAgentEvalReport {
   readonly oldWithoutHints?: CountsOnlyCorpusEvalResult;
   readonly oldWithHints?: CountsOnlyCorpusEvalResult;
   readonly newWithoutHints?: CountsOnlyCorpusEvalResult;
-}
-
-/** Measure 3 (model answer) data format. Execution is not available yet. */
-export interface ModelAnswerRun {
-  readonly run: number;
-  readonly toolCalls: number;
-  readonly factsMatched: boolean;
-  readonly removedNamesFound: readonly string[];
-  readonly compiled: boolean | null;
-  readonly passed: boolean;
-  readonly tokens: number;
-}
-
-/** Measure 3 per-question result across three runs. */
-export interface ModelQuestionResult {
-  readonly id: string;
-  readonly group: number;
-  readonly api: 'same' | 'changed';
-  readonly role: 'docs_reader';
-  readonly runs: readonly ModelAnswerRun[];
-  readonly passed: boolean;
-}
-
-/** Measure 3 report format. */
-export interface ModelEvalReport {
-  readonly schemaVersion: 1;
-  readonly available: false;
-  readonly message: string;
-  readonly role: 'docs_reader';
-  readonly maxToolCalls: 6;
-  readonly runsPerQuestion: 3;
-  readonly results: readonly ModelQuestionResult[];
 }
 
 /** Measure 4 (agent task) definition. */
@@ -888,6 +856,8 @@ export function toCountsOnlyCorpusResult(result: CorpusEvalResult): CountsOnlyCo
 
 /** Dedicated counts-only entry point for private (held-out) question sets. */
 export async function runPrivateCountsEval(options: {
+  readonly oldSnapshot?: FrozenDocsSnapshot;
+  readonly newSnapshot?: FrozenDocsSnapshot;
   readonly oldDir?: string;
   readonly newDir?: string;
   readonly questionsPath: string;
@@ -911,7 +881,7 @@ export async function runPrivateCountsEval(options: {
 
   try {
     if (options.oldDir) {
-      const oldSnapshot = await snapshotDocsRoot(options.oldDir);
+      const oldSnapshot = options.oldSnapshot ?? await snapshotDocsRoot(options.oldDir);
       oldWithoutHints = toCountsOnlyCorpusResult(
         await evaluateCorpus({
           root: options.oldDir,
@@ -934,7 +904,7 @@ export async function runPrivateCountsEval(options: {
       );
     }
     if (options.newDir) {
-      const newSnapshot = await snapshotDocsRoot(options.newDir);
+      const newSnapshot = options.newSnapshot ?? await snapshotDocsRoot(options.newDir);
       newWithoutHints = toCountsOnlyCorpusResult(
         await evaluateCorpus({
           root: options.newDir,
@@ -958,20 +928,6 @@ export async function runPrivateCountsEval(options: {
     ...(oldWithoutHints ? { oldWithoutHints } : {}),
     ...(oldWithHints ? { oldWithHints } : {}),
     ...(newWithoutHints ? { newWithoutHints } : {}),
-  };
-}
-
-/** Build the placeholder report for Measure 3 (model answers). */
-export function unavailableModelReport(): ModelEvalReport {
-  return {
-    schemaVersion: 1,
-    available: false,
-    message:
-      'Measure 3 (model answers with the docs_reader role) is not available yet. Run measures 1 and 2 with --old and --new.',
-    role: 'docs_reader',
-    maxToolCalls: 6,
-    runsPerQuestion: 3,
-    results: [],
   };
 }
 
@@ -1128,7 +1084,7 @@ function printFailedRows(label: string, result: CorpusEvalResult): void {
 function printHelp(): void {
   console.log(
     [
-      'Evaluate MCP documentation retrieval (measures 1 and 2) on one or two Markdown folders.',
+      'Evaluate documentation retrieval and answers on Markdown folders or embedded pages.',
       '',
       'Usage:',
       '  deno task docs:agent-eval --old <dir> [--new <dir>] [options]',
@@ -1143,7 +1099,11 @@ function printHelp(): void {
       '  --group <n>          Evaluate only group <n> (0 to 13)',
       '  --audit-facts        List pages outside pages.old/pages.new that match all facts of a question',
       '  --counts-only        Private mode: emit aggregate counts only and suppress paths, IDs, facts, and parser details',
-      '  --measure <list>     Measures to run: 1, 2, 1,2 (default), 3, or 4 (3 and 4 are not available yet)',
+      '  --measure <list>     1,2 runs offline. Add 3 to run the reader three times per question.',
+      '  --runs <dir>         Store and resume runs here (default .llm/tmp/docs-reader)',
+      '  --dry-run            Count pending model runs without calling the reader',
+      '  --yes                Authorize more than 50 pending runs',
+      '  --sample             Show one answer in five without grades',
       '  --tasks              Alias for --measure 4 (not available yet)',
       '  --json               Print the report as JSON',
       '  --help, -h           Print this help',
@@ -1167,13 +1127,23 @@ async function main(args: readonly string[]): Promise<number> {
   let questionsPath = DEFAULT_QUESTIONS_DIR;
   let group: number | undefined;
   let json = false;
-  let requestedMeasure = '1,2';
+  let requestedMeasure = args.includes('--dry-run') || args.includes('--sample') ? '3' : '1,2';
+  let dir = '.llm/tmp/docs-reader';
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (
       arg === '--' || arg === '--counts-only' || arg === '--private' || arg === '--audit-facts'
     ) continue;
+    if (['--yes', '--dry-run', '--sample'].includes(arg ?? '')) continue;
+    if (arg === '--runs') {
+      dir = args[++i] ?? '';
+      if (!dir || dir.startsWith('--')) {
+        console.error('Pass a folder after --runs.');
+        return 2;
+      }
+      continue;
+    }
     if (arg === '--embedded') newDir = ':embedded:';
     else if (arg === '--old') {
       oldDir = args[++i];
@@ -1282,12 +1252,6 @@ async function main(args: readonly string[]): Promise<number> {
       return 2;
     }
   }
-  if (requestedParts.includes('3')) {
-    const report = unavailableModelReport();
-    if (json) console.log(JSON.stringify(report, null, 2));
-    else console.error(report.message);
-    return 2;
-  }
   if (requestedParts.includes('4')) {
     const report = unavailableTaskReport();
     if (json) console.log(JSON.stringify(report, null, 2));
@@ -1305,22 +1269,49 @@ async function main(args: readonly string[]): Promise<number> {
   const measures: (1 | 2)[] = [];
   if (requestedParts.includes('1')) measures.push(1);
   if (requestedParts.includes('2')) measures.push(2);
-  if (measures.length === 0) {
-    console.error('No valid measure requested. Use 1, 2, 1,2, 3, or 4.');
+  const oldSnapshot = oldDir ? await snapshotDocsRoot(oldDir) : undefined;
+  const newSnapshot = newDir ? await snapshotDocsRoot(newDir) : undefined;
+  let model;
+  if (requestedParts.includes('3')) {
+    const questions = await loadQuestions(resolve(questionsPath), group);
+    if (!questions.length) throw new Error('No matching questions. Check --questions and --group.');
+    const { modelEval } = await import(
+      new URL('../../../.llm/tools/docs/model-eval.ts', import.meta.url).href
+    );
+    model = await modelEval({
+      factMatches,
+      corpusFromSnapshot,
+      old: oldSnapshot,
+      new: newSnapshot,
+      questions,
+      dir,
+      countsOnly,
+      dryRun: args.includes('--dry-run'),
+      yes: args.includes('--yes'),
+      sample: args.includes('--sample'),
+    });
+    if (!measures.length || args.includes('--dry-run') || args.includes('--sample')) {
+      console.log(JSON.stringify(model, null, 2));
+      return 0;
+    }
+    if (!json) console.log(JSON.stringify(model, null, 2));
+  } else if (!measures.length || args.includes('--dry-run') || args.includes('--sample')) {
+    console.error('Include measure 3 for reader runs.');
     return 2;
   }
-
   if (countsOnly) {
     try {
       const report = await runPrivateCountsEval({
         oldDir,
+        oldSnapshot,
+        newSnapshot,
         newDir,
         questionsPath,
         group,
         measures,
       });
       if (json) {
-        console.log(JSON.stringify(report, null, 2));
+        console.log(JSON.stringify({ ...report, model }, null, 2));
       } else {
         console.log(`Evaluated ${report.questionCount} questions (counts-only).`);
         if (report.oldWithoutHints) {
@@ -1389,9 +1380,6 @@ async function main(args: readonly string[]): Promise<number> {
     return 1;
   }
 
-  const oldSnapshot = oldDir ? await snapshotDocsRoot(oldDir) : undefined;
-  const newSnapshot = newDir ? await snapshotDocsRoot(newDir) : undefined;
-
   const oldWithoutHints = oldDir && oldSnapshot
     ? await evaluateCorpus({
       root: oldDir,
@@ -1435,7 +1423,7 @@ async function main(args: readonly string[]): Promise<number> {
   };
 
   if (json) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ ...report, model }, null, 2));
   } else {
     console.log(`Evaluated ${questions.length} questions from ${report.questionsSource}.`);
     if (oldWithoutHints) {
@@ -1469,5 +1457,16 @@ async function main(args: readonly string[]): Promise<number> {
 }
 
 if (import.meta.main) {
-  Deno.exit(await main(Deno.args));
+  try {
+    Deno.exit(await main(Deno.args));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Evaluation failed.';
+    const privateMode = Deno.args.includes('--counts-only') || Deno.args.includes('--private');
+    console.error(
+      privateMode && !/^\d+ model runs remain/.test(message)
+        ? 'Private evaluation failed. Check the question set and documentation folders.'
+        : message,
+    );
+    Deno.exit(1);
+  }
 }

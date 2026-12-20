@@ -9,7 +9,6 @@ import {
   normalizeExpectedPage,
   runPrivateCountsEval,
   singleFactMatches,
-  unavailableModelReport,
   unavailableTaskReport,
 } from '../benchmarks/agent-eval.ts';
 import { tokens } from '../benchmarks/doc-retrieval.ts';
@@ -364,12 +363,7 @@ Deno.test('benchmark:docs rejects conflicting --root and --embedded options', as
   assert(new TextDecoder().decode(proc.stderr).includes('not both'));
 });
 
-Deno.test('measure 3 and measure 4 return structured unavailable reports without calling any model', () => {
-  const m3 = unavailableModelReport();
-  assertEquals(m3.available, false);
-  assertEquals(m3.role, 'docs_reader');
-  assertEquals(m3.maxToolCalls, 6);
-
+Deno.test('measure 4 reports unavailable without calling a model', () => {
   const m4 = unavailableTaskReport();
   assertEquals(m4.available, false);
   assertEquals(AGENT_TASKS.length, 6);

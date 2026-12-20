@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { join } from 'jsr:@std/path@^1';
+import { join } from '@std/path';
 import { type DocQuestion, loadQuestions } from '../../../packages/mcp/benchmarks/agent-eval.ts';
 import { checkCopy } from './copy-policy.ts';
 import {
