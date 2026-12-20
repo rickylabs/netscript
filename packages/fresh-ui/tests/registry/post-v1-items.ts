@@ -72,6 +72,7 @@ export const POST_V1_SUPPORT: readonly string[] = [
   'notification-toast',
   'push-device-list',
   'push-permission-banner',
+  'netscript-icons',
 ];
 
 /** Existing copies missing only their actual package runtime dependency. */

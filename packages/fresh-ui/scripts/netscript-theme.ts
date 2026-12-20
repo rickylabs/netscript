@@ -51,7 +51,7 @@ export const NETSCRIPT_THEME: TokenPreset = {
 const SCHEME_INPUT = /(?:^|-)[ld](?:-|$)/;
 
 /** The text of the source as a token document. */
-const document = theme as unknown as TokenDocument;
+const document = theme as TokenDocument;
 
 /** Roles of this theme that the shared components do not know, with their types. */
 export const NETSCRIPT_ROLES: Readonly<Record<string, string>> = Object.fromEntries(
