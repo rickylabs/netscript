@@ -2,8 +2,8 @@
  * @component A2uiSurfaceIsland
  * @layer 3
  * @depends theme-seed
- * @description Copy-owned Preact island rendering declarative A2UI v1.0 surfaces with Fresh UI
- * components and posting user-triggered actions to a server A2UI action endpoint.
+ * @description Draws an interface that an agent sends in the A2UI format, and sends its actions
+ * back.
  */
 
 import type { VNode } from 'preact';

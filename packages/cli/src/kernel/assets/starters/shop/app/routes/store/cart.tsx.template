@@ -1,54 +1,27 @@
 /** The cart. Every change is a form, so the page works without JavaScript. */
-import { Icon } from '@netscript/fresh-ui/primitives';
-import { Alert, Button } from '@app/components/ui/mod.ts';
+import { Alert, Button, Price, ProductCard, Quantity } from '@app/components/ui/mod.ts';
 import { changeCart } from '@app/lib/cart.ts';
-import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { openCart, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { MAX_CART_LINES, type PricedCart } from '../../../contracts/versions/v1/shop.contract.ts';
 import { StoreFrame, StoreNotice, StoreUnavailable } from './(_components)/store-frame.tsx';
 import { Totals } from './(_components)/store-lines.tsx';
-import { ProductPicture } from './(_components)/store-products.tsx';
 
 type Line = PricedCart['lines'][number];
 
 /** One less, one more, or none. The button that was pressed sends the new quantity. */
-function Quantity({ line }: { line: Line }) {
+function CartQuantity({ line }: { line: Line }) {
   const name = `${line.productName}, ${line.variantName}`;
   return (
     <form method='post' action={appRoutes.cart.href()} f-client-nav={false}>
       <input type='hidden' name='mode' value='set' />
       <input type='hidden' name='variant' value={line.variantId} />
-      <span class='store-quantity'>
-        <button
-          type='submit'
-          name='quantity'
-          value={line.quantity - 1}
-          aria-label={`Remove one: ${name}`}
-        >
-          <Icon name='minus' />
-        </button>
-        <span>{line.quantity}</span>
-        <button
-          type='submit'
-          name='quantity'
-          value={line.quantity + 1}
-          disabled={line.quantity >= line.available}
-          aria-label={`Add one: ${name}`}
-        >
-          <Icon name='plus' />
-        </button>
-      </span>
-      <button
-        type='submit'
-        name='quantity'
-        value='0'
-        class='store-remove'
-        aria-label={`Remove ${name}`}
-      >
+      <Quantity mode='submit' min={0} max={line.available} value={line.quantity} label={name} />
+      <Button type='submit' variant='link' size='sm' name='quantity' value='0' aria-label={`Remove ${name}`}>
         Remove
-      </button>
+      </Button>
     </form>
   );
 }
@@ -58,14 +31,14 @@ function CartLines({ cart, locale }: { cart: PricedCart; locale?: string }) {
     <ul class='store-lines store-cart'>
       {cart.lines.map((line) => (
         <li key={line.variantId}>
-          <ProductPicture image={line.image} />
+          <ProductCard.Picture src={line.image} />
           <div>
             <a href={appRoutes.product.href({ path: { slug: line.slug } })}>{line.productName}</a>
             <span class='store-muted'>{line.variantName}</span>
             {line.problem && <span class='store-problem'>{line.problem}</span>}
-            <Quantity line={line} />
+            <CartQuantity line={line} />
           </div>
-          <span class='store-price'>{scaffoldAmount(line.total, cart.currency!, locale)}</span>
+          <Price amount={line.total} currency={cart.currency!} locale={locale} />
         </li>
       ))}
     </ul>

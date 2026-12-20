@@ -2,7 +2,7 @@
  * @component AnchorNav
  * @layer 2
  * @depends theme-seed
- * @description Native horizontal section links with optional passive current tracking.
+ * @description Links to the sections of a page in one row. The section in view is marked.
  */
 import type { AnchorHTMLAttributes, ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useContext, useRef } from 'preact/hooks';

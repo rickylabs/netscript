@@ -2,7 +2,7 @@
  * @component InputOTP
  * @layer 2
  * @depends theme-seed
- * @description One native editable input, rendered as grouped visual character slots.
+ * @description One-time code with one box for each digit. Pasting fills all boxes.
  */
 import { Fragment } from 'preact';
 import type { InputHTMLAttributes, VNode } from 'preact';

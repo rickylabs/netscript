@@ -25,7 +25,14 @@ const SHARED_VIEWS = [
 ];
 
 /** Components of the registry that the shop uses next to the ones of every app. */
-const UI_COMPONENTS = [['button-group', 'ButtonGroup'], ['item', 'Item']] as const;
+const UI_COMPONENTS = [
+  ['button-group', 'ButtonGroup'],
+  ['facts', 'Facts'],
+  ['item', 'Item'],
+  ['price', 'Price'],
+  ['product-card', 'ProductCard'],
+  ['quantity', 'Quantity'],
+] as const;
 
 const SERVICE_BUTTON =
   "{ true && <Button type='link' href={appRoutes.serviceExample.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>Open service</Button>}";
@@ -56,6 +63,8 @@ export async function scaffoldShop(
     ...starterVariables(options, service),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
+    streamPath: 'CHAT_STREAM_PATH',
+    streamPathModule: './contracts.ts',
   });
   for (const [route, through] of [['fulfil', 'job'], ['webhook', 'webhook']] as const) {
     await write(

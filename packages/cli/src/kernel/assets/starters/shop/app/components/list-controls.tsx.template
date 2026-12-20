@@ -1,26 +1,6 @@
-/** The search above a list of the back office, and the pages below it. */
-import { Button, FilterForm, Input, Pagination } from '@app/components/ui/mod.ts';
+/** The links below a list to its other pages. */
+import { Pagination } from '@app/components/ui/mod.ts';
 import type { ListInput } from '../../../../contracts/versions/v1/shop.contract.ts';
-
-export function ListSearch(
-  { address, label, search }: { address: string; label: string; search?: string },
-) {
-  return (
-    <div role='search'>
-      <FilterForm action={address} f-client-nav={false} class='workspace-filters'>
-        <FilterForm.Body>
-          <span class='workspace-filter-search'>
-            <Input type='search' name='search' aria-label={label} placeholder={label} value={search} />
-          </span>
-          <FilterForm.Actions>
-            <Button type='submit' variant='outline'>Search</Button>
-            {search && <Button type='link' variant='ghost' href={address}>Reset</Button>}
-          </FilterForm.Actions>
-        </FilterForm.Body>
-      </FilterForm>
-    </div>
-  );
-}
 
 /** The links to the page before and after this one. A list on one page has none. */
 export function ListPages(

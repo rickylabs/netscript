@@ -2,7 +2,7 @@
  * @component IconButton
  * @layer 2
  * @depends theme-seed, button
- * @description Compact icon-only action button with accessible labeling.
+ * @description Button that shows an icon only. Its label is read by screen readers.
  */
 
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, VNode } from 'preact';

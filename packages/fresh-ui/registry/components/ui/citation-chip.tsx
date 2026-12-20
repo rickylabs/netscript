@@ -2,8 +2,7 @@
  * @component CitationChip
  * @layer 2
  * @depends theme-seed
- * @description Inline per-claim source marker [n] that pairs with a sources list —
- * the grounded-agent citation UX.
+ * @description Button with a number inside an answer. It selects the source.
  */
 
 import type { ButtonHTMLAttributes, VNode } from 'preact';

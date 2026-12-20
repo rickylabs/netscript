@@ -2,8 +2,7 @@
  * @component FlowDiagram
  * @layer 2
  * @depends theme-seed cn
- * @description Copy-owned declarative node-and-edge flow diagram rendered with semantic `--ns-*`
- * tokens and zero external graph dependencies.
+ * @description Diagram of steps and the connections between them, with the state of each step.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

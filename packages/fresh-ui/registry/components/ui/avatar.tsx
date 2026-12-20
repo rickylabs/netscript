@@ -2,8 +2,7 @@
  * @component Avatar
  * @layer 2
  * @depends theme-seed
- * @description Identity chip for a person or agent — initials or image, with size,
- * presence, and agent variants.
+ * @description Picture or initials of a person or an agent, with an optional presence dot.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

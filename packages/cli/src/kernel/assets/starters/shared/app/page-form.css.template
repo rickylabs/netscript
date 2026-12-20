@@ -1,0 +1,15 @@
+/* Forms on their own page, in one column. */
+.page-form {
+  display: grid;
+  justify-items: start;
+  gap: var(--ns-space-4);
+  max-width: 28rem;
+}
+.page-form > :not(button) {
+  width: 100%;
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-2);
+}

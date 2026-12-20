@@ -1,0 +1,71 @@
+/** One note. */
+import { Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { Markdown } from '@app/components/ui/markdown.tsx';
+import { pageData } from '@app/lib/calls.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { loadNote } from '@app/lib/notes.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+
+interface NoteProps {
+  readonly open: Awaited<ReturnType<typeof loadNote>>;
+  readonly locale?: string;
+}
+
+function NoteView({ open, locale }: NoteProps) {
+  if (open.state !== 'ready') {
+    return (
+      <EmptyState
+        class='workspace-empty'
+        heading={open.state === 'missing'
+          ? 'This note does not exist'
+          : 'The note is not available'}
+      >
+        <p>
+          {open.state === 'missing'
+            ? 'Perhaps you have deleted it.'
+            : 'Start the assistant service, then reload this page.'}
+        </p>
+      </EmptyState>
+    );
+  }
+  const { id, title, body, updatedAt } = open.data;
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title={title}
+        description={`Changed on ${dateText(updatedAt, locale)}`}
+        actions={
+          <Button
+            type='link'
+            variant='outline'
+            href={appRoutes.editNote.href({ path: { note: id } })}
+          >
+            Edit
+          </Button>
+        }
+      />
+      <div class='note-text'>
+        {body.trim() ? <Markdown>{body}</Markdown> : <p class='chat-note'>This note is empty.</p>}
+      </div>
+    </div>
+  );
+}
+
+export const notePage = definePage().withRoute(appRoutes.note)
+  .withLayer('note', NoteView, {
+    loader: (ctx) => ({
+      open: (ctx.data as Pick<NoteProps, 'open'>).open,
+      locale: localeOf(ctx.req),
+    }),
+  })
+  .withMeta(({ layerData }) => {
+    const open = layerData.note?.open;
+    return { title: `${open?.state === 'ready' ? open.data.title : 'Note'} | {{projectName}}` };
+  })
+  .withLayout((slots) => slots.note())
+  .withHandler('GET', async (ctx) => pageData(await loadNote(ctx.req, ctx.params.note ?? '')))
+  .build();
+export const { handler, default: page } = notePage;
+export { page as default };

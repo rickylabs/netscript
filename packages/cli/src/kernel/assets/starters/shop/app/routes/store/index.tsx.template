@@ -6,7 +6,7 @@ import { loadNewProducts, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { StoreFrame, StoreUnavailable } from './(_components)/store-frame.tsx';
-import { priceLabel, ProductGrid, ProductPicture } from './(_components)/store-products.tsx';
+import { ProductGrid, StoreProduct } from './(_components)/store-products.tsx';
 
 interface HomeProps {
   readonly header: ReturnType<typeof storeHeader>;
@@ -28,11 +28,7 @@ function HomePage({ header, products, locale }: HomeProps) {
         </div>
         {[first, second].map((product) =>
           product && (
-            <a key={product.slug} href={appRoutes.product.href({ path: { slug: product.slug } })}>
-              <ProductPicture image={product.image} eager />
-              <strong>{product.name}</strong>
-              <span class='store-price'>{priceLabel(product, locale)}</span>
-            </a>
+            <StoreProduct key={product.slug} product={product} locale={locale} eager featured />
           )
         )}
       </section>

@@ -1,0 +1,11 @@
+/** Why the last form of an open chat did not work. The next form that works removes it. */
+import { Partial } from '@netscript/fresh-runtime/runtime';
+import { InlineNotice } from '@app/components/ui/mod.ts';
+
+export function ChatProblem({ problem }: { problem?: string }) {
+  return (
+    <Partial name='chat-problem'>
+      {problem && <InlineNotice variant='destructive'>{problem}</InlineNotice>}
+    </Partial>
+  );
+}

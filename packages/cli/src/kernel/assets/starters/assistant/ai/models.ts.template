@@ -1,0 +1,72 @@
+/**
+ * Models that this assistant can use. Edit this list to add or remove models.
+ *
+ * `availableModels` returns only entries whose provider has an API key in the environment,
+ * falling back to the local test model when no provider key is set.
+ */
+import type { ModelInfo } from '../contracts/versions/v1/assistant.contract.ts';
+
+export type ModelProviderKind = 'anthropic' | 'openai-compatible' | 'openrouter' | 'local';
+
+export interface ModelEntry extends ModelInfo {
+  readonly provider: ModelProviderKind;
+}
+
+export type EnvRecord = Readonly<Record<string, string | undefined>>;
+
+export const LOCAL_TEST_MODEL: ModelEntry = {
+  id: 'local:test',
+  name: 'Local test model',
+  provider: 'local',
+};
+
+/** Editable catalog of hosted models. Add or adjust entries for your deployment. */
+export const MODELS: readonly ModelEntry[] = [
+  { id: 'anthropic:claude-sonnet-5-5', name: 'Claude Sonnet 5.5', provider: 'anthropic' },
+  { id: 'anthropic:claude-haiku-5-5', name: 'Claude Haiku 5.5', provider: 'anthropic' },
+  { id: 'openai-compatible:gpt-6.3-astra', name: 'GPT-6.3 Astra', provider: 'openai-compatible' },
+  { id: 'openai-compatible:gpt-6-luna', name: 'GPT-6 Luna', provider: 'openai-compatible' },
+  { id: 'openrouter:openai/gpt-6-luna', name: 'GPT-6 Luna (OpenRouter)', provider: 'openrouter' },
+];
+
+const PROVIDER_ENV_KEYS: Readonly<Record<ModelProviderKind, readonly string[]>> = {
+  anthropic: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_OAUTH_TOKEN'],
+  'openai-compatible': ['OPENAI_API_KEY'],
+  openrouter: ['OPENROUTER_API_KEY'],
+  local: [],
+};
+
+/** Whether the environment has credentials for `provider`. */
+export function providerHasKey(provider: ModelProviderKind, env: EnvRecord): boolean {
+  if (provider === 'local') return true;
+  return PROVIDER_ENV_KEYS[provider].some((key) => Boolean(env[key]?.trim()));
+}
+
+/** Models available right now, or only the local test model when no provider key is set. */
+export function availableModels(
+  env: EnvRecord,
+  catalog: readonly ModelEntry[] = MODELS,
+): readonly ModelEntry[] {
+  const configured = catalog.filter((entry) =>
+    entry.provider !== 'local' && providerHasKey(entry.provider, env)
+  );
+  return configured.length > 0 ? configured : [LOCAL_TEST_MODEL];
+}
+
+/** Build a catalog port used by the assistant service and tests. */
+export function createModelCatalog(
+  env: EnvRecord,
+  catalog: readonly ModelEntry[] = MODELS,
+) {
+  return {
+    list(): readonly ModelInfo[] {
+      return availableModels(env, catalog);
+    },
+    isAvailable(modelId: string): boolean {
+      return availableModels(env, catalog).some((entry) => entry.id === modelId);
+    },
+    defaultModel(): ModelInfo {
+      return availableModels(env, catalog)[0]!;
+    },
+  };
+}

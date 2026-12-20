@@ -1,0 +1,22 @@
+import { defineScheduledTrigger, enqueueJob } from '@netscript/plugin-triggers-core/builders';
+import type { JobDefinition } from '@netscript/plugin-workers-core';
+
+const expireTurns = {
+  id: 'expire-turns' as JobDefinition<'expire-turns'>['id'],
+  name: 'Expire abandoned turns',
+  topic: 'default',
+} satisfies JobDefinition<'expire-turns'>;
+
+/** Runs each minute so abandoned claims release their threads promptly. */
+export const expireTurnsSchedule = defineScheduledTrigger(
+  () => Promise.resolve([enqueueJob(expireTurns, { payload: {} })]),
+  {
+    id: 'expire-turns-schedule',
+    description: 'Ends turns whose claim expired without renewal and frees their threads.',
+    cron: '* * * * *',
+    timezone: 'UTC',
+    tags: ['assistant'],
+  },
+);
+
+export default expireTurnsSchedule;

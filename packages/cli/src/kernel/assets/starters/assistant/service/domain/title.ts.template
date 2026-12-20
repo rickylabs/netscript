@@ -1,0 +1,21 @@
+/** Derive a short conversation title from the first message of a thread. */
+
+const MAX_TITLE_LENGTH = 80;
+const ELLIPSIS = '...';
+const FALLBACK_TITLE = 'New conversation';
+
+/** Turn a message into a single-line title of at most 80 characters, including dots. */
+export function titleFromMessage(message: string): string {
+  const firstLine = message
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[#>*\-\s]+/, '').trim())
+    .find((line) => line.length > 0) ?? '';
+  const collapsed = firstLine.replace(/[`*_~]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!collapsed) return FALLBACK_TITLE;
+  if (collapsed.length <= MAX_TITLE_LENGTH) return collapsed;
+  const maxBody = MAX_TITLE_LENGTH - ELLIPSIS.length;
+  const cut = collapsed.slice(0, maxBody);
+  const lastSpace = cut.lastIndexOf(' ');
+  const shortened = lastSpace >= 40 ? cut.slice(0, lastSpace) : cut;
+  return `${shortened.trimEnd()}${ELLIPSIS}`;
+}

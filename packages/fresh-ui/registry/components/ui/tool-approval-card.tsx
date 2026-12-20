@@ -2,8 +2,8 @@
  * @component ToolApprovalCard
  * @layer 2
  * @depends theme-seed cn
- * @description Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.
- * With `actions`, the app brings its own controls, such as a form for each answer.
+ * @description Asks a person to approve or reject an action. It shows the risk and when the
+ * request expires. The app can supply its own controls.
  */
 
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';

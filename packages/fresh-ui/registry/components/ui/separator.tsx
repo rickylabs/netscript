@@ -2,7 +2,7 @@
  * @component Separator
  * @layer 2
  * @depends theme-seed
- * @description Lightweight divider for separating content groups in cards, forms, and toolbars.
+ * @description Line between two parts of a card, a form or a toolbar.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

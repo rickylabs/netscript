@@ -1,0 +1,56 @@
+/** Install the plugins, add the background work and fill the database. See README.md. */
+import { fileURLToPath } from 'node:url';
+import { provisionAssistantStreams } from '../ai/stream-secret.ts';
+import {
+  changeJson,
+  copyResources,
+  installPlugin,
+  merged,
+  netscript,
+  prepareDatabase,
+  root,
+} from './steps.ts';
+
+await installPlugin('streams');
+await installPlugin('workers', '--plugin-refs', 'streams', '--service-refs', 'assistant');
+await installPlugin('triggers', '--plugin-refs', 'workers-api,streams');
+
+await copyResources({
+  'workers/services.ts': 'workers/services.ts',
+  'workers/jobs/answer.ts': 'workers/jobs/answer.ts',
+  'workers/jobs/expire-turns.ts': 'workers/jobs/expire-turns.ts',
+  'workers/jobs/start-tasks.ts': 'workers/jobs/start-tasks.ts',
+  'triggers/expire-turns-schedule.ts': 'triggers/expire-turns-schedule.ts',
+  'triggers/start-tasks-schedule.ts': 'triggers/start-tasks-schedule.ts',
+});
+
+await changeJson(
+  'appsettings.json',
+  ({ NetScript: { Services: { assistant }, Plugins: { streams }, BackgroundProcessors } }) => {
+    // The service gives each message to the workers, so it needs their address.
+    assistant.PluginReferences = merged(assistant.PluginReferences, 'workers-api');
+    // An answer mostly waits for the model, so the workers can write several at the same time.
+    BackgroundProcessors.workers.Concurrency = 10;
+    // The streams run with a host of the app, which keeps the answers private.
+    streams.InstalledFrom ??= streams.Entrypoint;
+    streams.Workdir = '.';
+    streams.Entrypoint = './ai/streams-host.ts';
+    streams.Permissions = merged(
+      streams.Permissions,
+      '--allow-net',
+      '--allow-env',
+      '--allow-read',
+      '--allow-write',
+      '--allow-sys',
+      '--allow-ffi',
+    );
+  },
+);
+await provisionAssistantStreams(fileURLToPath(root));
+
+await netscript('generate', 'plugins');
+await netscript('generate', 'aspire');
+await prepareDatabase();
+console.log(
+  '\nThe app is ready. Run deno task aspire:start, then open the address of the web app.',
+);

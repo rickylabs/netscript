@@ -1,0 +1,30 @@
+/** A finished answer, for the open page that has followed it. */
+import { Partial } from '@netscript/fresh-runtime/runtime';
+import { loadTurn } from '@app/lib/chats.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { define } from '@app/utils.ts';
+import { ApprovalCount } from '../../../../../(_components)/approval-count.tsx';
+import { ChatTurn, turnPart } from '../../../../../(_components)/turn.tsx';
+
+/** The parts stand alone, without the frame of the app. */
+export const config = { skipAppWrapper: true, skipInheritedLayouts: true };
+
+export const handler = define.handlers({
+  async GET(ctx) {
+    const { thread, turn } = ctx.params;
+    const open = await loadTurn(ctx.req, thread, { turnId: turn });
+    if (open.state === 'ready') return { data: open.data };
+    return open.state === 'missing'
+      ? new Response('This answer does not exist.', { status: 404 })
+      : new Response('The service does not answer.', { status: 503 });
+  },
+});
+
+export default define.page<typeof handler>(({ data, req, state }) => (
+  <>
+    <Partial name={turnPart(data.turn)}>
+      <ChatTurn {...data} name={state.account?.name ?? ''} locale={localeOf(req)} />
+    </Partial>
+    <ApprovalCount count={data.approvals} />
+  </>
+));

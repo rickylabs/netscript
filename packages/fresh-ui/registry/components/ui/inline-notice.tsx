@@ -2,7 +2,7 @@
  * @component InlineNotice
  * @layer 2
  * @depends theme-seed
- * @description Compact contextual notice for inline guidance inside forms, panels, and cards.
+ * @description Short message inside a form or a panel.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

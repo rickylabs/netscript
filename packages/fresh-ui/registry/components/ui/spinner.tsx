@@ -2,7 +2,7 @@
  * @component Spinner
  * @layer 2
  * @depends theme-seed
- * @description Small loading indicator for async actions and deferred surfaces.
+ * @description Small sign that something is loading.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

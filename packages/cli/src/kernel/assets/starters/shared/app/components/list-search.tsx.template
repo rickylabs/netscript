@@ -1,0 +1,28 @@
+/** The search above a list. */
+import { Button, FilterForm, Input } from '@app/components/ui/mod.ts';
+
+export function ListSearch(
+  { address, label, search }: { address: string; label: string; search?: string },
+) {
+  return (
+    <div role='search'>
+      <FilterForm action={address} f-client-nav={false} class='workspace-filters'>
+        <FilterForm.Body>
+          <span class='workspace-filter-search'>
+            <Input
+              type='search'
+              name='search'
+              aria-label={label}
+              placeholder={label}
+              value={search}
+            />
+          </span>
+          <FilterForm.Actions>
+            <Button type='submit' variant='outline'>Search</Button>
+            {search && <Button type='link' variant='ghost' href={address}>Reset</Button>}
+          </FilterForm.Actions>
+        </FilterForm.Body>
+      </FilterForm>
+    </div>
+  );
+}

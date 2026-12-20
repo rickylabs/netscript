@@ -1,0 +1,624 @@
+/** Assistant contract, version 1. It is the boundary between the assistant service and its callers. */
+import { implement } from '@orpc/server';
+import { baseContract } from '@netscript/contracts';
+import { z } from 'zod';
+
+const uuid = z.uuid();
+const count = z.number().int().nonnegative();
+const positiveInt = z.number().int().positive();
+/** Text without the zero character, which PostgreSQL cannot store. */
+const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[^\0]+$/);
+const markdown = (max: number) => z.string().max(max).regex(/^[^\0]*$/);
+
+export const MAX_MESSAGE_LENGTH = 20_000;
+export const MAX_NOTE_BODY_LENGTH = 100_000;
+/** For the whole answer with all its steps. Some models also count what they think here. */
+export const MAX_OUTPUT_TOKENS = 16_000;
+export const MAX_AGENT_STEPS = 8;
+export const MAX_HISTORY_TURNS = 30;
+export const MAX_HISTORY_CHARS = 60_000;
+/**
+ * Default daily token limit per person (UTC). Checked when a turn starts: a turn that has
+ * already started can finish, so the day's total may finish above the limit.
+ */
+export const DEFAULT_DAILY_TOKENS = 200_000;
+export const CLAIM_TTL_MS = 30_000;
+export const QUEUED_TTL_MS = 60_000;
+/** The worker keeps its turn this often. It also finds out here that the person pressed "Stop". */
+export const RENEW_INTERVAL_MS = 1_000;
+export const ACTION_EXPIRY_DAYS = 7;
+
+export const turnStatuses = ['queued', 'running', 'done', 'stopped', 'failed'] as const;
+export const TurnStatusSchema = z.enum(turnStatuses);
+
+export const turnKinds = ['user', 'task'] as const;
+export const TurnKindSchema = z.enum(turnKinds);
+
+/** Public error reasons for a failed turn. Provider error text never crosses the boundary. */
+export const turnErrorReasons = ['provider', 'limit', 'interrupted', 'too-long'] as const;
+export const TurnErrorReasonSchema = z.enum(turnErrorReasons);
+
+export const actionStatuses = ['pending', 'done', 'refused', 'expired'] as const;
+export const ActionStatusSchema = z.enum(actionStatuses);
+
+export const actionDecisions = ['approve', 'refuse'] as const;
+export const ActionDecisionSchema = z.enum(actionDecisions);
+
+export const actionToolNames = ['save_note', 'delete_note', 'plan_task'] as const;
+export const ActionToolNameSchema = z.enum(actionToolNames);
+
+export const toolCallStates = ['done', 'pending', 'error'] as const;
+export const ToolCallStateSchema = z.enum(toolCallStates);
+
+export const taskScheduleKinds = ['once', 'daily', 'weekly'] as const;
+export const TaskScheduleKindSchema = z.enum(taskScheduleKinds);
+
+/** How many UTC days a usage report can cover. */
+export const reportDays = [7, 30, 90] as const;
+export const ReportDaysSchema = z.literal(reportDays);
+
+export const EmailSchema = z.email().max(254).toLowerCase();
+export const SignInCodeSchema = z.string().regex(/^\d{6}$/);
+/** 24-hour local wall-clock time as HH:MM. */
+export const TimeOfDaySchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+/** Local calendar date as YYYY-MM-DD. */
+export const LocalDateSchema = z.iso.date();
+
+export const AccountSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+});
+
+export const ModelInfoSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  provider: z.string(),
+});
+
+/** One part of an assistant answer: text or a tool call in the order it happened. */
+export const TextPartSchema = z.object({
+  type: z.literal('text'),
+  text: z.string(),
+});
+
+export const ToolCallPartSchema = z.object({
+  type: z.literal('tool-call'),
+  id: z.string(),
+  name: z.string(),
+  title: z.string(),
+  input: z.record(z.string(), z.unknown()),
+  state: ToolCallStateSchema,
+  result: z.string().nullable(),
+  actionId: z.string().nullable(),
+});
+
+export const AnswerPartSchema = z.discriminatedUnion('type', [
+  TextPartSchema,
+  ToolCallPartSchema,
+]);
+
+export const AnswerPartsSchema = z.array(AnswerPartSchema);
+
+export const TaskScheduleSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('once'),
+    runDate: LocalDateSchema,
+    timeOfDay: TimeOfDaySchema,
+    timezone: text(80),
+  }),
+  z.object({
+    kind: z.literal('daily'),
+    timeOfDay: TimeOfDaySchema,
+    timezone: text(80),
+  }),
+  z.object({
+    kind: z.literal('weekly'),
+    /** ISO day of week: 1 = Monday, 7 = Sunday. */
+    dayOfWeek: z.number().int().min(1).max(7),
+    timeOfDay: TimeOfDaySchema,
+    timezone: text(80),
+  }),
+]);
+
+export const SaveNoteActionInputSchema = z.object({
+  noteId: uuid.optional(),
+  /** Required when updating an existing note; must match the note's current version. */
+  baseVersion: positiveInt.optional(),
+  title: text(200),
+  body: markdown(MAX_NOTE_BODY_LENGTH),
+}).refine(
+  (input) => input.noteId === undefined || input.baseVersion !== undefined,
+  { message: 'Updating an existing note requires its current version.' },
+);
+
+export const DeleteNoteActionInputSchema = z.object({
+  noteId: uuid,
+  /** Current version of the note to delete. */
+  baseVersion: positiveInt,
+});
+
+export const PlanTaskActionInputSchema = z.object({
+  title: text(120),
+  message: text(MAX_MESSAGE_LENGTH),
+  model: text(120).optional(),
+  threadId: uuid.optional(),
+  schedule: TaskScheduleSchema,
+});
+
+export const ActionSchema = z.object({
+  id: uuid,
+  threadId: uuid,
+  turnId: uuid,
+  toolCallId: z.string(),
+  toolName: ActionToolNameSchema,
+  title: z.string(),
+  input: z.record(z.string(), z.unknown()),
+  status: ActionStatusSchema,
+  resultText: z.string().nullable(),
+  targetId: z.string().nullable(),
+  expiresAt: z.iso.datetime(),
+  decidedAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+});
+
+export const TurnSchema = z.object({
+  id: uuid,
+  threadId: uuid,
+  kind: TurnKindSchema,
+  status: TurnStatusSchema,
+  model: z.string(),
+  userMessage: z.string(),
+  parts: AnswerPartsSchema,
+  errorReason: TurnErrorReasonSchema.nullable(),
+  attempt: count,
+  stopRequested: z.boolean(),
+  tokensIn: count,
+  tokensOut: count,
+  durationMs: count,
+  taskId: uuid.nullable(),
+  createdAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime().nullable(),
+});
+
+export const ThreadSummarySchema = z.object({
+  id: uuid,
+  title: z.string(),
+  busy: z.boolean(),
+  busyTurnId: uuid.nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const ThreadDetailSchema = ThreadSummarySchema.extend({
+  turns: z.array(TurnSchema),
+  actions: z.array(ActionSchema),
+});
+
+export const ThreadListInputSchema = z.object({
+  search: text(200).optional(),
+  limit: z.number().int().min(1).max(50).default(20),
+  cursor: text(200).optional(),
+});
+
+export const ThreadListOutputSchema = z.object({
+  data: z.array(ThreadSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const TurnStartedSchema = z.object({
+  thread: ThreadSummarySchema,
+  turn: TurnSchema,
+});
+
+/** What the worker receives when it claims a queued turn. */
+export const HistoryActionSchema = z.object({
+  id: uuid,
+  toolName: ActionToolNameSchema,
+  title: z.string(),
+  status: ActionStatusSchema,
+  resultText: z.string().nullable(),
+});
+
+export const HistoryTurnSchema = z.object({
+  userMessage: z.string(),
+  parts: AnswerPartsSchema,
+  status: TurnStatusSchema,
+  actions: z.array(HistoryActionSchema),
+});
+
+export const ClaimResultSchema = z.discriminatedUnion('claimed', [
+  z.object({
+    claimed: z.literal(true),
+    turnId: uuid,
+    threadId: uuid,
+    model: z.string(),
+    attempt: positiveInt,
+    message: z.string(),
+    history: z.array(HistoryTurnSchema),
+    /** Actions decided in this thread since the previous turn, including older turns' actions. */
+    recentDecisions: z.array(HistoryActionSchema),
+  }),
+  z.object({
+    claimed: z.literal(false),
+    status: TurnStatusSchema.nullable(),
+  }),
+]);
+
+export const FinishTurnInputSchema = z.object({
+  turnId: uuid,
+  attempt: positiveInt,
+  status: z.enum(['done', 'stopped', 'failed']),
+  parts: AnswerPartsSchema,
+  errorReason: TurnErrorReasonSchema.nullable(),
+  tokensIn: count,
+  tokensOut: count,
+  durationMs: count,
+});
+
+export const ProposeActionInputSchema = z.discriminatedUnion('toolName', [
+  z.object({
+    turnId: uuid,
+    attempt: positiveInt,
+    toolCallId: text(128),
+    toolName: z.literal('save_note'),
+    title: text(240),
+    input: SaveNoteActionInputSchema,
+  }),
+  z.object({
+    turnId: uuid,
+    attempt: positiveInt,
+    toolCallId: text(128),
+    toolName: z.literal('delete_note'),
+    title: text(240),
+    input: DeleteNoteActionInputSchema,
+  }),
+  z.object({
+    turnId: uuid,
+    attempt: positiveInt,
+    toolCallId: text(128),
+    toolName: z.literal('plan_task'),
+    title: text(240),
+    input: PlanTaskActionInputSchema,
+  }),
+]);
+
+export const NoteSummarySchema = z.object({
+  id: uuid,
+  title: z.string(),
+  version: positiveInt,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const NoteSchema = NoteSummarySchema.extend({
+  body: z.string(),
+});
+
+export const NoteListInputSchema = z.object({
+  search: text(200).optional(),
+  limit: z.number().int().min(1).max(50).default(20),
+  cursor: text(200).optional(),
+});
+
+export const NoteListOutputSchema = z.object({
+  data: z.array(NoteSummarySchema),
+  nextCursor: z.string().nullable(),
+});
+
+export const SaveNoteInputSchema = z.object({
+  id: uuid.optional(),
+  /** Required when updating an existing note. An older version gets CONFLICT. */
+  version: positiveInt.optional(),
+  title: text(200),
+  body: markdown(MAX_NOTE_BODY_LENGTH),
+}).refine(
+  (input) => input.id === undefined || input.version !== undefined,
+  { message: 'Updating a note requires its current version.' },
+);
+
+export const TaskSchema = z.object({
+  id: uuid,
+  threadId: uuid,
+  title: z.string(),
+  message: z.string(),
+  model: z.string(),
+  schedule: TaskScheduleSchema,
+  paused: z.boolean(),
+  nextRunAt: z.iso.datetime().nullable(),
+  lastRunAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const CreateTaskInputSchema = z.object({
+  title: text(120),
+  message: text(MAX_MESSAGE_LENGTH),
+  model: text(120).optional(),
+  threadId: uuid.optional(),
+  schedule: TaskScheduleSchema,
+  paused: z.boolean().default(false),
+});
+
+export const UpdateTaskInputSchema = z.object({
+  taskId: uuid,
+  title: text(120),
+  message: text(MAX_MESSAGE_LENGTH),
+  model: text(120).optional(),
+  threadId: uuid,
+  schedule: TaskScheduleSchema,
+  paused: z.boolean(),
+});
+
+/** A figure next to the same figure of the period before. */
+const compared = <Value extends z.ZodType>(value: Value) => z.object({ value, before: value });
+
+export const UsageReportSchema = z.object({
+  days: ReportDaysSchema,
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  turns: compared(count),
+  tokensIn: compared(count),
+  tokensOut: compared(count),
+  totalTokens: compared(count),
+  byDay: z.array(z.object({
+    day: z.iso.date(),
+    turns: count,
+    tokensIn: count,
+    tokensOut: count,
+    totalTokens: count,
+  })),
+  byModel: z.array(z.object({
+    model: z.string(),
+    turns: count,
+    tokensIn: count,
+    tokensOut: count,
+    totalTokens: count,
+  })),
+  today: z.object({
+    limit: count,
+    used: count,
+    remaining: count,
+  }),
+});
+
+export type TurnStatus = z.infer<typeof TurnStatusSchema>;
+export type TurnKind = z.infer<typeof TurnKindSchema>;
+export type TurnErrorReason = z.infer<typeof TurnErrorReasonSchema>;
+export type ActionStatus = z.infer<typeof ActionStatusSchema>;
+export type ActionDecision = z.infer<typeof ActionDecisionSchema>;
+export type ActionToolName = z.infer<typeof ActionToolNameSchema>;
+export type ToolCallState = z.infer<typeof ToolCallStateSchema>;
+export type TaskScheduleKind = z.infer<typeof TaskScheduleKindSchema>;
+export type ReportDays = z.infer<typeof ReportDaysSchema>;
+export type Account = z.infer<typeof AccountSchema>;
+export type ModelInfo = z.infer<typeof ModelInfoSchema>;
+export type AnswerPart = z.infer<typeof AnswerPartSchema>;
+export type TextPart = z.infer<typeof TextPartSchema>;
+export type ToolCallPart = z.infer<typeof ToolCallPartSchema>;
+export type TaskSchedule = z.infer<typeof TaskScheduleSchema>;
+export type SaveNoteActionInput = z.infer<typeof SaveNoteActionInputSchema>;
+export type DeleteNoteActionInput = z.infer<typeof DeleteNoteActionInputSchema>;
+export type PlanTaskActionInput = z.infer<typeof PlanTaskActionInputSchema>;
+export type Action = z.infer<typeof ActionSchema>;
+export type Turn = z.infer<typeof TurnSchema>;
+export type ThreadSummary = z.infer<typeof ThreadSummarySchema>;
+export type ThreadDetail = z.infer<typeof ThreadDetailSchema>;
+export type ThreadListInput = z.infer<typeof ThreadListInputSchema>;
+export type ThreadListOutput = z.infer<typeof ThreadListOutputSchema>;
+export type TurnStarted = z.infer<typeof TurnStartedSchema>;
+export type HistoryAction = z.infer<typeof HistoryActionSchema>;
+export type HistoryTurn = z.infer<typeof HistoryTurnSchema>;
+export type ClaimResult = z.infer<typeof ClaimResultSchema>;
+export type FinishTurnInput = z.infer<typeof FinishTurnInputSchema>;
+export type ProposeActionInput = z.infer<typeof ProposeActionInputSchema>;
+export type NoteSummary = z.infer<typeof NoteSummarySchema>;
+export type Note = z.infer<typeof NoteSchema>;
+export type NoteListInput = z.infer<typeof NoteListInputSchema>;
+export type NoteListOutput = z.infer<typeof NoteListOutputSchema>;
+export type SaveNoteInput = z.infer<typeof SaveNoteInputSchema>;
+export type Task = z.infer<typeof TaskSchema>;
+export type CreateTaskInput = z.infer<typeof CreateTaskInputSchema>;
+export type UpdateTaskInput = z.infer<typeof UpdateTaskInputSchema>;
+export type UsageReport = z.infer<typeof UsageReportSchema>;
+
+/** Base contract extended with HTTP 409 CONFLICT for busy threads, stale versions and decided actions. */
+const assistantBase = baseContract.errors({
+  CONFLICT: {
+    status: 409,
+    message: 'Conflict',
+    data: z.object({ reason: z.string().optional() }).optional(),
+  },
+});
+
+/** Everybody can call it. */
+const open = { access: { authentication: 'none' } } as const;
+/** A signed-in person can call it. Every store scopes data to that person. */
+const signedIn = {
+  access: { authentication: 'required', authorization: { roles: ['user'] } },
+} as const;
+/** Only a background job of this installation can call it. */
+const internal = { access: { authentication: 'required', audience: 'internal' } } as const;
+
+export const AssistantContractV1 = {
+  health: {
+    check: assistantBase.route({ method: 'GET', path: '/assistant/health' }).meta(open).output(
+      z.object({
+        status: z.enum(['healthy', 'unhealthy', 'degraded']),
+        service: z.string(),
+        version: z.string(),
+        timestamp: z.iso.datetime(),
+        uptime: z.number().int().nonnegative().optional(),
+      }),
+    ),
+  },
+  account: {
+    /** Send a sign-in code by email. In production, refuses without ASSISTANT_PEOPLE. */
+    requestCode: assistantBase.route({ method: 'POST', path: '/assistant/account/code' }).meta(open)
+      .input(z.object({ email: EmailSchema }))
+      .output(z.object({ expiresInMinutes: count })),
+    signIn: assistantBase.route({ method: 'POST', path: '/assistant/account/session' }).meta(open)
+      .input(z.object({ email: EmailSchema, code: SignInCodeSchema }))
+      .output(z.object({ accessToken: z.string(), expiresAt: z.iso.datetime() })),
+    signOut: assistantBase.route({ method: 'DELETE', path: '/assistant/account/session' })
+      .meta(signedIn)
+      .output(z.object({ signedOut: z.literal(true) })),
+    get: assistantBase.route({ method: 'GET', path: '/assistant/account' }).meta(signedIn)
+      .output(AccountSchema),
+  },
+  threads: {
+    /** List conversations newest first, searching in title, messages and answers. */
+    list: assistantBase.route({ method: 'GET', path: '/assistant/threads' }).meta(signedIn)
+      .input(ThreadListInputSchema)
+      .output(ThreadListOutputSchema),
+    /** Read one conversation with all its turns, their parts and actions. */
+    get: assistantBase.route({ method: 'GET', path: '/assistant/threads/{threadId}' })
+      .meta(signedIn)
+      .input(z.object({ threadId: uuid }))
+      .output(ThreadDetailSchema),
+    rename: assistantBase.route({ method: 'PUT', path: '/assistant/threads/{threadId}' })
+      .meta(signedIn)
+      .input(z.object({ threadId: uuid, title: text(120) }))
+      .output(ThreadSummarySchema),
+    /** Remove a thread with its turns and actions. Refused while busy or while a task uses it. */
+    remove: assistantBase.route({ method: 'DELETE', path: '/assistant/threads/{threadId}' })
+      .meta(signedIn)
+      .input(z.object({ threadId: uuid }))
+      .output(z.object({ removed: z.literal(true) })),
+  },
+  turns: {
+    /** Read one turn of the signed-in person. */
+    get: assistantBase.route({ method: 'GET', path: '/assistant/turns/{turnId}' })
+      .meta(signedIn)
+      .input(z.object({ turnId: uuid }))
+      .output(TurnSchema),
+    /** Save a message, mark the thread busy and start the answer job. Without threadId, creates one. */
+    send: assistantBase.route({ method: 'POST', path: '/assistant/turns' }).meta(signedIn)
+      .input(z.object({
+        threadId: uuid.optional(),
+        message: text(MAX_MESSAGE_LENGTH),
+        model: text(120).optional(),
+      }))
+      .output(TurnStartedSchema),
+    /** Stop a queued or running turn. A running turn finishes cleanly and keeps the text so far. */
+    stop: assistantBase.route({ method: 'POST', path: '/assistant/turns/{turnId}/stop' })
+      .meta(signedIn)
+      .input(z.object({ turnId: uuid }))
+      .output(TurnSchema),
+    /** Try a turn again as a new turn in the same thread. */
+    retry: assistantBase.route({ method: 'POST', path: '/assistant/turns/{turnId}/retry' })
+      .meta(signedIn)
+      .input(z.object({ turnId: uuid, model: text(120).optional() }))
+      .output(TurnStartedSchema),
+    /** Claim a queued turn once and return its message, history, model and attempt number. */
+    claim: assistantBase.route({ method: 'POST', path: '/assistant/internal/turns/{turnId}/claim' })
+      .meta(internal)
+      .input(z.object({ turnId: uuid }))
+      .output(ClaimResultSchema),
+    /** Extend the claim of a running turn by 30 seconds and report whether it was stopped. */
+    renew: assistantBase.route({ method: 'POST', path: '/assistant/internal/turns/{turnId}/renew' })
+      .meta(internal)
+      .input(z.object({ turnId: uuid, attempt: positiveInt }))
+      .output(z.object({ active: z.boolean(), stopped: z.boolean() })),
+    /** Record the terminal state, answer parts and usage of a turn, freeing its thread atomically. */
+    finish: assistantBase.route({
+      method: 'POST',
+      path: '/assistant/internal/turns/{turnId}/finish',
+    }).meta(internal)
+      .input(FinishTurnInputSchema)
+      .output(z.object({ finished: z.boolean() })),
+    /** End open turns whose claim has expired as failed (interrupted) and free their threads. */
+    expire: assistantBase.route({ method: 'POST', path: '/assistant/internal/turns/expire' })
+      .meta(internal)
+      .output(z.object({ expired: count })),
+  },
+  actions: {
+    /** List pending, unexpired actions waiting for the person's decision. */
+    list: assistantBase.route({ method: 'GET', path: '/assistant/actions' }).meta(signedIn)
+      .output(z.object({ data: z.array(ActionSchema) })),
+    /** Approve (applying the change atomically once) or refuse a pending action. */
+    decide: assistantBase.route({ method: 'POST', path: '/assistant/actions/{actionId}/decide' })
+      .meta(signedIn)
+      .input(z.object({ actionId: uuid, decision: ActionDecisionSchema }))
+      .output(ActionSchema),
+    /** Record a pending action proposed by a changing tool during a claimed turn. */
+    propose: assistantBase.route({ method: 'POST', path: '/assistant/internal/actions' })
+      .meta(internal)
+      .input(ProposeActionInputSchema)
+      .output(ActionSchema),
+  },
+  notes: {
+    list: assistantBase.route({ method: 'GET', path: '/assistant/notes' }).meta(signedIn)
+      .input(NoteListInputSchema)
+      .output(NoteListOutputSchema),
+    get: assistantBase.route({ method: 'GET', path: '/assistant/notes/{noteId}' }).meta(signedIn)
+      .input(z.object({ noteId: uuid }))
+      .output(NoteSchema),
+    /** Create a note or update one based on its version. An older version gets CONFLICT. */
+    save: assistantBase.route({ method: 'POST', path: '/assistant/notes' }).meta(signedIn)
+      .input(SaveNoteInputSchema)
+      .output(NoteSchema),
+    remove: assistantBase.route({ method: 'DELETE', path: '/assistant/notes/{noteId}' })
+      .meta(signedIn)
+      .input(z.object({ noteId: uuid }))
+      .output(z.object({ removed: z.literal(true) })),
+    /** Search the turn owner's notes from a worker tool. */
+    search: assistantBase.route({ method: 'POST', path: '/assistant/internal/notes/search' })
+      .meta(internal)
+      .input(z.object({
+        turnId: uuid,
+        query: text(200),
+        limit: z.number().int().min(1).max(20).default(10),
+      }))
+      .output(z.object({ data: z.array(NoteSummarySchema) })),
+    /** Read one note of the turn owner from a worker tool. */
+    read: assistantBase.route({ method: 'POST', path: '/assistant/internal/notes/read' })
+      .meta(internal)
+      .input(z.object({ turnId: uuid, noteId: uuid }))
+      .output(NoteSchema),
+  },
+  tasks: {
+    list: assistantBase.route({ method: 'GET', path: '/assistant/tasks' }).meta(signedIn)
+      .output(z.object({ data: z.array(TaskSchema) })),
+    get: assistantBase.route({ method: 'GET', path: '/assistant/tasks/{taskId}' }).meta(signedIn)
+      .input(z.object({ taskId: uuid }))
+      .output(TaskSchema),
+    create: assistantBase.route({ method: 'POST', path: '/assistant/tasks' }).meta(signedIn)
+      .input(CreateTaskInputSchema)
+      .output(TaskSchema),
+    update: assistantBase.route({ method: 'PUT', path: '/assistant/tasks/{taskId}' }).meta(signedIn)
+      .input(UpdateTaskInputSchema)
+      .output(TaskSchema),
+    remove: assistantBase.route({ method: 'DELETE', path: '/assistant/tasks/{taskId}' })
+      .meta(signedIn)
+      .input(z.object({ taskId: uuid }))
+      .output(z.object({ removed: z.literal(true) })),
+    /** Run a task now by creating a task turn in its thread. */
+    start: assistantBase.route({ method: 'POST', path: '/assistant/tasks/{taskId}/start' })
+      .meta(signedIn)
+      .input(z.object({ taskId: uuid }))
+      .output(TurnStartedSchema),
+    /** Find due tasks and start at most one turn for each due time. Busy threads wait. */
+    startDue: assistantBase.route({ method: 'POST', path: '/assistant/internal/tasks/start-due' })
+      .meta(internal)
+      .output(z.object({ started: count, skippedBusy: count })),
+    /** List the turn owner's tasks from a worker tool. */
+    listForTurn: assistantBase.route({ method: 'POST', path: '/assistant/internal/tasks/for-turn' })
+      .meta(internal)
+      .input(z.object({ turnId: uuid }))
+      .output(z.object({ data: z.array(TaskSchema) })),
+  },
+  models: {
+    /** List models whose provider has a key in the environment, or the local test model. */
+    list: assistantBase.route({ method: 'GET', path: '/assistant/models' }).meta(signedIn)
+      .output(z.object({ data: z.array(ModelInfoSchema) })),
+  },
+  usage: {
+    /** Token and turn usage for 7, 30 or 90 UTC days, with the period before and today's budget. */
+    get: assistantBase.route({ method: 'GET', path: '/assistant/usage' }).meta(signedIn)
+      .input(z.object({ days: ReportDaysSchema.default(30) }))
+      .output(UsageReportSchema),
+  },
+};
+
+export const AssistantV1 = implement(AssistantContractV1);

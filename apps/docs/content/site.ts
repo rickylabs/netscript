@@ -1,4 +1,5 @@
 import { join, relative } from '@std/path';
+import { type CodeCheck, prepareCode } from './code/pass.ts';
 import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
 import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
@@ -15,6 +16,10 @@ export interface SiteOptions {
   readonly baseUrl: string;
   readonly preview: boolean;
   readonly tokens: VersionTokens;
+  /** Another folder with pages, relative to the repository. The browser tests have one. */
+  readonly testPages?: string;
+  /** Compiles the code blocks. Without it, the pages have no types. */
+  readonly codeCheck?: CodeCheck;
 }
 
 /** Everything that the server needs to render the pages. */
@@ -29,6 +34,9 @@ export interface Site {
 }
 
 export interface PassContext {
+  readonly repoRoot: string;
+  readonly version: string;
+  readonly codeCheck?: CodeCheck;
   readonly baseUrl: string;
   /** Folder of the Markdown files, as messages name it. */
   readonly contentDir: string;
@@ -55,10 +63,16 @@ export type Pass = (
 ) => readonly Page[] | Promise<readonly Page[]>;
 
 /**
- * The passes after the front matter and the tokens, in order. The type check of the code blocks,
- * the diagrams, the Markdown copies and the search index each become an entry.
+ * The passes after the front matter and the tokens, in order. The diagrams, the Markdown copies and
+ * the search index each become an entry.
  */
-const PASSES: readonly Pass[] = [checkRoles, resolveLinks, readParts, listReplacedPages];
+const PASSES: readonly Pass[] = [
+  checkRoles,
+  resolveLinks,
+  prepareCode,
+  readParts,
+  listReplacedPages,
+];
 
 const CONTENT_DIR = 'docs/content';
 const CONTENTS_FILE = `${CONTENT_DIR}/_data/contents.json`;
@@ -67,11 +81,14 @@ const COVERAGE_FILE = `${CONTENT_DIR}/_data/coverage.json`;
 
 /** Read `docs/content/` and run every pass. An error names the file and the line. */
 export async function readSite(options: SiteOptions): Promise<Site> {
-  const { repoRoot, baseUrl, preview, tokens } = options;
+  const { repoRoot, baseUrl, preview, tokens, testPages, codeCheck } = options;
   const read = (path: string) => Deno.readTextFile(join(repoRoot, path));
   const contents = await read(CONTENTS_FILE);
   const planned = await read(PLANNED_FILE);
   const context: PassContext = {
+    repoRoot,
+    version: tokens.version,
+    codeCheck,
     baseUrl,
     contentDir: CONTENT_DIR,
     contents: {
@@ -87,13 +104,18 @@ export async function readSite(options: SiteOptions): Promise<Site> {
     plannedLine: (key) => lineWith(planned, `"${key}":`),
     problems: new Problems(),
   };
-  let pages = await readPages(repoRoot, tokens, context.problems);
+  const folders = [CONTENT_DIR, ...(testPages ? [testPages] : [])];
+  let pages: readonly Page[] = (await Promise.all(
+    folders.map((folder) => readPages(repoRoot, folder, tokens, context.problems)),
+  )).flat();
   context.problems.stopIfAny();
   for (const pass of PASSES) {
     pages = await pass(pages, context);
     context.problems.stopIfAny();
   }
-  const sections = readContents(pages, context);
+  // The pages of the tests stay out of the contents list.
+  const listed = pages.filter(({ file }) => !testPages || !file.startsWith(testPages));
+  const sections = readContents(listed, context);
   context.problems.stopIfAny();
   return {
     baseUrl,
@@ -112,10 +134,11 @@ function lineWith(source: string, text: string): number {
 
 async function readPages(
   repoRoot: string,
+  folder: string,
   tokens: VersionTokens,
   problems: Problems,
 ): Promise<readonly Page[]> {
-  const contentDir = join(repoRoot, CONTENT_DIR);
+  const contentDir = join(repoRoot, folder);
   const pages: Page[] = [];
   for (const path of await findMarkdown(contentDir)) {
     const file = relative(repoRoot, path).replaceAll('\\', '/');

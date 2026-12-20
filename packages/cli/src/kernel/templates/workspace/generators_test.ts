@@ -340,9 +340,9 @@ Deno.test('generateDenoJson expands copied workspace packages in stable order', 
   assertEquals(result.workspace.slice(3, 8), [
     './packages/ai',
     './packages/aspire',
+    './packages/charts',
     './packages/cli',
     './packages/config',
-    './packages/cron',
   ]);
   assertEquals(
     result.workspace[result.workspace.length - 1],

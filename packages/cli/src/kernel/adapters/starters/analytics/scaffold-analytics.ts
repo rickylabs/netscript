@@ -4,17 +4,24 @@ import { ANALYTICS_STARTER } from '../../../domain/scaffold/starters.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync } from '../../templates/template-asset.ts';
-import { replaceOnce, replaceSection, replaceToEnd } from '../edit-source.ts';
+import { replaceToEnd } from '../edit-source.ts';
 import { agentGuide, projectGuide } from '../shared/guides.ts';
 import { reportFiles } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
+import {
+  examplePages,
+  pageState,
+  styled,
+  workspaceFiles,
+  workspaceNavigation,
+} from '../shared/workspace.ts';
 import {
   openStarterProject,
   starterConfiguration,
   starterVariables,
   type StarterWriterPorts,
 } from '../starter-project.ts';
-import { analyticsFiles, unusedFiles } from './analytics-files.ts';
+import { analyticsFiles } from './analytics-files.ts';
 
 /** Components of the registry that the analytics app uses next to the ones of every app. */
 const UI_COMPONENTS = [['button-group', 'ButtonGroup'], ['item', 'Item']] as const;
@@ -28,11 +35,12 @@ export async function scaffoldAnalytics(
   const { app, patch } = project;
   const service = ANALYTICS_STARTER.service.name;
 
-  await project.remove(unusedFiles(options.appName));
+  await project.remove(examplePages(options.appName, ANALYTICS_STARTER.service));
   await project.addComponents(UI_COMPONENTS);
   await project.render([
     ...signInFiles(options.appName, service),
     ...reportFiles(options.appName),
+    ...workspaceFiles(options.appName),
     ...analyticsFiles(options.appName, options.dbEngine),
   ], {
     ...starterVariables(options, service),
@@ -54,52 +62,35 @@ export async function scaffoldAnalytics(
         '/contracts/v1',
       ),
     }));
-  await patch(`${app}/utils.ts`, pageState);
+  await patch(
+    `${app}/utils.ts`,
+    (source) =>
+      pageState(source, {
+        service,
+        types: ['Account', 'Site', 'WorkspaceMembership'],
+        fields: STATE,
+      }),
+  );
   await patch(`${app}/vite.config.ts`, localServer);
-  await patch(`${app}/navigation.ts`, navigation);
+  await patch(`${app}/navigation.ts`, (source) => workspaceNavigation(source, LINKS));
   await patch(
     `${app}/client.ts`,
-    (source) => `${source}import './assets/sign-in.css';\nimport './assets/analytics.css';\n`,
+    (source) => styled(source, 'analytics'),
   );
   await patch(`${app}/AGENTS.md`, (source) => agentGuide(source, AGENT_FILES, EXTEND));
   await patch('README.md', projectGuide);
   return await project.finish();
 }
 
-/** The middleware of the pages finds the person, the workspace and the site. */
-function pageState(source: string): string {
-  return replaceOnce(
-    replaceOnce(
-      source,
-      "import type { AppTheme } from '@app/lib/theme.ts';\n",
-      "import type { AppTheme } from '@app/lib/theme.ts';\n" +
-        'import type {\n  Account,\n  Site,\n  WorkspaceMembership,\n' +
-        "} from '../../contracts/versions/v1/analytics.contract.ts';\n",
-    ),
-    'export interface State {\n',
-    'export interface State {\n' +
-      '  /** The person who is signed in. Every page under `/workspaces` has one. */\n' +
-      '  account?: Account;\n' +
-      '  /** The open workspace with its sites, on every page under its address. */\n' +
-      '  workspace?: WorkspaceMembership;\n  sites?: readonly Site[];\n' +
-      '  /** The open site, on every page under its address. */\n  site?: Site;\n',
-  );
-}
+/** The middleware of the pages finds them. */
+const STATE = '  /** The person who is signed in. Every page under `/workspaces` has one. */\n' +
+  '  account?: Account;\n' +
+  '  /** The open workspace with its sites, on every page under its address. */\n' +
+  '  workspace?: WorkspaceMembership;\n  sites?: readonly Site[];\n' +
+  '  /** The open site, on every page under its address. */\n  site?: Site;\n';
 
 /** The pages of a workspace are in `lib/workspace-navigation.ts`, because their links have names. */
-function navigation(source: string): string {
-  const linked = replaceSection(
-    source,
-    "  { href: appRoutes.dashboard.href(), label: 'Overview'",
-    "  { href: appRoutes.design.href(), label: 'Design'",
-    "  { href: appRoutes.workspaces.href(), label: 'Workspaces', match: 'exact' },\n",
-  );
-  return replaceOnce(
-    replaceOnce(linked, '`/examples/crud`', '`/design/tokens`'),
-    '  appRoutes.signIn.href(),\n];',
-    '  appRoutes.signIn.href(),\n  appRoutes.inbox.href(),\n  appRoutes.health.href(),\n];',
-  );
-}
+const LINKS = "  { href: appRoutes.workspaces.href(), label: 'Workspaces', match: 'exact' },\n";
 
 const AGENT_FILES = [
   [

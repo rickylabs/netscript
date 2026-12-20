@@ -7,6 +7,7 @@ export function RankedList({ title, what, measure, rows, none }: List) {
   return (
     <ReportSection title={title}>
       <ResponsiveTable
+        layout='row'
         class='report-rank'
         caption={title}
         captionHidden

@@ -34,9 +34,9 @@ function contentsOf(files: Record<string, string>): string {
 /** Read a site whose files are given by their path under `docs/content/`. */
 export async function read(
   files: Record<string, string>,
-  options: Partial<SiteOptions> = {},
+  options: Partial<SiteOptions> | ((repoRoot: string) => Partial<SiteOptions>) = {},
 ): Promise<Site> {
-  const repoRoot = await Deno.makeTempDir({ prefix: 'netscript-docs-test-' });
+  const repoRoot = await Deno.realPath(await Deno.makeTempDir({ prefix: 'netscript-docs-test-' }));
   try {
     const all = {
       '_data/contents.json': contentsOf(files),
@@ -54,7 +54,7 @@ export async function read(
       baseUrl: 'https://example.com/docs/preview/',
       preview: true,
       tokens: TOKENS,
-      ...options,
+      ...(typeof options === 'function' ? options(repoRoot) : options),
     });
   } finally {
     await Deno.remove(repoRoot, { recursive: true });

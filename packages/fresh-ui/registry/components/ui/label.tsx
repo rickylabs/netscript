@@ -2,7 +2,7 @@
  * @component Label
  * @layer 2
  * @depends theme-seed
- * @description Accessible form label with optional required-state styling.
+ * @description Label of a form field. It can mark the field as required or optional.
  */
 
 import type { LabelHTMLAttributes, VNode } from 'preact';
