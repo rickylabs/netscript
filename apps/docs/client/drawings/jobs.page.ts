@@ -23,7 +23,7 @@ export const page: Page = {
     {
       name: 'Retries',
       text:
-        '<p>The worker retries a failed attempt {fail} after a backoff {again}. This job waits 1, 2 and 4 seconds. After four failed attempts the worker moves it to the dead letter queue {dead}.</p><p>The default policy is three retries with a fixed delay of 1 second.</p>',
+        '<p>The worker retries a failed attempt {fail} after a wait {again}. This job sets exponential backoff: it waits 1, 2 and 4 seconds. After four failed attempts the worker moves it to the dead letter queue {dead}.</p><p>The default policy is three retries with a fixed delay of 1 second.</p>',
       goals: [
         'Stop the mail server and see an attempt fail {fail}',
         'Start the mail server and see the retry succeed {done}',
