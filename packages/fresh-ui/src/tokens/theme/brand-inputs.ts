@@ -4,10 +4,20 @@ import { type CatalogFont, findCatalogFont, THEME_FONT_IDS } from './font-catalo
 import {
   type BrandRadiusPreset,
   isThemeGray,
+  THEME_BORDER_PRESETS,
+  THEME_CORNER_PRESETS,
+  THEME_DENSITY_PRESETS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_LINE_PRESETS,
+  THEME_SHADOW_PRESETS,
   THEME_TINT_LEVELS,
+  type ThemeBorderPreset,
+  type ThemeCornerPreset,
+  type ThemeDensityPreset,
   type ThemeGroundPreset,
+  type ThemeLinePreset,
+  type ThemeShadowPreset,
   type ThemeTintLevel,
 } from './theme-contract.ts';
 
@@ -170,6 +180,64 @@ export function parseCatalogFontOption(
   if (found) return found;
   throw new Error(
     `Invalid ${option} "${raw}": expected one of ${THEME_FONT_IDS.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize a corner-radius option (`--corners`, `--card-corners`, `--button-corners`, `--field-corners`). */
+export function parseCornerOption(
+  raw: string,
+  option: '--corners' | '--card-corners' | '--button-corners' | '--field-corners' = '--corners',
+): ThemeCornerPreset {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_CORNER_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeCornerPreset;
+  }
+  throw new Error(
+    `Invalid ${option} "${raw}": expected one of ${THEME_CORNER_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize a `--density` preset. */
+export function parseDensityOption(raw: string): ThemeDensityPreset {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_DENSITY_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeDensityPreset;
+  }
+  throw new Error(
+    `Invalid --density "${raw}": expected one of ${THEME_DENSITY_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize a `--shadows` preset. */
+export function parseShadowOption(raw: string): ThemeShadowPreset {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_SHADOW_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeShadowPreset;
+  }
+  throw new Error(
+    `Invalid --shadows "${raw}": expected one of ${THEME_SHADOW_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize a `--borders` preset. */
+export function parseBorderOption(raw: string): ThemeBorderPreset {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_BORDER_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeBorderPreset;
+  }
+  throw new Error(
+    `Invalid --borders "${raw}": expected one of ${THEME_BORDER_PRESETS.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize a `--lines` preset. */
+export function parseLineOption(raw: string): ThemeLinePreset {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_LINE_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeLinePreset;
+  }
+  throw new Error(
+    `Invalid --lines "${raw}": expected one of ${THEME_LINE_PRESETS.join(', ')}.`,
   );
 }
 
