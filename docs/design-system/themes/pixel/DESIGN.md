@@ -289,8 +289,8 @@ components:
 ## Layout
 
 - **Frame.** 1280×1537. Top bar 64 (`surface-raised`, padding 0 40, gap 32): banded "N" mark plus
-  the store name in capitals, five uppercase nav items with a 4px indicator, search field 260×40, a pixel bell, a
-  32px identicon. A 10px band stripe sits below.
+  the store name in capitals, five uppercase nav items with a 4px indicator, search field 260×40, a
+  pixel bell, a 32px identicon. A 10px band stripe sits below.
 - **Content.** Padding 40 sides, 40 top, 48 bottom; sections 32 apart. Header: breadcrumb, title,
   description, then Export and New order (40 tall).
 - **KPI strip.** One 1200×204 panel framed in `frame-ink`, split into four 300px cells by `border`
@@ -442,5 +442,5 @@ Build stepped corners as `clip-path: polygon()` notches (4px on 40px keys, 2px o
 - **8bitcn/ui** (MIT): stepped borders.
 - **Ore UI** (minecraft.wiki/w/Ore_UI): component physics only (lips, pressed keys, recessed
   inputs). Not copied: Mojang fonts, textures, the green/stone palette and logos.
-- **Invented fixture content:** the sample store and its banded N mark, every name, email, identicon and
-  order, the KPI block-chart series, "Edited by Maya Rossi · 2 min ago", the fulfilment steps.
+- **Invented fixture content:** the sample store and its banded N mark, every name, email, identicon
+  and order, the KPI block-chart series, "Edited by Maya Rossi · 2 min ago", the fulfilment steps.

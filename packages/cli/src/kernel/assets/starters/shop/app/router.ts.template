@@ -10,6 +10,12 @@ const designRoute = (page: string) =>
 
 export const appRoutes = {
   home: routes.$route,
+  catalogue: routes.products.$route,
+  product: routes.products.$slug.$route,
+  cart: routes.cart.$route,
+  checkout: routes.checkout.$route,
+  purchases: routes.orders.$route,
+  purchase: routes.orders.$token.$route,
   signIn: routes.signIn.$route,
   signOut: routes.signOut.$route,
   inbox: routes.inbox.$route,

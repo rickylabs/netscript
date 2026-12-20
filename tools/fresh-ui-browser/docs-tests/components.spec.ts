@@ -694,6 +694,154 @@ test(
   },
 );
 
+test('the first screen is finished HTML, and its first use keeps its elements', async ({ browser, page }) => {
+  const scripts: string[] = [];
+  page.on('request', (request) => {
+    if (/\/(?:live|overview)-[^/]+\.js$/.test(request.url())) scripts.push(request.url());
+  });
+  const frame = page.frameLocator('[data-component-preview]');
+  const root = frame.locator('html');
+  const screen = frame.locator('#preview');
+  await page.goto('create/');
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  const content = () =>
+    screen.evaluate((node) => [node.querySelectorAll('*').length, node.textContent]);
+  const finished = await content();
+  await frame.getByRole('heading', { level: 1 }).evaluate((node) =>
+    node.setAttribute('data-kept', '')
+  );
+  // A theme is a stylesheet, so it needs no component code.
+  await page.locator('input[name="preset"]').fill('studio-cloud');
+  await page.getByRole('button', { name: 'Open code' }).click();
+  await expect(root).toHaveAttribute('data-flavor', 'cloud');
+  expect(scripts).toEqual([]);
+  await expect(root).not.toHaveAttribute('data-preview-live');
+
+  await frame.getByRole('heading', { level: 1 }).hover();
+  await expect(root).toHaveAttribute('data-preview-live', 'true');
+  expect(scripts.length).toBeGreaterThan(0);
+  expect(await content()).toEqual(finished);
+  await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
+
+  // A click that comes before the components waits for them.
+  await page.reload();
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  await frame.locator('.nw-search').evaluate((node) => (node as HTMLElement).click());
+  await expect(root).toHaveAttribute('data-preview-ready', 'command');
+
+  // Another first screen replaces the finished one.
+  await page.goto('assets/fresh-ui/screens/?component=orders');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+  await expect(page.locator('#preview .nw-app')).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders');
+
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL: page.url() });
+  const plain = await context.newPage();
+  await plain.goto(new URL('./', page.url()).href);
+  await expect(plain.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+  await context.close();
+});
+
+test('an early click on an icon arrives once, when its button works', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  await page.route('**/js/live-*.js', async (route) => {
+    await held;
+    await route.continue();
+  });
+  // The pointer is over the screen before its theme is there. The theme does not wait for the rest.
+  await page.route('**/presets.json', async (route) => {
+    await page.getByRole('heading', { level: 1 }).dispatchEvent('pointerover');
+    await route.continue();
+  });
+  await page.goto('assets/fresh-ui/screens/?component=overview');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  const arrived = await page.evaluateHandle(() => {
+    const names: (string | null | undefined)[] = [];
+    document.addEventListener(
+      'click',
+      (event) =>
+        names.push((event.target as Element).closest('button')?.getAttribute('aria-label')),
+    );
+    return names;
+  });
+  const icon = page.getByRole('button', { name: 'Settings' }).locator('svg');
+  const click = () => icon.dispatchEvent('click');
+  await click();
+  await click();
+  expect(await arrived.jsonValue()).toEqual([]);
+  release();
+  await expect(page.locator('html')).toHaveAttribute('data-preview-live', 'true');
+  await expect.poll(() => arrived.jsonValue()).toEqual(['Settings']);
+  await click();
+  expect(await arrived.jsonValue()).toEqual(['Settings', 'Settings']);
+});
+
+test('the first screen works without the files that come later', async ({ page }) => {
+  const screens = 'assets/fresh-ui/screens/?component=overview';
+  const root = page.locator('html');
+  const title = page.getByRole('heading', { level: 1 });
+  // The default look needs no script, also in dark mode.
+  await page.route('**/js/preview.js', (route) => route.abort());
+  await page.goto(screens + '&scheme=dark');
+  await expect(title).toBeVisible();
+  await expect(root).toHaveAttribute('data-scheme', 'dark');
+  await expect(root).not.toHaveAttribute('data-preview-wait');
+  await page.unroute('**/js/preview.js');
+
+  // A theme that does not load leaves the default theme.
+  await page.route('**/presets/studio-cloud.css', (route) => route.abort());
+  await page.goto(screens + '&theme=studio-cloud');
+  await expect(title).toBeVisible();
+  await expect(page.locator('#preview-tokens')).toHaveCount(1);
+  await page.unroute('**/presets/studio-cloud.css');
+
+  // Without the components, themes still work, and the next use tries again.
+  const frame = page.frameLocator('[data-component-preview]');
+  const preview = frame.locator('html');
+  await page.route('**/js/live-*.js', (route) => route.abort());
+  await page.goto('create/');
+  await expect(preview).toHaveAttribute('data-preview-ready', 'overview');
+  const failed = page.waitForEvent('requestfailed');
+  await frame.getByRole('heading', { level: 1 }).dispatchEvent('pointerover');
+  await failed;
+  await page.locator('input[name="preset"]').fill('studio-cloud');
+  await page.getByRole('button', { name: 'Open code' }).click();
+  await expect(preview).toHaveAttribute('data-flavor', 'cloud');
+  await expect(preview).not.toHaveAttribute('data-preview-live');
+  // A screen that does not load leaves the one on the page, and the next theme still applies.
+  await pick(page, 'screen', 'orders');
+  await expect(page.locator('[data-builder-status]')).toContainText('did not load');
+  await pick(page, 'theme', 'studio-workshop');
+  await expect(preview).toHaveAttribute('data-flavor', 'workshop');
+  await expect(frame.getByRole('heading', { level: 1 })).toHaveText('Overview');
+  await pick(page, 'screen', 'overview');
+  await pick(page, 'theme', 'studio-cloud');
+  await page.unroute('**/js/live-*.js');
+  await frame.getByRole('heading', { level: 1 }).dispatchEvent('pointerover');
+  await expect(preview).toHaveAttribute('data-preview-live', 'true');
+  await expect(preview).toHaveAttribute('data-flavor', 'cloud');
+});
+
+test('a shared theme does not show the default theme first', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => release = resolve);
+  await page.route('**/presets/studio-cloud.css', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto('create/?preset=ns2_studio-cloud', { waitUntil: 'commit' });
+  const frame = page.frameLocator('[data-component-preview]');
+  const root = frame.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  await expect(root).toHaveAttribute('data-preview-wait', 'builder');
+  expect(await frame.locator('#preview').evaluate((node) => getComputedStyle(node).visibility))
+    .toBe('hidden');
+  release();
+  await expect(frame.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(root).toHaveAttribute('data-flavor', 'cloud');
+});
+
 test('builder initial requests obey payload budgets and defer the catalog, codec and unrelated previews', async ({ page }) => {
   const responses = new Map<string, BrowserResponse>();
   const requests: string[] = [];
@@ -724,10 +872,12 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
     requests.some((url) => /\/(?:brand|preset|code-block|markdown|message)-[^/]+\.js$/.test(url)),
   )
     .toBe(false);
-  const measured = async (kind: 'builderJavaScript' | 'builderPresets') => {
+  const measured = async (
+    kind: 'builderJavaScript' | 'previewJavaScript' | 'builderPresets',
+  ) => {
     const assets = await Promise.all(
       [...responses].filter(([url]) =>
-        kind === 'builderJavaScript' ? url.endsWith('.js') : url.endsWith('/presets.json')
+        kind === 'builderPresets' ? url.endsWith('/presets.json') : url.endsWith('.js')
       ).map(([, response]) => response.body()),
     );
     expect(assets.length).toBeGreaterThan(0);
@@ -747,6 +897,12 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   };
   await measured('builderJavaScript');
   await measured('builderPresets');
+  expect(requests.some((url) => /\/live-[^/]+\.js$/.test(url))).toBe(false);
+  responses.clear();
+  await page.frameLocator('[data-component-preview]').getByRole('heading', { level: 1 }).hover();
+  await expect(page.frameLocator('[data-component-preview]').locator('html'))
+    .toHaveAttribute('data-preview-live', 'true');
+  await measured('previewJavaScript');
   // The normal shared-link entry must stay small as well as a fresh /create navigation.
   await expect(page).toHaveURL(/[?&]preset=ns2_/);
   responses.clear();

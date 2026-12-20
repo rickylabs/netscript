@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img">
+<title>Ring-shaped pendant light</title>
+<path fill="#d6d3cc" d="M0 0h800v1000H0z"/>
+<rect x="340" y="0" width="120" height="26" fill="#3a3a38"/><rect x="396" y="26" width="8" height="330" fill="#3a3a38"/><path fill="none" stroke="#3a3a38" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M400 356 L232 520 M400 356 L568 520 M400 356 L400 452"/><ellipse cx="400" cy="540" rx="212" ry="66" fill="none" stroke="#3a3a38" stroke-width="44"/><ellipse cx="400" cy="552" rx="210" ry="66" fill="none" stroke="#ffdfa6" stroke-width="22"/><ellipse cx="400" cy="548" rx="210" ry="66" fill="none" stroke="#fff3d9" stroke-width="8"/><circle cx="400" cy="356" r="9" fill="#3a3a38"/>
+</svg>

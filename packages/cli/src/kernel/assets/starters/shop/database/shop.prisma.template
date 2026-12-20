@@ -28,6 +28,8 @@ model Product {
   name        String
   description String
   category    String
+  // The address of a picture: a file in `static` of the web app, or a full address.
+  image       String?
   seller      Seller           @relation(fields: [sellerId], references: [id])
   variants    ProductVariant[]
 
@@ -46,8 +48,11 @@ model ProductVariant {
   // Units that can still be sold.
   stock     Int
   position  Int         @default(0)
+  // A picture of this variant. Without one, the shop shows the picture of the product.
+  image     String?
   product   Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   lines     OrderLine[]
+  checkouts CheckoutLine[]
 
   @@index([productId])
 }
@@ -62,10 +67,53 @@ model Customer {
   groups  OrderGroup[]
 }
 
-/// One checkout with one payment in one currency. It has one order for each seller in the cart.
+/// A cart on its way to an order. The saga in `sagas/checkout` takes it from step to step.
+model Checkout {
+  id        Int            @id @default(autoincrement())
+  // A random UUID from the caller. A repeated request with the same token changes nothing.
+  // It is also the address of the order page, so treat it as a secret of the customer.
+  token     String         @unique
+  // open, reserved, paid, placed, or cancelling and cancelled. The contract lists the values.
+  status    String         @default("open")
+  // Why the checkout did not become an order, in words for the customer.
+  problem   String?
+  email     String
+  name      String
+  address   String
+  country   String
+  currency  String
+  amount    Int
+  // What the payment form returned. The payment provider understands it.
+  method    String
+  // The payment at the provider.
+  payment   String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  lines     CheckoutLine[]
+
+  @@index([status, updatedAt])
+}
+
+/// Keeps the price that the customer saw.
+model CheckoutLine {
+  checkoutId Int
+  variantId  Int
+  quantity   Int
+  unitPrice  Int
+  checkout   Checkout       @relation(fields: [checkoutId], references: [id], onDelete: Cascade)
+  variant    ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@id([checkoutId, variantId])
+}
+
+/// One purchase with one payment in one currency. It has one order for each seller in the cart.
 model OrderGroup {
   id              Int      @id @default(autoincrement())
+  // The token of the checkout. It is unique, so a checkout cannot create two purchases.
+  token           String   @unique
   customerId      Int
+  // The payment at the provider. An order that waits for its payment has none.
+  payment         String?
   currency        String
   amount          Int
   shippingName    String

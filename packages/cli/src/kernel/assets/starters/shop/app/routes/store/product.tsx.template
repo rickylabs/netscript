@@ -1,0 +1,153 @@
+/** One product. Each variant has its own address, so the page works without JavaScript. */
+import { Button, FormField, Select } from '@app/components/ui/mod.ts';
+import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { loadProduct, storeHeader } from '@app/lib/storefront.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import type { CatalogueProduct } from '../../../../contracts/versions/v1/shop.contract.ts';
+import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
+import { ProductGrid, ProductPicture } from '../(_components)/store-products.tsx';
+
+type Variant = CatalogueProduct['variants'][number];
+
+/** Say how many units are left only when there are few. */
+function availability({ available }: Variant): string {
+  if (available === 0) return 'Sold out';
+  return available <= 5 ? `Only ${available} left` : 'In stock';
+}
+
+function ProductDetails(
+  { product, selected, locale }: {
+    product: CatalogueProduct;
+    selected: Variant;
+    locale?: string;
+  },
+) {
+  const address = appRoutes.product.href({ path: { slug: product.slug } });
+  return (
+    <div class='store-product'>
+      <ProductPicture
+        image={selected.image ?? product.image}
+        name={`${product.name}, ${selected.name}`}
+        eager
+      />
+      <div>
+        <a class='store-muted' href={`${appRoutes.catalogue.href()}?${new URLSearchParams({ category: product.category })}`}>
+          {product.category}
+        </a>
+        <h1>{product.name}</h1>
+        <p class='store-product__price'>
+          {scaffoldAmount(selected.price, product.currency, locale)}
+        </p>
+        <p>{product.description}</p>
+        {product.variants.length > 1 && (
+          <nav class='store-variants' aria-label='Variants'>
+            {product.variants.map((variant) => (
+              <a
+                key={variant.id}
+                href={`${address}?variant=${variant.id}`}
+                aria-current={variant.id === selected.id ? 'true' : undefined}
+                data-sold-out={variant.available === 0}
+              >
+                {variant.name}
+                {variant.available === 0 && <span class='workspace-sr-only'>(sold out)</span>}
+              </a>
+            ))}
+          </nav>
+        )}
+        <form method='post' action={appRoutes.cart.href()} f-client-nav={false}>
+          <input type='hidden' name='mode' value='add' />
+          <input type='hidden' name='variant' value={selected.id} />
+          {selected.available > 0 && (
+            <FormField name='quantity' label='Quantity'>
+              <Select
+                id='quantity'
+                name='quantity'
+                options={Array.from({ length: selected.available }, (_, index) => ({
+                  value: String(index + 1),
+                  label: String(index + 1),
+                }))}
+              />
+            </FormField>
+          )}
+          <Button type='submit' size='lg' disabled={selected.available === 0}>
+            {selected.available === 0 ? 'Sold out' : 'Add to cart'}
+          </Button>
+        </form>
+        <dl class='store-facts'>
+          <div>
+            <dt>Availability</dt>
+            <dd>{availability(selected)}</dd>
+          </div>
+          <div>
+            <dt>Sold by</dt>
+            <dd>{product.seller}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+interface ProductProps {
+  readonly header: ReturnType<typeof storeHeader>;
+  readonly result: Awaited<ReturnType<typeof loadProduct>>;
+  readonly variant: number;
+  readonly locale?: string;
+}
+
+function ProductPage({ header, result, variant, locale }: ProductProps) {
+  if (result.state === 'unavailable') return <StoreFrame header={header}><StoreUnavailable /></StoreFrame>;
+  if (result.state === 'missing') {
+    return (
+      <StoreFrame header={header}>
+        <StoreNotice
+          heading='This product does not exist'
+          action={<Button type='link' href={appRoutes.catalogue.href()}>See all products</Button>}
+        >
+          The shop does not sell it any more, or the address is wrong.
+        </StoreNotice>
+      </StoreFrame>
+    );
+  }
+  const { product, others } = result.data;
+  // Without a choice, show the first variant that can be ordered.
+  const selected = product.variants.find(({ id }) => id === variant) ??
+    product.variants.find(({ available }) => available > 0) ?? product.variants[0]!;
+  return (
+    <StoreFrame header={header} current='catalogue'>
+      <ProductDetails product={product} selected={selected} locale={locale} />
+      {others.length > 0 && (
+        <section class='store-section'>
+          <header>
+            <h2>More from {product.category}</h2>
+          </header>
+          <ProductGrid products={others} locale={locale} />
+        </section>
+      )}
+    </StoreFrame>
+  );
+}
+
+export const productPage = definePage().withRoute(appRoutes.product)
+  .withLayer('product', ProductPage, {
+    loader: (ctx) => ({
+      header: storeHeader(ctx.req),
+      result: (ctx.data as { result: ProductProps['result'] }).result,
+      variant: Number(ctx.url.searchParams.get('variant')),
+      locale: scaffoldLocale(ctx.req),
+    }),
+  })
+  .withMeta(({ layerData }) => {
+    const result = layerData.product?.result;
+    const name = result?.state === 'ready' ? result.data.product.name : 'Product';
+    return { title: `${name} | {{projectName}}` };
+  })
+  .withLayout((slots) => slots.product())
+  .withHandler('GET', async (ctx) => {
+    const result = await loadProduct(ctx.req, ctx.params.slug ?? '');
+    return { data: { result }, status: result.state === 'missing' ? 404 : 200 };
+  })
+  .build();
+export const { handler, default: page } = productPage;
+export { page as default };

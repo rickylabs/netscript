@@ -65,7 +65,14 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 six icons in the default set, the navigation and search slots of the sidebar and the
   //   figure change on the overview screen: browser-measured 39,080 gzip together with the theme
   //   code; raised to 39,200.
-  builderJavaScript: { raw: 120_000, gzip: 39_200 },
+  // + The first screen is HTML from the site build. Preact, the icon sets and the components of the
+  //   screen moved from the first load to `previewJavaScript`, so this ceiling went down from
+  //   120,000 raw / 38,600 gzip.
+  builderJavaScript: { raw: 26_000, gzip: 9_000 },
+  // Loads at the first use of the preview: Preact, the icon sets and the default screen.
+  previewJavaScript: { raw: 120_000, gzip: 38_600 },
+  // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.
+  finishedScreen: { raw: 40_000, gzip: 6_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 

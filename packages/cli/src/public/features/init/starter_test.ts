@@ -111,8 +111,9 @@ Deno.test('init creates the complete shop under its current and its earlier name
 
     const schema = await read('database/sqlite/schema/schema.prisma');
     const models = ['Seller', 'Product', 'ProductVariant', 'Customer', 'OrderGroup', 'Order'];
+    const checkout = ['Checkout', 'CheckoutLine'];
     const accounts = ['SellerMember', 'AuthUser', 'AuthSession', 'AuthAccount', 'AuthVerification'];
-    for (const model of [...models, 'OrderLine', ...accounts]) {
+    for (const model of [...models, 'OrderLine', ...checkout, ...accounts]) {
       assertEquals(schema.split(`model ${model} {`).length, 2, `One model ${model} is expected`);
     }
     // Every page of the back office is behind the middleware that asks for a sign-in.
@@ -128,13 +129,26 @@ Deno.test('init creates the complete shop under its current and its earlier name
       'api/assistant/chat.ts',
       'api/assistant/chat/[sessionId].ts',
       'api/assistant/mcp.ts',
+      'cart.tsx',
+      'checkout.tsx',
       'health.tsx',
       'inbox.tsx',
-      'index.ts',
+      'index.tsx',
+      'orders/[token].tsx',
+      'orders/index.tsx',
+      'products/[slug].tsx',
+      'products/index.tsx',
       'sign-in.tsx',
       'sign-out.ts',
     ]);
     assertStringIncludes(await read('apps/portal/routes/admin/_middleware.ts'), 'account?.seller');
+    // The activity belongs to one seller, for the writer and for the reader.
+    const activity = '`/shop/sellers/${sellerId}/activity`';
+    assertStringIncludes(await read('services/shop/src/adapters/record-activity.ts'), activity);
+    assertStringIncludes(
+      await read('apps/portal/lib/scaffold-plugin-capabilities.ts'),
+      activity,
+    );
     const order = await read('apps/portal/routes/admin/orders/[id].tsx');
     assertStringIncludes(order, 'OrderFulfilment');
     // The shop has its own pages, so the app does not ship the example pages of the scaffold.

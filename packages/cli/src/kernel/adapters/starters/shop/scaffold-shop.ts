@@ -115,9 +115,15 @@ export async function scaffoldShop(
   );
   for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
   await patch(`${app}/lib/scaffold-capabilities.ts`, signInCapability);
+  await patch(`${app}/lib/scaffold-plugin-capabilities.ts`, sellerOverview);
+  await patch('services/shop/src/domain/record-activity.ts', sellerRecord);
+  await patch('services/shop/src/adapters/record-activity.ts', sellerActivity);
   await patch(
     `${app}/client.ts`,
-    (source) => source + "\nimport './assets/shop.css';\nimport './assets/assistant.css';\n",
+    (source) =>
+      `${source}\n${
+        ['shop', 'store', 'assistant'].map((name) => `import './assets/${name}.css';\n`).join('')
+      }`,
   );
   await patch(`${app}/navigation.ts`, navigation);
   await patch(`${app}/routes/_layout.tsx`, layout);
@@ -304,6 +310,73 @@ function signInCapability(source: string): string {
   );
 }
 
+/** A change of an order belongs to the seller of the order. */
+function sellerRecord(source: string): string {
+  return replaceOnce(
+    source,
+    '  readonly reference: string;\n',
+    '  readonly reference: string;\n  readonly sellerId: number;\n',
+  );
+}
+
+/** Every seller has its own activity stream, so no seller reads the orders of another one. */
+function sellerActivity(source: string): string {
+  const edits = [
+    [
+      "const RECORD_ACTIVITY_PATH = '/scaffold/shop/records';",
+      'const activityPath = (sellerId: number) => `/shop/sellers/${sellerId}/activity`;',
+    ],
+    ['let producer: ReturnType<', 'const producers = new Map<number, ReturnType<'],
+    ['>> | undefined;', '>>>();'],
+    [
+      'if (producer?.closed) producer = undefined;\n        producer ??= createServiceStreamProducer({',
+      'const open = producers.get(record.sellerId);\n' +
+      '        const producer = open && !open.closed ? open : createServiceStreamProducer({',
+    ],
+    ['RECORD_ACTIVITY_PATH,', 'activityPath(record.sellerId),'],
+    [
+      '        const receipt =',
+      '        producers.set(record.sellerId, producer);\n        const receipt =',
+    ],
+  ] as const;
+  return edits.reduce((result, [before, after]) => replaceOnce(result, before, after), source);
+}
+
+/** The overview shows the activity of one seller, and no order numbers of the others. */
+function sellerOverview(source: string): string {
+  const edits = [
+    [
+      "import { scaffoldServiceClient } from './scaffold-service-context.ts';\n",
+      "import { scaffoldServiceClient } from './scaffold-service-context.ts';\n" +
+      "import { shopClient } from './shop.ts';\n",
+    ],
+    [
+      "const ACTIVITY_STREAM_PATH = '/scaffold/shop/records';",
+      'const activityPath = (sellerId: number) => `/shop/sellers/${sellerId}/activity`;',
+    ],
+    [
+      '        return { label: job.name, detail: latest?.progressMessage ?? (latest ? ',
+      '        // A progress message can name an order of another seller.\n' +
+      '        return { label: job.name, detail: (latest ? ',
+    ],
+    [
+      "    if (id === 'streams') {\n",
+      "    if (id === 'streams') {\n" +
+      "      if (!request) return { state: 'empty', description: 'Sign in to see the activity.' };\n" +
+      '      const { client, context } = shopClient(request);\n' +
+      '      const { seller } = await client.account.get(undefined, { context });\n' +
+      '      if (!seller) {\n' +
+      "        return { state: 'unauthorized', description: 'Only staff can see the activity.' };\n" +
+      '      }\n',
+    ],
+    [
+      'buildStreamUrl(ACTIVITY_STREAM_PATH, getServiceUrl(name))',
+      'buildStreamUrl(activityPath(seller.id), getServiceUrl(name))',
+    ],
+  ] as const;
+  return edits.reduce((result, [before, after]) => replaceOnce(result, before, after), source);
+}
+
 function accessSettings(source: string): string {
   return replaceOnce(
     replaceSection(
@@ -348,6 +421,9 @@ function agentGuide(source: string): string {
       'the guard of the back office, which finds the signed-in person',
     ],
     ['lib/shop.ts', 'typed calls from a page to the shop service and the plugins'],
+    ['lib/storefront.ts', 'what the storefront reads, and the start of a checkout'],
+    ['routes/products/[slug].tsx', 'a public page that works without JavaScript'],
+    ['routes/checkout.tsx', 'a form that keeps its values and shows an error at each field'],
     [
       'routes/admin/products.tsx',
       'a page with typed data, an unavailable state and an empty state',
@@ -371,8 +447,9 @@ function agentGuide(source: string): string {
     '## Copy versus delete',
     'Before finishing,',
     '## Extend the shop\n\n' +
-      'Change the contract first, then the use case in `services/shop/src/application/shop.ts`, its ' +
+      'Change the contract first, then the use case in `services/shop/src/application/`, its ' +
       'storage in `services/shop/src/adapters/`, and the page last. Every read of the back office ' +
-      'names the seller, so keep the seller in new queries. Money is an integer in minor units.\n\n',
+      'names the seller, so keep the seller in new queries. Money is an integer in minor units. ' +
+      'The steps of a checkout can run twice, so a new step must not have a second effect.\n\n',
   );
 }

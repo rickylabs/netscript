@@ -12,24 +12,18 @@ import {
   forgetEmail,
   isLocalHost,
   isLocalRequest,
-  isSameOrigin,
   pendingEmail,
   rememberEmail,
   sessionToken,
   startSession,
 } from './session.ts';
-import { callContext, shopClient } from './shop.ts';
+import { callContext, explain, problem, redirect, refuseForeign, shopClient } from './shop.ts';
 
 /** What the sign-in page shows. */
 export type SignInView =
   | { step: 'email'; email?: string; error?: string }
   | { step: 'code'; email: string; error?: string }
   | { step: 'no-access'; email: string };
-
-const problem = (error: unknown, key: 'status' | 'code' | 'message') =>
-  typeof error === 'object' && error !== null && key in error
-    ? (error as Record<typeof key, unknown>)[key]
-    : undefined;
 
 /** The person who is signed in. A session that ended is the same as no session. */
 export async function loadAccount(request: Request): Promise<Account | undefined> {
@@ -43,44 +37,33 @@ export async function loadAccount(request: Request): Promise<Account | undefined
   }
 }
 
-/** The page to open after sign-in. An address outside the back office is not accepted. */
-export function nextPage(request: Request): string {
+/** The page that the visitor asked for before the sign-in. Addresses of other sites do not count. */
+export function nextPage(request: Request): string | undefined {
   const { origin, searchParams } = new URL(request.url);
   const next = searchParams.get('next') ?? '';
-  if (!URL.canParse(next, origin)) return '/admin';
+  if (!URL.canParse(next, origin)) return undefined;
   const url = new URL(next, origin);
-  const inside = url.origin === origin && /^\/admin(\/|$)/.test(url.pathname);
-  return inside ? url.pathname + url.search : '/admin';
+  const known = url.origin === origin && /^\/(admin|orders)(\/|$)/.test(url.pathname);
+  return known ? url.pathname + url.search : undefined;
 }
-
-const redirect = (location: string, headers = new Headers()) => {
-  headers.set('location', location);
-  headers.set('cache-control', 'no-store');
-  return new Response(null, { status: 303, headers });
-};
 
 /** Show the step that the visitor has reached. */
 export async function openSignIn(request: Request): Promise<Response | SignInView> {
   // Show the form while the shop service starts. Sending it explains the problem.
   const account = await loadAccount(request).catch(() => undefined);
-  if (account?.seller) return redirect(nextPage(request));
-  if (account) return { step: 'no-access', email: account.email };
+  if (account) {
+    const next = nextPage(request) ?? (account.seller ? '/admin' : '/orders');
+    const closed = !account.seller && next.startsWith('/admin');
+    return closed ? { step: 'no-access', email: account.email } : redirect(next);
+  }
   const email = pendingEmail(request);
   return email ? { step: 'code', email } : { step: 'email' };
 }
 
-/** Explain a failed call in the words of the shop service, if it sent any. */
-function reason(error: unknown): string {
-  const known = ['RATE_LIMITED', 'SERVICE_UNAVAILABLE', 'VALIDATION_ERROR'];
-  const message = problem(error, 'message');
-  if (known.includes(String(problem(error, 'code'))) && typeof message === 'string') return message;
-  console.error('Sign-in failed', error);
-  return 'The shop does not answer. Try again in a moment.';
-}
-
 /** Handle a form of the sign-in page. */
 export async function submitSignIn(request: Request): Promise<Response | SignInView> {
-  if (!isSameOrigin(request)) return new Response('The request must come from this app.', { status: 403 });
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
   const form = await request.formData();
   const here = new URL(request.url);
   const headers = new Headers();
@@ -99,10 +82,11 @@ export async function submitSignIn(request: Request): Promise<Response | SignInV
       const session = await client.account.signIn({ email: waiting, code: code.data }, { context });
       startSession(request, headers, session);
     } catch (error) {
-      return { step: 'code', email: waiting, error: reason(error) };
+      return { step: 'code', email: waiting, error: explain(error) };
     }
     forgetEmail(headers);
-    return redirect(nextPage(request), headers);
+    // Without a wish, this page decides again: it knows now who the person is.
+    return redirect(nextPage(request) ?? here.pathname, headers);
   }
 
   const text = String(form.get('email') ?? '').trim();
@@ -111,14 +95,15 @@ export async function submitSignIn(request: Request): Promise<Response | SignInV
   try {
     await client.account.requestCode({ email: email.data }, { context });
   } catch (error) {
-    return { step: 'email', email: text, error: reason(error) };
+    return { step: 'email', email: text, error: explain(error) };
   }
   rememberEmail(request, headers, email.data);
   return redirect(here.pathname + here.search, headers);
 }
 
 export async function signOut(request: Request): Promise<Response> {
-  if (!isSameOrigin(request)) return new Response('The request must come from this app.', { status: 403 });
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
   if (sessionToken(request)) {
     const { client, context } = shopClient(request);
     // The browser forgets the session in any case. The session itself ends after seven days.

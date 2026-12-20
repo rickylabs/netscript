@@ -409,6 +409,6 @@ The dark Save colours are _measured_ on rendered pixels: fill `#222222`, edge `#
 - **References:** Charm Lip Gloss v2 and Bubbles v2 (`charm.land`, MIT), lazygit `docs/Config.md`
   (MIT), Warp custom-theme schema (docs only). What is taken and what is not copied is listed under
   _Overview_ → Anchor.
-- **Demo content:** the sample store, `maya@prod`, orders SO-10477…SO-10482, customers, emails, amounts,
-  metrics, alerts, log lines, the 214/314 sync count and the AUTUMN24 code are invented demo data
-  from the shared Orders fixture.
+- **Demo content:** the sample store, `maya@prod`, orders SO-10477…SO-10482, customers, emails,
+  amounts, metrics, alerts, log lines, the 214/314 sync count and the AUTUMN24 code are invented
+  demo data from the shared Orders fixture.
