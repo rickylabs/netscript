@@ -1220,7 +1220,19 @@ test('separation in every store and verification of seeded sample data', async (
   const ownerActions = await actions.listPending(owner.id);
   const ownerUsage = await usage.get(owner.id, 30);
 
-  assertEquals(ownerThreads.data.length, 8);
+  // The two 90-day comparison periods live in separate chats from the launch plans.
+  const digests = ownerThreads.data.filter(({ title }) => title.startsWith('Daily reports · '));
+  assertEquals(ownerThreads.data.length - digests.length, 8);
+  assertEquals(digests.length, 6);
+  const digestDays = new Set<string>();
+  for (const { id } of digests) {
+    const digest = await threads.get(owner.id, id);
+    assert(digest);
+    assertEquals(digest.turns.length, 30);
+    for (const turn of digest.turns) digestDays.add(turn.createdAt.slice(0, 10));
+  }
+  assertEquals(digestDays.size, 180);
+
   assertEquals(ownerNotes.data.length, 10);
   assertEquals(ownerTasks.length, 3);
   assertEquals(ownerActions.length, 1);
