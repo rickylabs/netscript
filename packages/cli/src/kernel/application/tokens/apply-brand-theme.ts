@@ -8,6 +8,7 @@ import type { UiRegistryPathPort } from '../../ports/ui-registry-port.ts';
 import { createPathContainment, type PathContainment } from '../paths/path-containment.ts';
 import { readUiConfig, writeUiConfig } from '../ui/v2/config-lock.ts';
 import { planUiWrites } from '../ui/v2/ui-write-plan.ts';
+import { readStartMode } from './build-app-tokens.ts';
 import { assertTokenApp, resolveRecordedAppPreset } from './token-files.ts';
 
 /** Collaborators for applying brand theme knobs to a Fresh application. */
@@ -63,23 +64,6 @@ export interface AppThemeState {
   readonly themeCss?: string;
 }
 
-/** The start mode of the app. `theme-preset.json` holds it, and the record replaces a missing file. */
-async function readAppScheme(
-  presetPath: string,
-  config: UiConfig,
-  fs: FileSystemPort,
-): Promise<'light' | 'dark' | undefined> {
-  let scheme: unknown = config.settings?.scheme;
-  if (await fs.exists(presetPath)) {
-    try {
-      scheme = JSON.parse(await fs.readFile(presetPath)).scheme;
-    } catch {
-      // The token build replaces a file that cannot be read.
-    }
-  }
-  return scheme === 'light' || scheme === 'dark' ? scheme : undefined;
-}
-
 /** Write the metadata that the app reads, and only when it changes. Other fields stay. */
 async function syncAppPreset(
   path: string,
@@ -123,7 +107,10 @@ export async function readAppThemeState(
   const { path: presetPath } = await project.resolve(
     `${config.aliases.assets}/${TOKEN_PRESET_FILE}`,
   );
-  const scheme = await readAppScheme(presetPath, config, fs);
+  // The record replaces a missing file. Whoever edits the file decides.
+  const scheme = await fs.exists(presetPath)
+    ? await readStartMode(presetPath, fs)
+    : startMode(config.settings?.scheme);
   let themeCss: string | undefined;
   if (css.includes('netscript:brand-theme')) {
     const { stripBrandThemeBlock } = await import('@netscript/fresh-ui/tokens');

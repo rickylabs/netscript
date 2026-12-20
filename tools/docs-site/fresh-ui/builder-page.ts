@@ -501,7 +501,7 @@ function errorSetting(preset: PresetChoice, samples: ComponentCatalog['surfaces'
     FROM_THEME,
     `<div class="ns-color">${
       choices('errors', 'Error color', options)
-    }<p class="ns-hint">For messages about mistakes, their fields, and buttons that delete.</p></div>`,
+    }<p class="ns-hint">For error messages, fields with a mistake and delete buttons.</p></div>`,
     {
       own: true,
       words: 'destructive danger red mistake delete',

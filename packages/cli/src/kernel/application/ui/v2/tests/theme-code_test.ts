@@ -3,6 +3,7 @@ import { TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { applyBrandTheme } from '../../../tokens/apply-brand-theme.ts';
+import { buildAppTokens } from '../../../tokens/build-app-tokens.ts';
 import { applyInitPreset } from '../presets/apply-init-preset.ts';
 import { applyUiPreset } from '../presets/apply-preset.ts';
 import { readAppThemeCode } from '../presets/read-preset.ts';
@@ -82,10 +83,13 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
   ) {
     await apply(code);
     assertEquals(await read(), { code, notes: [] });
-    looks.add(
-      await css() + (await config()).iconLibrary +
-        await deps.fs.readFile('/app/assets/theme-preset.json'),
-    );
+    const metadata = async () =>
+      JSON.parse(await deps.fs.readFile('/app/assets/theme-preset.json'));
+    const before = [await css(), await metadata(), (await config()).iconLibrary];
+    looks.add(JSON.stringify(before));
+    await buildAppTokens({ root: '/app' }, deps);
+    const after = [await css(), await metadata(), (await config()).iconLibrary];
+    assertEquals(after, before, `A token build keeps ${code}`);
   }
   assertEquals(looks.size, 17, 'Every code is an own look');
 });

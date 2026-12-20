@@ -90,7 +90,8 @@ export async function stageUiPresetTokens(input: {
       ) + '\n',
     );
   }
-  const brand = wanted && Object.keys(wanted).length > 0
+  // A code without settings also drops the start mode and the fonts of the earlier look.
+  const brand = wanted
     ? await writeBrandTheme(root, config, wanted, { fs: plan.fs, tokenEngine: deps.tokenEngine })
     : undefined;
   const settings = brand?.settings ?? wanted;

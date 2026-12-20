@@ -90,7 +90,7 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
     expect(before).toContain(`.primary-${own.slice(1)}`);
   }
   // With every part locked, shuffle says why nothing changes.
-  const others = ['primary-dark', 'gray', 'tint', 'ground'];
+  const others = ['primary-dark', 'errors', 'gray', 'tint', 'ground', 'sidebar', 'topbar'];
   const fonts = ['body', 'heading', 'label-font', 'number-font'];
   for (const name of ['theme', ...others, ...fonts, 'icons']) {
     await openRow(page, name);
@@ -105,7 +105,7 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
   // A closed group says what is locked in it.
   await expect(page.locator('[data-group-count="theme"]')).toHaveText('1 locked');
   await expect(page.locator('[data-group-count="color"]')).toHaveText(
-    /^\d changed, 5 locked$/,
+    /^\d changed, 8 locked$/,
   );
 });
 
@@ -637,6 +637,71 @@ test('gray, tint and page change the preview, the code and the page of its own',
   await expect.poll(() => ground(preview(page))).toBe(after);
   await page.goto(full!);
   await expect.poll(() => ground(page.locator('html'))).toBe(after);
+});
+
+test('the sidebar, the top bar and the errors take their own colors', async ({ page }, info) => {
+  const background = (part: string) =>
+    preview(page).locator(part).first().evaluate((node) => getComputedStyle(node).backgroundColor);
+  const [sidebar, topbar] = ['.ns-dashboard__sidebar', '.ns-dashboard__topbar'];
+  await pick(page, 'theme', 'studio-ledger');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-ledger');
+  const before = await background(topbar);
+  await pick(page, 'topbar', 'brand');
+  await expect(code(page)).toHaveValue('ns2_studio-ledger.topbar-brand');
+  await expect.poll(() => background(topbar)).not.toBe(before);
+  // A phone shows the sidebar only after a press on the menu button.
+  if (info.project.name.endsWith('1280')) {
+    const page_ = await background(sidebar);
+    await pick(page, 'sidebar', 'dark');
+    await expect.poll(() => background(sidebar)).not.toBe(page_);
+    await pick(page, 'sidebar', 'page');
+  }
+  await pick(page, 'sidebar', 'dark');
+  await pick(page, 'errors', 'magenta');
+  const all = 'ns2_studio-ledger.sidebar-dark.topbar-brand.errors-magenta';
+  await expect(code(page)).toHaveValue(all);
+  await expect(header(page)).toHaveText('Dark sidebar, Brand top bar, Magenta errors');
+  await expect(page.locator('[data-pairs-title]')).toContainText('have enough contrast');
+  // The shared link opens the same look.
+  const after = await background(topbar);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(code(page)).toHaveValue(all);
+  await expect.poll(() => background(topbar)).toBe(after);
+});
+
+test('the start mode turns the preview until the reader chooses a mode', async ({ page }) => {
+  const other = await page.evaluate(() =>
+    matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark'
+  );
+  await pick(page, 'theme', 'studio-cloud');
+  await pick(page, 'scheme', other);
+  await expect(code(page)).toHaveValue(`ns2_studio-cloud.scheme-${other}`);
+  await expect(preview(page)).toHaveAttribute('data-scheme', other);
+  await expect(header(page)).toHaveText(`${other === 'dark' ? 'Dark' : 'Light'} at the start`);
+  const own = other === 'dark' ? 'light' : 'dark';
+  await page.locator(`input[name="mode"][value="${own}"]`).check({ force: true });
+  await expect(preview(page)).toHaveAttribute('data-scheme', own);
+  await expect(code(page)).toHaveValue(`ns2_studio-cloud.scheme-${other}`);
+});
+
+test('a brand color that looks like an error gets another error color with one press', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'primary');
+  const field = page.locator('[data-color-field="primary"]');
+  const note = page.locator('[data-errors-close]');
+  await field.fill('#2563eb');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-2563eb');
+  await expect(page.locator('[data-pairs-title]')).toContainText('have enough contrast');
+  await expect(note).toBeHidden();
+  await field.fill('#dc2626');
+  await expect(note).toBeVisible();
+  await note.getByRole('button').click();
+  await expect(code(page)).toHaveValue(
+    /^ns2_studio-cloud\.primary-dc2626\.errors-(orange|crimson|magenta)$/,
+  );
+  await expect(note).toBeHidden();
+  await expect(field).toBeFocused();
 });
 
 test('every move of one press on the hue slider is one step', async ({ page }) => {
