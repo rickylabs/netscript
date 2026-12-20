@@ -173,3 +173,33 @@ Deno.test('benchmark styles policy strips absent rules while preserving shared :
     'data-form="ring"',
   );
 });
+
+Deno.test('home page benchmark prose and drawing stay synced with the benchmark receipt', async () => {
+  const receipts = JSON.parse(
+    await Deno.readTextFile(
+      new URL('../../../docs/site/_plan/samples/benchmark-page/data.json', import.meta.url),
+    ),
+  ) as { cells: { 'batteries.4': Record<string, { rps: number; p: number[] }> } };
+  const four = receipts.cells['batteries.4'];
+  const next = four['netscript-next'];
+  const home = await Deno.readTextFile(new URL('../../../docs/content/index.md', import.meta.url));
+  const rps = next.rps.toLocaleString('en-US');
+  const p99 = next.p[3];
+  assert(
+    home.includes(`${rps} requests per second with a p99 latency of ${p99} ms`),
+    `docs/content/index.md must match batteries.4 netscript-next (${rps} rps, ${p99} ms p99)`,
+  );
+
+  const drawing = JSON.parse(
+    await Deno.readTextFile(
+      new URL('../../../docs/content/_data/runs/benchmark.json', import.meta.url),
+    ),
+  ) as { values: readonly { name: string; value: number }[] };
+  const drawingMap = new Map(drawing.values.map((entry) => [entry.name, entry.value]));
+  assertEquals(drawingMap.get('NetScript-next'), next.rps);
+  assertEquals(drawingMap.get('Gin + GORM'), four['go-gin-gorm'].rps);
+  assertEquals(drawingMap.get('ASP.NET Core'), four['dotnet-minimal'].rps);
+  assertEquals(drawingMap.get('Spring Boot'), four['spring'].rps);
+  assertEquals(drawingMap.get('NestJS'), four['nestjs'].rps);
+  assertEquals(drawingMap.get('Next.js'), four['nextjs'].rps);
+});

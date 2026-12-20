@@ -150,7 +150,7 @@ export const loadMember = (id: string) => members.getById({ id }, {
 <!-- role: table -->
 | Field in `context` | Default | Effect |
 | --- | --- | --- |
-| `signal` | None | Cancels the call and its retries. Without it a call has no time limit. |
+| `signal` | None | Cancels the call and its retries. Without it a call has no timeout. |
 | `retry` | `0` | Further attempts after the first. |
 | `retryDelay` | 2,000 ms | Wait between attempts. |
 | `shouldRetry` | `true` | `false`, or a function `(attempt, error)` that decides. |
@@ -222,10 +222,10 @@ Two rows have the code `NOT_FOUND`. `isDefined` separates a missing record from 
 | Property | Behaviour |
 | --- | --- |
 | Delivery | One attempt. After a timeout the handler may have completed, so read the record before you repeat a write. |
-| Equal reads at the same time | One request. The client shares it between `GET` calls with the same input, unless a call has a `signal` or `cache: 'no-store'`. |
+| Concurrent identical reads | One request. The client shares it between `GET` calls with the same input, unless a call has a `signal` or `cache: 'no-store'`. |
 | Caching | None. Use `createQueryFactories` from `@netscript/sdk/query` for cached reads. |
 | Validation | The service validates. The client does not check the input before it sends it. |
-| Long `GET` input | Above 2,083 characters of URL the client sends `POST`. |
+| Long `GET` input | When the URL exceeds 2,083 characters, the client sends `POST`. |
 | Redirects | The call fails, so credentials stay with the first host. |
 
 <!-- role: section -->
