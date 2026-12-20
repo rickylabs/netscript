@@ -223,7 +223,7 @@
   color: var(--ns-fg);
 }
 
-.code-block__views > [aria-pressed='true'] {
+.code-block__views > button[aria-pressed='true'] {
   z-index: 1;
   background: var(--ns-depth-plate);
   color: var(--ns-fg);
@@ -253,7 +253,7 @@
   color: var(--ns-fg);
 }
 
-.code-block__cases > [aria-pressed='true'] {
+.code-block__cases > button[aria-pressed='true'] {
   border-color: var(--ns-fg);
   background: var(--ns-depth-plate);
   color: var(--ns-fg);

@@ -5,7 +5,7 @@ import type { Definition, TypeCard, TypeData } from './model.ts';
 import { formatSignature } from './signature.ts';
 
 const SOURCE_URL = 'https://github.com/rickylabs/netscript/blob/next/docs/content/_example/';
-const DEFINITION_LINES = 10;
+const DEFINITION_LINES = 7;
 
 /** Where the cards of a page find the definitions. */
 export interface CardContext {
