@@ -20,6 +20,3 @@
     margin-inline-start: auto;
   }
 }
-.ns-choice[data-invalid='true'] .ns-switch + .ns-switch__track {
-  border-color: var(--ns-destructive);
-}

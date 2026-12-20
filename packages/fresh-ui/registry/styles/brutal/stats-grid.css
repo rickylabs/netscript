@@ -53,11 +53,12 @@
       --tone: currentColor;
       block-size: 38px;
       gap: var(--ns-space-1);
+      justify-content: space-between;
       & > [data-fill] {
         color: inherit;
         background: currentColor;
         opacity: 1;
-        max-inline-size: none;
+        max-inline-size: var(--ns-space-7);
       }
     }
   }
@@ -73,6 +74,7 @@
       display: grid;
       justify-items: start;
       gap: var(--ns-space-1);
+      justify-content: space-between;
     }
   }
 }

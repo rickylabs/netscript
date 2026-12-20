@@ -16,6 +16,11 @@
     min-block-size: var(--ns-space-9);
     background: var(--ns-card);
     font: var(--ns-weight-label) var(--ns-text-label) / 1 var(--ns-font-label);
+    &[data-type='page']:not([aria-current], [aria-disabled='true']):hover {
+      background: var(--ns-card);
+      box-shadow: min(3px, var(--ns-shadow-control-x)) min(3px, var(--ns-shadow-control-y))
+        var(--ns-control-shadow-color);
+    }
     &[aria-current='page'] {
       --ns-hover: var(--ns-ink);
       background: var(--ns-ink);

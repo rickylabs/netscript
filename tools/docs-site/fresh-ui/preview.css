@@ -310,6 +310,13 @@ html[data-component-style='style-brutal'] {
     margin: 3px;
     font-size: var(--ns-text-heading);
   }
+  & .shop-tile {
+    border: 2px solid var(--ns-ink);
+    color: var(--ns-block-fg);
+    background: var(--ns-block-yellow);
+    &[data-tone='destructive'] { background: var(--ns-block-pink); }
+    &[data-tone='info'] { background: var(--ns-block-blue); }
+  }
   & .shop-page { gap: var(--ns-space-8); }
   & .shop-tools { container-type: inline-size; }
   & .shop-filters { flex-basis: min(100%, 20rem); max-inline-size: 21rem; }

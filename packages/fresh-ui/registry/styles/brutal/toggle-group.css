@@ -52,6 +52,9 @@
       border-radius: 0;
       padding-inline: var(--ns-space-1);
     }
+    & [data-part='track']:has(> :nth-child(4):last-child) .ns-toggle {
+      flex-basis: 45%;
+    }
   }
   @container (width < 32rem) {
     & .ns-toggle {

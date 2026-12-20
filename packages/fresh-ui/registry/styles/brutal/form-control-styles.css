@@ -6,7 +6,8 @@
   &:not(:disabled) {
     border-color: var(--ns-border-control);
     &:hover {
-      border-color: var(--ns-fg);
+      box-shadow: min(3px, var(--ns-shadow-control-x)) min(3px, var(--ns-shadow-control-y))
+        var(--ns-control-shadow-color);
     }
     &:focus {
       border-color: var(--ns-ink);
@@ -16,8 +17,7 @@
       border-color: var(--ns-destructive);
       box-shadow: var(--ns-shadow-control-x) var(--ns-shadow-control-y) var(--ns-destructive);
       &:focus {
-        outline: 2px solid var(--ns-ring);
-        outline-offset: 2px;
+        box-shadow: var(--ns-shadow-control-x) var(--ns-shadow-control-y) var(--ns-ring);
       }
     }
   }

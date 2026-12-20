@@ -1,7 +1,8 @@
-.ns-badge[data-emphasis='subtle']:not([data-form-badges] *) {
+.ns-badge:is([data-emphasis='subtle'], [data-emphasis='outline']):not([data-form-badges] *) {
   border: 2px solid var(--ns-ink);
   border-radius: var(--ns-radius-full);
   font: var(--ns-weight-label) var(--ns-text-label) / 1.25 var(--ns-font-label);
+  min-block-size: 26px;
   padding: 3px var(--ns-space-2-5);
   color: var(--ns-block-fg);
   background: var(--ns-block-yellow);

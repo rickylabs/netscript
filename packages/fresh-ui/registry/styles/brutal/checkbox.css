@@ -9,6 +9,3 @@
   border-color: var(--ns-primary-fg);
   background: var(--ns-primary);
 }
-.ns-choice[data-invalid='true'] .ns-checkbox + .ns-checkbox__indicator {
-  border-color: var(--ns-destructive);
-}
