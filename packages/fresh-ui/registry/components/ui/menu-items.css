@@ -25,8 +25,11 @@
   cursor: pointer;
 }
 .ns-menu-items__item:is(:focus-visible,:enabled:hover) {
-  outline: none;
   background: var(--ns-hover);
+}
+.ns-menu-items__item:focus-visible {
+  outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+  outline-offset: calc(-1 * var(--ns-focus-ring-width, 2px));
 }
 .ns-menu-items__item:disabled {
   opacity: 0.38;

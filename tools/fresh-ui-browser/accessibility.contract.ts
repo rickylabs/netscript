@@ -124,12 +124,28 @@ Deno.test('(a) the reviewed baseline has no positional fingerprint and passes it
       assert.ok(!key.includes(':ns-item('), `${name}: ${key}`);
     }
   }
-  // Data-table rows ship their identity and axe keys on it directly; gallery items key on their own
-  // ids and the StatsGrid trend badge on its part.
-  const keys = Object.keys(committed.cases['/design/components?preset=ns-one|light-1280']);
-  assert.ok(keys.some((key) => key.includes('["div[data-value=\\"web-frontend\\"] > .ns-badge')));
-  assert.ok(keys.some((key) => key.startsWith('["color-contrast","serious",["#item-anchor-nav ')));
-  assert.ok(keys.some((key) => key.includes('[".ns-stats-grid__badge[data-part=\\"badge\\"]')));
+});
+
+Deno.test('resolved NS One badge targets keep stable keys and have no light-mode allowance', () => {
+  // These labels used to fail contrast. Check the same row, gallery id and card part
+  // without depending on an accessibility failure to supply the examples.
+  const badges = [
+    ['div[data-value="web-frontend"]', 'success'],
+    ['#item-anchor-nav > .ns-gallery-item__head', 'primary'],
+    ['.ns-stats-grid__badge[data-part="badge"][data-scope="stats-grid"]', 'success'],
+    ['.ns-stats-grid__badge[data-part="badge"][data-scope="stats-grid"]', 'warning'],
+  ];
+  for (const [parent, variant] of badges) {
+    const selector = parent + ' > .ns-badge[data-variant="' + variant +
+      '"][data-emphasis="subtle"] > span[data-part="label"][data-scope="badge"]';
+    const finding = { ...original, nodes: [{ target: [selector] }] };
+    const key = JSON.stringify(['color-contrast', 'serious', [selector]]);
+    assert.deepEqual(Object.keys(fingerprints([finding])), [key]);
+    for (const width of [390, 1280]) {
+      const allowed = committed.cases['/design/components?preset=ns-one|light-' + width];
+      assert.equal(allowed[key], undefined, selector);
+    }
+  }
 });
 
 Deno.test('(a) the baseline contract rejects positional, malformed, unowned and zero allowances', () => {
