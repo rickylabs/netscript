@@ -150,7 +150,7 @@ export const SCREENS_URL: string = `${PREVIEW_ROOT}screens/`;
 export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [
   { id: 'studio', label: 'Studio themes' },
   { id: 'language', label: 'More styles' },
-  { id: 'platform', label: 'Platform copies and the earlier default' },
+  { id: 'platform', label: 'Platform themes and NS One' },
 ];
 
 const PLATFORM_PRESETS: ReadonlySet<string> = new Set([

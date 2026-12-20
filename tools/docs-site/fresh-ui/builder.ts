@@ -1,5 +1,6 @@
 import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import type { BrandOutcome } from './brand.ts';
+import { narrowLayout } from './builder-narrow.ts';
 import { settingsPanel } from './builder-panel.ts';
 import {
   changeSetting,
@@ -131,8 +132,10 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (name === 'icons') return undefined;
     const { look } = history;
     const outcome = checked?.key === keyOf(look) ? checked.outcome : undefined;
-    return outcome?.[name === 'primary' ? 'light' : 'dark'] ?? look.settings.primary ??
-      themeColor(look.theme, name);
+    const color = outcome?.[name === 'primary' ? 'light' : 'dark'];
+    // Only the check knows which shade of an own color dark mode takes.
+    if (!color && name === 'primary-dark' && look.settings.primary) return undefined;
+    return color ?? look.settings.primary ?? themeColor(look.theme, name);
   };
   const noColors = { primary: '', primaryDark: '' };
 
@@ -282,11 +285,29 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     off('[data-reset]', sameLook(look, start) && !locks.size && !mistake);
   };
 
+  /** The last history whose look has a code. */
+  let written = history;
   const sync = async (): Promise<void> => {
     const id = ++renders;
     const color = await checkColor(id, history.look);
     if (id !== renders) return;
     const { look } = history;
+    const icons = iconsOf(look);
+    const custom = icons !== DEFAULT_ICON_LIBRARY;
+    let own: { readonly code: string; readonly config: string } | undefined;
+    if (custom || Object.keys(color.settings).length) {
+      const module = await import('./preset.ts').catch(() => undefined);
+      if (id !== renders) return;
+      if (!module) {
+        // Without its code, the command would belong to another look than the preview.
+        history = written;
+        showFields();
+        await sync();
+        throw new Error(status.dataset.noCode);
+      }
+      own = module.writeChoice(look.theme, { ...color.settings, icons });
+    }
+    written = history;
     const selected = card(look.theme);
     const data = selected.dataset;
     selected.checked = true;
@@ -306,7 +327,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     for (const input of all<HTMLInputElement>('input[name="primary"]')) {
       input.checked = input.value === color.settings.primary;
     }
-    const icons = iconsOf(look);
     showChoice('icons', icons);
     showChoice('screen', screen);
     showChoice('scheme', scheme());
@@ -322,7 +342,6 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     full.href = url.href;
     text('[data-written-preset]', `"preset": "${look.theme}"`);
     text('[data-written-skill]', `fresh-ui-theme-${look.theme}`);
-    const custom = icons !== DEFAULT_ICON_LIBRARY;
     const provider = `<IconProvider iconSet={ICON_SETS.${icons}}>`;
     text(
       '[data-preset-command="icons"]',
@@ -332,12 +351,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     for (const step of all('[data-icon-step]')) step.hidden = !custom;
     text(
       '[data-agent-icons]',
-      custom ? `\nWrap the layout in ${provider} from @netscript/fresh-ui/primitives.` : '',
+      custom
+        ? `\n\nThen open apps/my-app-web/routes/_layout.tsx and wrap its content in ${provider}. ` +
+          'Import IconProvider and ICON_SETS from @netscript/fresh-ui/primitives.'
+        : '',
     );
-    const own = custom || Object.keys(color.settings).length > 0
-      ? (await import('./preset.ts')).writeChoice(look.theme, { ...color.settings, icons })
-      : undefined;
-    if (id !== renders) return;
     const value = own?.code ?? data.code!;
     text('[data-written-config]', `"style": "style-utility"${own?.config ?? ''}`);
     code.value = value;
@@ -581,6 +599,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   q('[data-preset-import]').addEventListener('submit', (event) => {
     event.preventDefault();
     const input = codeField.value.trim();
+    if (!input) return;
     opening = opening.then(() => open(input)).catch(fail);
   });
   codeField.addEventListener('input', () => showCodeError(''));
@@ -624,27 +643,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     }, 2000);
   });
 
-  // On a narrow screen the settings follow the preview, also for the keyboard and screen readers.
-  const narrow = matchMedia('(max-width: 960px)');
-  const settings = q('#ns-settings');
-  const view = q('.ns-builder__view');
-  const shownWindow = q<HTMLElement>('.ns-builder__window');
-  /** There the settings cover the preview from below while they scroll. Its top stays in view. */
-  const cover = (): void => {
-    if (!narrow.matches) return;
-    const { bottom } = shownWindow.getBoundingClientRect();
-    const covered = Math.max(0, bottom - settings.getBoundingClientRect().top);
-    shownWindow.style.setProperty('--covered', `${covered}px`);
-  };
-  const place = (): void => {
-    if (narrow.matches) view.append(settings);
-    else view.before(settings);
-    cover();
-  };
-  if (narrow.matches) place();
-  narrow.addEventListener('change', place);
-  addEventListener('scroll', cover, { passive: true });
-  addEventListener('resize', cover, { passive: true });
+  narrowLayout(root, frame);
   root.dataset.width = 'desktop';
   takeUse(use);
   showFields();

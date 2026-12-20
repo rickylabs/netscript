@@ -29,25 +29,27 @@ orders, one order, fifteen tasks of a shop, and an open command palette. `shop_t
 the numbers on them agree. The screens compose copy-mode registry components through
 `@app/components/ui/` and the `SidebarToggle` island; `preview.css` adds only layout glue with
 `--ns-*` tokens. On a wide screen the preview is laid out at 1,040 px or more and drawn smaller, so it
-shows the desktop layout. On a narrow screen the settings follow the preview. The top of the preview
-stays visible above them, and a bar at the bottom holds a link to the settings, undo, the choice of
-the command and the copy button.
+shows the desktop layout. Up to 1,100 px the settings follow the preview. A part of the preview
+stays visible above them, from the title of the screen on, and a bar at the bottom holds a link to the
+settings, undo, the choice of the command and the copy button.
 
 | Module                       | Holds                                                                                              |
 | ---------------------------- | -------------------------------------------------------------------------------------------------- |
 | `builder-page.ts`            | The HTML of the page, from the catalog. `SETTING_GROUPS` lists the groups and rows of the settings |
 | `builder-state.ts`           | The choices of the reader: history, locks, shuffle and search. Plain functions without a document  |
 | `builder-panel.ts`           | One open group at a time, the search field, the list of all themes and the code field              |
+| `builder-narrow.ts`          | The order of the page on a narrow screen, and the part of the preview that stays visible           |
 | `builder.ts`                 | Connects the page, the state and the preview                                                       |
 | `brand.ts`, `brand-panel.ts` | The check of the colors, and its result in the panel                                               |
 
 Every choice is a native radio group inside a `<details>` row, so the keyboard operates the panel
 without custom widgets. Theme cards carry their code, label and facets as data attributes, and their
-thumbnails read the resolved light and dark colors of the preset from inline `--sw-*` properties. The
+thumbnails read the resolved light and dark colors of the preset from inline `--sw-*` properties, and
+the corners, gaps, borders and hard shadow of its cards from `--th-*`. The
 default page and the link of a theme therefore need no catalog request.
 
 - **Rows.** A row shows its current value. A button puts a changed setting back to the value of the
-  theme, and the header of a group counts its changes. A new setting needs an entry in
+  theme, and the header of a group with more settings counts its changes. A new setting needs an entry in
   `SETTING_GROUPS`. `generate_test.ts` fails when a setting of the theme code has no row.
 - **Locks and shuffle.** Shuffle draws a theme, a brand color and an icon set at random. A locked row
   keeps the value that it shows, also when that value came from the theme or follows from the brand

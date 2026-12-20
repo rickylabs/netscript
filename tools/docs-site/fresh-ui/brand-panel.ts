@@ -88,6 +88,7 @@ export function showPairs(
   }
   head.cells[0].replaceChildren(create('span', 'Sample', 'ns-sr-only'));
   const rows = table.createTBody();
+  const count = outcome.pairs.filter((pair) => pair.scheme === scheme).length;
   for (const pair of colorPairs(outcome.pairs, scheme)) {
     const row = rows.insertRow();
     const sample = create('span', 'Aa', 'ns-sample');
@@ -113,7 +114,7 @@ export function showPairs(
   body.replaceChildren(
     create(
       'p',
-      `WCAG AA asks for 4.5:1 for text, and 3:1 for the borders of fields and the focus ring. The list shows ${scheme} mode.`,
+      `WCAG AA asks for 4.5:1 for text, and 3:1 for the borders of fields and the focus ring. The list shows the ${count} pairs of ${scheme} mode. Pairs with the same colors share a row.`,
       'ns-hint',
     ),
     table,

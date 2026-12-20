@@ -17,7 +17,8 @@ test.afterEach(({ page }) => {
 });
 
 test('undo, redo and reset go through every change', async ({ page }) => {
-  const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
   for (const name of ['Undo', 'Redo', 'Reset']) {
     await expect(button(name)).toHaveAttribute('aria-disabled', 'true');
   }
@@ -61,7 +62,7 @@ test('a drag in the color picker is one step', async ({ page }) => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await expect(code(page)).toHaveValue('ns2_studio-utility.primary-3050f0');
-  const undo = page.getByRole('button', { name: 'Undo' }).first();
+  const undo = page.getByRole('button', { name: 'Undo' }).filter({ visible: true });
   await undo.click();
   await expect(code(page)).toHaveValue('ns2_studio-utility');
   await expect(undo).toHaveAttribute('aria-disabled', 'true');
@@ -208,6 +209,7 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await find.fill('bloom');
   await expect(theme('bloom')).toBeVisible();
   await expect(theme('studio-utility')).toBeHidden();
+  await expect(page.getByText('Studio themes')).toBeHidden();
   await theme('bloom').click();
   await expect(code(page)).toHaveValue('ns2_bloom');
   await find.fill('colour');
@@ -219,7 +221,16 @@ test('search shows matching settings and puts the panel back', async ({ page }) 
   await expect(result).toBeEmpty();
   await expect(theme('studio-utility')).toBeVisible();
   await expect(theme('bloom')).toBeHidden();
-  await expect(page.locator('[data-more-themes]')).toContainText('Bloom');
+  // The button of the list names the chosen theme that only the list shows.
+  const more = page.locator('[data-more-themes]');
+  await expect(more).toHaveAccessibleName('Bloom. All themes');
+  await expect(more).toContainText('Bloom');
+  await more.click();
+  await expect(more).toContainText('Fewer themes');
+  // Two groups have a theme with this name, so the first one shows its whole name.
+  await expect(theme('studio-ledger')).toHaveText('Studio Ledger', { useInnerText: true });
+  await more.click();
+  await expect(theme('bloom')).toBeHidden();
   await expect(page.locator('[data-group="icons"]')).not.toHaveAttribute('open');
 });
 
@@ -247,8 +258,8 @@ test('copy takes the command that is shown, the code and the link', async ({ pag
   const status = page.locator('[data-builder-status]');
   await command.click();
   await expect(status).toHaveText('Copied. The icons need one more step, below the command.');
-  const step = page.locator('[data-icon-step]').filter({ visible: true });
-  await expect(step).toContainText('Then wrap routes/_layout.tsx');
+  const step = page.locator('.ns-step').filter({ visible: true });
+  await expect(step).toContainText('Then wrap the content of routes/_layout.tsx');
   await step.getByRole('button').click();
   await expect.poll(clipboard).toBe([
     "import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';",
@@ -341,7 +352,7 @@ test('every pair of colors can be listed without an own color', async ({ page })
   const scheme = await page.locator('[data-builder]').getAttribute('data-scheme');
   const other = scheme === 'dark' ? 'light' : 'dark';
   await page.locator(`label:has(> input[name="scheme"][value="${other}"])`).click();
-  await expect(list).toContainText(`The list shows ${other} mode.`);
+  await expect(list).toContainText(new RegExp(`The list shows the \\d+ pairs of ${other} mode\\.`));
 });
 
 test('the preview shows the desktop layout, and the command stays free', async ({ page }, info) => {
@@ -392,16 +403,18 @@ test('on a phone the preview comes first and stays above the settings', async ({
       .map((part) => part.boundingBox()),
   );
   const header = (await page.locator('.docs-topbar').boundingBox())!;
-  // The settings cover the lower part. The top of the preview stays, with a button in the color.
+  // The settings cover the preview, apart from its title and a button in the color.
   const end = stage!.y + stage!.height -
     await shown.evaluate((node) => parseFloat(getComputedStyle(node, '::after').insetBlockEnd));
-  expect(stage!.y).toBeCloseTo(header.height, 0);
-  expect(end - stage!.y).toBeGreaterThan(190);
-  const button = (await page.frameLocator('[data-component-preview]')
-    .getByRole('button', { name: 'New order' }).boundingBox())!;
+  const inside = page.frameLocator('[data-component-preview]');
+  const title = (await inside.getByRole('heading', { level: 1 }).boundingBox())!;
+  expect(stage!.y).toBeLessThan(header.height);
+  expect(Math.abs(title.y - header.height - 12)).toBeLessThanOrEqual(2);
+  expect(end - header.height).toBeGreaterThan(150);
+  const button = (await inside.getByRole('button', { name: 'New order' }).boundingBox())!;
   expect(button.y + button.height).toBeLessThanOrEqual(end);
-  // The preview and the bar leave at least half of the screen to the settings.
-  expect(bar!.y - end).toBeGreaterThan(page.viewportSize()!.height / 2);
+  // The preview and the bar leave more than half of the screen to the settings.
+  expect(bar!.y - end).toBeGreaterThan(page.viewportSize()!.height * 0.55);
   expect(input!.y).toBeGreaterThanOrEqual(end);
   expect(input!.y + input!.height).toBeLessThanOrEqual(bar!.y);
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
@@ -432,6 +445,34 @@ test('the theme over the preview opens the choice of themes', async ({ page }, i
   await expect(page.locator('label:has(> input[value="studio-cloud"])')).toBeInViewport();
   await pick(page, 'theme', 'studio-cloud');
   await expect(link).toHaveAccessibleName('Theme Studio Cloud');
+});
+
+test('a choice whose code does not load leaves the preview and the command as they were', async ({ page }) => {
+  await page.route(/\/preset-[^/]+\.js$/, (route) => route.abort());
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud');
+  await openRow(page, 'icons');
+  await page.locator('label:has(> input[name="icons"][value="sharp"])').click();
+  await expect(page.locator('[data-builder-status]')).toContainText('did not load');
+  await expect(page.locator('input[name="icons"][value="lucide"]')).toBeChecked();
+  await expect(preview(page)).toHaveAttribute('data-icons', 'lucide');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud');
+  await expect(page.locator('[data-preset-command="new"]')).toContainText('ns2_studio-cloud');
+  await expect(page.locator('.ns-step').filter({ visible: true })).toHaveCount(0);
+  // A theme without an own setting still works.
+  await pick(page, 'theme', 'studio-signal');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-signal');
+  await expect(code(page)).toHaveValue('ns2_studio-signal');
+});
+
+test('the icon set says that it needs one more step', async ({ page }) => {
+  await openRow(page, 'icons');
+  const hint = page.getByText('icons need one more step in your app');
+  await expect(hint).toBeHidden();
+  await pick(page, 'icons', 'sharp');
+  await expect(hint).toContainText('The Sharp icons');
+  await page.getByRole('link', { name: 'Show the step' }).click();
+  await expect(page.locator('.ns-step').filter({ visible: true })).toBeInViewport();
 });
 
 test('a color in words for each mode is read, also one right after the other', async ({ page }) => {

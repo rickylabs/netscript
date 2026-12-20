@@ -356,7 +356,7 @@ test('your colors match ui:theme, stay in the theme code and list corrected shad
   await expect(code).toHaveValue('ns2_studio-utility.primary-ffd400');
   await expect(page.locator('[data-current="primary"]')).toHaveText('#ffd400');
   await expect.poll(primary).toEqual([255, 212, 0]);
-  const undo = page.locator('[data-undo]').first();
+  const undo = page.locator('[data-undo]').filter({ visible: true });
   await undo.click();
   await expect(code).toHaveValue('ns2_studio-utility');
   await page.locator('[data-redo]').click();

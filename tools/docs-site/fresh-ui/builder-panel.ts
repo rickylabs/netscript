@@ -45,9 +45,22 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
   // The list of the other themes.
   const more = q<HTMLButtonElement>('[data-more-themes]');
   const list = q<HTMLElement>('#ns-more-themes');
+  const sign = more.querySelector('.ns-thumb')!;
+  const count = sign.textContent;
+  /** The chosen theme when only the list shows it. */
+  let listed = '';
+  const nameMore = (): void => {
+    const label = q<HTMLElement>('[data-more-label]');
+    const { all = '', fewer = '' } = label.dataset;
+    label.textContent = list.hidden ? listed || all : fewer;
+    sign.textContent = list.hidden ? count : '−';
+    more.ariaLabel = list.hidden && listed ? `${listed}. ${all}` : null;
+    more.toggleAttribute('data-selected', list.hidden && !!listed);
+  };
   more.addEventListener('click', () => {
     list.hidden = !list.hidden;
     more.setAttribute('aria-expanded', String(!list.hidden));
+    nameMore();
   });
 
   // The field for a code.
@@ -115,6 +128,7 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
     if (!searching) {
       before?.();
       before = undefined;
+      nameMore();
     }
     q('[data-find-result]').textContent = !searching
       ? ''
@@ -133,10 +147,8 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
   return {
     showCodeField,
     nameTheme: (input) => {
-      const listed = list.contains(input);
-      const label = q<HTMLElement>('[data-more-label]');
-      label.textContent = listed ? input.dataset.label! : label.dataset.all!;
-      more.toggleAttribute('data-selected', listed);
+      listed = list.contains(input) ? input.dataset.label! : '';
+      nameMore();
     },
   };
 }
