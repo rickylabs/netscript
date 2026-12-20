@@ -85,6 +85,34 @@ Deno.test('site rebuild preserves external entries and freshness rejects input o
   }
 });
 
+Deno.test('a site from docs/content needs no llms-full.txt, because the corpus derives it', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const original = join(root, 'bundle');
+    const site = join(root, 'site');
+    const output = join(root, 'output');
+    await bundle(original);
+    await buildAgentDocsProse(original, output);
+    await Deno.mkdir(site);
+    await Deno.writeTextFile(join(site, 'llms.txt'), '## Task router\n');
+    await Deno.writeTextFile(join(site, 'index.md'), '# Home\n');
+    const path = join(output, 'agent-docs-prose.generated.ts');
+    const metadata = { version: '0.0.7', preservedCorpusPath: path };
+    await assertRejects(
+      () => buildAgentDocsProseFromSite(site, metadata, output),
+      Error,
+      'llms-full.txt',
+    );
+    const content = { ...metadata, docsRoot: 'docs/content' as const };
+    await buildAgentDocsProseFromSite(site, content, output);
+    const files = await readAgentDocsPages(path, metadata.version);
+    assertEquals(files['pages/index.md'], '# Home\n');
+    assertEquals((await checkAgentDocsProseFromSite(site, content, output)).fresh, true);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
 Deno.test('page check and write preserve a different valid gzip encoding of unchanged decoded text', async () => {
   const root = await Deno.makeTempDir();
   try {
