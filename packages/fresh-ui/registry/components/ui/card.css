@@ -75,7 +75,7 @@
   }
 }
 
-:where(:root[data-theme='studio'], :root[data-theme='studio-utility']) .ns-card:has(> .ns-responsive-table) {
+:where(:root:where([data-theme='studio'], [data-theme='studio-utility'])) .ns-card:has(> .ns-responsive-table) {
   background: var(--ns-studio-table-bg);
 }
 

@@ -332,7 +332,7 @@
   }
 }
 
-:where(:root[data-theme='studio'], :root[data-theme='studio-utility']) {
+:where(:root:where([data-theme='studio'], [data-theme='studio-utility'])) {
   & .ns-responsive-table {
     background: var(--ns-studio-table-bg);
   }

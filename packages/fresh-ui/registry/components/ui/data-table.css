@@ -382,7 +382,7 @@
     align-items: center;
   }
 }
-:where(:root[data-theme='studio'], :root[data-theme='studio-utility']) .ns-card.ns-data-table {
+:where(:root:where([data-theme='studio'], [data-theme='studio-utility'])) .ns-card.ns-data-table {
   background: var(--ns-studio-table-bg);
 }
 
