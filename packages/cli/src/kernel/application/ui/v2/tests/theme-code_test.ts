@@ -1,11 +1,26 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
+import { TEXT_FONT_IDS, THEME_FONT_IDS, TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
+import { UiThemeSettingsSchema } from '../../../../domain/ui/ui-config.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { applyBrandTheme } from '../../../tokens/apply-brand-theme.ts';
 import { applyInitPreset } from '../presets/apply-init-preset.ts';
 import { applyUiPreset } from '../presets/apply-preset.ts';
 import { readAppThemeCode } from '../presets/read-preset.ts';
+
+Deno.test('stored fonts and theme codes accept the same text fonts', () => {
+  for (const id of THEME_FONT_IDS) {
+    assertEquals(
+      UiThemeSettingsSchema.safeParse({ body: id }).success,
+      TEXT_FONT_IDS.includes(id),
+      id,
+    );
+    assert(
+      UiThemeSettingsSchema.safeParse({ heading: id, 'label-font': id, 'number-font': id }).success,
+      id,
+    );
+  }
+});
 
 const names = [
   'tokens.css',
@@ -73,13 +88,15 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
       'ns2_pixel.primary-ffd400.tint-high.icons-geometric',
       'ns2_studio-ledger.primary-3550c8',
       'ns2_liquid.gray-mist.ground-tinted',
+      'ns2_studio-cloud.body-figtree.heading-newsreader',
+      'ns2_studio-cloud.primary-0f7a5a.gray-sand.body-inter.heading-instrument-serif.label-font-space-mono.number-font-geist-mono.icons-sharp',
     ]
   ) {
     await apply(code);
     assertEquals(await read(), { code, notes: [] });
     looks.add(await css() + (await config()).iconLibrary);
   }
-  assertEquals(looks.size, 12, 'Every code is an own look');
+  assertEquals(looks.size, 14, 'Every code is an own look');
 });
 
 Deno.test('ui:theme and a code write the same stylesheet, also for surface settings and another color notation', async () => {
@@ -258,6 +275,53 @@ Deno.test('a record without a block in the stylesheet does not count and goes aw
   assertEquals(await read(), { code: 'ns2_studio-utility', notes: [] });
   await apply('tonal');
   assertEquals((await config()).settings, undefined);
+});
+
+Deno.test('init --preset applies a code with fonts, writes exact fontImports, and keeps theme-preset.json unchanged without a font choice', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/workspace/apps/with-fonts/deno.json', '{}');
+  await fs.createDir('/workspace/apps/with-fonts/routes');
+  const code = 'ns2_studio-cloud.body-figtree.heading-newsreader.number-font-geist-mono';
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'with-fonts', appName: 'with-fonts', preset: code },
+    { fs, tokenEngine },
+  );
+  assertEquals(await readAppThemeCode('/workspace/apps/with-fonts', fs), { code, notes: [] });
+  const presetWithFonts = JSON.parse(
+    await fs.readFile('/workspace/apps/with-fonts/assets/theme-preset.json'),
+  );
+  assertEquals(presetWithFonts.fontImports, [
+    'https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700;800&display=swap',
+    'https://fonts.googleapis.com/css2?family=Newsreader:wght@300;400;500;600;700;800&display=swap',
+  ]);
+
+  // An app created without own fonts has the exact same theme-preset.json (no fontImports field).
+  await fs.writeFile('/workspace/apps/plain/deno.json', '{}');
+  await fs.createDir('/workspace/apps/plain/routes');
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'plain', appName: 'plain', preset: 'studio-cloud' },
+    { fs, tokenEngine },
+  );
+  const plainPresetRaw = await fs.readFile('/workspace/apps/plain/assets/theme-preset.json');
+  assertEquals(plainPresetRaw, JSON.stringify({ id: 'studio-cloud' }));
+
+  // A code with only colors also leaves theme-preset.json byte-for-byte identical.
+  await fs.writeFile('/workspace/apps/color-only/deno.json', '{}');
+  await fs.createDir('/workspace/apps/color-only/routes');
+  await applyInitPreset(
+    {
+      projectRoot: '/workspace',
+      name: 'color-only',
+      appName: 'color-only',
+      preset: 'ns2_studio-cloud.primary-0f7a5a',
+    },
+    { fs, tokenEngine },
+  );
+  assertEquals(
+    await fs.readFile('/workspace/apps/color-only/assets/theme-preset.json'),
+    plainPresetRaw,
+  );
 });
 
 Deno.test('a code that cannot be read changes nothing', async () => {

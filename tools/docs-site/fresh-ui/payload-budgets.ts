@@ -90,7 +90,10 @@ export const PAYLOAD_BUDGETS = {
   //   browser-measured 32,885 raw / 12,856 gzip, of which the docs shell is 9,360 / 2,810.
   // + Rows for gray, tint and page, with a slider for a gray of its own and locks for each of them:
   //   browser-measured 36,233 raw / 14,371 gzip.
-  builderJavaScript: { raw: 36_400, gzip: 14_400 },
+  // + Rows for a font pair and four fonts. The names in their own fonts are a stylesheet that loads
+  //   when the group opens: browser-measured 38,473 raw / 15,202 gzip.
+  // + The corrections of its review: browser-measured 38,676 raw / 15,316 gzip.
+  builderJavaScript: { raw: 38_900, gzip: 15_400 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   // + #3070 the four weekly trends use @netscript/charts on first interaction with Overview.
   //   Measured 141,901 raw / 54,794 gzip. The builder loads no chart code on first paint.

@@ -1,5 +1,9 @@
 import type { ComponentContract } from '../../../packages/fresh-ui/contracts.ts';
-import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import type {
+  ThemeSettingName,
+  ThemeSettings,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import { FONT_SETTINGS, type FontSettings } from './font-choices.ts';
 import {
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
@@ -82,8 +86,8 @@ export interface PresetChoice {
   readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
   /** Resolved control radius, for example `0px` or `999px`. */
   readonly radius?: string;
-  /** First heading and body font families. */
-  readonly fonts?: { readonly heading: string; readonly body: string };
+  /** Build-only: the font that the theme has for each font setting, by its id in the catalog. */
+  readonly fonts?: Required<FontSettings>;
   /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
   readonly swatch?: { readonly light: PresetSwatch; readonly dark: PresetSwatch };
   /** Build-only form of the cards in the builder thumbnails. */
@@ -138,7 +142,14 @@ export const ICON_LIBRARIES = [
 export const DEFAULT_ICON_LIBRARY = 'lucide';
 
 /** Settings that change the stylesheet of a theme. The address of a preview has the same names. */
-export const STYLE_SETTINGS = ['primary', 'primary-dark', 'gray', 'tint', 'ground'] as const;
+export const STYLE_SETTINGS: readonly Exclude<ThemeSettingName, 'icons'>[] = [
+  'primary',
+  'primary-dark',
+  'gray',
+  'tint',
+  'ground',
+  ...FONT_SETTINGS,
+];
 
 /** A value to choose. Its id is the one of the theme code, and its label is the same word. */
 export interface SurfaceChoice {

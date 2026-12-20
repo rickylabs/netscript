@@ -4,6 +4,7 @@ import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
 import { getStyleSheets, type RegistryItem } from '../../../packages/fresh-ui/registry-v2.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
+import { findCatalogFontByFamily } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { componentExample } from './examples.ts';
 import {
@@ -225,6 +226,14 @@ export function fontFamily(stack: string): string {
   return stack.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
 }
 
+/** The catalog id of the first family of a font stack. */
+function fontId(stack: string): string {
+  const family = fontFamily(stack);
+  const font = findCatalogFontByFamily(family);
+  if (!font) throw new Error(`No font "${family}" in the catalog`);
+  return font.id;
+}
+
 /** Glyphs that differ visibly between the built-in icon sets. */
 const ICON_SAMPLES = ['bell', 'settings', 'file-text', 'download'] as const;
 
@@ -287,8 +296,10 @@ export async function presetChoices(
       surfaces: closestSurfaces?.({ light: token, dark: tokenResolver(schemes.dark) }),
       radius: token('radius-control'),
       fonts: {
-        heading: fontFamily(token('font-heading')),
-        body: fontFamily(token('font-sans')),
+        body: fontId(token('font-sans')),
+        heading: fontId(token('font-heading')),
+        'label-font': fontId(token('font-label')),
+        'number-font': fontId(token('font-number')),
       },
       swatch: { light: presetSwatch(schemes.light), dark: presetSwatch(schemes.dark) },
       shape: presetShape(schemes.light),

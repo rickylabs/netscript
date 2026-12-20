@@ -1017,7 +1017,10 @@ test('amounts and states keep their place in the theme with the widest text', as
       range.selectNodeContents(node);
       return new Set([...range.getClientRects()].map(({ bottom }) => Math.round(bottom))).size;
     };
-    const amounts = [...root.querySelectorAll('.shop-num')].filter((node) =>
+    const values = [...root.querySelectorAll('.ns-facts dd')].filter((node) =>
+      !/\s/.test(node.textContent ?? '')
+    );
+    const amounts = [...root.querySelectorAll('.shop-num'), ...values].filter((node) =>
       lines(node) > 1 ||
       node.getBoundingClientRect().right > node.parentElement!.getBoundingClientRect().right + 1
     );

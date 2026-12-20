@@ -1,5 +1,13 @@
 import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import {
+  findCatalogFont,
+  FONT_CATALOG,
+  FONT_KINDS,
+  type FontKind,
+  TEXT_FONT_IDS,
+} from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
+import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
   BRAND_CHOICES,
   type ComponentCatalog,
   DEFAULT_ICON_LIBRARY,
@@ -18,6 +26,7 @@ import {
   type SurfaceChoice,
   TINT_CHOICES,
 } from './catalog.ts';
+import { FONT_PAIRS, FONT_SETTINGS, type FontSettingName } from './font-choices.ts';
 import { PREVIEW_ASSETS, type ReferencePage } from './render.ts';
 
 const e = escapeHtml;
@@ -28,7 +37,6 @@ export const BUILDER_FACETS = [
   { key: 'accent', label: 'Main color', words: 'accent' },
   { key: 'radius', label: 'Corners', words: 'radius rounded' },
   { key: 'density', label: 'Density', words: 'spacing size' },
-  { key: 'type', label: 'Fonts', words: 'type typeface' },
 ] as const;
 type FacetKey = typeof BUILDER_FACETS[number]['key'];
 
@@ -45,10 +53,7 @@ const DENSITY_GAP: Readonly<Record<string, string>> = {
 export function facetValue(preset: PresetChoice, key: FacetKey): string {
   if (key === 'accent') return preset.accent;
   if (key === 'radius') return preset.radius ?? preset.values['radius-control'] ?? '';
-  if (key === 'density') return preset.sourceDensity ?? preset.density;
-  const fonts = preset.fonts;
-  if (!fonts) return preset.values['font-sans'] ?? '';
-  return fonts.heading === fonts.body ? fonts.heading : `${fonts.heading} + ${fonts.body}`;
+  return preset.sourceDensity ?? preset.density;
 }
 
 const label = (preset: PresetChoice): string => preset.label ?? preset.id;
@@ -218,7 +223,6 @@ function representatives(
   if (key === 'density') {
     values.sort((a, b) => DENSITY_ORDER.indexOf(a) - DENSITY_ORDER.indexOf(b));
   }
-  if (key === 'type') values.sort((a, b) => a.localeCompare(b));
   return new Map(values.map((value) => [value, result.get(value)!]));
 }
 
@@ -227,18 +231,6 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
   const input = `<input type="radio" name="${key}" value="${e(value)}" data-label="${e(caption)}"${
     checked ? ' checked' : ''
   }>`;
-  if (key === 'type') {
-    // Family names, not glyph samples: the preview loads only the fonts of the chosen theme.
-    const fonts = preset.fonts;
-    const detail = !fonts
-      ? ''
-      : fonts.heading === fonts.body
-      ? 'Headings and text'
-      : `Text in ${fonts.body}`;
-    return `<label class="ns-option ns-option--type" data-option>${input}<span class="ns-option__text"><strong>${
-      e(fonts?.heading ?? value)
-    }</strong><small>${e(detail)}</small></span></label>`;
-  }
   let visual = '';
   if (key === 'accent') {
     visual = `<span class="ns-swatch"${styled(swatchVars(preset.swatch, ['primary']))}></span>`;
@@ -255,10 +247,11 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
 }
 
 /** Settings of the theme code that a reader can change one by one, by group. */
-export const SETTING_GROUPS = {
+export const SETTING_GROUPS: Readonly<Record<string, readonly ThemeSettingName[]>> = {
   color: ['primary', 'primary-dark', 'gray', 'tint', 'ground'],
+  fonts: FONT_SETTINGS,
   icons: ['icons'],
-} as const;
+};
 
 const FROM_THEME = 'Theme default';
 const USES = [
@@ -284,8 +277,8 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
         }"`
         : ''
     }${
-      Object.entries(preset.surfaces ?? {}).map(([name, value]) => ` data-${name}="${value}"`)
-        .join('')
+      Object.entries({ ...preset.surfaces, ...preset.fonts })
+        .map(([name, value]) => ` data-${name}="${value}"`).join('')
     }${BUILDER_FACETS.map(({ key }) => ` data-${key}="${e(facetValue(preset, key))}"`).join('')}>${
       thumb(preset)
     }<span class="ns-theme-card__name">${
@@ -468,6 +461,115 @@ function surfaceSettings(samples: ComponentCatalog['surfaces']): string {
         visual: '<span class="ns-chip ns-ground" data-page-chip aria-hidden="true"><i></i></span>',
       },
     );
+}
+
+const KIND_LABELS: Readonly<Record<FontKind, string>> = {
+  sans: 'Sans serif',
+  serif: 'Serif',
+  mono: 'Monospace',
+  display: 'Display',
+};
+const FONT_ROWS: Readonly<
+  Record<FontSettingName, { readonly title: string; readonly words: string; readonly use: string }>
+> = {
+  body: {
+    title: 'Text font',
+    words: 'body copy typeface family typography',
+    use:
+      'Text, menus and forms. Headings, labels and numbers follow where the theme has the same font for them.',
+  },
+  heading: {
+    title: 'Heading font',
+    words: 'titles display typeface family typography',
+    use: 'Page titles and, in most themes, large figures.',
+  },
+  'label-font': {
+    title: 'Label font',
+    words: 'buttons badges typeface family typography',
+    use: 'Field labels, badges and small titles. In some themes, buttons keep the text font.',
+  },
+  'number-font': {
+    title: 'Number font',
+    words: 'figures tables data typeface family typography',
+    use: 'Numbers in charts and numeric columns of data tables.',
+  },
+};
+
+/** Pairs of fonts first, then one row for each place where a font shows. */
+function fontsGroup(preset: PresetChoice): string {
+  const family = (id = ''): string => e(findCatalogFont(id)?.family ?? '');
+  const pairs = FONT_PAIRS.map((pair, index) => {
+    const { heading, body, 'label-font': labels, 'number-font': numbers } = pair;
+    const words = [...new Set([heading, body, labels, numbers])].flatMap((id) =>
+      id ? family(id) : []
+    );
+    const others = labels === numbers && labels
+      ? `Labels, numbers: ${family(labels)}`
+      : labels
+      ? `Labels: ${family(labels)}`
+      : numbers
+      ? `Numbers: ${family(numbers)}`
+      : '';
+    const detail = heading !== body
+      ? `<small data-font="${body}">${family(body)}</small>`
+      : others
+      ? ''
+      : '<small>Headings and text</small>';
+    const more = others && `<small>${others}</small>`;
+    return `<label class="ns-option ns-option--pair" data-option title="${
+      words.join(', ')
+    }"><input type="radio" name="pair" value="${index}" data-label="${
+      [...new Set([family(heading), family(body)])].join(', ')
+    }" data-words="${words.join(' ')} ${
+      KIND_LABELS[findCatalogFont(heading!)!.kind]
+    }"><span class="ns-option__text"><strong data-font="${heading}">${
+      family(heading)
+    }</strong>${detail}${more}</span></label>`;
+  }).join('');
+  const rows = FONT_SETTINGS.map((name) => {
+    const { title, words, use } = FONT_ROWS[name];
+    // Numbers stand in columns, so fonts with one width for all characters come first there.
+    const kinds = name === 'number-font'
+      ? [...FONT_KINDS].sort((a, b) => Number(b === 'mono') - Number(a === 'mono'))
+      : FONT_KINDS;
+    const list = kinds.map((kind) =>
+      `<div data-option-group><p class="ns-caption">${
+        KIND_LABELS[kind]
+      }</p><div class="ns-options ns-options--font">${
+        FONT_CATALOG.filter((font) =>
+          font.kind === kind && (name !== 'body' || TEXT_FONT_IDS.includes(font.id))
+        ).map(({ id, family }) =>
+          `<label class="ns-option ns-option--font" data-option><input type="radio" name="${name}" value="${id}" data-label="${family}" data-words="${family} ${
+            KIND_LABELS[kind]
+          }"><span class="ns-option__text" data-font="${id}">${family}</span></label>`
+        ).join('')
+      }</div></div>`
+    ).join('');
+    return setting(
+      name,
+      title,
+      FROM_THEME,
+      `<div class="ns-color"><fieldset class="ns-choices ns-fonts"><legend class="ns-sr-only">${title}</legend>${list}</fieldset><p class="ns-hint">${use} Theme default: <span data-theme-font="${name}">${
+        family(preset.fonts?.[name])
+      }</span>.</p></div>`,
+      {
+        own: true,
+        words: `font ${words}`,
+        visual: `<span class="ns-chip ns-chip--font" data-font-chip="${name}" data-font="${
+          preset.fonts?.[name]
+        }" aria-hidden="true">Ag</span>`,
+      },
+    );
+  }).join('');
+  return setting(
+    'pair',
+    'Font pair',
+    FROM_THEME,
+    `<div class="ns-color">${
+      choices('pair', 'Font pair', pairs)
+    }<p class="ns-hint">A pair replaces the fonts that you chose in the rows below.</p></div>`,
+    { words: 'fonts combination typeface typography' },
+  ) + rows;
 }
 
 /** A group with one setting shows its choices at once. */
@@ -667,7 +769,7 @@ export function builderPage(
       glyph('redo')
     }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" data-builder-lock disabled title="Start again with ${
       e(label(preset))
-    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Paste code</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors and icons. Locked settings stay." data-builder-lock disabled>${
+    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Paste code</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors, fonts and icons. Locked settings stay." data-builder-lock disabled>${
       glyph('shuffle')
     }<span>Shuffle</span></button></div>` +
     '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link or theme ID</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
@@ -680,6 +782,7 @@ export function builderPage(
       open: true,
       values: FROM_THEME,
     }) +
+    group('fonts', 'Fonts', fontsGroup(preset), { values: FROM_THEME }) +
     group('icons', 'Icons', iconsGroup(catalog), { values: icons.label }) +
     '</fieldset></form>' +
     '<details class="ns-keys"><summary>Keyboard shortcuts<span class="ns-chevron" aria-hidden="true"></span></summary><dl><div><dt><kbd>R</kbd></dt><dd>Shuffle</dd></div><div><dt><kbd>D</kbd></dt><dd>Light or dark preview</dd></div><div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div><div><dt><kbd>Shift</kbd> + <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div></dl><p class="ns-hint">They work when the focus is in the builder, outside a text field.</p></details>' +
@@ -694,7 +797,7 @@ export function builderPage(
       e(label(preset))
     }</strong></span><span class="ns-chevron" aria-hidden="true"></span></a><a class="ns-look__part" href="#ns-group-color" data-choose="color" title="Color">${
       chip(preset, 'light')
-    }<span class="ns-sr-only">Color: <span data-group-values="color">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-icons" data-choose="icons" title="Icons"><span><span class="ns-sr-only">Icons: </span><span data-group-values="icons">${
+    }<span class="ns-sr-only">Color: <span data-group-values="color">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-fonts" data-choose="fonts" title="Fonts"><span aria-hidden="true">Ag</span><span class="ns-sr-only">Fonts: <span data-group-values="fonts">${FROM_THEME}</span></span></a><a class="ns-look__part" href="#ns-group-icons" data-choose="icons" title="Icons"><span><span class="ns-sr-only">Icons: </span><span data-group-values="icons">${
       e(icons.label)
     }</span></span></a></div>` +
     segmented('screen', 'Preview screen', SCREENS) +
@@ -719,7 +822,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: PREVIEW_ASSETS +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, colors and icons. Then copy a command or a prompt for your agent.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, colors, fonts and icons. Then copy a command or a prompt for your agent.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color="The color could not be checked, so the preview does not show it. Reload this page to try again." data-no-code="The code for this choice did not load, so the earlier look is back. Reload this page to try again."></p><a class="ns-button" href="#ns-settings">${

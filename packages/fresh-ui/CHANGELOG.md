@@ -207,6 +207,16 @@
   `THEME_TINT_LEVELS`, `THEME_GROUND_PRESETS`, `ThemeGrayName`, `ThemeTintLevel` and
   `ThemeGroundPreset` from `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens`, and
   the check `isThemeGray` from `token-config`.
+- Add the font settings `body`, `heading`, `label-font` and `number-font` to `ThemeSettings`,
+  `THEME_SETTINGS` and `ui:theme` (`--body`, `--heading`, `--label-font`, `--number-font`), for
+  example `ns2_studio-cloud.body-figtree.heading-newsreader`. The options of `generateBrandTheme` are
+  `body`, `heading`, `labelFont` and `numberFont`. Each takes the id of a font in `FONT_CATALOG`,
+  which lists 42 open fonts, and `body` only one of `TEXT_FONT_IDS`, which have a bold weight. A font that does not have a weight of the
+  theme gets the closest one that it has. `BrandThemeResult.fontImports` lists the stylesheets to
+  load. The new exports of `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens` are
+  `FONT_CATALOG`, `FONT_KINDS`, `THEME_FONT_IDS`, `TEXT_FONT_IDS`, `CatalogFont`, `FontKind`, `findCatalogFont`,
+  `findCatalogFontByFamily`, `formatCatalogFontStack`, `closestFontWeight`,
+  `loadedFontWeights` and `catalogFontImportUrl`.
 - The bars and columns of `ChartBlock` have the role `primary-text` instead of `primary`. In some
   themes the button color was hard to see on a card, for example in Studio Signal.
 

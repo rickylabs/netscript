@@ -13,10 +13,14 @@ import {
   formatThemeCode,
   THEME_SETTINGS,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  FONT_CATALOG,
+  TEXT_FONT_IDS,
+} from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
+import { FONT_PAIRS, FONT_SETTINGS } from './font-choices.ts';
 import { readChoice, writeChoice } from './preset.ts';
 import { BUILDER_FACETS, builderPage, facetValue, SETTING_GROUPS } from './builder-page.ts';
 import { referencePages } from './render.ts';
-import { THEME_FONTS, themeFonts } from './theme-fonts.ts';
 import {
   decodeUiPreset,
   encodeUiPreset,
@@ -262,29 +266,21 @@ Deno.test('every setting of a theme code has a row that can go back and stay', (
   );
 });
 
-Deno.test('every theme has its fonts on the site, with the weights that its app imports', async () => {
-  const themes = await themeFonts();
-  assertEquals([...themes.keys()].sort(), TOKEN_PRESETS.map((preset) => preset.id).sort());
-  const license = await Deno.readTextFile(`${THEME_FONTS}/OFL.txt`);
-  const notices = new Set([...license.matchAll(/^(.+)\nCopyright /gm)].map(([, family]) => family));
-  for (const [id, fonts] of themes) {
-    // On failure, run tools/docs-site/fresh-ui/theme-fonts.ts and commit its output.
-    const css = await Deno.readTextFile(`${THEME_FONTS}/${id}.css`);
-    const hosted = [...css.matchAll(
-      /font-family: '([^']+)';[^}]*?font-weight: (\d+);[^}]*?url\(([^)]+)\)/g,
-    )];
-    assertEquals(
-      hosted.map(([, family, weight]) => `${family} ${weight}`).sort(),
-      fonts.flatMap(({ family, weights }) => weights.map((weight) => `${family} ${weight}`)).sort(),
-      id,
-    );
-    for (const [, family, , file] of hosted) {
-      assert(!/^(?:https?:)?\/\//.test(file), `${id} ${family} is a local file`);
-      assert((await Deno.stat(`${THEME_FONTS}/${file}`)).isFile, `${id} ${file}`);
-      // Files next to the stylesheet carry their notice here; `../` files have their own.
-      if (!file.startsWith('../')) assert(notices.has(family), `${family} license notice`);
-    }
+Deno.test('the font rows and pairs offer only fonts accepted by the theme code', async () => {
+  const presets = await presetChoices();
+  const html = builderPage({ ...catalog, presets }).content;
+  const ids = FONT_CATALOG.map(({ id }) => id);
+  for (const name of FONT_SETTINGS) {
+    const offered = [...html.matchAll(new RegExp(`name="${name}" value="([^"]+)"`, 'g'))];
+    const allowed = name === 'body' ? TEXT_FONT_IDS : ids;
+    assertEquals(offered.map(([, id]) => id).sort(), allowed, name);
+    for (const { id, fonts } of presets) assert(allowed.includes(fonts![name]), `${id} ${name}`);
   }
+  for (const pair of FONT_PAIRS) {
+    assert(pair.body && TEXT_FONT_IDS.includes(pair.body) && pair.heading, JSON.stringify(pair));
+    for (const id of Object.values(pair)) assert(ids.includes(id), id);
+  }
+  assertEquals(new Set(FONT_PAIRS.map((pair) => JSON.stringify(pair))).size, FONT_PAIRS.length);
 });
 
 Deno.test('builder icon sets mirror the Icon seam and render distinct static samples', () => {
@@ -381,7 +377,12 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
       group: 'studio',
       surfaces: { gray: 'neutral', tint: 'medium', ground: 'white' },
       radius: '0px',
-      fonts: { heading: 'Host Grotesk', body: 'Host Grotesk' },
+      fonts: {
+        body: 'host-grotesk',
+        heading: 'host-grotesk',
+        'label-font': 'host-grotesk',
+        'number-font': 'fragment-mono',
+      },
       shape: { radius: '0px', gap: '0px', border: ['1px', '0', '0', '0'], start: '0' },
       values: {
         'font-sans': 'system-ui',
