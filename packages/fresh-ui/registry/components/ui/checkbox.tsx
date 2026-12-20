@@ -33,6 +33,7 @@ export function Checkbox(
     >
       <span class='ns-choice__control' data-part='control' data-scope='checkbox'>
         <input
+          aria-invalid={error || undefined}
           {...props}
           type='checkbox'
           disabled={disabled}
