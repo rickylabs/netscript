@@ -1,6 +1,7 @@
 import { assert, assertMatch, assertStringIncludes } from '@std/assert';
 
 const readyWorkflows = [
+  'charts-quality.yml',
   'ci.yml',
   'code-quality.yml',
   'e2e-cli.yml',
@@ -46,6 +47,7 @@ Deno.test('next receives the same PR checks as main without enabling push or dep
   // remove those checks from next, even if the four filters above still pass.
   for (
     const name of [
+      'charts-quality.yml',
       'code-quality.yml',
       'command-postgres.yml',
       'e2e-cli.yml',
@@ -97,6 +99,9 @@ Deno.test('draft PRs schedule no core, e2e, quality, or surface jobs', async () 
 
   const freshUi = await Deno.readTextFile('.github/workflows/fresh-ui-quality.yml');
   assertMatch(freshUi, /classify:[\s\S]*?github\.event\.pull_request\.draft == false/);
+
+  const charts = await Deno.readTextFile('.github/workflows/charts-quality.yml');
+  assertMatch(charts, /charts-browser:[\s\S]*?github\.event\.pull_request\.draft == false/);
 
   const surface = await Deno.readTextFile('.github/workflows/surface-diff.yml');
   assertMatch(surface, /classify:[\s\S]*?github\.event\.pull_request\.draft == false/);

@@ -246,6 +246,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/reference/auth-better-auth/index.md',
       'pages/reference/auth-kv-oauth/index.md',
       'pages/reference/auth-workos/index.md',
+      'pages/reference/charts/index.md',
       'pages/reference/cli/commands/index.md',
       'pages/reference/cli/index.md',
       'pages/reference/config/index.md',
@@ -375,7 +376,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3878867,
-    documentCount: 354,
-    sha256: 'dbfa56aea272b39e374b47d1902f42db3dca6d5c64c58d7fb9f6af2d2279de80',
+    sourceBytes: 3887030,
+    documentCount: 355,
+    sha256: '574337369cbdea31b88d7fb9e6ff88858c9194c07635580f85c18efd6e01e250',
   };

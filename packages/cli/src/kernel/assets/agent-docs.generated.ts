@@ -19,6 +19,8 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/auth-workos": ["."],
 
+  "@netscript/charts": [".","./marks","./over-time","./questions","./spread"],
+
   "@netscript/cli": [".","./scaffolding","./testing"],
 
   "@netscript/config": [".","./merge","./paths","./schema/plugins"],
