@@ -4,7 +4,9 @@ import {
   compare,
   COPY_RULES,
   countByRule,
+  DOCS_CONTENT_RULES,
   readableText,
+  rulesForPath,
   tighten,
 } from './copy-policy.ts';
 
@@ -214,6 +216,33 @@ Deno.test('tightening lowers the baseline and never raises it', () => {
     { 'a.md': { dash: 2 } },
   );
   assertEquals(tighten(baseline, { 'a.md': { dash: 1 } }), { 'a.md': { dash: 1 } });
+});
+
+Deno.test('docs/content rule refuses issue and RFC numbers while ignoring code and hex colours', () => {
+  const contentRules = rulesForPath('docs/content/guides/ui/change-the-theme.md');
+  assertEquals(contentRules.length, COPY_RULES.length + DOCS_CONTENT_RULES.length);
+  assertEquals(rulesForPath('docs/site/quickstart.vto').length, COPY_RULES.length);
+
+  for (
+    const hit of [
+      'Tracked in #3067.',
+      'See RFC 0026 for the page limits.',
+      'RFC-13 changes the error shape.',
+    ]
+  ) {
+    assertEquals(checkCopy(hit, contentRules).map((f) => f.rule), ['issue-or-rfc'], hit);
+  }
+
+  for (
+    const miss of [
+      'Pass `#1f7a4d` to `--primary`.',
+      'Use the colour #1f7a4d for links.',
+      'Read [the guide](/guides/ui/change-the-theme/#errors).',
+      '<!-- copy-ok: issue-or-rfc cites IETF web push standard -->\nSigned with RFC 8292.',
+    ]
+  ) {
+    assertEquals(checkCopy(miss, contentRules).map((f) => f.rule), [], miss);
+  }
 });
 
 Deno.test('a large document takes linear time', () => {
