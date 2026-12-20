@@ -1,0 +1,18 @@
+/** The assistant service, as the background jobs call it. */
+import {
+  createInternalCredentialSdkClientContribution,
+  createServiceClient,
+} from '@netscript/sdk/client';
+import { AssistantContractV1 } from '../contracts/versions/v1/assistant.contract.ts';
+
+export type CallOptions = { context: { signal: AbortSignal } };
+
+/** Its key proves that the call comes from a background job of this installation. */
+export const assistant = createServiceClient({
+  contract: AssistantContractV1,
+  serviceName: 'assistant',
+  routerName: 'assistant',
+  contributions: [
+    createInternalCredentialSdkClientContribution({ service: 'assistant' }),
+  ] as const,
+});

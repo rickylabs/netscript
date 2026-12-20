@@ -38,10 +38,15 @@ export interface SignInOptions {
   readonly key: (purpose: string) => Promise<string>;
   /** Who a person is for this service, or undefined when the account is gone. */
   readonly identify: (userId: string, session: string) => Promise<Principal | undefined>;
+  /**
+   * Optional sign-in gate. Return `true` to allow the address, `false` to withhold a code without
+   * revealing who is allowed, or a reason string when sign-in is closed.
+   */
+  readonly allowEmail?: (email: string) => boolean | string;
 }
 
 export async function createSignIn(
-  { database, mail, appName, key, identify }: SignInOptions,
+  { database, mail, appName, key, identify, allowEmail }: SignInOptions,
 ): Promise<{ signIn: SignIn; authenticator: AuthenticatorPort }> {
   /** The email of the call that runs now. Two calls for the same address can overlap. */
   const delivery = new AsyncLocalStorage<{ failed: boolean }>();
@@ -113,10 +118,15 @@ export async function createSignIn(
   return {
     signIn: {
       async requestCode(email) {
+        const access = allowEmail?.(email) ?? true;
         if (mail.mode === 'off') {
           throw new SignInError('no-email', 'This app cannot send email yet.');
         }
+        if (typeof access === 'string') {
+          throw new SignInError('no-email', access);
+        }
         await limit('code', email);
+        if (!access) return { expiresInMinutes: CODE_MINUTES };
         const sent = { failed: false };
         const response = await delivery.run(
           sent,
@@ -131,6 +141,10 @@ export async function createSignIn(
 
       async signIn(email, code) {
         await limit('try', email);
+        const access = allowEmail?.(email) ?? true;
+        if (access !== true) {
+          throw new SignInError('wrong-code', 'The code is wrong or too old.');
+        }
         const response = await call('/sign-in/email-otp', { email, otp: code });
         if (response.status >= 500) throw new Error(`Sign-in failed (${response.status}).`);
         const cookie = response.headers.getSetCookie().find((value) =>

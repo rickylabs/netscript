@@ -1,0 +1,62 @@
+/** The tasks of the person, and when each one runs next. */
+import { Badge, Button, EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { nextRunText, scheduleText } from '@app/lib/chat-texts.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { loadTasks, taskAddress } from '@app/lib/tasks.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+
+interface TasksProps {
+  readonly tasks: Awaited<ReturnType<typeof loadTasks>>;
+  readonly locale?: string;
+}
+
+function TasksView({ tasks, locale }: TasksProps) {
+  const add = <Button type='link' href={appRoutes.newTask.href()}>New task</Button>;
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Tasks'
+        description='A task sends a message to the assistant at the time that you choose.'
+        actions={add}
+      />
+      {tasks.state !== 'ready'
+        ? (
+          <EmptyState class='workspace-empty' heading='The tasks are not available'>
+            <p>Start the assistant service, then reload this page.</p>
+          </EmptyState>
+        )
+        : tasks.data.data.length === 0
+        ? (
+          <EmptyState class='workspace-empty' heading='No task yet'>
+            <p>Plan a summary of your notes for every Monday, for example.</p>
+            {add}
+          </EmptyState>
+        )
+        : (
+          <Item.Group separators>
+            {tasks.data.data.map((task) => (
+              <Item
+                key={task.id}
+                title={<a href={taskAddress(task)}>{task.title}</a>}
+                description={scheduleText(task.schedule, locale)}
+                time={nextRunText(task, locale)}
+                actions={task.paused && <Badge variant='muted'>Paused</Badge>}
+              />
+            ))}
+          </Item.Group>
+        )}
+    </div>
+  );
+}
+
+export const tasksPage = definePage().withRoute(appRoutes.tasks)
+  .withMeta(() => ({ title: 'Tasks | {{projectName}}' }))
+  .withLayer('tasks', TasksView, {
+    loader: async (ctx) => ({ tasks: await loadTasks(ctx.req), locale: localeOf(ctx.req) }),
+  })
+  .withLayout((slots) => slots.tasks())
+  .build();
+export const { handler, default: page } = tasksPage;
+export { page as default };

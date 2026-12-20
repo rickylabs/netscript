@@ -1,0 +1,253 @@
+/** The assistant API, version 1. Every user call is scoped to the signed-in person. */
+import { notFound } from '@netscript/contracts';
+import type { ServiceHandlerContext } from '@netscript/service';
+import { v1 } from '@{{projectName}}/contracts';
+import { signedInIdentity } from '../application/accounts.ts';
+import type { Actions } from '../application/actions.ts';
+import {
+  AssistantConflictError,
+  AssistantLimitError,
+  AssistantNotFoundError,
+  AssistantValidationError,
+} from '../application/errors.ts';
+import type { Notes } from '../application/notes.ts';
+import { type SignIn, SignInError } from '../application/sign-in.ts';
+import type { Tasks } from '../application/tasks.ts';
+import type { Threads } from '../application/threads.ts';
+import type { ModelCatalog, Turns } from '../application/turns.ts';
+import type { Usage } from '../application/usage.ts';
+import { health } from './health.ts';
+
+export interface AssistantV1Dependencies {
+  readonly threads: Threads;
+  readonly turns: Turns;
+  readonly actions: Actions;
+  readonly notes: Notes;
+  readonly tasks: Tasks;
+  readonly models: ModelCatalog;
+  readonly usage: Usage;
+  readonly signIn: SignIn;
+}
+
+type HandlerContext = ServiceHandlerContext<Record<never, never>>;
+
+export function createAssistantV1(
+  { threads, turns, actions, notes, tasks, models, usage, signIn }: AssistantV1Dependencies,
+) {
+  const contract = v1.assistant.$context<HandlerContext>();
+  type ErrorFactories = Parameters<
+    Parameters<typeof contract.threads.get.handler>[0]
+  >[0]['errors'];
+
+  const handleDomainError = (error: unknown, errors: ErrorFactories): never => {
+    if (error instanceof AssistantNotFoundError) {
+      notFound({ errors, resourceId: error.resourceId, message: error.message });
+    }
+    if (error instanceof AssistantConflictError) {
+      throw errors.CONFLICT({
+        message: error.message,
+        data: error.reason ? { reason: error.reason } : undefined,
+      });
+    }
+    if (error instanceof AssistantLimitError) {
+      throw errors.RATE_LIMITED({
+        message: error.message,
+        data: { retryAfter: error.retryAfter, limit: error.limit },
+      });
+    }
+    if (error instanceof AssistantValidationError) {
+      throw errors.VALIDATION_ERROR({
+        message: error.message,
+        data: {
+          formErrors: error.field ? [] : [error.message],
+          fieldErrors: error.field ? { [error.field]: [error.message] } : {},
+        },
+      });
+    }
+    throw error;
+  };
+
+  /** Give a failed sign-in the error that the contract names for it. */
+  const explain = (
+    error: unknown,
+    errors: Parameters<Parameters<typeof contract.account.signIn.handler>[0]>[0]['errors'],
+  ): never => {
+    if (!(error instanceof SignInError)) throw error;
+    const { message, reason, wait } = error;
+    if (reason === 'too-many-tries') throw errors.RATE_LIMITED({ message, data: wait });
+    if (reason === 'no-email') {
+      throw errors.SERVICE_UNAVAILABLE({ message, data: { retryAfter: wait.retryAfter } });
+    }
+    throw errors.VALIDATION_ERROR({
+      message,
+      data: { formErrors: [], fieldErrors: { code: [message] } },
+    });
+  };
+
+  return {
+    health,
+    account: {
+      requestCode: contract.account.requestCode.handler(({ input, errors }) =>
+        signIn.requestCode(input.email).catch((error) => explain(error, errors))
+      ),
+      signIn: contract.account.signIn.handler(({ input, errors }) =>
+        signIn.signIn(input.email, input.code).catch((error) => explain(error, errors))
+      ),
+      signOut: contract.account.signOut.handler(async ({ context }) => {
+        await signIn.signOut(signedInIdentity(context.principal).session);
+        return { signedOut: true as const };
+      }),
+      get: contract.account.get.handler(({ context }) => {
+        const { account } = signedInIdentity(context.principal);
+        return Promise.resolve(account);
+      }),
+    },
+    threads: {
+      list: contract.threads.list.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return threads.list(account.id, input).catch((error) => handleDomainError(error, errors));
+      }),
+      get: contract.threads.get.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const thread = await threads.get(account.id, input.threadId);
+        if (!thread) notFound({ errors, resourceId: input.threadId, message: 'Thread not found' });
+        return thread;
+      }),
+      rename: contract.threads.rename.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const thread = await threads.rename(account.id, input.threadId, input.title);
+        if (!thread) notFound({ errors, resourceId: input.threadId, message: 'Thread not found' });
+        return thread;
+      }),
+      remove: contract.threads.remove.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const removed = await threads.remove(account.id, input.threadId)
+          .catch((error) => handleDomainError(error, errors));
+        if (!removed) notFound({ errors, resourceId: input.threadId, message: 'Thread not found' });
+        return { removed: true as const };
+      }),
+    },
+    turns: {
+      get: contract.turns.get.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const turn = await turns.get(account.id, input.turnId);
+        if (!turn) notFound({ errors, resourceId: input.turnId, message: 'Turn not found' });
+        return turn;
+      }),
+      send: contract.turns.send.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return turns.send(account.id, input).catch((error) => handleDomainError(error, errors));
+      }),
+      stop: contract.turns.stop.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const turn = await turns.stop(account.id, input.turnId);
+        if (!turn) notFound({ errors, resourceId: input.turnId, message: 'Turn not found' });
+        return turn;
+      }),
+      retry: contract.turns.retry.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return turns.retry(account.id, input.turnId, input.model)
+          .catch((error) => handleDomainError(error, errors));
+      }),
+      claim: contract.turns.claim.handler(({ input }) => turns.claim(input.turnId)),
+      renew: contract.turns.renew.handler(({ input }) => turns.renew(input.turnId, input.attempt)),
+      finish: contract.turns.finish.handler(({ input }) => turns.finish(input)),
+      expire: contract.turns.expire.handler(() => turns.expire()),
+    },
+    actions: {
+      list: contract.actions.list.handler(async ({ context }) => {
+        const { account } = signedInIdentity(context.principal);
+        return { data: [...await actions.listPending(account.id)] };
+      }),
+      decide: contract.actions.decide.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return actions.decide(account.id, input.actionId, input.decision)
+          .catch((error) => handleDomainError(error, errors));
+      }),
+      propose: contract.actions.propose.handler(({ input, errors }) =>
+        actions.propose(input).catch((error) => handleDomainError(error, errors))
+      ),
+    },
+    notes: {
+      list: contract.notes.list.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return notes.list(account.id, input).catch((error) => handleDomainError(error, errors));
+      }),
+      get: contract.notes.get.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const note = await notes.get(account.id, input.noteId);
+        if (!note) notFound({ errors, resourceId: input.noteId, message: 'Note not found' });
+        return note;
+      }),
+      save: contract.notes.save.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const note = await notes.save(account.id, input)
+          .catch((error) => handleDomainError(error, errors));
+        if (!note) notFound({ errors, resourceId: input.id, message: 'Note not found' });
+        return note;
+      }),
+      remove: contract.notes.remove.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const removed = await notes.remove(account.id, input.noteId);
+        if (!removed) notFound({ errors, resourceId: input.noteId, message: 'Note not found' });
+        return { removed: true as const };
+      }),
+      search: contract.notes.search.handler(async ({ input, errors }) => {
+        const found = await notes.searchForTurn(input.turnId, input.query, input.limit);
+        if (!found) notFound({ errors, resourceId: input.turnId, message: 'Turn not found' });
+        return { data: [...found] };
+      }),
+      read: contract.notes.read.handler(async ({ input, errors }) => {
+        const note = await notes.readForTurn(input.turnId, input.noteId);
+        if (!note) notFound({ errors, resourceId: input.noteId, message: 'Note not found' });
+        return note;
+      }),
+    },
+    tasks: {
+      list: contract.tasks.list.handler(async ({ context }) => {
+        const { account } = signedInIdentity(context.principal);
+        return { data: [...await tasks.list(account.id)] };
+      }),
+      get: contract.tasks.get.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const task = await tasks.get(account.id, input.taskId);
+        if (!task) notFound({ errors, resourceId: input.taskId, message: 'Task not found' });
+        return task;
+      }),
+      create: contract.tasks.create.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return tasks.create(account.id, input).catch((error) => handleDomainError(error, errors));
+      }),
+      update: contract.tasks.update.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return tasks.update(account.id, input).catch((error) => handleDomainError(error, errors));
+      }),
+      remove: contract.tasks.remove.handler(async ({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        const removed = await tasks.remove(account.id, input.taskId);
+        if (!removed) notFound({ errors, resourceId: input.taskId, message: 'Task not found' });
+        return { removed: true as const };
+      }),
+      start: contract.tasks.start.handler(({ input, context, errors }) => {
+        const { account } = signedInIdentity(context.principal);
+        return tasks.start(account.id, input.taskId)
+          .catch((error) => handleDomainError(error, errors));
+      }),
+      startDue: contract.tasks.startDue.handler(() => tasks.startDue()),
+      listForTurn: contract.tasks.listForTurn.handler(async ({ input, errors }) => {
+        const list = await tasks.listForTurn(input.turnId);
+        if (!list) notFound({ errors, resourceId: input.turnId, message: 'Turn not found' });
+        return { data: [...list] };
+      }),
+    },
+    models: {
+      list: contract.models.list.handler(() => Promise.resolve({ data: [...models.list()] })),
+    },
+    usage: {
+      get: contract.usage.get.handler(({ input, context }) => {
+        const { account } = signedInIdentity(context.principal);
+        return usage.get(account.id, input.days);
+      }),
+    },
+  };
+}

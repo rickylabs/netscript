@@ -4,8 +4,8 @@ import { findWorkspaceRoot } from '@netscript/config';
 import { startStreamsService } from '@netscript/plugin-streams/service';
 import type { RunningService, ServeOptions } from '@netscript/service';
 import { createStaticCredentialAuthenticator } from '@netscript/service/auth';
-import { CHAT_STREAM_PATH } from './contracts.ts';
 import { initializeStreamSecret } from './stream-secret.ts';
+import { {{streamPath}} } from '{{streamPathModule}}';
 
 /** Start the existing native host with the app's credential and restart-persistent store. */
 export async function startAssistantStreams(
@@ -26,7 +26,7 @@ export async function startAssistantStreams(
           },
         }),
         // Prefix matching respects path segments; no broad anonymous override can exempt chat.
-        protect: [`/v1/stream/netscript${CHAT_STREAM_PATH}`],
+        protect: [`/v1/stream/netscript${{{streamPath}}}`],
       },
     },
     // The native API binds its own upstream to 127.0.0.1; only its guarded front listener is exposed.

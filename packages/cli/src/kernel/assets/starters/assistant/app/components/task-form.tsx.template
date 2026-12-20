@@ -1,0 +1,117 @@
+/** The fields of a task: what to ask the assistant, and when. */
+import { Alert, Button, FormField, Select, Switch, Textarea } from '@app/components/ui/mod.ts';
+import TimeZoneField from '@app/islands/TimeZoneField.tsx';
+import { WEEKDAYS } from '@app/lib/chat-texts.ts';
+import { type TaskForm, timeZones } from '@app/lib/tasks.ts';
+import { appRoutes } from '@app/router.ts';
+import type { ModelInfo } from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { TextField } from './text-field.tsx';
+
+interface TaskFieldsProps {
+  readonly form: TaskForm;
+  readonly models: readonly ModelInfo[];
+  readonly submit: string;
+}
+
+export function TaskFields({ form, models, submit }: TaskFieldsProps) {
+  const { values, errors, problem } = form;
+  // A task keeps its model when the list no longer has it.
+  const isKnown = !values.model || models.some(({ id }) => id === values.model);
+  const choices = isKnown ? models : [{ id: values.model!, name: values.model! }, ...models];
+  return (
+    <form class='page-form task-form' method='post' f-client-nav={false}>
+      {problem && <Alert variant='destructive' title={problem} />}
+      <TextField
+        name='title'
+        label='Title'
+        error={errors.title}
+        maxLength={120}
+        value={values.title}
+      />
+      <FormField
+        name='message'
+        label='Message'
+        error={errors.message}
+        helpText='The task sends this text to the assistant.'
+      >
+        <Textarea
+          id='message'
+          name='message'
+          rows={4}
+          error={Boolean(errors.message)}
+          aria-describedby={errors.message ? 'message-error' : 'message-description'}
+          value={values.message}
+        />
+      </FormField>
+      <div class='task-schedule'>
+        <FormField name='kind' label='Runs'>
+          <Select
+            id='kind'
+            name='kind'
+            defaultValue={values.kind || 'daily'}
+            options={[
+              { value: 'daily', label: 'Every day' },
+              { value: 'weekly', label: 'Every week' },
+              { value: 'once', label: 'Once' },
+            ]}
+          />
+        </FormField>
+        {/* The style sheet shows the field that belongs to the choice above. */}
+        <FormField name='dayOfWeek' label='Day' class='task-weekly'>
+          <Select
+            id='dayOfWeek'
+            name='dayOfWeek'
+            defaultValue={values.dayOfWeek || '1'}
+            options={WEEKDAYS.map((label, index) => ({ value: String(index + 1), label }))}
+          />
+        </FormField>
+        <TextField
+          name='runDate'
+          type='date'
+          label='Day'
+          fieldClass='task-once'
+          error={errors.runDate}
+          value={values.runDate}
+        />
+        <TextField
+          name='timeOfDay'
+          type='time'
+          label='Time'
+          error={errors.timeOfDay}
+          value={values.timeOfDay ?? '09:00'}
+        />
+        <TimeZoneField
+          zones={timeZones()}
+          value={values.timezone}
+          error={errors.timezone ?? errors['schedule.timezone' as keyof typeof errors]}
+        />
+      </div>
+      {choices.length === 1 && values.model && !errors.model && (
+        <input type='hidden' name='model' value={values.model} />
+      )}
+      {(choices.length > 1 || errors.model) && (
+        <FormField name='model' label='Model' error={errors.model}>
+          <Select
+            id='model'
+            name='model'
+            error={Boolean(errors.model)}
+            defaultValue={values.model}
+            options={choices.map(({ id, name }) => ({ value: id, label: name }))}
+          />
+        </FormField>
+      )}
+      <Switch
+        name='paused'
+        value='yes'
+        defaultChecked={values.paused === 'yes'}
+        description='A paused task runs only when you start it.'
+      >
+        Paused
+      </Switch>
+      <div class='form-actions'>
+        <Button type='submit'>{submit}</Button>
+        <Button type='link' variant='ghost' href={appRoutes.tasks.href()}>Cancel</Button>
+      </div>
+    </form>
+  );
+}

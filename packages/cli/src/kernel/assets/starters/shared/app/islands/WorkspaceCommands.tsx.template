@@ -1,9 +1,9 @@
-/** Search for pages and sites. Ctrl K or ⌘K opens it. */
+/** Search for a page. Ctrl K or ⌘K opens it. */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { CommandPalette } from '@app/components/ui/command-palette.tsx';
 
-interface CommandGroup {
+export interface CommandGroup {
   readonly label: string;
   readonly items: readonly {
     readonly label: string;
@@ -13,7 +13,11 @@ interface CommandGroup {
 }
 
 export default function WorkspaceCommands(
-  { groups }: { readonly groups: readonly CommandGroup[] },
+  { searchLabel, groups }: {
+    /** What the search finds, such as "Search pages". */
+    readonly searchLabel: string;
+    readonly groups: readonly CommandGroup[];
+  },
 ) {
   const [open, setOpen] = useState(false);
   const [shortcut, setShortcut] = useState('Ctrl K');
@@ -37,7 +41,7 @@ export default function WorkspaceCommands(
         type='button'
         class='workspace-search'
         onClick={() => setOpen(true)}
-        aria-label='Search pages and sites'
+        aria-label={searchLabel}
         aria-haspopup='dialog'
       >
         <Icon name='search' />
@@ -51,7 +55,7 @@ export default function WorkspaceCommands(
           setOpen(next);
           if (!next) trigger.current?.focus();
         }}
-        placeholder='Search pages and sites'
+        placeholder={searchLabel}
         groups={groups.filter(({ items }) => items.length > 0).map(({ label, items }, group) => ({
           // Two groups can have the same label or the same link.
           id: `${group}`,

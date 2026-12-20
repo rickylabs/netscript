@@ -1,0 +1,145 @@
+/* Additions of the assistant to the shared page styles. */
+
+/* The number of open proposals. Without one, its frame stays away. */
+.ns-dashboard__nav-count:empty {
+  display: none;
+}
+
+/* A chat is one column, which is easy to read on a wide screen. */
+.chat-page {
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+}
+/* The title of an open chat is as small as the one of a section. */
+.chat-page:not(.chat-start) .workspace-heading h1 {
+  font-size: var(--ns-text-heading);
+  line-height: var(--ns-leading-heading);
+  letter-spacing: var(--ns-tracking-heading);
+}
+.chat-page:not(.chat-start) .workspace-heading [data-part='layout'] {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+}
+.chat-start {
+  align-content: center;
+}
+@media (height >= 40rem) {
+  .chat-start {
+    min-height: 60vh;
+  }
+}
+.chat-turns,
+.chat-turn {
+  display: grid;
+  gap: var(--ns-space-6);
+  min-width: 0;
+}
+.chat-turn {
+  scroll-margin-top: var(--ns-space-8);
+}
+/* The message keeps the line breaks of the person. */
+.chat-question {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-answer {
+  display: grid;
+  gap: var(--ns-space-4);
+  min-width: 0;
+}
+.chat-answer:empty {
+  display: none;
+}
+.chat-answer .ns-markdown {
+  --ns-text-title: var(--ns-text-heading);
+  min-width: 0;
+}
+.chat-answer .ns-markdown :is(h1, h2, h3, h4) {
+  margin-block: var(--ns-space-6) var(--ns-space-2);
+}
+:is(.chat-answer, .note-text, .proposal-text) .ns-markdown > :first-child {
+  margin-block-start: 0;
+}
+:is(.chat-answer, .note-text, .proposal-text) .ns-markdown > :last-child {
+  margin-block-end: 0;
+}
+/* Only the last answer of a chat can be tried again. */
+.chat-turns > :not(:last-child) .chat-retry {
+  display: none;
+}
+/* The field for the next message stays at the end of the window. */
+.chat-composer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--ns-space-2);
+  padding-block: var(--ns-space-2) var(--ns-space-4);
+  background: var(--ns-bg);
+}
+.chat-model {
+  width: auto;
+  max-width: 14rem;
+}
+.chat-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ns-space-2);
+}
+.chat-note {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-small);
+}
+
+.proposal-text > summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.proposal-text > .ns-markdown {
+  max-height: 24rem;
+  margin-top: var(--ns-space-3);
+  overflow-y: auto;
+}
+.approval-list {
+  display: grid;
+  gap: var(--ns-space-6);
+  max-width: 48rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.approval-list > li {
+  display: grid;
+  justify-items: start;
+  gap: var(--ns-space-2);
+}
+.approval-list > li > :first-child {
+  width: 100%;
+}
+/* These links start where the text around them starts. */
+.proposal-link {
+  padding-inline: 0;
+}
+
+.note-text {
+  max-width: 48rem;
+}
+.page-form.note-form,
+.page-form.task-form {
+  max-width: 48rem;
+}
+.task-schedule {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--ns-space-4);
+  align-items: start;
+}
+/* A day of the week belongs to a weekly task, and a date to a task that runs once. */
+.task-schedule:not(:has([name='kind'] option[value='weekly']:checked)) .task-weekly,
+.task-schedule:not(:has([name='kind'] option[value='once']:checked)) .task-once {
+  display: none;
+}

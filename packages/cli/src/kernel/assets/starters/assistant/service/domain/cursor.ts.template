@@ -1,0 +1,23 @@
+/** Keyset cursor encoding for newest-first (updatedAt, id) pagination. */
+
+export interface TimestampCursor {
+  readonly updatedAt: Date;
+  readonly id: string;
+}
+
+/** Encode the last row of a page into an opaque cursor string. */
+export function encodeTimestampCursor(updatedAt: Date | string, id: string): string {
+  const iso = updatedAt instanceof Date ? updatedAt.toISOString() : updatedAt;
+  return `${iso}|${id}`;
+}
+
+/** Decode a cursor string, or return null when malformed. */
+export function decodeTimestampCursor(raw: string): TimestampCursor | null {
+  const sep = raw.indexOf('|');
+  if (sep <= 0 || sep === raw.length - 1) return null;
+  const iso = raw.slice(0, sep);
+  const id = raw.slice(sep + 1);
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms) || !id) return null;
+  return { updatedAt: new Date(ms), id };
+}

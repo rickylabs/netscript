@@ -1,4 +1,4 @@
-/** The app has no public pages. Its address opens the first workspace, or the sign-in. */
+/** The app has no public pages. Its address opens the start page of the person, or the sign-in. */
 import { loadAccount, startPage } from '@app/lib/account.ts';
 import { redirect } from '@app/lib/calls.ts';
 import { appRoutes } from '@app/router.ts';

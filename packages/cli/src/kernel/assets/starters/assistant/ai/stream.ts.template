@@ -1,0 +1,169 @@
+/**
+ * Answer stream port, in-memory decoupling queue, and durable-streams adapter for a single turn.
+ *
+ * The stream id is the turn id. The worker writes with `toNetScriptChatResponse` in `await` mode
+ * and a fenced `producer` `{ id: "turn:<turnId>", epoch: attempt }` so a stale attempt cannot
+ * append after another claim. Provider error text is redacted to contract error reasons.
+ */
+import type { AgentChunk } from '@netscript/ai/contracts';
+import { NetScriptChatProducerError, toNetScriptChatResponse } from '@netscript/fresh/ai';
+import { EventType, type StreamChunk } from '@tanstack/ai';
+import type { TurnErrorReason } from '../contracts/versions/v1/assistant.contract.ts';
+import { publicTurnErrorMessage } from '../services/assistant/src/domain/turn.ts';
+import { initializeStreamSecret } from './stream-secret.ts';
+
+export const TURN_STREAM_PATH = '/ai/turns';
+
+export interface AnswerStreamWrite {
+  readonly turnId: string;
+  readonly attempt: number;
+  readonly source: AsyncIterable<StreamChunk>;
+}
+
+/** Port behind which the durable chat stream sits so tests need no stream server. */
+export interface AnswerStream {
+  write(input: AnswerStreamWrite): Promise<void>;
+}
+
+/** Whether an error is a fenced-producer stale-epoch rejection from the streams service. */
+export function isStaleProducerError(error: unknown): boolean {
+  return error instanceof NetScriptChatProducerError && error.kind === 'stale-epoch';
+}
+
+/** Default production adapter writing fenced AG-UI chunks to the turn's durable stream. */
+export function createDurableAnswerStream(streamPath = TURN_STREAM_PATH): AnswerStream {
+  return {
+    async write({ turnId, attempt, source }) {
+      await initializeStreamSecret();
+      const response = await toNetScriptChatResponse({
+        streamPath,
+        target: { sessionId: turnId },
+        source,
+        mode: 'await',
+        producer: { id: `turn:${turnId}`, epoch: attempt },
+      });
+      await response.body?.cancel();
+    },
+  };
+}
+
+/** Small push/pull async queue so the agent loop never blocks on the stream writer. */
+export interface EventQueue<T> extends AsyncIterable<T> {
+  push(value: T): void;
+  close(): void;
+  abort(): void;
+}
+
+export function createEventQueue<T>(): EventQueue<T> {
+  const buffered: T[] = [];
+  const waiters: Array<(result: IteratorResult<T>) => void> = [];
+  let closed = false;
+
+  const endWaiters = () => {
+    while (waiters.length > 0) {
+      waiters.shift()!({ value: undefined, done: true });
+    }
+  };
+
+  return {
+    push(value: T) {
+      if (closed) return;
+      const nextWaiter = waiters.shift();
+      if (nextWaiter) nextWaiter({ value, done: false });
+      else buffered.push(value);
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      endWaiters();
+    },
+    abort() {
+      buffered.length = 0;
+      if (closed) return;
+      closed = true;
+      endWaiters();
+    },
+    [Symbol.asyncIterator](): AsyncIterator<T> {
+      return {
+        next(): Promise<IteratorResult<T>> {
+          if (buffered.length > 0) {
+            return Promise.resolve({ value: buffered.shift()!, done: false });
+          }
+          if (closed) {
+            return Promise.resolve({ value: undefined, done: true });
+          }
+          return new Promise((resolve) => waiters.push(resolve));
+        },
+      };
+    },
+  };
+}
+
+/** Stateful translator from `@netscript/ai` chunks to redacted AG-UI stream events. */
+export function createStreamEmitter(turnId: string, emit: (chunk: StreamChunk) => void) {
+  const runId = crypto.randomUUID();
+  let messageId = crypto.randomUUID();
+  let started = false;
+  let failed = false;
+
+  return {
+    start() {
+      emit({ type: EventType.RUN_STARTED, threadId: turnId, runId });
+    },
+    chunk(chunk: AgentChunk) {
+      if ((chunk.type === 'text' || chunk.type === 'tool-call') && !started) {
+        emit({ type: EventType.TEXT_MESSAGE_START, messageId, role: 'assistant' });
+        started = true;
+      }
+      if (chunk.type === 'text') {
+        emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: chunk.delta });
+      } else if (chunk.type === 'tool-call') {
+        emit({
+          type: 'TOOL_CALL_START',
+          toolCallId: chunk.toolCall.id,
+          toolCallName: chunk.toolCall.name,
+          parentMessageId: messageId,
+        });
+        emit({
+          type: EventType.TOOL_CALL_ARGS,
+          toolCallId: chunk.toolCall.id,
+          delta: chunk.toolCall.arguments,
+        });
+        emit({ type: 'TOOL_CALL_END', toolCallId: chunk.toolCall.id });
+      } else if (chunk.type === 'tool-result') {
+        emit({
+          type: EventType.TOOL_CALL_RESULT,
+          toolCallId: chunk.result.toolCallId,
+          messageId: crypto.randomUUID(),
+          role: 'tool',
+          content: chunk.result.state === 'error'
+            ? 'This tool call could not complete.'
+            : typeof chunk.result.content === 'string'
+            ? chunk.result.content
+            : JSON.stringify(chunk.result.content),
+        });
+      } else if (chunk.type === 'message') {
+        if (started) emit({ type: EventType.TEXT_MESSAGE_END, messageId });
+        started = false;
+        messageId = crypto.randomUUID();
+      }
+    },
+    fail(reason: TurnErrorReason) {
+      if (started) {
+        emit({ type: EventType.TEXT_MESSAGE_END, messageId });
+        started = false;
+      }
+      if (!failed) {
+        failed = true;
+        emit({ type: EventType.RUN_ERROR, message: publicTurnErrorMessage(reason) });
+      }
+    },
+    end() {
+      if (started) {
+        emit({ type: EventType.TEXT_MESSAGE_END, messageId });
+        started = false;
+      }
+      if (!failed) emit({ type: EventType.RUN_FINISHED, threadId: turnId, runId });
+    },
+  };
+}
