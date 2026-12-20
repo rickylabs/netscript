@@ -22,10 +22,12 @@ const SETTINGS: readonly Omit<BrandThemeInput, 'existingCss'>[] = [
   { primary: '#bdee63', primaryDark: '#1d4ed8', gray: 'sand', tint: 'high', ground: 'tinted' },
 ];
 
-Deno.test('the bars and columns of a chart block show on a card in every theme and mode', async () => {
+Deno.test('the marks of a chart show on a card in every theme and mode', async () => {
   const component = await read('components/ui/chart-block.css');
+  // A chart can also paint its marks with the eight chart colors.
   const marks = ['.ns-chart__bar', '.ns-colchart__bar']
-    .map((selector) => markRole(component, selector));
+    .map((selector) => markRole(component, selector))
+    .concat([1, 2, 3, 4, 5, 6, 7, 8].map((color) => `chart-${color}`));
   const weak: string[] = [];
   for (const { id } of TOKEN_PRESETS) {
     const existingCss = await read(`theme/presets/${id}.css`);
