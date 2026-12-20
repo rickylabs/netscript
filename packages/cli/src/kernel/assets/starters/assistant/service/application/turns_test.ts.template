@@ -1,0 +1,200 @@
+import { assertEquals, assertRejects } from '@std/assert';
+import type { ThreadSummary, Turn } from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { AssistantConflictError, AssistantLimitError, AssistantValidationError } from './errors.ts';
+import { createTurns, type ModelCatalog, type TurnStore } from './turns.ts';
+
+const NOW = new Date('2026-03-10T10:00:00.000Z');
+const THREAD_ID = '00000000-0000-4000-8000-000000000001';
+
+const models: ModelCatalog = {
+  list: () => [{ id: 'local:test', name: 'Local test model', provider: 'local' }],
+  isAvailable: (id) => id === 'local:test',
+  defaultModel: () => ({ id: 'local:test', name: 'Local test model', provider: 'local' }),
+};
+
+function memoryStore(options: { busy?: boolean; usedToday?: number } = {}) {
+  let busyTurnId: string | null = options.busy ? '00000000-0000-4000-8000-000000000099' : null;
+  let usedToday = options.usedToday ?? 0;
+  const turns = new Map<string, Turn>();
+  const threads = new Map<string, ThreadSummary>([
+    [
+      THREAD_ID,
+      {
+        id: THREAD_ID,
+        title: 'Existing thread',
+        busy: busyTurnId !== null,
+        busyTurnId,
+        createdAt: NOW.toISOString(),
+        updatedAt: NOW.toISOString(),
+      },
+    ],
+  ]);
+
+  const store: TurnStore = {
+    get: (_userId, turnId) => Promise.resolve(turns.get(turnId) ?? null),
+    createTurn(input) {
+      if (usedToday >= input.dailyLimit) {
+        return Promise.resolve({ ok: false, reason: 'limit-exceeded' });
+      }
+      const turnId = crypto.randomUUID();
+      if (input.threadId) {
+        const existing = threads.get(input.threadId);
+        if (!existing) return Promise.resolve({ ok: false, reason: 'not-found' });
+        if (busyTurnId !== null) return Promise.resolve({ ok: false, reason: 'busy' });
+        busyTurnId = turnId;
+        const thread = { ...existing, busy: true, busyTurnId: turnId };
+        threads.set(existing.id, thread);
+        const turn: Turn = {
+          id: turnId,
+          threadId: existing.id,
+          kind: input.kind,
+          status: 'queued',
+          model: input.model,
+          userMessage: input.userMessage,
+          parts: [],
+          errorReason: null,
+          attempt: 0,
+          stopRequested: false,
+          tokensIn: 0,
+          tokensOut: 0,
+          durationMs: 0,
+          taskId: input.taskId ?? null,
+          createdAt: input.now.toISOString(),
+          finishedAt: null,
+        };
+        turns.set(turnId, turn);
+        return Promise.resolve({ ok: true, thread, turn });
+      }
+      const newThreadId = crypto.randomUUID();
+      busyTurnId = turnId;
+      const thread: ThreadSummary = {
+        id: newThreadId,
+        title: input.title ?? 'New conversation',
+        busy: true,
+        busyTurnId: turnId,
+        createdAt: input.now.toISOString(),
+        updatedAt: input.now.toISOString(),
+      };
+      threads.set(newThreadId, thread);
+      const turn: Turn = {
+        id: turnId,
+        threadId: newThreadId,
+        kind: input.kind,
+        status: 'queued',
+        model: input.model,
+        userMessage: input.userMessage,
+        parts: [],
+        errorReason: null,
+        attempt: 0,
+        stopRequested: false,
+        tokensIn: 0,
+        tokensOut: 0,
+        durationMs: 0,
+        taskId: input.taskId ?? null,
+        createdAt: input.now.toISOString(),
+        finishedAt: null,
+      };
+      turns.set(turnId, turn);
+      return Promise.resolve({ ok: true, thread, turn });
+    },
+    failUnstarted(_userId, threadId, turnId, now) {
+      const turn = turns.get(turnId);
+      if (!turn || turn.status !== 'queued') return Promise.resolve(null);
+      const failed: Turn = {
+        ...turn,
+        status: 'failed',
+        errorReason: 'interrupted',
+        finishedAt: now.toISOString(),
+      };
+      turns.set(turnId, failed);
+      if (busyTurnId === turnId) {
+        busyTurnId = null;
+        const thread = threads.get(threadId);
+        if (thread) threads.set(threadId, { ...thread, busy: false, busyTurnId: null });
+      }
+      return Promise.resolve(failed);
+    },
+    findForRetry: (_userId, turnId) => {
+      const turn = turns.get(turnId);
+      return Promise.resolve(
+        turn ? { threadId: turn.threadId, userMessage: turn.userMessage, model: turn.model } : null,
+      );
+    },
+    stop: () => Promise.resolve(null),
+    claim: () => Promise.resolve({ claimed: false, status: null }),
+    renew: () => Promise.resolve({ active: false, stopped: true }),
+    finish: () => Promise.resolve({ finished: false }),
+    expire: () => Promise.resolve({ expired: 0 }),
+  };
+
+  return {
+    store,
+    getBusy: () => busyTurnId,
+    setUsedToday: (n: number) => {
+      usedToday = n;
+    },
+  };
+}
+
+Deno.test('turns.send refuses unknown models and over-limit accounts before enqueueing', async () => {
+  const enqueued: string[] = [];
+  const { store, setUsedToday } = memoryStore();
+  const turns = createTurns({
+    store,
+    queue: { enqueue: (id) => Promise.resolve(void enqueued.push(id)) },
+    models,
+    dailyLimit: 1000,
+    now: () => NOW,
+  });
+
+  await assertRejects(
+    () => turns.send('u-1', { message: 'Hello', model: 'unknown:model' }),
+    AssistantValidationError,
+  );
+  setUsedToday(1000);
+  await assertRejects(
+    () => turns.send('u-1', { message: 'Hello' }),
+    AssistantLimitError,
+  );
+  assertEquals(enqueued, []);
+});
+
+Deno.test('turns.send creates a thread title when omitted and returns CONFLICT on busy thread', async () => {
+  const enqueued: string[] = [];
+  const { store } = memoryStore();
+  const turns = createTurns({
+    store,
+    queue: { enqueue: (id) => Promise.resolve(void enqueued.push(id)) },
+    models,
+    dailyLimit: 10_000,
+    now: () => NOW,
+  });
+
+  const first = await turns.send('u-1', { message: '## Plan launch checklist\nMore details' });
+  assertEquals(first.thread.title, 'Plan launch checklist');
+  assertEquals(first.thread.busy, true);
+  assertEquals(enqueued, [first.turn.id]);
+
+  await assertRejects(
+    () => turns.send('u-1', { threadId: first.thread.id, message: 'Second message' }),
+    AssistantConflictError,
+  );
+});
+
+Deno.test('when the worker queue fails, turns.send fails the turn and frees the thread in the same call', async () => {
+  const { store, getBusy } = memoryStore();
+  const turns = createTurns({
+    store,
+    queue: { enqueue: () => Promise.reject(new Error('workers offline')) },
+    models,
+    dailyLimit: 10_000,
+    now: () => NOW,
+  });
+
+  const result = await turns.send('u-1', { threadId: THREAD_ID, message: 'Hello' });
+  assertEquals(result.turn.status, 'failed');
+  assertEquals(result.turn.errorReason, 'interrupted');
+  assertEquals(result.thread.busy, false);
+  assertEquals(result.thread.busyTurnId, null);
+  assertEquals(getBusy(), null);
+});

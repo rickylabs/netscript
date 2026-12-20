@@ -2,6 +2,7 @@ import type { ScaffoldResult } from '../../domain/core-types.ts';
 import type { ValidatedInitOptions } from '../../domain/scaffold/scaffold-options.ts';
 import type { Starter, StarterId } from '../../domain/scaffold/starters.ts';
 import { scaffoldAnalytics } from './analytics/scaffold-analytics.ts';
+import { scaffoldAssistant } from './assistant/scaffold-assistant.ts';
 import { scaffoldShop } from './shop/scaffold-shop.ts';
 import type { StarterWriterPorts } from './starter-project.ts';
 
@@ -13,6 +14,7 @@ export type StarterWriter = (
 
 const WRITERS: Readonly<Record<StarterId, StarterWriter>> = {
   shop: scaffoldShop,
+  assistant: scaffoldAssistant,
   analytics: scaffoldAnalytics,
 };
 

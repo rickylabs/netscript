@@ -1,0 +1,29 @@
+/** Token usage reporting for one person across 7, 30 or 90 UTC days. */
+import type {
+  ReportDays,
+  UsageReport,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { shiftUtcDay, utcDay } from '../domain/limits.ts';
+import { buildUsageReport, type TurnUsageRow } from '../domain/usage.ts';
+
+export interface UsageStore {
+  usageRows(userId: string, fromDay: string, toDay: string): Promise<readonly TurnUsageRow[]>;
+}
+
+export function createUsage(
+  store: UsageStore,
+  dailyLimit: number,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    async get(userId: string, days: ReportDays): Promise<UsageReport> {
+      const current = now();
+      const todayDay = utcDay(current);
+      const fromDay = shiftUtcDay(todayDay, -(days * 2 - 1));
+      const rows = await store.usageRows(userId, fromDay, todayDay);
+      return buildUsageReport(rows, days, dailyLimit, current);
+    },
+  };
+}
+
+export type Usage = ReturnType<typeof createUsage>;

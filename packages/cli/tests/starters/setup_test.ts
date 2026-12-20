@@ -3,6 +3,7 @@ import { dirname, fromFileUrl, join } from '@std/path';
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
 import { analyticsFiles } from '../../src/kernel/adapters/starters/analytics/analytics-files.ts';
+import { assistantFiles } from '../../src/kernel/adapters/starters/assistant/assistant-files.ts';
 import { shopFiles } from '../../src/kernel/adapters/starters/shop/shop-files.ts';
 
 const assets = fromFileUrl(new URL('../../src/kernel/assets/', import.meta.url));
@@ -28,6 +29,11 @@ const STARTERS = {
     files: shopFiles('web', 'sqlite'),
     plugins: ['streams', 'workers', 'sagas', 'triggers', 'ai'],
     copied: 'workers/jobs/checkout.ts',
+  },
+  assistant: {
+    files: assistantFiles('web', 'sqlite'),
+    plugins: ['streams', 'workers', 'triggers'],
+    copied: 'workers/jobs/answer.ts',
   },
   analytics: {
     files: analyticsFiles('web', 'sqlite'),
@@ -63,13 +69,16 @@ for (const [starter, { files, plugins, copied }] of Object.entries(STARTERS)) {
           NetScript: {
             Services: { [starter]: { PluginReferences: ['kept'] } },
             Plugins: { streams: { Entrypoint: './streams/mod.ts' } },
+            BackgroundProcessors: { workers: {} },
           },
         }),
       );
-      await write(
-        'ai/assistant/stream-secret.ts',
-        'export const provisionAssistantStreams = () => Promise.resolve();',
-      );
+      for (const folder of ['ai/assistant', 'ai']) {
+        await write(
+          `${folder}/stream-secret.ts`,
+          'export const provisionAssistantStreams = () => Promise.resolve();',
+        );
+      }
       /** Run the setup. Returns the commands it has called. */
       const setup = async (stopAt = '') => {
         await write('commands.txt', '');

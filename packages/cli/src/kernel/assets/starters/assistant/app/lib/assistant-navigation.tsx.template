@@ -1,0 +1,47 @@
+/** The links of the sidebar and the page search: the pages of the assistant and the latest chats. */
+import { type NavigationItem, visibleNavigation } from '@app/navigation.ts';
+import { appRoutes } from '@app/router.ts';
+import type { Account } from '../../../contracts/versions/v1/assistant.contract.ts';
+import { ApprovalCount } from '../routes/(_components)/approval-count.tsx';
+import type { FrameItem, NavigationGroup } from '../routes/(_components)/workspace-frame.tsx';
+import { chatAddress, loadNavigation } from './chats.ts';
+
+const CHAT = 'M4 4h16v12H9l-5 4z';
+const PAGE = 'M5 3h10l4 4v14H5z M9 12h6 M9 16h6';
+const ICONS: Readonly<Record<string, string>> = {
+  'New chat': 'M12 5v14 M5 12h14',
+  'All chats': CHAT,
+  Approvals: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4',
+  Notes: PAGE,
+  Tasks: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2',
+  Usage: 'M4 20h16 M7 20v-6 M12 20V6 M17 20v-9',
+  Design: 'M3 3h18v18H3z M3 9h18 M9 9v12',
+};
+
+export async function openNavigation(
+  request: Request,
+  account: Account | undefined,
+): Promise<NavigationGroup[]> {
+  const { chats, approvals } = account
+    ? await loadNavigation(request)
+    : { chats: [], approvals: 0 };
+  const page = (item: NavigationItem): FrameItem => ({
+    ...item,
+    icon: ICONS[item.label] ?? PAGE,
+    ...(item.href === appRoutes.approvals.href()
+      ? { count: <ApprovalCount count={approvals} /> }
+      : {}),
+  });
+  return [
+    { label: '{{projectName}}', items: visibleNavigation().map(page) },
+    {
+      label: 'Latest chats',
+      items: chats.map((chat) => ({
+        href: chatAddress(chat),
+        label: chat.title,
+        match: 'prefix',
+        icon: CHAT,
+      })),
+    },
+  ];
+}

@@ -1,0 +1,246 @@
+/** Turn lifecycle: send, stop, retry, and internal worker claim/renew/finish/expire. */
+import type {
+  ClaimResult,
+  FinishTurnInput,
+  ModelInfo,
+  ThreadSummary,
+  Turn,
+  TurnKind,
+  TurnStarted,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { secondsUntilUtcMidnight, utcDay } from '../domain/limits.ts';
+import { titleFromMessage } from '../domain/title.ts';
+import { claimDeadline, queuedDeadline } from '../domain/turn.ts';
+import {
+  AssistantConflictError,
+  AssistantLimitError,
+  AssistantNotFoundError,
+  AssistantValidationError,
+} from './errors.ts';
+
+export interface ModelCatalog {
+  list(): readonly ModelInfo[];
+  isAvailable(modelId: string): boolean;
+  defaultModel(): ModelInfo;
+}
+
+export interface AnswerQueue {
+  enqueue(turnId: string): Promise<void>;
+}
+
+export interface CreateTurnRequest {
+  readonly userId: string;
+  readonly threadId?: string;
+  readonly title?: string;
+  readonly kind: TurnKind;
+  readonly model: string;
+  readonly userMessage: string;
+  readonly taskId?: string;
+  readonly scheduledFor?: Date;
+  readonly dailyLimit: number;
+  readonly day: string;
+  readonly claimExpiresAt: Date;
+  readonly now: Date;
+}
+
+export type CreateTurnResult =
+  | { readonly ok: true; readonly thread: ThreadSummary; readonly turn: Turn }
+  | { readonly ok: false; readonly reason: 'not-found' | 'busy' | 'limit-exceeded' };
+
+export interface TurnStore {
+  get(userId: string, turnId: string): Promise<Turn | null>;
+  createTurn(input: CreateTurnRequest): Promise<CreateTurnResult>;
+  failUnstarted(
+    userId: string,
+    threadId: string,
+    turnId: string,
+    now: Date,
+  ): Promise<Turn | null>;
+  findForRetry(
+    userId: string,
+    turnId: string,
+  ): Promise<
+    { readonly threadId: string; readonly userMessage: string; readonly model: string } | null
+  >;
+  stop(userId: string, turnId: string, now: Date): Promise<Turn | null>;
+  claim(turnId: string, now: Date, claimExpiresAt: Date): Promise<ClaimResult>;
+  renew(
+    turnId: string,
+    attempt: number,
+    now: Date,
+    claimExpiresAt: Date,
+  ): Promise<{ readonly active: boolean; readonly stopped: boolean }>;
+  finish(input: FinishTurnInput, now: Date): Promise<{ readonly finished: boolean }>;
+  expire(now: Date): Promise<{ readonly expired: number }>;
+}
+
+export interface TurnsDependencies {
+  readonly store: TurnStore;
+  readonly queue: AnswerQueue;
+  readonly models: ModelCatalog;
+  readonly dailyLimit: number;
+  readonly now?: () => Date;
+}
+
+export function createTurns(
+  { store, queue, models, dailyLimit, now = () => new Date() }: TurnsDependencies,
+) {
+  function resolveModel(requested: string | undefined): string {
+    const model = requested ?? models.defaultModel().id;
+    if (!models.isAvailable(model)) {
+      throw new AssistantValidationError(`Model "${model}" is not available.`, 'model');
+    }
+    return model;
+  }
+
+  async function enqueueOrFail(
+    userId: string,
+    started: { readonly thread: ThreadSummary; readonly turn: Turn },
+  ): Promise<TurnStarted> {
+    try {
+      await queue.enqueue(started.turn.id);
+      return { thread: started.thread, turn: started.turn };
+    } catch {
+      const current = now();
+      const failed = await store.failUnstarted(
+        userId,
+        started.thread.id,
+        started.turn.id,
+        current,
+      );
+      if (!failed) return { thread: started.thread, turn: started.turn };
+      return {
+        thread: {
+          ...started.thread,
+          busy: false,
+          busyTurnId: null,
+          updatedAt: current.toISOString(),
+        },
+        turn: failed,
+      };
+    }
+  }
+
+  async function startTurn(input: {
+    readonly userId: string;
+    readonly threadId?: string;
+    readonly kind: TurnKind;
+    readonly message: string;
+    readonly model?: string;
+    readonly taskId?: string;
+  }): Promise<TurnStarted> {
+    const model = resolveModel(input.model);
+    const current = now();
+    const created = await store.createTurn({
+      userId: input.userId,
+      threadId: input.threadId,
+      title: input.threadId ? undefined : titleFromMessage(input.message),
+      kind: input.kind,
+      model,
+      userMessage: input.message,
+      taskId: input.taskId,
+      dailyLimit,
+      day: utcDay(current),
+      claimExpiresAt: queuedDeadline(current),
+      now: current,
+    });
+    if (!created.ok) {
+      if (created.reason === 'not-found') {
+        throw new AssistantNotFoundError('Thread not found.', input.threadId);
+      }
+      if (created.reason === 'busy') {
+        throw new AssistantConflictError(
+          'An answer is already on its way in this chat. Wait for it, or stop it.',
+          'busy',
+        );
+      }
+      throw new AssistantLimitError(
+        'Daily token limit reached. Try again after midnight UTC.',
+        secondsUntilUtcMidnight(current),
+        dailyLimit,
+      );
+    }
+    return await enqueueOrFail(input.userId, created);
+  }
+
+  return {
+    get(userId: string, turnId: string): Promise<Turn | null> {
+      return store.get(userId, turnId);
+    },
+
+    send(
+      userId: string,
+      input: { readonly threadId?: string; readonly message: string; readonly model?: string },
+    ): Promise<TurnStarted> {
+      return startTurn({
+        userId,
+        threadId: input.threadId,
+        kind: 'user',
+        message: input.message,
+        model: input.model,
+      });
+    },
+
+    startTaskTurn(input: {
+      readonly userId: string;
+      readonly threadId: string;
+      readonly message: string;
+      readonly model: string;
+      readonly taskId: string;
+    }): Promise<TurnStarted> {
+      return startTurn({
+        userId: input.userId,
+        threadId: input.threadId,
+        kind: 'task',
+        message: input.message,
+        model: input.model,
+        taskId: input.taskId,
+      });
+    },
+
+    async retry(
+      userId: string,
+      turnId: string,
+      modelOverride?: string,
+    ): Promise<TurnStarted> {
+      const original = await store.findForRetry(userId, turnId);
+      if (!original) throw new AssistantNotFoundError('Turn not found.', turnId);
+      return await startTurn({
+        userId,
+        threadId: original.threadId,
+        kind: 'user',
+        message: original.userMessage,
+        model: modelOverride ?? original.model,
+      });
+    },
+
+    stop(userId: string, turnId: string): Promise<Turn | null> {
+      return store.stop(userId, turnId, now());
+    },
+
+    claim(turnId: string): Promise<ClaimResult> {
+      const current = now();
+      return store.claim(turnId, current, claimDeadline(current));
+    },
+
+    renew(
+      turnId: string,
+      attempt: number,
+    ): Promise<{ readonly active: boolean; readonly stopped: boolean }> {
+      const current = now();
+      return store.renew(turnId, attempt, current, claimDeadline(current));
+    },
+
+    finish(input: FinishTurnInput): Promise<{ readonly finished: boolean }> {
+      return store.finish(input, now());
+    },
+
+    expire(): Promise<{ readonly expired: number }> {
+      return store.expire(now());
+    },
+
+    enqueueOrFail,
+  };
+}
+
+export type Turns = ReturnType<typeof createTurns>;

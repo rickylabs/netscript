@@ -1,0 +1,43 @@
+import { assert, assertEquals } from '@std/assert';
+import {
+  createPeopleGate,
+  dailyTokenLimit,
+  remainingDailyTokens,
+  secondsUntilUtcMidnight,
+  shiftUtcDay,
+  utcDay,
+} from './limits.ts';
+
+Deno.test('dailyTokenLimit uses ASSISTANT_DAILY_TOKENS or defaults to 200,000', () => {
+  assertEquals(dailyTokenLimit({}), 200_000);
+  assertEquals(dailyTokenLimit({ ASSISTANT_DAILY_TOKENS: '50000' }), 50_000);
+  assertEquals(dailyTokenLimit({ ASSISTANT_DAILY_TOKENS: '-10' }), 200_000);
+  assertEquals(dailyTokenLimit({ ASSISTANT_DAILY_TOKENS: 'abc' }), 200_000);
+});
+
+Deno.test('remainingDailyTokens and UTC day helpers clamp cleanly', () => {
+  assertEquals(remainingDailyTokens(200_000, 12_500), 187_500);
+  assertEquals(remainingDailyTokens(200_000, 250_000), 0);
+  assertEquals(utcDay(new Date('2026-03-10T23:59:59Z')), '2026-03-10');
+  assertEquals(shiftUtcDay('2026-03-01', -1), '2026-02-28');
+  assertEquals(secondsUntilUtcMidnight(new Date('2026-03-10T23:59:30Z')), 30);
+});
+
+Deno.test('createPeopleGate allows all outside production and enforces ASSISTANT_PEOPLE in production', () => {
+  const dev = createPeopleGate({});
+  assertEquals(dev('anyone@elsewhere.example'), true);
+
+  const closed = createPeopleGate({ NODE_ENV: 'production' });
+  assert(typeof closed('owner@example.com') === 'string');
+
+  const allow = createPeopleGate({
+    NODE_ENV: 'production',
+    ASSISTANT_PEOPLE: 'owner@example.com, @team.example',
+  });
+  assertEquals(allow('owner@example.com'), true);
+  assertEquals(allow('OWNER@EXAMPLE.COM'), true);
+  assertEquals(allow('sam@team.example'), true);
+  // Substring suffix without exact domain match must be rejected.
+  assertEquals(allow('sam@evilteam.example'), false);
+  assertEquals(allow('stranger@other.example'), false);
+});

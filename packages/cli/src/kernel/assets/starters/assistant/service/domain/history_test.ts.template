@@ -1,0 +1,97 @@
+import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
+import type { Message } from '@netscript/ai/contracts';
+import type {
+  HistoryAction,
+  HistoryTurn,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { buildModelMessages, buildSystemPrompt, createExchangeHistoryStrategy } from './history.ts';
+
+function turn(index: number, reply = `Answer ${index}`): HistoryTurn {
+  return {
+    userMessage: `Question ${index}`,
+    parts: [{ type: 'text', text: reply }],
+    status: 'done',
+    actions: [],
+  };
+}
+
+Deno.test('buildModelMessages caps history at the last 30 turns and keeps the user message verbatim', () => {
+  const history = Array.from({ length: 40 }, (_, i) => turn(i + 1));
+  const messages = buildModelMessages(history, 'Now');
+  assertEquals(messages.length, 61);
+  assertEquals(messages[0]?.content, 'Question 11');
+  assertEquals(messages.at(-1)?.content, 'Now');
+});
+
+Deno.test('createExchangeHistoryStrategy keeps system and current exchange with tool calls while dropping oldest whole exchanges', () => {
+  const strategy = createExchangeHistoryStrategy({ maxChars: 120, systemChars: 20 });
+  const transcript: Message[] = [
+    { role: 'user', content: 'Old Q1 (25 charsxxxxxxx)' },
+    { role: 'assistant', content: 'Old A1 (25 charsxxxxxxx)' },
+    { role: 'user', content: 'Recent Q2' },
+    { role: 'assistant', content: 'Recent A2' },
+    // Current exchange grows with tool call and tool result.
+    { role: 'user', content: 'Current question' },
+    {
+      role: 'assistant',
+      content: '',
+      toolCalls: [{ id: 'c1', name: 'read_note', arguments: '{"noteId":"n1"}' }],
+    },
+    { role: 'tool', toolCallId: 'c1', name: 'read_note', content: 'Note body text' },
+  ];
+
+  const trimmed = strategy.apply(transcript);
+  // Old exchange (Q1 + A1) dropped together; Q2 + A2 and entire current exchange kept intact.
+  assertEquals(trimmed.map((m) => m.role), ['user', 'assistant', 'user', 'assistant', 'tool']);
+  assertEquals(trimmed[0]?.content, 'Recent Q2');
+  assertEquals(trimmed[1]?.content, 'Recent A2');
+  assertEquals(trimmed[2]?.content, 'Current question');
+  assertEquals(trimmed[4]?.content, 'Note body text');
+});
+
+Deno.test('createExchangeHistoryStrategy enforces 60,000 chars for earlier and current exchanges', () => {
+  const big = 'x'.repeat(18_000);
+  const history = [turn(1, big), turn(2, big), turn(3, big), turn(4, big)];
+  const raw = buildModelMessages(history, 'Latest question');
+  const trimmed = createExchangeHistoryStrategy().apply(raw);
+  const totalChars = trimmed.reduce((sum, m) => sum + m.content.length, 0);
+  assert(totalChars <= 60_000);
+  assertEquals(trimmed[0]?.content, 'Question 2');
+  assertEquals(trimmed.at(-1)?.content, 'Latest question');
+
+  // When system prompt + current exchange alone exceed the limit, throws instead of calling model.
+  assertThrows(
+    () =>
+      createExchangeHistoryStrategy({ maxChars: 100, systemChars: 40 }).apply([
+        { role: 'user', content: 'a'.repeat(70) },
+      ]),
+    Error,
+    'Context length',
+  );
+});
+
+Deno.test('buildSystemPrompt places decisions from outside history under a heading, leaving user messages clean', () => {
+  const olderDecision: HistoryAction = {
+    id: '00000000-0000-4000-8000-000000000001',
+    toolName: 'save_note',
+    title: 'Save note: Launch plan',
+    status: 'done',
+    resultText: 'Updated note "Launch plan".',
+  };
+  const refusedDecision: HistoryAction = {
+    id: '00000000-0000-4000-8000-000000000002',
+    toolName: 'delete_note',
+    title: 'Delete note',
+    status: 'refused',
+    resultText: 'Refused.',
+  };
+
+  assertEquals(buildSystemPrompt('Base prompt', []), 'Base prompt');
+  const system = buildSystemPrompt('Base prompt', [olderDecision, refusedDecision]);
+  assertStringIncludes(system, 'Recent decisions:');
+  assertStringIncludes(system, '[Action approved: Save note: Launch plan');
+  assertStringIncludes(system, '[Action refused: Delete note]');
+
+  const messages = buildModelMessages([turn(1)], 'What changed?');
+  assertEquals(messages.at(-1)?.content, 'What changed?');
+});

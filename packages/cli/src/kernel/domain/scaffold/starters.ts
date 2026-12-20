@@ -3,7 +3,7 @@ import { ScaffoldValidationError } from '../errors.ts';
 import type { InitOptions } from './scaffold-options.ts';
 
 /** Identifiers of the starters that the CLI can write. */
-export type StarterId = 'shop' | 'analytics';
+export type StarterId = 'shop' | 'assistant' | 'analytics';
 
 /** A complete application that `netscript init --from` creates. */
 export interface Starter {
@@ -30,6 +30,16 @@ export const SHOP_STARTER: Starter = {
     'An online shop with a storefront, a checkout, a back office and an order assistant.',
   databases: ['sqlite', 'postgres'],
   service: { name: 'shop', model: 'Order' },
+};
+
+/** An AI assistant that keeps chats, notes and tasks. */
+export const ASSISTANT_STARTER: Starter = {
+  id: 'assistant',
+  aliases: [],
+  name: 'Assistant',
+  description: 'An AI assistant with chats, notes, planned tasks and changes that you approve.',
+  databases: ['sqlite', 'postgres'],
+  service: { name: 'assistant', model: 'Thread' },
 };
 
 /** Web analytics for several workspaces with their own websites. */

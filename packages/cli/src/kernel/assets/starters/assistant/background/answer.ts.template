@@ -1,0 +1,37 @@
+// netscript-workers-resource: {"kind":"job","id":"answer","enabled":true,"entrypoint":"workers/jobs/answer.ts","topic":"default","maxRetries":3,"timeout":300000,"tags":["assistant","answer"]}
+import { createSuccessResult, defineJobHandler } from '@netscript/plugin-workers-core';
+import { z } from 'zod';
+import { type AnswerTurnPorts, type RunAnswerOptions, runAnswerTurn } from '../../ai/answer.ts';
+import { resolveModelProvider } from '../../ai/providers.ts';
+import { createDurableAnswerStream } from '../../ai/stream.ts';
+import { assistant } from '../services.ts';
+
+const payload = z.object({ turnId: z.uuid() });
+
+function defaultPorts(): AnswerTurnPorts {
+  return {
+    turns: assistant.turns,
+    notes: assistant.notes,
+    tasks: assistant.tasks,
+    actions: assistant.actions,
+    stream: createDurableAnswerStream(),
+    resolveProvider: (modelId) => resolveModelProvider(modelId),
+  };
+}
+
+/** Claim a turn, run the agent loop while streaming its answer, and record the outcome. */
+export function createAnswerJob(
+  ports: AnswerTurnPorts = defaultPorts(),
+  options: Omit<RunAnswerOptions, 'signal'> = {},
+) {
+  return defineJobHandler(payload, async (job) => {
+    const outcome = await runAnswerTurn(job.payload.turnId, ports, {
+      ...options,
+      signal: job.signal,
+    });
+    return createSuccessResult(outcome);
+  });
+}
+
+export const answerJob = createAnswerJob();
+export default answerJob;

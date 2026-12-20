@@ -1,0 +1,103 @@
+/** Threads on the project database. Every query scopes to userId. */
+import type { PrismaClient } from '@database';
+import type { ThreadStore } from '../application/threads.ts';
+import { isPrismaError, toAction, toThreadSummary, toTurn } from './prisma-mappers.ts';
+
+export function createPrismaThreadStore(database: PrismaClient): ThreadStore {
+  return {
+    async list(userId, { search, limit, cursor }) {
+      const text = search ? { contains: search{{searchMode}} } : undefined;
+      const baseWhere = {
+        userId,
+        ...(text
+          ? {
+            OR: [
+              { title: text },
+              { turns: { some: { userId, userMessage: text } } },
+              { turns: { some: { userId, partsText: text } } },
+            ],
+          }
+          : {}),
+      };
+      const where = cursor
+        ? {
+          AND: [
+            baseWhere,
+            {
+              OR: [
+                { updatedAt: { lt: cursor.updatedAt } },
+                { updatedAt: cursor.updatedAt, id: { lt: cursor.id } },
+              ],
+            },
+          ],
+        }
+        : baseWhere;
+
+      const rows = await database.thread.findMany({
+        where,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+      });
+      const hasMore = rows.length > limit;
+      const page = hasMore ? rows.slice(0, limit) : rows;
+      return { rows: page.map(toThreadSummary), hasMore };
+    },
+
+    async get(userId, threadId, now) {
+      const row = await database.thread.findFirst({
+        where: { id: threadId, userId },
+        include: {
+          turns: { where: { userId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+          actions: { where: { userId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+        },
+      });
+      if (!row) return null;
+      return {
+        ...toThreadSummary(row),
+        turns: row.turns.map(toTurn),
+        actions: row.actions.map((action) => toAction(action, now)),
+      };
+    },
+
+    async rename(userId, threadId, title, now) {
+      return await database.$transaction(async (tx) => {
+        const { count } = await tx.thread.updateMany({
+          where: { id: threadId, userId },
+          data: { title, updatedAt: now },
+        });
+        if (count === 0) return null;
+        const updated = await tx.thread.findFirst({ where: { id: threadId, userId } });
+        return updated ? toThreadSummary(updated) : null;
+      });
+    },
+
+    async remove(userId, threadId) {
+      try {
+        return await database.$transaction(async (tx) => {
+          const usedByTask = await tx.task.count({ where: { userId, threadId } });
+          if (usedByTask > 0) return { ok: false, reason: 'used-by-task' } as const;
+
+          // Only an idle thread can be removed; busyTurnId: null serializes with turns.finish.
+          const { count } = await tx.thread.deleteMany({
+            where: { id: threadId, userId, busyTurnId: null },
+          });
+          if (count > 0) return { ok: true } as const;
+
+          const existing = await tx.thread.findFirst({
+            where: { id: threadId, userId },
+            select: { id: true },
+          });
+          return existing
+            ? { ok: false, reason: 'busy' } as const
+            : { ok: false, reason: 'not-found' } as const;
+        });
+      } catch (error) {
+        // A task created concurrently against this thread triggers the Restrict foreign key.
+        if (isPrismaError(error, 'P2003')) {
+          return { ok: false, reason: 'used-by-task' } as const;
+        }
+        throw error;
+      }
+    },
+  };
+}

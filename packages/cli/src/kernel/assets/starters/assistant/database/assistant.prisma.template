@@ -1,0 +1,214 @@
+/// A conversation owned by one person. Removing a thread cascades to its turns and actions.
+model Thread {
+  id         String   @id
+  userId     String
+  title      String
+  // The open turn currently running or queued in this thread. Null when the thread is free.
+  busyTurnId String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turns      Turn[]
+  actions    Action[]
+  tasks      Task[]
+
+  @@index([userId, updatedAt, id])
+}
+
+/// One message of the person (or a scheduled task) with the answer to it.
+/// Status values are listed in the contract: queued, running, done, stopped, failed.
+model Turn {
+  id             String    @id
+  threadId       String
+  userId         String
+  // user or task.
+  kind           String    @default("user")
+  // queued, running, done, stopped or failed.
+  status         String
+  model          String
+  userMessage    String
+  // JSON array of text and tool-call parts in order, parsed by the contract schema on read.
+  partsText      String    @default("[]")
+  // provider, limit, interrupted or too-long. Null when no error happened.
+  errorReason    String?
+  // Strictly increasing claim generation, used as the durable stream producer epoch.
+  attempt         Int       @default(0)
+  // Attempt that saved the final answer via turns.finish. Null when ended by expire or stop.
+  finishedAttempt Int?
+  stopRequested   Boolean   @default(false)
+  claimedAt      DateTime?
+  claimExpiresAt DateTime?
+  tokensIn       Int       @default(0)
+  tokensOut      Int       @default(0)
+  durationMs     Int       @default(0)
+  // UTC day (YYYY-MM-DD) of createdAt, for daily token limits and usage reports.
+  day            String
+  taskId         String?
+  // Non-null only for scheduled runs so each due time starts at most one turn.
+  scheduledFor   DateTime?
+  createdAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  thread         Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user           AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actions        Action[]
+
+  @@unique([taskId, scheduledFor])
+  @@index([threadId, createdAt])
+  @@index([userId, day])
+  @@index([status, claimExpiresAt])
+}
+
+/// A proposed change created by a changing tool. Nothing changes until the person approves it.
+/// Status values are listed in the contract: pending, done, refused, expired.
+model Action {
+  id         String    @id
+  userId     String
+  threadId   String
+  turnId     String
+  toolCallId String
+  // save_note, delete_note or plan_task.
+  toolName   String
+  title      String
+  // JSON of the validated tool input, parsed by the contract schema on read and approval.
+  inputText  String
+  status     String    @default("pending")
+  resultText String?
+  targetId   String?
+  expiresAt  DateTime
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  user       AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thread     Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  turn       Turn      @relation(fields: [turnId], references: [id], onDelete: Cascade)
+
+  @@unique([turnId, toolCallId])
+  @@index([userId, status, expiresAt])
+  @@index([threadId, createdAt])
+  @@index([threadId, decidedAt])
+  @@index([turnId])
+}
+
+/// Recorded token usage for one finished turn. Kept without a relation to Turn so deleting
+/// a thread does not erase daily limits or usage history.
+model TokenUse {
+  turnId    String @id
+  userId    String
+  // UTC day (YYYY-MM-DD) when the turn was created.
+  day       String
+  model     String
+  tokensIn  Int
+  tokensOut Int
+
+  @@index([userId, day])
+}
+
+/// A Markdown note owned by one person. Every edit sends the version it is based on.
+model Note {
+  id        String   @id
+  userId    String
+  title     String
+  body      String
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, updatedAt, id])
+}
+
+/// A scheduled message that the assistant answers on its own in the task's thread.
+/// Removing a thread while a task uses it is refused by the Restrict relation.
+model Task {
+  id           String    @id
+  userId       String
+  threadId     String
+  title        String
+  message      String
+  model        String
+  // once, daily or weekly.
+  scheduleKind String
+  // Local 24-hour time as HH:MM in timezone.
+  timeOfDay    String
+  // ISO weekday 1 (Monday) to 7 (Sunday) when scheduleKind is weekly.
+  dayOfWeek    Int?
+  // Local calendar date YYYY-MM-DD when scheduleKind is once.
+  runDate      String?
+  // IANA time zone name, such as Europe/Zurich or UTC.
+  timezone     String
+  paused       Boolean   @default(false)
+  nextRunAt    DateTime?
+  lastRunAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  user         AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  thread       Thread    @relation(fields: [threadId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([paused, nextRunAt])
+  @@index([threadId])
+}
+
+/// A person who can sign in. The sign-in library owns this model and the three models below.
+model AuthUser {
+  id            String        @id
+  name          String
+  email         String        @unique
+  emailVerified Boolean       @default(false)
+  image         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  sessions      AuthSession[]
+  accounts      AuthAccount[]
+  threads       Thread[]
+  turns         Turn[]
+  actions       Action[]
+  notes         Note[]
+  tasks         Task[]
+}
+
+model AuthSession {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A sign-in through another provider. Sign-in by email does not use it.
+model AuthAccount {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+/// A code that waits for its owner. It keeps a keyed hash of the code, never the code itself.
+model AuthVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}

@@ -3,6 +3,7 @@ import type { PluginKind } from './extension-axes.ts';
 /** Built-in scaffold suites. */
 export const SCAFFOLD = {
   SHOWCASE: 'scaffold.showcase',
+  ASSISTANT: 'scaffold.assistant',
   ANALYTICS: 'scaffold.analytics',
   SERVICE: 'scaffold.service',
   CONTRACTS: 'scaffold.contracts',
@@ -28,6 +29,7 @@ export const QUICKSTART_TITLE = {
 /** Suite ids that require exclusive access to the expensive runtime path. */
 export const EXPENSIVE_RUNTIME_SUITE_IDS = [
   SCAFFOLD.SHOWCASE,
+  SCAFFOLD.ASSISTANT,
   SCAFFOLD.ANALYTICS,
   SCAFFOLD.RUNTIME,
   SCAFFOLD.RUNTIME_SQLITE,
@@ -38,6 +40,7 @@ export const EXPENSIVE_RUNTIME_SUITE_IDS = [
 /** Stable titles for built-in suites. */
 export const SCAFFOLD_TITLE = {
   SHOWCASE: 'Documented shop starter walkthrough',
+  ASSISTANT: 'Documented assistant starter walkthrough',
   ANALYTICS: 'Documented analytics starter walkthrough',
   SERVICE: 'Service scaffold capability smoke',
   CONTRACTS: 'Contracts scaffold capability smoke',
@@ -81,6 +84,13 @@ export const GATE = {
   SHOWCASE_BUILD: 'showcase.build',
   SHOWCASE_START: 'showcase.start',
   SHOWCASE_WALKTHROUGH: 'showcase.walkthrough',
+  ASSISTANT_INIT: 'assistant.init',
+  ASSISTANT_SETUP: 'assistant.setup',
+  ASSISTANT_CHECK: 'assistant.check',
+  ASSISTANT_BUILD: 'assistant.build',
+  ASSISTANT_START: 'assistant.start',
+  ASSISTANT_WALKTHROUGH: 'assistant.walkthrough',
+  ASSISTANT_DATABASE: 'assistant.database',
   ANALYTICS_INIT: 'analytics.init',
   ANALYTICS_SETUP: 'analytics.setup',
   ANALYTICS_CHECK: 'analytics.check',
