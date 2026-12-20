@@ -2,7 +2,7 @@
  * @component AttributeChip
  * @layer 2
  * @depends theme-seed, cn
- * @description Escaped textual attribute example in two presentation sizes.
+ * @description Name and value of an attribute in code style.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

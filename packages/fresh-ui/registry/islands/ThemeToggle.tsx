@@ -2,7 +2,7 @@
  * @component ThemeToggle
  * @layer 2
  * @depends theme-seed
- * @description Generic Fresh island for dark/light theme switching.
+ * @description Button that switches between light and dark.
  */
 
 import { useSignal } from '@preact/signals';

@@ -2,7 +2,7 @@
  * @component Switch
  * @layer 2
  * @depends theme-seed
- * @description CSS-first toggle switch built on a native checkbox input.
+ * @description Switch for a setting that is on or off, based on a native checkbox.
  */
 
 import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';

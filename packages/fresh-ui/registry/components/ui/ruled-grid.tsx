@@ -2,7 +2,7 @@
  * @component RuledGrid
  * @layer 2
  * @depends theme-seed, cn
- * @description Responsive Docs cards with native caller-owned controls and logical rules.
+ * @description Cards in two to four columns, divided by lines.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';

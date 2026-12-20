@@ -1,6 +1,6 @@
 /** @component NotificationInbox
  * @layer 3
- * @description Hydrate inside a Fresh island owning the signed-in recipient's source.
+ * @description Complete inbox: bell, list, tabs and settings, with optional push notifications.
  */
 import type { VNode } from 'preact';
 import { useEffect, useState } from 'preact/hooks';

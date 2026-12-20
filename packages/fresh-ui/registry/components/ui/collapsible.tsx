@@ -2,7 +2,7 @@
  * @component Collapsible
  * @layer 2
  * @depends theme-seed
- * @description Native details disclosure with optional controlled state.
+ * @description Title that opens and closes its content, based on the native details element.
  */
 import type { ComponentChildren, DetailsHTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
