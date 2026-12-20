@@ -274,6 +274,9 @@ test('data that a chart cannot draw gives a warning in development', async ({ pa
   await expect.poll(() => warnings.join('\n')).toContain(
     '"Below zero, ring": Values below zero in value: 1.',
   );
+  const all = warnings.join('\n');
+  expect(all).toContain('"Two with one name, units": Values below zero in value: 1.');
+  expect(all).not.toContain('"Two with one name, bars"');
   await openCharts(page, { page: 'scatter', development: '' });
   await expect.poll(() => warnings.join('\n')).toContain('"Without a place": Values that are not');
 });

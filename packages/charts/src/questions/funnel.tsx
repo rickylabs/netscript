@@ -186,7 +186,7 @@ export function Funnel<Row>(props: FunnelProps<Row>): ChartContent {
                         <path d={band(part, (areas[i + 1] ?? areas[i]) / most)} />
                       </svg>
                     )
-                    : part > 0 && (
+                    : part > 0 && (form !== 'lost' || !i || stayed !== null) && (
                       <i
                         data-part='stay'
                         {...mark}

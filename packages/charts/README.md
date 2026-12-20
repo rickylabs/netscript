@@ -375,6 +375,8 @@ In the charts without a time axis:
   total still contains it. Development has a warning.
 - A part of `Share` or `Goal` below 1 percent or above 99 percent has more decimals, so 99.96% does
   not read 100%.
+- The forms `units` and `rings` of `Ranking` only show amounts. A value below zero has its number and
+  no mark, with a warning in development. The form `bars` draws it to the other side of zero.
 - A goal of zero or less has no part that is reached. The chart shows a dash, with a warning in
   development.
 - A point of `Scatter` without a number on one of its axes is missing in the drawing and stays in

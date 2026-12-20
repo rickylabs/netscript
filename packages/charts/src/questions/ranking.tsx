@@ -29,7 +29,7 @@ import { readNumber } from '../domain/rows.ts';
 import { ChartFigure, Keys, RowName } from '../figure/chart-figure.tsx';
 import { Line } from '../figure/line.tsx';
 import { changeText, DASH } from '../model/axes/number-texts.ts';
-import { unreadableText } from '../model/figure-problems.ts';
+import { negativeText, unreadableText } from '../model/figure-problems.ts';
 import { readFigureRows, readValues, sumOf, within } from '../model/figure-rows.ts';
 import { lastOrder, placePath, placesOf } from '../model/places.ts';
 import { useAwake } from '../runtime/environment.ts';
@@ -162,15 +162,18 @@ export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const sure = props.sure && readValues(data, props.sure);
   const rawHistories = data.map((row) => props.history?.(row) ?? []);
   const histories = rawHistories.map((history) => history.map(readNumber));
+  // Dots and rings only show amounts.
+  const amounts = form === 'units' || form === 'rings';
   useProblems(
     title,
     () => [
       unreadableText('value', raw, values),
+      amounts && negativeText('value', values),
       before && unreadableText('before', before.raw, before.values),
       sure && unreadableText('sure', sure.raw, sure.values),
       unreadableText('history', rawHistories.flat(), histories.flat()),
     ],
-    [data],
+    [data, amounts],
   );
 
   const known = [...values, ...form === 'range' ? before!.values : []]
@@ -178,7 +181,7 @@ export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const high = Math.max(0, ...known);
   const lowest = Math.min(...known);
   // A bar shows an amount, so its scale holds zero. Between two dots only the distance counts.
-  const low = form === 'range' && lowest > 0 ? lowest * 0.6 : Math.min(0, lowest);
+  const low = form === 'range' && lowest > 0 ? lowest * 0.6 : amounts ? 0 : Math.min(0, lowest);
   const place = (value: number) => high > low ? (value - low) / (high - low) : 0;
   const barOf = (value: number, start: number) => {
     const ends = [place(start), place(value)];
@@ -333,7 +336,6 @@ export function Ranking<Row>(props: RankingProps<Row>): ChartContent {
   const lane = (i: number): VNode => {
     const value = values[i];
     const then = form === 'range' ? before!.values[i] : null;
-    // Dots only show amounts.
     const mark = form === 'units'
       ? { 'data-shape': 'dots' }
       : { 'data-fill': value !== null && value < 0 ? 'start' : 'end' };

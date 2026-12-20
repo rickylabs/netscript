@@ -235,3 +235,19 @@ Deno.test('a link of the app cannot run a script', () => {
     assert(!page.includes('javascript:') && !page.includes('<a '));
   }
 });
+
+Deno.test('a ranking in units starts at zero, and a value below it has only its text', () => {
+  const data = [{ ...teamsOverTime[0], members: 10 }, { ...teamsOverTime[1], members: -5 }];
+  const page = html(<Ranking {...RANKING} data={data} form='units' />);
+  assertEquals(count(page, 'data-part="reach"'), 1);
+  assertStringIncludes(page, '--from:0;--q:1');
+  assertStringIncludes(page, '<b>-5</b>');
+});
+
+Deno.test('a lost step after a gap has no bar, because its part is unknown', () => {
+  const data = [40, null, 10].map((people, i) => ({ step: `Step ${i + 1}`, people }));
+  const page = html(
+    <Funnel title='Steps' data={data} name='step' value='people' form='lost' />,
+  );
+  assertEquals(count(page, 'data-part="stay"'), 1);
+});

@@ -23,7 +23,7 @@ export function negativeText(
 ): string | undefined {
   const count = values.filter((value) => value !== null && value < 0).length;
   return count
-    ? `Values below zero in ${what}: ${count}. An area only shows amounts, so these rows have a ` +
-      'text and no area. Use OverTime or Ranking with bars for values below zero.'
+    ? `Values below zero in ${what}: ${count}. This form only shows amounts, so these rows have a ` +
+      'text and no mark. Use OverTime or Ranking with bars for values below zero.'
     : undefined;
 }
