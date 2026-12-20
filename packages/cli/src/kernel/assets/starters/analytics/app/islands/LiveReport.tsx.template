@@ -49,6 +49,7 @@ function LiveView({ address, report, locale }: LiveReportProps) {
       <div class='report-lists'>
         <ReportSection title='Open pages' text='Pages of the last 5 minutes'>
           <ResponsiveTable
+            layout='row'
             class='report-rank'
             caption='Open pages'
             captionHidden
@@ -80,6 +81,7 @@ function LiveView({ address, report, locale }: LiveReportProps) {
         </ReportSection>
         <ReportSection title='Latest events' text='Page views and own events, with the time in UTC'>
           <ResponsiveTable
+            layout='row'
             class='report-rank'
             caption='Latest events'
             captionHidden

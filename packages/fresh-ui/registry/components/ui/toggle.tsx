@@ -2,7 +2,7 @@
  * @component Toggle
  * @layer 2
  * @depends theme-seed
- * @description Native pressed button with controlled or local selection.
+ * @description Button that stays pressed, for a setting such as bold text.
  */
 import type { ButtonHTMLAttributes, ComponentChildren, VNode } from 'preact';
 import { useState } from 'preact/hooks';

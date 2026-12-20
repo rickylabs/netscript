@@ -1,0 +1,82 @@
+/** The notes of the person, with a search in their titles and texts. */
+import { Button, EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { listInput } from '@app/lib/lists.ts';
+import { loadNotes, noteAddress } from '@app/lib/notes.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ListSearch } from '../../(_components)/list-search.tsx';
+import { OlderEntries } from '../../(_components)/older-entries.tsx';
+
+interface NotesProps {
+  readonly notes: Awaited<ReturnType<typeof loadNotes>>;
+  readonly search?: string;
+  readonly locale?: string;
+}
+
+function NotesView({ notes, search, locale }: NotesProps) {
+  const address = appRoutes.notes.href();
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='Notes'
+        description='The assistant can find and read your notes.'
+        actions={<Button type='link' href={appRoutes.newNote.href()}>New note</Button>}
+      />
+      <ListSearch address={address} label='Search notes' search={search} />
+      {notes.state !== 'ready'
+        ? (
+          <EmptyState class='workspace-empty' heading='The notes are not available'>
+            <p>Start the assistant service, then reload this page.</p>
+          </EmptyState>
+        )
+        : notes.data.data.length === 0
+        ? (
+          <EmptyState
+            class='workspace-empty'
+            heading={search ? `No note with “${search}”` : 'No note yet'}
+          >
+            <p>
+              {search
+                ? 'The search looks at the titles and the texts.'
+                : 'Write one, or let the assistant do it.'}
+            </p>
+          </EmptyState>
+        )
+        : (
+          <>
+            <Item.Group separators>
+              {notes.data.data.map((note) => (
+                <Item
+                  key={note.id}
+                  title={<a href={noteAddress(note)}>{note.title}</a>}
+                  time={<time dateTime={note.updatedAt}>{dateText(note.updatedAt, locale)}</time>}
+                />
+              ))}
+            </Item.Group>
+            <OlderEntries
+              label='Pages of the notes'
+              address={address}
+              cursor={notes.data.nextCursor}
+              search={search}
+            />
+          </>
+        )}
+    </div>
+  );
+}
+
+export const notesPage = definePage().withRoute(appRoutes.notes)
+  .withMeta(() => ({ title: 'Notes | {{projectName}}' }))
+  .withLayer('notes', NotesView, {
+    loader: async (ctx) => ({
+      notes: await loadNotes(ctx.req),
+      search: listInput(ctx.req).search,
+      locale: localeOf(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.notes())
+  .build();
+export const { handler, default: page } = notesPage;
+export { page as default };

@@ -1,0 +1,110 @@
+/** Pure usage aggregation for 7, 30 or 90 UTC days with previous-period comparison. */
+import type {
+  ReportDays,
+  UsageReport,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import { remainingDailyTokens, shiftUtcDay, utcDay } from './limits.ts';
+
+export interface TurnUsageRow {
+  readonly day: string;
+  readonly model: string;
+  readonly tokensIn: number;
+  readonly tokensOut: number;
+}
+
+/** Build the usage report from turn rows covering both current and previous periods. */
+export function buildUsageReport(
+  rows: readonly TurnUsageRow[],
+  days: ReportDays,
+  dailyLimit: number,
+  now: Date,
+): UsageReport {
+  const todayDay = utcDay(now);
+  const currentFromDay = shiftUtcDay(todayDay, -(days - 1));
+  const previousFromDay = shiftUtcDay(currentFromDay, -days);
+  const previousToDay = shiftUtcDay(currentFromDay, -1);
+
+  const byDayMap = new Map<
+    string,
+    { turns: number; tokensIn: number; tokensOut: number; totalTokens: number }
+  >();
+  for (let index = 0; index < days; index++) {
+    byDayMap.set(shiftUtcDay(currentFromDay, index), {
+      turns: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+      totalTokens: 0,
+    });
+  }
+
+  const byModelMap = new Map<
+    string,
+    { turns: number; tokensIn: number; tokensOut: number; totalTokens: number }
+  >();
+
+  let turns = 0;
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let turnsBefore = 0;
+  let tokensInBefore = 0;
+  let tokensOutBefore = 0;
+
+  for (const row of rows) {
+    const total = row.tokensIn + row.tokensOut;
+    if (row.day >= currentFromDay && row.day <= todayDay) {
+      turns += 1;
+      tokensIn += row.tokensIn;
+      tokensOut += row.tokensOut;
+
+      const dayBucket = byDayMap.get(row.day);
+      if (dayBucket) {
+        dayBucket.turns += 1;
+        dayBucket.tokensIn += row.tokensIn;
+        dayBucket.tokensOut += row.tokensOut;
+        dayBucket.totalTokens += total;
+      }
+
+      const modelBucket = byModelMap.get(row.model) ?? {
+        turns: 0,
+        tokensIn: 0,
+        tokensOut: 0,
+        totalTokens: 0,
+      };
+      modelBucket.turns += 1;
+      modelBucket.tokensIn += row.tokensIn;
+      modelBucket.tokensOut += row.tokensOut;
+      modelBucket.totalTokens += total;
+      byModelMap.set(row.model, modelBucket);
+    } else if (row.day >= previousFromDay && row.day <= previousToDay) {
+      turnsBefore += 1;
+      tokensInBefore += row.tokensIn;
+      tokensOutBefore += row.tokensOut;
+    }
+  }
+
+  const byDay = [...byDayMap.entries()].map(([day, stats]) => ({ day, ...stats }));
+  const byModel = [...byModelMap.entries()]
+    .map(([model, stats]) => ({ model, ...stats }))
+    .sort((a, b) => b.totalTokens - a.totalTokens || a.model.localeCompare(b.model));
+  const usedToday = byDayMap.get(todayDay)?.totalTokens ?? 0;
+
+  return {
+    days,
+    from: `${currentFromDay}T00:00:00.000Z`,
+    to: now.toISOString(),
+    turns: { value: turns, before: turnsBefore },
+    tokensIn: { value: tokensIn, before: tokensInBefore },
+    tokensOut: { value: tokensOut, before: tokensOutBefore },
+    totalTokens: {
+      value: tokensIn + tokensOut,
+      before: tokensInBefore + tokensOutBefore,
+    },
+    byDay,
+    byModel,
+    today: {
+      limit: dailyLimit,
+      used: usedToday,
+      remaining: remainingDailyTokens(dailyLimit, usedToday),
+    },
+  };
+}

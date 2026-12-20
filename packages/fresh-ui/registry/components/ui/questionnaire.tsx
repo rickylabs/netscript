@@ -2,7 +2,7 @@
  * @component Questionnaire
  * @layer 2
  * @depends theme-seed, cn
- * @description Native answer form with caller-owned validation and progression.
+ * @description Question of an agent with answers to choose or a text field.
  */
 import type { ComponentChildren, FormHTMLAttributes, GenericEventHandler, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';

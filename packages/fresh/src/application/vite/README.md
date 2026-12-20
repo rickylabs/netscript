@@ -30,6 +30,7 @@ export default defineConfig({
 - resolves alias imports through `resolveId()` for plugin/tooling paths
 - dedupes Preact and Preact Signals copies in linked and peer-dependency graphs
 - canonicalizes delegated Preact runtime module IDs before production bundling
+- turns the `.sheet.ts` modules of `@netscript/` packages into CSS
 - extends `server.fs.allow` for workspace packages
 - bridges selected process env values into `import.meta.env.*`
 - registers extra watch paths during dev
@@ -58,6 +59,25 @@ Deno cache, the Fresh Vite loader may not resolve that transitive spelling even 
 app declares a direct `@preact/signals` import-map entry. The NetScript resolver canonicalizes bare,
 `npm:`, and `npm:/` Signals spellings to that app-owned entry before delegating to Vite. This keeps
 production hydration builds deterministic without cache prewarming or externalizing client code.
+
+## Stylesheets of packages
+
+A package on JSR cannot import CSS. A `@netscript/` package therefore holds each stylesheet as a
+generated module whose name ends in `.sheet.ts`:
+
+```ts
+const css: string = `.ns-plot { display: block }`;
+export default css;
+```
+
+With `islandSpecifiers` or `unifiedRuntime`, the plugin replaces the module with an import of real
+CSS, in the client and in the server build. Vite then splits and caches it like the CSS of the app,
+and the script contains no CSS text. The default export is an empty string.
+
+- The module can be in a workspace or come from JSR. Modules of other scopes stay as they are.
+- A change of a module in a workspace updates the open page without a reload.
+- The order of the stylesheets differs between development and a build. A package that has more than
+  one stylesheet needs the same `@layer` statement at the start of each of them.
 
 ## Route manifest generation
 

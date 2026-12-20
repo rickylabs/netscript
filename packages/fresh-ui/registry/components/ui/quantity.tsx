@@ -2,7 +2,8 @@
  * @component Quantity
  * @layer 2
  * @depends theme-seed, cn, button
- * @description Number with one button less and one button more, as a form field or as a form action.
+ * @description Number with a button for one less and one for one more, as a form field or as a form
+ * action.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';

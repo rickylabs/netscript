@@ -2,7 +2,8 @@
  * @component HoverCard
  * @layer 2
  * @depends theme-seed floating-styles avatar
- * @description Focus-preserving profile preview on hover, focus or native button activation.
+ * @description Preview of a person or a record that opens with pointer or keyboard, without leaving
+ * the page.
  */
 import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';

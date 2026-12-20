@@ -1,48 +1,10 @@
 /** The frame around every page of a workspace. Sign-in and the design pages bring their own. */
 import { Partial } from '@netscript/fresh-runtime/runtime';
-import { Breadcrumb, SidebarShell } from '@app/components/ui/mod.ts';
-import SidebarToggle from '@app/islands/ui/SidebarToggle.tsx';
-import ThemeToggle from '@app/islands/ui/ThemeToggle.tsx';
-import WorkspaceCommands from '@app/islands/WorkspaceCommands.tsx';
 import { openNavigation } from '@app/lib/workspace-navigation.ts';
 import { siteAddress, workspaceAddress } from '@app/lib/workspaces.ts';
-import { isCurrentNavigation, rendersAppChrome, visibleNavigation } from '@app/navigation.ts';
-import { appRoutes } from '@app/router.ts';
+import { rendersAppChrome } from '@app/navigation.ts';
 import { define } from '@app/utils.ts';
-import { SignedIn } from './(_components)/signed-in.tsx';
-
-const SETTINGS = 'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6';
-const navIcons: Readonly<Record<string, string>> = {
-  Overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  Live: 'M3 12h4l3-8 4 16 3-8h4',
-  Events: 'M13 2 4 14h7l-1 8 9-12h-7z',
-  Funnels: 'M3 4h18l-7 9v7l-4-2v-5z',
-  Sites: 'M3 4h18v16H3z M3 9h18 M6 6.5h.01 M9 6.5h.01',
-  Members:
-    'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2 M16 4a4 4 0 0 1 0 7 M19 14a5 5 0 0 1 3 5v2',
-  Settings: SETTINGS,
-  'Workspace settings': SETTINGS,
-  Workspaces: 'M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4',
-  Design: 'M3 3h18v18H3z M3 9h18 M9 9v12',
-};
-
-function navIcon(label: string) {
-  return (
-    <svg
-      width='16'
-      height='16'
-      viewBox='0 0 24 24'
-      fill='none'
-      stroke='currentColor'
-      stroke-width='1.5'
-      stroke-linecap='round'
-      stroke-linejoin='round'
-      aria-hidden='true'
-    >
-      <path d={navIcons[label] ?? 'M5 3h10l4 4v14H5z M9 12h6 M9 16h6'} />
-    </svg>
-  );
-}
+import { WorkspaceFrame } from './(_components)/workspace-frame.tsx';
 
 export default define.layout(function RootLayout({ Component, state, url }) {
   if (!rendersAppChrome(url.pathname)) {
@@ -53,69 +15,28 @@ export default define.layout(function RootLayout({ Component, state, url }) {
     );
   }
   const { account, workspace, sites = [], site } = state;
-  const groups = [
-    ...openNavigation(state),
-    { label: '{{projectName}}', items: visibleNavigation() },
-  ];
-  const current = groups.flatMap(({ items }) => items)
-    .find((item) => isCurrentNavigation(item, url.pathname));
   return (
     <Partial name='page'>
-      <SidebarShell
+      <WorkspaceFrame
         pathname={url.pathname}
-        contentId='workspace-content'
-        navigation={groups.map(({ label, items }) => ({
-          label,
-          items: items.map((item) => ({
-            ...item,
-            icon: navIcon(item.label),
-            matchPrefix: item.match === 'prefix',
+        navigation={openNavigation(state)}
+        path={workspace && [
+          { label: workspace.name, href: workspaceAddress(workspace) },
+          ...(site ? [{ label: site.domain, href: siteAddress(workspace, site) }] : []),
+        ]}
+        commands={workspace && [{
+          label: 'Sites',
+          items: sites.map((entry) => ({
+            label: entry.name,
+            text: entry.domain,
+            href: siteAddress(workspace, entry),
           })),
-        }))}
-        brand={
-          <a class='workspace-brand' href={appRoutes.home.href()}>
-            <span class='workspace-mark' aria-hidden='true'>N</span>
-            <span data-part='brand-name'>{{ projectName }}</span>
-          </a>
-        }
-        topbarStart={
-          <>
-            <SidebarToggle />
-            <Breadcrumb
-              items={[
-                ...(workspace
-                  ? [{ label: workspace.name, href: workspaceAddress(workspace) }]
-                  : []),
-                ...(workspace && site
-                  ? [{ label: site.domain, href: siteAddress(workspace, site) }]
-                  : []),
-                ...(current ? [{ label: current.label }] : []),
-              ]}
-            />
-          </>
-        }
-        search={
-          <WorkspaceCommands
-            groups={[
-              ...groups,
-              ...(workspace
-                ? [{
-                  label: 'Sites',
-                  items: sites.map((entry) => ({
-                    label: entry.name,
-                    text: entry.domain,
-                    href: siteAddress(workspace, entry),
-                  })),
-                }]
-                : []),
-            ]}
-          />
-        }
-        topbarEnd={<ThemeToggle />}
-        footer={account && <SignedIn name={account.name} email={account.email} />}
+        }]}
+        searchLabel='Search pages and sites'
+        account={account}
       >
         <Component />
-      </SidebarShell>
+      </WorkspaceFrame>
     </Partial>
   );
 });

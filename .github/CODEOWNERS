@@ -25,6 +25,7 @@
 /packages/fresh/            @rickylabs
 /packages/fresh-ui/         @rickylabs
 /packages/fresh-ui-themes/  @rickylabs
+/packages/charts/           @rickylabs
 /packages/aspire/           @rickylabs
 /packages/database/         @rickylabs
 /packages/kv/               @rickylabs

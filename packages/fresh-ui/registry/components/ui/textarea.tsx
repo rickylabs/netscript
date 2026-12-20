@@ -2,7 +2,7 @@
  * @component Textarea
  * @layer 2
  * @depends theme-seed
- * @description Generic multi-line text input with semantic token-driven states.
+ * @description Text field for several lines, with an error state.
  */
 
 import type { TextareaHTMLAttributes, VNode } from 'preact';

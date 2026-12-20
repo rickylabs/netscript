@@ -2,7 +2,7 @@
  * @component Item
  * @layer 2
  * @depends theme-seed
- * @description Presentation row with media, content and native child actions.
+ * @description Row with a title, a description and places for media, time and actions.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';

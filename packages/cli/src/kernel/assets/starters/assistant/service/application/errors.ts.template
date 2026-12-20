@@ -1,0 +1,37 @@
+/** Application errors that the v1 router translates into contract errors. */
+
+export class AssistantValidationError extends Error {
+  override readonly name = 'AssistantValidationError';
+
+  constructor(message: string, readonly field?: string) {
+    super(message);
+  }
+}
+
+export class AssistantConflictError extends Error {
+  override readonly name = 'AssistantConflictError';
+
+  constructor(message: string, readonly reason?: string) {
+    super(message);
+  }
+}
+
+export class AssistantLimitError extends Error {
+  override readonly name = 'AssistantLimitError';
+
+  constructor(
+    message: string,
+    readonly retryAfter: number,
+    readonly limit: number,
+  ) {
+    super(message);
+  }
+}
+
+export class AssistantNotFoundError extends Error {
+  override readonly name = 'AssistantNotFoundError';
+
+  constructor(message: string, readonly resourceId?: string) {
+    super(message);
+  }
+}

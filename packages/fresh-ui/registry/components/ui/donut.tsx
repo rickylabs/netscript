@@ -2,9 +2,7 @@
  * @component Donut
  * @layer 2
  * @depends theme-seed
- * @description Token-driven donut/pie chart — SVG arc segments (stroke-dasharray)
- * with a center total and a legend. Segment colors come from data-tone or a
- * semantic-token cycle; never a hardcoded color.
+ * @description Ring chart with the total in its center and a legend.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

@@ -1,6 +1,6 @@
-import { Badge, Button, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { Badge, Button, EmptyState, PageHeader, Price, ProductCard, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { loadProducts } from '@app/lib/products.ts';
-import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { listQuery } from '@app/lib/shop.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
@@ -9,13 +9,13 @@ import {
   LOW_STOCK,
   type Product,
 } from '../../../../../contracts/versions/v1/shop.contract.ts';
-import { AdminListPages, ListSearch } from '../../(_components)/list-controls.tsx';
-import { ProductPicture } from '../../(_components)/store-products.tsx';
+import { AdminListPages } from '../../(_components)/list-controls.tsx';
+import { ListSearch } from '../../(_components)/list-search.tsx';
 
 function ProductName({ product }: { product: Product }) {
   return (
     <span class='shop-product-name'>
-      <ProductPicture image={product.image} />
+      <ProductCard.Picture src={product.image} />
       <span>
         <a href={appRoutes.editProduct.href({ path: { id: `${product.id}` } })}>{product.name}</a>
         <span class='workspace-record-description'>
@@ -27,12 +27,11 @@ function ProductName({ product }: { product: Product }) {
 }
 
 /** One price, or the lowest and the highest price of the variants. */
-function Price({ product, locale }: { product: Product; locale?: string }) {
+function ProductPrice({ product, locale }: { product: Product; locale?: string }) {
   const prices = product.variants.map(({ price }) => price);
   if (!prices.length) return <>No variants</>;
   const [low, high] = [Math.min(...prices), Math.max(...prices)];
-  const format = (price: number) => scaffoldAmount(price, product.currency, locale);
-  return <>{low === high ? format(low) : `${format(low)} to ${format(high)}`}</>;
+  return <Price amount={low} to={high} currency={product.currency} locale={locale} />;
 }
 
 /** The units of the product, and the variants that need attention. */
@@ -112,7 +111,7 @@ function ProductsView({ query, products, locale }: ProductsProps) {
                   key: 'price',
                   label: 'Price',
                   align: 'end',
-                  cell: (product) => <Price product={product} locale={locale} />,
+                  cell: (product) => <ProductPrice product={product} locale={locale} />,
                 },
               ]}
             />

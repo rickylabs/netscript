@@ -2,7 +2,7 @@
  * @component ContextMenu
  * @layer 2
  * @depends theme-seed floating-styles menu-items
- * @description Native pointer/keyboard context region over shared ActionMenu content.
+ * @description Menu at the pointer after a right click, also opened by keyboard.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';

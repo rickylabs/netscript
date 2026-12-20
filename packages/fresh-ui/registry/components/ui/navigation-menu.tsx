@@ -2,7 +2,7 @@
  * @component NavigationMenu
  * @layer 2
  * @depends theme-seed location-marker
- * @description Native links and exclusive details disclosures for site navigation.
+ * @description Links for the top of a website. Groups open as menus, one at a time.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { useId, useRef, useState } from 'preact/hooks';

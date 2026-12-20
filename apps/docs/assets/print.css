@@ -10,7 +10,6 @@
   .docs-footer,
   .docs-related,
   .docs-replaces,
-  .ns-code__copy,
   summary > svg {
     display: none;
   }
@@ -50,23 +49,11 @@
     content: none;
   }
 
-  .docs-code__name > span > span {
-    display: inline;
-  }
-
-  .docs-code .ns-code__content pre {
-    inline-size: auto;
-  }
-
-  .docs-code .ns-code__line {
-    white-space: pre-wrap;
-  }
-
   :is(h1, h2, h3, .docs-step) {
     break-after: avoid;
   }
 
-  :is(.docs-code, .docs-output, tr, details) {
+  :is(tr, details) {
     break-inside: avoid;
   }
 }

@@ -2,7 +2,7 @@
  * @component Checkbox
  * @layer 2
  * @depends theme-seed
- * @description Styled checkbox with inline label and optional helper copy.
+ * @description Native checkbox with a label and a hint.
  */
 
 import type { ComponentChildren, InputHTMLAttributes, VNode } from 'preact';

@@ -2,7 +2,8 @@
  * @component Facts
  * @layer 2
  * @depends theme-seed, cn
- * @description Labels with their values in rows, for the details of a record or the totals of an order.
+ * @description Labels with their values in rows, for the details of a record or the totals of an
+ * order.
  */
 import type { HTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';

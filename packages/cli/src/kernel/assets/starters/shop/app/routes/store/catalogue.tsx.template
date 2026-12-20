@@ -1,5 +1,6 @@
 /** Every product, with filters. The filters are a part of the address, so a list can be shared. */
-import { Button, Checkbox, Input, Select } from '@app/components/ui/mod.ts';
+import { Button } from '@app/components/ui/mod.ts';
+import CatalogueFilters from '@app/islands/CatalogueFilters.tsx';
 import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { type CatalogueQuery, catalogueQuery, loadCatalogue, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
@@ -7,13 +8,6 @@ import { definePage } from '@app/utils.ts';
 import { ListPages } from '../(_components)/list-controls.tsx';
 import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
 import { ProductGrid } from '../(_components)/store-products.tsx';
-
-const SORTS = [
-  { value: 'newest', label: 'Newest first' },
-  { value: 'price-asc', label: 'Lowest price first' },
-  { value: 'price-desc', label: 'Highest price first' },
-  { value: 'name', label: 'Name' },
-] as const;
 
 /** The address of this list with some filters changed. A changed filter starts on page 1. */
 function listAddress(query: CatalogueQuery, change: Partial<CatalogueQuery>): string {
@@ -56,19 +50,11 @@ function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
           </a>
         ))}
       </nav>
-      <form class='store-filters' action={appRoutes.catalogue.href()} role='search'>
-        {query.category && <input type='hidden' name='category' value={query.category} />}
-        <Input
-          type='search'
-          name='search'
-          aria-label='Search products'
-          placeholder='Search products'
-          value={query.search}
-        />
-        <Select name='sort' aria-label='Sort by' options={SORTS} value={query.sort} />
-        <Checkbox name='available' value='yes' defaultChecked={query.available}>In stock</Checkbox>
-        <Button type='submit' variant='outline'>Apply</Button>
-      </form>
+      <CatalogueFilters
+        key={listAddress(query, { page: query.page })}
+        action={appRoutes.catalogue.href()}
+        query={query}
+      />
       {data.length
         ? <ProductGrid products={data} locale={locale} eager={4} />
         : (

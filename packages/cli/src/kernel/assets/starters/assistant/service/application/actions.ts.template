@@ -1,0 +1,172 @@
+/** Pending actions proposed by changing tools and their atomic approval or refusal. */
+import {
+  type Action,
+  ACTION_EXPIRY_DAYS,
+  type ActionDecision,
+  type ProposeActionInput,
+  type TaskSchedule,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import {
+  isValidTimezone,
+  resolveTaskNextRun,
+  type TaskNextRunResolution,
+} from '../domain/schedule.ts';
+import {
+  AssistantConflictError,
+  AssistantNotFoundError,
+  AssistantValidationError,
+} from './errors.ts';
+import type { ModelCatalog } from './turns.ts';
+
+const DAY_MS = 86_400_000;
+
+export type ProposeActionResult =
+  | { readonly ok: true; readonly action: Action }
+  | {
+    readonly ok: false;
+    readonly reason: 'invalid-claim' | 'not-found' | 'invalid-input' | 'version-conflict';
+    readonly message?: string;
+  };
+
+export type DecideActionResult =
+  | { readonly ok: true; readonly action: Action }
+  | {
+    readonly ok: false;
+    readonly reason:
+      | 'not-found'
+      | 'already-decided'
+      | 'expired'
+      | 'version-conflict'
+      | 'missing-target'
+      | 'past-schedule';
+    readonly message?: string;
+  };
+
+export interface ActionStore {
+  listPending(userId: string, now: Date): Promise<readonly Action[]>;
+  propose(
+    input: ProposeActionInput,
+    options: {
+      readonly expiresAt: Date;
+      readonly now: Date;
+      readonly defaultModel: string;
+      readonly resolveNextRun: (
+        schedule: TaskSchedule,
+        paused: boolean,
+        now: Date,
+      ) => TaskNextRunResolution;
+    },
+  ): Promise<ProposeActionResult>;
+  decide(
+    userId: string,
+    actionId: string,
+    decision: ActionDecision,
+    options: {
+      readonly now: Date;
+      readonly defaultModel: string;
+      readonly isModelAvailable: (modelId: string) => boolean;
+      readonly resolveNextRun: (
+        schedule: TaskSchedule,
+        paused: boolean,
+        now: Date,
+      ) => TaskNextRunResolution;
+    },
+  ): Promise<DecideActionResult>;
+}
+
+export function createActions(
+  store: ActionStore,
+  models: ModelCatalog,
+  now: () => Date = () => new Date(),
+) {
+  return {
+    listPending(userId: string): Promise<readonly Action[]> {
+      return store.listPending(userId, now());
+    },
+
+    async propose(input: ProposeActionInput): Promise<Action> {
+      const current = now();
+      if (input.toolName === 'plan_task') {
+        if (!isValidTimezone(input.input.schedule.timezone)) {
+          throw new AssistantValidationError(
+            `Unknown time zone "${input.input.schedule.timezone}".`,
+            'schedule.timezone',
+          );
+        }
+        const model = input.input.model ?? models.defaultModel().id;
+        if (!models.isAvailable(model)) {
+          throw new AssistantValidationError(`Model "${model}" is not available.`, 'model');
+        }
+      }
+      const expiresAt = new Date(current.getTime() + ACTION_EXPIRY_DAYS * DAY_MS);
+      const result = await store.propose(input, {
+        expiresAt,
+        now: current,
+        defaultModel: models.defaultModel().id,
+        resolveNextRun: resolveTaskNextRun,
+      });
+      if (!result.ok) {
+        if (result.reason === 'not-found') {
+          throw new AssistantNotFoundError(result.message ?? 'Target resource not found.');
+        }
+        if (result.reason === 'invalid-input') {
+          throw new AssistantValidationError(result.message ?? 'Invalid action input.');
+        }
+        if (result.reason === 'version-conflict') {
+          throw new AssistantConflictError(
+            result.message ?? 'This note has changed. Reload it and try again.',
+            'version-conflict',
+          );
+        }
+        throw new AssistantConflictError(
+          result.message ?? 'Turn claim is no longer active.',
+          'invalid-claim',
+        );
+      }
+      return result.action;
+    },
+
+    async decide(userId: string, actionId: string, decision: ActionDecision): Promise<Action> {
+      const current = now();
+      const result = await store.decide(userId, actionId, decision, {
+        now: current,
+        defaultModel: models.defaultModel().id,
+        isModelAvailable: (modelId) => models.isAvailable(modelId),
+        resolveNextRun: resolveTaskNextRun,
+      });
+      if (!result.ok) {
+        if (result.reason === 'not-found') {
+          throw new AssistantNotFoundError('Action not found.', actionId);
+        }
+        if (result.reason === 'expired') {
+          throw new AssistantConflictError('This proposal has expired.', 'expired');
+        }
+        if (result.reason === 'version-conflict') {
+          throw new AssistantConflictError(
+            result.message ?? 'This note has changed. Reload it and try again.',
+            'version-conflict',
+          );
+        }
+        if (result.reason === 'past-schedule') {
+          throw new AssistantConflictError(
+            result.message ?? 'This time has passed. Choose a later one.',
+            'past-schedule',
+          );
+        }
+        if (result.reason === 'missing-target') {
+          throw new AssistantConflictError(
+            result.message ?? 'The target resource no longer exists.',
+            'missing-target',
+          );
+        }
+        throw new AssistantConflictError(
+          result.message ?? 'This proposal has already been decided.',
+          'already-decided',
+        );
+      }
+      return result.action;
+    },
+  };
+}
+
+export type Actions = ReturnType<typeof createActions>;

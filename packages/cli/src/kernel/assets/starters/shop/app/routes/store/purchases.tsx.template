@@ -1,15 +1,14 @@
 /** The orders of the signed-in person. They are found by the email address of the order. */
-import { Badge, Button } from '@app/components/ui/mod.ts';
+import { Badge, Button, Price, ProductCard } from '@app/components/ui/mod.ts';
 import { loadAccount } from '@app/lib/account.ts';
 import { redirect } from '@app/lib/calls.ts';
-import { scaffoldAmount, scaffoldDate, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { scaffoldDate, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { loadPurchases, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { Account, Purchase } from '../../../../contracts/versions/v1/shop.contract.ts';
 import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
 import { CUSTOMER_STATUS } from '../(_components)/store-orders.tsx';
-import { ProductPicture } from '../(_components)/store-products.tsx';
 
 function PurchaseRow({ purchase, locale }: { purchase: Purchase; locale?: string }) {
   const { token, orders, lines, createdAt, amount, currency } = purchase;
@@ -18,7 +17,7 @@ function PurchaseRow({ purchase, locale }: { purchase: Purchase; locale?: string
       <a href={appRoutes.purchase.href({ path: { token } })}>
         <span class='store-thumbs'>
           {lines.slice(0, 3).map((line) => (
-            <ProductPicture key={line.variantId} image={line.image} />
+            <ProductCard.Picture key={line.variantId} src={line.image} />
           ))}
         </span>
         <span>
@@ -32,7 +31,7 @@ function PurchaseRow({ purchase, locale }: { purchase: Purchase; locale?: string
             </Badge>
           ))}
         </span>
-        <span class='store-price'>{scaffoldAmount(amount, currency, locale)}</span>
+        <Price class='store-price' amount={amount} currency={currency} locale={locale} />
       </a>
     </li>
   );

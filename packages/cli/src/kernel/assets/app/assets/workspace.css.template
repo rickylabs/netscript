@@ -176,7 +176,7 @@
 
 /* Compact, readable controls and rows at both review widths. */
 .workspace-records .workspace-record-description { font-size: 11px; line-height: 1.4; }
-.workspace-filters [data-part='actions'] { padding: 0; }
+.workspace-filters [data-part='actions'] { flex: none; padding: 0; }
 .workspace-record-pagination { position: sticky; bottom: 0; z-index: 2; background: var(--ns-bg); border-top: 1px solid var(--ns-border); padding-block: 12px; }
 
 :root[data-theme] .workspace-status-chart [data-part='bar'][data-tone='primary'] { background: var(--ns-info); }

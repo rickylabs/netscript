@@ -240,6 +240,7 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
   }
   workflowNames.sort();
   assertEquals(workflowNames, [
+    'charts-quality.yml',
     'ci.yml',
     'code-quality.yml',
     'command-postgres.yml',
