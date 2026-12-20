@@ -1,7 +1,7 @@
 /**
  * Writes each record as a page, with the roles of the pages in `docs/content/`.
  *
- * The result is a `Page`, so the Markdown copy and later the layout treat it like a written one.
+ * The result is a `Page`, so the Markdown copy and the layout treat it like a written one.
  */
 import type { BlockContent, PhrasingContent, RootContent, TableRow } from 'mdast';
 import type { FrontMatter } from '../content/front-matter.ts';
@@ -26,6 +26,8 @@ export interface ReferencePagesOptions {
   readonly sourceUrl: string;
   /** The written pages. Their `symbols` and `commands` name the records that they use. */
   readonly pages: readonly Page[];
+  /** True when colliding records move to `/exports` or `/generated` and can link back to the written page. */
+  readonly separateWritten?: boolean;
 }
 
 const NO_TEXT = 'The source has no description.';
@@ -101,7 +103,7 @@ export function modulePage(record: ModuleRecord, options: ReferencePagesOptions)
         : [block('body', [paragraph('This module exports no names. Import it for its effect.')])]),
       ...nextBlock(
         options.pages.filter(({ key, frontMatter }) =>
-          key !== record.key &&
+          (options.separateWritten || key !== record.key) &&
           frontMatter.symbols.some((symbol) => symbol.split('#')[0] === specifier)
         ),
         options,
@@ -113,14 +115,11 @@ export function modulePage(record: ModuleRecord, options: ReferencePagesOptions)
 
 export function commandPage(record: CommandRecord, options: ReferencePagesOptions): Page {
   const { command, description, usage } = record;
-  const writtenKeys = new Set(options.pages.map(({ key }) => key));
-  const commandHref = (key: string) => {
-    const base = pageAddress(options.baseUrl, key);
-    return writtenKeys.has(key) ? base : `${base}index.md`;
-  };
+  const file = 'packages/cli/src/public/features/root/public-command-tree.ts';
+  const commandHref = (key: string) => pageAddress(options.baseUrl, key);
   return {
     key: record.key,
-    file: 'packages/cli/src/public/features/root/public-command-tree.ts',
+    file,
     frontMatter: frontMatter(
       'command',
       command,
@@ -134,6 +133,7 @@ export function commandPage(record: CommandRecord, options: ReferencePagesOption
       block('title', [heading(1, command)]),
       block('lede', [paragraph(...inline(description || NO_TEXT))]),
       code('bash', record.commands.length ? `${command} <command>` : usage, 'Terminal'),
+      block('meta', [paragraph(link(options.sourceUrl + file, plain('Source')))]),
       ...(record.aliases.length
         ? [
           block('meta', [
@@ -183,7 +183,7 @@ export function commandPage(record: CommandRecord, options: ReferencePagesOption
         : []),
       ...nextBlock(
         options.pages.filter(({ key, frontMatter }) =>
-          key !== record.key &&
+          (options.separateWritten || key !== record.key) &&
           frontMatter.commands.some((used) =>
             used === command || used.startsWith(`${command} -`) || used.startsWith(`${command} <`)
           )
@@ -369,23 +369,40 @@ function defaultName(specifier: string): string {
   return camel;
 }
 
+const RELATED_KINDS: Partial<Record<FrontMatter['type'], string>> = {
+  start: 'Start',
+  tutorial: 'Tutorial',
+  reference: 'Reference',
+  command: 'Reference',
+  concept: 'Concept',
+};
+
 function nextBlock(pages: readonly Page[], { baseUrl }: ReferencePagesOptions): readonly Block[] {
   if (pages.length === 0) return [];
   return [
-    block('next', [{
-      type: 'list',
-      ordered: false,
-      spread: false,
-      children: pages.map(({ key, frontMatter }) => ({
-        type: 'listItem',
+    {
+      ...block('next', [{
+        type: 'list',
+        ordered: false,
         spread: false,
-        children: [paragraph(link(pageAddress(baseUrl, key), plain(frontMatter.title)))],
-      })),
-    }]),
+        children: pages.map(({ key, frontMatter }) => ({
+          type: 'listItem',
+          spread: false,
+          children: [paragraph(link(pageAddress(baseUrl, key), plain(frontMatter.title)))],
+        })),
+      }]),
+      part: {
+        related: pages.map(({ key, frontMatter }) => ({
+          title: frontMatter.title,
+          url: pageAddress(baseUrl, key),
+          kind: RELATED_KINDS[frontMatter.type] ?? 'Guide',
+        })),
+      },
+    },
   ];
 }
 
-function frontMatter(
+export function frontMatter(
   type: 'reference' | 'command',
   title: string,
   task: string,
@@ -432,7 +449,9 @@ function parseJsDoc(source: string): RootContent[] {
       if (node.type === 'linkReference') return clean(node.children);
       // An address of the reader's own machine is a value, and no link.
       if (node.type === 'link' && !/^https?:(?!\/\/(?:127\.|localhost))/.test(node.url)) {
-        return clean(node.children);
+        return /^https?:/.test(node.url)
+          ? [inlineCode(textOf(node.children))]
+          : clean(node.children);
       }
       if (node.type === 'heading') {
         return [paragraph({ type: 'strong', children: clean(node.children) as PhrasingContent[] })];
@@ -465,7 +484,11 @@ function summary(source: string, all = false): PhrasingContent[] {
   // A table cell has one line.
   return (all ? paragraphs : paragraphs.slice(0, 1))
     .flatMap((children, index) => index ? [plain(' '), ...children] : children)
-    .map((node) => node.type === 'text' ? plain(node.value.replace(/\s*\n\s*/g, ' ')) : node);
+    .map((node) =>
+      node.type === 'text' || node.type === 'inlineCode'
+        ? { ...node, value: node.value.replace(/\s*\n\s*/g, ' ') }
+        : node
+    );
 }
 
 function roleOf(node: RootContent): Role {
@@ -480,19 +503,19 @@ function sourceLink(
   return link(`${sourceUrl}${file}#L${line}`, plain('Source'));
 }
 
-function block(role: Role, nodes: readonly RootContent[], notes = {}): Block {
+export function block(role: Role, nodes: readonly RootContent[], notes = {}): Block {
   return { role, line: 1, notes, nodes };
 }
 
-function code(lang: string, value: string, file: string): Block {
+export function code(lang: string, value: string, file: string): Block {
   return block('code', [{ type: 'code', lang, value }], { file });
 }
 
-function heading(depth: 1 | 2 | 3, text: string): RootContent {
+export function heading(depth: 1 | 2 | 3, text: string): RootContent {
   return { type: 'heading', depth, children: [plain(text)] };
 }
 
-function paragraph(
+export function paragraph(
   ...children: (PhrasingContent | string)[]
 ): Extract<BlockContent, { type: 'paragraph' }> {
   return {
@@ -501,7 +524,7 @@ function paragraph(
   };
 }
 
-function plain(value: string): PhrasingContent & { type: 'text' } {
+export function plain(value: string): PhrasingContent & { type: 'text' } {
   return { type: 'text', value };
 }
 
@@ -509,15 +532,15 @@ function strong(value: string): PhrasingContent {
   return { type: 'strong', children: [plain(value)] };
 }
 
-function inlineCode(value: string): PhrasingContent {
+export function inlineCode(value: string): PhrasingContent {
   return { type: 'inlineCode', value };
 }
 
-function link(url: string, child: PhrasingContent): PhrasingContent {
+export function link(url: string, child: PhrasingContent): PhrasingContent {
   return { type: 'link', url, children: [child] } as PhrasingContent;
 }
 
-function table(head: readonly string[], rows: readonly PhrasingContent[][][]): Block {
+export function table(head: readonly string[], rows: readonly PhrasingContent[][][]): Block {
   const row = (cells: readonly PhrasingContent[][]): TableRow => ({
     type: 'tableRow',
     children: cells.map((children) => ({ type: 'tableCell', children })),

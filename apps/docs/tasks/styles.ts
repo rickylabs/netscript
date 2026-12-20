@@ -22,10 +22,11 @@ export const ONE_THEME: Styles = {
   },
 };
 
-/** Values used by icons, inline diagrams and lazy drawing styles. `tests/layout_test.tsx` finds a missing one. */
-const READ_BY_MARKUP = [
+/** Values read by icon markup, inline diagrams, lazy drawing styles, and the theme builder stylesheet. */
+const EXTERNAL_VALUES = [
   '--ns-icon-stroke-width',
-  '--ns-depth-subtle',
+  '--ns-input-border',
+  '--ns-radius-input',
   ...Object.values(roles).map((name) => '--ns-' + name),
 ];
 
@@ -63,7 +64,7 @@ export function usedValues(readers: readonly string[]): Plugin {
 
 /** A value can be the only reader of another one, so the search repeats until nothing changes. */
 export function removeUnusedValues(css: string, readers: readonly string[] = []): string {
-  const used = new Set([...READ_BY_MARKUP, ...readers]);
+  const used = new Set([...EXTERNAL_VALUES, ...readers]);
   for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(name);
   const result = css.replace(
     /(--ns-[\w-]+)\s*:[^;{}]*(?:;|(?=\}))/g,

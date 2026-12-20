@@ -39,10 +39,12 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
         </aside>
       )}
       <Header site={site} page={page} />
-      {page && page.frontMatter.type !== 'home' && <PageBar page={page} />}
+      {page && !page.builder && page.frontMatter.type !== 'home' && <PageBar page={page} />}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
-        <main data-pagefind-body='' id='main-content' tabIndex={-1}>{children}</main>
+        <main aria-label='Documentation' data-pagefind-body='' id='main-content' tabIndex={-1}>
+          {children}
+        </main>
       </div>
       <Footer site={site} page={page} />
     </IconProvider>
@@ -115,7 +117,7 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
               assets.diagramWidths.map((w) =>
                 `@container(min-width:${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
               ).join('')
-            }}`}
+            }}@media(forced-colors:active){.diagram{display:none}}.diagram-list li+li{margin-block-start:var(--ns-space-3)}.diagram-list li p:first-child{font-weight:var(--ns-weight-heading)}`}
         </style>
       )}
       {assets.drawingAssets && (
@@ -147,6 +149,15 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
             data-wide={wide || undefined}
             style={{ gridRow: line }}
           >
+            {row.blocks[0].preview && (
+              <iframe
+                data-example=''
+                title='Live example'
+                width='100%'
+                height='300'
+                src={row.blocks[0].preview}
+              />
+            )}
             <RowContent {...row} />
           </div>
           {notes.length > 0 && (
