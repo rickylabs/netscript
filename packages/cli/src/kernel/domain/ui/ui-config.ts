@@ -1,6 +1,8 @@
 import {
   BRAND_RADIUS_PRESETS,
   isThemeGray,
+  TEXT_FONT_IDS,
+  THEME_FONT_IDS,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
@@ -58,6 +60,11 @@ export const UiRegistrySourceSchema = z.union([
     headers: z.record(z.string(), z.string()).default({}),
   }).strict(),
 ]);
+const catalogFontId = z.string().refine(
+  (value) => THEME_FONT_IDS.includes(value),
+  `Expected one of ${THEME_FONT_IDS.join(', ')}`,
+);
+
 /** Settings of an app that differ from its theme, as `ui:theme` and theme codes set them. */
 export const UiThemeSettingsSchema = z.object({
   primary: z.string().min(1).optional(),
@@ -68,6 +75,13 @@ export const UiThemeSettingsSchema = z.object({
   ).optional(),
   tint: z.enum(THEME_TINT_LEVELS).optional(),
   ground: z.enum(THEME_GROUND_PRESETS).optional(),
+  body: z.string().refine(
+    (value) => TEXT_FONT_IDS.includes(value),
+    `Expected one of ${TEXT_FONT_IDS.join(', ')}`,
+  ).optional(),
+  heading: catalogFontId.optional(),
+  'label-font': catalogFontId.optional(),
+  'number-font': catalogFontId.optional(),
   radius: z.enum(BRAND_RADIUS_PRESETS).optional(),
   font: z.string().min(1).optional(),
 }).strict();

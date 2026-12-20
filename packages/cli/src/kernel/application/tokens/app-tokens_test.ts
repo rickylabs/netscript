@@ -111,6 +111,18 @@ Deno.test('tokens build retains an installed registry preset and detects convent
   });
 });
 
+Deno.test('tokens build explains how to repair a malformed generated preset', async () => {
+  const dependencies = await fixture();
+  await dependencies.fs.writeFile(`${ROOT}/assets/theme-preset.json`, '{');
+  const before = dependencies.fs.getFiles();
+  await assertRejects(
+    () => buildAppTokens({ root: ROOT }, dependencies),
+    Error,
+    'Invalid generated assets/theme-preset.json. Run netscript tokens build --preset',
+  );
+  assertEquals(dependencies.fs.getFiles(), before);
+});
+
 Deno.test('tokens build errors leave existing generated assets untouched', async () => {
   const dependencies = await fixture();
   await dependencies.fs.writeFile(`${ROOT}/assets/tokens.css`, 'before');

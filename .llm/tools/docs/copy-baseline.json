@@ -149,7 +149,7 @@
     "dash": 5
   },
   "docs/site/orchestration-runtime/how-to/upgrade-aspire-17.md": {
-    "version": 6
+    "version": 5
   },
   "docs/site/reference/ai/index.md": {
     "dash": 6
@@ -158,7 +158,7 @@
     "version": 1
   },
   "docs/site/reference/aspire/index.md": {
-    "version": 3
+    "version": 1
   },
   "docs/site/reference/auth-kv-oauth/index.md": {
     "version": 3

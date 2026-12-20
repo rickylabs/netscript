@@ -5,6 +5,7 @@ import { Avatar } from '@app/components/ui/avatar.tsx';
 import { Badge } from '@app/components/ui/badge.tsx';
 import { Button } from '@app/components/ui/button.tsx';
 import { Card } from '@app/components/ui/card.tsx';
+import { Facts as FactList } from '@app/components/ui/facts.tsx';
 import { Item } from '@app/components/ui/item.tsx';
 import { Pagination } from '@app/components/ui/pagination.tsx';
 import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
@@ -162,10 +163,7 @@ export function Count({ children }: { children: Content }) {
   return <Badge variant='muted' dot={false}>{children}</Badge>;
 }
 
-/** An amount or a number does not break. An address can. */
-const isWord = (value: Content): boolean => typeof value === 'string' && !/\s/.test(value);
-
-/** Label and value in rows, as a description list. */
+/** Label and value in rows, and a total below a line. */
 export function Facts(
   { rows, total }: {
     rows: readonly (readonly [string, Content])[];
@@ -173,20 +171,10 @@ export function Facts(
   },
 ) {
   return (
-    <dl class='shop-facts'>
-      {rows.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd class={isWord(value) ? 'shop-num' : undefined}>{value}</dd>
-        </div>
-      ))}
-      {total && (
-        <div class='shop-facts__total'>
-          <dt>{total[0]}</dt>
-          <dd class={isWord(total[1]) ? 'shop-num' : undefined}>{total[1]}</dd>
-        </div>
-      )}
-    </dl>
+    <FactList divided={false}>
+      {rows.map(([label, value]) => <FactList.Row key={label} label={label}>{value}</FactList.Row>)}
+      {total && <FactList.Row label={total[0]} strong>{total[1]}</FactList.Row>}
+    </FactList>
   );
 }
 

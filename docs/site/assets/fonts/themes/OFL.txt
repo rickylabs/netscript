@@ -1,4 +1,4 @@
-The font files in this folder are licensed under the SIL Open Font License, Version 1.1.
+The fonts listed here are licensed under the SIL Open Font License, Version 1.1.
 
 Bricolage Grotesque
 Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
@@ -17,12 +17,15 @@ Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-
 
 Funnel Display
 Copyright 2024 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
+Copyright 2023 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
 
 Funnel Sans
 Copyright 2024 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
+Copyright 2023 The Funnel Project Authors (https://github.com/Dicotype/Funnel)
 
 Geist
 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
 
 Geist Mono
 Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
@@ -32,24 +35,29 @@ Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologou
 
 IBM Plex Mono
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2017 IBM Corp. All rights reserved.
 
 IBM Plex Sans
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2019 IBM Corp. All rights reserved.
 
 IBM Plex Sans Condensed
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Copyright 2019 IBM Corp. All rights reserved.
 
 Instrument Sans
 Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 
 Inter
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
 JetBrains Mono
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
 Manrope
 Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
+Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
 Newsreader
 Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
@@ -68,6 +76,7 @@ Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixe
 
 Roboto Flex
 Copyright 2017 The Roboto Flex Project Authors (https://github.com/TypeNetwork/Roboto-Flex)
+Copyright 2017 The Roboto Flex Project Authors (https://github.com/googlefonts/roboto-flex)
 
 Space Grotesk
 Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
