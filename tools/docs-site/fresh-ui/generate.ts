@@ -206,6 +206,7 @@ export function presetSwatch(values: Readonly<Record<string, string>>): PresetSw
     primary: token('primary'),
     primaryFg: token('primary-fg'),
     accent: token('accent'),
+    error: token('destructive'),
     chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
   };
 }

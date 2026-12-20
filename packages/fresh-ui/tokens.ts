@@ -107,6 +107,5 @@ export {
   checkTokensCssContrast,
 } from './src/tokens/theme/css-contrast.ts';
 export { generateBrandTheme, stripBrandThemeBlock } from './src/tokens/theme/brand-theme.ts';
-export { errorColorIsClose, suggestedErrorPalette } from './src/tokens/theme/error-colors.ts';
 export { mergeManagedTokensCss } from './src/tokens/theme/managed-tokens.ts';
 export { preserveRebuiltTokensCss } from './src/tokens/theme/rebuild-tokens.ts';

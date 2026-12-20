@@ -25,7 +25,11 @@ export type PartName = 'theme' | ThemeSettingName;
 export type ShownValue = (name: ThemeSettingName) => string | undefined;
 
 /** Values that every theme starts with. The theme code leaves them out too. */
-export const INITIAL_VALUES: ThemeSettings = { tint: 'medium', icons: DEFAULT_ICON_LIBRARY };
+export const INITIAL_VALUES: ThemeSettings = {
+  tint: 'medium',
+  scheme: 'device',
+  icons: DEFAULT_ICON_LIBRARY,
+};
 
 /** Change one setting. An empty value gives it back to the theme. */
 export function withSetting(look: Look, name: ThemeSettingName, value: string | undefined): Look {
@@ -127,6 +131,8 @@ export interface ShuffleChoices {
   readonly grays: readonly string[];
   readonly tints: readonly string[];
   readonly grounds: readonly string[];
+  /** Colors for the sidebar and the top bar. */
+  readonly areas: readonly string[];
   readonly fonts: readonly FontSettings[];
   readonly icons: readonly string[];
 }
@@ -156,7 +162,7 @@ export function shuffle(
   if (!locks.has('primary-dark')) next = withSetting(next, 'primary-dark', '');
   /** Some results have an own value, the others the one of the theme. */
   const sometimes = (
-    name: 'gray' | 'tint' | 'ground',
+    name: 'gray' | 'tint' | 'ground' | 'sidebar' | 'topbar',
     values: readonly string[],
     share: number,
   ) => {
@@ -165,6 +171,10 @@ export function shuffle(
   };
   sometimes('gray', choices.grays, 0.4);
   sometimes('ground', choices.grounds, 0.3);
+  sometimes('sidebar', choices.areas, 0.3);
+  sometimes('topbar', choices.areas, 0.15);
+  // Another brand color can be too close to an error color that was chosen for the earlier one.
+  if (!locks.has('errors')) next = withSetting(next, 'errors', '');
   // A tint shows only in a gray that has a color. A gray that came along keeps its strength.
   const { gray } = next.settings;
   if (!locks.has('gray') || look.settings.gray) {

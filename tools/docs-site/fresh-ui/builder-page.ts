@@ -7,12 +7,14 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
+  AREA_CHOICES,
   BRAND_CHOICES,
   COMPONENT_STYLES,
   type ComponentCatalog,
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
+  ERROR_CHOICES,
   GRAY_CHOICES,
   GROUND_CHOICES,
   ICON_LIBRARIES,
@@ -20,6 +22,7 @@ import {
   type PresetChoice,
   presetGroup,
   type PresetSwatch,
+  SCHEME_CHOICES,
   SCREENS,
   SCREENS_URL,
   type SurfaceChoice,
@@ -72,6 +75,7 @@ const SWATCH_NAMES: Readonly<Record<keyof PresetSwatch, string>> = {
   primary: 'pr',
   primaryFg: 'pf',
   accent: 'ac',
+  error: 'er',
   chart: 'c',
 };
 
@@ -247,7 +251,17 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
 
 /** Settings of the theme code that a reader can change one by one, by group. */
 export const SETTING_GROUPS: Readonly<Record<string, readonly ThemeSettingName[]>> = {
-  color: ['primary', 'primary-dark', 'gray', 'tint', 'ground'],
+  color: [
+    'primary',
+    'primary-dark',
+    'errors',
+    'gray',
+    'tint',
+    'ground',
+    'sidebar',
+    'topbar',
+    'scheme',
+  ],
   fonts: FONT_SETTINGS,
   icons: ['icons'],
 };
@@ -273,6 +287,8 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
       preset.swatch
         ? ` data-primary="${e(preset.swatch.light.primary)}" data-primary-dark="${
           e(preset.swatch.dark.primary)
+        }" data-error="${e(preset.swatch.light.error)}" data-error-dark="${
+          e(preset.swatch.dark.error)
         }"`
         : ''
     }${
@@ -336,7 +352,11 @@ function colorGroup(preset: PresetChoice, samples: ComponentCatalog['surfaces'])
       key,
       title,
       FROM_THEME,
-      `<div class="ns-color">${body}<div class="ns-color__row"><input type="color" data-color-picker="${key}" aria-label="${title}: picker" value="${color}"><input type="text" data-color-field="${key}" aria-label="${title}: value" aria-describedby="ns-${key}-message ns-${key}-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Hex, OKLCH or a CSS name"></div><p class="ns-color__message" data-tone="error" id="ns-${key}-message" role="status" data-color-message="${key}"></p><dl class="ns-parts" data-color-parts="${scheme}"></dl><p class="ns-hint" id="ns-${key}-hint">${hint}</p></div>`,
+      `<div class="ns-color">${body}<div class="ns-color__row"><input type="color" data-color-picker="${key}" aria-label="${title}: picker" value="${color}"><input type="text" data-color-field="${key}" aria-label="${title}: value" aria-describedby="ns-${key}-message ns-${key}-hint" maxlength="128" autocomplete="off" spellcheck="false" placeholder="Hex, OKLCH or a CSS name"></div><p class="ns-color__message" data-tone="error" id="ns-${key}-message" role="status" data-color-message="${key}"></p>${
+        key === 'primary'
+          ? '<p class="ns-hint" data-errors-close hidden>This color looks like the color of errors, at least for people with a red-green color blindness. <button type="button" class="ns-text-button" data-use-errors>Change the error color</button></p>'
+          : ''
+      }<dl class="ns-parts" data-color-parts="${scheme}"></dl><p class="ns-hint" id="ns-${key}-hint">${hint}</p></div>`,
       {
         own: true,
         words: 'color accent primary buttons links hex oklch contrast readable',
@@ -360,7 +380,7 @@ function colorGroup(preset: PresetChoice, samples: ComponentCatalog['surfaces'])
       'dark',
       '',
       'Without a value, dark mode uses your brand color, or a lighter shade of it when the contrast is too low.',
-    ) + surfaceSettings(samples) +
+    ) + errorSetting(preset, samples) + surfaceSettings(samples) + areaSettings(preset) +
     `<details class="ns-pairs" data-pairs data-failed="The colors could not be checked. Reload this page to try again."><summary>${
       glyph('check')
     }<span data-pairs-title>Check the contrast</span><span class="ns-chevron" aria-hidden="true"></span></summary><div data-pairs-body role="region" tabindex="0" aria-label="Contrast of all pairs"></div></details>`;
@@ -460,6 +480,79 @@ function surfaceSettings(samples: ComponentCatalog['surfaces']): string {
         visual: '<span class="ns-chip ns-ground" data-page-chip aria-hidden="true"><i></i></span>',
       },
     );
+}
+
+/** One choice: a picture above the name of the value. */
+const pictureOption = (name: string, { id, label }: SurfaceChoice, visual: string): string =>
+  `<label class="ns-option ns-option--${name}" data-option><input type="radio" name="${name}" value="${id}" data-label="${label}" data-words="${label}">${visual}<span class="ns-option__text">${label}</span></label>`;
+
+/** The color of errors, for a brand color that looks like the one of the theme. */
+function errorSetting(preset: PresetChoice, samples: ComponentCatalog['surfaces']): string {
+  const options = ERROR_CHOICES.map((item) =>
+    pictureOption(
+      'errors',
+      item,
+      `<span class="ns-sample-color" style="--chip:${samples?.errors[item.id]}"></span>`,
+    )
+  ).join('');
+  return setting(
+    'errors',
+    'Error color',
+    FROM_THEME,
+    `<div class="ns-color">${
+      choices('errors', 'Error color', options)
+    }<p class="ns-hint">For messages about mistakes, their fields, and buttons that delete.</p></div>`,
+    {
+      own: true,
+      words: 'destructive danger red mistake delete',
+      visual: `<span class="ns-chip" data-error-chip style="--chip:${
+        e(preset.swatch?.light.error ?? '#000000')
+      }"></span>`,
+    },
+  );
+}
+
+const AREA_ROWS = [
+  { name: 'sidebar', title: 'Sidebar', words: 'navigation menu side frame' },
+  { name: 'topbar', title: 'Top bar', words: 'header navigation menu frame' },
+] as const;
+
+/** The color of the two parts around a page, and the mode that a new visitor sees. */
+function areaSettings(preset: PresetChoice): string {
+  const colors = styled(swatchVars(preset.swatch, THUMB_KEYS));
+  const areas = AREA_ROWS.map(({ name, title, words }) => {
+    const picture = (value: string, className = ''): string =>
+      `<span class="${className}ns-area" data-area="${name}" data-value="${value}"${
+        className ? ` data-area-chip${colors}` : ''
+      } aria-hidden="true"><i data-color-chip="primary" style="--chip:${
+        e(preset.swatch?.light.primary ?? '#000000')
+      }"></i></span>`;
+    const options = AREA_CHOICES.map((item) => pictureOption(name, item, picture(item.id))).join(
+      '',
+    );
+    return setting(
+      name,
+      title,
+      FROM_THEME,
+      `<div class="ns-color"><div class="ns-areas" data-area-colors${colors}>${
+        choices('area', title, options)
+      }</div><p class="ns-hint">Text, lines and buttons inside it get matching colors.</p></div>`,
+      { own: true, words: `color background ${words}`, visual: picture('theme', 'ns-chip ') },
+    );
+  }).join('');
+  const glyphs = { device: 'desktop', light: 'light', dark: 'dark' } as const;
+  const modes = SCHEME_CHOICES.map((item) =>
+    pictureOption('scheme', item, glyph(glyphs[item.id as keyof typeof glyphs]))
+  ).join('');
+  return areas + setting(
+    'scheme',
+    'Start mode',
+    'Device',
+    `<div class="ns-color">${
+      choices('mode', 'Start mode', modes)
+    }<p class="ns-hint">For a visitor who has not chosen a mode. Device takes the one of the computer or phone.</p></div>`,
+    { own: true, words: 'light dark scheme system' },
+  );
 }
 
 const KIND_LABELS: Readonly<Record<FontKind, string>> = {
@@ -799,7 +892,7 @@ export function builderPage(
     }</span></span></a></div>` +
     segmented('screen', 'Preview screen', SCREENS) +
     choiceList('screen', 'Preview screen', SCREENS) +
-    segmented('scheme', 'Preview scheme', [
+    segmented('mode', 'Preview scheme', [
       { id: 'light', label: 'Light preview', glyph: 'light' },
       { id: 'dark', label: 'Dark preview', glyph: 'dark' },
     ]) +

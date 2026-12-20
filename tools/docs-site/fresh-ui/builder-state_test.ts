@@ -52,6 +52,7 @@ const CHOICES = {
   grays: ['neutral', 'sand', 'mist'],
   tints: ['low', 'medium', 'high'],
   grounds: ['white', 'soft', 'paper'],
+  areas: ['page', 'light', 'dark', 'brand'],
   fonts: FONT_PAIRS,
   icons: ['lucide', 'sharp', 'geometric'],
 };

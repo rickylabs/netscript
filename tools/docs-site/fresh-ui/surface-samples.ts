@@ -5,6 +5,7 @@
  * @module
  */
 import { oklchOf } from '../../../packages/fresh-ui/src/tokens/theme/contrast-shades.ts';
+import { ERROR_PALETTE_HUES } from '../../../packages/fresh-ui/src/tokens/theme/error-colors.ts';
 import {
   grayFamilyOf,
   hueDistance,
@@ -81,6 +82,12 @@ export const surfaceSamples = (): SurfaceSamples => ({
       light: groundSample(name, 'light'),
       dark: groundSample(name, 'dark'),
     }]),
+  ),
+  errors: Object.fromEntries(
+    Object.entries(ERROR_PALETTE_HUES).map(([name, hue]) => [
+      name,
+      hexOf(toSrgb(color(`oklch(0.57 0.2 ${hue})`))),
+    ]),
   ),
   hues: Array.from(
     { length: 13 },

@@ -24,7 +24,7 @@ import { closestShade } from './contrast-shades.ts';
 import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
 import { belongsToTheme, checkSegmentedTokensCssContrast } from './css-contrast.ts';
 import { lineAtOffset } from './css-syntax.ts';
-import { deriveErrorColors } from './error-colors.ts';
+import { deriveErrorColors, errorColorIsClose, suggestedErrorPalette } from './error-colors.ts';
 import { deriveFontRoleDeclarations, resolveThemeFontImports } from './font-roles.ts';
 import {
   parseGeneratedBlock,
@@ -593,6 +593,8 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   };
   const lightError = resolvedError('light');
   const darkError = resolvedError('dark');
+  const alike = [[solved.light?.primary, lightError], [solved.dark?.primary, darkError]]
+    .find(([primary, error]) => primary && error && errorColorIsClose(primary, error));
   const fontImports = resolveThemeFontImports(language, {
     light: { ...resolved.light.customProps, ...layers.light.base },
     dark: { ...resolved.dark.customProps, ...layers.dark.base },
@@ -627,6 +629,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(errors ? { errors } : {}),
     ...(lightError ? { lightError } : {}),
     ...(darkError ? { darkError } : {}),
+    ...(alike ? { suggestedErrors: suggestedErrorPalette(alike[0]!, alike[1]!) } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(fontStack ? { font: fontStack } : {}),
     ...(bodyFont ? { body: bodyFont.id } : {}),

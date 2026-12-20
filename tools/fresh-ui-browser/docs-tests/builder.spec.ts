@@ -372,7 +372,7 @@ test('every pair of colors can be listed without an own color', async ({ page })
   await expect(list.locator('tbody')).not.toHaveText(text!);
   const scheme = await page.locator('[data-builder]').getAttribute('data-scheme');
   const other = scheme === 'dark' ? 'light' : 'dark';
-  await page.locator(`label:has(> input[name="scheme"][value="${other}"])`).click();
+  await page.locator(`label:has(> input[name="mode"][value="${other}"])`).click();
   await expect(list).toContainText(new RegExp(`The list shows the \\d+ pairs of ${other} mode\\.`));
 });
 

@@ -5,8 +5,11 @@ import type {
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { FONT_SETTINGS, type FontSettings } from './font-choices.ts';
 import {
+  THEME_AREA_SURFACES,
+  THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_INITIAL_SCHEMES,
   THEME_TINT_LEVELS,
   type ThemeGroundPreset,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
@@ -52,6 +55,8 @@ export interface PresetSwatch {
   readonly primary: string;
   readonly primaryFg: string;
   readonly accent: string;
+  /** Errors and delete buttons. */
+  readonly error: string;
   readonly chart: readonly string[];
 }
 
@@ -113,6 +118,8 @@ export interface SurfaceSamples {
   readonly grounds: Readonly<
     Record<string, { readonly light: string[]; readonly dark: string[] }>
   >;
+  /** The error colors, as they look in a light theme. */
+  readonly errors: Readonly<Record<string, string>>;
   /** A color for every 30 degrees of hue, from 0 to 360. */
   readonly hues: readonly string[];
   /** The chroma of a gray with an own hue. */
@@ -138,12 +145,15 @@ export const ICON_LIBRARIES = [
 export const DEFAULT_ICON_LIBRARY = 'lucide';
 
 /** Settings that change the stylesheet of a theme. The address of a preview has the same names. */
-export const STYLE_SETTINGS: readonly Exclude<ThemeSettingName, 'icons'>[] = [
+export const STYLE_SETTINGS: readonly Exclude<ThemeSettingName, 'icons' | 'scheme'>[] = [
   'primary',
   'primary-dark',
   'gray',
   'tint',
   'ground',
+  'sidebar',
+  'topbar',
+  'errors',
   ...FONT_SETTINGS,
 ];
 
@@ -174,6 +184,13 @@ export const GROUND_CHOICES: readonly SurfaceChoice[] = THEME_GROUND_PRESETS.map
   const [light, dark] = GROUND_DETAILS[id];
   return { ...named(id), detail: { light, dark } };
 });
+
+/** Colors of the sidebar and of the top bar. */
+export const AREA_CHOICES: readonly SurfaceChoice[] = THEME_AREA_SURFACES.map(named);
+/** The mode for a visitor who has not chosen one. */
+export const SCHEME_CHOICES: readonly SurfaceChoice[] = THEME_INITIAL_SCHEMES.map(named);
+/** Colors of errors and delete buttons. */
+export const ERROR_CHOICES: readonly SurfaceChoice[] = THEME_ERROR_PALETTES.map(named);
 
 /** Brand colors to choose from in the builder. A color picker and a field take every other color. */
 export const BRAND_CHOICES = [

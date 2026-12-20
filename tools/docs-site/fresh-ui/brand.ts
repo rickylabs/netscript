@@ -45,6 +45,11 @@ export interface BrandOutcome {
   /** The colors that buttons use in each mode, in hex. */
   readonly light?: string;
   readonly dark?: string;
+  /** The color of errors in each mode, in hex. */
+  readonly lightError?: string;
+  readonly darkError?: string;
+  /** Another error color, when the brand color is close to the present one. */
+  readonly suggestedErrors?: string;
 }
 
 /** A color in hex, in whatever way it was written. Text that is not an opaque color throws. */
@@ -68,16 +73,19 @@ function brandParts(
 ): BrandPart[] {
   if (!primary) return [];
   const shades = new Map(
-    adjustments.filter((row) => row.scheme === scheme).map(({ role, applied }) => [role, applied]),
+    adjustments.filter((row) => row.scheme === scheme && !row.area).map((
+      { role, applied },
+    ) => [role, applied]),
   );
+  const results = contrast.results.filter((row) => row.scheme === scheme && !row.area);
   const measured = (pair: string): CssContrastMeasurement =>
-    contrast.results.find((row) => row.scheme === scheme && row.pair === pair)!;
+    results.find((row) => row.pair === pair)!;
   const label = measured('primary-fg/primary');
   const ring = measured('ring/bg');
   const link = shades.get('primary-text') ?? primary;
   const page = measured('fg/bg').background;
-  const linkRatios = contrast.results
-    .filter((row) => row.scheme === scheme && row.foreground === link && row.minimum > 3)
+  const linkRatios = results
+    .filter((row) => row.foreground === link && row.minimum > 3)
     .map((row) => row.ratio);
   const adjusted = (role: string): boolean => shades.has(role);
   const known = ['primary', 'primary-fg', 'primary-text', 'ring'];
@@ -111,7 +119,8 @@ function brandParts(
 export function applyBrand(
   existingCss: string,
   preset: string,
-  { icons: _icons, primary, 'primary-dark': primaryDark, ...others }: ThemeSettings,
+  { icons: _icons, scheme: _scheme, primary, 'primary-dark': primaryDark, ...others }:
+    ThemeSettings,
 ): BrandOutcome {
   const unchanged = (): BrandOutcome => ({
     css: '',
@@ -138,6 +147,9 @@ export function applyBrand(
       pairs: contrast.results,
       light: lightPrimary,
       dark: darkPrimary,
+      lightError: result.lightError,
+      darkError: result.darkError,
+      suggestedErrors: result.suggestedErrors,
       settings: {
         ...(primary && { primary: lightPrimary }),
         ...(primaryDark && { 'primary-dark': darkPrimary }),

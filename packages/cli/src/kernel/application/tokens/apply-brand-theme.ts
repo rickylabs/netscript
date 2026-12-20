@@ -111,17 +111,6 @@ async function schemeWarning(
   return `routes/_app.tsx does not read the start mode yet. Add \`data-default-scheme\` to <html> with \`scheme\` from ${config.aliases.assets}/${TOKEN_PRESET_FILE}, and let THEME_INIT_SCRIPT read that attribute before matchMedia.`;
 }
 
-/** Advice when buttons and errors have nearly the same color, also for a red-green color blindness. */
-async function errorColorWarning(brand: BrandThemeResult): Promise<string | undefined> {
-  const { errorColorIsClose, suggestedErrorPalette } = await import('@netscript/fresh-ui/tokens');
-  const close = [[brand.lightPrimary, brand.lightError], [brand.darkPrimary, brand.darkError]]
-    .find(([primary, error]) => primary && error && errorColorIsClose(primary, error));
-  if (!close) return;
-  return `The brand color is close to the error color. Another error color: netscript ui:theme --errors ${
-    suggestedErrorPalette(close[0]!, close[1]!)
-  }`;
-}
-
 /** Read the app's own theme settings. Those of the stylesheet count only while their block is in it. */
 export async function readAppThemeState(
   root: string,
@@ -241,7 +230,8 @@ export async function writeBrandTheme(
       ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
       : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`),
     scheme && await schemeWarning(project, config, fs),
-    (wanted.primary || wanted['primary-dark']) && await errorColorWarning(brand),
+    brand.suggestedErrors &&
+    `The brand color is close to the error color, at least for people with a red-green color blindness. Another error color: netscript ui:theme --errors ${brand.suggestedErrors}`,
   ].filter((warning) => typeof warning === 'string');
 
   return {

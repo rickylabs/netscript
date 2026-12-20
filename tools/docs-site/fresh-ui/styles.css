@@ -133,9 +133,9 @@
 /* The check of the chosen theme, also on every other choice. It lies on the sample, not on the name. */
 .ns-option:has(input:checked)::after { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; background: var(--ns-fg); content: ''; }
 .ns-option:has(input:checked)::before { position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 4px; inline-size: 9px; block-size: 5px; border: solid var(--ns-bg); border-width: 0 0 2px 2px; content: ''; transform: rotate(-45deg); }
-.ns-options--accent, .ns-options--radius { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ns-options--accent, .ns-options--radius, .ns-options--area { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ns-options--pair, .ns-options--font { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.ns-options--density, .ns-options--gray, .ns-options--tint { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ns-options--density, .ns-options--gray, .ns-options--tint, .ns-options--errors, .ns-options--mode { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ns-options--ground { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ns-option { display: grid; justify-items: center; align-content: start; gap: var(--ns-space-2); padding: var(--ns-space-2) var(--ns-space-1); font-size: var(--ns-text-caption); line-height: var(--ns-leading-label); text-align: center; }
 .ns-option__text { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
@@ -154,6 +154,18 @@
 .ns-builder[data-scheme='dark'] .ns-tint { --tint-light: 0.28; }
 .ns-ground { --t-pg: var(--sw-l-pg); --t-cd: var(--sw-l-cd); --t-cl: var(--sw-l-cl); display: flex; align-items: end; gap: 3px; width: 100%; height: 36px; padding: 8px 5px 0; border: 1px solid var(--ns-border-subtle); background: var(--t-pg); }
 .ns-ground i { flex: 1; height: 100%; border: 1px solid var(--t-cl); border-bottom: 0; background: var(--t-cd); }
+/* A page with its sidebar or its top bar, in the colors of the theme. */
+.ns-areas, .ns-chip.ns-area { --t-bg: var(--sw-l-bg); --t-sf: var(--sw-l-sf); --t-bd: var(--sw-l-bd); }
+.ns-area { display: flex; width: 100%; height: 36px; border: 1px solid var(--ns-border-subtle); background: var(--t-bg); }
+.ns-area i { width: 34%; border-inline-end: 1px solid var(--t-bd); background: var(--t-bg); }
+.ns-area[data-area='topbar'] { flex-direction: column; }
+.ns-area[data-area='topbar'] i { width: auto; height: 36%; border-inline-end: 0; border-block-end: 1px solid var(--t-bd); }
+.ns-area[data-value='theme'] i { background: var(--t-sf); }
+.ns-area[data-value='light'] i { background: #fff; }
+.ns-area[data-value='dark'] i { background: #18181b; }
+.ns-area[data-value='brand'] i { background: var(--chip); }
+.ns-chip.ns-area { width: 18px; height: 18px; border-color: var(--ns-input-border); background: var(--t-bg); }
+.ns-sample-color { width: 100%; height: 28px; border: 1px solid var(--ns-border-subtle); background: var(--chip); }
 .ns-corner { width: 26px; height: 26px; margin-top: var(--ns-space-1); border-top: 2px solid var(--ns-fg); border-left: 2px solid var(--ns-fg); border-top-left-radius: min(var(--corner), 20px); }
 .ns-density { display: grid; gap: var(--gap); width: 30px; padding-block: var(--ns-space-1); }
 .ns-density i { height: 3px; background: var(--ns-fg); }
@@ -233,8 +245,8 @@
 /* Thumbnails: light by default, dark under the builder's preview scheme. The cards have the form of
    the theme: corners, gap, borders and a shadow without blur. */
 .ns-thumb { position: relative; --t-bg: var(--sw-l-bg); --t-sf: var(--sw-l-sf); --t-na: var(--sw-l-na); --t-k1: var(--sw-l-k1); --t-k2: var(--sw-l-k2); --t-k3: var(--sw-l-k3); --t-ln: var(--sw-l-ln); --t-fg: var(--sw-l-fg); --t-bd: var(--sw-l-bd); --t-pr: var(--sw-l-pr); --t-c1: var(--sw-l-c1); --t-c2: var(--sw-l-c2); --t-c3: var(--sw-l-c3); display: grid; grid-template-columns: 22% minmax(0, 1fr); aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--t-bd); background: var(--t-bg); }
-:root[data-scheme='dark'] .ns-builder:not([data-scheme='light']) :is(.ns-thumb, .ns-swatch, .ns-ground),
-.ns-builder[data-scheme='dark'] :is(.ns-thumb, .ns-swatch, .ns-ground) { --t-bg: var(--sw-d-bg); --t-sf: var(--sw-d-sf); --t-na: var(--sw-d-na); --t-k1: var(--sw-d-k1); --t-k2: var(--sw-d-k2); --t-k3: var(--sw-d-k3); --t-ln: var(--sw-d-ln); --t-fg: var(--sw-d-fg); --t-bd: var(--sw-d-bd); --t-pr: var(--sw-d-pr); --t-c1: var(--sw-d-c1); --t-c2: var(--sw-d-c2); --t-c3: var(--sw-d-c3); --t-pg: var(--sw-d-pg); --t-cd: var(--sw-d-cd); --t-cl: var(--sw-d-cl); }
+:root[data-scheme='dark'] .ns-builder:not([data-scheme='light']) :is(.ns-thumb, .ns-swatch, .ns-ground, .ns-areas, .ns-chip.ns-area),
+.ns-builder[data-scheme='dark'] :is(.ns-thumb, .ns-swatch, .ns-ground, .ns-areas, .ns-chip.ns-area) { --t-bg: var(--sw-d-bg); --t-sf: var(--sw-d-sf); --t-na: var(--sw-d-na); --t-k1: var(--sw-d-k1); --t-k2: var(--sw-d-k2); --t-k3: var(--sw-d-k3); --t-ln: var(--sw-d-ln); --t-fg: var(--sw-d-fg); --t-bd: var(--sw-d-bd); --t-pr: var(--sw-d-pr); --t-c1: var(--sw-d-c1); --t-c2: var(--sw-d-c2); --t-c3: var(--sw-d-c3); --t-pg: var(--sw-d-pg); --t-cd: var(--sw-d-cd); --t-cl: var(--sw-d-cl); }
 .ns-thumb__side { padding: 9px 2px; border-right: 1px solid var(--t-bd); background: var(--t-sf); }
 .ns-thumb__side i { display: block; height: 5px; border-radius: min(var(--th-r), 2px); background: var(--t-na); }
 .ns-thumb__main { display: grid; align-content: space-between; gap: 3px; min-width: 0; padding: 7% 8% 0; }
@@ -395,7 +407,7 @@
   .ns-look { flex-basis: 100%; }
   .ns-theme-link__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ns-builder__toolbar > .ns-select { flex: 1 1 0; }
-  .ns-options--accent, .ns-options--radius { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ns-options--accent, .ns-options--radius, .ns-options--area { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ns-options--brand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ns-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

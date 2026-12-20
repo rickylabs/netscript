@@ -167,8 +167,8 @@
   `light`, `dark`) is the mode for a visitor who has not chosen one. `errors` (`orange`, `crimson`,
   `magenta`) is the color of errors and delete buttons. The new exports of
   `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens` are `THEME_AREA_SURFACES`,
-  `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types. `tokens` also
-  exports `errorColorIsClose` and `suggestedErrorPalette`.
+  `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and their types. `suggestedErrors` in
+  `BrandThemeResult` is another error color, when the brand color is close to the present one.
 - Add the font settings `body`, `heading`, `label-font` and `number-font` to `ThemeSettings`,
   `THEME_SETTINGS` and `ui:theme` (`--body`, `--heading`, `--label-font`, `--number-font`), for
   example `ns2_studio-cloud.body-figtree.heading-newsreader`. The options of `generateBrandTheme` are

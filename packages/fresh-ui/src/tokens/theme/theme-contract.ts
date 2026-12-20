@@ -240,6 +240,8 @@ export interface BrandThemeResult {
   readonly lightError?: string;
   /** Resolved Dark-mode error color (`--ns-destructive`) in sRGB hex. */
   readonly darkError?: string;
+  /** Another error color, when the brand color is hard to tell apart from the present one. */
+  readonly suggestedErrors?: ThemeErrorPalette;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;
   /** Normalized sans-serif font stack, when `--font` was provided. */
