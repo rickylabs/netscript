@@ -116,8 +116,21 @@ Buttons keep the color in light mode. Where it has too little contrast, for exam
 the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
 yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
-light the page and the cards are. All three count for light and dark mode. `--radius` and `--font`
-set the corners and the font.
+light the page and the cards are. All three count for light and dark mode. `--radius` sets the
+corners.
+
+Four flags choose fonts: `--body` for text, `--heading` for headings, `--label-font` for labels and
+`--number-font` for numbers in tables.
+
+```sh
+netscript ui:theme --body figtree --heading newsreader --number-font geist-mono
+```
+
+Each flag takes the id of a font in the catalog. An unknown id prints the list. The command writes
+the fonts into `assets/tokens.css` and the stylesheets to load into `assets/theme-preset.json`. If a
+font does not have a weight of the theme, it takes the closest weight of that font. Code keeps the
+monospace font of the theme. For a font outside the catalog, pass its family to `--font` and load
+the font yourself.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.
@@ -149,6 +162,10 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 | `gray` | `neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359` | The neutral gray of the preset |
 | `tint` | `low`, `medium`, or `high` | `medium` |
 | `ground` | `white`, `soft`, `tinted`, `paper`, or `deep` | The page and card lightness of the preset |
+| `body` | Font for text, an id of the catalog such as `figtree` | The font of the preset |
+| `heading` | Font for headings, such as `newsreader` | The font of the preset |
+| `label-font` | Font for labels, such as `space-mono` | The font of the preset |
+| `number-font` | Font for numbers in tables, such as `geist-mono` | The font of the preset |
 | `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
 
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,
@@ -158,8 +175,7 @@ A code replaces the brand settings of the app. A preset id keeps them, and the c
 their shades again for the new preset. It can do this for settings with a record in `components.json`.
 If `ui:apply` stops because there is no record, run `netscript ui:theme` with your settings first.
 
-A code does not hold the corner radius and the font of `ui:theme` yet. `ui:preset read` names them
-when the app has them.
+A code does not hold `--radius` and `--font`. `ui:preset read` names them when the app has them.
 
 The icon set is recorded in `components.json`. To draw it, wrap your layout in
 [`IconProvider`](/reference/fresh-ui/#icon-primitive).

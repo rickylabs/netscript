@@ -33,9 +33,10 @@ To extend the system, start here:
    Never fix a failing Figma value in code. A contrast exception must name the
    exact preset, scheme, pair, ratio and value source; stale exceptions fail.
 
-These rules cover the built-in themes. A developer's own brand color and surface
-settings (`gray`, `tint`, `ground`) have no Figma source, so `generateBrandTheme`
-derives and checks them in code, in three steps:
+These rules cover the built-in themes. A developer's own brand color, surface
+settings (`gray`, `tint`, `ground`), and catalog font settings (`body`, `heading`,
+`label-font`, `number-font`) have no Figma source, so `generateBrandTheme` derives
+and checks them in code:
 
 1. `deriveSurfaceColors` sets every gray role of the theme: surfaces, lines, text and
    shadows. A role counts as gray by its name and its color, so a new role needs no
@@ -45,6 +46,9 @@ derives and checks them in code, in three steps:
    brand color itself stays on the buttons.
 3. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
    color that is now too weak moves to the nearest OKLCH lightness that passes.
+4. `deriveFontRoleDeclarations` sets the font roles. A weight of the theme that a
+   chosen font does not have becomes the closest one it has, so that the browser draws
+   no bold of its own.
 
 `BrandThemeResult.adjustments` lists each correction. `tests/tokens/brand-mixes.test.ts`
 applies random combinations of brand colors and surface settings to every built-in
