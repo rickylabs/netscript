@@ -191,8 +191,8 @@ A day without a row is a missing value.
 | `CompareProps` | interface | The rows, the two values with their names, and the links |
 
 `waterfall` starts with the sum of the earlier values and ends with the sum of the later ones. A row
-without one of its two values has no step there. In a narrow chart, `columns`, `waterfall` and
-`change` have horizontal bars.
+without one of its two values has no step there. In a narrow chart, the bars of `columns` and
+`waterfall` are horizontal.
 
 ## Rows
 
@@ -249,8 +249,8 @@ pointer, a finger and the arrow keys read the others. The table has the first 50
 | `RadarProps` | interface | The names of the measures and the series |
 | `RadarSeries` | interface | The name, the values from 0 to 1, their texts and the color |
 
-Divide each value by the highest one of its measure. The chart shows a table in place of the drawing
-when it is narrow or has more than eight measures.
+Divide each value by the highest one of its measure. When the chart is narrow or has more than eight
+measures, numbers stand at the corners, and a table below the drawing has the names and the values.
 
 ## Flow
 

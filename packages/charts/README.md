@@ -324,9 +324,9 @@ export function Service(props: { invitations: FlowLink[]; stable: number[]; next
 }
 ```
 
-The values of `Radar` go from 0 in the middle to 1 at the rim, and `text` of a series holds the
-texts that the table shows for them. A link of `Flow` has a `from`, a `to` and a `value`. `Swarm`
-draws a dot for each value and a line at the median of each group.
+The values of `Radar` go from 0 in the middle to 1 at the rim, and `text` of a series replaces the
+percentages beside the measures. A link of `Flow` has a `from`, a `to` and a `value`. `Swarm` draws
+a dot for each value and a line at the median of each group.
 
 ## Labels
 
