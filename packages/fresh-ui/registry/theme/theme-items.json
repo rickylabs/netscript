@@ -775,7 +775,8 @@
         "language": "tonal",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-tonal"
       }
     }
   },
@@ -827,7 +828,8 @@
         "language": "bloom",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-bloom"
       }
     }
   },
@@ -879,7 +881,8 @@
         "language": "cupertino",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-cupertino"
       }
     }
   },
@@ -931,7 +934,8 @@
         "language": "liquid",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-liquid"
       }
     }
   },
@@ -983,7 +987,8 @@
         "language": "fluent",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-fluent"
       }
     }
   },
@@ -1035,7 +1040,8 @@
         "language": "brutal",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-brutal"
       }
     }
   },

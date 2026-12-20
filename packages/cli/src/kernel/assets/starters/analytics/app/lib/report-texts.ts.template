@@ -49,6 +49,8 @@ export interface RankedRow extends Change {
   readonly href?: string;
   readonly value: string;
   readonly share: string;
+  readonly count: number;
+  readonly before: number;
 }
 
 /** A list of a report with the words around it. */
@@ -57,6 +59,7 @@ export interface RankedList {
   /** What the rows are, and what their number counts. */
   readonly what: string;
   readonly measure: string;
+  readonly form?: 'bars' | 'range' | 'table';
   readonly rows: readonly RankedRow[];
   /** The text of a list without rows. */
   readonly none: string;
@@ -87,6 +90,8 @@ function ranking(total: number, locale?: string) {
   return (id: string | null, name: string, value: number, before: number): RankedRow => ({
     id: id ?? '',
     name,
+    count: value,
+    before,
     value: number.format(value),
     share: total > 0 ? percent.format(value / total) : '',
     ...(before > 0 ? changeOf(value, before, { locale }) : { change: 'New', delta: 'none' }),
@@ -178,6 +183,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
     },
     {
       title: 'Sources',
+      form: 'range',
       what: 'Source',
       measure: 'Visits',
       rows: report.sources.map((row) =>
@@ -196,6 +202,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
     },
     {
       title: 'Countries',
+      form: 'table',
       what: 'Country',
       measure: 'Visits',
       rows: report.countries.map((row) =>
@@ -205,6 +212,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
     },
     {
       title: 'Devices',
+      form: 'table',
       what: 'Device',
       measure: 'Visits',
       rows: report.devices.map((row) =>
@@ -214,6 +222,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
     },
     {
       title: 'Browsers',
+      form: 'range',
       what: 'Browser',
       measure: 'Visits',
       rows: report.browsers.map((row) =>

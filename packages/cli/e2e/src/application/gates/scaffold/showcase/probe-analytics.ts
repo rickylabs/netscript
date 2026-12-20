@@ -25,9 +25,29 @@ async function probeReports(staff: Visitor): Promise<void> {
     for (const text of ['Visitors', 'Bounce rate', 'Sources', 'Countries', 'Browsers']) {
       assert(report.includes(text), `The report of ${days} days does not show "${text}"`);
     }
+    for (const kind of ['axes', 'share', 'ranking']) {
+      assert(
+        report.includes(`data-chart="${kind}"`),
+        `The ${days}-day report did not render ${kind}`,
+      );
+    }
     assert(!report.includes('not available'), `The report of ${days} days is not available`);
   }
   assert((await staff.html(site)).includes('/pricing'), 'The report does not show its pages');
+
+  for (const days of [1, 30]) {
+    const sources = await staff.html(`${site}?days=${days}&view=sources`);
+    assert(
+      sources.includes('Traffic sources') && sources.includes('data-chart="compare"') &&
+        sources.includes('data-chart="hours"'),
+      `The sources report for ${days} days is incomplete`,
+    );
+  }
+  const live = await staff.html(`${site}/live`);
+  assert(
+    live.includes('data-chart="axes"') && live.includes('data-form="bars"'),
+    'The live report did not render per-minute bars',
+  );
 
   const other = /href="\/workspaces\/harbor-studio\/sites\/(\d+)"/.exec(
     await staff.html('/workspaces/harbor-studio'),
@@ -43,7 +63,9 @@ async function probeReports(staff: Visitor): Promise<void> {
   const list = await staff.html(funnels);
   const funnel = new RegExp(`href="(${funnels}/\\d+)"`).exec(list)?.[1];
   assert(funnel && !list.includes('Add funnel'), 'A member does not see the list of funnels');
-  const report = textOf(await staff.html(`${funnel}?days=90`));
+  const page = await staff.html(`${funnel}?days=90`);
+  assert(page.includes('data-chart="funnel"'), 'The conversion chart did not render');
+  const report = textOf(page);
   assert(/Home \/ \d+ 100%/.test(report), `The sample funnel has no visits: ${report}`);
   for (const page of [`${funnels}/new`, `${funnel}/edit`]) {
     assert(await redirectOf(staff, page) === funnels, `A member opened ${page}`);
@@ -105,16 +127,22 @@ async function probeVisit(owner: Visitor, site: string, funnel: string): Promise
   }
   const wrong = textOf(await owner.html(`${site}/events?before=nothing`));
   assert(wrong.includes('These events do not exist'), `A wrong address has a list: ${wrong}`);
-  const report = textOf(await owner.html(`${funnel}?days=1`));
+  const page = await owner.html(`${funnel}?days=1`);
+  assert(textOf(page).includes('Conversion 100% '), 'The visit did not complete the funnel');
+  // The chart repeats the counts. Check the visits lost in the steps table itself.
+  const rows = Array.from(
+    page.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi),
+    ([row]) => textOf(row).trim(),
+  );
   for (
     const row of [
-      /Conversion 100% /,
-      / \/ 1 100% First step/,
-      / \/pricing 1 100% 100%/,
-      /Signed up sign_up 1 100% 100%/,
+      'Step Visits Of the first step Visits lost',
+      '/ 1 100% First step',
+      '/pricing 1 100% 0',
+      'Signed up sign_up 1 100% 0',
     ]
   ) {
-    assert(row.test(report), `The funnel does not show ${row.source}: ${report}`);
+    assert(rows.includes(row), `The funnel table does not show "${row}": ${rows.join(' | ')}`);
   }
 }
 

@@ -6,7 +6,6 @@
   --docs-notes: 22.5rem;
   --docs-text: calc(var(--ns-prose-measure) + var(--ns-space-4));
   --docs-contents: var(--ns-sidebar-width);
-  --docs-header: var(--ns-topbar-height);
   --docs-page: var(--ns-page-padding-x);
 
   scroll-padding-top: calc(var(--docs-header) + var(--ns-space-6));
@@ -36,8 +35,7 @@ body {
   font-weight: var(--ns-weight-heading);
 }
 
-:is(nav, footer, .docs-folders, .docs-menu__groups) :is(ul, ol),
-.docs-page-list {
+:is(nav, footer, .docs-folders, .docs-menu__groups) :is(ul, ol) {
   list-style: none;
 }
 
@@ -90,6 +88,10 @@ pre code {
   font-size: inherit;
 }
 
+.docs-builder input[type=radio] {
+  appearance: none;
+}
+
 button,
 input {
   font: inherit;
@@ -127,32 +129,34 @@ input {
 }
 
 /* The sides of a raised part, as `styles/netscript/surface-styles.css` draws them for a card. */
-:is(.docs-step__number, .docs-contents [aria-current='page']) {
+.docs-raised {
+  --side: 3px;
   position: relative;
 }
 
-:is(.docs-step__number, .docs-contents [aria-current='page'])::before,
-:is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+.docs-raised::before,
+.docs-raised::after {
   content: '';
   position: absolute;
-  left: -6px;
-  background: var(--docs-left, var(--ns-depth-left-signal));
+  left: calc(-3px - var(--side));
+  pointer-events: none;
+  background: var(--docs-left, var(--ns-depth-left-quiet));
 }
 
-:is(.docs-step__number, .docs-contents [aria-current='page'])::before {
+.docs-raised::before {
   top: 1px;
-  width: 3px;
-  height: calc(100% + 3px);
-  clip-path: polygon(100% 0, 100% calc(100% - 3px), 0 100%, 0 3px);
+  width: var(--side);
+  height: calc(100% + var(--side));
+  clip-path: polygon(100% 0, 100% calc(100% - var(--side)), 0 100%, 0 var(--side));
 }
 
-:is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+.docs-raised::after {
   top: calc(100% + 3px);
-  left: -4px;
-  width: calc(100% + 3px);
-  height: 3px;
-  background: var(--docs-bottom, var(--ns-depth-bottom-signal));
-  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+  left: calc(-1px - var(--side));
+  width: calc(100% + var(--side));
+  height: var(--side);
+  background: var(--docs-bottom, var(--ns-depth-bottom-quiet));
+  clip-path: polygon(var(--side) 0, 100% 0, calc(100% - var(--side)) 100%, 0 100%);
 }
 
 @media (max-width: 1199px) {
@@ -163,14 +167,13 @@ input {
 
 @media (max-width: 767px) {
   :root {
-    --docs-header: 3.5rem;
     --docs-page: var(--ns-space-4);
   }
 }
 
 @media (forced-colors: active) {
-  :is(.docs-step__number, .docs-contents [aria-current='page'])::before,
-  :is(.docs-step__number, .docs-contents [aria-current='page'])::after {
+  .docs-raised::before,
+  .docs-raised::after {
     content: none;
   }
 }

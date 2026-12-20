@@ -3,12 +3,14 @@
     "/",
     "/start/create-a-project/",
     "/starters/shop/",
+    "/starters/assistant/",
+    "/starters/analytics/",
     "/guides/ui/change-the-theme/",
     "/guides/apis/define-a-contract/",
     "/guides/apis/handle-a-missing-record/",
     "/guides/jobs/run-a-job/",
     "/concepts/durability/",
-    "/compare/",
+    "/benchmarks/",
     "/start/project-structure/",
     "/guides/jobs/",
     "/guides/jobs/run-a-python-task/",
@@ -29,6 +31,7 @@
     "/guides/notifications/send-push/",
     "/guides/ui/",
     "/guides/ui/add-a-component/",
+    "/guides/ui/add-a-chart/",
     "/guides/ui/change-a-component/",
     "/guides/ui/make-your-own-theme/",
     "/guides/ops/",
@@ -80,7 +83,7 @@
     "/learn/with-an-agent/02/",
     "/learn/with-an-agent/03/",
     "/why/",
-    "/compare/methodology/",
+    "/benchmarks/methodology/",
     "/status/",
     "/upgrade/",
     "/glossary/",
@@ -88,9 +91,27 @@
     "/create/",
     "/reference/",
     "/reference/cli/",
-    "/design-system/components/"
+    "/design-system/components/",
+    "/architecture/",
+    "/architecture/services-and-contracts/",
+    "/architecture/plugins-and-generated-code/",
+    "/architecture/jobs-workflows-and-streams/",
+    "/architecture/ai-agents-and-interfaces/",
+    "/architecture/identity-and-notifications/",
+    "/architecture/web-and-desktop/",
+    "/architecture/running-an-application/",
+    "/explore/",
+    "/guides/",
+    "/starters/"
   ],
+  "aliases": {
+    "/compare/": "/benchmarks/",
+    "/compare/methodology/": "/benchmarks/methodology/",
+    "/themes/": "/create/"
+  },
   "starters": [
-    "shop"
+    "shop",
+    "assistant",
+    "analytics"
   ]
 }

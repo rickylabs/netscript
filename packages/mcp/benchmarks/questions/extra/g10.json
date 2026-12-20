@@ -1,0 +1,56 @@
+[
+  {
+    "question": "g10-q01",
+    "wordings": [
+      {
+        "kind": "typo",
+        "question": "How do I check that a plguin installed all its services and jobs?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "explanation/plugin-system"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/plugins/author-a-plugin/"
+        ]
+      }
+    }
+  },
+  {
+    "question": "g10-q02",
+    "wordings": [
+      {
+        "kind": "other-framework",
+        "question": "What's the equivalent of a NestJS module for packaging a service as an extension?"
+      }
+    ],
+    "links": {
+      "old": {
+        "prerequisite": [
+          "quickstart"
+        ],
+        "next": [
+          "orchestration-runtime/how-to/add-a-plugin"
+        ]
+      },
+      "new": {
+        "prerequisite": [
+          "/start/create-a-project/"
+        ],
+        "next": [
+          "/guides/plugins/install-a-plugin/"
+        ]
+      }
+    }
+  }
+]

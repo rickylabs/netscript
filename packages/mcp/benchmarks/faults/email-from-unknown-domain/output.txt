@@ -1,0 +1,10 @@
+{
+  status: "failed",
+  provider: "resend",
+  routeIdentity: "resend:127.0.0.1:9:eb426cff1c0e",
+  reasonCode: "from_domain_unverified",
+  preHandoff: true,
+  rejectedBy: "local",
+  retryable: false
+}
+exit 0

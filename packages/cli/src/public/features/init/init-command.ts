@@ -68,7 +68,7 @@ export function createInitCommand(
     .option('--list-starters', 'Print the available starters and exit', { default: false })
     .option(
       '--preset <code:string>',
-      'Theme code (ns2_…), theme/preset JSON URL, or token preset id',
+      'Theme code (ns2_…), local theme JSON file, theme/preset URL, or token preset id',
     )
     .action((options: InitCommandInput, nameArg?: string): Promise<void> | void =>
       options.listStarters === true

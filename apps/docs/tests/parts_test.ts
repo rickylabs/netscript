@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import { FRONT_MATTER, problems, read } from './read-site.ts';
 
 const REFERENCE = FRONT_MATTER.replace('type: guide', 'type: reference')
@@ -13,7 +13,7 @@ async function errorsOf(files: Record<string, string>): Promise<string[]> {
 Deno.test('a block whose role has no place stops the build with its file and line', async () => {
   const text = [
     'title, lede, meta, body, section, subsection, code, result, table, tree, figure, caption, ',
-    'callout, margin-note, recovery, next',
+    'callout, facts, margin-note, recovery, next',
   ].join('');
   assertEquals(
     await errorsOf({
@@ -36,17 +36,55 @@ Deno.test('a block without the form of its role stops the build with its file an
     '<!-- role: recovery -->\n**Message:** `Error`\n**Cause:** A reason.',
     '<!-- role: tree -->\n- `main.ts`: Mine',
     '<!-- role: next -->\n- Read more',
+    '<!-- role: facts -->\n- Without a name',
   ];
   assertEquals(await errorsOf({ 'a.md': `${REFERENCE}\n${blocks.join('\n\n')}\n` }), [
     'a.md:9 The role "margin-note" needs a block above it.',
     'a.md:12 The role "code" needs a code block and nothing else.',
     'a.md:15 The role "section" needs a heading with "##" and nothing else.',
     'a.md:20 The role "callout" needs a first sentence in bold, which is its title.',
-    'a.md:23 The role "recovery" needs one paragraph with "**Message:**", "**Cause:**" and ' +
-    '"**Fix:**", each with a text.',
+    'a.md:23 The role "recovery" needs one paragraph with "**Message:**" or "**Symptom:**", ' +
+    '"**Cause:**" and "**Fix:**", each with a text.',
     'a.md:28 The role "tree" needs entries such as "`main.ts`: Yours". The owner is Yours, ' +
     'Entry added, Generated or left out.',
     'a.md:30 The role "next" needs a list in which each entry begins with a link to a page.',
+    'a.md:33 The role "facts" needs a list of entries such as "**Lease:** 60 s, renewed every 20 s".',
+  ]);
+});
+
+Deno.test('facts have a name, a value and a detail, and a symptom is not a message', async () => {
+  const { pages: [page] } = await read({
+    'a.md': `${REFERENCE}
+<!-- role: facts -->
+- **Delivery:** At least once
+- **Lease:** 60 s, renewed every 20 s
+
+<!-- role: recovery -->
+**Symptom:** The order waits.
+**Cause:** A reason.
+**Fix:** A way out.
+`,
+  });
+  const [facts, recovery] = page.blocks.map(({ part }) => part);
+  assertEquals(facts, {
+    facts: [
+      { name: 'Delivery', value: 'At least once' },
+      { name: 'Lease', value: '60 s', detail: 'Renewed every 20 s' },
+    ],
+  });
+  assert(recovery && 'recovery' in recovery);
+  assertEquals(recovery.recovery.kind, 'symptom');
+});
+
+Deno.test('a layout or a drawing that the site does not have stops the build', async () => {
+  const layout = '<!-- role: section -->\n<!-- layout: spiral -->\n## Two\n';
+  assertEquals(await errorsOf({ 'a.md': `${REFERENCE}\n${layout}` }), [
+    'a.md:9 The site has no layout "spiral". Use one of placement, index, explorer, examples, links.',
+  ]);
+  const drawing = '<!-- role: figure -->\n<!-- drawing: spiral -->\nA caption.\n';
+  assertEquals(await errorsOf({ 'a.md': `${REFERENCE}\n${drawing}` }), [
+    'a.md:9 The site has no drawing "spiral". Use one of answers, themes, placement, crash, ' +
+    'order, benchmark.',
   ]);
 });
 

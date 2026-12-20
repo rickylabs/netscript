@@ -2,8 +2,13 @@
  * R2 Links: verify every page key, relative link, and heading anchor using the shared
  * `apps/docs/content/` parser, heading ID generator, and link resolver.
  */
-import { dirname, join, relative } from 'jsr:@std/path@^1';
-import { pageKey, resolveLinks } from '../../../../apps/docs/content/links.ts';
+import { join, relative } from 'jsr:@std/path@^1';
+import {
+  GENERATED_KEYS,
+  linkTarget,
+  pageKey,
+  resolveLinks,
+} from '../../../../apps/docs/content/links.ts';
 import {
   headingId,
   lineOf,
@@ -206,6 +211,7 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
 
   const linkProblems = new Problems();
   resolveLinks(pageList, {
+    generatedKeys: GENERATED_KEYS,
     baseUrl: 'https://rickylabs.github.io/netscript/next/preview/',
     contentDir,
     currentSiteUrl: 'https://rickylabs.github.io/netscript/next/',
@@ -237,11 +243,15 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
   for (const { url, line } of rawLinks) {
     const hashIdx = url.indexOf('#');
     if (hashIdx < 0) continue;
-    const target = url.slice(0, hashIdx);
+    const { key } = linkTarget(
+      url,
+      relative(absContentDir, absFile).replaceAll('\\', '/'),
+      currentKey,
+    );
     const anchor = url.slice(hashIdx + 1);
     if (!anchor) continue;
 
-    if (target === '') {
+    if (key === currentKey) {
       if (!ownAnchors.has(anchor)) {
         findings.push({
           file,
@@ -252,13 +262,6 @@ export async function checkR2Links(options: R2Options): Promise<GradeRuleResult>
       }
       continue;
     }
-
-    const relFromContent = file.startsWith(`${contentDir}/`)
-      ? file.slice(contentDir.length + 1)
-      : file;
-    const key = target.endsWith('.md') && !target.startsWith('/')
-      ? pageKey(join(dirname(relFromContent), target).replaceAll('\\', '/'))
-      : pageKey(target);
 
     if (pagesMap.has(key)) {
       const targetAnchors = await anchorsForKey(key);

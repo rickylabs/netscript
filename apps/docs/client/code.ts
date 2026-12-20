@@ -12,6 +12,8 @@ const OPEN_MS = 300;
 const CLOSE_MS = 200;
 const ANSWER_MS = 4_000;
 const CHOSEN_FILES = 'ns-docs-files';
+/** A code block, or a single command on the home page. */
+const BLOCK = '.code-block, .code-command, [data-copy-block]';
 const PHONE = matchMedia('(width < 768px)');
 
 type Tokens = readonly (readonly Token[])[];
@@ -378,9 +380,7 @@ function keepFile(file: string): void {
 chosenFiles().forEach(chooseFile);
 
 document.addEventListener('keydown', (event) => {
-  const tab = event.target instanceof Element
-    ? event.target.closest('.code-block__tabs [role=tab]')
-    : null;
+  const tab = event.target instanceof Element ? event.target.closest('[role=tab]') : null;
   if (!tab) return;
   const tabs = select<HTMLElement>(tab.parentElement!, '[role=tab]');
   const index = tabs.indexOf(tab as HTMLElement);
@@ -405,6 +405,9 @@ function press(button: HTMLElement): void {
 
 /** The text of the code that the reader sees, as it belongs in a file or a terminal. */
 function textOf(block: HTMLElement): string {
+  if (block.hasAttribute('data-copy-block')) {
+    return block.querySelector('pre code:not([hidden] *)')!.textContent;
+  }
   return select<HTMLElement>(block, '.code-block__line')
     .filter((line) =>
       line.getClientRects().length > 0 &&
@@ -420,7 +423,7 @@ function textOf(block: HTMLElement): string {
 
 async function copy(button: HTMLElement): Promise<void> {
   const view = button.closest<HTMLElement>('.code-card, .code-sheet');
-  const block = button.closest<HTMLElement>('.code-block')!;
+  const block = button.closest<HTMLElement>(BLOCK)!;
   const text = view ? view.querySelector('pre')!.textContent.trimEnd() : textOf(block);
   // A sheet makes the page behind it silent, so it has the answer itself.
   const place = view ?? block;
@@ -452,15 +455,20 @@ document.addEventListener('click', (event) => {
     return showType(name);
   }
   const target = event.target as Element;
-  const control = target.closest<HTMLElement>('.code-block button, .code-block a');
+  const control = target.closest<HTMLElement>(`:is(${BLOCK}) :is(button, a)`);
   const { view } = open ?? {};
   // A click beside the sheet or the card closes it. The sheet fills its own box.
   if (view && (target === view || !view.contains(target)) && !control) return close();
   if (!control) return;
-  const block = control.closest<HTMLElement>('.code-block')!;
+  const block = control.closest<HTMLElement>(BLOCK)!;
   const { file, show, case: shown, definition, more, close: cancel } = control.dataset;
   if (control.matches('.code-block__copy, [data-copy]')) copy(control);
-  else if (file) {
+  else if (control.matches('.code-block__wrap')) {
+    const wrapped = block.toggleAttribute('data-wrap');
+    control.ariaPressed = String(wrapped);
+    control.title = wrapped ? 'Scroll lines' : 'Wrap lines';
+    if (open && block.contains(open.name)) close();
+  } else if (file) {
     chooseFile(file);
     keepFile(file);
   } else if (show) {

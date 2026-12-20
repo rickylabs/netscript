@@ -1,12 +1,22 @@
 import type { ListItem, Nodes, PhrasingContent, RootContent } from 'mdast';
 import { type Block, lineOf, type Page, textOf } from './page.ts';
+import type { Choices } from './choices.ts';
+import type { Drawing } from './drawings.ts';
 import type { PassContext } from './site.ts';
 
-/** An error message with its cause and its fix. */
+/** An error message, or something that the reader sees, with its cause and its fix. */
 export interface Recovery {
+  readonly kind: 'message' | 'symptom';
   readonly message: readonly PhrasingContent[];
   readonly cause: readonly PhrasingContent[];
   readonly fix: readonly PhrasingContent[];
+}
+
+/** A value that the reader compares or looks up, such as a limit with its default. */
+export interface Fact {
+  readonly name: string;
+  readonly value: string;
+  readonly detail?: string;
 }
 
 export interface Callout {
@@ -42,6 +52,9 @@ export interface RelatedPage {
 export type Part =
   | { readonly recovery: Recovery }
   | { readonly callout: Callout }
+  | { readonly facts: readonly Fact[] }
+  | { readonly drawing: Drawing }
+  | { readonly choices: Choices }
   | { readonly tree: Tree }
   | { readonly related: readonly RelatedPage[] };
 
@@ -106,7 +119,8 @@ function readPart(block: Block, kindOf: (key: string) => string, report: Report)
       const recovery = readRecovery(block);
       return recovery ? { recovery } : report(
         undefined,
-        'one paragraph with "**Message:**", "**Cause:**" and "**Fix:**", each with a text',
+        'one paragraph with "**Message:**" or "**Symptom:**", "**Cause:**" and "**Fix:**", each ' +
+          'with a text',
       );
     }
     case 'callout': {
@@ -114,6 +128,13 @@ function readPart(block: Block, kindOf: (key: string) => string, report: Report)
       return callout
         ? { callout }
         : report(undefined, 'a first sentence in bold, which is its title');
+    }
+    case 'facts': {
+      const [list] = block.nodes;
+      const facts = list?.type === 'list' ? list.children.map(readFact) : [undefined];
+      return facts.every((fact) => fact !== undefined)
+        ? { facts }
+        : report(undefined, 'a list of entries such as "**Lease:** 60 s, renewed every 20 s"');
     }
     case 'tree': {
       const [list, ...caption] = block.nodes;
@@ -144,9 +165,25 @@ function readRecovery({ nodes }: Block): Recovery | undefined {
     if (node.type === 'strong') fields[textOf([node])] = field = [];
     else field.push(node);
   }
-  const { 'Message:': message, 'Cause:': cause, 'Fix:': fix } = fields;
+  const { 'Message:': error, 'Symptom:': symptom, 'Cause:': cause, 'Fix:': fix } = fields;
+  const message = error ?? symptom;
   const complete = [message, cause, fix].every((nodes) => nodes && textOf(nodes).trim());
-  return complete ? { message: trim(message), cause: trim(cause), fix: trim(fix) } : undefined;
+  if (!complete) return undefined;
+  const kind = error ? 'message' : 'symptom';
+  return { kind, message: trim(message), cause: trim(cause), fix: trim(fix) };
+}
+
+/** Read "**Name:** value, detail". */
+function readFact({ children: [line] }: ListItem): Fact | undefined {
+  if (line?.type !== 'paragraph' || line.children[0]?.type !== 'strong') return undefined;
+  const [name, ...text] = line.children;
+  const [value, detail] = textOf(text).trim().split(/,\s*/, 2);
+  if (!value) return undefined;
+  return {
+    name: textOf([name]).replace(/:$/, ''),
+    value,
+    ...(detail ? { detail: detail[0].toUpperCase() + detail.slice(1) } : {}),
+  };
 }
 
 function readCallout({ nodes: [first, ...rest] }: Block): Callout | undefined {

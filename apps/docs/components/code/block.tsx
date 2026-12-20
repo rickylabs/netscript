@@ -3,27 +3,31 @@ import { NETSCRIPT_ICONS } from '@registry/lib/netscript-icons.ts';
 import type { Code } from 'mdast';
 import type { ComponentChildren, VNode } from 'preact';
 import { Fragment } from 'preact';
+import type { Choices } from '../../content/choices.ts';
 import type { Token } from '../../content/code/highlight.ts';
 import type {
   CodeBlock as CodeBlockData,
   CodeFile,
   CodeLine,
-  CodeView,
+  CodeView as CodeViewData,
   ExampleCase,
 } from '../../content/code/model.ts';
+import { CommandChoices } from './choices.tsx';
 import { TypeCardTemplate } from './type-card.tsx';
 
 export interface CodeBlockProps {
   readonly node: Code;
   /** What the command prints, in the same box. */
   readonly output?: Code;
+  /** Lists below the command, or beside its name when there is one list. */
+  readonly choices?: Choices;
 }
 
 /**
  * Code as `content/code/pass.ts` prepared it. The browser gets finished HTML, and
  * `client/code.ts` adds the tabs, the type cards and the copy buttons to it.
  */
-export function CodeBlock({ node, output }: CodeBlockProps): VNode {
+export function CodeBlock({ node, output, choices }: CodeBlockProps): VNode {
   const block: CodeBlockData | undefined = node.data?.block;
   if (!block) return <pre tabIndex={0}><code>{node.value}</code></pre>;
   if (block.type === 'check') return <LastCheck day={block.day} version={block.version} />;
@@ -35,6 +39,17 @@ export function CodeBlock({ node, output }: CodeBlockProps): VNode {
       </div>
     );
   }
+  const outputFile = output?.data?.block?.type === 'files' ? output.data.block.files[0] : undefined;
+  return <CodeView block={block} output={outputFile} choices={choices} />;
+}
+
+export interface CodeViewProps extends Pick<CodeBlockProps, 'choices'> {
+  readonly block: CodeViewData;
+  readonly output?: CodeFile;
+}
+
+/** The box of a code block with everything that belongs to it. */
+export function CodeView({ block, output, choices }: CodeViewProps): VNode {
   return (
     <div
       class='code-block'
@@ -42,20 +57,22 @@ export function CodeBlock({ node, output }: CodeBlockProps): VNode {
       data-type={block.type}
       data-view={block.type === 'changes' ? 'changes' : undefined}
       data-types={block.data}
+      data-choices={choices && ''}
     >
-      <BlockContent block={block} />
-      {output?.data?.block?.type === 'files' && <OutputText file={output.data.block.files[0]} />}
+      <BlockContent block={block} choices={choices?.starters ? undefined : choices} />
+      {choices?.starters && <CommandChoices choices={choices} />}
+      {output && <OutputText file={output} />}
       {block.cards.map((card) => <TypeCardTemplate key={card.id} card={card} />)}
     </div>
   );
 }
 
-function BlockContent({ block }: { block: CodeView }): VNode {
+function BlockContent({ block, choices }: Pick<CodeViewProps, 'block' | 'choices'>): VNode {
   switch (block.type) {
     case 'files':
       return block.files.length > 1
         ? <FileTabs id={block.id} files={block.files} />
-        : <SingleFile file={block.files[0]} />;
+        : <SingleFile file={block.files[0]} choices={choices} />;
     case 'changes':
       return <Changes file={block.file} versions={block.versions} />;
     case 'cases':
@@ -63,16 +80,23 @@ function BlockContent({ block }: { block: CodeView }): VNode {
   }
 }
 
-function SingleFile({ file }: { file: CodeFile }): VNode {
+function SingleFile({ file, choices }: { file: CodeFile; choices?: Choices }): VNode {
   return (
     <>
       {file.name && (
         <Head name={file.name} kind={file.kind}>
+          {choices && <CommandChoices choices={choices} />}
+          <WrapButton />
           <CopyButton />
         </Head>
       )}
       <Lines name={file.name} lines={file.lines} />
-      {!file.name && <CopyButton />}
+      {!file.name && (
+        <>
+          <WrapButton />
+          <CopyButton />
+        </>
+      )}
     </>
   );
 }
@@ -104,6 +128,7 @@ function FileTabs({ id, files }: { id: string; files: readonly CodeFile[] }): VN
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </div>
       {files.map((file, index) => (
@@ -137,6 +162,7 @@ function Changes(
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </Head>
       <Lines name={file.name} lines={file.lines} signs />
@@ -155,6 +181,7 @@ function Cases({ name, cases }: { name?: string; cases: readonly ExampleCase[] }
             </button>
           ))}
         </div>
+        <WrapButton />
         <CopyButton />
       </Head>
       {cases.map(({ label, lines, error }, index) => (
@@ -225,10 +252,12 @@ const SIGNS = {
 function Line({ line, sign }: { line: CodeLine; sign?: boolean }): VNode {
   const { tokens, number, focus, change, prompt, id } = line;
   const [mark, label] = change ? SIGNS[change] : ['', ''];
+  const indent = /^ */.exec(tokens[0]?.[0] ?? '')![0].length;
   return (
     <span
       class='code-block__line'
       id={id}
+      style={indent ? `--indent:${indent}` : undefined}
       data-number={number}
       data-prompt={prompt}
       data-focus={focus}
@@ -282,18 +311,33 @@ function CompilerMessage({ message, cause }: { message: string; cause?: string }
 }
 
 /** What a command prints or a request returns. Its label says which of the two. */
-function OutputText({ file: { language, lines } }: { file: CodeFile }): VNode {
-  const label = language === 'json' ? 'Response' : 'Output';
+function OutputText({ file: { name, language, lines } }: { file: CodeFile }): VNode {
+  const label = name ?? (language === 'json' ? 'Response' : 'Output');
   return (
     <div class='code-output__text'>
       <p>{label}</p>
       <pre role='group' aria-label={label} tabIndex={0}><code>{lines.map(({ tokens }, index) => (
         <Fragment key={index}>
           {index > 0 && '\n'}
-          <Tokens tokens={tokens} />
+          <OutputLine tokens={tokens} />
         </Fragment>
       ))}</code></pre>
     </div>
+  );
+}
+
+const DONE = '✅';
+
+/** The fonts of the page have no sign for a finished command, so an icon stands for it. */
+function OutputLine({ tokens }: { tokens: readonly Token[] }): VNode {
+  const [first, ...rest] = tokens;
+  if (!first?.[0].startsWith(DONE)) return <Tokens tokens={tokens} />;
+  return (
+    <>
+      <Glyph name='check' size={16} />
+      {first[0].slice(DONE.length)}
+      <Tokens tokens={rest} />
+    </>
   );
 }
 
@@ -311,9 +355,40 @@ function LastCheck({ day, version }: { day: string; version: string }): VNode {
   );
 }
 
-function CopyButton(): VNode {
+export function WrapButton(): VNode {
   return (
-    <button type='button' class='code-block__copy' aria-label='Copy code' title='Copy code'>
+    <button
+      type='button'
+      class='code-block__action code-block__wrap'
+      aria-label='Wrap lines'
+      title='Wrap lines'
+      aria-pressed='false'
+    >
+      <svg
+        width='20'
+        height='20'
+        viewBox='0 0 24 24'
+        fill='none'
+        stroke='currentColor'
+        stroke-width='1.8'
+        stroke-linecap='round'
+        stroke-linejoin='round'
+        aria-hidden='true'
+      >
+        <path d='M3 6h18M3 12h15a3 3 0 1 1 0 6h-4M16 15l-3 3 3 3M3 18h6' />
+      </svg>
+    </button>
+  );
+}
+
+export function CopyButton(): VNode {
+  return (
+    <button
+      type='button'
+      class='code-block__action code-block__copy'
+      aria-label='Copy code'
+      title='Copy code'
+    >
       <Glyph name='copy' size={20} />
       <Glyph name='check' size={20} />
     </button>

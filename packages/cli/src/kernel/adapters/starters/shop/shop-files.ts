@@ -2,6 +2,14 @@ import { TEMPLATE_KEYS, type TemplateKey } from '../../../assets/manifest.ts';
 
 /** Pictures of the sample products. The seed names them. */
 const PICTURES = [
+  ['account', TEMPLATE_KEYS.shopIconUserRound],
+  ['bag', TEMPLATE_KEYS.shopIconShoppingBag],
+  ['studio', TEMPLATE_KEYS.shopPictureStudio],
+  ['grid-ridge-ceramic-vase', TEMPLATE_KEYS.shopPictureGridRidgeCeramicVase],
+  ['grid-form-oak-chair', TEMPLATE_KEYS.shopPictureGridFormOakChair],
+  ['detail', TEMPLATE_KEYS.shopPictureDetail],
+  ['grid-arc-desk-lamp', TEMPLATE_KEYS.shopPictureGridArcDeskLamp],
+  ['grid-merino-wool-throw-moss', TEMPLATE_KEYS.shopPictureGridMerinoWoolThrowMoss],
   ['arc-desk-lamp', TEMPLATE_KEYS.shopPictureArcDeskLamp],
   ['arc-desk-lamp-white', TEMPLATE_KEYS.shopPictureArcDeskLampWhite],
   ['form-oak-chair', TEMPLATE_KEYS.shopPictureFormOakChair],
@@ -23,6 +31,7 @@ export function shopFiles(
   engine: string,
 ): readonly (readonly [string, TemplateKey])[] {
   return [
+    [`apps/${app}/static/mark.svg`, TEMPLATE_KEYS.shopForma],
     ['ai/assistant/chat.ts', TEMPLATE_KEYS.shopAssistant],
     ['ai/assistant/contracts.ts', TEMPLATE_KEYS.shopAssistantContract],
     ['ai/assistant/orders.ts', TEMPLATE_KEYS.shopAssistantOrders],
@@ -100,6 +109,7 @@ export function shopFiles(
     [`apps/${app}/lib/cart.ts`, TEMPLATE_KEYS.shopCart],
     [`apps/${app}/lib/storefront.ts`, TEMPLATE_KEYS.shopStorefront],
     [`apps/${app}/routes/index.tsx`, TEMPLATE_KEYS.shopStoreHome],
+    [`apps/${app}/islands/SalesCharts.tsx`, TEMPLATE_KEYS.shopSalesCharts],
     [`apps/${app}/islands/CatalogueFilters.tsx`, TEMPLATE_KEYS.shopCatalogueFilters],
     [`apps/${app}/islands/ProductQuantity.tsx`, TEMPLATE_KEYS.shopProductQuantity],
     [`apps/${app}/routes/products/index.tsx`, TEMPLATE_KEYS.shopStoreCatalogue],
@@ -124,6 +134,7 @@ export function shopFiles(
     [`apps/${app}/routes/(_components)/live-panels.tsx`, TEMPLATE_KEYS.shopLivePanels],
     [`apps/${app}/lib/reports.ts`, TEMPLATE_KEYS.shopReportCalls],
     [`apps/${app}/lib/report-texts.ts`, TEMPLATE_KEYS.shopReportTexts],
+    [`apps/${app}/lib/sales-series.ts`, TEMPLATE_KEYS.shopSalesSeries],
     [`apps/${app}/routes/admin/customers.tsx`, TEMPLATE_KEYS.shopCustomersPage],
     [`apps/${app}/routes/admin/products/index.tsx`, TEMPLATE_KEYS.shopProductsPage],
     [`apps/${app}/routes/admin/products/new.tsx`, TEMPLATE_KEYS.shopNewProductPage],

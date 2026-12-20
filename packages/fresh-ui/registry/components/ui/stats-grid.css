@@ -1,8 +1,7 @@
-/* Container-adaptive metrics: explicit columns cap, rather than replace, auto-fit. */
+/* Columns cap auto-fit. */
 .ns-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  /* A joined grid has no gap. */
   --ns-stats-gap: var(--ns-kpi-gap, var(--ns-space-4));
   gap: var(--ns-stats-gap);
 }
@@ -14,7 +13,7 @@
 }
 .ns-stats-grid[data-columns='4'] {
   --ns-stats-columns: 4;
-  /* Four figures that do not fit in one row stand two and two, not three and one. */
+  /* Wrap four cards in pairs. */
   --ns-stats-pair: clamp(0px, (52rem + 3 * var(--ns-stats-gap) - 100%) * 9999,
     (100% - var(--ns-stats-gap)) / 2);
 }
@@ -78,6 +77,8 @@
 }
 .ns-stats-grid__icon {
   display: inline-flex;
+  /* Keep the icon clear of the next label in a grid without gutters. */
+  margin-inline-end: max(0px, var(--ns-space-3) - var(--ns-stats-gap) - var(--ns-kpi-pad-x));
   color: var(--ns-tone-text, var(--ns-muted-fg));
 }
 .ns-stats-grid__card[data-tone='primary'] {
@@ -109,11 +110,9 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--ns-font-kpi, var(--ns-font-sans));
-  /* Eight digits of a large figure fit into a narrow card. */
   font-size: min(var(--ns-text-kpi, var(--ns-text-3xl)), 20cqi);
   font-weight: var(--ns-weight-kpi, 500);
   line-height: min(var(--ns-leading-kpi, var(--ns-space-9)), 26cqi);
-  /* Themes set the spacing for the full size. A smaller figure keeps its gaps. */
   letter-spacing: max(var(--ns-tracking-kpi, var(--ns-tracking-tight)), -0.03em);
   font-variant-numeric: tabular-nums;
   color: inherit;
@@ -160,8 +159,7 @@
   color: inherit;
 }
 
-/* The outer T/R/B frame and each cell's left rule also work after wrapping.
-   An upward shadow supplies one horizontal seam; clipping hides the first row's. */
+/* A clipped shadow draws one seam between rows after wrapping. */
 .ns-stats-grid[data-joined='true'] {
   --ns-stats-gap: 0px;
   border: var(--ns-border-width) solid var(--ns-kpi-border);
@@ -179,8 +177,7 @@
   padding-inline: var(--ns-card-padding, var(--ns-space-5));
 }
 
-/* Decorations are opt-in content and opt-in theme roles. Unsupported style
-   queries fail closed to no decoration; no hidden content consumes layout space. */
+/* Only show the decorations the theme enables. */
 .ns-stats-grid__sparkline,
 .ns-stats-grid__ticks,
 .ns-stats-grid__blockbars {
@@ -189,6 +186,17 @@
 @container style(--ns-deco-sparkline: 1) {
   .ns-stats-grid__sparkline {
     display: block;
+  }
+}
+/* The figure already states the latest value and change. */
+.ns-stats-grid__card[data-variant='hero'] > .ns-stats-grid__sparkline {
+  --ns-chart-height: var(--ns-space-14);
+}
+.ns-stats-grid__sparkline .ns-plot[data-chart='trend'] {
+  --ns-chart-1: var(--ns-tone-text, currentColor);
+
+  &:is([data-form='line'], [data-form='area']) {
+    block-size: var(--ns-chart-height, var(--ns-space-7));
   }
 }
 @container style(--ns-deco-ticks: 1) {
@@ -212,7 +220,6 @@
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   /* Cards without a frame keep their distance on a phone. */
   & [data-scope='stats-grid'][data-part='root']:not([data-joined='true']) {
     --ns-stats-gap: var(--ns-kpi-gap);
@@ -236,7 +243,6 @@
     letter-spacing: var(--ns-tracking-small);
   }
 
-  /* Joined metrics retain their single clipped frame under Utility role bindings. */
   & [data-scope='stats-grid'][data-part='root'][data-joined='true'] > [data-part='card'] {
     border: 0;
     border-inline-start: var(--ns-border-width) solid var(--ns-kpi-border);

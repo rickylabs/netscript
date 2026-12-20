@@ -3,7 +3,7 @@ import { Button } from '@app/components/ui/button.tsx';
 import { ChartBlock } from '@app/components/ui/chart-block.tsx';
 import { Item } from '@app/components/ui/item.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
-import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
+import { Figures } from './figures.tsx';
 import {
   CATEGORIES,
   FIGURES,
@@ -52,20 +52,7 @@ export function OverviewPage({ data }: { data: OverviewData }) {
           </>
         }
       />
-      <StatsGrid columns={4}>
-        {data.figures.map((figure) => (
-          <StatsGrid.Card
-            key={figure.label}
-            label={figure.label}
-            value={figure.value}
-            change={figure.change}
-            delta='up'
-            deltaTone={figure.tone}
-            detail={figure.detail}
-            icon={<Icon name={figure.icon} size={16} />}
-          />
-        ))}
-      </StatsGrid>
+      <Figures figures={data.figures} />
       <div class='shop-grid'>
         <Widget title='Revenue per week' icon='chart' wide>
           <ChartBlock
@@ -136,7 +123,7 @@ export const SHOP_OVERVIEW: OverviewData = {
   weeks: WEEKS,
   categories: CATEGORIES,
   tasks: TASKS,
-  orders: ORDERS,
+  orders: ORDERS.slice(0, 5),
   products: PRODUCTS.slice(0, 3),
 };
 

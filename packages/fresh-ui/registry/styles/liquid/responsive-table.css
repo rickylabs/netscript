@@ -1,0 +1,30 @@
+.ns-responsive-table {
+  --ns-table-row-height: var(--ns-space-10);
+  --ns-table-cell-block: 0px;
+  --ns-table-cell-padding-x: var(--ns-space-1-5);
+  --ns-table-row-radius: var(--ns-liquid-radius-row, var(--ns-radius-input));
+  --ns-table-row-rule-width: 0px;
+}
+.ns-responsive-table__table {
+  font-size: var(--ns-text-body);
+}
+.ns-responsive-table__header {
+  font: var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-label);
+}
+.ns-responsive-table__body > .ns-responsive-table__row[data-state='selected'] {
+  --ns-table-paint: var(--ns-primary);
+  --ns-card-fg: var(--ns-primary-fg);
+  --ns-muted-fg: var(--ns-primary-fg);
+  color: var(--ns-primary-fg);
+  & .ns-avatar {
+    box-shadow: 0 0 0 1px var(--ns-primary-fg);
+  }
+  & .ns-checkbox:checked + .ns-checkbox__indicator {
+    color: var(--ns-primary);
+    background: var(--ns-primary-fg);
+  }
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

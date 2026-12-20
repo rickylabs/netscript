@@ -1,0 +1,15 @@
+.ns-search[data-scope='search'] {
+  min-height: var(--ns-space-10);
+  border: 2px solid var(--ns-border-control);
+  border-radius: var(--ns-radius-input);
+  background: var(--ns-card);
+  font: var(--ns-text-body) / 1.3 var(--ns-font-data);
+  &:hover {
+    box-shadow: min(3px, var(--ns-shadow-control-x)) min(3px, var(--ns-shadow-control-y))
+      var(--ns-control-shadow-color);
+  }
+  &:focus-visible {
+    border-color: var(--ns-ink);
+    box-shadow: var(--ns-shadow-control-x) var(--ns-shadow-control-y) var(--ns-ring);
+  }
+}

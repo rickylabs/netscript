@@ -1,5 +1,6 @@
 {
-  "create": "/create/",
-  "guides/jobs/run-a-job": "/background-processing/workers/",
-  "start/create-a-project": "/quickstart/"
+  "guides/apis/accept-retries-safely": "/services-sdk/commands/",
+  "learn/members/01": "/tutorials/workspace/",
+  "learn/members/02": "/tutorials/workspace/",
+  "why": "/why/"
 }

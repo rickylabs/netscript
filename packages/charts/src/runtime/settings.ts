@@ -69,13 +69,15 @@ export function useMessages<Texts extends object>(
  *
  * @param forms The forms of the question. The component has them, so a page does not load the forms
  * of other questions.
+ * @param suggested The form that suits the data, when neither the chart nor the theme names one.
  */
-export function useForm<Question extends ChartQuestion>(
+export function useForm<Question extends ChartQuestion, Form extends FormOf<Question>>(
   question: Question,
-  forms: readonly FormOf<Question>[],
+  forms: readonly Form[],
   own: string | undefined,
-): FormOf<Question> {
-  return firstKnown(forms, own, useSharedSettings().settings?.forms?.[question]);
+  suggested?: string,
+): Form {
+  return firstKnown(forms, own, useSharedSettings().settings?.forms?.[question], suggested);
 }
 
 /** The compiler compares the list with the one of the package. */

@@ -2,7 +2,7 @@ import type { ComponentChildren, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { fill } from '../../domain/messages.ts';
 import { numberFormat } from '../../model/axes/formats.ts';
-import { DASH } from '../../model/axes/texts.ts';
+import { DASH } from '../../model/axes/number-texts.ts';
 import { inBrowser } from '../../runtime/environment.ts';
 import type { HeldMark, TableContext } from '../create-mark.ts';
 

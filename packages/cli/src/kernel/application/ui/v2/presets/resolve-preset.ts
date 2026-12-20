@@ -1,3 +1,9 @@
+import {
+  parseThemeDocument,
+  readThemeJson,
+  THEME_JSON_LIMIT,
+  ThemeCodeError,
+} from '@netscript/fresh-ui/theme';
 import { decodeUiPreset, type UiPreset, UiPresetSchema } from '../../../../domain/ui/ui-preset.ts';
 import { parseUiRegistryJson, uiRegistryUrl } from '../../../../domain/ui/ui-config.ts';
 import type { UiRegistryDependencies } from '../registry-client.ts';
@@ -7,11 +13,36 @@ export type ResolvedUiPreset =
   | { readonly kind: 'preset'; readonly preset: UiPreset }
   | { readonly kind: 'remote'; readonly url: string; readonly deps: UiRegistryDependencies };
 
+/** Local theme documents have a JSON extension. HTTP preset URLs keep their transport. */
+export function isThemeFile(input: string): boolean {
+  return /\.json$/i.test(input) &&
+    (!/^[a-z][a-z0-9+.-]*:/i.test(input) || /^[a-z]:[\\/]/i.test(input));
+}
+
+/**
+ * Reject oversized local documents before reading them. Check again after reading for virtual
+ * filesystems without size metadata and files that changed since stat.
+ */
+export async function readThemeFile(path: string, fs: UiRegistryDependencies['fs']) {
+  const info = await fs.stat(path);
+  if (!info.isFile) throw new Error('Choose a regular theme JSON file.');
+  const tooLarge = () => new Error('Choose a theme file of at most 16 KiB.');
+  if (info.size !== undefined && info.size > THEME_JSON_LIMIT) throw tooLarge();
+  const text = await fs.readFile(path);
+  if (text.length > THEME_JSON_LIMIT || new TextEncoder().encode(text).length > THEME_JSON_LIMIT) {
+    throw tooLarge();
+  }
+  return readThemeJson(text);
+}
+
 /** Distinguish local share links from fetched preset JSON and portable registry items. */
 export async function resolveUiPreset(
   input: string,
   deps: UiRegistryDependencies,
 ): Promise<ResolvedUiPreset> {
+  if (isThemeFile(input)) {
+    return await registeredPreset(await readThemeFile(input, deps.fs), deps);
+  }
   if (!/^[a-z][a-z0-9+.-]*:/i.test(input)) {
     return await registeredPreset(decodeUiPreset(input), deps);
   }
@@ -22,11 +53,11 @@ export async function resolveUiPreset(
     throw new Error('Invalid UI preset URL');
   }
   if (url.username || url.password) throw new Error('UI preset URLs cannot contain credentials');
-  if (url.searchParams.has('preset')) {
-    if (!url.searchParams.get('preset')) {
+  if (url.searchParams.has('preset') || url.hash.startsWith('#theme=')) {
+    if (!url.hash.startsWith('#theme=') && !url.searchParams.get('preset')) {
       throw new Error('UI share URL has an empty preset parameter');
     }
-    // Share links carry choices in the query; their origin follows the shared transport rule.
+    // Share links carry choices in the query or fragment; their origin follows the shared transport rule.
     url.search = '';
     url.hash = '';
     uiRegistryUrl(url.href);
@@ -42,6 +73,16 @@ export async function resolveUiPreset(
   }
   const payload = parseUiRegistryJson(content);
   if (payload && typeof payload === 'object' && 'version' in payload && !('type' in payload)) {
+    if (payload.version === 2) {
+      let document: UiPreset;
+      try {
+        document = parseThemeDocument(payload);
+      } catch (error) {
+        if (!(error instanceof ThemeCodeError)) throw error;
+        throw new Error(`Invalid UI preset JSON: ${error.message}`, { cause: error });
+      }
+      return await registeredPreset(document, deps);
+    }
     const preset = UiPresetSchema.safeParse(payload);
     if (!preset.success) throw new Error(`Invalid UI preset JSON: ${preset.error.message}`);
     return await registeredPreset(preset.data, deps);

@@ -1,31 +1,96 @@
 import { Price, ProductCard } from '@app/components/ui/mod.ts';
 import { appRoutes } from '@app/router.ts';
-import type { CatalogueProduct } from '../../../../contracts/versions/v1/shop.contract.ts';
+import {
+  type CatalogueProduct,
+  LOW_STOCK,
+} from '../../../../contracts/versions/v1/shop.contract.ts';
+
+// Only the sample catalogue has separate landscape photographs.
+function gridPicture(product: CatalogueProduct) {
+  const image = product.image;
+  if (image !== `/pictures/${product.slug}.svg`) return image;
+  if (product.slug === 'merino-wool-throw') return '/pictures/grid-merino-wool-throw-moss.svg';
+  return ['form-oak-chair', 'arc-desk-lamp', 'ridge-ceramic-vase'].includes(product.slug)
+    ? `/pictures/grid-${product.slug}.svg`
+    : image;
+}
+
+/** Honest low-stock label derived strictly from actual available variant inventory. */
+function lowStockLabel(variants: CatalogueProduct['variants']): string | undefined {
+  const inStock = variants.filter(({ available }) => available > 0);
+  if (!inStock.length) return undefined;
+  const totalAvailable = inStock.reduce((sum, { available }) => sum + available, 0);
+  if (variants.length === 1 && inStock[0]!.available <= LOW_STOCK) {
+    return `Only ${inStock[0]!.available} left`;
+  }
+  if (totalAvailable <= LOW_STOCK) return `Only ${totalAvailable} left`;
+  const low = inStock.filter(({ available }) => available <= LOW_STOCK);
+  if (low.length === 1) return `${low[0]!.name}: ${low[0]!.available} left`;
+  if (low.length > 1) return 'Low stock';
+  return undefined;
+}
 
 /** The price of a product is the price of its cheapest variant. */
 export function StoreProduct(
-  { product, locale, eager, featured }: {
+  { product, locale, eager }: {
     product: CatalogueProduct;
     locale?: string;
     eager?: boolean;
-    featured?: boolean;
   },
 ) {
   const { variants, currency } = product;
   const prices = variants.map(({ price }) => price);
   const lowest = Math.min(...prices);
   const soldOut = variants.every(({ available }) => available === 0);
+  const first = variants.find((item) => item.available > 0);
+  const lowStock = lowStockLabel(variants);
+  const image = gridPicture(product);
+  const productHref = appRoutes.product.href({ path: { slug: product.slug } });
   return (
-    <ProductCard
-      href={appRoutes.product.href({ path: { slug: product.slug } })}
-      name={product.name}
-      image={product.image}
-      eager={eager}
-      price={
-        <Price amount={lowest} currency={currency} locale={locale} from={prices.some((price) => price > lowest)} />
-      }
-      detail={featured ? undefined : soldOut ? 'Sold out' : variants.map(({ name }) => name).join(', ')}
-    />
+    <>
+      <ProductCard
+        href={productHref}
+        name={product.name}
+        image={image}
+        eager={eager}
+        price={
+          <Price
+            amount={lowest}
+            currency={currency}
+            locale={locale}
+            from={prices.some((price) => price > lowest)}
+          />
+        }
+        detail={soldOut ? 'Sold out' : product.category}
+      />
+      {first && (variants.length > 1
+        ? (
+          <div class='store-quick'>
+            <a
+              href={productHref}
+              aria-label={`Choose options for ${product.name}`}
+              title='Choose options'
+            >
+              +
+            </a>
+          </div>
+        )
+        : (
+          <form class='store-quick' method='post' action={appRoutes.cart.href()} f-client-nav={false}>
+            <input type='hidden' name='mode' value='add' />
+            <input type='hidden' name='variant' value={first.id} />
+            <input type='hidden' name='quantity' value='1' />
+            <button
+              type='submit'
+              aria-label={`Add ${product.name}, ${first.name} to bag`}
+              title={`Add ${first.name} to bag`}
+            >
+              +
+            </button>
+          </form>
+        ))}
+      {lowStock && <span class='store-low'>{lowStock}</span>}
+    </>
   );
 }
 

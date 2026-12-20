@@ -39,3 +39,6 @@ addEventListener('beforeprint', () => {
 });
 addEventListener('afterprint', show);
 show();
+
+const channel = document.querySelector<HTMLSelectElement>('.docs-version select');
+channel?.addEventListener('change', () => location.assign(channel.value));

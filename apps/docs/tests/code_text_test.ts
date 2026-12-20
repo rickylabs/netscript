@@ -7,27 +7,51 @@ import { formatSignature } from '../content/code/signature.ts';
 
 /** The pieces of a line with their colour, such as `keyword:const`. */
 const colours = (tokens: readonly Token[]) =>
-  tokens.filter(([, syntax]) => syntax).map(([text, syntax]) => `${syntax}:${text.trim()}`);
+  tokens.filter(([, syntax]) => syntax && syntax !== 'punctuation').map(([text, syntax]) =>
+    `${syntax}:${text.trim()}`
+  );
 
 Deno.test('the code keeps its text and gets the colours of the theme', () => {
   const source =
     "const a: string = `<${b}> & 'c'`; // d\nthrow e.NOT_FOUND({ n: 409, ok: true }, f(async () => new Error()));";
   const lines = highlight(source, 'ts');
   assertEquals(lines.map(textOf).join('\n'), source);
-  assertEquals(colours(lines[0]), ['keyword:const', "string:`<${b}> & 'c'`", 'comment:// d']);
+  assertEquals(colours(lines[0]), [
+    'keyword:const',
+    'type:string',
+    'string:`<',
+    "string:> & 'c'`",
+    'comment:// d',
+  ]);
   assertEquals(colours(lines[1]), [
     'keyword:throw',
     'type:NOT_FOUND',
+    'property:n',
     'number:409',
+    'property:ok',
     'number:true',
+    'function:f',
     'keyword:async',
     'keyword:new',
     'type:Error',
   ]);
   const [command] = highlight("netscript init --db sqlite -H 'a: b' # c", 'bash');
-  assertEquals(colours(command), ['type:--db', 'type:-H', "string:'a: b'", 'comment:# c']);
+  assertEquals(colours(command), [
+    'function:netscript',
+    'tag:--db',
+    'tag:-H',
+    "string:'a: b'",
+    'comment:# c',
+  ]);
   const [answer] = highlight('{"ok":true,"status":409,"name":"Maya"}', 'json');
-  assertEquals(colours(answer), ['number:true', 'number:409', 'string:"Maya"']);
+  assertEquals(colours(answer), [
+    'property:"ok"',
+    'number:true',
+    'property:"status"',
+    'number:409',
+    'property:"name"',
+    'string:"Maya"',
+  ]);
   assertEquals(highlight('a < b', 'no-such-language'), [[['a < b']]]);
 });
 

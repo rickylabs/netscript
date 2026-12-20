@@ -1,0 +1,71 @@
+/** Values for the sales charts. Keep money in minor units until the last division. */
+import type { SalesReport } from '../../../contracts/versions/v1/shop.contract.ts';
+
+type DailyRow = SalesReport['daily'][number];
+
+function currencyUnit(currency: string, locale?: string): number {
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency });
+  return 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2);
+}
+
+function buckets(daily: readonly DailyRow[]) {
+  // Ninety days divide into eighteen equal windows. Add cents before formatting a window.
+  const size = daily.length === 90 ? 5 : 1;
+  const windows = daily.filter((_, i) => i % size === 0).map((first, index) => ({
+    date: new Date(first.day),
+    days: daily.slice(index * size, (index + 1) * size),
+  }));
+  return { size, windows };
+}
+
+function sum(days: readonly DailyRow[], of: (row: DailyRow) => number): number {
+  return days.reduce((total, row) => total + of(row), 0);
+}
+
+export function salesSeries(
+  { currency, daily, categories }: Pick<SalesReport, 'currency' | 'daily' | 'categories'>,
+  measure: 'Revenue' | 'Orders',
+  locale?: string,
+) {
+  const unit = currencyUnit(currency, locale);
+  const sales = measure === 'Revenue';
+  const { size, windows } = buckets(daily);
+  const values = windows.map(({ date, days }) => ({
+    date,
+    current: sales ? sum(days, (row) => row.revenue) / unit : sum(days, (row) => row.orders),
+    previous: sales
+      ? sum(days, (row) => row.revenueBefore) / unit
+      : sum(days, (row) => row.ordersBefore),
+  }));
+  const mix = categories.filter((row) => row.revenue > 0)
+    .map((row) => ({ category: row.category, amount: row.revenue / unit }));
+  return { values, size, mix };
+}
+
+/** Compact trend series for the KPI cards. Buckets with zero denominator stay `null`. */
+export function salesTrends(
+  { currency, daily }: Pick<SalesReport, 'currency' | 'daily'>,
+  locale?: string,
+): {
+  revenue: number[];
+  orders: number[];
+  averageOrder: (number | null)[];
+  refundRate: (number | null)[];
+} {
+  const unit = currencyUnit(currency, locale);
+  const { windows } = buckets(daily);
+  return {
+    revenue: windows.map(({ days }) => sum(days, (row) => row.revenue) / unit),
+    orders: windows.map(({ days }) => sum(days, (row) => row.orders)),
+    averageOrder: windows.map(({ days }) => {
+      const paid = sum(days, (row) => row.paidOrders);
+      return paid > 0 ? Math.round(sum(days, (row) => row.revenue) / paid) / unit : null;
+    }),
+    refundRate: windows.map(({ days }) => {
+      const paid = sum(days, (row) => row.paidOrders);
+      const refunded = sum(days, (row) => row.refundedOrders);
+      const settled = paid + refunded;
+      return settled > 0 ? refunded / settled : null;
+    }),
+  };
+}

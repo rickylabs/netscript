@@ -1,3 +1,4 @@
+import { themeFlows } from '../registry/theme-flows.ts';
 import { createDoctorFlow } from '../flows/doctor-flow.ts';
 import { createToolRegistry } from '../tool-registry.ts';
 import type { TelemetryProbePort } from '../../domain/telemetry-probe-port.ts';
@@ -54,6 +55,7 @@ export interface McpServer {
 /** Create the S1 MCP server with initialize/list/call support. */
 export function createMcpServer(options: McpServerOptions): McpServer {
   const tools = createToolRegistry({
+    ...themeFlows,
     ...options.flows,
     doctor: options.flows?.doctor ?? createDoctorFlow(
       options.probe,

@@ -1,3 +1,15 @@
+/* A mark grows when the chart enters. The name applies to the whole page, so it has a prefix. */
+@property --ns-plot-grow {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@keyframes ns-plot-grow {
+  from {
+    --ns-plot-grow: 0;
+  }
+}
+
 /* The heading, the footer and the states that every chart has. */
 .ns-plot {
   [data-part='header'] {
@@ -75,7 +87,7 @@
   grid-template: 'head' 'keys' 'main' 'foot' 'data' / minmax(0, 1fr);
 
   /* The table of a complete chart. */
-  &::after {
+  &:is([data-chart='axes'], [data-table])::after {
     content: '';
     grid-area: data;
     block-size: calc(var(--control) + 0.5rem);

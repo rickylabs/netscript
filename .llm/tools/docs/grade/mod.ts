@@ -1,8 +1,8 @@
 /**
- * Grade a documentation page against Group 0 rules R1, R2, R3, R4, and R6 in order.
+ * Grade a documentation page against the rules for its migration group.
  *
  * Usage:
- *   deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--json]
+ *   deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--group <n>] [--all-rules] [--write-lock] [--json]
  *   deno task docs:grade --help
  *
  * Exit codes:
@@ -20,9 +20,18 @@ import { checkR2Links } from './r2-links.ts';
 import { checkR3Wording } from './r3-wording.ts';
 import { checkR4Size } from './r4-size.ts';
 import { checkR6Versions } from './r6-versions.ts';
+import { groupForPage } from '../group-plan.ts';
+import { receiptKey } from '../page-source.ts';
+import { checkR7Run } from './r7-run.ts';
+import { checkR8Names } from './r8-names.ts';
+import { checkR9Sections } from './r9-sections.ts';
+import { checkR10Example } from './r10-example.ts';
 import type { GradeReport, GradeRuleResult } from './types.ts';
 
 export interface GradeOptions {
+  readonly group?: number;
+  readonly allRules?: boolean;
+  readonly writeLock?: boolean;
   readonly repoRoot?: string;
   readonly contentDir?: string;
   readonly builtDir?: string;
@@ -57,7 +66,7 @@ export async function resolveGradeTokens(
   };
 }
 
-/** Run rules R1, R2, R3, R4, and R6 in order on one Markdown page. */
+/** Group 0 keeps its original five rules. A lock update also checks R8. */
 export async function gradePage(
   pagePath: string,
   options: GradeOptions = {},
@@ -111,7 +120,14 @@ export async function gradePage(
     explicitBuiltDir,
   });
 
-  const rules: readonly GradeRuleResult[] = [r1, r2, r3, r4, r6];
+  const rules: GradeRuleResult[] = [r1, r2, r3, r4, r6];
+  const content = resolve(repoRoot, contentDir);
+  const key = receiptKey(content, absPage);
+  const page = { file: relFile, source, content, key, writeLock: options.writeLock };
+  const full = options.allRules || (options.group ?? await groupForPage(content, key)) >= 1;
+  if (full) rules.push(await checkR7Run(page));
+  if (full || options.writeLock) rules.push(await checkR8Names(page));
+  if (full) rules.push(checkR9Sections(page), await checkR10Example(page));
   const allowSourceOnly = options.sourceOnly === true && !explicitBuiltDir;
   const ok = rules.every((rule) =>
     rule.status === 'PASS' ||
@@ -138,21 +154,27 @@ function formatRuleLine(result: GradeRuleResult): string {
 function printHelp(): void {
   console.log(
     [
-      'Grade one documentation page against rules R1 (Code), R2 (Links), R3 (Wording), R4 (Size), and R6 (Versions).',
+      'Grade one page. Group 1 and later also require R7 through R10.',
       '',
       'Usage:',
-      '  deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--json]',
+      '  deno task docs:grade <page> [--built-dir <dir>] [--source-only] [--group <n>] [--all-rules] [--write-lock] [--json]',
       '',
       'Options:',
       '  --built-dir <dir>  Built HTML/Markdown output directory for R4 and R6 (default: apps/docs/dist if present)',
       '  --source-only      Allow R6 SOURCE ONLY verdict for local source preview without a built site',
+      '  --group <n>        Override the group from _groups/gNN.json (default 0)',
+      '  --all-rules        Include R7 through R10 for any page',
+      '  --write-lock       Record current export signatures after checking names',
       '  --json             Print the full grading report as JSON',
       '  --help, -h         Print this help',
     ].join('\n'),
   );
 }
 
-async function main(args: readonly string[]): Promise<number> {
+export async function gradeMain(
+  args: readonly string[],
+  defaults: GradeOptions = {},
+): Promise<number> {
   if (args.includes('--help') || args.includes('-h')) {
     printHelp();
     return 0;
@@ -162,12 +184,23 @@ async function main(args: readonly string[]): Promise<number> {
   let builtDir: string | undefined;
   let sourceOnly = false;
   let json = false;
+  let group: number | undefined;
+  let allRules = false, writeLock = false;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--') continue;
     if (arg === '--json') {
       json = true;
+    } else if (arg === '--all-rules') allRules = true;
+    else if (arg === '--write-lock') writeLock = true;
+    else if (arg === '--group') {
+      const value = args[++i];
+      if (!value || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+        console.error('Pass an integer of 0 or more after --group.');
+        return 2;
+      }
+      group = Number(value);
     } else if (arg === '--source-only') {
       sourceOnly = true;
     } else if (arg === '--built-dir') {
@@ -197,7 +230,14 @@ async function main(args: readonly string[]): Promise<number> {
   }
 
   try {
-    const report = await gradePage(pageArg, { builtDir, sourceOnly });
+    const report = await gradePage(pageArg, {
+      ...defaults,
+      builtDir,
+      sourceOnly,
+      group,
+      allRules,
+      writeLock,
+    });
     if (json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
@@ -217,5 +257,5 @@ async function main(args: readonly string[]): Promise<number> {
 }
 
 if (import.meta.main) {
-  Deno.exit(await main(Deno.args));
+  Deno.exit(await gradeMain(Deno.args));
 }

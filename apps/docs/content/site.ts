@@ -1,6 +1,9 @@
 import { join, relative } from '@std/path';
+import { benchmarkSource } from './benchmarks.ts';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
 import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
+import { readDrawings } from './drawings.ts';
+import { prepareFigures } from './figures.ts';
 import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
 import { readParts } from './parts.ts';
@@ -12,8 +15,10 @@ import { replaceTokens, type VersionTokens } from './tokens.ts';
 export interface SiteOptions {
   /** Root of the repository. Messages name files relative to it. */
   readonly repoRoot: string;
+  readonly generatedKeys?: ReadonlySet<string>;
   /** Address of the built site, with a slash at its end. */
   readonly baseUrl: string;
+  readonly channel?: 'stable' | 'canary' | 'next';
   readonly preview: boolean;
   readonly tokens: VersionTokens;
   /** Another folder with pages, relative to the repository. The browser tests have one. */
@@ -27,14 +32,18 @@ export interface Site {
   readonly baseUrl: string;
   /** Address of the site that the preview will replace. */
   readonly currentSiteUrl: string;
+  readonly channel?: 'stable' | 'canary' | 'next';
   readonly preview: boolean;
   readonly version: string;
   readonly contents: readonly ContentsSection[];
   readonly pages: readonly Page[];
+  /** The styles that stand in a page, by its key. `tasks/page-styles.ts` reads them. */
+  readonly styles?: Readonly<Record<string, string>>;
 }
 
 export interface PassContext {
   readonly repoRoot: string;
+  readonly generatedKeys?: ReadonlySet<string>;
   readonly version: string;
   readonly codeCheck?: CodeCheck;
   readonly baseUrl: string;
@@ -69,6 +78,8 @@ export type Pass = (
 const PASSES: readonly Pass[] = [
   checkRoles,
   resolveLinks,
+  readDrawings,
+  prepareFigures,
   prepareCode,
   readParts,
   listReplacedPages,
@@ -87,6 +98,7 @@ export async function readSite(options: SiteOptions): Promise<Site> {
   const planned = await read(PLANNED_FILE);
   const context: PassContext = {
     repoRoot,
+    generatedKeys: options.generatedKeys,
     version: tokens.version,
     codeCheck,
     baseUrl,
@@ -121,6 +133,7 @@ export async function readSite(options: SiteOptions): Promise<Site> {
     baseUrl,
     currentSiteUrl: context.currentSiteUrl,
     preview,
+    channel: options.channel,
     version: tokens.version,
     contents: sections,
     pages,
@@ -144,7 +157,17 @@ async function readPages(
     const file = relative(repoRoot, path).replaceAll('\\', '/');
     const key = pageKey(relative(contentDir, path).replaceAll('\\', '/'));
     const source = (await Deno.readTextFile(path)).replaceAll('\r\n', '\n');
-    const page = parsePage(replaceTokens(source, tokens, file, problems), key, file, problems);
+    const page = parsePage(
+      replaceTokens(
+        key === 'benchmarks' ? benchmarkSource(source) : source,
+        tokens,
+        file,
+        problems,
+      ),
+      key,
+      file,
+      problems,
+    );
     if (page) pages.push(page);
   }
   return pages;

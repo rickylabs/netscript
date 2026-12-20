@@ -1,0 +1,48 @@
+.ns-stats-grid__card:has(> .ns-stats-grid__sparkline) {
+  display: flex;
+  flex-direction: column;
+}
+
+.ns-card.ns-stats-grid__card > .ns-stats-grid__body {
+  gap: var(--ns-space-2);
+  padding: var(--ns-kpi-pad-x);
+}
+
+.ns-stats-grid__header {
+  gap: var(--ns-space-2);
+}
+
+.ns-stats-grid__label {
+  font: var(--ns-weight-strong) var(--ns-text-strong) / var(--ns-leading-strong)
+    var(--ns-font-sans);
+  letter-spacing: var(--ns-tracking-strong);
+}
+
+.ns-stats-grid__delta {
+  font-size: var(--ns-text-strong);
+  font-weight: var(--ns-weight-strong);
+}
+
+.ns-stats-grid__icon {
+  display: inline-grid;
+  place-items: center;
+  order: -1;
+  flex: none;
+  inline-size: calc(var(--ns-space-6) + var(--ns-space-0-5));
+  block-size: calc(var(--ns-space-6) + var(--ns-space-0-5));
+  border-radius: var(--ns-nav-radius);
+  color: var(--ns-tone-fg, var(--ns-primary-fg));
+  background: var(--ns-tone, var(--ns-primary));
+}
+
+.ns-stats-grid__sparkline {
+  margin-block-start: auto;
+  padding: 0 var(--ns-kpi-pad-x) var(--ns-space-3);
+}
+
+.ns-stats-grid__sparkline .ns-plot[data-chart='trend']:has(> svg) {
+  padding: var(--ns-space-0-5) 0;
+  & :is([data-part='dot'], [data-part='under']) {
+    display: none;
+  }
+}

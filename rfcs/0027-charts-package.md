@@ -274,6 +274,9 @@ A property that reads a row takes the name of a column. Charts without a value a
 function, such as `value={(row) => row.paid - row.refunded}`. Marks on axes accept only a name,
 because the name identifies a series while the chart changes.
 
+`pace` of `Goal` is a list with the total after each step until the goal is due, and `null` for the
+steps ahead.
+
 `Root` also accepts `xTo`, a column with the end of each row. Bars then cover parts of different
 width, as the steps of `Spread` can have them.
 
@@ -572,19 +575,34 @@ a label and a value, and today it draws horizontal bars:
 
 ### Size and speed
 
-Compressed with gzip, without Preact. The first four rows are measured in the package, as Vite
-builds it for an app. The other rows come from a working version of every component above, bundled
-with esbuild, and each of them is measured again when its component enters the package:
+Compressed with gzip, without Preact, measured in the package as Vite builds it for an app:
 
-| Import                                                                                                        | Script        | Limit in CI                |
-| ------------------------------------------------------------------------------------------------------------- | ------------- | -------------------------- |
-| `createChart`                                                                                                 | 15.0 KB       | 15.5 KB                    |
-| `./over-time`                                                                                                 | 17.0 KB       | 17 KB                      |
-| `./spread`                                                                                                    | 16.2 KB       | 16.5 KB                    |
-| The stylesheets of these three                                                                                | 9.9 KB        | 21 KB, for all stylesheets |
-| `./share`, `./goal`, `./trend`, `./funnel`, `./rows`, `./compare` and the other components without axis marks | 1.7 to 3.8 KB | 4.5 KB each                |
-| Every component                                                                                               | 24.1 KB       | 28 KB                      |
-| Every stylesheet                                                                                              | 18.4 KB       | 21 KB                      |
+| Import                       | Script  | Limit in CI |
+| ---------------------------- | ------- | ----------- |
+| `createChart`                | 15.1 KB | 15.5 KB     |
+| `./over-time`                | 17.0 KB | 17 KB       |
+| `./spread`                   | 16.3 KB | 16.5 KB     |
+| `./trend`                    | 1.7 KB  | 4.5 KB      |
+| `./share`                    | 3.7 KB  | 4.5 KB      |
+| `./goal`                     | 3.6 KB  | 4.5 KB      |
+| `./funnel`                   | 2.9 KB  | 4.5 KB      |
+| `./ranking`, with nine forms | 5.1 KB  | 5.2 KB      |
+| `./hours`, with six forms    | 5.8 KB  | 6 KB        |
+| `./cohort`, with six forms   | 5.4 KB  | 5.5 KB      |
+| `./days`                     | 3.7 KB  | 4.5 KB      |
+| `./compare`                  | 4.5 KB  | 4.5 KB      |
+| `./rows`                     | 4.1 KB  | 4.5 KB      |
+| `./scatter`                  | 6.0 KB  | 6 KB        |
+| `./radar`                    | 2.9 KB  | 4.5 KB      |
+| `./flow`                     | 3.5 KB  | 4.5 KB      |
+| `./swarm`                    | 3.5 KB  | 4.5 KB      |
+| Every stylesheet             | 28.6 KB | 29 KB       |
+
+`Hours` and `Cohort` have higher limits than the other components without axis marks. Each of them
+has six forms, and the forms with a drawing load the code for lines and for names along an edge.
+
+The stylesheets cover narrow charts, forced colors and print for all sixteen components. Rules that
+several components use stand once in `styles/figure`.
 
 A page that uses no island sends no script for its charts.
 
@@ -688,7 +706,6 @@ the data needs a decision. The release notes show the table above with code.
   it, and needs a repetition on the CI runner.
 - Reading order and wording with NVDA, VoiceOver and TalkBack. The roles and texts are tested, a
   person with a screen reader has not used the charts yet.
-- The contrast of text on the cells of `Days` with `forced-colors`.
 
 ## Future possibilities
 

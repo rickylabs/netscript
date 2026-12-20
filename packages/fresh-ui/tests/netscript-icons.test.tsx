@@ -40,7 +40,7 @@ Deno.test('the NetScript icons answer to every built-in name with square joints'
 
 Deno.test('a NetScript mark draws its two sides below the face', () => {
   const marks = design<[string, string, string]>('marks.json');
-  assertEquals(Object.keys(marks).length, 23);
+  assertEquals(Object.keys(marks).length, 24);
   for (const [name, [face, left, bottom]] of Object.entries(marks)) {
     const html = render(<Icon name={name as IconName} iconSet={NETSCRIPT_MARKS} size={32} />);
     const sides = [

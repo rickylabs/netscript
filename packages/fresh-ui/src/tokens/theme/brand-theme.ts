@@ -131,7 +131,8 @@ function brandSections(
   const rules = (layer: keyof SchemeLayers): string =>
     SCHEMES.filter((scheme) => Object.keys(layers[scheme][layer]).length > 0)
       .map((scheme) => formatBlock(selectors[scheme], layers[scheme][layer]))
-      .join('\n\n');
+      .join('\n\n')
+      .replace(/^(?=.)/gm, '  ');
   const sections = SCHEMES.filter((scheme) => Object.keys(layers[scheme].base).length > 0)
     .map((scheme) => formatBlock(selectors[scheme], layers[scheme].base));
   const oklch = rules('oklch');

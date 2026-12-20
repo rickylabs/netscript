@@ -1,20 +1,23 @@
 /** The changes that the assistant proposes and that wait for a decision. */
-import { Button, EmptyState, InlineNotice, PageHeader } from '@app/components/ui/mod.ts';
+import { EmptyState, InlineNotice, PageHeader } from '@app/components/ui/mod.ts';
 import { redirect } from '@app/lib/calls.ts';
 import { changeChat, loadApprovals } from '@app/lib/chats.ts';
 import { localeOf } from '@app/lib/format.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
+import { loadTasks } from '@app/lib/tasks.ts';
+import { NoteSidebar } from '../(_components)/note-sidebar.tsx';
 import { Proposal } from '../(_components)/proposal.tsx';
 import { turnPart } from '../(_components)/turn.tsx';
 
 interface ApprovalsProps {
+  readonly tasks?: Awaited<ReturnType<typeof loadTasks>>;
   readonly approvals: Awaited<ReturnType<typeof loadApprovals>>;
   readonly problem?: string;
   readonly locale?: string;
 }
 
-function ApprovalsView({ approvals, problem, locale }: ApprovalsProps) {
+function ApprovalsView({ approvals, tasks, problem, locale }: ApprovalsProps) {
   return (
     <div class='workspace-page'>
       <PageHeader
@@ -36,6 +39,7 @@ function ApprovalsView({ approvals, problem, locale }: ApprovalsProps) {
           </EmptyState>
         )
         : (
+          <div class={tasks ? 'notes-workspace' : undefined}>
           <ul class='approval-list'>
             {approvals.data.data.map((action) => (
               <li key={action.id}>
@@ -43,21 +47,15 @@ function ApprovalsView({ approvals, problem, locale }: ApprovalsProps) {
                   action={action}
                   target={{ page: appRoutes.approvals.href() }}
                   locale={locale}
-                />
-                <Button
-                  type='link'
-                  size='sm'
-                  variant='link'
-                  class='proposal-link'
-                  href={`${appRoutes.chat.href({ path: { thread: action.threadId } })}#${
+                  chatHref={`${appRoutes.chat.href({ path: { thread: action.threadId } })}#${
                     turnPart({ id: action.turnId })
                   }`}
-                >
-                  Open its chat
-                </Button>
+                />
               </li>
             ))}
           </ul>
+          {tasks && <NoteSidebar tasks={tasks} approvals={approvals} locale={locale} planning />}
+          </div>
         )}
     </div>
   );
@@ -66,11 +64,17 @@ function ApprovalsView({ approvals, problem, locale }: ApprovalsProps) {
 export const approvalsPage = definePage().withRoute(appRoutes.approvals)
   .withMeta(() => ({ title: 'Approvals | {{projectName}}' }))
   .withLayer('approvals', ApprovalsView, {
-    loader: async (ctx) => ({
-      approvals: await loadApprovals(ctx.req),
-      problem: (ctx.data as { problem?: string }).problem,
-      locale: localeOf(ctx.req),
-    }),
+    loader: async (ctx) => {
+      const approvals = await loadApprovals(ctx.req);
+      const planning = approvals.state === 'ready' &&
+        approvals.data.data.some((action) => action.toolName === 'plan_task');
+      return {
+        approvals,
+        tasks: planning ? await loadTasks(ctx.req) : undefined,
+        problem: (ctx.data as { problem?: string }).problem,
+        locale: localeOf(ctx.req),
+      };
+    },
   })
   .withLayout((slots) => slots.approvals())
   .withHandler('GET', () => ({ data: {} }))

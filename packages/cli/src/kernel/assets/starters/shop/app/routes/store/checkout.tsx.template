@@ -1,9 +1,11 @@
+import { Icon } from '@netscript/fresh-ui/primitives';
 /** Contact, delivery and payment on one page. The page works without JavaScript. */
 import { Alert, Button } from '@app/components/ui/mod.ts';
 import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import {
   type CheckoutField,
   type CheckoutView,
+  loadNewProducts,
   openCheckout,
   storeHeader,
   submitCheckout,
@@ -43,10 +45,10 @@ function Field(
   );
 }
 
-function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
+function CheckoutForm({ view }: { view: CheckoutView }) {
   const { method = PAYMENTS[0][0] } = view.values;
   return (
-    <form method='post' class='store-form' f-client-nav={false}>
+    <form id='checkout' method='post' class='store-form' f-client-nav={false}>
       <input type='hidden' name='token' value={view.token} />
       <input type='hidden' name='amount' value={view.cart.amount} />
       {view.problem && (
@@ -87,6 +89,7 @@ function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
       </fieldset>
       <fieldset>
         <legend>Payment</legend>
+        <span class='store-muted'>Standard shipping is free. This demo uses test payments only.</span>
         {PAYMENTS.map(([value, label, description]) => (
           <label key={value} class='store-choice'>
             <input type='radio' name='method' value={value} defaultChecked={value === method} />
@@ -97,7 +100,6 @@ function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
           </label>
         ))}
       </fieldset>
-      <Button type='submit' size='lg'>Order for {total}</Button>
     </form>
   );
 }
@@ -105,10 +107,11 @@ function CheckoutForm({ view, total }: { view: CheckoutView; total: string }) {
 interface CheckoutProps {
   readonly header: ReturnType<typeof storeHeader>;
   readonly view?: CheckoutView;
+  readonly categories?: readonly string[];
   readonly locale?: string;
 }
 
-function CheckoutPage({ header, view, locale }: CheckoutProps) {
+function CheckoutPage({ header, view, locale, categories }: CheckoutProps) {
   if (!view) {
     return (
       <StoreFrame header={header}>
@@ -118,17 +121,24 @@ function CheckoutPage({ header, view, locale }: CheckoutProps) {
   }
   const { lines, amount, currency } = view.cart;
   return (
-    <StoreFrame header={header} current='cart'>
+    <StoreFrame header={header} categories={categories}>
       <header class='store-heading'>
         <h1>Checkout</h1>
+        <nav class='store-progress' aria-label='Checkout steps'><a href={appRoutes.cart.href()}><b><Icon name='check' /></b> Bag</a><strong aria-current='step'><b>2</b> Checkout</strong><span><b>3</b> Confirmation</span></nav>
       </header>
       <div class='store-split'>
-        <CheckoutForm view={view} total={scaffoldAmount(amount, currency!, locale)} />
+        <CheckoutForm view={view} />
         <aside class='store-summary'>
-          <h2>Your order</h2>
+          <header class='store-summary-head'>
+            <h2>Order summary</h2>
+            <a href={appRoutes.cart.href()}>Edit bag</a>
+          </header>
           <PurchaseLines lines={lines} currency={currency!} locale={locale} />
           <Totals amount={amount} currency={currency!} locale={locale} />
-          <a class='store-muted' href={appRoutes.cart.href()}>Change the cart</a>
+          <Button type='submit' form='checkout' size='lg'>
+            Place order · {scaffoldAmount(amount, currency!, locale)}
+          </Button>
+          <span class='store-muted'>Test checkout. You won’t be charged.</span>
         </aside>
       </div>
     </StoreFrame>
@@ -141,11 +151,15 @@ const PRIVATE = { 'cache-control': 'private, no-store' };
 export const checkoutPage = definePage().withRoute(appRoutes.checkout)
   .withMeta(() => ({ title: 'Checkout | {{projectName}}' }))
   .withLayer('checkout', CheckoutPage, {
-    loader: (ctx) => ({
-      header: storeHeader(ctx.req),
-      view: (ctx.data as { view?: CheckoutView }).view,
-      locale: scaffoldLocale(ctx.req),
-    }),
+    loader: async (ctx) => {
+      const products = await loadNewProducts(ctx.req, 1);
+      return {
+        header: storeHeader(ctx.req),
+        categories: products.state === 'ready' ? products.data.categories : undefined,
+        view: (ctx.data as { view?: CheckoutView }).view,
+        locale: scaffoldLocale(ctx.req),
+      };
+    },
   })
   .withLayout((slots) => slots.checkout())
   .withHandler('GET', async (ctx) => {

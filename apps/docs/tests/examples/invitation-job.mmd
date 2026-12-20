@@ -1,0 +1,10 @@
+%% The queue and the dead letters are stores. The worker is the part that retries.
+flowchart LR
+  web["Web app<br/>triggerJob"] --> api["workers-api"]
+  api --> queue[("Queue<br/>Garnet")]
+  subgraph process["Worker process"]
+    worker["send-invitation<br/>5 retries, 1 to 16 s apart"]:::strong
+  end
+  queue -->|lease, 60 s| worker
+  worker -->|idempotency key| mail["Mail server"]
+  worker -.->|after the last retry| dead[("Dead letters")]

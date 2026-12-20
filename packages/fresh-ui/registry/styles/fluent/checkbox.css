@@ -1,0 +1,11 @@
+.ns-checkbox__indicator {
+  width: var(--ns-size-checkbox);
+  height: var(--ns-size-checkbox);
+  background: var(--ns-fluent-control-alt-secondary, var(--ns-muted));
+  border-color: var(--ns-input-border);
+}
+
+.ns-checkbox:focus-visible + .ns-checkbox__indicator {
+  outline-offset: 1px;
+  box-shadow: 0 0 0 1px var(--ns-fluent-focus-inner, var(--ns-card));
+}

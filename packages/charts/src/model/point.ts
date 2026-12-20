@@ -1,7 +1,7 @@
 import { type AxisMessages, fill } from '../domain/messages.ts';
 import type { ReadoutPoint, ReadoutRow } from '../domain/root.ts';
 import { type LooseRow, readAmount, readColumn, readNumber } from '../domain/rows.ts';
-import { changeText, DASH } from './axes/texts.ts';
+import { changeText, DASH } from './axes/number-texts.ts';
 import type { ChartModel, Series } from './chart-model.ts';
 
 /** A column of the table, the readout and the legend. */
@@ -153,8 +153,7 @@ export function totalOf(
 ): { readonly value: number; readonly change?: string; readonly label?: string } {
   const [first, last] = model.shown;
   const from = of === 'last' ? last : first;
-  const add = (values: readonly (number | null)[]) =>
-    values.slice(from, last + 1).reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const add = (values: readonly (number | null)[]) => sumOf(values.slice(from, last + 1)) ?? 0;
   const column = (name: string) => model.rows.map((row) => readAmount(row, name));
   const value = y === undefined
     ? model.series.filter((series) => !series.off)

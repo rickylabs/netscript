@@ -5,6 +5,8 @@ import { CHART_QUESTIONS, type FormOf } from '@netscript/charts/questions';
 import { bin, Spread } from '@netscript/charts/spread';
 import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { FIGURES } from './figures.tsx';
+import { EVERY_FIGURE, MORE_FIGURES } from './more-figures.tsx';
 import { type Day, days, hours, recent, teams } from './data.ts';
 
 const month = days(31);
@@ -355,6 +357,9 @@ export const PAGES: Readonly<Record<string, Readonly<Record<string, () => VNode>
       </Chart.Root>
     ),
   },
+  ...FIGURES,
+  ...MORE_FIGURES,
+  figures: { ...FIGURES.figures, ...EVERY_FIGURE },
   /** Two charts that nothing tells apart. */
   twice: {
     first: () => <OverTime {...invitations} />,

@@ -1,0 +1,230 @@
+/*
+ * Marks that do not grow in one direction: a part of a ring, cells, dots and a tinted area. The
+ * theme chooses how a ring is drawn. `--from` and `--q` are parts of the whole.
+ */
+.ns-plot [data-shape] {
+  --ink: var(--tone);
+  background: var(--ink);
+  transition: opacity var(--quick);
+
+  &[data-part='track'] {
+    --ink: var(--plot-track);
+  }
+  &[data-dim] {
+    --ink: color-mix(in oklab, var(--tone) var(--dim, 42%), var(--plot-surface));
+  }
+}
+/* Shades of one colour, for parts that follow each other. */
+.ns-plot [data-step='0'] {
+  --dim: 100%;
+}
+.ns-plot [data-step='1'] {
+  --dim: 62%;
+}
+.ns-plot [data-step='2'] {
+  --dim: 34%;
+}
+.ns-plot [data-step='3'] {
+  --dim: 18%;
+}
+/*
+ * Seven steps from a low value to a high one. The theme has a colour for each of them. Its text is
+ * black or white, whatever is easier to read on it.
+ */
+.ns-plot [data-tint] {
+  --mix: color-mix(in oklab, var(--plot-1) calc(var(--step) * 14%), var(--plot-surface));
+  background: var(--tint);
+  color: oklch(from var(--tint) clamp(0, (0.565 - l) * 1000, 1) 0 0);
+}
+.ns-plot [data-tint='1'] {
+  --step: 1;
+  --tint: var(--ns-chart-sequential-1, var(--mix));
+}
+.ns-plot [data-tint='2'] {
+  --step: 2;
+  --tint: var(--ns-chart-sequential-2, var(--mix));
+}
+.ns-plot [data-tint='3'] {
+  --step: 3;
+  --tint: var(--ns-chart-sequential-3, var(--mix));
+}
+.ns-plot [data-tint='4'] {
+  --step: 4;
+  --tint: var(--ns-chart-sequential-4, var(--mix));
+}
+.ns-plot [data-tint='5'] {
+  --step: 5;
+  --tint: var(--ns-chart-sequential-5, var(--mix));
+}
+.ns-plot [data-tint='6'] {
+  --step: 6;
+  --tint: var(--ns-chart-sequential-6, var(--mix));
+}
+.ns-plot [data-tint='7'] {
+  --step: 7;
+  --tint: var(--ns-chart-sequential-7, var(--mix));
+}
+.ns-plot:is([data-status='loading'], [data-status='empty'], [data-status='unavailable']) :is([data-tint], [data-none]) > * {
+  visibility: hidden;
+}
+/* The colours of the system have no steps, and paper is white. Both mix their own ones. */
+@media (forced-colors: active) {
+  .ns-plot [data-tint] {
+    --tint: var(--mix);
+    forced-color-adjust: none;
+  }
+}
+@media print {
+  :where([data-theme='dark'], [data-scheme='dark']) .ns-plot [data-tint] {
+    --tint: var(--mix);
+  }
+}
+.ns-plot [data-shape='arc'] {
+  --pad: atan2(var(--gap, 2px) / 2, var(--size) / 2);
+  --s: calc(var(--start, 0turn) + var(--from) * var(--sweep, 1turn) + var(--pad));
+  /* A small part stays visible. */
+  --e: max(1deg, var(--q) * var(--sweep, 1turn) * var(--ns-plot-grow) - 2 * var(--pad));
+  --mask-ring: radial-gradient(
+    closest-side,
+    transparent calc(100% - var(--w)),
+    #000 calc(100% - var(--w) + 1px) calc(100% - 1px),
+    transparent 100%
+  );
+  --mask-wedge: conic-gradient(
+    from var(--s),
+    #000 var(--e),
+    transparent calc(var(--e) + 0.4deg) calc(1turn - 0.4deg),
+    #000
+  );
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  mask: var(--mask-wedge), var(--mask-ring);
+  mask-composite: intersect;
+  scale: var(--flow) 1;
+}
+.ns-plot [data-shape='tint'] {
+  background: color-mix(in oklab, var(--tone) 24%, var(--plot-surface));
+}
+/* Columns of cells fill from the top, one after the other, up to the cell `--to`. */
+.ns-plot [data-shape='cells'] {
+  --n: round(var(--to) * var(--ns-plot-grow), 1);
+  --c: round(down, var(--n) / var(--rows), 1);
+  --cx: calc((100% + 2px) / var(--columns));
+  --x: calc(var(--c) * var(--cx));
+  --y: calc((var(--n) - var(--c) * var(--rows)) * (100% + 2px) / var(--rows));
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(
+    0 0,
+    calc(var(--x) + var(--cx)) 0,
+    calc(var(--x) + var(--cx)) var(--y),
+    var(--x) var(--y),
+    var(--x) 100%,
+    0 100%
+  );
+  scale: var(--flow) 1;
+}
+/* Shared sizing and clipping for ring and half-ring forms in Share and Goal. */
+.ns-plot:is([data-form='ring'], [data-form='arc']) :is([data-part='whole'], [data-part='meter']) {
+  --size: min(11rem, 100cqi);
+  --w: 1.0625rem;
+  inline-size: var(--size);
+  block-size: var(--size);
+  margin-inline: auto;
+}
+.ns-plot[data-form='arc'] :is([data-part='whole'], [data-part='meter']) {
+  --sweep: 0.5turn;
+  --start: -0.25turn;
+  block-size: calc(var(--size) / 2 + 0.25rem);
+
+  [data-shape] {
+    inset-block-end: auto;
+    block-size: var(--size);
+    clip-path: inset(0 0 50%);
+  }
+  > [data-part='centre'] {
+    align-content: end;
+  }
+}
+/* The space between the cells. The one after the last cell lies outside. */
+.ns-plot[data-form='waffle'] :is([data-part='whole'], [data-part='meter']) {
+  --gx: calc((100% + 2px) / var(--columns));
+  --gy: calc((100% + 2px) / var(--rows));
+  position: relative;
+  mask:
+    repeating-linear-gradient(90deg, #000 0 calc(var(--gx) - 2px), transparent calc(var(--gx) - 2px)
+    var(--gx)),
+    repeating-linear-gradient(180deg, #000 0 calc(var(--gy) - 2px), transparent calc(var(--gy) -
+    2px) var(--gy));
+  mask-composite: intersect;
+}
+
+@scope ([data-chart-marks='ticks']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-shape='arc'] {
+    --gap: 0px;
+    mask:
+      var(--mask-wedge),
+      repeating-conic-gradient(from var(--start, 0turn), #000 0 2.1deg, transparent 2.35deg
+      3.75deg),
+      var(--mask-ring);
+    mask-composite: intersect;
+  }
+}
+@scope ([data-chart-marks='squares']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-shape='arc'] {
+    --gap: 0px;
+    --middle: calc(100% - var(--w) / 2);
+    mask:
+      var(--mask-wedge),
+      repeating-conic-gradient(from var(--start, 0turn), #000 0 4.6deg, transparent 4.9deg 6deg),
+      var(--mask-ring),
+      radial-gradient(
+      closest-side,
+      #000 calc(var(--middle) - 1px),
+      transparent calc(var(--middle) - 0.5px) calc(var(--middle) + 0.5px),
+      #000 calc(var(--middle) + 1px)
+    );
+    mask-composite: intersect;
+  }
+}
+@scope ([data-chart-marks='soft']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-shape='arc']:not([data-part='track']) {
+    --mask-ring: radial-gradient(
+      closest-side,
+      transparent calc(100% - var(--w)),
+      color-mix(in srgb, #000 32%, transparent) calc(100% - var(--w) + 1px) calc(100% - 4px),
+      #000 calc(100% - 3px) calc(100% - 1px),
+      transparent 100%
+    );
+  }
+}
+/* A light ring with a line on both of its edges and at both of its ends. */
+@scope (:is([data-chart-marks='outline'], [data-chart-marks='hatch'])) to (:scope
+  [data-chart-marks]) {
+  :scope .ns-plot [data-shape='tint'] {
+    background: color-mix(in oklab, var(--tone) 12%, var(--plot-surface));
+    box-shadow: inset 0 0 0 1.25px var(--tone);
+  }
+}
+@scope ([data-chart-marks='outline']) to (:scope [data-chart-marks]) {
+  :scope .ns-plot [data-shape='arc']:not([data-part='track']) {
+    --line: atan2(1.25px, var(--size) / 2 - var(--w) / 2);
+    --mask-sides: conic-gradient(
+      from var(--s),
+      #000 var(--line),
+      transparent calc(var(--line) + 0.2deg) calc(var(--e) - var(--line)),
+      #000 calc(var(--e) - var(--line) + 0.2deg) var(--e),
+      transparent 0
+    );
+    --mask-light: color-mix(in srgb, #000 16%, transparent);
+    --mask-rim: radial-gradient(
+      closest-side,
+      #000 calc(100% - var(--w) + 1.75px),
+      var(--mask-light) calc(100% - var(--w) + 2.25px) calc(100% - 2.25px),
+      #000 calc(100% - 1.75px)
+    );
+    mask: var(--mask-wedge), var(--mask-ring), var(--mask-sides), var(--mask-rim);
+    mask-composite: intersect, intersect, add;
+  }
+}

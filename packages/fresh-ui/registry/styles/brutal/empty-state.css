@@ -1,0 +1,8 @@
+.ns-empty-state {
+  border: 2px dashed var(--ns-ink);
+  border-radius: var(--ns-radius-card);
+  background: var(--ns-bg);
+  & .ns-empty-state__heading {
+    font: var(--ns-weight-heading) var(--ns-text-heading) / 1.3 var(--ns-font-heading);
+  }
+}

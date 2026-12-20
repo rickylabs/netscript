@@ -2,6 +2,7 @@ import { fromFileUrl, join } from '@std/path';
 import cliPackage from '../../../packages/cli/deno.json' with { type: 'json' };
 import { parseDocsChannel, resolveDocsSiteBaseUrl } from '../../../tools/docs-site/channels.ts';
 import { readDocsVersions } from '../../../tools/docs-site/resolve-versions.ts';
+import { GENERATED_KEYS } from '../content/links.ts';
 import type { SiteOptions } from '../content/site.ts';
 import { readToolVersions } from '../content/tokens.ts';
 
@@ -12,6 +13,13 @@ const PREVIEW_URL = 'https://rickylabs.github.io/netscript/next/preview/';
 /** Address of the built site. `DOCS_SITE_BASE_URL` replaces the address of the preview. */
 export function siteAddress(): URL {
   return resolveDocsSiteBaseUrl(PREVIEW_URL, Deno.env.get('DOCS_SITE_BASE_URL'));
+}
+
+/** Address of the source files of this copy of the docs, up to their path in the repository. */
+export function sourceAddress(version: string): string {
+  const channel = parseDocsChannel(Deno.env.get('DOCS_CHANNEL') || 'next');
+  const refs = { stable: `v${version}`, canary: 'main', next: 'next' };
+  return `https://github.com/rickylabs/netscript/blob/${refs[channel]}/`;
 }
 
 /**
@@ -28,6 +36,8 @@ export async function siteOptions(): Promise<SiteOptions> {
   const toolchain = await Deno.readTextFile(join(REPO_ROOT, '.github', 'toolchain.env'));
   return {
     repoRoot: REPO_ROOT,
+    channel,
+    generatedKeys: GENERATED_KEYS,
     baseUrl: siteAddress().href,
     preview: Deno.env.get('DOCS_PREVIEW') === '1',
     ...(Deno.env.get('DOCS_TEST_PAGES') === '1' ? { testPages: TEST_PAGES } : {}),

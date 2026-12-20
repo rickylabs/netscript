@@ -1,8 +1,8 @@
 /**
  * Deterministic sample data for the assistant starter.
  *
- * Seeds `owner@example.com` (8 launch-planning threads, 10 notes, 3 tasks, 1 pending action,
- * approved and refused actions, a stopped turn and 30 days of usage across two models) and a
+ * Seeds `owner@example.com` (8 launch-planning threads and 6 digest threads, 10 notes, 3 tasks, 1 pending action,
+ * approved and refused actions, a stopped turn and 180 days of usage across two models) and a
  * second account `sam@example.com` with separate data. Running a second time adds nothing.
  */
 import type { AnswerPart } from '../../../contracts/versions/v1/assistant.contract.ts';
@@ -63,7 +63,7 @@ export async function seedAssistant(now = new Date()): Promise<void> {
       id: seedUuid(1, 1),
       title: 'Launch checklist',
       body:
-        '# Launch checklist\n\n- Finalize billing webhooks\n- Publish release notes\n- Verify smoke test script\n- Confirm support coverage for launch week',
+        '# Launch checklist\n\n- [x] Finalize billing webhooks\n- [ ] Publish release notes\n- [x] Verify smoke test script\n- [ ] Confirm support coverage for launch week',
       version: 2,
       days: 1,
     },
@@ -442,21 +442,42 @@ export async function seedAssistant(now = new Date()): Promise<void> {
     },
   ];
 
-  // Historical task turns across 30 UTC days for two models so usage.get(30) has 30 full days.
-  const usageTurns = Array.from({ length: 30 }, (_, index) => {
-    const offset = 29 - index;
-    const createdAt = daysAgo(offset, 4);
-    const model = offset % 2 === 0 ? 'local:test' : 'anthropic:claude-haiku-5-5';
-    const tokensIn = 420 + (offset % 7) * 85;
-    const tokensOut = 210 + (offset % 5) * 65;
+  // Keep the six months of reports out of the chat that asks for a decision.
+  // Each digest covers at most 30 days, even when a month has 31.
+  const history = 180;
+  const digestTime = (offset: number) => {
+    const date = daysAgo(offset, 0);
+    date.setUTCHours(8, 0, 0, 0);
+    return date > now ? now : date;
+  };
+  const digests = Array.from({ length: history / 30 }, (_, index) => {
+    const createdAt = digestTime(index * 30 + 29);
+    const updatedAt = digestTime(index * 30);
+    return {
+      id: seedUuid(8, index + 1),
+      userId: ownerId,
+      title: `Daily reports · ${utcDay(createdAt)} to ${utcDay(updatedAt)}`,
+      busyTurnId: null,
+      createdAt,
+      updatedAt,
+    };
+  });
+  const usageTurns = Array.from({ length: history }, (_, index) => {
+    const offset = history - 1 - index;
+    const createdAt = digestTime(offset);
+    const model = offset % 3 === 0 ? 'local:test' : 'anthropic:claude-haiku-5-5';
+    const weekday = createdAt.getUTCDay();
+    const volume = weekday === 0 || weekday === 6 ? 0.45 : 1;
+    const tokensIn = Math.round((1540 + index * 12 + (index * 743 % 2800)) * volume);
+    const tokensOut = Math.round((820 + index * 5 + (index * 313 % 1500)) * volume);
     return {
       id: seedUuid(5, index + 1),
-      threadId: ownerThreads[6]!.id,
+      threadId: digests[Math.floor(offset / 30)]!.id,
       userId: ownerId,
       kind: 'task',
       status: 'done',
       model,
-      userMessage: `Daily launch digest (day -${offset}).`,
+      userMessage: `Summarise the launch checklist for ${utcDay(createdAt)}.`,
       partsText: partsJson([
         {
           type: 'text',
@@ -577,6 +598,7 @@ export async function seedAssistant(now = new Date()): Promise<void> {
 
     await tx.thread.createMany({
       data: [
+        ...digests,
         ...ownerThreads.map((thread) => ({
           id: thread.id,
           userId: ownerId,
@@ -753,7 +775,7 @@ export async function seedAssistant(now = new Date()): Promise<void> {
   }, { timeout: 30_000 });
 
   console.log(
-    'Assistant sample data ready: 2 accounts, 9 threads, 11 notes, 4 tasks, 4 actions and 30 days of usage.',
+    'Assistant sample data ready: 2 accounts, 15 threads, 11 notes, 4 tasks, 4 actions and 180 days of usage.',
   );
 }
 

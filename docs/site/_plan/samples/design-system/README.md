@@ -8,7 +8,7 @@ The documentation design as files that open in a browser.
 | `design.css` | Fonts, tokens for light and dark, text styles and the two sides of a raised surface |
 | `tokens.json` | 91 colours: token, short name, name in Figma, light and dark value |
 | `icons.json` | 96 icons as SVG paths on a 24 px grid. Draw them with a stroke of 1.5 px on screen |
-| `marks.json` | 22 marks and the NetScript mark, three paths each: face, left side, bottom side |
+| `marks.json` | 23 marks and the NetScript mark, three paths each: face, left side, bottom side |
 | `components.html` | 69 component families in all states, light and dark |
 | `screens/` | 17 screens |
 | `images/` | Pictures of the themes: screenshots of a small app in the shipped components |

@@ -78,16 +78,22 @@ export function settingsPanel(root: HTMLElement): SettingsPanel {
 
   // Search. It opens what it finds and puts every part back afterwards.
   const find = q<HTMLInputElement>('[data-find]');
+  const result = q('[data-find-result]');
   let runSearch: (() => void) | undefined;
   const search = (): void => {
     if (runSearch) return runSearch();
+    if (!find.value.trim()) {
+      result.textContent = '';
+      return;
+    }
     import('./builder-search.ts').then(({ settingsSearch }) => {
       if (runSearch) return;
       runSearch = settingsSearch(root, nameMore);
       runSearch();
     }).catch(() => {
-      q('[data-find-result]').textContent =
-        'Search could not load. Check your connection and try again.';
+      if (find.value.trim()) {
+        result.textContent = 'Search could not load. Reload the page to try again.';
+      }
     });
   };
   find.addEventListener('input', search);

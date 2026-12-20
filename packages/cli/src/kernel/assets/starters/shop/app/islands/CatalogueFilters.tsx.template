@@ -26,6 +26,7 @@ export default function CatalogueFilters(
       count={Number(query.available) + Number(query.sort !== 'newest')}
       search={
         <Input
+          id='search'
           type='search'
           name='search'
           aria-label='Search products'

@@ -1,0 +1,25 @@
+.ns-menu-items__content {
+  background: var(--ns-surface-raised);
+  border: 2px solid var(--ns-ink);
+  box-shadow: var(--ns-shadow-xs);
+  & > hr {
+    border-block-start: 1.5px dashed var(--ns-ink);
+  }
+  & .ns-menu-items__item {
+    padding-inline: var(--ns-space-3);
+    border-radius: var(--ns-nav-radius);
+    border: 2px solid transparent;
+    &:is(:focus-visible, :enabled:hover) {
+      background: var(--ns-block-yellow);
+      color: var(--ns-block-fg);
+      border-color: var(--ns-ink);
+      &[data-intent='destructive'] {
+        background: var(--ns-block-pink);
+      }
+    }
+    &:disabled {
+      color: var(--ns-muted-fg);
+      opacity: 1;
+    }
+  }
+}

@@ -1,0 +1,21 @@
+.ns-progress[data-size] .ns-progress__track {
+  border-radius: var(--ns-radius-sm);
+  border: 2px solid var(--ns-ink);
+  background: var(--ns-card);
+  height: var(--ns-space-3);
+}
+.ns-progress[data-size='sm'] .ns-progress__track {
+  height: var(--ns-space-2);
+}
+.ns-progress[data-size='lg'] .ns-progress__track {
+  height: var(--ns-space-4);
+}
+.ns-progress .ns-progress__bar {
+  border-radius: 0;
+}
+.ns-progress[data-variant='success'] .ns-progress__bar {
+  background: var(--ns-block-green);
+}
+.ns-progress[data-variant='destructive'] .ns-progress__bar {
+  background: var(--ns-block-pink);
+}

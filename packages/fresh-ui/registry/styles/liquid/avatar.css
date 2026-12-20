@@ -1,0 +1,23 @@
+/* Keep a person's colour when a row is selected or the person appears in activity. */
+.ns-avatar[data-color] {
+  --ns-person: var(--ns-liquid-tag-gray, var(--ns-muted));
+  color: var(--ns-liquid-avatar-fg, var(--ns-fg));
+  background: var(--ns-person);
+  font-weight: var(--ns-weight-strong);
+
+  &[data-color='1'] {
+    --ns-person: var(--ns-liquid-tag-orange, var(--ns-warning-subtle));
+  }
+  &[data-color='2'] {
+    --ns-person: var(--ns-liquid-tag-green, var(--ns-success-subtle));
+  }
+  &[data-color='3'] {
+    --ns-person: var(--ns-liquid-accent-system, var(--ns-info-subtle));
+  }
+  &[data-color='4'] {
+    --ns-person: var(--ns-liquid-tag-purple, var(--ns-secondary-subtle));
+  }
+  &[data-color='6'] {
+    --ns-person: var(--ns-liquid-tag-pink, var(--ns-destructive-subtle));
+  }
+}

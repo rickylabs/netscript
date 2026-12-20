@@ -142,7 +142,7 @@ Each step is one pull request or a short series, and leaves `next` in a releasab
 | --- | --- | --- | --- |
 | 1 | Static output | | One Markdown page is an HTML file under `/netscript/next/preview/`, with one working island and no server. Its script size is recorded |
 | 2 | Theme and depth | | The theme `netscript` is in the fresh-ui registry and passes the contrast check |
-| 3 | Page layout | 1, 2 | Home, order starter, one guide and one concept match their screens at 1440 and 390 px |
+| 3 | Page layout | 1, 2 | Home, shop starter, one guide and one concept match their screens at 1440 and 390 px |
 | 4 | Code blocks | 3 | Every name in the code of the nine pages shows its type by hover, tap and arrow keys |
 | 5 | Search | 3 | 15 of 15 symbols and 24 of 27 tasks find the right page |
 | 6 | Diagrams and drawings | 3 | All diagrams build from Mermaid, the three drawings run in their pages, and the theme pictures come from the build |
@@ -549,10 +549,10 @@ stays behind. The RFC has the order, the page counts and the numbers that a grou
 
 | # | Pages | Waits for | The example project needs first |
 | ---: | --- | --- | --- |
-| 0 | `/`, `/start/create-a-project/`, `/starters/shop/`, `/guides/ui/change-the-theme/`, `/guides/apis/define-a-contract/`, `/guides/apis/handle-a-missing-record/`, `/guides/jobs/run-a-job/`, `/concepts/durability/`, `/compare/` | Steps 1 to 9, #3061, #3062 | |
+| 0 | `/`, `/start/create-a-project/`, `/starters/shop/`, `/starters/assistant/`, `/starters/analytics/`, `/guides/ui/change-the-theme/`, `/guides/apis/define-a-contract/`, `/guides/apis/handle-a-missing-record/`, `/guides/jobs/run-a-job/`, `/concepts/durability/`, `/benchmarks/` | Steps 1 to 9, #3061, #3062 | |
 | 1 | `/start/project-structure/`, `/guides/jobs/` with `run-a-python-task`, `receive-a-webhook` and `run-on-a-schedule`, `/concepts/process-isolation/`, `/guides/time-and-locale/` | | A Python task that exports the members, a signed webhook for returned mail, a daily schedule that expires invitations |
 | 2 | `/guides/workflows/` with `coordinate-steps` and `undo-and-time-out`, `/guides/live-data/` with `publish-changes` and `show-live-rows`, `/guides/data/keep-short-lived-state/` | | A saga that reminds after three days, expires after seven and frees the seat. Live activity of the members |
-| 3 | `/guides/notifications/` with `define-a-notification`, `send-email-and-sms` and `send-push`, `/guides/ui/` with `add-a-component`, `change-a-component` and `make-your-own-theme` | | The notification `member.joined` |
+| 3 | `/guides/notifications/` with `define-a-notification`, `send-email-and-sms` and `send-push`, `/guides/ui/` with `add-a-component`, `add-a-chart`, `change-a-component` and `make-your-own-theme` | | The notification `member.joined` |
 | 4 | `/guides/ops/` with `start-the-workspace`, `follow-a-trace`, `tune-throughput`, `deploy-with-containers` and `deploy-to-deno`, `/concepts/observability/`, `/concepts/ownership/` | | A trace exported from the project |
 | 5 | `/guides/ai/` with `define-a-tool`, `run-an-agent`, `cite-your-documents`, `build-a-chat` and `render-generated-ui` | | The tool `invite_member`, documents to cite and a recorded transcript |
 | 6 | `/guides/pages/` with `build-a-page`, `add-an-island`, `defer-a-slow-region`, `submit-a-form` and `open-a-desktop-window` | #2814 promotes the builder types and deprecates the old form types | A settings form that saves, and a members page with a slow summary |
@@ -562,14 +562,14 @@ stays behind. The RFC has the order, the page counts and the numbers that a grou
 | 10 | `/guides/plugins/` with `install-a-plugin` and `author-a-plugin`, `/concepts/plugins/` | #2795 defines plugin tables. #2672 changes plugin contracts | A plugin that keeps an audit log |
 | 11 | `/learn/members/01/` to `04/` | Groups 6, 7 and 9 | |
 | 12 | `/agents/`, `/concepts/mcp/`, `/learn/with-an-agent/01/` to `03/` | #2712 decides how operations become agent tools. Group 7 | |
-| 13 | `/why/`, `/compare/methodology/`, `/status/`, `/upgrade/`, `/glossary/`, `/concepts/portability/` | Groups 1 to 12, and the benchmark run of #2800 | |
+| 13 | `/why/`, `/benchmarks/methodology/`, `/status/`, `/upgrade/`, `/glossary/`, `/concepts/portability/` | Groups 1 to 12, and the benchmark run of #2800 | |
 
-Group 0 counts nine of the 85 pages: seven of the nine finished pages, the benchmark page and "Create a
-project", which is written in this group. The two reference samples are generated pages and do not count.
+Group 0 accounts for 11 of the 88 planned pages. Eight are written. "Create a project" and the
+assistant and analytics starter pages remain. The two reference samples do not count.
 
 Group 7 also revises the contract in the docs home, "Define a contract operation", "Handle a missing
 record", the service client reference sample and the example results of the search dialog. Group 9
-revises the Prisma calls in the docs home, the order starter, "Define a contract operation", "Handle a
+revises the Prisma calls in the docs home, the shop starter, "Define a contract operation", "Handle a
 missing record", "Background jobs and crash recovery" and `docs/content/_example/`.
 "Create a project" is run again at the start of every group, because every page assumes its result.
 
@@ -577,9 +577,8 @@ A file in the last column is a change to `docs/content/_example/`. It has its ow
 and merges before the pages that use it.
 
 **Starters.** A starter comes from the CLI and brings its page in the same pull request: what it
-contains, the command, the first start and the errors. The first starter is `shop`. The finished page
-was drawn with its earlier name, so it changes in group 0: `--from showcase` becomes `--from shop`,
-`showcase:setup` becomes `setup`, and the error texts are copied from the CLI again.
+contains, the command, the first start and the errors. The CLI ships `shop`, `assistant` and `analytics`.
+"Run the shop starter" uses `--from shop` and the `setup` task.
 
 **Plan of a group.** `docs/content/_groups/g07.json` lists the pages with type and title, the first page,
 the issues it waits for, the example files, the walk, the task and the completed answer facts. The
@@ -605,7 +604,7 @@ number of the three tables in the RFC, with `same` and `changed` questions in se
 of the held-out questions come from `docs-checks.yml`, as counts. The group is closed when the
 maintainer approves the report.
 
-After group 4 the preview has 39 pages. Test it then with five to eight developers. The script is in
+After group 4 the preview has 42 pages. Test it then with five to eight developers. The script is in
 section 9 of the [UX study](./11-ux-study.md).
 
 ### 11. Switch
@@ -652,7 +651,7 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Check | Limit |
 | --- | --- |
 | JavaScript that loads with the page, gzip | 40 KB, benchmark page 60 KB |
-| Styles of a page, gzip | 12 KB |
+| Styles of a page, gzip | 12 KB, home page 16 KB |
 | Benchmark data, gzip | 20 KB |
 | Fonts | 80 KB |
 | Largest content visible on a simulated phone | 2.5 s |
@@ -679,7 +678,7 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Page | Screen | Text | Main parts |
 | --- | --- | --- | --- |
 | Docs home | `home.html` | `home.md` | Command with starter and theme, response tabs, theme picker, placement and crash figures |
-| Run the order starter | `quick.html` | `quickstart.md` | Steps, choice between two commands, recovery rows |
+| Run the shop starter | `quick.html` | `quickstart.md` | Steps, choice between two commands, recovery rows |
 | Change the theme | `theme.html` | `guide-change-the-theme.md` | Command that follows the chosen theme |
 | Theme builder | `create.html` | On the screen | 24 themes, own colour with contrast check, preview, command |
 | Define a contract operation | `guide.html` | `guide-define-contract.md` | Type information, code changes, error example |
@@ -700,6 +699,6 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Depth on many elements costs paint time on phones | Measure scrolling on the component page in step 2. Cards far below the fold can skip rendering |
 | Pages change on `main` while the new ones are written | Each merge from `main` lists the changed files in `docs/site/`, and the facts move to the new page. The baseline commit does not move |
 | New pages take longer than the engine | Steps 1 to 9 need only the pages that exist |
-| The two milestones land late | Groups 1 to 5 need neither. The preview shows 45 pages while groups 6 to 13 wait |
+| The two milestones land late | Groups 1 to 5 need neither. The preview shows 48 pages while groups 6 to 13 wait |
 | An API of an open group changes | The lock warning names the pages, and they wait for the change |
 | Pages are tuned to the questions | A third of the questions is held out, and the word limits cap added text |

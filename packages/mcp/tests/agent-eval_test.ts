@@ -9,8 +9,6 @@ import {
   normalizeExpectedPage,
   runPrivateCountsEval,
   singleFactMatches,
-  unavailableModelReport,
-  unavailableTaskReport,
 } from '../benchmarks/agent-eval.ts';
 import { tokens } from '../benchmarks/doc-retrieval.ts';
 import { EmbeddedDocsCorpus } from '../src/infrastructure/embedded-docs-corpus.ts';
@@ -364,16 +362,9 @@ Deno.test('benchmark:docs rejects conflicting --root and --embedded options', as
   assert(new TextDecoder().decode(proc.stderr).includes('not both'));
 });
 
-Deno.test('measure 3 and measure 4 return structured unavailable reports without calling any model', () => {
-  const m3 = unavailableModelReport();
-  assertEquals(m3.available, false);
-  assertEquals(m3.role, 'docs_reader');
-  assertEquals(m3.maxToolCalls, 6);
-
-  const m4 = unavailableTaskReport();
-  assertEquals(m4.available, false);
-  assertEquals(AGENT_TASKS.length, 6);
-  assertEquals(m4.tasks.map((t) => t.id), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']);
+Deno.test('measure 4 has six tasks with the same limits', () => {
+  assertEquals(AGENT_TASKS.map((t) => t.id), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']);
+  assert(AGENT_TASKS.every((t) => t.maxToolCalls === 40 && t.timeoutMinutes === 30));
 });
 
 Deno.test('open benchmark questions have 8 valid entries per group across g00 to g13', async () => {
@@ -820,6 +811,89 @@ Deno.test('--measure 1 and --measure 2 run only the requested measure and emit n
     assertEquals(m2.oldWithoutHints.rows[0].rightPage, null);
     assertEquals(m2.oldWithoutHints.all.reachEvaluated, 1);
     assertEquals(m2.oldWithoutHints.all.answerInReachHits, 1);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('each group adds two alternate questions and two link sets with planned targets', async () => {
+  const dir = new URL('../benchmarks/questions', import.meta.url);
+  const qs = await loadQuestions(dir.pathname);
+  const { routes, aliases = {} } = JSON.parse(
+    await Deno.readTextFile(
+      new URL('../../../docs/content/_data/planned-routes.json', import.meta.url),
+    ),
+  ) as { routes: string[]; aliases?: Record<string, string> };
+  for (const [legacy, canonical] of Object.entries(aliases)) {
+    assert(!routes.includes(legacy), `alias key should not remain a canonical route: ${legacy}`);
+    assert(routes.includes(canonical), `alias target missing from planned routes: ${canonical}`);
+  }
+  const kinds = new Map<string, number>();
+  for (let i = 0; i < 14; i++) {
+    const extra = qs.filter((q) => q.group === i && q.extra);
+    assertEquals(extra.length, 2);
+    for (const q of extra) {
+      const { links, wordings } = q.extra!;
+      assertEquals(wordings?.length, 1);
+      const w = wordings![0]!;
+      assert(w.question !== q.question);
+      kinds.set(w.kind, (kinds.get(w.kind) ?? 0) + 1);
+      for (const k of ['prerequisite', 'next'] as const) {
+        assert(links!.old[k].length > 0);
+        assert(
+          links!.new[k].length > 0 &&
+            links!.new[k].every((p) => routes.includes(aliases[p] ?? p)),
+          q.id,
+        );
+      }
+    }
+  }
+  for (const k of ['typo', 'other-framework', 'error', 'vague']) assertEquals(kinds.get(k), 7);
+});
+
+Deno.test('alternate search, token share, first response and source-specific links', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(
+      root + '/jobs.md',
+      '# Jobs\n\n## Next\n\nRetry jobs with retryJob. [More](./more.md)\n',
+    );
+    await Deno.writeTextFile(
+      root + '/other.md',
+      '# Other jobs\n\n## Next\n\nRetry jobs later. [Wrong](./wrong.md)\n',
+    );
+    for (const slug of ['more', 'wrong']) {
+      await Deno.writeTextFile(root + '/' + slug + '.md', '# Details\n');
+    }
+    const links = { prerequisite: ['more'], next: ['more'] };
+    const q: DocQuestion = {
+      id: 'a',
+      group: 1,
+      api: 'same',
+      question: 'Retry jobs secretFact',
+      facts: ['retryJob'],
+      compile: false,
+      removed: [],
+      pages: { old: ['jobs'], new: ['jobs'] },
+      extra: {
+        question: 'a',
+        wordings: [{ kind: 'vague', question: 'retryJob' }],
+        links: { old: links, new: { ...links, next: ['wrong'] } },
+      },
+    };
+    const old = await evaluateCorpus({ root, side: 'old', questions: [q], useRouteHints: false });
+    assertEquals(old.all.otherWordsHits, 1);
+    assert(old.all.usefulResults > 0 && old.all.usefulResults < 1);
+    assertEquals(old.all.firstResponseHits, 1);
+    assertEquals(old.all.linksHits, 1);
+    const newer = await evaluateCorpus({
+      root,
+      side: 'new',
+      questions: [{ ...q, facts: ['secretFact'] }],
+      useRouteHints: false,
+    });
+    assertEquals(newer.all.linksHits, 0);
+    assertEquals(newer.all.firstResponseHits, 0);
   } finally {
     await Deno.remove(root, { recursive: true });
   }

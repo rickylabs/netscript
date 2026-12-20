@@ -152,7 +152,7 @@ Deno.test('a comment gives its block a role, and folders with an underscore are 
 <!-- role: code -->
 <!-- file: send.ts (excerpt) | focus: line 1 | point at: Idempotency-Key -->
 \`\`\`ts
-send();
+send({ 'Idempotency-Key': 'inv-1' });
 \`\`\`
 `;
   const site = await read({ 'a.md': source, '_facts/a.md': 'Not a page' });
@@ -186,4 +186,31 @@ Deno.test('headings with the same text get different anchors', async () => {
   });
   const ids = site.pages[0].blocks[0].nodes.map((node) => (node.data as { id?: string }).id);
   assertEquals(ids, ['errors', 'errors-1', 'uitheme-co']);
+});
+
+Deno.test('links keep queries and fragments on local, relative, generated and fallback pages', async () => {
+  const query = '?view=system&scale=path&path=service-placement&edge=sdk-service';
+  const site = await read({
+    'guides/run.md': FRONT_MATTER + `
+[Explore](/explore/${query}) [Relative](../explore/index.md${query}#step)
+[Here](?q=a%23b#local) [Remote](/other/?x=1#start) [Create](/create/?theme=a%2Fb) [Theme](/themes/?q=a+b#preview)
+`,
+    'explore/index.md': FRONT_MATTER,
+    '_data/planned-pages.json': '{"other":"/legacy/"}',
+  }, { generatedKeys: new Set(['create']) });
+  const links = text(site, 'guides/run');
+  for (
+    const url of [
+      '/docs/preview/explore/' + query,
+      '/docs/preview/explore/' + query + '#step',
+      '/docs/preview/guides/run/?q=a%23b#local',
+      'https://example.com/docs/legacy/?x=1#start',
+      '/docs/preview/create/?theme=a%2Fb',
+      '/docs/preview/create/?q=a+b#preview',
+    ]
+  ) assertStringIncludes(links, JSON.stringify(url));
+  assertStringIncludes(
+    await problems({ 'a.md': FRONT_MATTER + '[Missing](/missing/?q=x#y)' }),
+    'leads to no page',
+  );
 });

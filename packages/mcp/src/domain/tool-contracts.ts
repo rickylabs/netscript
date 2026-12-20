@@ -1,3 +1,8 @@
+import {
+  THEME_CODE_MAX_LENGTH,
+  themeDocumentSchema,
+  themeSettingsSchema,
+} from '@netscript/fresh-ui/theme';
 import { TELEMETRY_ANALYSIS_OUTPUT_SHAPES } from './telemetry/telemetry-analysis-schemas.ts';
 import { TELEMETRY_PROVENANCE_SCHEMA } from './telemetry/telemetry-provenance-schema.ts';
 import type { PluginHealthSummary } from '@netscript/plugin/health';
@@ -168,6 +173,17 @@ const registryPageShape = objectSchema({
 }, ['items', 'total']);
 
 const inputShapes: Record<ToolName, Readonly<Record<string, unknown>>> = {
+  list_themes: objectSchema(),
+  build_theme: objectSchema({
+    base: {
+      description: 'A built-in theme ID, an ns2 code, or a version 2 theme document.',
+      anyOf: [
+        { type: 'string', minLength: 1, maxLength: THEME_CODE_MAX_LENGTH },
+        themeDocumentSchema(),
+      ],
+    },
+    settings: themeSettingsSchema(),
+  }, ['base']),
   list_registry_items: objectSchema(registryPageProperties),
   search_registry_items: objectSchema({
     ...registryPageProperties,
@@ -254,6 +270,14 @@ const inputShapes: Record<ToolName, Readonly<Record<string, unknown>>> = {
 
 const outputShapes: Record<ToolName, Readonly<Record<string, unknown>>> = {
   ...TELEMETRY_ANALYSIS_OUTPUT_SHAPES,
+  list_themes: objectSchema({
+    themes: { type: 'array', items: themeDocumentSchema() },
+  }, ['themes']),
+  build_theme: objectSchema({
+    document: themeDocumentSchema(),
+    code: stringProperty,
+    previewUrl: stringProperty,
+  }, ['document', 'code', 'previewUrl']),
   list_registry_items: registryPageShape,
   search_registry_items: registryPageShape,
   view_registry_item: objectSchema({ item: { type: 'object' } }, ['item']),

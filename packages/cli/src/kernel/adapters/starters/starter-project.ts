@@ -1,9 +1,10 @@
 import { dirname, join } from '@std/path';
 import { installUiRegistryItems } from '../../application/ui/registry.ts';
 import type { TemplateKey } from '../../assets/manifest.ts';
-import { netscriptJsrSpecifier } from '../../constants/jsr-specifiers.ts';
+import { JSR_SPECIFIERS, netscriptJsrSpecifier } from '../../constants/jsr-specifiers.ts';
 import type { ScaffoldResult } from '../../domain/core-types.ts';
 import type { ValidatedInitOptions } from '../../domain/scaffold/scaffold-options.ts';
+import type { Starter } from '../../domain/scaffold/starters.ts';
 import { UI_DEFAULT_THEME } from '../../domain/ui/ui-config.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { ScaffolderPort } from '../../ports/template-port.ts';
@@ -103,6 +104,10 @@ export function starterConfiguration(
 ): string {
   const config = JSON.parse(source);
   Object.assign(config.imports, { '@std/assert': 'jsr:@std/assert@^1' }, imports);
+  // Local projects resolve the workspace package, including its chart subpaths.
+  if (options.importMode !== 'local') {
+    config.imports['@netscript/charts'] = JSR_SPECIFIERS.charts;
+  }
   config.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
   config.tasks.netscript = options.importMode === 'local'
     ? 'deno run -A packages/cli/bin/netscript-dev.ts'
@@ -113,11 +118,12 @@ export function starterConfiguration(
 /** The variables that the shared files of the starters use. */
 export const starterVariables = (
   options: ValidatedInitOptions,
-  serviceName: string,
+  starter: Starter,
 ): Record<string, string> => ({
   appName: options.appName,
   projectName: options.name,
-  serviceName,
+  serviceName: starter.service.name,
+  brandName: starter.brand,
   dbEngine: options.dbEngine,
   servicePort: String(options.servicePort),
   authProvider: options.dbEngine === 'postgres' ? 'postgresql' : 'sqlite',

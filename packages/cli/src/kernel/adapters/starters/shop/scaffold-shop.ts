@@ -5,7 +5,7 @@ import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
 import { replaceOnce, replaceSection, replaceToEnd } from '../edit-source.ts';
 import { agentGuide, projectGuide } from '../shared/guides.ts';
-import { reportFiles } from '../shared/reports.ts';
+import { reportFiles, reportLayers } from '../shared/reports.ts';
 import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
 import {
   openStarterProject,
@@ -60,7 +60,7 @@ export async function scaffoldShop(
     ...reportFiles(options.appName),
     ...shopFiles(options.appName, options.dbEngine),
   ], {
-    ...starterVariables(options, service),
+    ...starterVariables(options, SHOP_STARTER),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
     streamPath: 'CHAT_STREAM_PATH',
@@ -97,6 +97,7 @@ export async function scaffoldShop(
     (source) => systemHealthLink(accessSettings(source)),
   );
   await patch(`${app}/utils.ts`, accountState);
+  await patch(`${app}/routes/_app.tsx`, reportLayers);
   await patch(`${app}/vite.config.ts`, localServer);
   for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
   await patch(`${app}/lib/scaffold-contract.ts`, sharedLocale);
@@ -108,12 +109,14 @@ export async function scaffoldShop(
     `${app}/client.ts`,
     (source) =>
       `${source}\n${
-        ['sign-in', 'shop', 'store', 'assistant'].map((name) => `import './assets/${name}.css';\n`)
+        ['sign-in', 'reports', 'shop', 'store', 'assistant'].map((name) =>
+          `import './assets/${name}.css';\n`
+        )
           .join('')
       }`,
   );
   await patch(`${app}/navigation.ts`, navigation);
-  await patch(`${app}/routes/_layout.tsx`, layout);
+  await patch(`${app}/routes/_layout.tsx`, (source) => layout(source, options.name));
   await patch(`${app}/AGENTS.md`, (source) => agentGuide(source, AGENT_FILES, EXTEND_THE_SHOP));
   await patch('README.md', projectGuide);
   return await project.finish();
@@ -159,24 +162,45 @@ function navigation(source: string): string {
   );
 }
 
-function layout(source: string): string {
+function layout(source: string, projectName: string): string {
+  const brand = SHOP_STARTER.brand;
   const icons = replaceSection(
     source,
     '  Records:',
     '  Settings:',
-    "  Orders: 'M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 18h4',\n" +
+    "  Storefront: 'M4 10v11h16V10 M2 10l2-7h16l2 7 M2 10q2 4 5 0 2 4 5 0 2 4 5 0 2 4 5 0 M9 21v-6h6v6',\n" +
+      "  Orders: 'M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 18h4',\n" +
       "  Customers: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 4-6 8-6s8 2 8 6',\n" +
       "  Products: 'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10',\n" +
       "  Assistant: 'M4 4h16v12H9l-5 4z M8 9h8 M8 12h5',\n",
   );
   const edits = [
     ['navIcons.Records', 'navIcons.Orders'],
+    [
+      `<span data-part='brand-name'>${projectName}</span>`,
+      `<span data-part='brand-name'>${brand}</span>`,
+    ],
+    [
+      `{ label: '${projectName}', href: appRoutes.home.href() }`,
+      `{ label: '${brand}', href: appRoutes.home.href() }`,
+    ],
+    [
+      "label: 'Resources',",
+      "label: 'Sales channels', items: [{ label: 'Storefront', href: appRoutes.home.href(), icon: navIcon('Storefront') }] }, { label: 'Resources',",
+    ],
+    [
+      "<span class='workspace-mark' aria-hidden='true'>N</span>",
+      "<span class='workspace-mark' aria-hidden='true'><img src='/mark.svg' alt='' /></span>",
+    ],
+
     ["import { appTheme } from '@app/lib/theme.ts';\n", ''],
     [
       "import { define } from '@app/utils.ts';\n",
       "import { define } from '@app/utils.ts';\n" +
+      "import { Fulfilment } from './(_components)/needs-attention.tsx';\n" +
       "import { SignedIn } from './(_components)/signed-in.tsx';\n",
     ],
+    ['define.layout(function RootLayout', 'define.layout(async function RootLayout'],
     ['RootLayout({ Component, url })', 'RootLayout({ Component, state, url })'],
     // The shop opens its sign-in page by itself, and its overview has one address.
     ["  'Sign in': 'M14 4h6v16h-6 M3 12h12 M10 7l5 5-5 5',\n", ''],
@@ -196,7 +220,10 @@ function layout(source: string): string {
       'footer={',
       '      >',
       `footer={state.account && (
-          <SignedIn name={state.account.name} email={state.account.email} />
+          <>
+            {state.sales && <Fulfilment report={await state.sales} />}
+            <SignedIn name={state.account.name} email={state.account.email} />
+          </>
         )}
 `,
     ),
@@ -218,7 +245,8 @@ function accountState(source: string): string {
     ),
     'export interface State {\n',
     'export interface State {\n  /** The person who is signed in. Every page under `/admin` has one. */\n' +
-      '  account?: Account;\n',
+      '  account?: Account;\n' +
+      "  sales?: ReturnType<typeof import('@app/lib/reports.ts').loadReport>;\n",
   );
 }
 

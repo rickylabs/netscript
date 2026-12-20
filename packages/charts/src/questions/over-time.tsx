@@ -25,7 +25,6 @@
  *
  * @module
  */
-import type { VNode } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { createChart } from '../axis/create-chart.ts';
 import { Between } from '../axis/marks/between.tsx';
@@ -113,108 +112,6 @@ export interface OverTimeProps<Row> extends
 
 const Chart = createChart<LooseRow>();
 
-/** The compiler compares the list with the one of the package. */
-const FORMS: typeof CHART_QUESTIONS.time = [
-  'area',
-  'pair',
-  'line',
-  'bars',
-  'slim',
-  'diff',
-  'stack',
-  'brush',
-  'weeks',
-  'pills',
-  'limit',
-  'level',
-];
-
-/** A form can need more than the app has. The nearest form that fits applies then. */
-function usableForm(wish: FormOf<'time'>, props: OverTimeProps<LooseRow>): FormOf<'time'> {
-  if (wish === 'stack' && !props.parts?.length) return 'bars';
-  if (wish === 'weeks' && !props.groups) return 'bars';
-  if (wish === 'level' && !props.goal) return 'bars';
-  if (wish === 'limit' && !props.goal) return 'area';
-  return wish === 'diff' && !props.before ? 'area' : wish;
-}
-
-/** The marks of a form. */
-function marksOf(
-  form: FormOf<'time'>,
-  props: OverTimeProps<LooseRow>,
-  peak: 'peak' | undefined,
-): ChartContent {
-  const { y, label, before, goal, parts, groups, count } = props;
-  const { Area, Bar, Line, Stack } = Chart;
-  const measure = { y, label };
-  const area = (more?: Partial<AreaProps<LooseRow>>) => <Area key='main' {...measure} {...more} />;
-  const bars = (more: Partial<BarProps<LooseRow>>) => <Bar key='main' {...measure} {...more} />;
-  const past = (dash?: boolean) =>
-    before && <Line key='past' {...before} tone='quiet' dash={dash} />;
-  const over = (row: LooseRow) =>
-    goal !== undefined && (readAmount(row, y) ?? -Infinity) > goal.value;
-  switch (form) {
-    case 'line':
-      return [<Line key='main' {...measure} />, past(true)];
-    case 'pair':
-      return [area({ tone: 1 }), before && <Area key='past' {...before} tone='quiet' />];
-    case 'bars':
-      return bars({ before, focus: peak });
-    case 'slim':
-      return [past(), bars({ tone: 1, shape: 'slim' })];
-    case 'diff':
-      return before && [
-        <Between<LooseRow> key='between' y={y} than={before.y} />,
-        past(),
-        <Line key='main' {...measure} tone={1} />,
-      ];
-    case 'stack':
-      return <Stack>{parts?.map(({ y, label }) => <Bar key={y} y={y} label={label} />)}</Stack>;
-    case 'weeks':
-      return [
-        bars({ before, focus: 'peak' }),
-        groups && <Groups<LooseRow> key='groups' {...groups} />,
-      ];
-    case 'pills':
-      return bars({ shape: 'pill', track: true, focus: 'peak' });
-    case 'limit':
-      return [
-        area({ base: goal?.value }),
-        count && <Strip<LooseRow> key='count' {...count} focus={over} />,
-      ];
-    case 'level':
-      return bars({ split: goal?.value, focus: 'peak' });
-    default:
-      return [
-        area(),
-        past(true),
-        form === 'brush' && <Brush<LooseRow> key='brush' y={y} />,
-      ];
-  }
-}
-
-/** The chart without the type of its row. */
-function LooseOverTime(props: OverTimeProps<LooseRow>): VNode {
-  const { x, data, goal, children } = props;
-  const form = usableForm(useForm('time', FORMS, props.form), props);
-  const { settings } = useSharedSettings();
-  const peak = settings?.highlight === 'peak' ? 'peak' : undefined;
-  const later = useMemo(() => form === 'brush' ? laterHalf(data, x) : undefined, [form, data, x]);
-  return (
-    <Chart.Root
-      {...props}
-      view={props.view ?? later}
-      form={form}
-      rest={props.rest ?? 'peak'}
-      zero={form !== 'limit'}
-    >
-      {marksOf(form, props, peak)}
-      {goal && <Chart.Rule y={goal.value} label={goal.label} />}
-      {children}
-    </Chart.Root>
-  );
-}
-
 /**
  * Show one measure over time. The theme chooses one of twelve forms, and the app keeps the same
  * code.
@@ -250,6 +147,97 @@ function LooseOverTime(props: OverTimeProps<LooseRow>): VNode {
  */
 export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartContent {
   // The type of the row only exists for TypeScript, which has checked the columns here.
-  const loose: object = props;
-  return <LooseOverTime {...loose as OverTimeProps<LooseRow>} />;
+  const raw: object = props;
+  const loose = raw as OverTimeProps<LooseRow>;
+  const { x, y, label, data, before, goal, parts, groups, count, children } = loose;
+  const { settings } = useSharedSettings();
+  const { Area, Bar, Line, Stack } = Chart;
+  const area = (more?: Partial<AreaProps<LooseRow>>) => <Area y={y} label={label} {...more} />;
+  const bars = (more: Partial<BarProps<LooseRow>>) => <Bar y={y} label={label} {...more} />;
+  const past = (dash?: boolean) => before && <Line {...before} tone='quiet' dash={dash} />;
+  const peak = 'peak' as const;
+  /** The compiler compares the keys with `CHART_QUESTIONS.time`. */
+  const marks: Record<typeof CHART_QUESTIONS.time[number], () => ChartContent> = {
+    area: () => (
+      <>
+        {area()}
+        {past(true)}
+      </>
+    ),
+    pair: () => (
+      <>
+        {area({ tone: 1 })}
+        {before && <Area {...before} tone='quiet' />}
+      </>
+    ),
+    line: () => (
+      <>
+        <Line y={y} label={label} />
+        {past(true)}
+      </>
+    ),
+    bars: () => bars({ before, focus: settings?.highlight === peak ? peak : undefined }),
+    slim: () => (
+      <>
+        {past()}
+        {bars({ tone: 1, shape: 'slim' })}
+      </>
+    ),
+    diff: () =>
+      before && (
+        <>
+          <Between<LooseRow> y={y} than={before.y} />
+          {past()}
+          <Line y={y} label={label} tone={1} />
+        </>
+      ),
+    stack: () => <Stack>{parts?.map(({ y, label }) => <Bar key={y} y={y} label={label} />)}</Stack>,
+    brush: () => (
+      <>
+        {marks.area()}
+        <Brush<LooseRow> y={y} />
+      </>
+    ),
+    weeks: () => (
+      <>
+        {bars({ before, focus: peak })}
+        {groups && <Groups<LooseRow> {...groups} />}
+      </>
+    ),
+    pills: () => bars({ shape: 'pill', track: true, focus: peak }),
+    limit: () =>
+      goal && (
+        <>
+          {area({ base: goal.value })}
+          {count && (
+            <Strip<LooseRow>
+              {...count}
+              focus={(row) => (readAmount(row, y) ?? -Infinity) > goal.value}
+            />
+          )}
+        </>
+      ),
+    level: () => bars({ split: goal?.value, focus: peak }),
+  };
+  const wish = useForm('time', Object.keys(marks) as FormOf<'time'>[], loose.form);
+  const form: FormOf<'time'> = wish === 'stack' && !parts?.length || wish === 'weeks' && !groups ||
+      wish === 'level' && !goal
+    ? 'bars'
+    : wish === 'limit' && !goal || wish === 'diff' && !before
+    ? 'area'
+    : wish;
+  const later = useMemo(() => form === 'brush' ? laterHalf(data, x) : undefined, [form, data, x]);
+  return (
+    <Chart.Root
+      {...loose}
+      view={loose.view ?? later}
+      form={form}
+      rest={loose.rest ?? peak}
+      zero={form !== 'limit'}
+    >
+      {marks[form]()}
+      {goal && <Chart.Rule y={goal.value} label={goal.label} />}
+      {children}
+    </Chart.Root>
+  );
 }

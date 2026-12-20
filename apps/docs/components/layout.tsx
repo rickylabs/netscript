@@ -15,9 +15,12 @@ import type { Role } from '../content/roles.ts';
 import type { Site } from '../content/site.ts';
 import { CodeBlock } from './code/block.tsx';
 import { ProjectFiles } from './file-tree.tsx';
-import { ContentsList, Footer, Header, PageBar, PageSections } from './frame.tsx';
+import { ContentsList, Footer, Header, PageBar, PageSections, Sections } from './frame.tsx';
 import { Markdown } from './markdown.tsx';
-import { CalloutBox, Recoveries, RelatedPages } from './parts.tsx';
+import { FigureDrawing } from './drawings/mod.tsx';
+import { HomePage } from './home.tsx';
+import { CalloutBox, FactStrip, Recoveries, RelatedPages } from './parts.tsx';
+import { Benchmark } from './benchmark.tsx';
 
 export interface LayoutProps {
   readonly site: Site;
@@ -27,9 +30,21 @@ export interface LayoutProps {
 
 /** Header, contents list and footer around the content of a page. */
 export function Layout({ site, page, children }: LayoutProps): VNode {
+  if (page?.key === 'benchmarks') {
+    return (
+      <IconProvider iconSet={NETSCRIPT_ICONS}>
+        <Header site={site} page={page} />
+        <main id='main-content' data-pagefind-body='' tabIndex={-1}>{children}</main>
+        <footer id='site-links'>
+          <a href={pageAddress(site.baseUrl, '')}>NetScript docs</a>
+          <ContentsList site={site} page={page} />
+        </footer>
+      </IconProvider>
+    );
+  }
   return (
     <IconProvider iconSet={NETSCRIPT_ICONS}>
-      <a href='#main-content' class='docs-skip'>Skip to the content</a>
+      <a href='#main-content' class='docs-skip'>Skip to content</a>
       {site.preview && (
         <aside class='docs-banner' aria-label='Preview'>
           This preview of the new documentation is incomplete.{' '}
@@ -37,12 +52,22 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
         </aside>
       )}
       <Header site={site} page={page} />
-      {page && <PageBar page={page} />}
+      {page && !page.builder && page.frontMatter.type !== 'home' && <PageBar page={page} />}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
-        <main data-pagefind-body='' id='main-content' tabIndex={-1}>{children}</main>
+        <main aria-label='Documentation' data-pagefind-body='' id='main-content' tabIndex={-1}>
+          {children}
+        </main>
       </div>
-      <Footer site={site} page={page} />
+      {page?.key === ''
+        ? (
+          <noscript>
+            <div id='site-links' class='docs-sheet--menu'>
+              <Sections site={site} page={page} />
+            </div>
+          </noscript>
+        )
+        : <Footer site={site} page={page} />}
     </IconProvider>
   );
 }
@@ -67,9 +92,10 @@ const KINDS: Readonly<Record<Role, Kind>> = {
   result: 'object',
   table: 'object',
   tree: 'object',
-  figure: 'text',
+  figure: 'object',
   caption: 'text',
   callout: 'object',
+  facts: 'object',
   'margin-note': 'note',
   recovery: 'object',
   next: 'object',
@@ -85,7 +111,7 @@ interface Row {
   readonly above: Role | undefined;
   readonly space: Space;
   readonly notes: readonly Block[];
-  /** A table with many columns takes the place of the notes too. */
+  /** A table with many columns, or a drawing, takes the place of the notes too. */
   readonly wide: boolean;
   /** The number of a step. */
   readonly step?: number;
@@ -93,14 +119,40 @@ interface Row {
 
 /** The text of a page with its notes and, in the preview, the current pages that it replaces. */
 export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
+  if (page.frontMatter.type === 'home') return <HomePage page={page} />;
+  if (page.key === 'benchmarks') return <Benchmark page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
   const rows = readRows(page.blocks);
+  const assets = collectFigureAssets(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
   const taken = placed.filter(({ notes, wide }) => notes.length > 0 || wide);
   const nextTaken = (line: number) => taken.find((row) => row.line > line)?.line ?? rows.length + 2;
   return (
-    <article class='docs-article'>
+    <article
+      class='docs-article'
+      data-reference-hub={page.key === 'reference' || undefined}
+    >
+      {assets.diagramWidths.length > 0 && (
+        <style>
+          {assets.diagramWidths.map((w) =>
+            `@container(max-width:${w - 1}px){.diagram-${w}{display:none}}`
+          ).join('') +
+            `@media(forced-colors:none){${
+              assets.diagramWidths.map((w) =>
+                `@container(min-width:${w}px){.diagram-${w}+ol{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}}`
+              ).join('')
+            }}@media(forced-colors:active){.diagram{display:none}}.diagram-list li+li{margin-block-start:var(--ns-space-3)}.diagram-list li p:first-child{font-weight:var(--ns-weight-heading)}`}
+        </style>
+      )}
+      {assets.drawingAssets && (
+        <>
+          <script type='module' src={assets.drawingAssets + 'load.js'} />
+          <noscript>
+            <style>{`@import url(${assets.drawingAssets}sim.css);`}</style>
+          </noscript>
+        </>
+      )}
       <header>
         <Breadcrumb site={site} page={page} />
         {head.map((block, index) => (
@@ -110,7 +162,10 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
         ))}
       </header>
       {/* A column as high as the rows beside it, so that the list inside can stay in view. */}
-      <div class='docs-article__sections' style={{ gridRow: `1 / ${nextTaken(1)}` }}>
+      <div
+        class='docs-article__sections'
+        style={{ gridRow: `1 / ${nextTaken(1)}` }}
+      >
         <PageSections page={page} />
       </div>
       {placed.map(({ space, notes, wide, line, ...row }, index) => (
@@ -118,10 +173,20 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
           <div
             key={index}
             class={`docs-row docs-${row.blocks[0].role}`}
+            data-version-source={row.blocks[0].notes['version-source']}
             data-space={space}
             data-wide={wide || undefined}
             style={{ gridRow: line }}
           >
+            {row.blocks[0].preview && (
+              <iframe
+                data-example=''
+                title='Live example'
+                width='100%'
+                height='300'
+                src={row.blocks[0].preview}
+              />
+            )}
             <RowContent {...row} />
           </div>
           {notes.length > 0 && (
@@ -153,14 +218,14 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
     const hasEarlyNote = rows.length === 1 && blocks[index + 1]?.role === 'margin-note';
     if (kind === 'head') continue;
     if (kind === 'note') last?.notes.push(block);
-    else if (last?.notes.length === 0 && !hasEarlyNote && belongsTo(last.blocks[0], block)) {
+    else if (last?.notes.length === 0 && !hasEarlyNote && belongsTo(last.blocks, block)) {
       last.blocks.push(block);
     } else {
       const above = last?.blocks[0].role;
       rows.push({
         blocks: [block],
         above,
-        space: spaceAbove(block.role, above),
+        space: spaceAbove(block, above),
         notes: [],
         step: block.role === 'step' ? ++steps : undefined,
       });
@@ -168,25 +233,57 @@ function readRows(blocks: readonly Block[]): readonly Row[] {
   }
   return rows.map((row) => ({
     ...row,
-    wide: row.notes.length === 0 && columnsOf(row.blocks[0]) > 3,
+    wide: row.notes.length === 0 &&
+      (columnsOf(row.blocks[0]) > 3 || isWideFigure(row.blocks[0]) ||
+        'drawing' in (row.blocks[0].part ?? {})),
   }));
+}
+
+function isWideFigure(block: Block): boolean {
+  return block.nodes.some((node) => {
+    if (node.type !== 'list' || !node.data?.figure) return false;
+    return 'html' in node.data.figure || node.data.figure.width > 600;
+  });
+}
+
+function collectFigureAssets(blocks: readonly Block[]): {
+  diagramWidths: number[];
+  drawingAssets?: string;
+} {
+  let drawingAssets: string | undefined;
+  const widths = new Set<number>();
+  for (const block of blocks) {
+    for (const node of block.nodes) {
+      if (node.type !== 'list' || !node.data?.figure) continue;
+      const figure = node.data.figure;
+      if ('html' in figure) {
+        drawingAssets ??= figure.assets;
+      } else {
+        widths.add(figure.width);
+      }
+    }
+  }
+  return { diagramWidths: [...widths].sort((a, b) => a - b), drawingAssets };
 }
 
 const CODE_ROLES: ReadonlySet<Role> = new Set(['code', 'result']);
 const HEADING_ROLES: ReadonlySet<Role | undefined> = new Set(['section', 'step', 'subsection']);
 
-function belongsTo(first: Block, block: Block): boolean {
+function belongsTo([first, output]: readonly Block[], block: Block): boolean {
   if (first.role === 'recovery') return block.role === 'recovery';
-  return first.role === 'code' && block.role === 'result' && codeOf(block).lang === 'text';
+  // The box of a command has one output. Another one, such as a log, gets its own box.
+  return first.role === 'code' && !output && block.role === 'result' &&
+    codeOf(block).lang === 'text';
 }
 
-function spaceAbove(role: Role, above: Role | undefined): Space {
+function spaceAbove({ role, part }: Block, above: Role | undefined): Space {
+  const isDrawing = part !== undefined && 'drawing' in part;
   if (!above) return 'head';
   if (role === 'section' || role === 'step') return 'section';
   if (role === 'next') return 'end';
   // The box of a code block already has a space at its end.
   if (role === 'caption' && CODE_ROLES.has(above)) return 'text';
-  const isText = KINDS[role] === 'text';
+  const isText = KINDS[role] === 'text' && !isDrawing;
   if (KINDS[above] === 'heading') return isText ? 'heading' : 'heading-object';
   return isText && KINDS[above] === 'text' ? 'text' : 'object';
 }
@@ -203,9 +300,15 @@ function codeOf({ nodes: [node] }: Block): Code {
 function RowContent(
   { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
 ): VNode {
-  const [{ role, nodes, part }, output] = blocks;
+  const [{ role, nodes, notes, part }, output] = blocks;
   if (CODE_ROLES.has(role)) {
-    return <CodeBlock node={codeOf(blocks[0])} output={output && codeOf(output)} />;
+    return (
+      <CodeBlock
+        node={codeOf(blocks[0])}
+        output={output && codeOf(output)}
+        choices={part && 'choices' in part ? part.choices : undefined}
+      />
+    );
   }
   if (part && 'recovery' in part) {
     const recoveries = blocks.flatMap(({ part }) =>
@@ -214,11 +317,21 @@ function RowContent(
     return <Recoveries recoveries={recoveries} label={!HEADING_ROLES.has(above)} />;
   }
   if (part && 'callout' in part) return <CalloutBox callout={part.callout} />;
+  if (part && 'facts' in part) return <FactStrip facts={part.facts} />;
+  if (part && 'drawing' in part) {
+    return (
+      <>
+        {notes.title && <p class='docs-figure__title'>{notes.title}</p>}
+        <FigureDrawing drawing={part.drawing} />
+        <Markdown nodes={nodes} />
+      </>
+    );
+  }
   if (part && 'tree' in part) return <ProjectFiles tree={part.tree} />;
   if (part && 'related' in part) return <RelatedPages pages={part.related} />;
   return (
     <>
-      {step && <span class='docs-step__number'>{step}</span>}
+      {step && <span class='docs-step__number docs-raised'>{step}</span>}
       <Markdown nodes={nodes} />
     </>
   );
@@ -226,7 +339,7 @@ function RowContent(
 
 function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
   const place = findGroup(site.contents, page.key);
-  if (!place) return null;
+  if (!place || page.key === 'reference') return null;
   const { section, group } = place;
   return (
     <nav class='docs-breadcrumb' aria-label='Breadcrumb'>
@@ -244,7 +357,7 @@ function Breadcrumb({ site, page }: { site: Site; page: Page }): VNode | null {
 function Replaces({ site, page }: { site: Site; page: Page }): VNode {
   return (
     <section class='docs-replaces' aria-labelledby='replaces'>
-      <p id='replaces'>Pages of the current documentation that this page replaces</p>
+      <p id='replaces'>Replaces these current pages</p>
       <ul>
         {page.replaces.map((address) => (
           <li key={address}>
@@ -253,27 +366,5 @@ function Replaces({ site, page }: { site: Site; page: Page }): VNode {
         ))}
       </ul>
     </section>
-  );
-}
-
-/** The start page while the docs home has no text: every page with its task. */
-export function PageList({ site }: { site: Site }): VNode {
-  return (
-    <article class='docs-article'>
-      <header>
-        <div class='docs-title'>
-          <h1>NetScript documentation</h1>
-        </div>
-      </header>
-      <ul class='docs-page-list'>
-        {site.pages.map((page) => (
-          <li key={page.key}>
-            <a href={pageAddress(site.baseUrl, page.key)}>{page.frontMatter.title}</a>
-            <br />
-            {page.frontMatter.task}
-          </li>
-        ))}
-      </ul>
-    </article>
   );
 }

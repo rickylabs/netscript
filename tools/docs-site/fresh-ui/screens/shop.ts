@@ -21,6 +21,7 @@ export type OrderStatus = keyof typeof ORDER_STATUS;
 export interface ShopOrder {
   readonly id: string;
   readonly customer: string;
+  readonly avatar: number;
   readonly city: string;
   readonly date: string;
   readonly status: OrderStatus;
@@ -30,20 +31,21 @@ export interface ShopOrder {
 const order = (
   id: string,
   customer: string,
+  avatar: number,
   city: string,
   date: string,
   status: OrderStatus,
   total: number,
-): ShopOrder => ({ id, customer, city, date, status, total });
+): ShopOrder => ({ id, customer, avatar, city, date, status, total });
 
 export const ORDERS: readonly ShopOrder[] = [
-  order('SO-10482', 'Maya Rossi', 'Geneva', '4 Dec, 14:32', 'paid', 1284),
-  order('SO-10481', 'Jonas Weber', 'Zürich', '4 Dec, 14:05', 'awaiting', 2640),
-  order('SO-10480', 'Aiko Tanaka', 'Basel', '4 Dec, 13:47', 'shipped', 342.5),
-  order('SO-10479', 'Lucas Martin', 'Lyon', '4 Dec, 13:20', 'paid', 89.9),
-  order('SO-10478', 'Priya Shah', 'London', '4 Dec, 12:58', 'refunded', 210),
-  order('SO-10477', 'Elena García', 'Madrid', '4 Dec, 12:41', 'failed', 56),
-  order('SO-10476', 'Noah Baumann', 'Bern', '4 Dec, 12:08', 'paid', 148),
+  order('SO-10482', 'Maya Rossi', 1, 'Geneva', '4 Dec, 14:32', 'paid', 1284),
+  order('SO-10481', 'Jonas Weber', 2, 'Zürich', '4 Dec, 14:05', 'awaiting', 2640),
+  order('SO-10480', 'Aiko Tanaka', 3, 'Basel', '4 Dec, 13:47', 'shipped', 342.5),
+  order('SO-10479', 'Lucas Martin', 4, 'Lyon', '4 Dec, 13:20', 'paid', 89.9),
+  order('SO-10478', 'Priya Shah', 5, 'London', '4 Dec, 12:58', 'refunded', 210),
+  order('SO-10477', 'Elena García', 6, 'Madrid', '4 Dec, 12:41', 'failed', 56),
+  order('SO-10476', 'Noah Baumann', 1, 'Bern', '4 Dec, 12:08', 'paid', 148),
 ];
 
 /** Number of orders in each state, over the whole period. */
@@ -60,45 +62,13 @@ export interface ShopFigure {
   readonly label: string;
   readonly value: string;
   readonly change: string;
+  readonly weeks: readonly number[];
+  readonly id: 'revenue' | 'orders' | 'average-order' | 'refund-rate';
+  readonly accent: 'primary' | 'success' | 'warning' | 'destructive';
   readonly tone: 'success' | 'destructive';
   readonly detail: string;
   readonly icon: IconName;
 }
-
-export const FIGURES: readonly ShopFigure[] = [
-  {
-    label: 'Revenue',
-    value: '$284,920',
-    change: '+8.2%',
-    tone: 'success',
-    detail: 'from $263,327',
-    icon: 'wallet',
-  },
-  {
-    label: 'Orders',
-    value: '3,182',
-    change: '+4.1%',
-    tone: 'success',
-    detail: 'from 3,057',
-    icon: 'cart',
-  },
-  {
-    label: 'Average order',
-    value: '$89.54',
-    change: '+3.9%',
-    tone: 'success',
-    detail: 'from $86.14',
-    icon: 'receipt',
-  },
-  {
-    label: 'Refund rate',
-    value: '1.8%',
-    change: '+0.2 pts',
-    tone: 'destructive',
-    detail: '57 orders',
-    icon: 'undo',
-  },
-];
 
 /** Revenue of each week, in dollars, with the first day of the week. */
 export const WEEKS = [
@@ -108,6 +78,57 @@ export const WEEKS = [
   { label: '21 Nov', value: 71076, tone: 'primary' },
   { label: '28 Nov', value: 53321, tone: 'primary' },
 ] as const;
+
+// Weekly counts add up to the totals above.
+const orders = [582, 615, 608, 769, 608];
+const refunds = [9, 10, 13, 14, 11];
+
+export const FIGURES: readonly ShopFigure[] = [
+  {
+    label: 'Revenue',
+    id: 'revenue',
+    value: '$284,920',
+    change: '+8.2%',
+    tone: 'success',
+    detail: 'from $263,327',
+    accent: 'primary',
+    weeks: WEEKS.map(({ value }) => value),
+    icon: 'wallet',
+  },
+  {
+    label: 'Orders',
+    id: 'orders',
+    value: '3,182',
+    change: '+4.1%',
+    tone: 'success',
+    detail: 'from 3,057',
+    accent: 'success',
+    weeks: orders,
+    icon: 'cart',
+  },
+  {
+    label: 'Average order',
+    id: 'average-order',
+    value: '$89.54',
+    change: '+3.9%',
+    tone: 'success',
+    detail: 'from $86.14',
+    accent: 'warning',
+    weeks: WEEKS.map(({ value }, week) => value / orders[week]),
+    icon: 'receipt',
+  },
+  {
+    label: 'Refund rate',
+    id: 'refund-rate',
+    value: '1.8%',
+    change: '+0.2 pts',
+    tone: 'destructive',
+    detail: '57 orders',
+    accent: 'destructive',
+    weeks: refunds.map((count, week) => count / orders[week] * 100),
+    icon: 'undo',
+  },
+];
 
 /** Revenue of each category, in dollars. */
 export const CATEGORIES = [

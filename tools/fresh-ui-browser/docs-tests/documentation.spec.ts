@@ -69,7 +69,7 @@ for (const address of PAGES) {
 test('documentation: the skip link leads to the content', async ({ page }) => {
   await visit(page, GUIDE);
   await page.keyboard.press('Tab');
-  const link = page.getByRole('link', { name: 'Skip to the content' });
+  const link = page.getByRole('link', { name: 'Skip to content' });
   await expect(link).toBeFocused();
   await expect(link).toBeInViewport();
   await page.keyboard.press('Enter');

@@ -9,6 +9,7 @@ import {
 import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../registry.generated.ts';
 import { freshUiRegistryJson } from '../src/registry/fresh-ui-registry.ts';
 import type { RegistryItem } from '../src/registry/registry-contract.ts';
+import { getStyleSheets } from '../src/registry/style-sheets.ts';
 
 // Budget the actual uncompressed publish file set, not a directory approximation or tar size.
 const PUBLISH_BUDGET_BYTES = 5_000_000;
@@ -136,7 +137,35 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
       `Stale shipped CSS: ${path}; run deno task gen:assets-barrel`,
     );
   }
-  await assertCssBudget(t, 'componentCss', shipped, PAYLOAD_BUDGETS.componentCss);
+  // The installer adds only the chosen style. Keep the original limit on everything shared,
+  // and account for all the additional bytes of each style, even when styles share a sheet.
+  const limits: Record<string, CssBudget> = {
+    // Each style pays for the shared card and switch. Cupertino measures 11,941 raw / 2,967 gzip.
+    // Tonal includes the avatar header, floating toolbar and wave at 20,950 raw / 4,652 gzip.
+    'style-cupertino': { raw: 12_000, gzip: 3_000 },
+    'style-tonal': { raw: 21_000, gzip: 4_800 },
+    'style-fluent': { raw: 21_500, gzip: 4_600 },
+    'style-brutal': { raw: 28_000, gzip: 5_200 },
+    'style-bloom': { raw: 24_000, gzip: 5_400 },
+    'style-liquid': { raw: 22_000, gzip: 5_000 },
+  };
+  const shared = new Set(shipped);
+  for (const item of freshUiRegistryJson.items) {
+    const sheets = Object.values(getStyleSheets(item)).map((path) =>
+      path.replace(/^packages\/fresh-ui\//, '')
+    ).sort();
+    if (!sheets.length) continue;
+    const limit = limits[item.name];
+    assert(limit, `Missing CSS limit for ${item.name}`);
+    for (const sheet of sheets) {
+      assert(shipped.includes(sheet), `Missing style sheet: ${sheet}`);
+      shared.delete(sheet);
+    }
+    await assertCssBudget(t, item.name, sheets, limit);
+    delete limits[item.name];
+  }
+  assertEquals(Object.keys(limits), [], 'A budget names a missing source style');
+  await assertCssBudget(t, 'componentCss', [...shared], PAYLOAD_BUDGETS.componentCss);
 });
 
 Deno.test('modular chart and block CSS stay within their budgets', async (t) => {

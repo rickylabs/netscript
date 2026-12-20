@@ -7,10 +7,17 @@
  *
  * Usage: deno run -A .llm/tools/docs/check-deploy-container.ts --cli-version <published version>
  */
+import { DOCS_ROOT_HELP, type DocsRoot, takeDocsRoot } from './docs-root.ts';
 import { dirname, fromFileUrl, join } from '@std/path';
 import { extractFencedBlocks } from './snippet-extractor.ts';
 
 export const DEPLOY_GUIDE = 'orchestration-runtime/how-to/deploy.md';
+
+/** The page with the Dockerfile in each folder. */
+const DEPLOY_GUIDES: Readonly<Record<DocsRoot, string>> = {
+  'docs/site': DEPLOY_GUIDE,
+  'docs/content': 'guides/ops/deploy-with-containers.md',
+};
 
 /** Return the one fenced Dockerfile in the guide. */
 export function documentedDockerfile(markdown: string): string {
@@ -92,13 +99,13 @@ async function containerLogs(container: string): Promise<string> {
   return new TextDecoder().decode(stdout) + new TextDecoder().decode(stderr);
 }
 
-async function checkDeployContainer(cliVersion: string): Promise<void> {
+async function checkDeployContainer(cliVersion: string, docsRoot: DocsRoot): Promise<void> {
   const root = dirname(dirname(dirname(dirname(fromFileUrl(import.meta.url)))));
   const context = await Deno.makeTempDir({ prefix: 'deploy-container-' });
   const name = `netscript-deploy-guide-${crypto.randomUUID().slice(0, 8)}`;
   try {
     const guide = await Deno.readTextFile(
-      join(root, 'docs/site', DEPLOY_GUIDE),
+      join(root, docsRoot, DEPLOY_GUIDES[docsRoot]),
     );
     await Deno.writeTextFile(
       join(context, 'Dockerfile'),
@@ -181,9 +188,9 @@ async function checkDeployContainer(cliVersion: string): Promise<void> {
 }
 
 if (import.meta.main) {
-  const [flag, version] = Deno.args;
+  const { docsRoot, rest: [flag, version] } = takeDocsRoot(Deno.args);
   if (flag !== '--cli-version' || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version ?? '')) {
-    throw new Error('Pass --cli-version <published @netscript/cli version>');
+    throw new Error(`Pass --cli-version <published @netscript/cli version>\n${DOCS_ROOT_HELP}`);
   }
-  await checkDeployContainer(version);
+  await checkDeployContainer(version, docsRoot);
 }

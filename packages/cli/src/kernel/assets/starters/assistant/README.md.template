@@ -3,7 +3,7 @@
 This application was created from the NetScript `assistant` starter. It is an AI assistant with
 chats. It can find and read your notes, and it proposes notes and planned tasks. Such a change
 happens only after you approve it. People sign in with a code by email, and nobody sees the chats of
-another person. The sample data has two people with chats, notes, tasks and 30 days of usage.
+another person. The sample data has two people with chats, notes, tasks and 180 days of usage.
 
 ## Start the application
 
@@ -94,7 +94,8 @@ stopped, and you can try it again. Another trigger starts the tasks that are due
 - The workers write ten answers at the same time. Change `Concurrency` of the workers in
   `appsettings.json`, then run `deno task netscript generate aspire`.
 
-The page **Usage** shows the answers and tokens of each person for themselves.
+Open **Usage** to compare models and days. Switch between tokens and answers. The daily limit
+resets at midnight UTC. Only you can see your usage.
 
 ## Extend the application
 

@@ -1,13 +1,15 @@
+import { aliases } from './content/links.ts';
 import type { Page } from './content/page.ts';
 import type { Site } from './content/site.ts';
 
 /** The result of the content passes. `tasks/` writes the file before it starts the server. */
 export const site: Site = JSON.parse(await Deno.readTextFile(siteFile()));
 
-/** Find the page of a request, or the key of the home page as `undefined` while it has no text. */
+/** Find the page of a request. */
 export function findPage(url: URL): Page | undefined {
   const base = new URL(site.baseUrl).pathname;
-  const key = url.pathname.slice(base.length).replace(/\/$/, '');
+  const requested = url.pathname.slice(base.length).replace(/\/$/, '');
+  const key = aliases.get(requested) ?? requested;
   return site.pages.find((page) => page.key === key);
 }
 

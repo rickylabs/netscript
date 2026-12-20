@@ -18,6 +18,11 @@ import {
   TEXT_FONT_IDS,
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import { FONT_PAIRS, FONT_SETTINGS } from './font-choices.ts';
+import {
+  listThemeDocuments,
+  themePreviewFragment,
+  writeThemeJson,
+} from '../../../packages/fresh-ui/theme.ts';
 import { readChoice, writeChoice } from './preset.ts';
 import { BUILDER_FACETS, builderPage, facetValue, SETTING_GROUPS } from './builder-page.ts';
 import { referencePages } from './render.ts';
@@ -47,6 +52,7 @@ const page: ComponentPage = {
 const catalog: ComponentCatalog = {
   inputHash: 'current',
   componentCssSources: [],
+  styleCssSources: {},
   components: [page],
   presets: [{
     id: 'studio-utility',
@@ -154,9 +160,43 @@ Deno.test('builder reads theme codes, links, earlier codes and theme ids, and re
   }
 });
 
+Deno.test('the builder opens the catalog, file contents and preview links as complete selections', async () => {
+  const themes = TOKEN_PRESETS.map(({ id }) => id);
+  for (const doc of listThemeDocuments()) {
+    const text = writeThemeJson(doc);
+    const fragment = themePreviewFragment(doc);
+    for (
+      const source of [
+        text,
+        new File([text], 'theme.json'),
+        fragment,
+        'https://example.org/create/' + fragment,
+      ]
+    ) {
+      assertEquals(await readChoice(source, themes), {
+        theme: doc.theme,
+        settings: {},
+        complete: true,
+        json: true,
+      });
+    }
+  }
+  for (
+    const source of [
+      new File(['studio-cloud'], 'theme.json'),
+      new File([' '.repeat(16385)], 'huge.json'),
+      '{"version":1,"theme":"glass"}',
+      '#theme=%zz',
+      '{"version":2,"theme":"glass","settings":{"extra":2}}',
+    ]
+  ) {
+    await assertRejects(() => readChoice(source, themes), Error);
+  }
+});
+
 Deno.test('every registered theme and flavor is a selectable, renderable builder choice', async () => {
   const registry: {
-    items: { type: string; meta?: { preset?: { id?: string; flavor?: string } } }[];
+    items: { type: string; meta?: { preset?: { id?: string; flavor?: string; style?: string } } }[];
   } = JSON.parse(
     await Deno.readTextFile(new URL('../../../packages/fresh-ui/registry.json', import.meta.url)),
   );
@@ -167,6 +207,13 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   // Registry themes, token presets and builder choices are the same set; none can drift.
   assertEquals([...new Set(themes.map((theme) => theme!.id!))].sort(), [...ids].sort());
   assertEquals(TOKEN_PRESETS.map((preset) => preset.id).sort(), [...ids].sort());
+  for (const preset of presets) {
+    assertEquals(preset.style, themes.find((theme) => theme?.id === preset.id)?.style, preset.id);
+    if (!preset.style) continue;
+    const legacy = (style: string) => encodeUiPreset({ version: 1, theme: preset.id, style });
+    assertEquals((await readChoice(legacy(preset.style), ids)).theme, preset.id);
+    await assertRejects(() => readChoice(legacy('style-utility'), ids), Error, 'component style');
+  }
   const flavors = themes.filter((theme) => theme!.flavor).map((theme) => theme!.flavor!);
   assert(flavors.length >= 7, 'Studio flavors are registered');
   for (const flavor of flavors) {
@@ -175,6 +222,7 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   const catalog: ComponentCatalog = {
     inputHash: 'current',
     componentCssSources: [],
+    styleCssSources: {},
     components: [],
     presets,
     icons: iconSamples(),

@@ -48,6 +48,7 @@ path	class	owner	disposition
 .llm/tools/docs/check-accuracy-and-discoverability.ts	negative-version-guard	S7/S13	negative docs enforcement: retain only direct forbidText second-argument version literals, enforce all other references
 .llm/tools/docs/check-docs-contract-derivation.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/check-exports-drift.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/check-faults_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/copy-baseline.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/copy-policy.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/fixtures/legacy-carrier-parity/digests.json	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
@@ -58,6 +59,8 @@ path	class	owner	disposition
 .llm/tools/docs/grade/r6-versions.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/jsdoc-example-corpus_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/publish-carrier-repair.mjs	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/run-page_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
+.llm/tools/docs/run-page.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/walks_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/docs/walks.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/e2e/prepull-runtime-images_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
@@ -126,10 +129,18 @@ docs/content/_data/baseline.json	doc:public-page	S11	prose sweep + #1000 termino
 docs/content/_data/coverage-owners.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/coverage.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/_data/walks.json	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/architecture/running-an-application.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/concepts/durability.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/define-a-contract.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/guides/apis/handle-a-missing-record.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/guides/jobs/run-a-job.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/cli/service-add.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/content/reference/sdk/client.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/start/create-a-project.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/starters/analytics.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/starters/assistant.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/content/starters/shop.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/presentation/brand/catalog.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/render.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
 docs/presentation/brand/results.js	doc:public-page	S11	framework tour, generated examples and slides, enforce Aspire version parity
@@ -912,9 +923,11 @@ packages/fresh/src/runtime/desktop/types.ts	package:other	S4	mention only (servi
 packages/fresh/tests/_fixtures/generated-app.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/kv/adapters/redis/connection.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/kv/tests/auto-detect_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/mcp/benchmarks/faults/queue-without-database/output.txt	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/benchmarks/questions/g00.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/benchmarks/questions/g04.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/benchmarks/questions/g13.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
+packages/mcp/benchmarks/questions/hard.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/benchmarks/source-material.ts	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/cli.ts	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated
 packages/mcp/deno.json	mcp:client	S3/S11/S13	Aspire CLI/dashboard client; fixtures decide adapter changes (S3); endpoint precedence docs (S11); 18888 decision (S13); publish-assets regenerated

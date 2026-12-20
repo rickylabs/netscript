@@ -112,7 +112,9 @@ async function readScreens(): Promise<ReadonlyMap<string, string>> {
   for await (const { name } of Deno.readDir(screensRoot)) {
     if (!name.endsWith('.tsx')) continue;
     const source = await Deno.readTextFile(new URL(name, screensRoot));
-    const screen = name === 'shell.tsx' ? 'overview' : name.slice(0, -'.tsx'.length);
+    const screen = name === 'shell.tsx' || name === 'figures.tsx'
+      ? 'overview'
+      : name.slice(0, -'.tsx'.length);
     screens.set(screen, (screens.get(screen) ?? '') + source);
   }
   return screens;

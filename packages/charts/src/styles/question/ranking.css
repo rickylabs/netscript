@@ -1,0 +1,103 @@
+/* The rows of a list against each other. */
+.ns-plot[data-chart='ranking'] {
+  &[data-form='line'] [data-part='rows'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    > li {
+      row-gap: 0.375rem;
+      padding-block: 0.5rem;
+    }
+    b {
+      grid-area: 1 / 2;
+    }
+    [data-part='lane'] {
+      grid-area: 2 / 1 / auto / -1;
+      block-size: 0.25rem;
+      border-radius: var(--plot-radius);
+      background: var(--plot-track);
+
+      > i {
+        border-radius: inherit;
+        mask: none;
+      }
+    }
+  }
+  &[data-form='trends'] [data-part='rows'] {
+    grid-template-columns: fit-content(45%) minmax(3rem, 1fr) auto auto;
+
+    > li:not(:first-child) {
+      border-block-start: 1px solid var(--plot-grid);
+    }
+    [data-chart='trend'] {
+      justify-self: end;
+      inline-size: min(100%, 7.5rem);
+      block-size: 1.5rem;
+    }
+  }
+  &[data-form='numbers'] {
+    [data-part='rows'] {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+
+      > li {
+        min-block-size: 2.75rem;
+
+        &:not(:first-child) {
+          border-block-start: 1px solid var(--plot-axis);
+        }
+      }
+    }
+    [data-part='place'] {
+      min-inline-size: 1.25ch;
+      color: var(--plot-label);
+      font-size: calc(var(--plot-figure) * 1.2);
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+    li:first-child > [data-part='place'] {
+      color: var(--tone);
+    }
+    [data-part='name'] {
+      font-size: var(--plot-title);
+    }
+  }
+  /* Dots of five pixels that stand beside each other. Half a dot never shows. */
+  &[data-form='units'] {
+    [data-part='rows'] > li {
+      min-block-size: 1.875rem;
+    }
+    [data-part='lane'] {
+      block-size: 1rem;
+
+      > [data-shape] {
+        inline-size: calc(max(7.5px, round(var(--q) * 100% * var(--ns-plot-grow), 7.5px)) - 2.5px);
+        mask: repeating-linear-gradient(calc(var(--flow) * 90deg), #000 0 5px, transparent 5px
+          7.5px);
+      }
+    }
+  }
+  [data-run] > li :is([data-fill], [data-shape]) {
+    animation-duration: 2.6s;
+    animation-timing-function: linear;
+  }
+  [data-part='replay'] {
+    min-block-size: var(--control);
+    padding: 0 0.75rem;
+    border: 1px solid var(--plot-grid);
+    border-radius: var(--plot-radius);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--plot-axis);
+    }
+    &:focus-visible {
+      outline: var(--plot-ring);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      display: none;
+    }
+  }
+}

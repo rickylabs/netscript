@@ -56,12 +56,15 @@ export function slugifyBaselineHeading(heading: string): string {
  * `markdown-it-anchor` (`level: [1, 2, 3, 4]`) with one shared collision set across heading levels
  * and honoring explicit `{#id}` attributes.
  */
-export function extractSecondLevelAnchors(markdown: string): string[] {
+export function extractSecondLevelAnchors(
+  markdown: string,
+  onHeading?: (anchor: string, line: number) => void,
+): string[] {
   const anchors: string[] = [];
   const used = new Set<string>();
   let fence = '';
 
-  for (const line of markdown.split(/\r?\n/)) {
+  for (const [index, line] of markdown.split(/\r?\n/).entries()) {
     if (!fence) {
       const open = /^\s*(`{3,}|~{3,})/.exec(line);
       if (open) {
@@ -86,7 +89,10 @@ export function extractSecondLevelAnchors(markdown: string): string[] {
         }
       }
       used.add(id);
-      if (level === 2) anchors.push(id);
+      if (level === 2) {
+        anchors.push(id);
+        onHeading?.(id, index + 1);
+      }
       continue;
     }
     const close = new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`);
@@ -143,6 +149,15 @@ async function runGit(repoRoot: string, args: readonly string[], commit: string)
   return new TextDecoder().decode(output.stdout);
 }
 
+/** Read one frozen Markdown source without checking out the old tree. */
+export function readBaselinePage(
+  repoRoot: string,
+  file: string,
+  commit: string = BASELINE_COMMIT,
+): Promise<string> {
+  return runGit(repoRoot, ['show', `${commit}:docs/site/${file}`], commit);
+}
+
 /** Read all baseline page sources and second-level headings from Git at `commit`. */
 export async function readBaselineInventory(
   repoRoot: string,
@@ -170,7 +185,7 @@ export async function readBaselineInventory(
     sources.push(file);
     if (file.endsWith('.md')) {
       markdown++;
-      const text = await runGit(repoRoot, ['show', `${commit}:docs/site/${file}`], commit);
+      const text = await readBaselinePage(repoRoot, file, commit);
       const anchors = extractSecondLevelAnchors(text);
       headings += anchors.length;
       for (const anchor of anchors) sources.push(`${file}#${anchor}`);

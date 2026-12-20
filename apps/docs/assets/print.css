@@ -44,8 +44,8 @@
     color: inherit;
   }
 
-  .docs-step__number::before,
-  .docs-step__number::after {
+  .docs-raised::before,
+  .docs-raised::after {
     content: none;
   }
 

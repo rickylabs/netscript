@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PromptInput } from '@app/components/ui/prompt-input.tsx';
 import { Select } from '@app/components/ui/select.tsx';
+import { appRoutes } from '@app/router.ts';
 import { openTurn } from '@app/lib/open-turn.ts';
 
 interface ComposerProps {
@@ -74,7 +75,20 @@ export default function Composer(
         submitKey='enter'
         busy={isBusy}
         onStop={stop}
-        leadingActions={models.length > 1 && (
+        leadingActions={
+          <a class='composer-notes' href={appRoutes.newNote.href()} target='_blank'
+            rel='noopener' aria-label='Add a note in a new tab' title='Add a note'>
+            <svg width='16' height='16' viewBox='0 0 16 16' aria-hidden='true'>
+              <path d='M8 2v12M2 8h12' stroke='currentColor' stroke-width='1.5' />
+            </svg>
+          </a>
+        }
+        trailingActions={models.length === 1
+          ? <span class='chat-model-name' title='Model for the next reply'>
+            {model && model !== models[0].id && <span class='chat-model-next'>Next reply</span>}
+            <span>{models[0].name}</span>
+          </span>
+          : models.length > 1 && (
           <Select
             name='model'
             aria-label='Model'

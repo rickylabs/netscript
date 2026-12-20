@@ -1,5 +1,7 @@
-import { highlight, textOf, type Token } from './highlight.ts';
+import { highlight, shellContinuations, textOf, type Token } from './highlight.ts';
 import type { CodeLine } from './model.ts';
+
+export { shellContinuations };
 
 /** A name on a line, with the number of its type card. */
 export interface LineName {
@@ -53,7 +55,7 @@ export function markRange(
 
 /**
  * Read the line numbers of a `focus` note, such as "line 4", "lines 4 to 9" or "lines 1, 3 and 7".
- * Returns `undefined` when the note has another form.
+ * Returns `undefined` when the note has another form or contains a reversed range.
  */
 export function readFocus(note: string): ReadonlySet<number> | undefined {
   const list = /^lines? (\d+(?: to \d+)?(?:(?:, | and )\d+(?: to \d+)?)*)$/.exec(note)?.[1];
@@ -61,6 +63,7 @@ export function readFocus(note: string): ReadonlySet<number> | undefined {
   const lines = new Set<number>();
   for (const part of list.split(/, | and /)) {
     const [first, last = first] = part.split(' to ').map(Number);
+    if (first > last) return undefined;
     for (let line = first; line <= last; line++) lines.add(line);
   }
   return lines;
@@ -68,9 +71,11 @@ export function readFocus(note: string): ReadonlySet<number> | undefined {
 
 /** Give each line of a terminal its prompt. A line after `\` continues the command. */
 export function readCommands(lines: readonly Token[][]): CodeLine[] {
+  const raw = lines.map(textOf);
+  const continued = shellContinuations(raw);
   return lines.map((tokens, index) => {
-    const continues = index > 0 && textOf(lines[index - 1]).endsWith('\\');
-    const isCommand = /^[^\s#]/.test(textOf(tokens));
+    const continues = index > 0 && continued[index - 1];
+    const isCommand = /^[^\s#]/.test(raw[index]);
     return { tokens, prompt: isCommand && !continues ? '$' : ' ' };
   });
 }

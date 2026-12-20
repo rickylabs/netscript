@@ -109,12 +109,16 @@ deno task setup
 deno task aspire:start
 ```
 
+Each starter sets a theme. Forma (shop) uses Studio Utility, Cove (assistant) uses Studio Cloud
+and Relay (analytics) uses Studio Ledger. To choose another theme, pass its name or a code from the
+theme builder. For example, run `netscript init my-shop --from shop --preset cupertino --yes`.
+
 Each starter has the same two tasks: `deno task setup` prepares the application, and
 `deno task netscript <command>` runs the CLI that belongs to the project. The earlier name
 `--from showcase` still works and also adds the earlier task name `showcase:setup`.
 
-The setup task installs the standard plugins and UI components, generates their wiring, and seeds
-40 orders with customers, products and line items. The web app opens with the storefront. Visitors
+In the shop, the setup task installs the plugins and UI components. It adds customers, products and
+orders across two reporting periods. The web app opens with the storefront. Visitors
 order without an account, and a saga reserves the stock, takes a test payment and creates the order.
 Follow an order through worker fulfilment, the order/payment/shipping saga and delivery webhook, then
 read its committed activity stream. The back office is at `/admin`. Sign in as `owner@example.com`
@@ -227,6 +231,11 @@ netscript agent init
 # Opt in to the several-megabyte offline prose + exact installed-version API corpus.
 netscript agent init --with-docs
 ```
+
+The bundle includes the `netscript-design-review` skill. Give your agent a Figma frame or a running
+app, a reference and a task to try. For example, ask it to compare checkout on a phone and desktop,
+test the order form and grade the result again after the fixes. The skill scores the design and
+the running app separately.
 
 Claude Code receives `.mcp.json`, the NetScript skill bundle, and a marked section in `AGENTS.md`;
 VS Code receives `.vscode/mcp.json`, and Zed receives `context_servers` in `.zed/settings.json`.

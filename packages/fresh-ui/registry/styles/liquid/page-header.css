@@ -1,0 +1,11 @@
+.ns-page-header .ns-page-header__intro {
+  gap: 0;
+}
+.ns-page-header .ns-page-header__title {
+  font: var(--ns-weight-strong) var(--ns-text-heading) / var(--ns-leading-heading)
+    var(--ns-font-heading);
+}
+.ns-page-header .ns-page-header__description {
+  font-size: var(--ns-text-caption);
+  line-height: var(--ns-leading-caption);
+}

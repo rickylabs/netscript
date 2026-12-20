@@ -158,6 +158,13 @@ async function probeApproval(visitor: Visitor, base: string): Promise<void> {
   };
   const notes = `/notes?${new URLSearchParams({ search: title })}`;
   const first = await propose();
+  const home = await visitor.html('/chat');
+  const resume = /href="(\/chat\/[^"#]+)#(turn-[\da-f-]+)"/i.exec(home);
+  assert(resume, 'New chat needs a direct link to the proposal');
+  assert(
+    (await visitor.html(resume[1])).includes(`id="${resume[2]}"`),
+    'The approval link misses its turn',
+  );
   assert(
     (await read(visitor, notes)).includes('No note with'),
     'A note was saved without approval',
@@ -324,8 +331,14 @@ export async function probeAssistant(appHost: string, appName: string): Promise<
   await probeApproval(visitor, base);
   await probeNotes(visitor, base);
   await probeTask(visitor, base);
-  const usage = await read(visitor, '/usage?days=7');
-  assert(usage.includes('of 200,000 tokens used'), 'The report does not show the daily limit');
+  const usage = await visitor.html('/usage?days=7');
+  for (const kind of ['axes', 'goal', 'ranking']) {
+    assert(usage.includes(`data-chart="${kind}"`), `The usage report did not render ${kind}`);
+  }
+  assert(
+    textOf(usage).includes('of 200,000 tokens used'),
+    'The report does not show the daily limit',
+  );
   if (Deno.env.get('ASSISTANT_BROWSER') === '1') {
     const script = new URL('../../../../../../tests/assistant/browser.mjs', import.meta.url);
     const { success } = await new Deno.Command('node', {

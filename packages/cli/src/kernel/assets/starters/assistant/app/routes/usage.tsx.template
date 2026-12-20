@@ -1,5 +1,6 @@
 /** The answers and tokens of the person, and what is left of the limit for today. */
-import { EmptyState, PageHeader, Progress, ResponsiveTable } from '@app/components/ui/mod.ts';
+import { EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
+import UsageCharts from '@app/islands/UsageCharts.tsx';
 import { modelName } from '@app/lib/chat-texts.ts';
 import { loadModels } from '@app/lib/chats.ts';
 import { dateText, localeOf, rangeText } from '@app/lib/format.ts';
@@ -9,14 +10,14 @@ import { definePage } from '@app/utils.ts';
 import type {
   ModelInfo,
   ReportDays,
-  UsageReport,
 } from '../../../../contracts/versions/v1/assistant.contract.ts';
-import { ReportFigures, ReportSection } from '../(_components)/report-parts.tsx';
+import { ReportSection } from '../(_components)/report-parts.tsx';
 import { ReportPeriod } from '../(_components)/report-period.tsx';
 
 /** The answers and tokens of one model or one day. */
 interface UsageRow {
   readonly name: string;
+  readonly model?: string;
   readonly turns: number;
   readonly totalTokens: number;
 }
@@ -36,7 +37,7 @@ function UsageTable(
         caption={title}
         captionHidden
         rows={rows}
-        getRowKey={({ name }) => name}
+        getRowKey={({ model, name }) => model ?? name}
         columns={[
           { key: 'name', label: what, cell: ({ name }) => name },
           { key: 'turns', label: 'Answers', align: 'end', cell: (row) => number.format(row.turns) },
@@ -47,26 +48,7 @@ function UsageTable(
             cell: (row) => number.format(row.totalTokens),
           },
         ]}
-        emptyState={<EmptyState class='workspace-empty'>No answer in these days.</EmptyState>}
-      />
-    </ReportSection>
-  );
-}
-
-function Today({ today, locale }: { today: UsageReport['today']; locale?: string }) {
-  const number = new Intl.NumberFormat(locale);
-  return (
-    <ReportSection
-      title='Today'
-      text={`${number.format(today.used)} of ${
-        number.format(today.limit)
-      } tokens used. The day ends at midnight UTC.`}
-    >
-      <Progress
-        label='Tokens used today'
-        max={today.limit}
-        value={today.used}
-        variant={today.remaining === 0 ? 'destructive' : 'primary'}
+        emptyState={<EmptyState class='workspace-empty'>No answers in this period.</EmptyState>}
       />
     </ReportSection>
   );
@@ -86,27 +68,36 @@ function UsageView({ days, usage, models, locale }: UsageProps) {
       <PageHeader
         class='workspace-heading'
         title='Usage'
-        description={report && `${rangeText(report, locale)} (UTC)`}
+        description={report && `${rangeText(report, locale)} (UTC) · Compared with the previous ${days} days`}
         actions={<ReportPeriod address={appRoutes.usage.href()} days={days} />}
       />
       {report
         ? (
           <>
-            <ReportFigures figures={usageFigures(report, locale)} />
-            <Today today={report.today} locale={locale} />
-            <UsageTable
-              title='Models'
-              what='Model'
+
+            <UsageCharts
+              figures={usageFigures(report, locale)}
+              byDay={report.byDay}
+              today={report.today}
+              models={report.byModel.map((row) => ({ ...row, name: modelName(row.model, models) }))}
               locale={locale}
-              rows={report.byModel.map((row) => ({ ...row, name: modelName(row.model, models) }))}
             />
-            <UsageTable
-              title='Days'
-              what='Day'
-              locale={locale}
-              rows={report.byDay.filter(({ turns }) => turns > 0).toReversed()
-                .map((row) => ({ ...row, name: dateText(row.day, locale) }))}
-            />
+            <details class='report-panel'>
+              <summary>Answers and tokens by model and day</summary>
+              <UsageTable
+                title='Models'
+                what='Model'
+                locale={locale}
+                rows={report.byModel.map((row) => ({ ...row, name: modelName(row.model, models) }))}
+              />
+              <UsageTable
+                title='Days'
+                what='Day'
+                locale={locale}
+                rows={report.byDay.filter(({ turns }) => turns > 0).toReversed()
+                  .map((row) => ({ ...row, name: dateText(row.day, locale) }))}
+              />
+            </details>
           </>
         )
         : (
