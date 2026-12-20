@@ -69,7 +69,7 @@ function Disclosure() {
   return (
     <section id='trace-native' aria-label='Trace keyboard'>
       <Button type='button' data-before-trace>Before trace</Button>
-      <Trace title='Agent trace' status='running' duration='4 steps' style={{ maxWidth: 480 }}>
+      <Trace title='Agent trace' status='running' duration='4 steps' style={{ maxWidth: '480px' }}>
         <Trace.Line
           title='Static step'
           description='Always visible'
@@ -169,7 +169,7 @@ export function AIExamples() {
         style={{
           display: 'flex',
           flexWrap: 'wrap',
-          gap: 12,
+          gap: '12px',
           alignItems: 'start',
         }}
       >
@@ -183,8 +183,8 @@ export function AIExamples() {
                 orientation={orientation}
                 style={{
                   width: orientation === 'vertical'
-                    ? (size === 'default' ? 160 : size === 'sm' ? 136 : 112)
-                    : (size === 'default' ? 240 : size === 'sm' ? 208 : 176),
+                    ? (size === 'default' ? '160px' : size === 'sm' ? '136px' : '112px')
+                    : (size === 'default' ? '240px' : size === 'sm' ? '208px' : '176px'),
                 }}
                 title='invoice-SO-10481-october.pdf'
                 description={state === 'error' ? 'Upload failed · over the limit' : 'PDF · 248 KB'}
@@ -202,7 +202,7 @@ export function AIExamples() {
                 actions={
                   <IconButton
                     type='button'
-                    style={{ minHeight: 16, height: 16, width: 16, padding: 0 }}
+                    style={{ minHeight: '16px', height: '16px', width: '16px', padding: 0 }}
                     variant='ghost'
                     label={'Remove ' + state + ' ' + size + ' ' + orientation}
                     icon={<Icon name='x' size={12} />}

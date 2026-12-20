@@ -72,6 +72,10 @@
   letter-spacing: var(--ns-tracking-label, var(--ns-tracking-wide));
   color: var(--ns-muted-fg);
 }
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-stats-grid__label {
+  font-size: var(--ns-text-label);
+  line-height: var(--ns-leading-label);
+}
 .ns-stats-grid__icon {
   display: inline-flex;
   color: var(--ns-tone-text, var(--ns-muted-fg));
@@ -215,10 +219,6 @@
   }
 
   & [data-scope='stats-grid'][data-part='card'][data-variant='default'] {
-    background: var(--ns-card-bg);
-    border-color: var(--ns-card-border);
-    border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
-    border-radius: var(--ns-radius-card);
     box-shadow: none;
   }
 
@@ -228,8 +228,6 @@
   }
 
   & [data-scope='stats-grid'][data-part='label'] {
-    font-size: var(--ns-text-label);
-    line-height: var(--ns-leading-label);
     letter-spacing: var(--ns-tracking-wide);
   }
 
