@@ -3,6 +3,7 @@ import { ICON_SETS } from '../../mod.ts';
 import {
   formatThemeCode,
   parseThemeCode,
+  TEXT_FONT_IDS,
   THEME_CODE_MAX_LENGTH,
   THEME_FONT_IDS,
   THEME_SETTINGS,
@@ -119,7 +120,7 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
       ],
       [
         'ns2_studio-cloud.body-comic-sans',
-        `"comic-sans" is not a value of "body". It takes one of ${THEME_FONT_IDS.join(', ')}.`,
+        `"comic-sans" is not a value of "body". It takes one of ${TEXT_FONT_IDS.join(', ')}.`,
       ],
       [
         'ns2_studio-cloud.heading-unknown',
