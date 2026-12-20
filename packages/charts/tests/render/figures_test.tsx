@@ -10,6 +10,7 @@ import { Trend } from '../../src/questions/trend.tsx';
 import type { ChartStatus } from '../../src/domain/root.ts';
 import { benchmarks, many, type Part, sources, steps, teamsOverTime } from '../browser/data.ts';
 import { FIGURES } from '../browser/figures.tsx';
+import { MORE_FIGURES } from '../browser/more-figures.tsx';
 import { count, handlersOf, html } from './fixtures.tsx';
 
 const SHARE = { title: 'Sources', data: sources, name: 'name', value: 'count' } as const;
@@ -30,7 +31,7 @@ const SCATTER = {
 const textOf = (page: string) => page.replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
 
 Deno.test('every page of the browser tests has valid HTML and no handler of events', async (t) => {
-  for (const [page, charts] of Object.entries(FIGURES)) {
+  for (const [page, charts] of Object.entries({ ...FIGURES, ...MORE_FIGURES })) {
     for (const [name, Chart] of Object.entries(charts)) {
       await t.step(`${page}, ${name}`, () => {
         const text = html(<Chart />);

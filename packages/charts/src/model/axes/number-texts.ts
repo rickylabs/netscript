@@ -69,11 +69,12 @@ export function changeText(
   now: number | null,
   locale: string,
 ): string | undefined {
-  if (before === null || now === null || !before) return undefined;
-  const change = (now - before) / Math.abs(before);
-  return numberFormat(locale, {
-    style: 'percent',
-    signDisplay: 'exceptZero',
-    maximumFractionDigits: Math.abs(change) < 0.1 ? 1 : 0,
-  }).format(change).replace('-', '−');
+  const change = before && now !== null ? now / Math.abs(before) - Math.sign(before) : NaN;
+  return Number.isFinite(change)
+    ? numberFormat(locale, {
+      style: 'percent',
+      signDisplay: 'exceptZero',
+      maximumFractionDigits: Math.abs(change) < 0.1 ? 1 : 0,
+    }).format(change).replace('-', '−')
+    : undefined;
 }

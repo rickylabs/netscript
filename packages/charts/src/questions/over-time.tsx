@@ -194,8 +194,7 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
     stack: () => <Stack>{parts?.map(({ y, label }) => <Bar key={y} y={y} label={label} />)}</Stack>,
     brush: () => (
       <>
-        {area()}
-        {past(true)}
+        {marks.area()}
         <Brush<LooseRow> y={y} />
       </>
     ),
@@ -206,17 +205,18 @@ export function OverTime<Row extends object>(props: OverTimeProps<Row>): ChartCo
       </>
     ),
     pills: () => bars({ shape: 'pill', track: true, focus: peak }),
-    limit: () => (
-      <>
-        {area({ base: goal?.value })}
-        {count && (
-          <Strip<LooseRow>
-            {...count}
-            focus={(row) => goal !== undefined && (readAmount(row, y) ?? -Infinity) > goal.value}
-          />
-        )}
-      </>
-    ),
+    limit: () =>
+      goal && (
+        <>
+          {area({ base: goal.value })}
+          {count && (
+            <Strip<LooseRow>
+              {...count}
+              focus={(row) => (readAmount(row, y) ?? -Infinity) > goal.value}
+            />
+          )}
+        </>
+      ),
     level: () => bars({ split: goal?.value, focus: peak }),
   };
   const wish = useForm('time', Object.keys(marks) as FormOf<'time'>[], loose.form);
