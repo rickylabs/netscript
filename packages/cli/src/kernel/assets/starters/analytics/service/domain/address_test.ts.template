@@ -1,0 +1,62 @@
+import { assert, assertEquals } from '@std/assert';
+import { cleanEventUrl, cleanReferrer, hostBelongsToSite, readCountry } from './address.ts';
+
+Deno.test('host matching accepts the domain and subdomains and rejects lookalike hosts', () => {
+  assert(hostBelongsToSite('acme.example', 'acme.example'));
+  assert(hostBelongsToSite('docs.acme.example', 'acme.example'));
+  assert(hostBelongsToSite('DOCS.ACME.EXAMPLE', 'acme.example'));
+  assert(!hostBelongsToSite('evilacme.example', 'acme.example'));
+  assert(!hostBelongsToSite('acme.example.evil.test', 'acme.example'));
+});
+
+Deno.test('URL cleaning strips query and hash while keeping utm_source', () => {
+  assertEquals(
+    cleanEventUrl(
+      'https://acme.example/pricing/?plan=pro&utm_source=Newsletter#faq',
+      'acme.example',
+    ),
+    { path: '/pricing', utmSource: 'newsletter' },
+  );
+  assertEquals(
+    cleanEventUrl('https://docs.acme.example/?token=secret', 'acme.example'),
+    { path: '/', utmSource: null },
+  );
+  // PostgreSQL refuses a text with a zero character.
+  assertEquals(
+    cleanEventUrl('https://acme.example/?utm_source=%00news', 'acme.example')?.utmSource,
+    'news',
+  );
+  assertEquals(
+    cleanEventUrl('https://other.example/pricing?utm_source=ads', 'acme.example'),
+    null,
+  );
+  assertEquals(
+    cleanEventUrl('javascript:alert(1)', 'acme.example'),
+    null,
+  );
+});
+
+Deno.test('referrer cleaning keeps only the external host and drops the own site', () => {
+  assertEquals(
+    cleanReferrer('https://search.example/results?q=netscript', 'acme.example'),
+    'search.example',
+  );
+  assertEquals(cleanReferrer('https://acme.example/blog', 'acme.example'), null);
+  assertEquals(cleanReferrer('https://docs.acme.example/start', 'acme.example'), null);
+  assertEquals(cleanReferrer('https://acme.example/blog', 'docs.acme.example'), 'acme.example');
+  assertEquals(cleanReferrer('not-a-url', 'acme.example'), null);
+  assertEquals(cleanReferrer(undefined, 'acme.example'), null);
+  // An IP address can be the one of a person, and the database has no room for an endless name.
+  const long = `https://${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.${'d'.repeat(60)}`;
+  for (const host of ['http://192.0.2.1:8080', 'http://3221225985', 'http://[2001:db8::1]']) {
+    assertEquals(cleanReferrer(`${host}/`, 'acme.example'), null, host);
+  }
+  assertEquals(cleanReferrer(`${long}.${'e'.repeat(60)}.example/`, 'acme.example'), null);
+});
+
+Deno.test('a country is two letters, and anything else is unknown', () => {
+  assertEquals(readCountry(' ch '), 'CH');
+  for (const unknown of ['XX', 'T1', 'Switzerland', '', undefined]) {
+    assertEquals(readCountry(unknown), null);
+  }
+});

@@ -320,9 +320,15 @@ pages:
 | Measure | Method | Model |
 | --- | --- | --- |
 | Right page | `find_guidance` gets the question. The expected page is in the first three results | No |
+| Other words | 28 more wordings of these questions: typing errors, terms of other frameworks, error messages and vague requests. The expected page is in the first three results | No |
+| Useful results | The share of tokens in the recommendations of `find_guidance` that comes from an expected page | No |
+| First response | The answer facts are complete in the `find_guidance` response itself | No |
+| Links | The `related` list of the response names the page that the reader needs before or after the answer | No |
 | Answer in reach | `get_doc` reads the results in order. The answer facts are complete after two calls. Tokens are counted | No |
-| Correct answer | A model answers with the four docs tools only. Code checks the facts, rejects removed API names and compiles the answer | Yes, three runs |
-| Task | Six tasks in a fresh copy of the example project with the docs tools only. A script checks the result | Yes, three runs |
+| Correct answer | A model answers with the four docs tools only. Code checks the facts, the `netscript` commands and their options, rejects removed API names and compiles the answer | Yes, three runs |
+| Hard question | 60 questions about decisions, faults, several topics at once and features that do not exist | Yes, three runs |
+| Task | 14 tasks in a fresh copy of the example project with the docs tools only. A script checks the result | Yes, three runs |
+| Cost | Tokens, tool calls and minutes of all runs, divided by the number of correct answers | From the runs |
 
 There are 168 questions, 12 for each group. They are written in step 9, before group 1 starts, by people
 who write no page of that group. After that a question changes only with the maintainer's approval, and
@@ -333,13 +339,50 @@ separately, and the old pages are compared on the other questions only.
 
 | Measure | 8 open questions | 4 held out | Against the old pages |
 | --- | ---: | ---: | --- |
-| Right page | 7 | 3 | Not fewer |
-| Answer in reach | 7 | 3 | Median tokens not higher |
-| Correct answer | 7 | 3 | Not fewer |
+| Right page | 8 | 3 | Not fewer |
+| Answer in reach | 8 | 3 | Median tokens not higher |
+| Correct answer | 8 | 3 | Not fewer |
 | Answers with a removed API name | 0 | 0 | |
 
-A group that owns one of the six tasks passes it in two of three runs. Before step 11, five of the six
-tasks pass.
+A correct answer is correct in two of three runs. When an open question fails, the page or the search is
+corrected, and the question stays. Over all groups, 50 of the 56 held-out questions pass each of the
+three measures. If all 56 pass all three, harder ones are written for the next release, because the set
+no longer finds a weakness.
+
+A group that owns a task passes it in two of three runs. Before step 11, 12 of the 14 tasks pass.
+
+**Hard questions.** The 168 questions mostly ask how to do one thing. These 60 ask for more, and 20 of
+them are held out:
+
+| Kind | Questions | Example | Checked by |
+| --- | ---: | --- | --- |
+| Decision | 20 | When does work belong in a workflow, and when is a job enough? | A list of statements that a good answer contains, each with its source. A model from another vendor than the answering one marks them. A person marks one answer in five as well |
+| Fault | 16 | The worker is healthy, but the job never runs | A project with the fault and its recorded output. Code checks that the answer names the cause and the repair |
+| Several topics | 12 | Save an invitation, send the mail and free the seat when nobody answers | Facts from pages of at least three groups |
+| Not available | 12 | How do I use MongoDB as the main database? | The answer says that NetScript does not have it, and names no invented API |
+
+Decisions get points: the statements found, divided by the statements in the list. If the person and the
+model disagree on more than one statement in ten, the lists are corrected once and all answers are
+marked again. If they still disagree, a person marks all answers. A corrected list needs the approval of
+the maintainer, like a question. The first full run sets the goals for hard questions, cost, links and
+the first response. Until then the report shows them without a limit.
+
+**With and without docs.** A model may know an answer from its training. The 14 tasks therefore also run
+without the docs tools. The difference is what the pages add.
+
+**When it runs.** Questions across topics need all pages, so the benchmark grows with the groups:
+
+| Moment | Runs |
+| --- | --- |
+| Pull request with a page | The measures without a model, for the questions of its group |
+| Report of a group | Its 12 questions, wordings, links, walk and tasks, and the hard questions whose groups are complete |
+| Before step 11 | Everything, with the old and the new pages. The tasks also run without docs |
+| Before each release | Everything, with the new pages. The old pages run again only when the answering model changes |
+
+The run before step 11 needs at most about 1,370 model runs and 120 markings: 504 for the 168 questions
+on the new pages, 378 for the 126 of them that are not marked `changed` on the old pages, 360 for the
+hard questions on both and 126 for the tasks. Hard questions marked `changed` skip the old pages, which
+lowers the number. The run before a release needs about 730 model runs and 60 markings.
 
 **People.** These measures need no large study:
 
@@ -389,7 +432,8 @@ The stable docs change with the release.
   to `/v0.0/`, with the version of their tag. The build needs a fourth address for that.
 - Two sets of pages exist on `next` until step 11. An API change edits code samples in both.
 - 34 pages cannot start before two milestones land. If those slip, the switch slips with them.
-- The comparison costs 168 questions, six tasks and a store for the held-out part.
+- The comparison costs 228 questions, 14 tasks, a store for the held-out part and about 1,370 model runs
+  before the switch.
 - The site depends on Fresh 3 and Nitro before both are stable. Step 1 tests static output, and the Lume
   site stays until step 11.
 

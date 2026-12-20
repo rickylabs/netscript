@@ -1,0 +1,300 @@
+[
+  {
+    "id": "g00-first-run",
+    "group": 0,
+    "task": "First run from zero",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/quickstart/"],
+      "answerAnchor": "verify-your-progress",
+      "answerEvidence": ["netscript --help", "aspire describe", "apps/"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/start/create-a-project/"],
+      "answerAnchor": "check-the-result",
+      "answerEvidence": ["netscript init", "aspire start"]
+    }
+  },
+  {
+    "id": "g00-recover-first-run",
+    "group": 0,
+    "task": "Recover from a failed first run",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/quickstart/"],
+      "answerAnchor": "troubleshooting",
+      "answerEvidence": ["aspire restore", "docker info", "get_recent_errors"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/start/create-a-project/"],
+      "answerAnchor": "errors",
+      "answerEvidence": ["aspire restore", "docker info"]
+    }
+  },
+  {
+    "id": "g01-job-retry",
+    "group": 1,
+    "task": "Make a job retry safely",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/background-processing/how-to/tune-worker-runtime/"],
+      "answerAnchor": "declare-job-retry-and-dead-letter-behavior-with-the-handler",
+      "answerEvidence": ["defineJobHandler", "maxRetries", "delayMs"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/jobs/run-a-job/"],
+      "answerAnchor": "retries",
+      "answerEvidence": ["defineJobHandler", "maxRetries", "idempotencyKey"]
+    }
+  },
+  {
+    "id": "g02-undo-invitation",
+    "group": 2,
+    "task": "Undo an invitation that nobody accepts",
+    "kind": "new",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/durable-workflows/sagas/"],
+      "answerAnchor": "minimal-example-an-order-saga-with-compensation",
+      "answerEvidence": ["defineSaga", ".compensate(", "sagaCompensate"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/workflows/undo-and-time-out/"],
+      "answerAnchor": "compensation",
+      "answerEvidence": ["defineSaga", ".compensate(", "sagaCompensate"]
+    }
+  },
+  {
+    "id": "g03-send-message",
+    "group": 3,
+    "task": "Send a message when a member joins",
+    "kind": "new",
+    "old": {
+      "start": "/",
+      "requiredPages": [],
+      "answerAnchor": null,
+      "deadEndSearch": {
+        "requiredTerms": ["defineNotificationKind("],
+        "description": "No reachable guide or reference page on the baseline site contains a working example showing how to define and send a notification (only sub-path export tables exist)."
+      }
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/notifications/define-a-notification/"],
+      "answerAnchor": "define-the-kind",
+      "answerEvidence": ["defineNotificationKind", "defineNotificationContract"]
+    }
+  },
+  {
+    "id": "g04-generated-file",
+    "group": 4,
+    "task": "Find out whether a generated file can be edited",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/quickstart/"],
+      "answerAnchor": "know-what-you-own",
+      "answerEvidence": ["[owned]", "[generated]", "[guidance]"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/concepts/ownership/"],
+      "answerAnchor": "generated-files",
+      "answerEvidence": ["[generated]", ["overwritten", "rewritten", "replaced"]]
+    }
+  },
+  {
+    "id": "g05-ai-tool",
+    "group": 5,
+    "task": "Add a tool an AI agent may call",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/ai/engine/"],
+      "answerAnchor": "tools",
+      "answerEvidence": ["defineAiTool", "createToolRegistry"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/ai/define-a-tool/"],
+      "answerAnchor": "define-the-tool",
+      "answerEvidence": ["defineAiTool", "createToolRegistry"]
+    }
+  },
+  {
+    "id": "g06-service-to-page",
+    "group": 6,
+    "task": "Add a service and call it from a page, with types",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": [
+        "/services-sdk/how-to/add-a-service/",
+        "/tutorials/live-dashboard/04-definePage-QueryIsland/"
+      ],
+      "answerAnchor": "step-2-define-the-page-and-cache-first-resource-pipeline",
+      "answerEvidence": ["definePage", ".withResource("]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/pages/build-a-page/"],
+      "answerAnchor": "load-the-service",
+      "answerEvidence": ["definePage", "createServiceClient"]
+    }
+  },
+  {
+    "id": "g07-service-client",
+    "group": 7,
+    "task": "Look up createServiceClient and its options",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/services-sdk/sdk/"],
+      "answerAnchor": "constructing-the-client-factory",
+      "answerEvidence": ["createServiceClient", "serviceName", "createQueryFactories"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/apis/call-a-service/"],
+      "answerAnchor": "options",
+      "answerEvidence": ["createServiceClient", "serviceName"]
+    }
+  },
+  {
+    "id": "g08-require-signin",
+    "group": 8,
+    "task": "Require sign-in on one procedure",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/identity-access/how-to/add-authentication/"],
+      "answerAnchor": "protect-a-plugin-api",
+      "answerEvidence": ["createAuthServiceAuthenticator", "createContractAuthorizer", "authentication: 'required'"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/auth/protect-an-operation/"],
+      "answerAnchor": "require-a-role",
+      "answerEvidence": ["authentication: 'required'", ["401", "unauthorized", "sign-in"]]
+    }
+  },
+  {
+    "id": "g09-add-column",
+    "group": 9,
+    "task": "Add a column to a model",
+    "kind": "new",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/data-persistence/how-to/database-migration/"],
+      "answerAnchor": "iterate-on-the-schema",
+      "answerEvidence": ["netscript db migrate", "netscript db generate", ".prisma"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/data/add-a-model/"],
+      "answerAnchor": "apply-the-change",
+      "answerEvidence": ["netscript db migrate", "netscript db generate"]
+    }
+  },
+  {
+    "id": "g10-install-plugin",
+    "group": 10,
+    "task": "Install a plugin and see what it added",
+    "kind": "new",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/orchestration-runtime/how-to/add-a-plugin/"],
+      "answerAnchor": "step-4-verify-the-plugin-is-registered",
+      "answerEvidence": ["netscript plugin list", "netscript plugin doctor"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/guides/plugins/install-a-plugin/"],
+      "answerAnchor": "check-the-result",
+      "answerEvidence": ["netscript plugin list", "netscript plugin doctor"]
+    }
+  },
+  {
+    "id": "g11-tutorial-screen",
+    "group": 11,
+    "task": "Build the first screen of the tutorial",
+    "kind": "new",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/tutorials/live-dashboard/01-scaffold/"],
+      "answerAnchor": "verify-your-progress",
+      "answerEvidence": ["aspire start", "deno task check", "/health"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/learn/members/01/"],
+      "answerAnchor": "check-the-result",
+      "answerEvidence": ["aspire start", "definePage"]
+    }
+  },
+  {
+    "id": "g12-agent-docs",
+    "group": 12,
+    "task": "Give a coding agent the docs of the installed version",
+    "kind": "new",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/ai/agent-tooling/"],
+      "answerAnchor": "install-into-a-project",
+      "answerEvidence": ["netscript agent init", "--host"]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/agents/"],
+      "answerAnchor": "install",
+      "answerEvidence": ["netscript agent init", "--with-docs"]
+    }
+  },
+  {
+    "id": "g13-decide-framework",
+    "group": 13,
+    "task": "Decide between NetScript and another framework",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": ["/comparisons/backend/"],
+      "answerAnchor": "choose-a-scenario",
+      "answerEvidence": ["netscript generate", "NetScript", ["order backend", "delayed payment"]]
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/why/"],
+      "answerAnchor": "when-to-choose-something-else",
+      "answerEvidence": ["--no-aspire", ["static site", "short-lived prototype", "small HTTP service"]]
+    }
+  },
+  {
+    "id": "g13-upgrade-release",
+    "group": 13,
+    "task": "Upgrade to the next release",
+    "kind": "ux-study",
+    "old": {
+      "start": "/",
+      "requiredPages": [],
+      "answerAnchor": null,
+      "deadEndSearch": {
+        "requiredTerms": ["upgrade", "release", "breaking"],
+        "excludePaths": ["upgrade-tokens-v2", "aspire"],
+        "description": "No reachable general release-upgrade guide exists on the baseline site (only design-token v2 and Aspire pages mention upgrades)."
+      }
+    },
+    "new": {
+      "start": "/",
+      "requiredPages": ["/upgrade/"],
+      "answerAnchor": "steps",
+      "answerEvidence": ["deno.json", ["breaking changes", "upgrade"]]
+    }
+  }
+]

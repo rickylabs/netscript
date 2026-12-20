@@ -1,0 +1,118 @@
+[
+  {
+    "id": "g06-q01",
+    "group": 6,
+    "question": "How do I build a server-rendered page that loads data from a service before returning HTML?",
+    "api": "changed",
+    "pages": {
+      "old": ["web-layer/builders"],
+      "new": ["guides/pages/build-a-page"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q02",
+    "group": 6,
+    "question": "How do I add a server-validated form with CSRF protection so failed submissions preserve user input?",
+    "api": "changed",
+    "pages": {
+      "old": ["web-layer/how-to/build-a-server-validated-form", "web-layer/form"],
+      "new": ["guides/pages/submit-a-form"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q03",
+    "group": 6,
+    "question": "How do I defer a slow summary section with a loading fallback and an error fallback while the rest of the page renders?",
+    "api": "changed",
+    "pages": {
+      "old": ["web-layer/defer-streaming-ui"],
+      "new": ["guides/pages/defer-a-slow-region"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q04",
+    "group": 6,
+    "question": "Which two directory conventions let a Fresh app discover browser islands and which server call mounts them?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/generated-surface", "web-layer/server", "web-layer/fresh-ui", "web-layer/interactive"],
+      "new": ["guides/pages/add-an-island"]
+    },
+    "facts": ["islands/", "(_islands)", ["fsRoutes", "fresh("]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g06-q05",
+    "group": 6,
+    "question": "How do I hydrate server-loaded data into a browser component without triggering a duplicate client request on initial render?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "web-layer/query-bridge",
+        "web-layer/query",
+        "tutorials/live-dashboard/04-definePage-QueryIsland",
+        "tutorials/storefront/06-storefront-ui"
+      ],
+      "new": ["guides/pages/add-an-island"]
+    },
+    "facts": ["QueryIsland", "clientKey", ["hydrate", "hydrated", "initialData"]],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q06",
+    "group": 6,
+    "question": "How do I bind a native desktop window to my router and hide desktop-only buttons in plain browsers?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/build-a-desktop-frontend"],
+      "new": ["guides/pages/open-a-desktop-window"]
+    },
+    "facts": ["bindDesktopRpcWindow", "DesktopOnly"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g06-q07",
+    "group": 6,
+    "question": "What updates automatically and what must I reconcile manually when I rename or move a route file in a web app?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/generated-surface", "web-layer/route"],
+      "new": ["guides/pages/build-a-page"]
+    },
+    "facts": ["appRoutes", "router.ts", "netscript generate routes", ["reconcile", "manually"]],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g06-q08",
+    "group": 6,
+    "question": "Which components stay server-only and which ship JavaScript to execute in the browser?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "web-layer",
+        "web-layer/interactive",
+        "web-layer/layers",
+        "web-layer/server",
+        "web-layer/query-bridge",
+        "web-layer/how-to/customize-fresh-ui"
+      ],
+      "new": ["guides/pages"]
+    },
+    "facts": ["islands/", "definePage", ["hydrate", "hydration"], ["server-only", "server-rendered", "server by default", "zero JavaScript"]],
+    "removed": [],
+    "compile": false
+  }
+]

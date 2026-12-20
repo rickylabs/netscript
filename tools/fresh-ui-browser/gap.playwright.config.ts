@@ -44,7 +44,12 @@ export default defineConfig({
       ),
       {
         name: `touch-light-390/${id}`,
-        testMatch: ['**/overlays.spec.ts', '**/display-motion.spec.ts', '**/resizable.spec.ts'],
+        testMatch: [
+          '**/overlays.spec.ts',
+          '**/display-motion.spec.ts',
+          '**/resizable.spec.ts',
+          '**/shop.spec.ts',
+        ],
         grep: /@touch/,
         use: {
           channel: 'chromium',

@@ -23,7 +23,7 @@ Deno.test('init --from rejects unknown starters before writing', async () => {
   await assertRejects(
     () => command.parse(['--from', 'api-only']),
     Error,
-    'Unknown starter "api-only". Available starters: shop.',
+    'Unknown starter "api-only". Available starters: shop, analytics.',
   );
 });
 

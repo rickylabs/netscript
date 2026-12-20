@@ -1,5 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img">
-<title>Wall shelf of oiled ash</title>
-<path fill="#e4e3e0" d="M0 0h800v1000H0z"/>
-<path fill="#dcc5a2" d="M96 560 H704 L724 596 H76 Z"/><rect x="76" y="596" width="648" height="20" fill="#b99b72"/><path fill="#c9c6c0" d="M76 616 H724 L700 640 H100 Z"/><rect x="150" y="386" width="34" height="190" fill="#39424a"/><rect x="184" y="406" width="26" height="170" fill="#c8452f"/><rect x="210" y="372" width="40" height="204" fill="#e9e5dc"/><rect x="250" y="394" width="24" height="182" fill="#7b8468"/><rect x="274" y="380" width="32" height="196" fill="#b59d74"/><rect x="156" y="420" width="22" height="6" fill="#f0eee9"/><rect x="218" y="396" width="24" height="4" fill="#39424a"/><rect x="218" y="404" width="24" height="4" fill="#39424a"/><rect x="280" y="410" width="20" height="6" fill="#f0eee9"/><path fill="#f3f1ec" d="M520 576 C486 548 486 470 520 448 L518 420 H566 L564 448 C598 470 598 548 564 576 Z"/><path fill="#d6d2c9" d="M542 576 H564 C598 548 598 470 564 448 L566 420 H550 C552 480 580 520 542 576 Z"/><path fill="none" stroke="#6a7350" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M540 420 C536 340 510 300 486 262"/><path fill="none" stroke="#6a7350" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="M544 420 C548 330 580 290 606 270"/><ellipse cx="486" cy="262" rx="26" ry="11" transform="rotate(-30 486 262)" fill="#7f8a61"/><ellipse cx="508" cy="306" rx="26" ry="11" transform="rotate(40 508 306)" fill="#7f8a61"/><ellipse cx="606" cy="270" rx="26" ry="11" transform="rotate(40 606 270)" fill="#7f8a61"/><ellipse cx="574" cy="306" rx="26" ry="11" transform="rotate(-30 574 306)" fill="#7f8a61"/><ellipse cx="524" cy="350" rx="26" ry="11" transform="rotate(-40 524 350)" fill="#7f8a61"/>
+  <title>Wall shelf of oiled ash</title>
+  <path fill="#e4e3e0" d="M0 0h800v1000H0z" />
+  <path fill="#dcc5a2" d="M96 560 H704 L724 596 H76 Z" />
+  <rect x="76" y="596" width="648" height="20" fill="#b99b72" />
+  <path fill="#c9c6c0" d="M76 616 H724 L700 640 H100 Z" />
+  <rect x="150" y="386" width="34" height="190" fill="#39424a" />
+  <rect x="184" y="406" width="26" height="170" fill="#c8452f" />
+  <rect x="210" y="372" width="40" height="204" fill="#e9e5dc" />
+  <rect x="250" y="394" width="24" height="182" fill="#7b8468" />
+  <rect x="274" y="380" width="32" height="196" fill="#b59d74" />
+  <rect x="156" y="420" width="22" height="6" fill="#f0eee9" />
+  <rect x="218" y="396" width="24" height="4" fill="#39424a" />
+  <rect x="218" y="404" width="24" height="4" fill="#39424a" />
+  <rect x="280" y="410" width="20" height="6" fill="#f0eee9" />
+  <path fill="#f3f1ec"
+    d="M520 576 C486 548 486 470 520 448 L518 420 H566 L564 448 C598 470 598 548 564 576 Z" />
+  <path fill="#d6d2c9"
+    d="M542 576 H564 C598 548 598 470 564 448 L566 420 H550 C552 480 580 520 542 576 Z" />
+  <path fill="none" stroke="#6a7350" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"
+    d="M540 420 C536 340 510 300 486 262" />
+  <path fill="none" stroke="#6a7350" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"
+    d="M544 420 C548 330 580 290 606 270" />
+  <ellipse cx="486" cy="262" rx="26" ry="11" transform="rotate(-30 486 262)" fill="#7f8a61" />
+  <ellipse cx="508" cy="306" rx="26" ry="11" transform="rotate(40 508 306)" fill="#7f8a61" />
+  <ellipse cx="606" cy="270" rx="26" ry="11" transform="rotate(40 606 270)" fill="#7f8a61" />
+  <ellipse cx="574" cy="306" rx="26" ry="11" transform="rotate(-30 574 306)" fill="#7f8a61" />
+  <ellipse cx="524" cy="350" rx="26" ry="11" transform="rotate(-40 524 350)" fill="#7f8a61" />
 </svg>

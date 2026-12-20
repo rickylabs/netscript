@@ -1,0 +1,64 @@
+/** The steps of a setup. A second run keeps what is there and goes on where the first one stopped. */
+export const root = new URL('../', import.meta.url);
+
+/** Run a command of the NetScript CLI in the project. */
+export async function netscript(...args: string[]): Promise<void> {
+  console.log(`\n› netscript ${args.join(' ')}`);
+  const { success, code } = await new Deno.Command(Deno.execPath(), {
+    cwd: root,
+    args: ['task', 'netscript', ...args],
+    stdin: 'null',
+  }).spawn().status;
+  if (!success) throw new Error(`Setup failed (${code}): ${args.join(' ')}`);
+}
+
+const exists = (path: string): Promise<boolean> =>
+  Deno.stat(new URL(path, root)).then(() => true, (error) => {
+    if (error instanceof Deno.errors.NotFound) return false;
+    throw error;
+  });
+
+export async function installPlugin(name: string, ...options: string[]): Promise<void> {
+  for (const folder of [name, `plugins/${name}`]) {
+    if (await exists(`${folder}/scaffold.plugin.json`)) return;
+  }
+  const install = ['plugin', 'install', name, '--name', name, '--app', '{{appName}}'];
+  await netscript(...install, '--no-samples', '--no-db', ...options);
+}
+
+/** Copy files from `starter/resources/` to their places. Your own changes to a copy stay. */
+export async function copyResources(places: Readonly<Record<string, string>>): Promise<void> {
+  for (const [resource, path] of Object.entries(places)) {
+    if (await exists(path)) continue;
+    const target = new URL(path, root);
+    await Deno.mkdir(new URL('./', target), { recursive: true });
+    await Deno.copyFile(new URL(`resources/${resource}`, import.meta.url), target);
+  }
+}
+
+/** Change a JSON file of the project. */
+export async function changeJson(
+  path: string,
+  change: (content: ReturnType<typeof JSON.parse>) => void,
+): Promise<void> {
+  const file = new URL(path, root);
+  const content = JSON.parse(await Deno.readTextFile(file));
+  change(content);
+  await Deno.writeTextFile(file, `${JSON.stringify(content, null, 2)}\n`);
+}
+
+/** Both lists in one, without repeated entries. */
+export const merged = (list: readonly string[] | undefined, ...more: string[]): string[] => [
+  ...new Set([...(list ?? []), ...more]),
+];
+
+/** Create and fill the database. The first run writes the migration, and a later one applies it. */
+export async function prepareDatabase(): Promise<void> {
+  if (await exists('database/{{dbEngine}}/migrations/migration_lock.toml')) {
+    await netscript('db', 'deploy');
+  } else {
+    await netscript('db', 'init', '--name', 'init');
+  }
+  await netscript('db', 'generate');
+  await netscript('db', 'seed');
+}

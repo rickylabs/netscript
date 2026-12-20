@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertMatch, assertStringIncludes } from '@std/assert';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { getInputProps } from '../../../../registry/components/ui/control-props.ts';
+import { Checkbox } from '../../../../registry/components/ui/checkbox.tsx';
 import { FormField } from '../../../../registry/components/ui/form-field.tsx';
 import { Input } from '../../../../registry/components/ui/input.tsx';
 import { InputGroup } from '../../../../registry/components/ui/input-group.tsx';
@@ -9,6 +10,9 @@ import { PromptInput } from '../../../../registry/components/ui/prompt-input.tsx
 import { Questionnaire } from '../../../../registry/components/ui/questionnaire.tsx';
 import { RadioGroup } from '../../../../registry/components/ui/radio-group.tsx';
 import { Search } from '../../../../registry/components/ui/search.tsx';
+import { Select } from '../../../../registry/components/ui/select.tsx';
+import { Switch } from '../../../../registry/components/ui/switch.tsx';
+import { Textarea } from '../../../../registry/components/ui/textarea.tsx';
 
 type MustBeNever<T extends never> = T;
 type _InputType = MustBeNever<Extract<{ type: number }, Parameters<typeof Input>[0]>>;
@@ -127,4 +131,17 @@ Deno.test('native forms retain destinations and the search trigger never submits
   assertMatch(html, /<button\b(?=[^>]* type="button")(?=[^>]* form="checkout")[^>]* disabled\b/);
   const prompt = render(<PromptInput action='/send' method='post' onSubmit={() => {}} />);
   assertMatch(prompt, /^<form\b(?=[^>]* action="\/send")[^>]* method="post"/);
+});
+
+Deno.test('a control with an error is invalid for screen readers', () => {
+  const controls = (error: boolean) => [
+    <Input key='input' error={error} />,
+    <Textarea key='textarea' error={error} />,
+    <Select key='select' options={[]} error={error} />,
+    <Checkbox key='checkbox' error={error}>Gift wrap</Checkbox>,
+    <Switch key='switch' error={error}>Reminders</Switch>,
+  ];
+  const native = /<(?:input|textarea|select)\b[^>]* aria-invalid="true"/;
+  for (const control of controls(true)) assertMatch(render(control), native);
+  for (const control of controls(false)) assert(!render(control).includes('aria-invalid'));
 });
