@@ -26,14 +26,15 @@ export function generateDatabaseSeed(options: DatabaseSeedOptions): string {
   const delegateName = toCamelCase(modelName);
   const body = `  const client = await db.getClient();
   try {
-    // Insert oldest first so the generic CRUD page's ID-descending default also shows recent data.
-    for (const row of createSampleRecords().toReversed()) {
-      await client.${delegateName}.upsert({
-        where: { reference: row.reference },
-        create: { ...row, createdAt: new Date(row.createdAt), updatedAt: new Date(row.updatedAt) },
-        update: {},
-      });
-    }
+    // Let the database assign IDs, including on engines with a separate identity sequence.
+    // Seed only an empty table so a rerun preserves edits and never duplicates sample rows.
+    await client.$transaction(async (tx) => {
+      if (await tx.${delegateName}.count() > 0) return;
+      const data = createSampleRecords().toReversed().map((row) => ({
+        ...row, createdAt: new Date(row.createdAt),
+      }));
+      await tx.${delegateName}.createMany({ data });
+    }, { isolationLevel: 'Serializable' });
     // Persist intent after successful writes; workers are not registered during DB CLI mode.
     const handoff = new URL('../../../.netscript/sample-seed.json', import.meta.url);
     await Deno.mkdir(new URL('./', handoff), { recursive: true });
@@ -56,7 +57,7 @@ export function generateDatabaseSeed(options: DatabaseSeedOptions): string {
         if (!(error instanceof Deno.errors.NotFound)) throw error;
       });
     }
-    console.log('✅ Seeded 40 representative ${modelName} records (existing references preserved).');
+    console.log('✅ Checked sample ${modelName} records (existing records preserved).');
   } finally {
     await db.disconnect();
   }`;

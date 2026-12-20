@@ -14,10 +14,10 @@ describe('generateDatabaseSeed', () => {
   it('generates a typed idempotent representative records for a known model', () => {
     const output = generateDatabaseSeed({ modelName: 'Product' });
 
-    assertStringIncludes(output, 'await client.product.upsert(');
-    assertStringIncludes(output, 'where: { reference: row.reference }');
+    assertStringIncludes(output, 'await tx.product.createMany(');
+    assertStringIncludes(output, 'if (await tx.product.count() > 0) return;');
     assertStringIncludes(output, "'Seed Product'");
-    assertStringIncludes(output, 'update: {}');
+    assertStringIncludes(output, 'isolationLevel: ');
     assertEquals(output.includes('$queryRaw'), false);
   });
 

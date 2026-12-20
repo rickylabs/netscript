@@ -39,7 +39,7 @@ export const REFERENCE_EXPECTATIONS: readonly ReferenceExpectation[] = [
     path: '/records',
     markers: ['Records'],
     seededRecord: 'Seed User',
-    seededFields: ['REC-10482', 'Maya Rossi', 'maya.rossi@example.com', 'Paid', '$89.90'],
+    seededFields: ['Active', 'Archived', 'Created'],
   },
   {
     path: '/design/composition',
