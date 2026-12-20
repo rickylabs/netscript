@@ -12,6 +12,8 @@ import {
   mintMcpAppInvocationGrant,
 } from '@netscript/fresh/ai/sandbox';
 import { invokeAuthorizedMcpTool } from '../../../../../../../fresh-ui/registry/islands/McpAppFrameIsland.tsx';
+import { DenoGeneratedSourceFormatter } from '../../../../../kernel/adapters/runtime/process/deno-generated-source-formatter.ts';
+import { DenoProcess } from '../../../../../kernel/adapters/runtime/process/deno-process.ts';
 import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../../../../kernel/adapters/scaffold/memory-fs.ts';
 import { FreshUiTokenEngine } from '../../../../../kernel/adapters/tokens/fresh-ui-token-engine.ts';
@@ -141,7 +143,8 @@ Deno.test('netscript tokens build emits guest-tokens.css and 76-key mcp-ui-style
   await fs.createDir(`${appRoot}/routes`);
 
   const logs: string[] = [];
-  const tokenEngine = new FreshUiTokenEngine();
+  const formatter = new DenoGeneratedSourceFormatter(new DenoProcess());
+  const tokenEngine = new FreshUiTokenEngine(formatter);
   const command = createTokensCommand({
     fs,
     tokenEngine,
@@ -159,6 +162,20 @@ Deno.test('netscript tokens build emits guest-tokens.css and 76-key mcp-ui-style
   }
   const guestCss = await fs.readFile(`${appRoot}/assets/guest-tokens.css`);
   assertStringIncludes(guestCss, '--ns-bg');
+  const existingCss = await fs.readFile(`${appRoot}/assets/tokens.css`);
+  const brand = await tokenEngine.generateBrandTheme({
+    existingCss,
+    preset: 'studio-utility',
+    primary: '#a33b19',
+    gray: 'sand',
+    ground: 'paper',
+    body: 'dm-sans',
+    heading: 'instrument-sans',
+  });
+  // A generated project checks formatting immediately after setup, including the brand block.
+  for (const sheet of [guestCss, existingCss, brand.css]) {
+    assertEquals(await formatter.formatContent('tokens.css', sheet), sheet);
+  }
   const mcpStyles = JSON.parse(await fs.readFile(`${appRoot}/assets/mcp-ui-styles.json`));
   const presetStyles = mcpStyles.presets['studio-utility'];
   assertEquals(Object.keys(presetStyles.light).length, MCP_UI_STYLE_VARIABLE_KEYS.length);
