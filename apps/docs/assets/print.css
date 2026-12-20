@@ -21,6 +21,10 @@
     max-width: none;
   }
 
+  body {
+    background: none;
+  }
+
   main {
     padding: 0;
   }
@@ -32,6 +36,22 @@
   details::details-content {
     block-size: auto;
     content-visibility: visible;
+  }
+
+  /* A printer leaves out fills, and with them the white number on black. */
+  .docs-step__number {
+    width: auto;
+    background: none;
+    color: inherit;
+  }
+
+  .docs-step__number::before,
+  .docs-step__number::after {
+    content: none;
+  }
+
+  .docs-code__name > span > span {
+    display: inline;
   }
 
   .docs-code .ns-code__content pre {

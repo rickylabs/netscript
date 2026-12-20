@@ -36,7 +36,8 @@ body {
   font-weight: var(--ns-weight-heading);
 }
 
-:is(nav, footer, .docs-folders, .docs-menu__groups, .docs-page-list) :is(ul, ol) {
+:is(nav, footer, .docs-folders, .docs-menu__groups) :is(ul, ol),
+.docs-page-list {
   list-style: none;
 }
 
