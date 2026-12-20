@@ -1,5 +1,11 @@
 import type { ComponentType } from 'preact';
-import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, type PresetCatalog } from './catalog.ts';
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  DEFAULT_ICON_LIBRARY,
+  DEFAULT_PRESET,
+  type PresetCatalog,
+  STYLE_SETTINGS,
+} from './catalog.ts';
 
 /** A lazily imported preview module: a component example or an Acme screen. */
 export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
@@ -10,11 +16,9 @@ interface PreviewState {
   scheme: string;
   icons: string;
   component: string;
-  /** The reader's own color, or an empty string for the color of the theme. */
-  primary: string;
-  /** The reader's color for dark mode, or an empty string. */
-  primaryDark: string;
-  /** The stylesheet of these colors, from the builder. A page opened on its own computes it. */
+  /** The reader's own colors, gray and page. */
+  settings: ThemeSettings;
+  /** The stylesheet of these settings, from the builder. A page opened on its own computes it. */
   brandCss?: string;
 }
 
@@ -53,8 +57,13 @@ export async function start(
     scheme: query.get('scheme') ?? initialScheme(embedded),
     icons: query.get('icons') ?? DEFAULT_ICON_LIBRARY,
     component: initial,
-    primary: query.get('primary') ?? '',
-    primaryDark: query.get('primaryDark') ?? '',
+    settings: Object.fromEntries(
+      STYLE_SETTINGS.flatMap((name) => {
+        // Links from before the theme codes have another name for the second color.
+        const value = query.get(name) ?? (name === 'primary-dark' ? query.get('primaryDark') : '');
+        return value ? [[name, value]] : [];
+      }),
+    ),
   };
   const resize = (): void => {
     if (!embedded) return;
@@ -75,7 +84,7 @@ export async function start(
     return () => live.show(mount, view, icons, component === finished);
   };
   const paint = async (): Promise<void> => {
-    const { theme, scheme, icons, component, primary, primaryDark, brandCss } = state;
+    const { theme, scheme, icons, component, settings, brandCss } = state;
     const catalog = await presets;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
@@ -87,8 +96,8 @@ export async function start(
       ? await load(component, icons).catch((error) => void (failure = error))
       : undefined;
     const override = brandCss ??
-      (primary || primaryDark
-        ? (await (await import('./brand.ts')).brandTheme(preset.id, { primary, primaryDark })).css
+      (Object.keys(settings).length
+        ? (await (await import('./brand.ts')).brandTheme(preset.id, settings)).css
         : '');
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     if (stylesheet.href !== href || !stylesheet.sheet) {

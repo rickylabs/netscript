@@ -20,7 +20,7 @@ export const aiInteractionFixtures: readonly ContractRenderFixture[] = [
         label='Conversation'
         followEnd={followEnd}
         endThreshold={1}
-        style={{ height: 320 }}
+        style={{ height: '320px' }}
       >
         <MessageScroller.Item>
           <a href='#source'>Source</a>

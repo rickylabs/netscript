@@ -13,14 +13,21 @@ export function RankedList({ title, what, measure, rows, none }: List) {
         rows={rows}
         getRowKey={({ id }) => id}
         columns={[
-          { key: 'name', label: what, cell: ({ name }) => <span class='report-name'>{name}</span> },
+          {
+            key: 'name',
+            label: what,
+            cell: ({ name, href }) =>
+              href
+                ? <a class='report-name' href={href}>{name}</a>
+                : <span class='report-name'>{name}</span>,
+          },
           { key: 'value', label: measure, align: 'end', cell: ({ value }) => value },
           {
             key: 'share',
             label: 'Share',
             align: 'end',
-            class: 'report-share',
-            headerClass: 'report-share',
+            class: 'report-wide',
+            headerClass: 'report-wide',
             cell: ({ share }) => share,
           },
           { key: 'change', label: 'Change', align: 'end', cell: ({ change }) => change },

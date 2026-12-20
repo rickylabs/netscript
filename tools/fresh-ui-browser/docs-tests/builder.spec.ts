@@ -90,19 +90,21 @@ test('a lock keeps its value through another theme and shuffle', async ({ page }
     expect(before).toContain(`.primary-${own.slice(1)}`);
   }
   // With every part locked, shuffle says why nothing changes.
-  for (const name of ['theme', 'primary-dark', 'icons']) {
+  for (const name of ['theme', 'primary-dark', 'gray', 'tint', 'ground', 'icons']) {
     await openRow(page, name);
     await row(page, name).hover();
     await page.locator(`[data-lock="${name}"]`).click();
   }
   await shuffle.click();
   await expect(page.locator('[data-builder-status]')).toHaveText(
-    'The locks leave nothing for shuffle to change.',
+    'Shuffle found nothing to change with these locks.',
   );
   await expect(code(page)).toHaveValue(before);
   // A closed group says what is locked in it.
   await expect(page.locator('[data-group-count="theme"]')).toHaveText('1 locked');
-  await expect(page.locator('[data-group-count="color"]')).toHaveText('1 changed, 2 locked');
+  await expect(page.locator('[data-group-count="color"]')).toHaveText(
+    /^\d changed, 5 locked$/,
+  );
 });
 
 test('a lock also holds against an own color, another theme id and an earlier code', async ({ page }) => {
@@ -350,7 +352,7 @@ test('every pair of colors can be listed without an own color', async ({ page })
   );
   expect(ratios.length).toBeGreaterThan(10);
   await expect(list.locator('[data-pairs-title]')).toHaveText(
-    /^All \d+ color pairs have enough contrast$/,
+    /^All \d+ checked color pairs have enough contrast$/,
   );
   await expect(list.locator('> summary > .ns-glyph')).toBeVisible();
   for (const [ratio, minimum] of ratios) expect(ratio).toBeGreaterThanOrEqual(minimum);
@@ -584,3 +586,191 @@ test(
     expect(controls.filter(({ width, height }) => width < least || height < least)).toEqual([]);
   },
 );
+
+/** The color of the page that the preview shows, or a page that is open on its own. */
+const ground = (root: ReturnType<typeof preview>) =>
+  root.evaluate((html) => getComputedStyle(html).getPropertyValue('--ns-bg').trim());
+const header = (page: Page) => page.locator('[data-group-values="color"]').first();
+
+test('gray, tint and page change the preview, the code and the page of its own', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-cloud');
+  const before = await ground(preview(page));
+  await pick(page, 'gray', 'sand');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.gray-sand');
+  await expect(row(page, 'gray').locator('[data-current="gray"]')).toHaveText('Sand');
+  await expect.poll(() => ground(preview(page))).not.toBe(before);
+  await pick(page, 'tint', 'high');
+  await pick(page, 'ground', 'deep');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.gray-sand.tint-high.ground-deep');
+  await expect(header(page)).toHaveText('Sand gray, High tint, Deep page');
+  await expect(row(page, 'ground')).toContainText(
+    /The darkest page, with (slightly )?lighter cards\./,
+  );
+  await expect(page.locator('[data-pairs-title]')).toContainText('have enough contrast');
+  const after = await ground(preview(page));
+
+  // The shared link opens the same look, and so does the page without the builder.
+  const full = await page.locator('[data-full-page]').getAttribute('href');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await expect(page.locator('input[name="gray"]:checked')).toHaveValue('sand');
+  await expect(header(page)).toHaveText('Sand gray, High tint, Deep page');
+  await expect.poll(() => ground(preview(page))).toBe(after);
+  await page.goto(full!);
+  await expect.poll(() => ground(page.locator('html'))).toBe(after);
+});
+
+test('every move of one press on the hue slider is one step', async ({ page }) => {
+  await openRow(page, 'gray');
+  const slider = page.getByRole('slider', { name: 'Gray: own hue in degrees' });
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const at = (share: number) => [box.x + box.width * share, box.y + box.height / 2] as const;
+  await page.mouse.move(...at(0.2));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.3));
+  await expect(code(page)).toHaveValue(/gray-hue-\d+$/);
+  const first = await code(page).inputValue();
+  await page.mouse.move(...at(0.6));
+  await page.mouse.up();
+  await expect(code(page)).not.toHaveValue(first);
+  const degrees = await slider.inputValue();
+  expect(Math.abs(Number(degrees) - 0.6 * 359)).toBeLessThan(8);
+  await expect(code(page)).toHaveValue(`ns2_studio-utility.gray-hue-${degrees}`);
+  await expect(row(page, 'gray').locator('[data-current="gray"]')).toHaveText(`Hue ${degrees}`);
+  await expect(row(page, 'gray').locator('[data-hue-value]')).toHaveText(`${degrees}°`);
+  await expect(page.locator('input[name="gray"]:checked')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().click();
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  await expect(header(page)).toHaveText('Theme default');
+});
+
+test('another action right after a move of the hue slider keeps both in their order', async ({ page }) => {
+  await openRow(page, 'gray');
+  const slider = page.locator('[data-gray-hue]');
+  const undo = page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first();
+  /** Move the slider and do something else before the look follows. */
+  const moveThen = (value: string, selector: string) =>
+    slider.evaluate((input: HTMLInputElement, [value, selector]) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector<HTMLElement>(selector)!.click();
+    }, [value, selector]);
+  await moveThen('15', 'input[name="gray"][value="sand"]');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.gray-sand');
+  // Longer than the slider waits.
+  await page.waitForTimeout(300);
+  await expect(code(page)).toHaveValue('ns2_studio-utility.gray-sand');
+  await moveThen('30', 'input[name="ground"][value="deep"]');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.gray-hue-30.ground-deep');
+  await undo.click();
+  await expect(code(page)).toHaveValue('ns2_studio-utility.gray-hue-30');
+  await moveThen('60', '[data-undo]');
+  await page.waitForTimeout(300);
+  await expect(code(page)).toHaveValue('ns2_studio-utility.gray-hue-30');
+});
+
+test('every press of an arrow key on the hue slider is one step', async ({ page }) => {
+  await pick(page, 'gray', 'mist');
+  const slider = page.locator('[data-gray-hue]');
+  // The slider follows the named gray before the first press.
+  await expect(slider).toHaveValue('200');
+  await slider.focus();
+  for (const hue of [201, 202, 203]) {
+    await slider.press('ArrowRight');
+    await expect(code(page)).toHaveValue(`ns2_studio-utility.gray-hue-${hue}`);
+  }
+  await slider.press('Control+z');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.gray-hue-202');
+  await slider.press('Control+z');
+  await expect(code(page)).toHaveValue('ns2_studio-utility.gray-hue-201');
+});
+
+test('a tint and a page change the preview in the direction that their names say', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  const color = async (): Promise<{ sum: number; spread: number }> => {
+    const hex = await ground(preview(page));
+    const parts = await page.evaluate((value) => {
+      const canvas = new OffscreenCanvas(1, 1).getContext('2d')!;
+      canvas.fillStyle = value;
+      canvas.fillRect(0, 0, 1, 1);
+      return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    }, hex);
+    return {
+      sum: parts.reduce((total, part) => total + part, 0),
+      spread: Math.max(...parts) - Math.min(...parts),
+    };
+  };
+  const after = async (name: string, value: string) => {
+    const before = await ground(preview(page));
+    await pick(page, name, value);
+    await expect.poll(() => ground(preview(page))).not.toBe(before);
+    return await color();
+  };
+  const sand = await after('gray', 'sand');
+  const high = await after('tint', 'high');
+  const low = await after('tint', 'low');
+  expect(high.spread).toBeGreaterThan(sand.spread);
+  expect(low.spread).toBeLessThan(sand.spread);
+  const deep = await after('ground', 'deep');
+  const white = await after('ground', 'white');
+  expect(deep.sum).toBeLessThan(white.sum);
+  const dark = await page.locator('html').getAttribute('data-scheme') === 'dark';
+  if (dark) expect(white.sum).toBeLessThan(3 * 40);
+  else expect(white.sum).toBeGreaterThan(3 * 250);
+});
+
+test('the words about a page fit the mode, and an older link keeps its dark color', async ({ page }) => {
+  const scheme = await page.locator('html').getAttribute('data-scheme');
+  await pick(page, 'ground', 'paper');
+  await expect(row(page, 'ground')).toContainText(
+    scheme === 'dark'
+      ? 'In dark mode the same as White.'
+      : 'Page and cards in the same light gray.',
+  );
+  const url = new URL((await page.locator('[data-full-page]').getAttribute('href'))!, page.url());
+  url.search = '?theme=studio-cloud&scheme=dark&primary=%232563eb&primaryDark=%23ff0000';
+  await page.goto(url.href);
+  await expect.poll(() =>
+    page.locator('html').evaluate((html) =>
+      getComputedStyle(html).getPropertyValue('--ns-primary').trim()
+    )
+  ).toMatch(/#ff0000|oklch\(62\.7/);
+});
+
+test('the slider follows the gray that shows, and a tint needs a gray with a color', async ({ page }) => {
+  const hint = page.locator('[data-no-tint]');
+  const slider = page.locator('[data-gray-hue]');
+  await pick(page, 'gray', 'mist');
+  await expect(slider).toHaveValue('200');
+  await pick(page, 'tint', 'high');
+  await expect(hint).toBeHidden();
+  await pick(page, 'gray', 'neutral');
+  await expect(slider).toHaveValue('200');
+  await openRow(page, 'tint');
+  await expect(hint).toBeVisible();
+});
+
+test('a locked gray goes along into another theme', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'gray');
+  await row(page, 'gray').hover();
+  await page.getByRole('button', { name: 'Lock: Gray', exact: true }).click();
+  await pick(page, 'theme', 'studio-signal');
+  await expect(code(page)).toHaveValue('ns2_studio-signal.gray-slate.tint-high');
+  await expect(header(page)).toHaveText('Slate gray, High tint');
+});
+
+test('a locked tint keeps the strength that its row shows', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  for (const [name, title] of [['gray', 'Gray'], ['tint', 'Tint of the gray']]) {
+    await openRow(page, name);
+    await row(page, name).hover();
+    await page.getByRole('button', { name: `Lock: ${title}`, exact: true }).click();
+  }
+  await expect(row(page, 'tint').locator('[data-current="tint"]')).toHaveText('Medium');
+  await pick(page, 'theme', 'studio-signal');
+  await expect(code(page)).toHaveValue('ns2_studio-signal.gray-slate');
+  await expect(row(page, 'tint').locator('[data-current="tint"]')).toHaveText('Medium');
+});

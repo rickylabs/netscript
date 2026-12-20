@@ -1,7 +1,10 @@
 import { Command } from '@cliffy/command';
 import {
   applyBrandTheme,
+  parseBrandGrayPreset,
+  parseBrandGroundPreset,
   parseBrandRadiusPreset,
+  parseBrandTintPreset,
 } from '../../../../kernel/application/tokens/apply-brand-theme.ts';
 import type { UiRegistryDependencies } from '../../../../kernel/application/ui/v2/registry-client.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
@@ -17,6 +20,9 @@ export interface UiThemeCommandDependencies {
 interface UiThemeCommandOptions {
   readonly primary?: string;
   readonly primaryDark?: string;
+  readonly gray?: string;
+  readonly tint?: string;
+  readonly ground?: string;
   readonly radius?: string;
   readonly font?: string;
   readonly reset?: boolean;
@@ -26,13 +32,13 @@ interface UiThemeCommandOptions {
   readonly json?: boolean;
 }
 
-/** Create the public `ui:theme` command, which writes the brand settings of an app. */
+/** Create the public `ui:theme` command, which writes the brand and surface settings of an app. */
 export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   const print = dependencies.print ?? outputText;
   return new Command()
     .name('ui:theme')
     .description(
-      'Set the brand color, corner radius and font of an app, with a WCAG AA contrast check',
+      'Set the brand color, surface gray, tint, ground, corner radius and font of an app, with a WCAG AA contrast check',
     )
     .option(
       '--primary <color:string>',
@@ -41,6 +47,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
     .option(
       '--primary-dark <color:string>',
       'Brand color in dark mode (default: --primary, made lighter if it is hard to see there)',
+    )
+    .option(
+      '--gray <family:string>',
+      'Neutral gray family (neutral, slate, zinc, stone, sand, mauve, olive, mist, rose) or hue-0 to hue-359',
+    )
+    .option('--tint <level:string>', 'Gray tint strength (low, medium, or high)')
+    .option(
+      '--ground <preset:string>',
+      'How light the page and the cards are (white, soft, tinted, paper, or deep)',
     )
     .option('--radius <scale:string>', 'Corner radius scale (sharp, default, or soft)')
     .option('--font <family:string>', 'Brand sans-serif font family or CSS stack')
@@ -58,6 +73,11 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
         projectRoot: options.projectRoot,
         app: options.app,
       });
+      const gray = options.gray !== undefined ? parseBrandGrayPreset(options.gray) : undefined;
+      const tint = options.tint !== undefined ? parseBrandTintPreset(options.tint) : undefined;
+      const ground = options.ground !== undefined
+        ? parseBrandGroundPreset(options.ground)
+        : undefined;
       const radius = options.radius !== undefined
         ? parseBrandRadiusPreset(options.radius)
         : undefined;
@@ -66,6 +86,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           root,
           primary: options.primary,
           primaryDark: options.primaryDark,
+          gray,
+          tint,
+          ground,
           radius,
           font: options.font,
           reset: options.reset,
@@ -90,6 +113,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               lightPrimaryFg: result.brand.lightPrimaryFg,
               darkPrimary: result.brand.darkPrimary,
               darkPrimaryFg: result.brand.darkPrimaryFg,
+              gray: result.brand.gray,
+              tint: result.brand.tint,
+              ground: result.brand.ground,
               radius: result.brand.radius,
               font: result.brand.font,
               adjustments: result.brand.adjustments,
@@ -138,6 +164,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
           `  replaced: the earlier brand settings in ${result.target}. They had no record in components.json. To keep them, run the command again with all settings.`,
         );
       }
+      if (result.brand.gray) print(`  gray: ${result.brand.gray}`);
+      if (result.brand.tint) print(`  tint: ${result.brand.tint}`);
+      if (result.brand.ground) print(`  ground: ${result.brand.ground}`);
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
       print(

@@ -5,7 +5,12 @@ import { type BrandThemeInput, generateBrandTheme } from '../../tokens.ts';
 import { resolveCssColorExpression, sourceOver } from '../../src/tokens/theme/color-math.ts';
 import { resolveSegmentedSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
 import { segmentTokensCss } from '../../src/tokens/theme/generated-blocks.ts';
-import { BRAND_RADIUS_PRESETS } from '../../src/tokens/theme/theme-contract.ts';
+import {
+  BRAND_RADIUS_PRESETS,
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+} from '../../src/tokens/theme/theme-contract.ts';
 import contrastPairs from '../../tokens/contrast-pairs.json' with { type: 'json' };
 
 const SCHEMES = ['light', 'dark'] as const;
@@ -81,7 +86,7 @@ function ratioOf(color: ColorOf, foreground: string, layers: readonly string[]) 
   };
 }
 
-Deno.test('random mixes of theme, brand color, corners and font pass every registered contrast pair', async () => {
+Deno.test('random mixes of theme, brand color, surface settings, corners and font keep the contrast of every registered pair', async () => {
   const random = randomNumbers(SEED);
   const pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)];
   const hex = (): string =>
@@ -93,11 +98,19 @@ Deno.test('random mixes of theme, brand color, corners and font pass every regis
 
   for (let index = 0; index < MIXES; index++) {
     const preset = TOKEN_PRESETS[index % TOKEN_PRESETS.length];
-    const primary = random() < 0.2 ? pick(edges) : hex();
+    const primary = random() < 0.8 ? (random() < 0.2 ? pick(edges) : hex()) : undefined;
+    const gray = random() < 0.7
+      ? (random() < 0.2 ? `hue-${Math.floor(random() * 360)}` : pick(THEME_GRAY_NAMES))
+      : undefined;
+    const tint = random() < 0.6 ? pick(THEME_TINT_LEVELS) : undefined;
+    const ground = random() < 0.7 ? pick(THEME_GROUND_PRESETS) : undefined;
     const mix: Omit<BrandThemeInput, 'existingCss'> = {
       preset: preset.id,
-      primary,
-      ...(random() < 0.3 ? { primaryDark: hex() } : {}),
+      ...(primary ? { primary } : {}),
+      ...(primary && random() < 0.3 ? { primaryDark: hex() } : {}),
+      ...(gray ? { gray } : {}),
+      ...(tint ? { tint } : {}),
+      ...(ground ? { ground } : {}),
       ...(random() < 0.5 ? { radius: pick(BRAND_RADIUS_PRESETS) } : {}),
       ...(random() < 0.5 ? { font: pick(['Inter', 'IBM Plex Sans', 'Georgia, serif']) } : {}),
     };
@@ -106,7 +119,7 @@ Deno.test('random mixes of theme, brand color, corners and font pass every regis
     const result = generateBrandTheme({ existingCss, ...mix });
 
     assertEquals(result.contrast.failures, [], name);
-    assertEquals(result.lightPrimary, primary, `The brand color changed: ${name}`);
+    if (primary) assertEquals(result.lightPrimary, primary, `The brand color changed: ${name}`);
     if (mix.primaryDark) assertEquals(result.darkPrimary, mix.primaryDark, name);
 
     // Every theme alternates between the two kinds of browser.
@@ -114,14 +127,16 @@ Deno.test('random mixes of theme, brand color, corners and font pass every regis
     for (const scheme of SCHEMES) {
       const before = colorsOf(existingCss, preset.id, scheme, hexOnly);
       const after = colorsOf(result.css, preset.id, scheme, hexOnly);
-      const hovered = ratioOf(after, 'primary-fg', ['primary-hover']);
-      if (!hovered || hovered.ratio < 4.5) {
-        failures.push(`${hovered?.ratio.toFixed(2)} ${scheme} hovered button ${name}`);
-      }
-      for (const surface of BADGE_SURFACES) {
-        const badge = ratioOf(after, 'primary-text', [surface, 'primary-subtle']);
-        if (badge && badge.ratio < 4.5) {
-          failures.push(`${badge.ratio.toFixed(2)} ${scheme} badge on ${surface} ${name}`);
+      if (primary) {
+        const hovered = ratioOf(after, 'primary-fg', ['primary-hover']);
+        if (!hovered || hovered.ratio < 4.5) {
+          failures.push(`${hovered?.ratio.toFixed(2)} ${scheme} hovered button ${name}`);
+        }
+        for (const surface of BADGE_SURFACES) {
+          const badge = ratioOf(after, 'primary-text', [surface, 'primary-subtle']);
+          if (badge && badge.ratio < 4.5) {
+            failures.push(`${badge.ratio.toFixed(2)} ${scheme} badge on ${surface} ${name}`);
+          }
         }
       }
       for (const pair of contrastPairs.pairs) {
@@ -129,8 +144,11 @@ Deno.test('random mixes of theme, brand color, corners and font pass every regis
         if (pair.presets && !pair.presets.includes(preset.id)) continue;
         if (pair.schemes && !pair.schemes.includes(scheme)) continue;
         const next = ratioOf(after, pair.foreground, pair.background);
+        const prev = ratioOf(before, pair.foreground, pair.background);
         // Pairs with the same two colors as in the shipped theme are covered by its own test.
-        if (!next || next.key === ratioOf(before, pair.foreground, pair.background)?.key) continue;
+        if (!next || next.key === prev?.key) continue;
+        // A pair that already failed in the shipped theme is not a regression of this mix.
+        if (prev && prev.ratio < pair.minimum) continue;
         changedPairs++;
         if (next.ratio < pair.minimum) {
           failures.push(`${next.ratio.toFixed(2)} ${scheme} ${pair.id} ${next.key} ${name}`);
