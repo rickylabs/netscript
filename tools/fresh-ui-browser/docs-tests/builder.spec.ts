@@ -690,11 +690,13 @@ test('a brand color that looks like an error gets another error color with one p
   await openRow(page, 'primary');
   const field = page.locator('[data-color-field="primary"]');
   const note = page.locator('[data-errors-close]');
-  await field.fill('#2563eb');
-  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-2563eb');
+  await field.fill('#0369a1');
+  await field.press('Enter');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-0369a1');
   await expect(page.locator('[data-pairs-title]')).toContainText('have enough contrast');
   await expect(note).toBeHidden();
   await field.fill('#dc2626');
+  await field.press('Enter');
   await expect(note).toBeVisible();
   await note.getByRole('button').click();
   await expect(code(page)).toHaveValue(
