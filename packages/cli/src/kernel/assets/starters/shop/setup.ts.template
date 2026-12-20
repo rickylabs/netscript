@@ -1,80 +1,76 @@
-/** Install the plugins, wire the app-owned resources and seed the database. See README.md. */
-import { provisionAssistantStreams } from '../ai/assistant/stream-secret.ts';
+/** Install the plugins, add the background work and fill the database. See README.md. */
 import { fileURLToPath } from 'node:url';
+import { provisionAssistantStreams } from '../ai/assistant/stream-secret.ts';
+import {
+  changeJson,
+  copyResources,
+  installPlugin,
+  merged,
+  netscript,
+  prepareDatabase,
+  root,
+} from './steps.ts';
 
-const root = new URL('../', import.meta.url);
-const run = async (...args: string[]) => {
-  console.log(`\n› netscript ${args.join(' ')}`);
-  const result = await new Deno.Command(Deno.execPath(), {
-    cwd: root, args: ['task', 'netscript', ...args], stdin: 'null',
-  }).spawn().status;
-  if (!result.success) throw new Error(`Setup failed (${result.code}): ${args.join(' ')}`);
-};
+await installPlugin('streams');
+await installPlugin('workers', '--plugin-refs', 'streams,sagas-api', '--service-refs', 'shop');
+await installPlugin(
+  'sagas',
+  '--plugin-refs',
+  'streams',
+  '--service-refs',
+  'shop',
+  '--saga-store-backend',
+  'kv',
+);
+await installPlugin('triggers', '--plugin-refs', 'workers-api,streams');
+await installPlugin('ai');
 
-for (const [kind, refs] of [
-  ['streams', ''], ['workers', 'streams,sagas-api'], ['sagas', 'streams'], ['triggers', 'workers-api,streams'], ['ai', ''],
-] as const) {
-  let installed = false;
-  for (const directory of [`plugins/${kind}`, kind]) {
-    try { installed ||= (await Deno.stat(new URL(`${directory}/scaffold.plugin.json`, root))).isFile; }
-    catch (error) { if (!(error instanceof Deno.errors.NotFound)) throw error; }
-  }
-  if (installed) continue;
-  const args = ['plugin', 'install', kind, '--name', kind, '--app', '{{appName}}', '--no-samples', '--no-db'];
-  if (refs) args.push('--plugin-refs', refs);
-  if (kind === 'workers' || kind === 'sagas') args.push('--service-refs', 'shop');
-  if (kind === 'sagas') args.push('--saga-store-backend', 'kv');
-  await run(...args);
-}
+await copyResources({
+  'services.ts': 'workers/services.ts',
+  'checkout.ts': 'workers/jobs/checkout.ts',
+  'fulfil-order.ts': 'workers/jobs/fulfil-order.ts',
+  'checkout-saga.ts': 'sagas/checkout/checkout-saga.ts',
+  'checkout.config.ts': 'sagas/checkout/checkout.config.ts',
+  'order-saga.ts': 'sagas/order-fulfilment/order-saga.ts',
+  'order.config.ts': 'sagas/order-fulfilment/order.config.ts',
+  'order-webhook.ts': 'triggers/order-webhook.ts',
+  'unfinished-checkouts.ts': 'triggers/unfinished-checkouts.ts',
+});
 
-// These are app-owned resources, installed through the ordinary manifest/registry pipeline.
-for (const [source, destination] of [
-  ['services.ts', 'workers/services.ts'],
-  ['checkout.ts', 'workers/jobs/checkout.ts'],
-  ['fulfil-order.ts', 'workers/jobs/fulfil-order.ts'],
-  ['checkout-saga.ts', 'sagas/checkout/checkout-saga.ts'],
-  ['checkout.config.ts', 'sagas/checkout/checkout.config.ts'],
-  ['order-saga.ts', 'sagas/order-fulfilment/order-saga.ts'],
-  ['order.config.ts', 'sagas/order-fulfilment/order.config.ts'],
-  ['order-webhook.ts', 'triggers/order-webhook.ts'],
-  ['unfinished-checkouts.ts', 'triggers/unfinished-checkouts.ts'],
-] as const) {
-  const target = new URL(destination, root);
-  await Deno.mkdir(new URL('./', target), { recursive: true });
-  try {
-    await Deno.writeTextFile(target, await Deno.readTextFile(new URL(`resources/${source}`, import.meta.url)), { createNew: true });
-  } catch (error) { if (!(error instanceof Deno.errors.AlreadyExists)) throw error; }
-}
-
-// Persist the public record-feed consumer so subsequent plugin installs retain this edge.
-for (const path of ['plugins/streams/scaffold.plugin.json', 'streams/scaffold.plugin.json']) {
-  const file = new URL(path, root);
-  let text: string;
-  try { text = await Deno.readTextFile(file); }
-  catch (error) { if (error instanceof Deno.errors.NotFound) continue; throw error; }
-  const manifest = JSON.parse(text);
+// The streams plugin keeps its link to the shop when another plugin is installed later.
+await changeJson('streams/scaffold.plugin.json', (manifest) => {
   manifest.linking ??= {};
   manifest.linking.consumers ??= {};
-  manifest.linking.consumers.services = [...new Set([...(manifest.linking.consumers.services ?? []), 'shop'])];
-  await Deno.writeTextFile(file, JSON.stringify(manifest, null, 2) + '\n');
-}
-const settingsFile = new URL('appsettings.json', root);
-const settings = JSON.parse(await Deno.readTextFile(settingsFile));
-settings.NetScript.Services.shop.PluginReferences = [...new Set([...(settings.NetScript.Services.shop.PluginReferences ?? []), 'streams'])];
-// Keep the ordinary streams resource identity and references, adding native per-prefix auth.
-settings.NetScript.Plugins.streams.InstalledFrom ??= settings.NetScript.Plugins.streams.Entrypoint;
-settings.NetScript.Plugins.streams.Workdir = '.';
-settings.NetScript.Plugins.streams.Entrypoint = './ai/assistant/streams-host.ts';
-settings.NetScript.Plugins.streams.Permissions = [...new Set([...(settings.NetScript.Plugins.streams.Permissions ?? []), '--allow-net', '--allow-env', '--allow-read', '--allow-write', '--allow-sys', '--allow-ffi'])];
-await Deno.writeTextFile(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+  manifest.linking.consumers.services = merged(manifest.linking.consumers.services, 'shop');
+});
+
+await changeJson(
+  'appsettings.json',
+  ({ NetScript: { Services: { shop }, Plugins: { streams } } }) => {
+    shop.PluginReferences = merged(shop.PluginReferences, 'streams');
+    // The streams run with a host of the app, which keeps the conversations of the assistant private.
+    streams.InstalledFrom ??= streams.Entrypoint;
+    streams.Workdir = '.';
+    streams.Entrypoint = './ai/assistant/streams-host.ts';
+    streams.Permissions = merged(
+      streams.Permissions,
+      '--allow-net',
+      '--allow-env',
+      '--allow-read',
+      '--allow-write',
+      '--allow-sys',
+      '--allow-ffi',
+    );
+  },
+);
 await provisionAssistantStreams(fileURLToPath(root));
+
 for (const component of ['markdown', 'prompt-input', 'tool-call-card']) {
-  await run('ui:add', component, '--app', '{{appName}}');
+  await netscript('ui:add', component, '--app', '{{appName}}');
 }
-await run('generate', 'plugins');
-await run('generate', 'aspire');
-// Database lifecycle uses the same supported CLI and needs no hand-written connection strings.
-await run('db', 'init', '--name', 'init');
-await run('db', 'generate');
-await run('db', 'seed');
-console.log('\nThe app is ready. Run deno task aspire:start, then open the web app URL shown by Aspire.');
+await netscript('generate', 'plugins');
+await netscript('generate', 'aspire');
+await prepareDatabase();
+console.log(
+  '\nThe app is ready. Run deno task aspire:start, then open the web app URL shown by Aspire.',
+);

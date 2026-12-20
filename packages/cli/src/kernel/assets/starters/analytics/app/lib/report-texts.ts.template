@@ -1,0 +1,149 @@
+/** The words and numbers of a report. */
+import type {
+  DeviceKind,
+  OverviewReport,
+} from '../../../contracts/versions/v1/analytics.contract.ts';
+import { type Change, changeOf, type Figure, figure } from './figures.ts';
+
+/** A length of time, such as "1m 42s". */
+function durationText(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds % 60);
+  return minutes > 0 ? `${minutes}m ${rest}s` : `${rest}s`;
+}
+
+/** The four numbers on top of the overview. */
+export function overviewFigures(report: OverviewReport, locale?: string): Figure[] {
+  const { days } = report;
+  const number = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 });
+  const texts = {
+    none: 'No visits in this period',
+    noneBefore: days === 1 ? 'None yesterday' : `None in the ${days} days before`,
+    locale,
+  };
+  const show = (value: number) => number.format(value);
+  return [
+    figure('Visitors', report.dailyVisitors, { ...texts, show }),
+    figure('Page views', report.pageViews, { ...texts, show }),
+    figure('Bounce rate', report.bounceRate, {
+      ...texts,
+      show: (value) => percent.format(value),
+      unit: 'points',
+      lessIsBetter: true,
+    }),
+    figure('Time per visit', report.averageVisitSeconds, {
+      ...texts,
+      show: durationText,
+      zeroIsResult: true,
+    }),
+  ];
+}
+
+/** One row of a list, such as a page with its views. */
+export interface RankedRow extends Change {
+  readonly id: string;
+  readonly name: string;
+  readonly value: string;
+  readonly share: string;
+}
+
+/** A list of a report with the words around it. */
+export interface RankedList {
+  readonly title: string;
+  /** What the rows are, and what their number counts. */
+  readonly what: string;
+  readonly measure: string;
+  readonly rows: readonly RankedRow[];
+  /** The text of a list without rows. */
+  readonly none: string;
+}
+
+const DEVICES: Readonly<Record<DeviceKind, string>> = {
+  desktop: 'Desktop',
+  mobile: 'Phone',
+  tablet: 'Tablet',
+  other: 'Other',
+};
+
+export function overviewLists(report: OverviewReport, locale?: string): RankedList[] {
+  const number = new Intl.NumberFormat(locale);
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+  const regions = new Intl.DisplayNames(locale ?? 'en', { type: 'region' });
+
+  // The id is the value in the database. Two names can look the same.
+  const rank =
+    (total: number) =>
+    (id: string | null, name: string, value: number, before: number): RankedRow => ({
+      id: id ?? '',
+      name,
+      value: number.format(value),
+      share: total > 0 ? percent.format(value / total) : '',
+      ...(before > 0 ? changeOf(value, before, { locale }) : { change: 'New', delta: 'none' }),
+    });
+  const byVisits = rank(report.visits.value);
+  const byViews = rank(report.pageViews.value);
+  const none = 'No visits in this period.';
+
+  return [
+    {
+      title: 'Pages',
+      what: 'Page',
+      measure: 'Views',
+      rows: report.pages.map((row) =>
+        byViews(row.path, row.path, row.pageViews, row.pageViewsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'Sources',
+      what: 'Source',
+      measure: 'Visits',
+      rows: report.sources.map((row) =>
+        byVisits(row.source, row.source ?? 'Direct', row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'First pages',
+      what: 'Page',
+      measure: 'Visits',
+      rows: report.entryPages.map((row) =>
+        byVisits(row.path, row.path, row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'Countries',
+      what: 'Country',
+      measure: 'Visits',
+      rows: report.countries.map((row) =>
+        byVisits(
+          row.country,
+          row.country ? regions.of(row.country) ?? row.country : 'Unknown',
+          row.visits,
+          row.visitsBefore,
+        )
+      ),
+      none,
+    },
+    {
+      title: 'Devices',
+      what: 'Device',
+      measure: 'Visits',
+      rows: report.devices.map((row) =>
+        byVisits(row.device, DEVICES[row.device], row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+    {
+      title: 'Browsers',
+      what: 'Browser',
+      measure: 'Visits',
+      rows: report.browsers.map((row) =>
+        byVisits(row.browser, row.browser, row.visits, row.visitsBefore)
+      ),
+      none,
+    },
+  ];
+}
