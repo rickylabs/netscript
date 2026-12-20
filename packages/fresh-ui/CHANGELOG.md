@@ -16,6 +16,8 @@
   `useDone` ends this state after two seconds.
 - `Button` has the corners of its theme at every size, except in NS One. Small and large buttons had
   fixed ones. An icon alone in a button has the icon size of the theme and stands in the middle.
+- `Button`: the variants `ghost` and `outline` show hover and press with the strengths of their theme.
+  Hover was hard to see in dark themes, and press had no sign.
 - Pages fit on a phone in every theme. The margin of `SidebarShell` is at most 24 px on a small
   screen, a long title in `PageHeader` gets smaller instead of breaking inside a word, and the buttons
   of an `AlertDialog` wrap.
