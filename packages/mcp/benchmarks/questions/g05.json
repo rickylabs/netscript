@@ -1,0 +1,123 @@
+[
+  {
+    "id": "g05-q01",
+    "group": 5,
+    "question": "How do I define a typed tool that an AI agent loop can invoke and register it in a tool registry?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/engine", "reference/ai", "ai/mcp"],
+      "new": ["guides/ai/define-a-tool"]
+    },
+    "facts": ["defineAiTool", "createToolRegistry"],
+    "removed": ["toolDefinition"],
+    "compile": true
+  },
+  {
+    "id": "g05-q02",
+    "group": 5,
+    "question": "How do I start an agent loop with my chosen model provider and registered tools?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/engine", "reference/ai", "reference/plugin-ai"],
+      "new": ["guides/ai/run-an-agent"]
+    },
+    "facts": ["createAgentLoop", "modelProvider", ".run("],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g05-q03",
+    "group": 5,
+    "question": "How do I keep a chat conversation across browser reloads and reconnections using a durable stream proxy?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "ai/durable-chat",
+        "ai/how-to/build-a-durable-chat",
+        "tutorials/chat/02-durable-chat-route",
+        "durable-workflows/how-to/authorize-a-durable-stream"
+      ],
+      "new": ["guides/ai/build-a-chat"]
+    },
+    "facts": ["createNetScriptChatStreamProxy", "sessionId"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g05-q04",
+    "group": 5,
+    "question": "How do I filter saved chat history and restrict which surface fields the model receives on the next turn?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "ai/durable-chat",
+        "ai/how-to/build-a-durable-chat",
+        "tutorials/chat/02-durable-chat-route",
+        "tutorials/chat/03-chat-ui",
+        "tutorials/chat/06-live-streaming"
+      ],
+      "new": ["guides/ai/build-a-chat"]
+    },
+    "facts": ["projectHistoryForModel", "nativeMessages", "modelVisiblePathsBySurface"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g05-q05",
+    "group": 5,
+    "question": "How do I load the initial chat snapshot on the server without duplicating messages when the live stream reconnects?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "ai/durable-chat",
+        "ai/how-to/build-a-durable-chat",
+        "tutorials/chat/02-durable-chat-route",
+        "tutorials/chat/03-chat-ui",
+        "tutorials/chat/06-live-streaming"
+      ],
+      "new": ["guides/ai/build-a-chat"]
+    },
+    "facts": ["resolveChatSnapshot", "initialOffset", "projectChatSnapshot"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g05-q06",
+    "group": 5,
+    "question": "Which store helper, surface component, and package render declarative A2UI surfaces in a Fresh app?",
+    "api": "same",
+    "pages": {
+      "old": ["ai/a2ui", "ai/how-to/build-generative-ui"],
+      "new": ["guides/ai/render-generated-ui"]
+    },
+    "facts": ["createA2uiSurfaceStore", "A2uiSurface", "@netscript/fresh-ui/a2ui"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g05-q07",
+    "group": 5,
+    "question": "Which generated style bundle and host options apply custom design tokens inside embedded A2UI and MCP Apps surfaces?",
+    "api": "same",
+    "pages": {
+      "old": ["web-layer/how-to/customize-a2ui-and-mcp-apps", "ai/a2ui"],
+      "new": ["guides/ai/render-generated-ui"]
+    },
+    "facts": ["mcp-ui-styles.json", "customStylesBundle", "hostContext.styles.variables"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g05-q08",
+    "group": 5,
+    "question": "Which retriever interface and citation type let an AI workflow search and cite application documents?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/ai", "ai/engine"],
+      "new": ["guides/ai/cite-your-documents"]
+    },
+    "facts": ["RetrieverPort", "CitationProvenance"],
+    "removed": [],
+    "compile": false
+  }
+]

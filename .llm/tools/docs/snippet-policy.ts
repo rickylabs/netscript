@@ -65,9 +65,9 @@ async function collectSourceFiles(directory: string): Promise<string[]> {
 }
 
 async function isGeneratedOrIgnoredDirectory(path: string, name: string): Promise<boolean> {
-  // `_site` is Lume's build output. Keep this fallback independent of Git so the gate remains
-  // correct in source archives, containers, and other checkouts without repository metadata.
-  if (name === '_site') return true;
+  // `_site` is Lume's build output and `_`-prefixed folders under `docs/content/` hold internal
+  // data, facts, groups, and example fixtures rather than public docs pages.
+  if (name === '_site' || name.startsWith('_')) return true;
 
   try {
     const result = await runSnippetProcess('git', ['check-ignore', '--quiet', '--', path], {

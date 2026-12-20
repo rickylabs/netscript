@@ -39,11 +39,12 @@ function requestedNegativeFixture(args: string[]): string | undefined {
 
 async function main(args: string[]): Promise<void> {
   const negativeCase = requestedNegativeFixture(args);
+  const explicitSiteRoot = argumentAfter(args, '--site-root');
   const siteRoot = negativeCase
     ? join(repositoryRoot, '.llm/tools/docs/fixtures', negativeCase, 'docs/site')
-    : argumentAfter(args, '--site-root') ?? join(repositoryRoot, 'docs/site');
+    : explicitSiteRoot ?? join(repositoryRoot, 'docs/site');
   const analysis = await analyzeSnippetSite(siteRoot, {
-    enforceCoverage: negativeCase === undefined,
+    enforceCoverage: negativeCase === undefined && explicitSiteRoot === undefined,
   });
 
   if (!args.includes('--extract-only')) {
@@ -58,6 +59,29 @@ async function main(args: string[]): Promise<void> {
   console.log(formatSnippetCensus(analysis.census));
   for (const block of analysis.exemptions) {
     console.log(`${block.sourcePath}:${block.openingLine} — ${block.exemptionReason}`);
+  }
+
+  // Check docs/content/ as a second root when running the default repository snippet check.
+  if (negativeCase === undefined && explicitSiteRoot === undefined) {
+    const contentRoot = join(repositoryRoot, 'docs/content');
+    let hasContent = false;
+    try {
+      hasContent = (await Deno.stat(contentRoot)).isDirectory;
+    } catch {
+      hasContent = false;
+    }
+    if (hasContent) {
+      const contentAnalysis = await analyzeSnippetSite(contentRoot, { enforceCoverage: false });
+      if (!args.includes('--extract-only') && contentAnalysis.census.checked > 0) {
+        const contentResult = await compileSnippetAnalysis(contentAnalysis, repositoryRoot);
+        if (contentResult.code !== 0) {
+          console.error(`docs/content ${formatSnippetCensus(contentAnalysis.census, 'FAIL')}`);
+          console.error(contentResult.diagnostics.trimEnd());
+          Deno.exit(contentResult.code);
+        }
+      }
+      console.log(`docs/content ${formatSnippetCensus(contentAnalysis.census)}`);
+    }
   }
 }
 

@@ -1,0 +1,111 @@
+[
+  {
+    "id": "g07-q01",
+    "group": 7,
+    "question": "How do I forward typed request headers when constructing a service client?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/sdk", "services-sdk/how-to/discover-services", "reference/sdk"],
+      "new": ["guides/apis/call-a-service"]
+    },
+    "facts": ["createServiceClient", "headerKeys", "contributions"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q02",
+    "group": 7,
+    "question": "How do I define a route and schema on a contract operation and implement its handler?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/how-to/add-a-service", "explanation/contracts"],
+      "new": ["guides/apis/define-a-contract", "concepts/contracts"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q03",
+    "group": 7,
+    "question": "How do I unwrap a typed service call result and check for declared contract errors?",
+    "api": "changed",
+    "pages": {
+      "old": ["services-sdk/sdk", "services-sdk/how-to/handle-sdk-errors"],
+      "new": ["guides/apis/handle-a-missing-record", "guides/apis/call-a-service"]
+    },
+    "facts": [],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q04",
+    "group": 7,
+    "question": "How do I expose an OpenAPI specification and interactive API docs from my service?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/how-to/expose-openapi-scalar", "reference/service"],
+      "new": ["guides/apis/inspect-a-contract"]
+    },
+    "facts": ["openapi", "/api/openapi.json", "/api/docs", "Scalar"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g07-q05",
+    "group": 7,
+    "question": "How do I call a mounted service router directly in process without opening a network socket?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/how-to/call-services-in-process", "services-sdk/sdk", "reference/sdk"],
+      "new": ["guides/apis/call-a-service"]
+    },
+    "facts": ["@netscript/sdk/in-process", "createServiceClient"],
+    "removed": [],
+    "compile": true
+  },
+  {
+    "id": "g07-q06",
+    "group": 7,
+    "question": "My browser list stays stale after a mutation saves. Which cache key helper should I pass to browser query invalidation instead of the server cache key?",
+    "api": "same",
+    "pages": {
+      "old": [
+        "services-sdk/sdk",
+        "web-layer/query-bridge",
+        "web-layer/query",
+        "tutorials/live-dashboard/04-definePage-QueryIsland"
+      ],
+      "new": ["guides/apis/share-cached-reads"]
+    },
+    "facts": ["invalidateQueries", "TanStack", "KV", "clientKey"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g07-q07",
+    "group": 7,
+    "question": "How do I cap the maximum request payload size on a service so oversized bodies return 413?",
+    "api": "same",
+    "pages": {
+      "old": ["services-sdk/services", "services-sdk/how-to/run-a-service-in-production", "reference/service", "services-sdk/how-to/add-a-service"],
+      "new": ["guides/apis"]
+    },
+    "facts": ["bodyLimit", "maxBytes", "413"],
+    "removed": [],
+    "compile": false
+  },
+  {
+    "id": "g07-q08",
+    "group": 7,
+    "question": "How do I mount a raw JSON GET endpoint beside a contract router on a service?",
+    "api": "same",
+    "pages": {
+      "old": ["reference/service", "services-sdk/services", "services-sdk/how-to/protect-an-anonymous-route"],
+      "new": ["guides/apis"]
+    },
+    "facts": ["createService", ".route(", "c.json("],
+    "removed": [],
+    "compile": true
+  }
+]
