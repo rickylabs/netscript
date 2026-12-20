@@ -144,8 +144,16 @@ export interface BrandThemeInput {
   readonly ground?: ThemeGroundPreset;
   /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
   readonly radius?: BrandRadiusPreset;
-  /** Optional sans-serif brand font family or CSS font stack. */
+  /** Optional sans-serif brand font family or CSS font stack (outside the catalog). */
   readonly font?: string;
+  /** Optional catalog font id for body copy (`--body`). Cannot be combined with `font`. */
+  readonly body?: string;
+  /** Optional catalog font id for headings (`--heading`). */
+  readonly heading?: string;
+  /** Optional catalog font id for labels and eyebrows (`--label-font`). */
+  readonly labelFont?: string;
+  /** Optional catalog font id for tabular data and numbers (`--number-font`). */
+  readonly numberFont?: string;
 }
 
 /** One role that took a shade other than the requested color to reach its contrast minimum. */
@@ -190,6 +198,19 @@ export interface BrandThemeResult {
   readonly radius?: BrandRadiusPreset;
   /** Normalized sans-serif font stack, when `--font` was provided. */
   readonly font?: string;
+  /** Applied catalog font id for body copy, when `--body` was provided. */
+  readonly body?: string;
+  /** Applied catalog font id for headings, when `--heading` was provided. */
+  readonly heading?: string;
+  /** Applied catalog font id for labels and eyebrows, when `--label-font` was provided. */
+  readonly labelFont?: string;
+  /** Applied catalog font id for tabular data and numbers, when `--number-font` was provided. */
+  readonly numberFont?: string;
+  /**
+   * Google Fonts `css2` import URLs for the fonts still used by the theme after applying catalog
+   * font settings. Present only when at least one catalog font setting was provided.
+   */
+  readonly fontImports?: readonly string[];
 }
 
 /** Result of merging an upstream token stylesheet into an existing `assets/tokens.css`. */
@@ -220,6 +241,8 @@ export interface RebuiltTokensPreserveResult {
   readonly css?: string;
   /** Whether a brand block or managed app-owned trailing section was preserved. */
   readonly preserved: boolean;
+  /** The stylesheet addresses of the fonts that the preserved brand block chose from the catalog. */
+  readonly fontImports?: readonly string[];
   /** Actionable explanation when `ok` is false and `--force` is required to overwrite. */
   readonly reason?: string;
 }

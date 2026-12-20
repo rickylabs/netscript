@@ -62,4 +62,24 @@ Deno.test('ui:preset decode and url accept a code, a link and a theme id', async
     Error,
     'A theme code cannot hold --style or --font.',
   );
+
+  const fontCode =
+    'ns2_studio-cloud.primary-0f7a5a.body-figtree.heading-newsreader.number-font-geist-mono';
+  assertEquals(JSON.parse((await run('decode', fontCode)).lines[0]), {
+    version: 2,
+    theme: 'studio-cloud',
+    settings: {
+      primary: '#0f7a5a',
+      body: 'figtree',
+      heading: 'newsreader',
+      'number-font': 'geist-mono',
+    },
+  });
+  assertEquals(
+    (await run(
+      'url',
+      'ns2_studio-cloud.number-font-geist-mono.heading-newsreader.body-figtree.primary-0f7a5a',
+    )).lines,
+    [PAGE + fontCode],
+  );
 });
