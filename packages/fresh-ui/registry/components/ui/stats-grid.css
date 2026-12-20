@@ -209,6 +209,11 @@
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
+  /* Cards without a frame keep their distance on a phone. */
+  & [data-scope='stats-grid'][data-part='root']:not([data-joined='true']) {
+    --ns-stats-gap: var(--ns-kpi-gap);
+  }
+
   & [data-scope='stats-grid'][data-part='card'][data-variant='default'] {
     background: var(--ns-card-bg);
     border-color: var(--ns-card-border);
