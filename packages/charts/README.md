@@ -76,6 +76,112 @@ export function Answers({ hours }: { hours: number[] }) {
 The steps can also come from a query, and they can have different widths. A bar is as wide as its
 step, and its height is the number of values in it.
 
+## Charts without a time axis
+
+`Share`, `Ranking` and `Funnel` take rows, a column with names and a column with numbers. `name` and
+`value` also accept a function.
+
+```tsx
+import { Funnel } from '@netscript/charts/funnel';
+import { Ranking } from '@netscript/charts/ranking';
+import { Share } from '@netscript/charts/share';
+
+interface Source {
+  source: string;
+  members: number;
+}
+interface Team {
+  team: string;
+  members: number;
+  lastYear: number;
+}
+interface Step {
+  step: string;
+  people: number;
+}
+
+export function Members(props: { sources: Source[]; teams: Team[]; steps: Step[] }) {
+  return (
+    <>
+      <Share
+        title='Members by source'
+        data={props.sources}
+        name='source'
+        value='members'
+        unit='members'
+        href={({ source }) => `/members?source=${encodeURIComponent(source)}`}
+      />
+      <Ranking
+        title='Members by team'
+        data={props.teams}
+        name='team'
+        value={(team) => team.members}
+        before='lastYear'
+        labels={['Last year', 'This year']}
+      />
+      <Funnel title='From invitation to member' data={props.steps} name='step' value='people' />
+    </>
+  );
+}
+```
+
+`Goal` shows one value against its goal. `Trend` is a small drawing beside a number, and it has no
+heading and no table:
+
+```tsx
+import { Goal } from '@netscript/charts/goal';
+import { Trend } from '@netscript/charts/trend';
+
+export function Invitations({ totals }: { totals: (number | null)[] }) {
+  return (
+    <>
+      <Goal title='Invitations this week' value={86} goal={120} pace={totals} form='pace' />
+      <p>
+        24 new members <Trend values={[14, 17, 13, 20, 22, 24]} />
+      </p>
+    </>
+  );
+}
+```
+
+`pace` holds the total after each step until the goal is due, with `null` for the steps ahead. The
+form `pace` draws these totals against a line that reaches the goal in equal steps.
+
+## Two measures of many things
+
+`Scatter` draws one point for each row. `scale='log'` gives each power of ten the same room, and a
+line in `ratios` joins the places where `y` is `x` times a value:
+
+```tsx
+import { Scatter } from '@netscript/charts/scatter';
+
+interface Benchmark {
+  name: string;
+  milliseconds: number;
+  megabytes: number;
+}
+
+export function Benchmarks({ rows }: { rows: Benchmark[] }) {
+  return (
+    <Scatter
+      title='Time and memory'
+      data={rows}
+      name='name'
+      x='milliseconds'
+      y='megabytes'
+      xLabel='Time in ms'
+      yLabel='Memory in MB'
+      scale='log'
+      ratios={[{ value: 1, label: '1 MB per ms' }]}
+    />
+  );
+}
+```
+
+A name stands beside its point when it has room there in a narrow, a middle and a wide chart. In an
+island, the pointer, a finger and the arrow keys read every point. The table below the chart has all
+of them without a script.
+
 ## Labels
 
 A label never stands on the data. The chart names its highest value above the bar or the line. When
@@ -147,16 +253,26 @@ export function DeferredCharts(props: { charts: ChartSettings; children: Compone
 | ---------- | ----------------------------------------------------------------------------------------- |
 | `OverTime` | `area` `pair` `line` `bars` `slim` `diff` `stack` `brush` `weeks` `pills` `limit` `level` |
 | `Spread`   | `bars` `dots` `curve` `bands` `mirror`                                                    |
+| `Trend`    | `fit` `line` `bars` `area` `ruler` `meter` `none`                                         |
+| `Share`    | `ring` `arc` `bar` `thin` `blocks` `waffle` `columns` `bubbles` `map`                     |
+| `Goal`     | `arc` `ring` `bar` `ruler` `waffle` `dial` `figure` `pace`                                |
+| `Ranking`  | `bars` `line` `range` `bump` `trends` `table` `numbers` `units` `rings`                   |
+| `Funnel`   | `steps` `flow` `bars` `center` `lost` `rings`                                             |
 
-Some forms of `OverTime` need a property. Without it, the chart draws another form:
+`Scatter` has one form. `fit` leaves the choice to the theme, then to `suggest`, then to `line`.
 
-| Form    | Needs    | Form without it |
-| ------- | -------- | --------------- |
-| `diff`  | `before` | `area`          |
-| `limit` | `goal`   | `area`          |
-| `level` | `goal`   | `bars`          |
-| `stack` | `parts`  | `bars`          |
-| `weeks` | `groups` | `bars`          |
+Some forms need a property. Without it, the chart draws another form:
+
+| Component  | Form             | Needs     | Form without it |
+| ---------- | ---------------- | --------- | --------------- |
+| `OverTime` | `diff`           | `before`  | `area`          |
+| `OverTime` | `limit`          | `goal`    | `area`          |
+| `OverTime` | `level`          | `goal`    | `bars`          |
+| `OverTime` | `stack`          | `parts`   | `bars`          |
+| `OverTime` | `weeks`          | `groups`  | `bars`          |
+| `Goal`     | `pace`           | `pace`    | `arc`           |
+| `Ranking`  | `range`, `table` | `before`  | `bars`          |
+| `Ranking`  | `bump`, `trends` | `history` | `bars`          |
 
 ## Charts from marks
 
@@ -252,6 +368,20 @@ measure of `Strip`.
 - `scale='log'` leaves out zero and negative values. A stack always has a linear scale, because its
   parts add up, with a warning in development.
 
+In the charts without a time axis:
+
+- Rows keep their order, and two rows can have the same name.
+- The parts of `Share` are areas, so a value below zero has its number and a dash, and no area. The
+  total still contains it. Development has a warning.
+- A part of `Share` or `Goal` below 1 percent or above 99 percent has more decimals, so 99.96% does
+  not read 100%.
+- A goal of zero or less has no part that is reached. The chart shows a dash, with a warning in
+  development.
+- A point of `Scatter` without a number on one of its axes is missing in the drawing and stays in
+  the table. With `scale='log'`, that is also a point at zero or below.
+- `href` returns a relative address, or one with `http:`, `https:`, `mailto:` or `tel:`. A row with
+  another address shows its name as text.
+
 The ids in the HTML come from the title, the form and the values, so the server and the browser
 compute the same ones. Two charts of a page that have all of them in common need their own `id`. Use
 letters, digits, `_` and `-` in it. The chart writes `-` for every other character. In development,
@@ -262,14 +392,26 @@ in all of them. A chart without a value is `empty`.
 
 ### Limits
 
-| Limit                                             | Value                                                                 |
-| ------------------------------------------------- | --------------------------------------------------------------------- |
-| Rows in the table below a chart                   | The first 500 of the visible part, with the total below it            |
-| Rows before a line is drawn from fewer points     | 1,200. The line keeps the lowest and highest of 600 parts             |
-| Visible rows with bars                            | Any number, with a warning in development from 150 on                 |
-| Names and totals of `Groups` without enough room  | The chart leaves them out, and the table has them                     |
-| Steps that `bin` returns                          | 1,000, and one last step for all higher values                        |
-| Script in the browser, compressed, without Preact | 15.5 KB for `createChart`, 17 KB for `OverTime`, 16.5 KB for `Spread` |
+| Limit                                            | Value                                                      |
+| ------------------------------------------------ | ---------------------------------------------------------- |
+| Rows in the table below a chart                  | The first 500 of the visible part, with the total below it |
+| Rows before a line is drawn from fewer points    | 1,200. The line keeps the lowest and highest of 600 parts  |
+| Visible rows with bars                           | Any number, with a warning in development from 150 on      |
+| Names and totals of `Groups` without enough room | The chart leaves them out, and the table has them          |
+| Steps that `bin` returns                         | 1,000, and one last step for all higher values             |
+| Points of `Scatter`                              | All are drawn, with a warning in development above 2,000   |
+| Names beside the points of `Scatter`             | The ones with room. The table has every name               |
+
+The script of a component in the browser, compressed, without Preact, has these limits:
+
+| Import                             | Limit   |
+| ---------------------------------- | ------- |
+| `createChart`                      | 15.5 KB |
+| `OverTime`                         | 17 KB   |
+| `Spread`                           | 16.5 KB |
+| `Trend`, `Share`, `Goal`, `Funnel` | 4.5 KB  |
+| `Ranking`                          | 5.2 KB  |
+| `Scatter`                          | 6 KB    |
 
 ## Styles
 
@@ -320,6 +462,12 @@ inline script. The JSON of `ChartProvider` is data that no browser runs.
 | `./marks`     | `Between`, `Groups`, `Strip`, `Brush`                                                           |
 | `./over-time` | `OverTime` and its types                                                                        |
 | `./spread`    | `Spread`, `bin` and their types                                                                 |
+| `./trend`     | `Trend` and its properties                                                                      |
+| `./share`     | `Share` and its properties                                                                      |
+| `./goal`      | `Goal` and its properties                                                                       |
+| `./ranking`   | `Ranking` and its properties                                                                    |
+| `./funnel`    | `Funnel` and its properties                                                                     |
+| `./scatter`   | `Scatter` and its properties                                                                    |
 | `./questions` | `CHART_QUESTIONS`, `CHART_SETTINGS` and the state machine of a reader. This entry has no Preact |
 
 `CHART_QUESTIONS` also lists the questions whose component does not exist yet. `forms` accepts a

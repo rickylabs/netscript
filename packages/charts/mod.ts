@@ -1,8 +1,8 @@
 /**
  * Charts that the server renders complete and the theme styles.
  *
- * `@netscript/charts/over-time` and `@netscript/charts/spread` have one component for each question
- * about data. This entry has the parts below them: `createChart` composes a chart from marks,
+ * The other entries have one component for each question about data: `OverTime`, `Spread`, `Trend`,
+ * `Share`, `Goal`, `Ranking`, `Funnel` and `Scatter`. This entry has the parts below them: `createChart` composes a chart from marks,
  * `createMark` makes a mark of an app, and `ChartProvider` gives every chart of an app its settings.
  *
  * @example
