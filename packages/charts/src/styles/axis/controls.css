@@ -1,4 +1,4 @@
-/* The legend, the button of a live chart and the table. */
+/* The legend and the button of a live chart. */
 .ns-plot:where([data-chart='axes']) {
   [data-part='legend'] {
     display: flex;
@@ -71,55 +71,9 @@
       border-color: var(--plot-axis);
     }
   }
-  :is([data-part='pause'], [data-part='data'] > summary, [data-part='scroll']):focus-visible {
+  [data-part='pause']:focus-visible {
     outline: var(--plot-ring);
     outline-offset: 2px;
-  }
-
-  [data-part='data'] {
-    margin-block-start: 0.5rem;
-
-    > summary {
-      align-content: center;
-      inline-size: fit-content;
-      min-block-size: var(--control);
-      color: var(--plot-label);
-      cursor: pointer;
-    }
-    > [data-part='scroll'] {
-      max-block-size: 20rem;
-      margin-block-start: 0.25rem;
-      overflow: auto;
-      overscroll-behavior: contain;
-    }
-    table {
-      inline-size: 100%;
-      border-collapse: collapse;
-    }
-    :is(th, td) {
-      padding-block: 0.375rem;
-      padding-inline: 0 0.75rem;
-      border-block-end: 1px solid var(--plot-grid);
-      font-weight: 400;
-      text-align: end;
-      white-space: nowrap;
-    }
-    th:first-child {
-      text-align: start;
-    }
-    [data-part='sum'] > * {
-      font-weight: 600;
-    }
-    thead th {
-      position: sticky;
-      inset-block-start: 0;
-      background: var(--plot-surface);
-      font-weight: 500;
-    }
-    tbody tr {
-      content-visibility: auto;
-      contain-intrinsic-block-size: auto 2rem;
-    }
   }
 
   @media (pointer: coarse) {
@@ -146,11 +100,6 @@
         }
       }
     }
-  }
-}
-@keyframes ns-plot-grow {
-  from {
-    --ns-plot-grow: 0;
   }
 }
 /* From right to left, the edge that moves is the left one. */

@@ -73,3 +73,83 @@ export function recent(
     };
   });
 }
+
+/** A part of a whole, or a step on a way. */
+export interface Part {
+  readonly name: string;
+  readonly count: number | null;
+}
+
+/** Where the members of Acme come from. */
+export const sources: readonly Part[] = [
+  { name: 'Invitation', count: 148 },
+  { name: 'Company directory', count: 96 },
+  { name: 'Single sign-on', count: 61 },
+  { name: 'Import', count: 27 },
+  { name: 'Other', count: 9 },
+];
+
+/** The way from an invitation to a member. */
+export const steps: readonly Part[] = [
+  { name: 'Invited', count: 480 },
+  { name: 'Opened', count: 352 },
+  { name: 'Signed in', count: 241 },
+  { name: 'Finished profile', count: 198 },
+  { name: 'Active', count: 164 },
+];
+
+/** A team with its members now, a year before and in each month. */
+export interface Team {
+  readonly team: string;
+  readonly members: number | null;
+  readonly yearBefore: number | null;
+  readonly months: readonly (number | null)[];
+}
+
+export const teamsOverTime: readonly Team[] = [
+  { team: 'Support', members: 42, yearBefore: 28, months: [28, 30, 31, 36, 39, 42] },
+  { team: 'Product design', members: 37, yearBefore: 35, months: [35, 34, 36, 35, 36, 37] },
+  { team: 'Sales', members: 31, yearBefore: 38, months: [38, 37, 33, 32, 33, 31] },
+  {
+    team: 'Finance and administration',
+    members: 18,
+    yearBefore: 16,
+    months: [16, 16, 17, 20, 19, 18],
+  },
+  { team: 'Operations', members: 12, yearBefore: 19, months: [19, 18, 18, 15, 14, 12] },
+];
+
+/** A benchmark with two measures. */
+export interface Benchmark {
+  readonly name: string;
+  readonly milliseconds: number;
+  readonly megabytes: number;
+  readonly ours: boolean;
+}
+
+export const benchmarks: readonly Benchmark[] = [
+  { name: 'Empty page', milliseconds: 4, megabytes: 18, ours: true },
+  { name: 'List', milliseconds: 12, megabytes: 31, ours: true },
+  { name: 'Table', milliseconds: 38, megabytes: 64, ours: true },
+  { name: 'Search', milliseconds: 41, megabytes: 70, ours: false },
+  { name: 'Report', milliseconds: 160, megabytes: 120, ours: false },
+  { name: 'Import', milliseconds: 260, megabytes: 310, ours: true },
+  { name: 'Export', milliseconds: 235, megabytes: 290, ours: false },
+  { name: 'Full text index', milliseconds: 480, megabytes: 430, ours: false },
+  { name: 'Image', milliseconds: 75, megabytes: 240, ours: false },
+  { name: 'Login', milliseconds: 22, megabytes: 20, ours: false },
+];
+
+/** A cloud of benchmarks, always the same. The first three are ours. */
+export function many(count: number): Benchmark[] {
+  return Array.from({ length: count }, (_, row) => {
+    const noise = (seed: number) => Math.abs(Math.sin((row + 1) * seed) * 43758.5453) % 1;
+    const milliseconds = 10 ** (0.5 + 1.9 * noise(12.9898));
+    return {
+      name: `Case ${row + 1}`,
+      milliseconds,
+      megabytes: 4 * milliseconds ** 0.8 * (0.5 + noise(78.233)),
+      ours: row < 3,
+    };
+  });
+}

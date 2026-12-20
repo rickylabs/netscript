@@ -53,5 +53,13 @@ export type {
   ReadoutRow,
   RootProps,
 } from './src/domain/root.ts';
-export type { Amount, NumberColumn, Position, PositionColumn } from './src/domain/rows.ts';
+export type {
+  Amount,
+  NameColumn,
+  NumberColumn,
+  Position,
+  PositionColumn,
+  RowAmount,
+  RowName,
+} from './src/domain/rows.ts';
 export type { ChartEvent, ChartLink, ChartState } from './src/domain/state.ts';

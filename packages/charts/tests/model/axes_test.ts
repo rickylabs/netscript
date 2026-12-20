@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { changeText, DASH, numberTexts } from '../../src/model/axes/texts.ts';
+import { changeText, DASH, numberTexts } from '../../src/model/axes/number-texts.ts';
 import type { ModelOptions } from '../../src/model/chart-model.ts';
 import { levelOf, nameTicks, withRoom } from '../../src/model/axes/ticks.ts';
 import { logTicks, numberTicks, valueTicks } from '../../src/model/axes/value-ticks.ts';

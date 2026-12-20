@@ -23,7 +23,7 @@ import type { ChartContent } from '../domain/content.ts';
 import { fill, SPREAD_ENGLISH, type SpreadMessages } from '../domain/messages.ts';
 import type { CHART_QUESTIONS, FormOf } from '../domain/questions.ts';
 import type { ChartProps } from '../domain/root.ts';
-import { digitsOf, numberTexts } from '../model/axes/texts.ts';
+import { digitsOf, numberTexts } from '../model/axes/number-texts.ts';
 import { type Bin, quantile } from '../model/bins.ts';
 import { useForm, useMessages, useSharedSettings } from '../runtime/settings.ts';
 import '../styles/spread.sheet.ts';

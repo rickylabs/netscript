@@ -177,7 +177,7 @@
       white-space: nowrap;
     }
     > span,
-    > b > bdi {
+     > b > bdi {
       padding-inline: 0.375rem;
       background: var(--plot-ink);
       color: var(--plot-surface);
