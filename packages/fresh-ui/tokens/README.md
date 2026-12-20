@@ -33,9 +33,10 @@ To extend the system, start here:
    Never fix a failing Figma value in code. A contrast exception must name the
    exact preset, scheme, pair, ratio and value source; stale exceptions fail.
 
-These rules cover the built-in themes. A developer's own brand color and surface
-settings (`gray`, `tint`, `ground`) have no Figma source, so `generateBrandTheme`
-derives and checks them in code, in three steps:
+These rules cover the built-in themes. A developer's own brand color, surface
+settings (`gray`, `tint`, `ground`), area overrides (`sidebar`, `topbar`), and
+error hue (`errors`) have no Figma source, so `generateBrandTheme` derives and
+checks them in code:
 
 1. `deriveSurfaceColors` sets every gray role of the theme: surfaces, lines, text and
    shadows. A role counts as gray by its name and its color, so a new role needs no
@@ -43,13 +44,22 @@ derives and checks them in code, in three steps:
    own, such as `primary`, `success` or `chart`.
 2. `deriveBrandColors` sets the roles with the brand color, on the new surfaces. The
    brand color itself stays on the buttons.
-3. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
+3. `deriveErrorColors` shifts chromatic error and destructive roles to the requested
+   hue (`orange`, `crimson`, or `magenta`) while keeping chart and code colors intact.
+4. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
    color that is now too weak moves to the nearest OKLCH lightness that passes.
+5. `deriveAreaRules` emits scoped rules inside the generated brand block for
+   `sidebar` and `topbar` (`page`, `light`, `dark`, or `brand`), re-declaring every
+   changed color role and transitive `var(--ns-*)` dependent, ensuring opaque top bar
+   backgrounds, and running contrast-pair corrections inside each area.
 
-`BrandThemeResult.adjustments` lists each correction. `tests/tokens/brand-mixes.test.ts`
-applies random combinations of brand colors and surface settings to every built-in
-theme and measures all registered pairs. `NETSCRIPT_THEME_MIXES` sets how many mixes
-it tries, and `NETSCRIPT_THEME_SEED` repeats a run.
+`BrandThemeResult.adjustments` lists each correction (with `area` when it applies to
+the sidebar or top bar). `checkTokensCssContrast` evaluates each area rule as a
+CSS-inheritance overlay on the root and reports measurements with the area name.
+`tests/tokens/brand-mixes.test.ts` applies random combinations of brand colors and
+surface settings to every built-in theme and measures all registered pairs.
+`NETSCRIPT_THEME_MIXES` sets how many mixes it tries, and `NETSCRIPT_THEME_SEED`
+repeats a run.
 
 The resolver expands sources before Style Dictionary resolves aliases and runs
 the registered formats. This wrapper follows upstream issue 1590 and can be

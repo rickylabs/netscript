@@ -130,6 +130,18 @@
   `THEME_TINT_LEVELS`, `THEME_GROUND_PRESETS`, `ThemeGrayName`, `ThemeTintLevel` and
   `ThemeGroundPreset` from `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens`, and
   the check `isThemeGray` from `token-config`.
+- Add `sidebar`, `topbar`, `scheme` and `errors` to `ThemeSettings`, `THEME_SETTINGS`,
+  `generateBrandTheme` and `ui:theme` (`--sidebar`, `--topbar`, `--scheme`, `--errors`). `sidebar`
+  and `topbar` (`page`, `light`, `dark`, `brand`) emit scoped area rules inside the generated brand
+  block of `assets/tokens.css`, keep top bar backgrounds opaque, run registered contrast-pair
+  corrections inside each area, and report area measurements in `checkTokensCssContrast` and
+  `BrandThemeResult.adjustments`. `scheme` (`device`, `light`, `dark`; `device` is omitted from
+  codes) writes an optional initial mode to `assets/theme-preset.json` that the app shell reads when
+  no visitor choice is stored. `errors` (`orange`, `crimson`, `magenta`) rotates chromatic error and
+  destructive role hues in both modes while leaving chart and code colors unchanged. Export
+  `THEME_AREA_SURFACES`, `THEME_AREA_NAMES`, `THEME_INITIAL_SCHEMES`, `THEME_ERROR_PALETTES` and
+  their types from `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens`, and
+  `errorColorIsClose` and `suggestedErrorPalette` from `@netscript/fresh-ui/tokens`.
 - The bars and columns of `ChartBlock` have the role `primary-text` instead of `primary`. In some
   themes the button color was hard to see on a card, for example in Studio Signal.
 

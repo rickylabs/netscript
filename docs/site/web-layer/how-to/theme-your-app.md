@@ -115,9 +115,12 @@ netscript ui:theme --primary "#0f7a5a"
 Buttons keep the color in light mode. Where it has too little contrast, for example as link text,
 the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
-yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
-light the page and the cards are. All three count for light and dark mode. `--radius` and `--font`
-set the corners and the font.
+yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how light the
+page and the cards are. `--sidebar` and `--topbar` set the surface of those areas (`page`, `light`,
+`dark`, or `brand`) inside `assets/tokens.css`. `--scheme` (`device`, `light`, or `dark`) sets the
+initial mode for new visitors in `assets/theme-preset.json`; a visitor's choice saved in the browser
+always wins. `--errors` (`orange`, `crimson`, or `magenta`) shifts error and destructive hues while
+leaving chart and code colors unchanged. `--radius` and `--font` set the corners and the font.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.
@@ -149,6 +152,10 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 | `gray` | `neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359` | The neutral gray of the preset |
 | `tint` | `low`, `medium`, or `high` | `medium` |
 | `ground` | `white`, `soft`, `tinted`, `paper`, or `deep` | The page and card lightness of the preset |
+| `sidebar` | `page`, `light`, `dark`, or `brand` | The sidebar of the preset |
+| `topbar` | `page`, `light`, `dark`, or `brand` | The top bar of the preset |
+| `scheme` | `device`, `light`, or `dark` | `device` |
+| `errors` | `orange`, `crimson`, or `magenta` | The error color of the preset |
 | `icons` | `lucide`, `sharp`, `geometric`, or `minimal` | `lucide` |
 
 The settings can have any order. An unknown preset, setting, or value fails before any file changes,
