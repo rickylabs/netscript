@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- The description of each component, style and theme says what it shows and when to use it, in the
-  registry, in `ui:list --json` and at the top of each copied file.
+- The registry and `ui:list --json` describe what each component, style and theme does. Copied files
+  with a description in the header use the same wording.
 - Add four parts for lists and records: `ProductCard` (picture, name and price in one link), `Price`
   (an amount, a lowest amount or a range in the format of a language), `Quantity` (a number with one
   button less and one more) and `Facts` (labels with their values in rows).
