@@ -1,0 +1,21 @@
+/* NetScript: label, control and message stand 6px apart. */
+.ns-field {
+  row-gap: var(--ns-space-1-5);
+}
+
+.ns-field > .ns-label,
+.ns-field > .ns-help-text,
+.ns-field > .ns-field__error-row,
+.ns-field > .ns-field__counter {
+  margin: 0;
+}
+
+.ns-help-text,
+.ns-error-text {
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
+}
+
+.ns-field__error-row {
+  align-items: center;
+}

@@ -3,22 +3,11 @@ import type { Config } from 'npm:style-dictionary@5.7.1/types';
 import { legacy } from '../assets/legacy.generated.ts';
 import { figmaIndex } from '../assets/figma.generated.ts';
 import { roleRegistry } from '../assets/quality.generated.ts';
-import { assertRegisteredTokenNames } from '../domain/check-token-names.ts';
-import {
-  assertSemanticAliases,
-  assertTokenReferences,
-  resolveTokenSources,
-} from '../domain/resolve-tokens.ts';
 import { TOKEN_DENSITIES, TOKEN_SCHEMES } from '../domain/token-contract.ts';
-import type {
-  TokenBuildOptions,
-  TokenBuildResult,
-  TokenContextOutput,
-} from '../domain/token-output.ts';
+import type { TokenBuildOptions, TokenBuildResult } from '../domain/token-output.ts';
 import { TOKEN_PRESETS, tokenPreset } from '../domain/token-presets.ts';
 import { defaultTokenSources } from './default-token-sources.ts';
 import { validateDtcgSources } from './dtcg-validation.ts';
-import { formatTokenContext } from './format-context.ts';
 import { effectiveContexts, formatThemeBridge, formatTokensCss } from './format-css.ts';
 import {
   formatFontImports,
@@ -29,6 +18,7 @@ import {
 import { figmaCollections } from './figma-collections.ts';
 import { formatFigmaCollection, formatFigmaPreset } from './format-figma.ts';
 import { formatGuestTokensCss, formatMcpUiStylesJson } from '../guest/format-guest.ts';
+import { buildTokenContexts } from './token-contexts.ts';
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
 
@@ -58,47 +48,7 @@ export async function buildTokens(options: TokenBuildOptions = {}): Promise<Toke
   if (Object.keys(sources.resolver.modifiers).some((axis) => !(axis in axes))) {
     throw new Error('Resolver has an unregistered modifier');
   }
-  const contexts: TokenContextOutput[] = [];
-  for (const language of TOKEN_PRESETS) {
-    for (const scheme of TOKEN_SCHEMES) {
-      let previous: { source: string; context: TokenContextOutput } | undefined;
-      for (const density of TOKEN_DENSITIES) {
-        const document = resolveTokenSources(
-          sources,
-          { theme: language.id, scheme, density },
-          options.override,
-        );
-        assertSemanticAliases({ semantic: document.semantic, context: document.context });
-        assertTokenReferences(document);
-        assertRegisteredTokenNames(document, roleRegistry);
-        const signature = JSON.stringify(document);
-        if (previous?.source === signature) {
-          contexts.push({ ...previous.context, requestedDensity: density });
-          continue;
-        }
-        const dictionary = new StyleDictionary({
-          tokens: document,
-          usesDtcg: true,
-          log: { verbosity: 'silent', errors: { brokenReferences: 'throw' } },
-          hooks: {
-            formats: {
-              'netscript/context': ({ dictionary }) =>
-                formatTokenContext(dictionary, document, {
-                  preset: language,
-                  scheme,
-                  requestedDensity: density,
-                }),
-            },
-          },
-          platforms: { resolved: { transforms: [], files: [{ format: 'netscript/context' }] } },
-        });
-        const [formatted] = await dictionary.formatPlatform('resolved');
-        const context = formatted.output as TokenContextOutput;
-        previous = { source: signature, context };
-        contexts.push(context);
-      }
-    }
-  }
+  const contexts = await buildTokenContexts(sources, TOKEN_PRESETS, roleRegistry, options.override);
   const selected = contexts.find((context) =>
     context.preset.id === preset.id && context.scheme === 'light'
   )!;

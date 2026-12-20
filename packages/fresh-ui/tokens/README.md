@@ -301,6 +301,52 @@ fontStyle type: an Italic style uses a regular fontWeight carrier with exact CSS
 and original Figma style metadata; CSS emits `italic` and Figma output retains
 `Italic`. Other weight styles remain numeric fontWeight values.
 
+## Theme of the documentation
+
+`theme-netscript` is the look of the NetScript documentation. Its source is
+`tokens/netscript.tokens.json`, written by hand, and its contrast pairs are in
+`tokens/netscript-contrast.json`. `scripts/netscript-theme.ts` builds the theme with the same
+resolver and formats as the other themes. `tokens:build` writes `registry/theme/presets/netscript.css`
+and `netscript.json`. `tokens:check` fails when they are old, and `tokens:validate` fails when a pair
+is below its minimum.
+
+The theme is for the documentation alone. It has no entry in `TOKEN_PRESETS`, so `/create/`,
+`ui:theme` and the lists of themes do not offer it. Its registry items `theme-netscript`,
+`style-netscript` and `netscript-icons` are in `registry.docs.json`, not in `registry.json`. The
+packages, the MCP server, the hosted registry and `/design` read `registry.json`, so they do not
+have them.
+
+It adds two families of names to the shared roles:
+
+| Names | Use |
+| --- | --- |
+| `--ns-depth-*` | Surfaces, edges and the two sides of a raised surface in four tones: quiet, full, signal and ink |
+| `--ns-plot-*` | Marks of a chart that the chart roles do not name |
+
+A value that has a shared role is written there and has no second name:
+
+| In the design | Role |
+| --- | --- |
+| `--ns-depth-code-function` | `--ns-code-syntax-function` |
+| `--ns-plot-band` | `--ns-chart-track` |
+| `--ns-plot-mark-edge` | `--ns-chart-7` |
+| `--ns-plot-next-bottom` | `--ns-depth-bottom-signal` |
+| `--ns-plot-blue`, `-ochre`, `-violet`, `-green` | `--ns-chart-3`, `-4`, `-5`, `-6` |
+| `--ns-plot-heat-0` to `-5` | `--ns-chart-heatmap-0` to `-5` |
+| `--ns-plot-blue-0` to `-5` | `--ns-chart-sequential-1` to `-6` |
+| `--ns-plot-on-signal-heat` | `--ns-plot-on-heat` |
+
+`style-netscript` adds the surfaces. A raised surface has a left and a bottom side of 3 px, or 6 px
+under the pointer. The sides are pseudo-elements, so they take no space, and a surface inside a
+raised one stays flat. Text inputs are recessed. In high contrast, borders of 2 px replace the sides.
+Under a finger, every control reacts in an area of 44 px and keeps its visible size. Each file in
+`registry/styles/netscript/` holds the rules for one registry item, and the installer adds them to
+the styles of that item.
+
+`netscript-icons` copies the icons and marks of the theme to `lib/netscript-icons.ts`. Pass
+`NETSCRIPT_ICONS` to `IconProvider`, and `NETSCRIPT_MARKS` to the `iconSet` prop of an `Icon` of
+32 px or more.
+
 ## Validation and contrast feedback
 
 From this package directory:

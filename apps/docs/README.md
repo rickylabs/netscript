@@ -28,6 +28,14 @@ The path of a Markdown file is its address: `docs/content/guides/ui/change-the-t
 
 An error stops the build and names the file and the line.
 
+## Theme
+
+The site uses the theme `netscript` from `@netscript/fresh-ui`. `client.ts` loads its tokens and the
+styles of each component that a page uses. To use another component, import two files there, in this
+order: the styles of the component and the file with the same name in
+[`registry/styles/netscript/`](../../packages/fresh-ui/registry/styles/netscript/), if there is one.
+`assets/fonts.css` loads the fonts that the theme names from `static/fonts/`.
+
 ## How the build works
 
 1. `content/` reads the front matter, replaces the tokens and resolves the links. `content/site.ts`
@@ -35,6 +43,7 @@ An error stops the build and names the file and the line.
    page.
 2. Vite and Nitro build the app. `components/layout.tsx` is the only file that defines the layout.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
+   A page that loads more than the limits in `tasks/page-weight.ts` stops the build.
 
 | Variable             | Effect                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |

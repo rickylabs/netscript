@@ -33,7 +33,11 @@ function baseValue(token: BuiltToken): string | undefined {
   return Array.isArray(token.resolved) ? tokenCssValue(token.type, token.resolved) : undefined;
 }
 
-function declarations(tokens: Readonly<Record<string, BuiltToken>>, modern?: ModernValue): string {
+/** The declarations of a block; `modern` selects the values that need an `@supports` guard. */
+export function declarations(
+  tokens: Readonly<Record<string, BuiltToken>>,
+  modern?: ModernValue,
+): string {
   return Object.values(tokens).filter((token) => !modern || modernValue(token) === modern).map(
     (token) => {
       // Custom properties accept unsupported functions; real fallbacks need @supports.
@@ -47,15 +51,33 @@ function declarations(tokens: Readonly<Record<string, BuiltToken>>, modern?: Mod
 /** NS One needs its compatibility ramps and core roles, not every other language pack. */
 function appContextTokens(context: TokenContextOutput): Readonly<Record<string, BuiltToken>> {
   if (context.preset.id !== 'ns-one') return context.tokens;
-  const packs = new Set(
-    TOKEN_PRESETS.map((preset) => preset.language).filter((name) => name !== 'ns-one'),
+  return selectTokens(
+    context,
+    (name, token) => !token.sourceOnly && !isPackToken(name) && isSharedRamp(name, token),
   );
+}
+
+/** A language pack holds the values that only its own language reads. */
+export function isPackToken(name: string): boolean {
+  return TOKEN_PRESETS.some(({ language }) =>
+    language !== 'ns-one' && name.startsWith(`${language}-`)
+  );
+}
+
+/** Every role, and of the color ramps only those that the component stylesheets know. */
+export function isSharedRamp(name: string, token: BuiltToken): boolean {
+  return token.path[0] !== 'color' || Object.hasOwn(legacy.tokens, name);
+}
+
+/** Select tokens and add the ones that their values refer to. */
+export function selectTokens(
+  context: TokenContextOutput,
+  select: (name: string, token: BuiltToken) => boolean,
+): Readonly<Record<string, BuiltToken>> {
   const names = new Set(
-    Object.entries(context.tokens).filter(([name, token]) =>
-      !token.sourceOnly &&
-      ![...packs].some((pack) => name.startsWith(`${pack}-`)) &&
-      (token.path[0] !== 'color' || Object.hasOwn(legacy.tokens, name))
-    ).map(([name]) => name),
+    Object.entries(context.tokens).filter(([name, token]) => select(name, token)).map(([name]) =>
+      name
+    ),
   );
   // Preserve references introduced by app aliases, including a normally unused ramp or pack.
   const visit = (name: string): void => {

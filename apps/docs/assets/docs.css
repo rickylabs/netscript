@@ -48,6 +48,7 @@ code,
 pre {
   font-family: var(--ns-font-mono);
   font-size: 0.875em;
+  font-variant-ligatures: none;
 }
 
 pre {
