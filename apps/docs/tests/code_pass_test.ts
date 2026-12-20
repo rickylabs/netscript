@@ -206,6 +206,31 @@ Deno.test('a note that names nothing stops the build', async () => {
   for (
     const [markdown, message] of [
       [CODE + fence('file: a.ts | focus: line 9', 'a;'), 'which has 1.'],
+      [
+        CODE +
+        fence(
+          'file: a.ts | focus: line 1 | point at: target',
+          'const first = 1;\nconst target = 2;',
+        ),
+        'It appears on line 2.',
+      ],
+      [
+        CODE +
+        fence(
+          'file: a.ts | focus: lines 2 to 4',
+          'if (ok) {\n  run();\n}\nconst next = {\n  a: 1,\n};',
+        ),
+        'splits a brace block across lines 2 to 4.',
+      ],
+      [
+        CODE +
+        fence(
+          'file: Terminal | focus: line 1',
+          'curl -X POST http://localhost \\\n  -d "{}"',
+          'bash',
+        ),
+        'trailing "\\"',
+      ],
       [CODE + fence('file: a.ts', 'a;') + fence('file: a.ts', 'b;'), 'needs its own name'],
       [CODE + fence('file: a.ts | version: Next', 'a;'), 'A change needs two blocks'],
       [CODE + fence('file: a.ts | case: One', 'a;'), 'needs at least two blocks'],

@@ -45,6 +45,7 @@ interface Sample {
 }
 
 const SHELLS = new Set(['bash', 'sh', 'console']);
+const BRACE_LANGS = new Set(['ts', 'tsx', 'js', 'jsx', 'json', 'jsonc', 'css', 'cs', 'csharp']);
 
 /**
  * Prepare the code blocks of every page: colours, types, file tabs, changes and error examples.
@@ -273,7 +274,7 @@ async function readSamples(page: Page, context: CodeContext): Promise<Sample[]> 
       notes,
       ...(kind === 'output' ? { name: notes.label } : { name }),
       kind,
-      focus: readLines(page, node, notes.focus, context),
+      focus: readLines(page, node, notes.focus, notes['point at'], isShell, context),
       id: `code-${index + 1}`,
       ...(isChecked
         ? {
@@ -309,19 +310,110 @@ function readLines(
   page: Page,
   node: Code,
   note: string | undefined,
+  pointAt: string | undefined,
+  isShell: boolean,
   { problems }: CodeContext,
 ): ReadonlySet<number> {
   if (note === undefined) return new Set();
   const focus = readFocus(note);
-  const count = node.value.split('\n').length;
-  if (focus && [...focus].every((line) => line >= 1 && line <= count)) return focus;
-  problems.add(
-    page.file,
-    lineOf(node),
-    `The note "focus: ${note}" does not name lines of this block, which has ${count}. Write ` +
-      '"line 4", "lines 4 to 9" or "lines 4 and 9".',
-  );
-  return new Set();
+  const lines = node.value.split('\n');
+  const count = lines.length;
+  if (!focus || ![...focus].every((line) => line >= 1 && line <= count)) {
+    problems.add(
+      page.file,
+      lineOf(node),
+      `The note "focus: ${note}" does not name lines of this block, which has ${count}. Write ` +
+        '"line 4", "lines 4 to 9" or "lines 4 and 9".',
+    );
+    return new Set();
+  }
+  if (pointAt && ![...focus].some((line) => lines[line - 1].includes(pointAt))) {
+    const found = lines.findIndex((line) => line.includes(pointAt)) + 1;
+    const hint = found > 0
+      ? ` It appears on line ${found}.`
+      : ' It does not appear in this code block.';
+    problems.add(
+      page.file,
+      lineOf(node),
+      `The note "focus: ${note}" does not include "point at: ${pointAt}".${hint}`,
+    );
+  }
+  // Check each contiguous focused span for split shell continuations or shifted brace blocks.
+  const sorted = [...focus].sort((a, b) => a - b);
+  for (let start = 0; start < sorted.length;) {
+    let end = start;
+    while (end + 1 < sorted.length && sorted[end + 1] === sorted[end] + 1) end++;
+    const first = sorted[start];
+    const last = sorted[end];
+    if (isShell) {
+      if (first > 1 && lines[first - 2].trimEnd().endsWith('\\')) {
+        problems.add(
+          page.file,
+          lineOf(node),
+          `The note "focus: ${note}" starts mid-command on line ${first} after a line continuation.`,
+        );
+      }
+      if (lines[last - 1].trimEnd().endsWith('\\')) {
+        problems.add(
+          page.file,
+          lineOf(node),
+          `The note "focus: ${note}" ends on line ${last} with a trailing "\\". Include the continued lines.`,
+        );
+      }
+    } else if (
+      BRACE_LANGS.has((node.lang ?? '').toLowerCase()) &&
+      !hasBalancedBraces(lines.slice(first - 1, last))
+    ) {
+      problems.add(
+        page.file,
+        lineOf(node),
+        `The note "focus: ${note}" splits a brace block across lines ${first} to ${last}.`,
+      );
+    }
+    start = end + 1;
+  }
+  return focus;
+}
+
+/** True when `{` and `}` stay balanced across a focused code span (ignoring strings and comments). */
+function hasBalancedBraces(lines: readonly string[]): boolean {
+  let depth = 0;
+  let quote: '"' | "'" | '`' | undefined;
+  let blockComment = false;
+  for (const line of lines) {
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      const next = line[i + 1];
+      if (blockComment) {
+        if (ch === '*' && next === '/') {
+          blockComment = false;
+          i++;
+        }
+        continue;
+      }
+      if (quote) {
+        if (ch === '\\') i++;
+        else if (ch === quote) quote = undefined;
+        continue;
+      }
+      if (ch === '/' && next === '/') break;
+      if (ch === '/' && next === '*') {
+        blockComment = true;
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') {
+        quote = ch;
+        continue;
+      }
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth < 0) return false;
+      }
+    }
+  }
+  return depth === 0;
 }
 
 function reportErrors(
