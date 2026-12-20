@@ -1199,16 +1199,26 @@ test('JSON preview, paste, edit, download and file import keep the document loca
   const doc = {
     version: 2,
     theme: 'studio-cloud',
-    settings: { primary: '#0f7a5a', icons: 'sharp' },
+    settings: {
+      primary: '#0f7a5a',
+      sidebar: 'brand',
+      topbar: 'dark',
+      scheme: 'light',
+      errors: 'orange',
+      icons: 'sharp',
+    },
   };
   const hash = '#theme=' + encodeURIComponent(JSON.stringify(doc));
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.method() + ' ' + request.url()));
   await page.goto('create/' + hash);
-  await expect(code(page)).toHaveValue('ns2_studio-cloud.primary-0f7a5a.icons-sharp');
+  const base =
+    'ns2_studio-cloud.primary-0f7a5a.sidebar-brand.topbar-dark.scheme-light.errors-orange';
+  await expect(code(page)).toHaveValue(base + '.icons-sharp');
+  await expect(preview(page)).toHaveAttribute('data-scheme', 'light');
   await expect(preview(page)).toHaveAttribute('data-icons', 'sharp');
   await pick(page, 'icons', 'minimal');
-  const edited = 'ns2_studio-cloud.primary-0f7a5a.icons-minimal';
+  const edited = base + '.icons-minimal';
   await expect(code(page)).toHaveValue(edited);
   const link = new URL(page.url());
   expect(link.searchParams.has('preset')).toBe(false);

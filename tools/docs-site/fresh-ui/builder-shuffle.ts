@@ -5,7 +5,8 @@ import {
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
-import { BRAND_CHOICES, ICON_LIBRARIES } from './catalog.ts';
+import { ICON_LIBRARIES } from './catalog.ts';
+import { BRAND_CHOICES } from './color-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettings } from './font-choices.ts';
 import {
   changeSetting,

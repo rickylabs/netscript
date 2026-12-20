@@ -1,4 +1,4 @@
-import { docsScheme, fromPreview, reference } from './component-frame.ts';
+import { fromPreview, reference } from './component-frame.ts';
 import type {
   ThemeSettingName,
   ThemeSettings,

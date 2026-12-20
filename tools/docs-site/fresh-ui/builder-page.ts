@@ -8,27 +8,29 @@ import {
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
-  AREA_CHOICES,
-  BRAND_CHOICES,
   type ComponentCatalog,
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
   DEFAULT_STYLE,
-  ERROR_CHOICES,
-  GRAY_CHOICES,
-  GROUND_CHOICES,
   ICON_LIBRARIES,
   PRESET_GROUPS,
   type PresetChoice,
   presetGroup,
   type PresetSwatch,
-  SCHEME_CHOICES,
   SCREENS,
   SCREENS_URL,
+} from './catalog.ts';
+import {
+  AREA_CHOICES,
+  BRAND_CHOICES,
+  ERROR_CHOICES,
+  GRAY_CHOICES,
+  GROUND_CHOICES,
+  SCHEME_CHOICES,
   type SurfaceChoice,
   TINT_CHOICES,
-} from './catalog.ts';
+} from './color-choices.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettingName } from './font-choices.ts';
 import { PREVIEW_ASSETS, type ReferencePage } from './render.ts';
 
