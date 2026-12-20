@@ -25,6 +25,17 @@ Deno.test('the output of a fault has nothing that depends on the computer or the
   );
 });
 
+Deno.test('fault output keeps registry failures alongside other plugin diagnostics', () => {
+  const check = 'Generator-selected runtime registry matches source';
+  const healthy = `workspace\thealthy\t${check}\tVerified triggers`;
+  const error = `workspace\terror\t${check}\tMissing worker job`;
+  const warning = 'workspace\twarning\tPlugin configuration';
+  assertEquals(
+    normalizeOutput([healthy, error, warning].join('\n'), '/app'),
+    `${error}\n${warning}\n`,
+  );
+});
+
 Deno.test('isolatedShellEnv strips ambient PostgreSQL, Redis and Aspire service-discovery variables', () => {
   const env = isolatedShellEnv({
     PATH: '/usr/bin',

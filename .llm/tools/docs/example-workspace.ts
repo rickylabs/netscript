@@ -104,7 +104,7 @@ async function shell(
 }
 
 /**
- * Create the project with its service, its two plugins and the files that the pages show.
+ * Create the project with its service, its plugins and the files that the pages show.
  * The CLI copies the packages from this checkout, so the project has to be inside it.
  */
 export async function createExampleWorkspace(setup: ShellOptions = {}): Promise<ExampleWorkspace> {
@@ -128,6 +128,7 @@ export async function createExampleWorkspace(setup: ShellOptions = {}): Promise<
     );
     await step(root, 'netscript plugin install stream --name streams');
     await step(root, 'netscript plugin install worker --name workers');
+    await step(root, 'netscript plugin install trigger --name triggers');
     await copyFiles(EXAMPLE, root);
     await step(root, 'netscript generate plugins');
   } catch (error) {
