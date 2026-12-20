@@ -12,6 +12,8 @@ storage that survives an orderly process restart is an explicit, startup-probed 
 producers, telemetry, testing and diagnostics live in
 [`@netscript/plugin-streams-core`](/reference/plugin-streams-core/).
 
+See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-authentication) for session checks and public access.
+
 ## Sub-path exports
 
 | Export | Entrypoint | Purpose |
@@ -36,7 +38,7 @@ Import is inert. Auth validation runs before environment, storage or listener ac
 `serve.port`, including zero, wins over `PORT` then `STREAMS_PORT`. `stop()` drains the front
 listener and stops the factory-owned upstream. Guard raw stream paths with native `authn.protect`;
 omitted CORS origins use the workspace allowlist while protocol methods/headers remain supplied. The
-plural `./services` CLI entrypoint keeps its authored public and wildcard policy. See
+plural `./services` CLI entrypoint applies the project policy. See
 [Host workers and streams services](/services-sdk/how-to/host-plugin-services/).
 
 Native signature types are re-exported unchanged: `CorsOptions`, `RunningService`,

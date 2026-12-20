@@ -16,6 +16,7 @@
     "./contracts": "./contracts/v1/mod.ts",
     "./doctor": "./doctor.ts",
     "./services": "./services/src/main.ts",
+    "./service": "./services/src/main.ts",
     "./streams": "./streams/mod.ts",
     "./streams/server": "./streams/server.ts"
   },

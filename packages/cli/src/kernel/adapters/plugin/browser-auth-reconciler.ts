@@ -16,6 +16,7 @@ interface BrowserAuthEntry {
 }
 interface BrowserAuthSettings {
   NetScript?: {
+    Plugins?: Record<string, BrowserAuthEntry>;
     Apps?: Record<string, BrowserAuthEntry>;
     Services?: Record<string, BrowserAuthEntry>;
   };
@@ -247,7 +248,7 @@ export async function reconcileBrowserAuth(
       ...new Set([...(entry.PluginReferences ?? []), auth]),
     ];
   }
-  if (!scaffoldBrowser && files.some((file) => file.overwrite)) {
+  if (!scaffoldBrowser && (files.some((file) => file.overwrite) || Object.keys(config.Plugins ?? {}).some((name) => name !== auth))) {
     files.push({
       path: join(projectRoot, 'auth/service.ts'),
       content: renderTemplateAssetSync(TEMPLATE_KEYS.authService, { authServiceName }),

@@ -241,6 +241,8 @@ export interface AppEntry extends Omit<BaseEntry, 'Enabled'>, ReferenceEntry, Ho
 
 /** Plugin service resource entry. */
 export interface PluginEntry extends BaseEntry, ReferenceEntry, HostPortEntry {
+  /** Explicit opt-out from project authentication. The plugin logs this reason on startup. */
+  ApiPublicReason?: string;
   /** Runtime used to launch the plugin. */
   Runtime: string;
   /** Plugin entrypoint path. */
@@ -567,6 +569,7 @@ export const AppEntrySchema: AspireSchema<AppEntry> = AppEntryZod;
 
 /** Plugin entry configuration. */
 const PluginEntryZod = z.object({
+  ApiPublicReason: z.string().trim().min(1).optional(),
   ...BaseEntryFields,
   ...ReferenceFields,
   ...HostPortFields,

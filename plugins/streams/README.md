@@ -39,8 +39,8 @@ retains stream protocol headers/methods and returns a native `RunningService`; `
 front listener and stops its owned upstream. Host `serve.port`, including zero, takes precedence
 over `PORT` and `STREAMS_PORT`; `serve.hostname`, TLS and signal options remain native.
 
-The plural `@netscript/plugin-streams/services` entrypoint retains its existing start-on-import
-public/wildcard policy and delegates to the same factory. The full typed recipe and adoption
+The plural `@netscript/plugin-streams/services` entrypoint starts the service on import with the
+project authentication policy and delegates to the same factory. The full typed recipe and adoption
 boundary are in
 [Host workers and streams services](https://rickylabs.github.io/netscript/services-sdk/how-to/host-plugin-services/).
 

@@ -4,8 +4,7 @@ import { loadTriggerRetention } from '../../src/runtime/load-trigger-retention.t
  *
  * Converged thin connector: serves the type-sound triggers v1 oRPC contract via
  * the mandated `createPluginService(router, {...}).serve()` surface (mirroring
- * the reference auth connector), fronts the raw HMAC webhook ingress as a
- * `rawRoutes` entry (it verifies a signature over the raw request bytes, which
+ * the reference auth connector), fronts the raw HMAC webhook ingress as middleware before authentication (it verifies a signature over the raw request bytes, which
  * is incompatible with oRPC Zod parsing), and lets `withHealth`/`withServiceInfo`
  * own `/health`, `/health/live`, `/health/ready`, and the service-info root.
  *
@@ -23,7 +22,8 @@ import '@netscript/kv/redis';
 
 import type { Context } from 'hono';
 import type { ServiceBuilder } from '@netscript/service';
-import { createPluginService } from '@netscript/plugin/service';
+import type { ServiceAuthPolicy } from '@netscript/service/auth';
+import { createPluginService, resolvePluginApiAuth } from '@netscript/plugin/service';
 import {
   HmacSha256WebhookVerifier,
   MemoryWebhookVerifier,
@@ -138,6 +138,8 @@ const LEGACY_EVENTS_PATH = '/api/v1/events' as const;
 
 /** Options for assembling the triggers service runtime context. */
 export type TriggersServiceOptions = Readonly<{
+  /** Override the project policy when hosting this API directly. */
+  readonly auth?: ServiceAuthPolicy;
   /** Request-start level; defaults to debug rather than the native middleware's info. */
   readonly requestLevel?: 'debug' | 'info';
   /** Successful-response level; defaults to debug rather than the native middleware's info. */
@@ -228,19 +230,21 @@ export async function createTriggersServiceContext(
  * Build the converged triggers service builder.
  *
  * Returns a ready {@link ServiceBuilder}; the caller serves with `.serve()`.
- * `serveRpc: true` wires the v1 contract router; the raw HMAC webhook routes are
- * mounted via `rawRoutes`, preserving the external `POST /api/v1/webhooks/:triggerId`
+ * `serveRpc: true` wires the v1 contract router; the signature verifier handles
+ * the external `POST /api/v1/webhooks/:triggerId`
  * (and `/:triggerId/*`) paths existing senders use.
  */
 export function createTriggersService(
   context: TriggerServiceContextSource,
   options: Readonly<{
+    /** Policy for every management route. */
+    readonly auth: ServiceAuthPolicy;
     port?: number;
     /** Request-start level; defaults to debug rather than the native middleware's info. */
     readonly requestLevel?: 'debug' | 'info';
     /** Successful-response level; defaults to debug rather than the native middleware's info. */
     readonly responseLevel?: 'debug' | 'info';
-  }> = {},
+  }>,
 ): ServiceBuilder<typeof router> {
   const port = resolveServicePort(options.port);
   const resolveContext = () => typeof context === 'function' ? context() : context;
@@ -258,11 +262,7 @@ export function createTriggersService(
     return listTriggerEvents(c, resolvedContext.eventStore);
   };
   return createPluginService(router, {
-    auth: {
-      public: true,
-      reason:
-        'Guarded adoption awaits caller credentials, runtime session seeding, per-service access policy and auth discovery references (#1383).',
-    },
+    auth: options.auth,
     logger: {
       requestLevel: options.requestLevel ?? 'debug',
       responseLevel: options.responseLevel ?? 'debug',
@@ -278,10 +278,19 @@ export function createTriggersService(
     },
     docs: {},
     context: resolveContext,
+    // End webhook requests at the signature verifier before the management guard.
+    // Never exempt a prefix from authentication and then fall through to the router.
+    middleware: [async (c, next) => {
+      if (
+        c.req.method === 'POST' && c.req.path.startsWith(WEBHOOK_PATH_PREFIX) &&
+        c.req.path.length > WEBHOOK_PATH_PREFIX.length
+      ) {
+        return await webhookHandler(c);
+      }
+      return await next();
+    }],
     rawRoutes: [
       { method: 'get', path: LEGACY_EVENTS_PATH, handler: listEventsHandler },
-      { method: 'post', path: `${WEBHOOK_PATH_PREFIX}:triggerId`, handler: webhookHandler },
-      { method: 'post', path: `${WEBHOOK_PATH_PREFIX}:triggerId/*`, handler: webhookHandler },
     ],
   });
 }
@@ -298,6 +307,7 @@ export async function startTriggersService(
   let context = createUnavailableTriggersServiceContext();
   const port = resolveServicePort(options.port);
   await createTriggersService(() => context, {
+    auth: options.auth ?? await resolvePluginApiAuth('triggers-api'),
     port,
     requestLevel: options.requestLevel,
     responseLevel: options.responseLevel,

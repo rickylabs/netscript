@@ -205,3 +205,100 @@ if (failures.length > 1) throw new AggregateError(failures);
 console.log(${JSON.stringify(MARKER)});
 `;
 }
+
+Deno.test('guarded workers and streams accept backend jobs and publication with no client options', async () => {
+  await using sandbox = await createRuntimeSandbox('guarded-plugins');
+  const upstream = choosePort();
+  const run = await sandbox.run(guardedSource(sandbox.scratch, upstream), {
+    cwd: PLUGIN_ROOT,
+    preferredPorts: [upstream],
+    unstableKv: true,
+  });
+  assertEquals(run.code, 0, run.stderr + run.stdout);
+  assertStringIncludes(run.stdout, MARKER);
+  assert(!run.stdout.includes(SYNTHETIC_SECRET) && !run.stderr.includes(SYNTHETIC_SECRET));
+});
+
+function guardedSource(scratch: string, upstream: number): string {
+  return `import { assert, assertEquals } from '@std/assert';
+import { closeKv, getRawKv } from '@netscript/kv';
+import { workersContract } from '@netscript/plugin-workers/contracts';
+import { workersStreamSchema } from '@netscript/plugin-workers/streams';
+import { buildStreamUrl, createDurableStream } from '@netscript/plugin-streams-core';
+import { resolvePluginApiAuth } from '@netscript/plugin/service';
+import { startStreamsService } from '@netscript/plugin-streams/service';
+import { startWorkersService, type PluginServiceContext, type RunningService } from '@netscript/plugin-workers/service';
+import { createStaticCredentialAuthenticator } from '@netscript/service/auth';
+import { createServiceClient } from '@netscript/sdk/client';
+const scratch = ${JSON.stringify(scratch)};
+const material = ${JSON.stringify(SYNTHETIC_SECRET)};
+const handles: RunningService[] = [];
+const failures: unknown[] = [];
+let dependency: RunningService | undefined;
+let stopProducer: (() => Promise<void>) | undefined;
+const context: PluginServiceContext = {
+  db: { getClient: () => Promise.reject(new Error('workers must not resolve the opaque host DB')) },
+  contracts: {}, kv: {}, logger: {}, env: { PORT: 'host-default-must-not-win' },
+};
+try {
+  Deno.chdir(scratch);
+  const kv = await getRawKv({ provider: 'deno-kv', path: scratch + '/owned.sqlite', skipServiceDiscovery: true });
+  Deno.env.set('STREAMS_INTERNAL_PORT', String(${upstream}));
+  const file = scratch + '/installation.secret';
+  await Deno.writeTextFile(file, material, { mode: 0o600 });
+  Deno.env.set('NETSCRIPT_INSTALLATION_SECRET_FILE', file);
+  Deno.env.set('NETSCRIPT_PLUGIN_API_AUTH', 'workers-api,streams');
+  const apiHost = {
+    env: Deno.env.toObject(), appsettings: { NetScript: { Plugins: { auth: {} } } },
+    session: createStaticCredentialAuthenticator({
+      credentials: { 'session-token': { subject: 'member', scopes: [], roles: [] } },
+    }),
+  };
+  dependency = await startStreamsService({
+    auth: await resolvePluginApiAuth('streams', apiHost),
+    serve: { hostname: '127.0.0.1', port: 0, handleSignals: false },
+  });
+  const streamsOrigin = 'http://127.0.0.1:' + dependency.addr.port;
+  Deno.env.set('services__streams__http__0', streamsOrigin);
+  Deno.env.set('DURABLE_STREAMS_URL', streamsOrigin);
+  const producer = createDurableStream({
+    streamPath: '/workers/executions', schema: workersStreamSchema, producerId: 'workers-service',
+  });
+  stopProducer = () => producer.stop();
+  await producer.waitUntilReady();
+  const guarded = await startWorkersService(context, {
+    auth: await resolvePluginApiAuth('workers-api', apiHost),
+    serve: { hostname: '127.0.0.1', port: 0, handleSignals: false },
+  });
+  handles.push(guarded);
+  const guardedOrigin = 'http://127.0.0.1:' + guarded.addr.port;
+  Deno.env.set('services__workers-api__http__0', guardedOrigin);
+  const anonymous = await fetch(guardedOrigin + '/api/v1/workers/describe');
+  await anonymous.body?.cancel();
+  assertEquals(anonymous.status, 401);
+  const backend = createServiceClient({
+    contract: workersContract, serviceName: 'workers-api', routerName: 'workers',
+  });
+  assertEquals((await backend.triggerJob({ id: 'workers-plugin-health-check', payload: {} })).triggered, true);
+  await producer.flush();
+  const streamUrl = buildStreamUrl('/workers/executions', streamsOrigin) + '?offset=-1';
+  const denied = await fetch(streamUrl);
+  await denied.body?.cancel();
+  assertEquals(denied.status, 401);
+  const published = await fetch(streamUrl, { headers: { authorization: 'Bearer session-token' } });
+  assertEquals(published.status, 200);
+  assert((await published.text()).includes('workers-plugin-health-check'), 'registered jobs reach the native streams dependency');
+} catch (error) {
+  failures.push(error);
+}
+for (const handle of [...handles].reverse()) {
+  try { await handle.stop(); } catch (error) { failures.push(error); }
+}
+try { await stopProducer?.(); } catch (error) { failures.push(error); }
+try { await dependency?.stop(); } catch (error) { failures.push(error); }
+try { await closeKv(); } catch (error) { failures.push(error); }
+if (failures.length === 1) throw failures[0];
+if (failures.length > 1) throw new AggregateError(failures);
+console.log(${JSON.stringify(MARKER)});
+`;
+}

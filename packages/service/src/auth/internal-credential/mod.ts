@@ -34,3 +34,5 @@ export {
   type LoadInstallationSecretOptions,
 } from './installation-secret.ts';
 export { deriveInternalCredential } from './internal-credential.ts';
+
+export { isGuardedPluginApi, pluginApiHeaders } from './plugin-api-headers.ts';

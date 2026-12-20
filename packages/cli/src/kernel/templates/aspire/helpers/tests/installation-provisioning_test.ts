@@ -58,6 +58,7 @@ interface GeneratedAppHost {
 
 async function generatedCarrier(
   use: (resources: Resource[], file: string) => Promise<void>,
+  guard = false,
 ): Promise<void> {
   const root = await Deno.makeTempDir();
   const previous = Deno.env.get('NETSCRIPT_INSTALLATION_SECRET_FILE');
@@ -68,6 +69,10 @@ async function generatedCarrier(
       ...EMPTY_CONFIG,
       Services: { orders: { ...MINIMAL_SERVICE, HealthCheckPath: false } },
       Plugins: {
+        ...(guard ? {
+          auth: {...PLUGIN_WITH_REFS, ServiceReferences:[],PluginReferences:[]},
+          streams: {...PLUGIN_WITH_REFS, ServiceReferences:[],PluginReferences:[], ApiPublicReason:'Public test feed'},
+        } : {}),
         'workers-api': {
           ...PLUGIN_WITH_REFS,
           ServiceReferences: [],
@@ -152,7 +157,7 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
     await module.createNetScriptAppHost(builder, configPath);
     assertEquals(
       resources.map((resource) => resource.environment.NETSCRIPT_INSTALLATION_SECRET_FILE),
-      Array(5).fill(secretFile),
+      Array(guard ? 7 : 5).fill(secretFile),
       'generated backend resources must receive the provisioned installation credential file reference',
     );
     assertEquals(parameters.length, 1);
@@ -162,8 +167,10 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
       secret: true,
     });
     assertEquals(resources.map((resource) => resource.name).sort(), [
+      ...(guard ? ['auth'] : []),
       'orders',
       'sagas',
+      ...(guard ? ['streams'] : []),
       'triggers',
       'workers',
       'workers-api',
@@ -176,7 +183,7 @@ export function extractServiceReferences(entry) { return entry.ServiceReferences
       assert(resource.permissions.includes(`--allow-read=./config,${secretFile}`));
       assert(
         resource.permissions.includes(
-          '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE',
+          '--allow-env=PORT,NETSCRIPT_INSTALLATION_SECRET_FILE,NETSCRIPT_PLUGIN_API_AUTH',
         ),
       );
       assert(!JSON.stringify(resource).includes(parameters[0].value));
@@ -387,3 +394,12 @@ Deno.test('documented internal recipe executes in the generated carrier project 
       'negative control must fail on anonymous access, not an unrelated startup error',
     );
   }));
+
+Deno.test('AppHost wires the verifier and advertises only guarded plugin APIs to backend clients', () =>
+  generatedCarrier((resources) => {
+    for (const resource of resources) {
+      assertEquals(resource.environment.NETSCRIPT_PLUGIN_API_AUTH, 'workers-api');
+      assertEquals(resource.environment.services__auth__http__0, resource.name === 'workers-api' ? 'http://localhost:1' : undefined);
+    }
+    return Promise.resolve();
+  },true));

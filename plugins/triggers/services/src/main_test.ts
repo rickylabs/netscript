@@ -227,7 +227,10 @@ async function findRoute(
 }
 
 Deno.test('triggers connector smoke', async (t) => {
-  const running: RunningService = await createTriggersService(buildContext(), { port: 0 })
+  const running: RunningService = await createTriggersService(buildContext(), {
+    auth: { public: true, reason: 'Test fixture' },
+    port: 0,
+  })
     .serve({ port: 0 });
   // The listener binds `0.0.0.0`; connect over the loopback address (Windows
   // rejects an outbound connection to `0.0.0.0`).
@@ -429,7 +432,7 @@ Deno.test('triggers webhook public path resolves to definition id', async () => 
   const acceptedTriggerIds: string[] = [];
   const running: RunningService = await createTriggersService(
     buildWebhookPathContext(acceptedTriggerIds),
-    { port: 0 },
+    { auth: { public: true, reason: 'Test fixture' }, port: 0 },
   ).serve({ port: 0 });
   const host = running.addr.hostname === '0.0.0.0' ? '127.0.0.1' : running.addr.hostname;
   const baseUrl = `http://${host}:${running.addr.port}`;
@@ -449,7 +452,7 @@ Deno.test('triggers webhook public path resolves to definition id', async () => 
 Deno.test('triggers testWebhook route accepts a synthetic delivery', async () => {
   const running: RunningService = await createTriggersService(
     buildWebhookTestContext(),
-    { port: 0 },
+    { auth: { public: true, reason: 'Test fixture' }, port: 0 },
   ).serve({ port: 0 });
   const host = running.addr.hostname === '0.0.0.0' ? '127.0.0.1' : running.addr.hostname;
   const baseUrl = `http://${host}:${running.addr.port}`;
@@ -485,7 +488,7 @@ Deno.test('triggers testWebhook route accepts a synthetic delivery', async () =>
 Deno.test('triggers legacy events path lists stored events', async () => {
   const running: RunningService = await createTriggersService(
     buildEventsContext(),
-    { port: 0 },
+    { auth: { public: true, reason: 'Test fixture' }, port: 0 },
   ).serve({ port: 0 });
   const host = running.addr.hostname === '0.0.0.0' ? '127.0.0.1' : running.addr.hostname;
   const baseUrl = `http://${host}:${running.addr.port}`;
@@ -504,7 +507,10 @@ Deno.test('triggers legacy events path lists stored events', async () => {
 
 Deno.test('CLI service adapter observes fired webhook ledger and authoritative state', async () => {
   const context = buildWebhookTestContext();
-  const running: RunningService = await createTriggersService(context, { port: 0 })
+  const running: RunningService = await createTriggersService(context, {
+    auth: { public: true, reason: 'Test fixture' },
+    port: 0,
+  })
     .serve({ port: 0 });
   const host = running.addr.hostname === '0.0.0.0' ? '127.0.0.1' : running.addr.hostname;
   const baseUrl = `http://${host}:${running.addr.port}`;
@@ -545,4 +551,62 @@ Deno.test('CLI service adapter observes fired webhook ledger and authoritative s
   } finally {
     await running.stop();
   }
+});
+
+Deno.test('guarded triggers require a session for management and verify webhook signatures independently', async () => {
+  const context = buildWebhookTestContext();
+  const definition = defineWebhook(() => Promise.resolve([]), {
+    id: 'inbound',
+    path: '/inbound',
+    verifier: 'hmac-sha256',
+    secretEnv: 'INBOUND_SECRET',
+  });
+  const secret = 'fixture-secret';
+  const definitions = [definition];
+  const ingress = createTriggerIngress({
+    definitions,
+    eventStore: context.eventStore,
+    processor: new InlineTriggerProcessor(),
+    verifier: new HmacSha256WebhookVerifier({ signatureHeader: 'x-hub-signature-256' }),
+    createEventId: () => 'trg_evt_signed' as TriggerEventId,
+    resolveSecret: () => secret,
+  });
+  const app = createTriggersService({ ...context, definitions, ingress }, {
+    port: 0,
+    auth: {
+      authn: {
+        authenticator: {
+          authenticate: () => Promise.resolve({ ok: false, reason: 'missing-credential' }),
+        },
+      },
+    },
+  }).build();
+  assertEquals((await app.request('/api/v1/events')).status, 401);
+  assertEquals(
+    (await app.request('/api/v1/triggers/webhooks/inbound/test', { method: 'POST' })).status,
+    401,
+  );
+  const url = '/api/v1/webhooks/inbound';
+  const body = '{}';
+  assertEquals((await app.request(url, { method: 'POST', body })).status, 401);
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(body)))
+    .toHex();
+  assertEquals(
+    (await app.request(url, {
+      method: 'POST',
+      body,
+      headers: {
+        'x-hub-signature-256': 'sha256=' + signature,
+      },
+    })).status,
+    202,
+  );
 });

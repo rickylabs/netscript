@@ -16,8 +16,30 @@ an ordinary `RunningService`. Keep the plural `./services` entrypoints for the e
 | -------------------- | ---------------------------------------------------------------------------------- |
 | Workers `./service`  | Inert import; `startWorkersService(context, options)` requires explicit auth.      |
 | Streams `./service`  | Inert import; `startStreamsService(options)` requires explicit auth.               |
-| Workers `./services` | Existing default factory and direct CLI bootstrap; authored public policy.         |
-| Streams `./services` | Existing start-on-import CLI entrypoint; authored public and wildcard CORS policy. |
+| Workers `./services` | The CLI starts the API with the project policy.         |
+| Streams `./services` | Import starts the API with the project policy. |
+
+## Project authentication
+
+When you enable the auth plugin, `workers-api`, `sagas-api`, `triggers-api` and `streams` require
+an active session bearer or a credential for that API. A request without either gets HTTP 401.
+The health probes remain public. A sender can still post to `/api/v1/webhooks/<path>` without a
+session. Configure the HMAC verifier on the webhook to check the signature.
+
+Aspire supplies the installation secret file to the backend processes. The default SDK client,
+saga publisher and stream producer use the credential for the API they discover. Keep the file
+out of the web app. A browser sends its session through the app. A custom URL resolver or client
+contribution must supply its own credentials.
+
+Without the auth plugin, the four APIs accept anonymous requests. In production, each API logs a
+warning at startup. To make one API public with auth enabled, set `ApiPublicReason` on its entry
+under `NetScript.Plugins` in `appsettings.json`. For example, add
+`"ApiPublicReason": "The gateway checks each request"` to `workers-api`. The API logs the reason
+at startup. A blank reason stops startup. Remove the setting to require authentication again.
+
+For a custom host, import `startSagasService` from `@netscript/plugin-sagas/service` or
+`createTriggersService` from `@netscript/plugin-triggers/service` and pass `auth` in the options.
+The saga factory returns the running service. Call `.serve()` on the trigger builder.
 
 ## Start workers with the host context
 
@@ -150,14 +172,3 @@ its matching server policy; composing two owners is rejected rather than overwri
 Protected raw stream readers use their own explicit
 [reader headers](/durable-workflows/streams/#caller-provided-reader-headers); the SDK procedure
 contribution does not configure their credentials or browser bootstrap.
-
-## Adoption boundary
-
-The factories are additive. Existing plural entrypoints retain their authored public behavior,
-workers bootstrap and streams wildcard policy. For the deliberate health/CORS middleware migration,
-see [native service ordering](/reference/service/#pipeline-order).
-
-Sagas keeps its current context-taking entrypoint and KV/DB projection selection. Triggers keeps its
-current bootstrap and separate HMAC webhook ingress. These caller options currently apply to workers
-and streams; they do not migrate process supervision or introduce parameterized raw-route contract
-authorization. Continue to use the existing native ports and application authority for those tasks.

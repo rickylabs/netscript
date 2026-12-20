@@ -19,7 +19,9 @@ import '@netscript/kv/redis';
 
 import type { PluginServiceContext } from '@netscript/plugin/sdk';
 import type { RunningService } from '@netscript/service';
-import { createPluginService } from '@netscript/plugin/service';
+import type { ServeOptions } from '@netscript/service';
+import { assertServiceAuthPolicy, type ServiceAuthPolicy } from '@netscript/service/auth';
+import { createPluginService, resolvePluginApiAuth } from '@netscript/plugin/service';
 import { resolveSagaInstanceQuery } from './instance-query.ts';
 import { loadSagaBackendSettings } from '../../src/runtime/saga-runner.ts';
 import { startSagasStreamMirror } from '../../streams/server.ts';
@@ -51,7 +53,22 @@ export default async function createSagasService(
     readonly responseLevel?: 'debug' | 'info';
   }> = {},
 ): Promise<RunningService> {
-  const portValue = ctx.env.PORT ?? Deno.env.get('PORT');
+  return await startSagasService(ctx, {
+    ...options,
+    auth: await resolvePluginApiAuth('sagas-api', ctx),
+    serve: { onCleanup: ctx.dispose ? [ctx.dispose] : [], disposeDatabaseOnSignal: !ctx.dispose },
+  });
+}
+
+/** Start a saga API with the host's explicit authentication and listener policy. */
+export async function startSagasService(ctx: PluginServiceContext, options: {
+  readonly auth: ServiceAuthPolicy;
+  readonly serve?: ServeOptions;
+  readonly requestLevel?: 'debug' | 'info';
+  readonly responseLevel?: 'debug' | 'info';
+}): Promise<RunningService> {
+  assertServiceAuthPolicy(options?.auth);
+  const portValue = options.serve?.port?.toString() ?? ctx.env.PORT ?? Deno.env.get('PORT');
   if (portValue === undefined) {
     throw new Error('Sagas API requires the host-provided PORT environment variable.');
   }
@@ -67,11 +84,7 @@ export default async function createSagasService(
   const sagaPublisher = createSagaDeliveryPublisher();
 
   const service = await createPluginService(router, {
-    auth: {
-      public: true,
-      reason:
-        'Guarded adoption awaits caller credentials, runtime session seeding, per-service access policy and auth discovery references (#1383).',
-    },
+    auth: options.auth,
     logger: {
       requestLevel: options.requestLevel ?? 'debug',
       responseLevel: options.responseLevel ?? 'debug',
@@ -85,7 +98,7 @@ export default async function createSagasService(
     },
     context: () => ({ ...query.context, sagaRuntime: sagaPublisher }),
     onShutdown: [() => sagaPublisher.stop()],
-  }).serve({ onCleanup: ctx.dispose ? [ctx.dispose] : [], disposeDatabaseOnSignal: !ctx.dispose });
+  }).serve(options.serve);
 
   queueMicrotask(async () => {
     try {

@@ -11,6 +11,8 @@ it to run sagas in a workspace. The saga DSL (`defineSaga` and the cascaded-mess
 authored against [`@netscript/plugin-sagas-core`](/reference/plugin-sagas-core/), which has its own
 reference page, and re-exported through the runtime entrypoint.
 
+See [Project authentication](/services-sdk/how-to/host-plugin-services/#project-authentication) for session checks and public access.
+
 ## Sub-path exports
 
 | Export | Entrypoint | Purpose |
@@ -26,6 +28,7 @@ reference page, and re-exported through the runtime entrypoint.
 | `@netscript/plugin-sagas/scaffold` | `./scaffold.ts` | Executable plugin scaffolder entrypoint and its shared scaffolding protocol types. |
 | `@netscript/plugin-sagas/aspire` | `./src/aspire/mod.ts` | [Aspire contribution](#cli-and-aspire) for the sagas API service. |
 | `@netscript/plugin-sagas/doctor` | `./doctor.ts` | Static sagas adapter used by plugin doctor. |
+| `@netscript/plugin-sagas/service` | `./services/src/main.ts` | Host the API with an explicit authentication policy. |
 | `@netscript/plugin-sagas/services` | `./services/src/main.ts` | Saga API service entrypoint. |
 | `@netscript/plugin-sagas/e2e` | `./src/e2e/mod.ts` | End-to-end test contributions. |
 | `@netscript/plugin-sagas/streams/server` | `./streams/server.ts` | Server-side stream wiring. |
