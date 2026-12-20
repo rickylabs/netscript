@@ -1,0 +1,16 @@
+.ns-search {
+  padding-inline: var(--ns-space-5);
+  min-block-size: var(--ns-control-height);
+  background: var(--ns-container-high);
+  color: var(--ns-fg);
+  border-color: transparent;
+  border-radius: var(--ns-radius-control);
+}
+
+.ns-dashboard__topbar-search .ns-search {
+  inline-size: 100%;
+  max-inline-size: none;
+  min-block-size: var(--ns-topbar-height);
+  gap: var(--ns-space-4);
+  font-size: var(--ns-text-heading);
+}

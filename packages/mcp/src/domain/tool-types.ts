@@ -25,6 +25,8 @@ export const TOOL_NAMES = [
   'list_api_services',
   'list_service_operations',
   'get_operation_schema',
+  'list_themes',
+  'build_theme',
   'list_registry_items',
   'search_registry_items',
   'view_registry_item',

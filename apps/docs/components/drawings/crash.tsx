@@ -51,7 +51,7 @@ function Rows(
   { times, receiver, label, size, width }: AxisProps & { size: DrawingSize; width: number },
 ): VNode {
   const start = 132;
-  const length = width - start - (size === 'full' ? 126.8 : 100);
+  const length = width - start - (size === 'full' ? 126.8 : 114);
   const x = (part: keyof typeof AT) => Math.round((start + AT[part] * length) * 10) / 10;
   const marks = [
     [x('started'), times.started],
@@ -83,7 +83,7 @@ function Rows(
         fill={COLOURS.text}
       />
       <Label x={142} y={51} fill={COLOURS.onText} strong>Message</Label>
-      <Label x={x('finished') + 12} y={52} size={13} fill={COLOURS.muted}>Acked</Label>
+      <Label x={x('finished') + 12} y={52} size={13} fill={COLOURS.muted}>Acknowledged</Label>
       <Lease x={x('started')} to={x('expired')} name={`Worker A, ${times.lease}`} />
       <path d={`M${x('expired')} 90V112`} stroke={COLOURS.error} stroke-width={2} />
       <Label x={x('expired') - 6} y={122} fill={COLOURS.error} strong at='end'>Expires</Label>

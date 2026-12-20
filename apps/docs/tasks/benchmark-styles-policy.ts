@@ -1,5 +1,5 @@
 /**
- * Pure selector-stripping and HTML-drift policy for the benchmark stylesheet.
+ * Pure selector-stripping and HTML-drift policy for the home and benchmark stylesheets.
  *
  * Kept free of Vite/Node-API imports so `apps/docs` unit tests can exercise it without `--allow-ffi`.
  */
@@ -15,6 +15,10 @@ const STRIPPED_CHART_ATTRS = new Set([
 
 const STRIPPED_CLASS_NAME =
   /^(?:code-[a-z0-9_-]*|(?:ns-(?:alert|alert-dialog|card|surface|file-tree|inline-notice|panel)|docs-(?:tree|related|recoveries|callout|step|code|folders|caption|diagram|drawing))(?=$|__|--))/;
+
+// The home page has code and drawings, but no article navigation, cards or callouts.
+const ARTICLE_ONLY =
+  /^(?:ns-(?:alert|card|panel|inline-notice)|docs-(?:article|related|callout|step|note|page-bar|page-sections|section-links|contents|breadcrumb|replaces|row|subsection|folders)|code-block__(?:tabs|file))(?=$|__|--)/;
 
 const DATA_SHAPE_ATTR = /^data-shape$/i;
 const DATA_FORM_ATTR = /^data-form$/i;
@@ -132,7 +136,7 @@ function readCssIdent(input: string, start: number): { ident: string; end: numbe
 }
 
 /** Check whether simple tokens (classes and attribute selectors) outside functional pseudos are dead. */
-function hasDeadOuterToken(outer: string): boolean {
+function hasDeadOuterToken(outer: string, home: boolean): boolean {
   for (let i = 0; i < outer.length;) {
     const ch = outer[i];
     if (ch === '\\') {
@@ -146,7 +150,7 @@ function hasDeadOuterToken(outer: string): boolean {
     if (ch === '[') {
       const end = skipBrackets(outer, i);
       const parsed = parseCssAttribute(outer.slice(i + 1, outer[end - 1] === ']' ? end - 1 : end));
-      if (parsed) {
+      if (parsed && !home) {
         if (DATA_SHAPE_ATTR.test(parsed.name)) return true;
         if (DATA_CHART_ATTR.test(parsed.name) && parsed.value === 'trend') return true;
         if (
@@ -164,7 +168,7 @@ function hasDeadOuterToken(outer: string): boolean {
     if (ch === '.') {
       const { ident, end } = readCssIdent(outer, i + 1);
       if (ident.length > 0) {
-        if (STRIPPED_CLASS_NAME.test(ident)) return true;
+        if ((home ? ARTICLE_ONLY : STRIPPED_CLASS_NAME).test(ident)) return true;
         i = end;
         continue;
       }
@@ -180,7 +184,7 @@ function hasDeadOuterToken(outer: string): boolean {
  * - `:is(...)`, `:where(...)`, and `:has(...)` are stripped only when *every* branch in the list is stripped.
  * - Any stripped class or attribute token outside functional pseudos strips the whole selector.
  */
-function isDeadSelector(selector: string): boolean {
+function isDeadSelector(selector: string, home: boolean): boolean {
   let outer = '';
   for (let i = 0; i < selector.length;) {
     const ch = selector[i];
@@ -229,14 +233,14 @@ function isDeadSelector(selector: string): boolean {
     const inner = selector.slice(bodyStart, cursor - 1);
     if (kind === 'is' || kind === 'where' || kind === 'has') {
       const branches = splitSelectorList(inner);
-      if (branches.length > 0 && branches.every((branch) => isDeadSelector(branch))) {
+      if (branches.length > 0 && branches.every((branch) => isDeadSelector(branch, home))) {
         return true;
       }
     }
     i = cursor;
   }
 
-  return hasDeadOuterToken(outer);
+  return hasDeadOuterToken(outer, home);
 }
 
 /** Return true when a CSS at-rule is unused on `/benchmarks/` and should be removed. */
@@ -248,7 +252,7 @@ export function shouldStripBenchmarkAtRule(name: string, params: string): boolea
 
 /** Return true when a CSS selector only targets components, shapes, or forms absent from `/benchmarks/`. */
 export function shouldStripBenchmarkSelector(selector: string): boolean {
-  return isDeadSelector(selector);
+  return isDeadSelector(selector, false);
 }
 
 /** Extract HTML start-tag attribute pairs, supporting double/single/unquoted and bare boolean attributes. */
@@ -290,6 +294,21 @@ export function assertBenchmarkHtml(html: string): void {
           throw new Error(`benchmarks.css strips .${cls}; update benchmark-styles.ts.`);
         }
       }
+    }
+  }
+}
+
+/** Keep shared selectors with at least one branch that applies on the home page. */
+export function shouldStripHomeSelector(selector: string): boolean {
+  return isDeadSelector(selector, true);
+}
+
+/** Fail the build if the home page starts using an omitted component. */
+export function assertHomeHtml(html: string): void {
+  for (const { name, value } of readHtmlTagAttributes(html)) {
+    if (name !== 'class' || !value) continue;
+    for (const cls of value.split(/\s+/)) {
+      if (ARTICLE_ONLY.test(cls)) throw new Error(`home.css strips .${cls}. Update ARTICLE_ONLY.`);
     }
   }
 }

@@ -18,7 +18,7 @@ export function createUiApplyCommand(deps: {
     .option('--app <name:string>', 'Fresh app workspace name')
     .option(
       '--preset <code:string>',
-      'Theme code (ns2_…), share URL, theme/preset JSON URL, or token preset id',
+      'Theme code (ns2_…), share URL, local theme JSON file, theme/preset URL, or token preset id',
       {
         required: true,
       },

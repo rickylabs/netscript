@@ -1,0 +1,140 @@
+.ns-card.ns-stats-grid__card > .ns-stats-grid__body {
+  gap: var(--ns-space-1-5);
+}
+
+@container (width >= 10rem) {
+  .ns-stats-grid__label,
+  .ns-stats-grid__delta {
+    font-weight: var(--ns-weight-strong);
+    font-size: var(--ns-text-strong);
+    line-height: var(--ns-leading-strong);
+  }
+}
+
+.ns-stats-grid__icon {
+  display: inline-grid;
+  place-items: center;
+  order: -1;
+  flex: none;
+  inline-size: var(--ns-space-10);
+  block-size: var(--ns-space-10);
+  border-radius: var(--ns-nav-radius);
+  color: var(--ns-primary-on-container);
+  background: var(--ns-primary-container);
+  clip-path: shape(from 50% 0, curve to 76% 24% with 66% 0 / 68% 16%,
+    smooth to 100% 50% with 100% 34%, smooth to 76% 76% with 84% 68%,
+    smooth to 50% 100% with 66% 100%, smooth to 24% 76% with 32% 84%,
+    smooth to 0 50% with 0 66%, smooth to 24% 24% with 16% 32%,
+    smooth to 50% 0 with 34% 0, close);
+}
+
+.ns-stats-grid__card[data-variant='default'] .ns-stats-grid__value {
+  font-size: min(var(--ns-text-kpi-sm), 22cqi);
+  line-height: var(--ns-leading-kpi-sm);
+}
+
+.ns-stats-grid__card:not([data-variant='hero'], [data-tone='primary']:has(> .ns-stats-grid__sparkline)) .ns-stats-grid__delta {
+  padding: var(--ns-space-0-5) var(--ns-space-2);
+  border-radius: var(--ns-radius-full);
+  background: var(--ns-container-high);
+
+  &[data-tone='success'] {
+    background: var(--ns-success-subtle);
+  }
+  &[data-tone='warning'] {
+    background: var(--ns-warning-subtle);
+  }
+  &[data-tone='destructive'] {
+    background: var(--ns-destructive-subtle);
+  }
+}
+
+.ns-card.ns-stats-grid__card:is([data-variant='hero'], [data-tone='primary']:has(> .ns-stats-grid__sparkline)) {
+  --ns-deco-sparkline: 1;
+  --ns-tone-text: var(--ns-primary-fg);
+  border-color: transparent;
+  border-radius: calc(var(--ns-radius-card) + var(--ns-space-1));
+  background: var(--ns-primary);
+  color: var(--ns-primary-fg);
+
+  & .ns-stats-grid__icon[aria-hidden='true'] {
+    display: none;
+  }
+
+  & > .ns-stats-grid__body {
+    padding: var(--ns-hero-pad);
+    padding-block-end: var(--ns-space-3);
+  }
+
+  & :is(.ns-stats-grid__label, .ns-stats-grid__detail, .ns-stats-grid__delta) {
+    color: inherit;
+  }
+
+  & .ns-stats-grid__value {
+    font-size: min(var(--ns-text-kpi), 20cqi);
+    line-height: var(--ns-leading-kpi);
+  }
+
+  & .ns-stats-grid__sparkline {
+    --ns-chart-height: var(--ns-space-14);
+    padding: 0 var(--ns-hero-pad) var(--ns-space-5);
+  }
+}
+
+.ns-stats-grid__sparkline .ns-plot[data-chart='trend']:has(> svg) {
+  padding: var(--ns-space-0-5) 0;
+  & > [data-part='dot'] {
+    display: none;
+  }
+}
+
+.ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4) > .ns-stats-grid__sparkline) {
+  align-items: start;
+
+  @container (width >= 64rem) {
+    grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
+  }
+
+  /* The card body is itself a container. Keep the whole row on one phone breakpoint. */
+  @media (width < 36rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: var(--ns-space-2);
+
+    & > :first-child {
+      grid-column: 1 / -1;
+    }
+
+    & > :not(:first-child) > .ns-stats-grid__body {
+      padding: var(--ns-space-4) var(--ns-space-2);
+      text-align: center;
+    }
+
+    & > :not(:first-child) .ns-stats-grid__header {
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+    }
+
+    & > :not(:first-child) .ns-stats-grid__label {
+      margin: 0;
+      min-block-size: 2lh;
+    }
+
+    & > :not(:first-child) .ns-stats-grid__delta {
+      display: block;
+      inline-size: fit-content;
+      margin: 0 auto var(--ns-space-1);
+    }
+  }
+}
+
+/* Line up values when longer labels need a row below the icon. */
+@container (width < 8rem) {
+  .ns-stats-grid__header {
+    flex-direction: column;
+    align-items: start;
+    gap: var(--ns-space-1);
+    overflow-wrap: anywhere;
+  }
+}

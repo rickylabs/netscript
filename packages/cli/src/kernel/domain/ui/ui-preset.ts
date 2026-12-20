@@ -1,10 +1,13 @@
 import {
   formatThemeCode,
   parseThemeCode,
+  readThemeFragment,
+  THEME_BUILDER_URL,
   THEME_CODE_PREFIX,
-  type ThemeChoice,
+  THEME_JSON_LIMIT,
   ThemeCodeError,
-} from '@netscript/fresh-ui/token-config';
+  type ThemeDocument,
+} from '@netscript/fresh-ui/theme';
 import { z } from 'zod';
 
 /** References to a theme and registry items: a theme id, a preset JSON file or an `ns1_` code. */
@@ -17,9 +20,7 @@ export interface UiReferencePreset {
 }
 
 /** A complete look from an `ns2_` theme code: a theme and all settings that differ from it. */
-export interface UiThemePreset extends ThemeChoice {
-  version: 2;
-}
+export type UiThemePreset = ThemeDocument;
 
 /** Setup-time choices that ui:preset prints and ui:init, ui:apply and init read. */
 export type UiPreset = UiReferencePreset | UiThemePreset;
@@ -35,7 +36,7 @@ export const UiPresetSchema: z.ZodType<UiReferencePreset> = z.object({
 /** Prefix of the earlier, encoded codes. It distinguishes them from plain token preset ids. */
 export const UI_PRESET_PREFIX = 'ns1_';
 /** Public builder URL; this helper constructs a link without fetching a site or executing code. */
-export const UI_PRESET_BASE_URL = 'https://rickylabs.github.io/netscript/create/';
+export const UI_PRESET_BASE_URL: string = THEME_BUILDER_URL;
 /** Bound untrusted codes, plain ids and shared URLs before URL/base64/JSON parsing. */
 export const UI_PRESET_MAX_INPUT_LENGTH = 4_096;
 
@@ -67,10 +68,22 @@ export class UnsupportedUiPresetVersionError extends Error {
 
 /** Decode a theme code, an earlier code, a shared URL, or a simple token preset id. */
 export function decodeUiPreset(input: string): UiPreset {
-  if (input.length > UI_PRESET_MAX_INPUT_LENGTH) throw new UiPresetTooLargeError();
+  // Bound the link itself as before. A JSON fragment has its own limit, including percent escapes.
+  const hash = input.indexOf('#');
+  const preview = /^https?:/i.test(input) && hash >= 0 && input.startsWith('#theme=', hash);
+  if (
+    preview
+      ? hash > UI_PRESET_MAX_INPUT_LENGTH || input.length - hash > THEME_JSON_LIMIT * 3 + 7
+      : input.length > UI_PRESET_MAX_INPUT_LENGTH
+  ) throw new UiPresetTooLargeError();
   try {
     let code = input;
-    if (/^https?:/i.test(code)) code = new URL(code).searchParams.get('preset') ?? '';
+    if (/^https?:/i.test(code)) {
+      const link = new URL(code);
+      if (link.username || link.password) throw new UiPresetMalformedError();
+      if (link.hash.startsWith('#theme=')) return readThemeFragment(link.hash);
+      code = link.searchParams.get('preset') ?? '';
+    }
     if (code.startsWith(THEME_CODE_PREFIX)) return { version: 2, ...parseThemeCode(code) };
     if (!code.startsWith(UI_PRESET_PREFIX)) {
       if (/^ns\d+_/.test(code)) throw new UnsupportedUiPresetVersionError();

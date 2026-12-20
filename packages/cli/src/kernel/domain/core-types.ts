@@ -67,6 +67,9 @@ export interface ScaffoldResult {
 
 /** Metadata returned by filesystem stat operations. */
 export interface FileInfo {
+  /** Byte length when the filesystem reports it. */
+  readonly size?: number;
+
   /** Whether the path is a regular file. */
   readonly isFile: boolean;
 

@@ -200,6 +200,21 @@ Deno.test('an item that depends on the theme depends on the new one after a chan
   assertEquals(current.items.dependent.registryDependencies, [next]);
 });
 
+Deno.test('a remote version 2 document uses the same validation as a local file', async () => {
+  const deps = await fixture();
+  const preset = { version: 2 as const, theme: 'tonal', settings: { icons: 'sharp' } };
+  deps.set(preset);
+  assertEquals(await resolveUiPreset(URL, deps), { kind: 'preset', preset });
+  deps.set({ ...preset, settings: { icons: 'other' } });
+  const error = await assertRejects(
+    () => resolveUiPreset(URL, deps),
+    Error,
+    'Invalid UI preset JSON',
+  );
+  assertStringIncludes(error.message, 'icons');
+  assertEquals(deps.calls(), 2);
+});
+
 Deno.test('preset URLs require HTTPS except exact loopback HTTP hosts', async () => {
   const deps = await fixture();
   deps.set({ version: 1, theme: 'studio-utility' });
@@ -259,4 +274,13 @@ Deno.test('prepared registry theme applies cached bytes without refetching after
   assertEquals(deps.calls(), 1);
   assertStringIncludes([...deps.fs.getFiles().values()].join('\n'), '#123456');
   assert((await readUiLock('/workspace/apps/dashboard', deps.fs))!.items[URL]);
+});
+
+Deno.test('an oversized local theme is refused before the CLI reads its contents', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  fs.stat = () => Promise.resolve({ isFile: true, isDirectory: false, size: 1_000_000 });
+  fs.readFile = () => {
+    throw new Error('unexpected read');
+  };
+  await assertRejects(() => resolveUiPreset('/large.json', { fs }), Error, '16 KiB');
 });

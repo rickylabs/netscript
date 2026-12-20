@@ -1,5 +1,7 @@
-import { highlight, textOf, type Token } from './highlight.ts';
+import { highlight, shellContinuations, textOf, type Token } from './highlight.ts';
 import type { CodeLine } from './model.ts';
+
+export { shellContinuations };
 
 /** A name on a line, with the number of its type card. */
 export interface LineName {
@@ -65,48 +67,6 @@ export function readFocus(note: string): ReadonlySet<number> | undefined {
     for (let line = first; line <= last; line++) lines.add(line);
   }
   return lines;
-}
-
-/**
- * For each line of a shell block, whether an unescaped trailing `\` immediately before the newline
- * continues the command onto the next line (outside comments and single-quoted strings).
- */
-export function shellContinuations(lines: readonly string[]): boolean[] {
-  let quote: "'" | '"' | undefined;
-  return lines.map((line) => {
-    let continues = false;
-    let wordStart = quote === undefined;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (quote === "'") {
-        if (ch === "'") quote = undefined;
-        continue;
-      }
-      if (quote === '"') {
-        if (ch === '\\') {
-          if (i + 1 === line.length) continues = true;
-          else i++;
-        } else if (ch === '"') {
-          quote = undefined;
-        }
-        continue;
-      }
-      if (ch === '#' && wordStart) break;
-      if (ch === '\\') {
-        if (i + 1 === line.length) continues = true;
-        else {
-          i++;
-          wordStart = false;
-        }
-      } else if (ch === "'" || ch === '"') {
-        quote = ch;
-        wordStart = false;
-      } else {
-        wordStart = /[\s;|&()<>]/.test(ch);
-      }
-    }
-    return continues;
-  });
 }
 
 /** Give each line of a terminal its prompt. A line after `\` continues the command. */

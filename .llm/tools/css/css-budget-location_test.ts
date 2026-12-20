@@ -42,24 +42,51 @@ async function runBudgetFixture(
       join(root, 'tests/publish-size.test.ts'),
       await Deno.readTextFile(SOURCE),
     );
+    const embedded: Record<string, string> = {
+      'registry/components/ui/sample.css': options.stale ? '.old{}' : source,
+      'registry/theme/presets/ignored.css': theme,
+    };
+    const styles = [];
+    for (const style of ['cupertino', 'tonal']) {
+      const path = `registry/styles/${style}/sample.css`;
+      const css = `.sample{--style:${style}}\n`;
+      await Deno.mkdir(join(root, 'registry/styles', style), { recursive: true });
+      await Deno.writeTextFile(join(root, path), css);
+      embedded[path] = css;
+      styles.push({
+        name: `style-${style}`,
+        type: 'registry:style',
+        files: [{ path }],
+        meta: { components: {}, netscriptStyleSheets: { sample: path } },
+      });
+    }
     await Deno.writeTextFile(
       join(root, 'registry.generated.ts'),
-      'export const FRESH_UI_CORE_REGISTRY_CONTENT: Record<string,string> = ' + JSON.stringify({
-        'registry/components/ui/sample.css': options.stale ? '.old{}' : source,
-        'registry/theme/presets/ignored.css': theme,
-      }) + ';\n',
+      'export const FRESH_UI_CORE_REGISTRY_CONTENT: Record<string,string> = ' +
+        JSON.stringify(embedded) + ';\n',
     );
     await Deno.mkdir(join(root, 'src/registry'), { recursive: true });
+    await Deno.mkdir(join(root, 'src/contracts'), { recursive: true });
+    for (
+      const file of [
+        'registry/style-sheets.ts',
+        'registry/style-extensions.ts',
+        'contracts/style-extension.ts',
+      ]
+    ) {
+      await Deno.copyFile(new URL(`../src/${file}`, SOURCE), join(root, 'src', file));
+    }
     await Deno.writeTextFile(
       join(root, 'src/registry/registry-contract.ts'),
       'export interface RegistryItem { readonly name: string; readonly type: string; ' +
-        'readonly files?: readonly { readonly path: string }[] }\n',
+        'readonly meta?: Readonly<Record<string, unknown>>; ' +
+        'readonly files?: readonly { readonly path: string; readonly target?: string }[] }\n',
     );
     await Deno.writeTextFile(
       join(root, 'src/registry/fresh-ui-registry.ts'),
       "import type { RegistryItem } from './registry-contract.ts';\n" +
         'export const freshUiRegistryJson: { readonly items: readonly RegistryItem[] } = ' +
-        '{ items: [] };\n',
+        JSON.stringify({ items: styles }) + ';\n',
     );
     // Independent config avoids inherited scratch exclusions; dependencies match the real test.
     await Deno.writeTextFile(
@@ -96,6 +123,8 @@ Deno.test('CSS inventory is independent of a checkout ancestor named theme', asy
   for (const checkout of ['ordinary', 'theme']) {
     const result = await runBudgetFixture(checkout);
     assertEquals(result.code, 0, result.output);
+    assertStringIncludes(result.output, '"style-cupertino":{"files":1');
+    assertStringIncludes(result.output, '"style-tonal":{"files":1');
     assertStringIncludes(result.output, '"componentCss":{"files":1');
   }
 });

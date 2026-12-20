@@ -1,3 +1,5 @@
+import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
+import chartTrend from '../../../packages/charts/src/styles/trend.sheet.ts';
 import { expect, type Response as BrowserResponse, test } from '@playwright/test';
 import type { ComponentCatalog } from '../../docs-site/fresh-ui/catalog.ts';
 import { readdir, readFile } from 'node:fs/promises';
@@ -26,27 +28,46 @@ test(
       info.project.name !== 'light-1280',
       'Static asset fidelity and both-scheme token declarations need one complete census.',
     );
-    const registry: { items: { files?: { path: string }[] }[] } = JSON.parse(
+    const registry: {
+      items: {
+        name: string;
+        files?: { path: string }[];
+        meta?: { netscriptStyleSheets?: Record<string, string> };
+      }[];
+    } = JSON.parse(
       await readFile(resolve(REPO, 'packages/fresh-ui/registry.json'), 'utf8'),
     );
-    const tokens: { presets: Record<string, unknown> } = JSON.parse(
+    const tokens: { presets: Record<string, { style?: string }> } = JSON.parse(
       await readFile(resolve(REPO, 'packages/fresh-ui/registry/theme/tokens.json'), 'utf8'),
     );
+    const styles: Record<string, string[]> = {};
+    const optional = new Set<string>();
+    for (const item of registry.items) {
+      const files = Object.values(item.meta?.netscriptStyleSheets ?? {}).sort();
+      if (!files.length) continue;
+      styles[item.name] = files;
+      for (const path of files) optional.add(path);
+    }
     const componentSources = [
       ...new Set(
         registry.items.flatMap((item) => item.files ?? []).filter((file) =>
-          file.path.endsWith('.css') && !file.path.includes('/theme/')
+          file.path.endsWith('.css') && !file.path.includes('/theme/') && !optional.has(file.path)
         ).map((file) => file.path),
       ),
     ].sort();
     const expected: Record<string, string[]> = {
       'components.css': componentSources,
+      'charts.css': [
+        'packages/charts/src/styles/base.sheet.ts',
+        'packages/charts/src/styles/trend.sheet.ts',
+      ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
       'preview.css': ['tools/docs-site/fresh-ui/preview.css'],
     };
-    for (const id of Object.keys(tokens.presets)) {
+    for (const [id, preset] of Object.entries(tokens.presets)) {
       expected['presets/' + id + '.css'] = [
         'packages/fresh-ui/registry/theme/presets/' + id + '.css',
+        ...(preset.style ? styles[preset.style] : []),
       ];
     }
     const manifest: { path: string; sources: string[]; sourceSha256: string; sha256: string }[] =
@@ -61,11 +82,14 @@ test(
       const sources = expected[asset.path];
       if (!sources) throw new Error('Unexpected isolated stylesheet: ' + asset.path);
       expect(asset.sources).toEqual(sources);
-      const source = (await Promise.all(sources.map((path) =>
-        readFile(resolve(REPO, path), 'utf8')
-      ))).join(
-        '\n',
-      );
+      // Playwright can load the package outside this test workspace as a CommonJS namespace.
+      const sheet = (module: string | { default: string }) =>
+        typeof module === 'string' ? module : module.default;
+      const source = asset.path === 'charts.css'
+        ? [chartBase, chartTrend].map(sheet).join('\n')
+        : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(
+          '\n',
+        );
       expect(hash(source), asset.path + ' canonical source').toBe(asset.sourceSha256);
       expect(
         hash(await readFile(resolve(SITE, asset.path), 'utf8')),
@@ -768,9 +792,13 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   const screen = frame.locator('#preview');
   await page.goto('create/');
   await expect(root).toHaveAttribute('data-preview-ready', 'overview');
-  const content = () =>
-    screen.evaluate((node) => [node.querySelectorAll('*').length, node.textContent]);
-  const finished = await content();
+  // The four trends ship in the first screen and need no controls on hydration.
+  const trends = screen.locator('.ns-stats-grid__sparkline [data-chart=trend] svg');
+  await expect(trends).toHaveCount(4);
+  const finished = await screen.evaluateHandle((node) => ({
+    elements: Array.from(node.querySelectorAll('*')),
+    text: node.textContent,
+  }));
   await frame.getByRole('heading', { level: 1 }).evaluate((node) =>
     node.setAttribute('data-kept', '')
   );
@@ -783,7 +811,15 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   await pointInPreview(page, frame.getByRole('heading', { level: 1 }), false);
   await expect(root).toHaveAttribute('data-preview-live', 'true');
   expect(scripts.length).toBeGreaterThan(0);
-  expect(await content()).toEqual(finished);
+  await expect(trends).toHaveCount(4);
+  expect(
+    await screen.evaluate((node, before) => ({
+      kept: before.elements.every((el) => node.contains(el)),
+      sameText: node.textContent === before.text,
+      added: node.querySelectorAll('*').length - before.elements.length,
+    }), finished),
+  ).toEqual({ kept: true, sameText: true, added: 0 });
+  await finished.dispose();
   await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
 
   // A click that comes before the components waits for them.
@@ -802,6 +838,7 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   const plain = await context.newPage();
   await plain.goto(new URL('./', page.url()).href);
   await expect(plain.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+  await expect(plain.locator('.ns-stats-grid__sparkline [data-chart=trend] svg')).toHaveCount(4);
   await context.close();
 });
 
@@ -1060,7 +1097,9 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
     false,
   );
   expect(
-    requests.some((url) => /\/(?:brand|preset|code-block|markdown|message)-[^/]+\.js$/.test(url)),
+    requests.some((url) =>
+      /\/(?:brand|preset|builder-search|code-block|markdown|message)-[^/]+\.js$/.test(url)
+    ),
   )
     .toBe(false);
   const measured = async (
@@ -1109,7 +1148,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
     'overview',
   );
   await page.waitForLoadState('networkidle');
-  expect(requests.some((url) => /\/preset-[^/]+\.js$/.test(url))).toBe(false);
+  expect(requests.some((url) => /\/(?:preset|builder-search)-[^/]+\.js$/.test(url))).toBe(false);
   await measured('builderJavaScript');
   await measured('builderPresets');
   await openCode(page, 'studio-cloud');

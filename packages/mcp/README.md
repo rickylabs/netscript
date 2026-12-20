@@ -4,7 +4,7 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**The Model Context Protocol server for NetScript: 26 token-bounded tools for app health, correlated
+**The Model Context Protocol server for NetScript: 28 token-bounded tools for app health, correlated
 execution debugging, framework telemetry, CLI diagnostics, intent-aware documentation guidance, and
 first-party export discovery over stdio.**
 
@@ -24,7 +24,7 @@ Aspire's own MCP server: Aspire speaks resources and containers; this server spe
 
 ## Why agents like it
 
-- **26 token-bounded tools** — every successful result is capped server-side (50 array items, 2,000
+- **28 token-bounded tools** — every successful result is capped server-side (50 array items, 2,000
   characters per string) before it reaches the model; the analytics tools never return raw spans at
   all.
 - **Framework-semantic trace intelligence** — tools classify telemetry into `worker`, `saga`,
@@ -49,7 +49,7 @@ Aspire's own MCP server: Aspire speaks resources and containers; this server spe
 
 ```mermaid
 flowchart LR
-    A["Agent host<br/>(Claude Code, VS Code, ...)"] <-- "JSON-RPC / stdio" --> S["netscript agent mcp<br/>26 tools · bounded results"]
+    A["Agent host<br/>(Claude Code, VS Code, ...)"] <-- "JSON-RPC / stdio" --> S["netscript agent mcp<br/>28 tools · bounded results"]
     S --> T["Telemetry endpoint<br/>(OTLP read model)"]
     S --> D["Docs corpus<br/>(public Markdown)"]
     S --> E["Export corpus<br/>(pinned deno doc JSON)"]
@@ -452,7 +452,7 @@ The full flag reference, policy table, and composition options are on the docs s
 
 ## Docs
 
-- **MCP reference — the 26-tool field overview, policy, and exports**:
+- **MCP reference — the 28-tool field overview, policy, and exports**:
   [rickylabs.github.io/netscript/reference/mcp/](https://rickylabs.github.io/netscript/reference/mcp/)
 - **Agent tooling — install, flags, troubleshooting, CLI × skills × MCP**:
   [rickylabs.github.io/netscript/capabilities/agent-tooling/](https://rickylabs.github.io/netscript/capabilities/agent-tooling/)
@@ -471,6 +471,20 @@ values, credentials, or secrets.
 
 Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE). Published to
 JSR with cryptographically verified provenance.
+
+## Build a theme
+
+`list_themes` returns a `themes` array of editable documents. Pass a document, a built-in ID or
+an `ns2_` code as `base` to `build_theme`. For example, to change two settings on Studio Cloud,
+call `build_theme` with this input.
+
+```json
+{"base":"studio-cloud","settings":{"primary":"#0f7a5a","icons":"sharp"}}
+```
+
+Save the returned `document` as JSON, use `code` with `--preset`, or open `previewUrl` to edit
+the result. Both tools work without an app. The preview carries the document in the URL fragment.
+Anyone with the link can read it. The tools return complete results within the 64 KiB response limit.
 
 ## UI registry discovery
 

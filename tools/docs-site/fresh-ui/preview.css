@@ -19,6 +19,8 @@ a { color: var(--ns-fg); }
 @media (max-width: 600px) { body { padding: var(--ns-space-3); } }
 
 /* Acme screens: only the layout between registry components, with roles of the theme. */
+/* Leave the focused control below the sticky bar when tabbing back up the screen. */
+html:has(.shop-app) { scroll-padding-block-start: calc(var(--ns-topbar-height) + var(--ns-space-4)); }
 body:has(.shop-app) { padding: 0; }
 .shop-page { display: grid; gap: var(--ns-space-6); min-width: 0; max-width: 1280px; container-type: inline-size; }
 .shop-page > .ns-page-header { padding-block: 0; }
@@ -33,14 +35,19 @@ body:has(.shop-app) { padding: 0; }
 .shop-widget[data-wide='of-two'] { grid-column: auto; }
 .shop-widget > .ns-card__body { display: flex; flex: 1; flex-direction: column; gap: var(--ns-space-4); min-width: 0; }
 .shop-widget > .ns-card__footer { margin-block-start: auto; }
-/* The chart is as tall as the list beside it. */
-.shop-widget[data-wide] .ns-colchart__plot { block-size: 18rem; }
+/* Match the list when it sits beside the chart. Keep the whole column target on phones. */
+@container (width > 600px) {
+  .shop-widget[data-wide] .ns-colchart__plot { block-size: 18rem; }
+}
 .shop-title { display: flex; align-items: center; gap: var(--ns-space-2); min-block-size: 28px; }
 .shop-widget > .ns-card__header > .ns-card__action { grid-row: 1; align-self: center; }
 .shop-widget > .ns-card__body > .ns-empty-state { flex: 1; align-content: center; }
 .shop-title > svg { flex: none; color: var(--ns-muted-fg); }
 .shop-subtitle { margin: var(--ns-space-2) 0 0; color: var(--ns-muted-fg); font-size: var(--ns-text-caption); font-weight: var(--ns-weight-label); }
 .shop-buttons, .shop-badges, .shop-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2); }
+.shop-tools > .shop-filters { flex: 1 1 15rem; max-inline-size: 19rem; }
+.shop-filters > .ns-input-frame { flex: 1 1 9rem; min-inline-size: 0; }
+.shop-grid > .shop-widget:has(.ns-chart) { align-self: start; }
 .ns-card > .shop-tools { flex-direction: row; }
 .shop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ns-space-3); }
 .shop-tools > .ns-toggle-group { max-inline-size: 100%; overflow-x: auto; }
@@ -53,6 +60,34 @@ body:has(.shop-app) { padding: 0; }
   }
 }
 .shop-tools > .ns-toggle-group > * { flex: none; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .shop-tools > .shop-filters { max-inline-size: none; }
+  .shop-tools > .ns-toggle-group[data-variant='segmented'] {
+    flex: 1 1 100%;
+    max-inline-size: calc(100% + 2 * var(--ns-space-1));
+  }
+}
+.shop-select { align-items: center; inline-size: var(--ns-space-11); min-block-size: var(--ns-space-11); gap: 0; }
+/* On a narrow order card, keep the checkbox beside the customer and the amount beside the date. */
+@container ns-table (width <= 30rem) {
+  .shop-orders .ns-responsive-table__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "customer choice" "city status" "date total";
+    align-items: center;
+    gap: var(--ns-space-1) var(--ns-space-2);
+    padding: var(--ns-space-3) var(--ns-space-4);
+  }
+  .shop-orders .ns-responsive-table__cell { display: block; min-width: 0; width: auto; padding: 0; }
+  .shop-orders .ns-responsive-table__cell::before { content: none; }
+  .shop-orders .shop-customer { grid-area: customer; }
+  .shop-orders .shop-person small a { display: inline-flex; align-items: center; min-block-size: var(--ns-space-11); }
+  .shop-orders .shop-choice { grid-area: choice; justify-self: end; }
+  .shop-orders .shop-select { justify-content: end; }
+  .shop-orders .shop-city { grid-area: city; }
+  .shop-orders .shop-status { grid-area: status; justify-self: end; }
+  .shop-orders .shop-date { grid-area: date; }
+  .shop-orders .shop-total { grid-area: total; justify-self: end; font-weight: var(--ns-weight-strong); }
+}
 .shop-row { font-size: var(--ns-text-sm); }
 .shop-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ns-space-4); }
 .shop-num { font-variant-numeric: tabular-nums; }
@@ -83,6 +118,19 @@ body:has(.shop-app) { padding: 0; }
 .shop-states :is(th, td) { padding: var(--ns-space-2); text-align: start; }
 .shop-states th { color: var(--ns-muted-fg); font-weight: var(--ns-weight-label); white-space: nowrap; }
 .shop-detail { align-items: start; }
+.shop-editor { display: grid; min-inline-size: 0; gap: var(--ns-space-6); }
+.shop-editor .ns-progress { margin-block-start: var(--ns-space-3); }
+/* Tonal repeats the editor's field links in a floating bar. Every field is in the form. */
+html:not([data-component-style='style-tonal']) :is(.shop-shortcuts, .shop-editor-avatar) { display: none; }
+html[data-component-style='style-tonal']:has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
+.shop-shipping { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-4); }
+.shop-note { grid-column: 1 / -1; }
+.shop-detail form { container-type: inline-size; }
+@container (width < 32rem) {
+  .shop-shipping { grid-template-columns: minmax(0, 1fr); }
+}
+.shop-detail form .shop-buttons { justify-content: end; }
+.shop-detail form [role='status'] { margin-inline-end: auto; }
 .shop-detail .ns-card + .ns-card { margin-block-start: var(--ns-space-4); }
 /* A closed dialog and a closed menu stand open on the page, with the markup of the component. */
 .shop-stage { display: grid; place-items: center; align-content: center; gap: var(--ns-space-4); padding: var(--ns-space-4); border-radius: var(--ns-radius-card); background: var(--ns-overlay); }
@@ -102,6 +150,7 @@ body:has(.shop-app) { padding: 0; }
 @container (max-width: 600px) {
   .shop-grid { grid-template-columns: minmax(0, 1fr); }
   .shop-widget[data-wide] { grid-column: auto; }
+  .shop-widget[data-wide] .ns-colchart__bar { max-inline-size: var(--ns-space-6); }
   .shop-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .shop-states thead { display: none; }
   .shop-states tbody, .shop-states tr { display: grid; }

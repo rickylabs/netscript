@@ -70,6 +70,11 @@ export const data_display_2: readonly ComponentContract[] = [
         'kind': 'collection',
         'description': 'Supported Utility public prop; native attributes pass through separately.',
       },
+      'isRowSelected': {
+        'kind': 'callback',
+        'description':
+          'Marks selected rows. The app supplies the selection control and keeps its state.',
+      },
       'getRowKey': {
         'kind': 'callback',
         'description': 'Supported Utility public prop; native attributes pass through separately.',

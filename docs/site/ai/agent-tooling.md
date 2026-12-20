@@ -158,7 +158,7 @@ stdin is piped, it writes no human-facing output that could corrupt the JSON-RPC
 
 ## What the server exposes
 
-Twenty-six tools, each returning a bounded structured result, grouped by what an agent is trying to
+Twenty-eight tools, each returning a bounded structured result, grouped by what an agent is trying to
 do:
 
 | Task | Tools | What they do |
@@ -169,6 +169,7 @@ do:
 | Discover exports | `find_export`, `list_package_exports`, `get_export`, `search_exports` | Locate package subpaths, page through package surfaces, return one bounded signature/JSDoc block, and find related helpers by partial name or declaration shape. |
 | Bridge to the CLI | `list_commands`, `execute_command` | `list_commands` discovers the current command tree (the machine-readable twin of `netscript --help`); `execute_command` runs an allowlisted `netscript …` command with policy checking, timeout handling and a bounded output tail. |
 | Record drift | `record_drift` | Appends an evidence-gated entry to the project drift log (`.netscript/agent/drift.jsonl`) when a fresh successful diagnostic receipt authorizes it. |
+| Build a theme | `list_themes`, `build_theme` | Start with a theme ID or document, change settings and open the returned preview link. |
 | Discover UI registry items | `list_registry_items`, `search_registry_items`, `view_registry_item`, `get_registry_add_command` | Inspect built-in or app-configured registries and obtain installation arguments without executing an install. |
 | Inspect service APIs | `list_api_services`, `list_service_operations`, `get_operation_schema` | Expose live OpenAPI contracts before an agent guesses with curl. |
 

@@ -44,22 +44,42 @@ Deno.test('each colour in a code block is readable on each background of a code 
     await read('../assets/parts/versions.css');
   const colours = namesOf(css, 'color');
   const backgrounds = namesOf(css, 'background').filter((name) => !WITHOUT_TEXT.has(name));
-  const syntax = ['comment', 'keyword', 'number', 'string', 'type'];
+  const syntax = [
+    'comment',
+    'function',
+    'keyword',
+    'number',
+    'property',
+    'punctuation',
+    'string',
+    'tag',
+    'type',
+  ];
   assertEquals(
     colours.filter((name) => name.includes('-syntax-')),
     syntax.map((kind) => `--ns-code-syntax-${kind}`),
   );
-  // The lines that the author marks, and the added and removed ones.
-  for (const name of ['depth-focus-line', 'success-subtle', 'destructive-subtle', 'depth-float']) {
-    assert(backgrounds.includes(`--ns-${name}`), name);
-  }
+  const surfaces = [
+    '--ns-depth-plate',
+    '--ns-depth-well',
+    '--ns-depth-focus-line',
+    '--ns-success-subtle',
+    '--ns-destructive-subtle',
+    '--ns-depth-float',
+  ];
+  // code-bg aliases depth-well today. Check both even if the alias changes.
+  backgrounds.push('--ns-depth-well');
+  for (const surface of surfaces) assert(backgrounds.includes(surface), surface);
   const failed: string[] = [];
   for (const scheme of ['light', 'dark'] as const) {
     const valueOf = await readTheme(scheme);
     for (const colour of colours) {
       for (const background of backgrounds) {
         const ratio = contrastRatio(valueOf(colour), valueOf(background));
-        if (ratio < AA_TEXT_CONTRAST) {
+        const minimum = colour.includes('-syntax-') && surfaces.includes(background)
+          ? (scheme === 'light' ? 5.2 : 6.6)
+          : AA_TEXT_CONTRAST;
+        if (ratio < minimum) {
           failed.push(`${colour} on ${background} in ${scheme}: ${ratio.toFixed(2)}`);
         }
       }

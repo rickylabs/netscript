@@ -51,7 +51,12 @@
 }
 
 .code-comment {
+  font-style: italic;
   color: var(--ns-code-syntax-comment);
+}
+
+.code-function {
+  color: var(--ns-code-syntax-function);
 }
 
 .code-keyword {
@@ -62,8 +67,20 @@
   color: var(--ns-code-syntax-number);
 }
 
+.code-property {
+  color: var(--ns-code-syntax-property);
+}
+
+.code-punctuation {
+  color: var(--ns-code-syntax-punctuation);
+}
+
 .code-string {
   color: var(--ns-code-syntax-string);
+}
+
+.code-tag {
+  color: var(--ns-code-syntax-tag);
 }
 
 .code-type {

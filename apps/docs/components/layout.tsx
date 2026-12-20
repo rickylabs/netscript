@@ -32,7 +32,7 @@ export interface LayoutProps {
 export function Layout({ site, page, children }: LayoutProps): VNode {
   return (
     <IconProvider iconSet={NETSCRIPT_ICONS}>
-      <a href='#main-content' class='docs-skip'>Skip to the content</a>
+      <a href='#main-content' class='docs-skip'>Skip to content</a>
       {site.preview && (
         <aside class='docs-banner' aria-label='Preview'>
           This preview of the new documentation is incomplete.{' '}

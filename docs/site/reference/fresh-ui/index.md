@@ -23,6 +23,7 @@ helpers that are safe as runtime dependencies, plus build tooling.
 | `@netscript/fresh-ui/primitives` | `./primitives.tsx` | [L0 platform-contract primitives](#l0-primitives) (`Show`, `VisuallyHidden`, `SrOnly`) and shared [status/risk tone contracts](#status-and-risk-tone-helpers). |
 | `@netscript/fresh-ui/registry` | `./registry.ts` | [Embedded copy-registry manifest and file content](#embedded-registry) (`freshUiRegistryManifest`, `FRESH_UI_REGISTRY_CONTENT`). |
 | `@netscript/fresh-ui/registry-v2` | `./registry-v2.ts` | [Portable JSON registry contracts, validation and static build](#registry-protocol). |
+| `@netscript/fresh-ui/theme` | `./theme.ts` | Edit [JSON theme documents](/web-layer/how-to/theme-your-app/#edit-a-theme-as-json), validate settings and share a preview or a preset code. |
 | `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `GUEST_TOKEN_FILES`, `PREVIEW_TOKEN_FILES`, `TOKEN_PRESETS`, `BRAND_RADIUS_PRESETS`, `MCP_UI_STYLE_VARIABLE_KEYS`, and browser-safe `resolveMcpUiHostStyles` metadata, with no Style Dictionary or source corpus. |
 | `@netscript/fresh-ui/tokens` | `./tokens.ts` | [DTCG sources, language presets and the IO-free Style Dictionary token builder](#token-build-tooling) for CLI and build tooling. |
 | `@netscript/fresh-ui/contracts` | `./contracts.ts` | Shared component types, catalog and JSON serializer. |
@@ -732,6 +733,12 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `MCP_UI_STYLE_VARIABLE_KEYS` | const array | Exact 76 standard MCP Apps (`2026-01-26`) CSS variable keys mapped from NetScript DTCG semantic roles. |
 | `resolveMcpUiHostStyles` | function | Resolves all 76 concrete MCP Apps CSS variables for a Fresh-UI preset and scheme (`light` or `dark`), accepting an optional custom `McpUiHostStylesBundle`. |
 | `McpUiStyleVariableKey` / `McpUiStyleVariables` / `McpUiPresetStyles` / `McpUiHostStylesBundle` / `McpUiResolvedHostStyles` | type / interfaces | Typed contracts for the 76-key `mcp-ui-styles.json` bundle and resolved host context styles. |
+| `ThemeDocument` | interface | A version 2 document holds a theme ID and the settings that override it. |
+| `listThemeDocuments` / `buildTheme` | functions | List built-in starting documents and apply settings to a document, theme ID or code. |
+| `parseThemeDocument` / `readThemeJson` / `writeThemeJson` | functions | Validate an object, read JSON text or write a canonical file. |
+| `themeDocumentSchema` / `themeSettingsSchema` | functions | Get JSON Schema for a complete document or its settings. |
+| `themePreviewFragment` / `readThemeFragment` | functions | Write and read the local `#theme=` part of a preview link. |
+| `THEME_BUILDER_URL` / `THEME_JSON_LIMIT` | constants | The public builder address and maximum number of characters in a JSON document. |
 | `parseThemeCode` / `formatThemeCode` | functions | Read and write a theme code such as `ns2_studio-cloud.primary-0f7a5a`: a preset id and the settings that differ from it. Equal choices give equal codes. Exported from `token-config`. |
 | `THEME_SETTINGS` / `ThemeSettingRule` / `ThemeSettingName` | const array / interface / type | Every setting of a theme code in its order, with the values to choose from and the value that a code leaves out. Exported from `token-config`. |
 | `ThemeChoice` / `ThemeSettings` / `ThemeCodeError` | interfaces / class | A preset id with its settings, and the error for a code that cannot be read. Its message names the part and lists the values. Exported from `token-config`. |

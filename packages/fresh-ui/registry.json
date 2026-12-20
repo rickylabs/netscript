@@ -586,7 +586,8 @@
           "language": "tonal",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-tonal"
         },
         "netscript": {
           "kind": "theme",
@@ -728,7 +729,8 @@
           "language": "cupertino",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-cupertino"
         },
         "netscript": {
           "kind": "theme",
@@ -3991,6 +3993,157 @@
             "renderer",
             "security"
           ]
+        }
+      }
+    },
+    {
+      "name": "style-cupertino",
+      "type": "registry:style",
+      "title": "Cupertino",
+      "description": "A floating sidebar, tinted search and grouped controls for dashboards.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert": "packages/fresh-ui/registry/styles/cupertino/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "card": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/cupertino/chart-block.css",
+          "form-field": "packages/fresh-ui/registry/styles/cupertino/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/cupertino/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-tonal",
+      "type": "registry:style",
+      "title": "Tonal",
+      "description": "A navigation rail, connected filters and rounded groups of table rows.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/action-bar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/progress.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "action-bar": "packages/fresh-ui/registry/styles/tonal/action-bar.css",
+          "alert": "packages/fresh-ui/registry/styles/tonal/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/tonal/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "card": "packages/fresh-ui/registry/styles/grouped/card.css",
+          "form-field": "packages/fresh-ui/registry/styles/tonal/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "progress": "packages/fresh-ui/registry/styles/tonal/progress.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/tonal/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/tonal/toggle-group.css"
         }
       }
     },
