@@ -1,6 +1,6 @@
 {
   "name": "@netscript/fresh-runtime",
-  "version": "0.0.12",
+  "version": "0.1.0-alpha.4",
   "description": "NetScript's Fresh 3 web runtime on Vite 8, Nitro v3, and Preact 11 for typed routing, middleware, and streaming SSR.",
   "license": "Apache-2.0",
   "exports": {

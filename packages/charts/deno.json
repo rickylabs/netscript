@@ -1,6 +1,6 @@
 {
   "name": "@netscript/charts",
-  "version": "0.0.12",
+  "version": "0.1.0-alpha.4",
   "description": "Charts for NetScript apps: server-rendered, correct at every width, and styled by the theme.",
   "license": "Apache-2.0",
   "exports": {
