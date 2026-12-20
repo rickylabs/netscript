@@ -19,6 +19,14 @@ const figure = (label: string) => FIGURES.find((entry) => entry.label === label)
 Deno.test('the weeks, the categories and the figures show the same revenue and orders', () => {
   const revenue = sum(WEEKS.map(({ value }) => value));
   const orders = sum(Object.values(ORDER_COUNTS));
+  assertEquals(figure('Revenue').weeks, WEEKS.map(({ value }) => value));
+  const counts = figure('Orders').weeks;
+  assertEquals(counts.length, WEEKS.length);
+  assertEquals(sum(counts), orders);
+  assertEquals(figure('Average order').weeks, WEEKS.map(({ value }, i) => value / counts[i]));
+  const refunds = figure('Refund rate').weeks.map((rate, i) => rate / 100 * counts[i]);
+  assertEquals(refunds.map(Math.round), refunds.map((v) => Number(v.toFixed(8))));
+  assertEquals(sum(refunds.map(Math.round)), ORDER_COUNTS.refunded);
   assertEquals(sum(CATEGORIES.map(({ value }) => value)), revenue);
   assertEquals(figure('Revenue').value, money(revenue).replace('.00', ''));
   assertEquals(figure('Orders').value, orders.toLocaleString('en-US'));

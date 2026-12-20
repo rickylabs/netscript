@@ -1,3 +1,5 @@
+import base from '../../../packages/charts/src/styles/base.sheet.ts';
+import axis from '../../../packages/charts/src/styles/axis.sheet.ts';
 import type { ComponentCatalog } from '../../../tools/docs-site/fresh-ui/catalog.ts';
 import {
   DEFAULT_ICON_LIBRARY,
@@ -84,6 +86,11 @@ export default async function* () {
       content: await Deno.readTextFile(new URL('js/' + file, output)),
     };
   }
+  // Lume consumes the same two CSS modules that the Vite plugin imports in an app.
+  yield await css('charts.css', [base, axis].join('\n'), [
+    'packages/charts/src/styles/base.sheet.ts',
+    'packages/charts/src/styles/axis.sheet.ts',
+  ]);
   yield await css(
     'components.css',
     await Deno.readTextFile(new URL('components.css', output)),
@@ -101,7 +108,15 @@ export default async function* () {
   for (const preset of catalog.presets) {
     const source = 'packages/fresh-ui/registry/theme/presets/' + preset.id + '.css';
     const content = await Deno.readTextFile(new URL('../../../' + source, import.meta.url));
-    yield await css('presets/' + preset.id + '.css', content, [source]);
+    // Use one link for the preset so its tokens and the matching shapes switch together.
+    const sheets = preset.style ? catalog.styleCssSources[preset.style] : [];
+    const styles = await Promise.all(sheets.map((path) =>
+      Deno.readTextFile(new URL('../../../' + path, import.meta.url))
+    ));
+    yield await css('presets/' + preset.id + '.css', [content, ...styles].join('\n'), [
+      source,
+      ...sheets,
+    ]);
     // The color field needs the stylesheet an app starts with, before the site compiles it.
     yield { url: PREVIEW_ROOT + 'presets/' + preset.id + '.source.txt', content };
   }
@@ -135,7 +150,7 @@ export default async function* () {
       internal: true,
       nav_hide: true,
       content:
-        `<!doctype html><html lang="en"${look}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh UI live preview</title><link id="preview-fonts" rel="stylesheet" href="/assets/fonts/themes/studio-utility.css"><link id="preview-tokens" rel="stylesheet" href="${PREVIEW_ROOT}presets/studio-utility.css"><link rel="stylesheet" href="${PREVIEW_ROOT}components.css"><link rel="stylesheet" href="${PREVIEW_ROOT}preview.css"></head><body>${main}<script type="module" src="${PREVIEW_ROOT}js/preview.js"></script></body></html>`,
+        `<!doctype html><html lang="en"${look}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fresh UI live preview</title><link id="preview-fonts" rel="stylesheet" href="/assets/fonts/themes/studio-utility.css"><link rel="stylesheet" href="${PREVIEW_ROOT}charts.css"><link rel="stylesheet" href="${PREVIEW_ROOT}components.css"><link id="preview-tokens" rel="stylesheet" href="${PREVIEW_ROOT}presets/studio-utility.css"><link rel="stylesheet" href="${PREVIEW_ROOT}preview.css"></head><body>${main}<script type="module" src="${PREVIEW_ROOT}js/preview.js"></script></body></html>`,
     };
   }
 }

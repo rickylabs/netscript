@@ -30,6 +30,7 @@ import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
+  DEFAULT_STYLE,
   ICON_LIBRARIES,
 } from './catalog.ts';
 
@@ -418,7 +419,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         : '',
     );
     const value = own?.code ?? data.code!;
-    text('[data-written-config]', `"style": "style-utility"${own?.config ?? ''}`);
+    text('[data-written-config]', `"style": "${data.style ?? DEFAULT_STYLE}"${own?.config ?? ''}`);
     code.value = value;
     text('[data-written-code]', value);
     const share = new URL(location.href);

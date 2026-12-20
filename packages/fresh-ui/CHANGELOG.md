@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- The Cupertino and Tonal component styles change the sidebar, search, avatars, badges, tables,
-  summaries and segmented controls. Install `style-cupertino` or `style-tonal` to try one.
-  `style-utility` restores the shared rules. The defaults stay the same.
+- Choosing Cupertino or Tonal in the builder or with `ui:apply` gives the sidebar, search, avatars,
+  badges, tables, summaries and segmented controls the shapes of that theme. Switch to a theme
+  without its own component style to restore the shared rules.
 - `ResponsiveTable` accepts `isRowSelected(row, index)`. It marks the rows an app selects.
   The app supplies a labeled checkbox or another control in a cell.
 

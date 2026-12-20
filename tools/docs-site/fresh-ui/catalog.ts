@@ -67,6 +67,8 @@ export interface PresetShape {
 export interface PresetChoice {
   readonly id: string;
   readonly code: string;
+  /** Registry style installed by the CLI when this preset changes the component shapes. */
+  readonly style?: string;
   readonly language: string;
   readonly flavor?: string;
   readonly accent: string;
@@ -92,6 +94,8 @@ export interface PresetChoice {
 export interface ComponentCatalog {
   readonly inputHash: string;
   readonly componentCssSources: readonly string[];
+  /** Additional stylesheets keyed by the registry item that supplies them. */
+  readonly styleCssSources: Readonly<Record<string, readonly string[]>>;
   readonly components: readonly ComponentPage[];
   readonly presets: readonly PresetChoice[];
   /** Build-time icon picker samples keyed by icon set id. */
@@ -115,8 +119,8 @@ export interface SurfaceSamples {
   readonly ownChroma: number;
 }
 
-/** Add an implemented anatomy here when its registry style item is available. */
-export const COMPONENT_STYLES = [{ id: 'style-utility', label: 'Utility' }] as const;
+/** The CLI uses the shared shapes unless the preset names a component style. */
+export const DEFAULT_STYLE = 'style-utility';
 export const COMPONENT_ROOT = '/design-system/components/';
 export const PREVIEW_ROOT = '/assets/fresh-ui/';
 export const DEFAULT_PRESET = 'studio-utility';

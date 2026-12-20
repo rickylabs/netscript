@@ -36,6 +36,7 @@
 /* Rows supply the surface of a table card. */
 .ns-card:has(> .ns-responsive-table):where(:not(:has(> .ns-card__body), [data-interactive='true'])) {
   border: 0;
+  border-radius: 0;
   background: none;
   box-shadow: none;
 

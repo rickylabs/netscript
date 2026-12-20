@@ -24,3 +24,11 @@
   color: var(--ns-tone-fg, var(--ns-primary-fg));
   background: var(--ns-tone, var(--ns-primary));
 }
+
+.ns-stats-grid__sparkline {
+  padding: 0 var(--ns-kpi-pad-x) var(--ns-space-3);
+}
+
+.ns-stats-grid__sparkline .ns-plot [data-part='area'] {
+  display: none;
+}

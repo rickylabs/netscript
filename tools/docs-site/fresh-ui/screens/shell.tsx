@@ -7,7 +7,10 @@ import { Button } from '@app/components/ui/button.tsx';
 import { Card } from '@app/components/ui/card.tsx';
 import { Item } from '@app/components/ui/item.tsx';
 import { Pagination } from '@app/components/ui/pagination.tsx';
-import { ResponsiveTable } from '@app/components/ui/responsive-table.tsx';
+import {
+  ResponsiveTable,
+  type ResponsiveTableColumn,
+} from '@app/components/ui/responsive-table.tsx';
 import { Search } from '@app/components/ui/search.tsx';
 import { SidebarShell } from '@app/components/ui/sidebar-shell.tsx';
 import SidebarToggle from '@app/islands/SidebarToggle.tsx';
@@ -221,18 +224,27 @@ export function TaskRow(
 }
 
 /** Orders table of the overview and the orders screen. A phone shows each row as a small card. */
-export function OrderTable(
-  { rows, caption }: { rows: readonly ShopOrder[]; caption: string },
-) {
+export function OrderTable({ rows, caption, selection }: {
+  rows: readonly ShopOrder[];
+  caption: string;
+  selection?: {
+    ids: ReadonlySet<string>;
+    column: ResponsiveTableColumn<ShopOrder>;
+  };
+}) {
   return (
     <ResponsiveTable
+      class={selection && 'shop-orders'}
       caption={caption}
       captionHidden
       rows={rows}
       getRowKey={(row) => row.id}
+      isRowSelected={selection && ((row) => selection.ids.has(row.id))}
       columns={[
+        ...(selection ? [selection.column] : []),
         {
           key: 'customer',
+          class: 'shop-customer',
           label: 'Customer',
           priority: 'primary',
           cell: (row) => (
@@ -242,17 +254,36 @@ export function OrderTable(
             />
           ),
         },
-        { key: 'city', label: 'City', priority: 'tertiary', cell: (row) => row.city },
+        {
+          key: 'city',
+          class: 'shop-city',
+          label: 'City',
+          priority: 'tertiary',
+          cell: (row) => row.city,
+        },
         {
           key: 'status',
+          class: 'shop-status',
           label: 'Status',
           cell: (row) => {
             const { label, variant, icon } = ORDER_STATUS[row.status];
             return <Badge variant={variant} iconStart={<Icon name={icon} />}>{label}</Badge>;
           },
         },
-        { key: 'date', label: 'Date', priority: 'tertiary', cell: (row) => row.date },
-        { key: 'total', label: 'Total', align: 'end', cell: (row) => money(row.total) },
+        {
+          key: 'date',
+          class: 'shop-date',
+          label: 'Date',
+          priority: 'tertiary',
+          cell: (row) => row.date,
+        },
+        {
+          key: 'total',
+          class: 'shop-total',
+          label: 'Total',
+          align: 'end',
+          cell: (row) => money(row.total),
+        },
       ]}
     />
   );

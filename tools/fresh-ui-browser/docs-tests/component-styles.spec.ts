@@ -1,0 +1,118 @@
+import { expect, test } from '@playwright/test';
+import { pick } from './builder-controls.ts';
+
+test('changing the preset replaces its component sheets and keeps the selected order', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('create/');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  await pick(page, 'screen', 'orders');
+  const frame = page.frameLocator('[data-component-preview]');
+  const root = frame.locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'orders');
+  const layers = frame.locator('link[href*="/fresh-ui/presets/"]');
+  await expect(layers).toHaveCount(1);
+  const order = frame.getByRole('checkbox', { name: 'Select SO-10482' });
+  await order.press('Space');
+  await expect(order).toBeChecked();
+  for (const theme of ['cupertino', 'tonal', 'studio-utility']) {
+    await pick(page, 'theme', theme);
+    await expect(root).toHaveAttribute('data-preset', theme);
+    const shared = theme === 'studio-utility';
+    const style = shared ? 'style-utility' : `style-${theme}`;
+    await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
+    await expect(layers).toHaveCount(1);
+    await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));
+    await expect(order).toBeChecked();
+    await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(1);
+    expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  await frame.getByRole('button', { name: 'Clear selection (1)' }).press('Enter');
+  await expect(order).not.toBeChecked();
+  await expect(frame.locator('tbody tr[data-state="selected"]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+for (const theme of ['cupertino', 'tonal']) {
+  test(
+    `${theme} overview trends show just the marks in the figure slots`,
+    async ({ page }, info) => {
+      await page.goto(`assets/fresh-ui/preview/?component=overview&theme=${theme}`);
+      const root = page.locator('html');
+      await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+      await expect(root).toHaveAttribute('data-preset', theme);
+      await page.evaluate(() => document.fonts.ready);
+      const tonal = theme === 'tonal';
+      const trends = page.locator(
+        '.ns-stats-grid__sparkline[inert][aria-hidden=true] .ns-plot[data-form=trend]',
+      );
+      await expect(trends).toHaveCount(4);
+      const shown = trends.filter({ visible: true });
+      await expect(shown).toHaveCount(tonal ? 1 : 4);
+      await expect(shown.locator('[data-part=line]:visible')).toHaveCount(tonal ? 1 : 4);
+      await expect(shown.locator('[data-part=area]:visible')).toHaveCount(tonal ? 1 : 0);
+      await expect(
+        shown.locator(
+          ':is([data-part=header], [data-part=axis-x], [data-part=axis-y], [data-part=grid], [data-part=over]):visible',
+        ),
+      ).toHaveCount(0);
+      await expect(shown.first().locator('[data-part=frame]')).toHaveCSS(
+        'height',
+        tonal ? '56px' : '28px',
+      );
+      expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath(`${theme}-overview.png`), fullPage: true });
+    },
+  );
+
+  test(
+    `${theme} keeps the selected surface, filters and navigation at each width`,
+    async ({ page }, info) => {
+      await page.goto(`assets/fresh-ui/preview/?component=orders&theme=${theme}`);
+      await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+      const narrow = info.project.use.viewport!.width === 390;
+      const tonal = theme === 'tonal';
+      const order = page.getByRole('checkbox', { name: 'Select SO-10482' });
+      await order.check();
+      await page.evaluate(() => document.fonts.ready);
+      const row = page.locator('tbody tr[data-state="selected"]');
+      await expect(row).toHaveCount(1);
+      const actual = await row.evaluate((element, tonal) => {
+        const cell = element.querySelector('td')!;
+        const box = getComputedStyle(element).display === 'grid' ? element : cell;
+        const probe = document.createElement('span');
+        document.body.append(probe);
+        probe.style.backgroundColor = tonal ? 'var(--ns-primary-container)' : 'var(--ns-primary)';
+        probe.style.color = tonal ? 'var(--ns-primary-on-container)' : 'var(--ns-primary-fg)';
+        const expected = [getComputedStyle(probe).backgroundColor, getComputedStyle(probe).color];
+        probe.remove();
+        return {
+          expected,
+          colors: [getComputedStyle(box).backgroundColor, getComputedStyle(cell).color],
+          height: element.getBoundingClientRect().height,
+          radius: getComputedStyle(box).borderTopLeftRadius,
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          filters: [...document.querySelectorAll<HTMLElement>('.shop-tools .ns-toggle')]
+            .filter((button) =>
+              button.scrollWidth > button.clientWidth + 1 ||
+              button.getBoundingClientRect().right > innerWidth
+            ).map((button) => button.innerText),
+        };
+      }, tonal);
+      expect(actual.colors).toEqual(actual.expected);
+      expect(actual.overflow).toBeLessThanOrEqual(0);
+      expect(actual.filters).toEqual([]);
+      if (!narrow) {
+        await expect(page.locator('aside[data-sidebar]')).toHaveCSS(
+          'width',
+          tonal ? '96px' : '248px',
+        );
+        expect(actual.height).toBe(tonal ? 72 : 52);
+        if (!tonal) expect(actual.radius).toBe('12px');
+      }
+      await page.screenshot({ path: info.outputPath(`${theme}-orders.png`), fullPage: true });
+      await order.press('Space');
+      await expect(row).toHaveCount(0);
+    },
+  );
+}

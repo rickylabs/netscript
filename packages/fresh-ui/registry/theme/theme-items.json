@@ -775,7 +775,8 @@
         "language": "tonal",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-tonal"
       }
     }
   },
@@ -879,7 +880,8 @@
         "language": "cupertino",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-cupertino"
       }
     }
   },

@@ -71,17 +71,7 @@ async function app(source = registry()) {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
-  const tokenEngine: TokenEnginePort = {
-    defaults: () =>
-      Promise.resolve({
-        preset: 'plain',
-        presets: ['plain', 'own', 'cupertino', 'ledger'],
-        sources: {},
-      }),
-    outputFiles: () => Promise.resolve(['tokens.css']),
-    build: ({ preset }) =>
-      Promise.resolve({ preset: preset!, files: { 'tokens.css': `${preset}:tokens.css` } }),
-  };
+  const tokenEngine = testTokens();
   const deps = {
     fs,
     tokenEngine,
@@ -90,6 +80,20 @@ async function app(source = registry()) {
   const apply = (preset: string, only?: string) =>
     applyUiPreset({ root: '/app', preset, only }, deps);
   return { fs, deps, apply };
+}
+
+function testTokens(): TokenEnginePort {
+  return {
+    defaults: () =>
+      Promise.resolve({
+        preset: 'plain',
+        presets: ['plain', 'own', 'cupertino', 'tonal', 'ledger'],
+        sources: {},
+      }),
+    outputFiles: () => Promise.resolve(['tokens.css']),
+    build: ({ preset }) =>
+      Promise.resolve({ preset: preset!, files: { 'tokens.css': `${preset}:tokens.css` } }),
+  };
 }
 
 Deno.test('a theme brings its component style, and another theme takes it away again', async () => {
@@ -245,13 +249,15 @@ Deno.test('the built-in styles add their rules to the installed files and switch
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
   const install = (...names: string[]) => installUiRegistry({ root: '/app', names }, { fs });
+  const apply = (preset: string) =>
+    applyUiPreset({ root: '/app', preset }, { fs, tokenEngine: testTokens() });
   const path = '/app/assets/layouts.css';
   await install('sidebar-shell', 'responsive-table', 'button');
   const layouts = await fs.readFile(path);
   const table = await fs.readFile('/app/assets/ui/responsive-table.css');
   const button = await fs.readFile(CSS);
   for (const style of ['style-cupertino', 'style-tonal']) {
-    await install(style);
+    assertEquals((await apply('ns2_' + style.slice(6))).style, style);
     assertEquals((await readUiConfig('/app', fs)).style, style);
     assertEquals((await readUiLock('/app', fs))!.items[style].files, []);
     const installed = await fs.readFile(path);
@@ -264,7 +270,7 @@ Deno.test('the built-in styles add their rules to the installed files and switch
     );
     assertEquals(await fs.readFile(CSS), button);
   }
-  await install('style-utility');
+  assertEquals((await apply('ledger')).style, 'style-utility');
   assertEquals(await fs.readFile(path), layouts);
   assertEquals(await fs.readFile('/app/assets/ui/responsive-table.css'), table);
 });

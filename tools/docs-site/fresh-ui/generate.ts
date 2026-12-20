@@ -2,6 +2,7 @@ import { dirname, fromFileUrl, join, relative, toFileUrl } from '@std/path';
 import { Icon, ICON_SETS } from '@netscript/fresh-ui/primitives';
 import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
+import { getStyleSheets, type RegistryItem } from '../../../packages/fresh-ui/registry-v2.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
 import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { componentExample } from './examples.ts';
@@ -24,14 +25,6 @@ export const ROOT: string = fromFileUrl(new URL('../../../', import.meta.url));
 export const OUTPUT: string = join(ROOT, '.llm/tmp/fresh-ui-docs');
 const REGISTRY = 'packages/fresh-ui/registry';
 
-export interface RegistryItem {
-  name: string;
-  type: string;
-  description?: string;
-  dependencies?: string[];
-  files?: { path: string; type: string; target?: string }[];
-}
-
 export async function registryItems(): Promise<RegistryItem[]> {
   return JSON.parse(await Deno.readTextFile(join(ROOT, 'packages/fresh-ui/registry.json'))).items;
 }
@@ -50,12 +43,14 @@ export async function inputHash(): Promise<string> {
     'docs/site/_plugins/escape-html.ts',
     'packages/fresh-ui/registry.json',
     'packages/fresh-ui/src/tokens/domain/token-presets.ts',
+    'packages/fresh-ui/src/registry/style-sheets.ts',
     'packages/cli/src/kernel/domain/ui/ui-preset.ts',
     'packages/mcp/src/domain/docs/doc-retrieval-contract.ts',
   ];
   for (
     const root of [
       REGISTRY,
+      'packages/charts/src',
       'packages/fresh-ui/src/contracts',
       'packages/fresh-ui/src/tokens/theme',
       'tools/docs-site/fresh-ui',
@@ -119,6 +114,7 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
     ),
     '@preact/signals': root.imports['@preact/signals'] ?? 'npm:@preact/signals@2.11.3',
     zod: `npm:zod@${root.catalog.zod}`,
+    '@netscript/charts': toFileUrl(join(ROOT, 'packages/charts/mod.ts')).href,
     '@netscript/fresh-ui/interactive':
       toFileUrl(join(ROOT, 'packages/fresh-ui/interactive.ts')).href,
     '@netscript/sdk/desktop': toFileUrl(join(ROOT, 'packages/sdk/src/desktop/mod.ts')).href,
@@ -277,6 +273,7 @@ export async function presetChoices(
     const token = tokenResolver(schemes.light);
     return {
       id: preset.id,
+      style: preset.style,
       code: formatThemeCode({ theme: preset.id, settings: {} }),
       language: preset.language,
       flavor: preset.flavor,
@@ -389,9 +386,19 @@ export async function generate(): Promise<ComponentCatalog> {
       cssTokens: [...new Set([...css.matchAll(/var\((--ns-[\w-]+)/g)].map((m) => m[1]))].sort(),
     });
   }
+  // Only the chosen style contributes these files. The CLI appends each to its component.
+  const styleCssSources: Record<string, string[]> = {};
+  for (const item of items) {
+    const sheets = Object.values(getStyleSheets(item));
+    if (sheets.length) styleCssSources[item.name] = sheets.sort();
+  }
+  for (const { id, style } of TOKEN_PRESETS) {
+    if (style && !styleCssSources[style]) throw new Error(`Missing style for ${id}: ${style}`);
+  }
+  const optional = new Set(Object.values(styleCssSources).flat());
   const cssPaths = new Set(items.flatMap((item) =>
     (item.files ?? [])
-      .filter((file) => file.path.endsWith('.css') && !file.path.includes('/theme/'))
+      .filter(({ path }) => path.endsWith('.css') && !path.includes('/theme/') && !optional.has(path))
       .map((file) => file.path)
   ));
   // The check of a finished build imports this file without the rights that Color.js asks for.
@@ -399,6 +406,7 @@ export async function generate(): Promise<ComponentCatalog> {
   const catalog = {
     inputHash: await inputHash(),
     componentCssSources: [...cssPaths].sort(),
+    styleCssSources,
     components,
     presets: await presetChoices(closestSurfaces),
     icons: iconSamples(),

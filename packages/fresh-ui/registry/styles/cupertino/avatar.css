@@ -5,3 +5,18 @@
   font-weight: var(--ns-weight-strong);
   letter-spacing: var(--ns-tracking-caption);
 }
+
+.ns-responsive-table__cell .ns-avatar:where([data-size='sm']) {
+  inline-size: var(--ns-size-avatar-md);
+  block-size: var(--ns-size-avatar-md);
+}
+
+.ns-responsive-table__cell .ns-avatar[data-content='initials'] {
+  background: var(--ns-muted);
+  color: var(--ns-muted-fg);
+}
+
+.ns-responsive-table__row[data-state='selected'] .ns-avatar[data-content='initials'] {
+  background: var(--ns-primary-fg);
+  color: var(--ns-primary);
+}

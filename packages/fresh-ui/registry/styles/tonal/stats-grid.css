@@ -12,6 +12,11 @@
   border-radius: var(--ns-nav-radius);
   color: var(--ns-primary-on-container);
   background: var(--ns-primary-container);
+  clip-path: shape(from 50% 0, curve to 76% 24% with 66% 0 / 68% 16%,
+    smooth to 100% 50% with 100% 34%, smooth to 76% 76% with 84% 68%,
+    smooth to 50% 100% with 66% 100%, smooth to 24% 76% with 32% 84%,
+    smooth to 0 50% with 0 66%, smooth to 24% 24% with 16% 32%,
+    smooth to 50% 0 with 34% 0, close);
 }
 
 .ns-stats-grid__card[data-variant='default'] .ns-stats-grid__value {
@@ -19,15 +24,49 @@
   line-height: var(--ns-leading-kpi-sm);
 }
 
-.ns-card.ns-stats-grid__card[data-variant='hero'] {
+.ns-card.ns-stats-grid__card:is([data-variant='hero'], [data-tone='primary']:has(> .ns-stats-grid__sparkline)) {
+  --ns-deco-sparkline: 1;
+  --ns-tone-text: var(--ns-primary-fg);
   border-color: transparent;
   border-radius: calc(var(--ns-radius-card) + var(--ns-space-1));
   background: var(--ns-primary);
   color: var(--ns-primary-fg);
+
+  & .ns-stats-grid__icon[aria-hidden='true'] {
+    display: none;
+  }
+
+  & > .ns-stats-grid__body {
+    padding: var(--ns-hero-pad);
+  }
+
+  & :is(.ns-stats-grid__label, .ns-stats-grid__detail, .ns-stats-grid__delta) {
+    color: inherit;
+  }
+
+  & .ns-stats-grid__value {
+    font-size: min(var(--ns-text-kpi), 20cqi);
+    line-height: var(--ns-leading-kpi);
+  }
+
+  & .ns-stats-grid__sparkline {
+    padding: 0 var(--ns-hero-pad) var(--ns-space-5);
+  }
+
+  & .ns-plot[data-form='trend'] {
+    --ns-chart-height: var(--ns-space-14);
+  }
+
+  & .ns-plot [data-part='area'] {
+    background: color-mix(in srgb, var(--ns-chart-1) 20%, transparent);
+  }
 }
 
-.ns-stats-grid__card[data-variant='hero'] :is(.ns-stats-grid__label, .ns-stats-grid__detail, .ns-stats-grid__delta) {
-  color: inherit;
+@container (width >= 64rem) {
+  .ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4) > .ns-stats-grid__sparkline) {
+    align-items: start;
+    grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* Let the label wrap below the icon on narrow cards. */

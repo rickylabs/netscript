@@ -140,8 +140,9 @@ Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) =
   // The installer adds only the chosen style. Keep the original limit on everything shared,
   // and account for all the additional bytes of each style, even when styles share a sheet.
   const limits: Record<string, CssBudget> = {
-    'style-cupertino': { raw: 6_500, gzip: 1_900 },
-    'style-tonal': { raw: 9_500, gzip: 2_300 },
+    // Shell, search, filters, figures, avatars, badges and rows, measured separately per style.
+    'style-cupertino': { raw: 7_000, gzip: 1_900 },
+    'style-tonal': { raw: 12_000, gzip: 2_800 },
   };
   const shared = new Set(shipped);
   for (const item of freshUiRegistryJson.items) {

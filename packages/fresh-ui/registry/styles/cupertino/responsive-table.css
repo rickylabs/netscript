@@ -12,7 +12,6 @@
   --ns-table-paint: var(--ns-primary);
   --ns-card-fg: var(--ns-primary-fg);
   --ns-muted-fg: var(--ns-primary-fg);
-  --ns-table-row-radius: 0px;
   color: var(--ns-primary-fg);
 }
 

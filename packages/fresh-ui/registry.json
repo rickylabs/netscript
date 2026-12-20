@@ -586,7 +586,8 @@
           "language": "tonal",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-tonal"
         },
         "netscript": {
           "kind": "theme",
@@ -728,7 +729,8 @@
           "language": "cupertino",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-cupertino"
         },
         "netscript": {
           "kind": "theme",
