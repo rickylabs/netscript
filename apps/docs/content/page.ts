@@ -4,14 +4,20 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import { type FrontMatter, frontMatterLength, readFrontMatter } from './front-matter.ts';
 import type { CodeBlock, TypeData } from './code/model.ts';
+import type { Part } from './parts.ts';
 import type { Problems } from './problems.ts';
+import type { Role } from './roles.ts';
 
 /** The nodes between two `role` comments. The layout places a block by its role. */
 export interface Block {
-  readonly role: string;
+  readonly role: Role;
+  /** Line of the role in the file, so that an error names it. */
+  readonly line: number;
   /** The notes of the block, such as `file` and `focus` of a code block. */
   readonly notes: Readonly<Record<string, string>>;
   readonly nodes: readonly RootContent[];
+  /** What the nodes say, for a role with a fixed form such as `recovery`. */
+  readonly part?: Part;
 }
 
 /** A page of the documentation. A pass returns a page with more or other values. */
@@ -90,6 +96,15 @@ export function visit(nodes: readonly Nodes[], visitor: (node: Nodes) => void): 
   }
 }
 
+/** The text of the nodes without their format. */
+export function textOf(nodes: readonly Nodes[]): string {
+  let text = '';
+  visit(nodes, (node) => {
+    if (node.type === 'text' || node.type === 'inlineCode') text += node.value;
+  });
+  return text;
+}
+
 /** Line of a node in its file. */
 export function lineOf(node: Nodes): number {
   return node.position?.start.line ?? 1;
@@ -101,7 +116,12 @@ export function headingId(heading: Heading): string | undefined {
 }
 
 function readBlocks(root: Root, file: string, problems: Problems): Block[] {
-  const blocks: { role: string; notes: Record<string, string>; nodes: RootContent[] }[] = [];
+  const blocks: {
+    role: Role;
+    line: number;
+    notes: Record<string, string>;
+    nodes: RootContent[];
+  }[] = [];
   // The notes above a code block belong to this block, so one role can have several files.
   let codeNotes: Record<string, string> = {};
   for (const node of root.children) {
@@ -117,8 +137,10 @@ function readBlocks(root: Root, file: string, problems: Problems): Block[] {
         continue;
       }
       const notes = readNotes(comment);
-      if (notes.role) blocks.push({ role: notes.role, notes: {}, nodes: [] });
-      else Object.assign(blocks.at(-1)?.notes ?? {}, notes);
+      if (notes.role) {
+        // `roles.ts` compares each name with the roles of the page type.
+        blocks.push({ role: notes.role as Role, line: lineOf(node), notes: {}, nodes: [] });
+      } else Object.assign(blocks.at(-1)?.notes ?? {}, notes);
       codeNotes = notes.role ? {} : { ...codeNotes, ...notes };
       continue;
     }
@@ -134,7 +156,9 @@ function readBlocks(root: Root, file: string, problems: Problems): Block[] {
         );
       }
     });
-    if (blocks.length === 0) blocks.push({ role: 'body', notes: {}, nodes: [] });
+    if (blocks.length === 0) {
+      blocks.push({ role: 'body', line: lineOf(node), notes: {}, nodes: [] });
+    }
     blocks.at(-1)!.nodes.push(node);
   }
   return blocks;
@@ -155,11 +179,8 @@ function nameHeadings(root: Root): void {
   const used = new Map<string, number>();
   visit(root.children, (node) => {
     if (node.type !== 'heading') return;
-    let title = '';
-    visit(node.children, (inner) => {
-      if (inner.type === 'text' || inner.type === 'inlineCode') title += inner.value;
-    });
-    const name = title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
+    const name = textOf(node.children).toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim()
+      .replace(/\s+/g, '-');
     const count = used.get(name) ?? 0;
     used.set(name, count + 1);
     node.data = { ...node.data, id: count ? `${name}-${count}` : name } as Heading['data'];

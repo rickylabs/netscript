@@ -1,9 +1,12 @@
 import { join, relative } from '@std/path';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
+import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
 import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
+import { readParts } from './parts.ts';
 import { Problems } from './problems.ts';
 import { type CoverageRow, listReplacedPages } from './replaces.ts';
+import { checkRoles } from './roles.ts';
 import { replaceTokens, type VersionTokens } from './tokens.ts';
 
 export interface SiteOptions {
@@ -26,6 +29,7 @@ export interface Site {
   readonly currentSiteUrl: string;
   readonly preview: boolean;
   readonly version: string;
+  readonly contents: readonly ContentsSection[];
   readonly pages: readonly Page[];
 }
 
@@ -36,6 +40,12 @@ export interface PassContext {
   readonly baseUrl: string;
   /** Folder of the Markdown files, as messages name it. */
   readonly contentDir: string;
+  /** The contents list, its file and the line of a page in it. */
+  readonly contents: {
+    readonly file: string;
+    readonly value: ContentsFile;
+    readonly lineOf: (key: string) => number;
+  };
   readonly currentSiteUrl: string;
   readonly coverage: readonly CoverageRow[];
   /** Address on the current site for the key of each page that is not written yet. */
@@ -56,9 +66,16 @@ export type Pass = (
  * The passes after the front matter and the tokens, in order. The diagrams, the Markdown copies and
  * the search index each become an entry.
  */
-const PASSES: readonly Pass[] = [resolveLinks, prepareCode, listReplacedPages];
+const PASSES: readonly Pass[] = [
+  checkRoles,
+  resolveLinks,
+  prepareCode,
+  readParts,
+  listReplacedPages,
+];
 
 const CONTENT_DIR = 'docs/content';
+const CONTENTS_FILE = `${CONTENT_DIR}/_data/contents.json`;
 const PLANNED_FILE = `${CONTENT_DIR}/_data/planned-pages.json`;
 const COVERAGE_FILE = `${CONTENT_DIR}/_data/coverage.json`;
 
@@ -66,6 +83,7 @@ const COVERAGE_FILE = `${CONTENT_DIR}/_data/coverage.json`;
 export async function readSite(options: SiteOptions): Promise<Site> {
   const { repoRoot, baseUrl, preview, tokens, testPages, codeCheck } = options;
   const read = (path: string) => Deno.readTextFile(join(repoRoot, path));
+  const contents = await read(CONTENTS_FILE);
   const planned = await read(PLANNED_FILE);
   const context: PassContext = {
     repoRoot,
@@ -73,17 +91,21 @@ export async function readSite(options: SiteOptions): Promise<Site> {
     codeCheck,
     baseUrl,
     contentDir: CONTENT_DIR,
+    contents: {
+      file: CONTENTS_FILE,
+      value: JSON.parse(contents),
+      lineOf: (key) => lineWith(contents, `"${key}"`),
+    },
     // The preview lies one level below the site that it will replace.
     currentSiteUrl: new URL(preview ? '../' : './', baseUrl).href,
     coverage: JSON.parse(await read(COVERAGE_FILE)),
     planned: JSON.parse(planned),
     plannedFile: PLANNED_FILE,
-    plannedLine: (key) =>
-      planned.split('\n').findIndex((text) => text.includes(`"${key}":`)) + 1 || 1,
+    plannedLine: (key) => lineWith(planned, `"${key}":`),
     problems: new Problems(),
   };
   const folders = [CONTENT_DIR, ...(testPages ? [testPages] : [])];
-  let pages = (await Promise.all(
+  let pages: readonly Page[] = (await Promise.all(
     folders.map((folder) => readPages(repoRoot, folder, tokens, context.problems)),
   )).flat();
   context.problems.stopIfAny();
@@ -91,13 +113,23 @@ export async function readSite(options: SiteOptions): Promise<Site> {
     pages = await pass(pages, context);
     context.problems.stopIfAny();
   }
+  // The pages of the tests stay out of the contents list.
+  const listed = pages.filter(({ file }) => !testPages || !file.startsWith(testPages));
+  const sections = readContents(listed, context);
+  context.problems.stopIfAny();
   return {
     baseUrl,
     currentSiteUrl: context.currentSiteUrl,
     preview,
     version: tokens.version,
+    contents: sections,
     pages,
   };
+}
+
+/** Number of the last line with this text, which is the second entry of a doubled one. */
+function lineWith(source: string, text: string): number {
+  return source.split('\n').findLastIndex((line) => line.includes(text)) + 1 || 1;
 }
 
 async function readPages(

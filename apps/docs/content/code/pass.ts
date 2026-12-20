@@ -179,12 +179,9 @@ async function preparePage(
       node.type === 'code' && byNode.get(node) ? [byNode.get(node)!] : []
     );
     if (group.length === 0) return block;
-    // The block of code shows the name of its file, so the layout does not.
-    const { file: _, ...notes } = block.notes;
     if (block.role !== 'code') {
       return {
         ...block,
-        notes,
         nodes: block.nodes.map((node) => {
           const sample = node.type === 'code' ? byNode.get(node) : undefined;
           return sample ? withBlock(sample.node, build([sample])) : node;
@@ -195,7 +192,6 @@ async function preparePage(
     const [first] = group;
     return {
       ...block,
-      notes,
       nodes: block.nodes.flatMap((node): RootContent[] => {
         if (node === first.node) return [withBlock(first.node, build(group))];
         return node.type === 'code' ? [] : [node];
@@ -219,7 +215,7 @@ function addCheck(blocks: readonly Block[], day: string, version: string): reado
   const next = blocks.findIndex(({ role }) => role === 'next');
   const at = next < 0 ? blocks.length : next;
   const node: Code = { type: 'code', value: '', data: { block: { type: 'check', day, version } } };
-  return blocks.toSpliced(at, 0, { role: 'body', notes: {}, nodes: [node] });
+  return blocks.toSpliced(at, 0, { role: 'body', line: 1, notes: {}, nodes: [node] });
 }
 
 /** Read the code of a page. The shared extractor decides which blocks the compiler reads. */
@@ -264,6 +260,7 @@ async function readSamples(page: Page, context: PassContext): Promise<Sample[]> 
             ...(name && /\.tsx?$/.test(name) ? { file: name } : {}),
             text: node.value,
             extension: fence.compilationExtension!,
+            ...(name === 'Signature' ? { symbol: findSymbol(page, node, context) } : {}),
             ...(instead === undefined ? {} : { instead }),
             ...(notes.error ? { expected: notes.error } : {}),
           },
@@ -271,6 +268,20 @@ async function readSamples(page: Page, context: PassContext): Promise<Sample[]> 
         : {}),
     };
   });
+}
+
+/** The function that a block named "Signature" declares, with its module from the front matter. */
+function findSymbol(page: Page, node: Code, { problems }: PassContext): Snippet['symbol'] {
+  const name = /^(?:export )?(?:async )?function (\w+)/.exec(node.value)?.[1];
+  const symbol = page.frontMatter.symbols.find((symbol) => symbol.endsWith(`#${name}`));
+  if (name && symbol) return { module: symbol.slice(0, symbol.indexOf('#')), name };
+  problems.add(
+    page.file,
+    lineOf(node) + 1,
+    'A signature needs a function whose name is in the field "symbols" of the front matter. Add ' +
+      `"@netscript/…#${name ?? 'name'}" to the field, or give the block the name of its file.`,
+  );
+  return undefined;
 }
 
 function readLines(

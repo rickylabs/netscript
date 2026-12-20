@@ -5,7 +5,6 @@
   --code-number: 38px;
   position: relative;
   container-type: inline-size;
-  margin-block: 0 var(--ns-space-4, 1rem);
   background: var(--ns-code-bg);
   color: var(--ns-fg);
 }
@@ -432,20 +431,27 @@
   white-space: nowrap;
 }
 
-/* Output of a command */
+/* Output of a command, in a box of its own or below the command */
 
-.code-output {
+.code-output__text {
   padding: 14px 16px 16px;
 }
 
-.code-output > p {
+.code-block > .code-output__text {
+  padding-block: 12px 14px;
+  border-block-start: 1px solid var(--ns-depth-line);
+  color: var(--ns-muted-fg);
+}
+
+.code-output__text > p {
   margin: 0;
   padding-block-end: 6px;
   color: var(--ns-muted-fg);
   font: 400 var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-sans);
 }
 
-.code-output > pre {
+.code-output__text > pre {
+  padding: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

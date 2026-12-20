@@ -57,6 +57,64 @@ export function placeBlock(block: string, file: string | undefined): PlacedBlock
   return isFile ? { text: block, ...FIRST } : undefined;
 }
 
+/** Types of the language, which no module exports. */
+const BUILT_IN = new Set([
+  'Awaited',
+  'Exclude',
+  'Extract',
+  'NonNullable',
+  'Omit',
+  'Parameters',
+  'Partial',
+  'Pick',
+  'PromiseLike',
+  'Readonly',
+  'ReadonlyArray',
+  'Record',
+  'Required',
+  'ReturnType',
+]);
+
+/**
+ * Put the signature of a function into a file that compares it with the function of its module.
+ *
+ * The last line assigns the function to the type of the signature. It fails when a call that the
+ * signature allows is wrong.
+ */
+export function placeSignature(signature: string, name: string, module: string): PlacedBlock {
+  const words = readWords(signature);
+  const own = readTypeParameters(words);
+  const names = new Set(
+    words.map(({ text }) => text).filter((text) =>
+      /^\p{Lu}/u.test(text) && !BUILT_IN.has(text) && !(text in globalThis) && !own.has(text)
+    ),
+  );
+  // `async` is no part of a type.
+  const declared = signature.replace(/^(export )?async /, (start) => ' '.repeat(start.length));
+  const before = `import type { ${[...names].join(', ')} } from '${module}';\ndeclare `;
+  return {
+    text: `${before}${declared}\nexport const check: typeof ${name} = ` +
+      `null! as typeof import('${module}').${name};\n`,
+    line: 1,
+    column: 'declare '.length,
+    start: before.length,
+  };
+}
+
+/** `T` and `U` of a signature that starts with `function name<T extends object, U = T>(`. */
+function readTypeParameters(words: readonly Word[]): ReadonlySet<string> {
+  const names = new Set<string>();
+  const open = words.findIndex(({ text }) => /^[<(]$/.test(text));
+  let level = 0;
+  for (const [index, { text }] of words.slice(open).entries()) {
+    if (/^[<([{]$/.test(text)) level++;
+    else if (/^[>)\]}]$/.test(text)) level--;
+    else if (level === 1 && /^[<,]$/.test(words[open + index - 1].text)) names.add(text);
+    if (level === 0) break;
+  }
+  return names;
+}
+
 function readWords(source: string): Word[] {
   return [...source.matchAll(WORD)].map(({ 0: text, index }) => ({
     text,

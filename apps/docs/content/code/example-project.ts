@@ -12,7 +12,7 @@ export interface ExampleProject {
   readonly root: string;
   /** Paths of the files in `docs/content/_example/` that the compiler checks. */
   readonly files: readonly string[];
-  /** Changes when a file of the project, a package or the lock file changes. */
+  /** Changes when a file of the project, a package, the lock file or the checker changes. */
   readonly version: string;
 }
 
@@ -51,6 +51,7 @@ export async function createExampleProject(
   const sources = await Promise.all([
     hashFiles(example, /./),
     hashFiles(join(repoRoot, 'packages'), /\.(?:ts|tsx)$|deno\.json$/),
+    hashFiles(import.meta.dirname!, /\.ts$/),
   ]);
   return {
     root,
@@ -77,7 +78,7 @@ async function scaffold(
   );
   await copyFiles(project);
   await Promise.all([
-    netscript(project, 'db', 'generate'),
+    netscript(project, 'db', 'generate', '--offline'),
     netscript(project, 'generate', 'routes'),
   ]);
 
@@ -109,7 +110,11 @@ async function scaffold(
   await Deno.writeTextFile(join(flat, 'deno.json'), JSON.stringify(config, null, 2));
   await Deno.remove(root, { recursive: true }).catch(ignoreMissing);
   await Deno.rename(flat, root);
-  await Deno.remove(work, { recursive: true });
+  for await (const { name } of Deno.readDir(dirname(root))) {
+    // The projects of earlier versions of the CLI, and the folder of this run.
+    const path = join(dirname(root), name);
+    if (name.startsWith('example-') && path !== root) await Deno.remove(path, { recursive: true });
+  }
 }
 
 /** The imports of a member and the names of its exports, with paths from the root. */

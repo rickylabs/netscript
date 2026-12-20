@@ -1,54 +1,6 @@
-import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { dirname, join } from '@std/path';
-import { readSite, type Site, type SiteOptions } from '../content/site.ts';
-
-const TOKENS = {
-  version: '2.0.0-alpha.1',
-  'version.stable': '1.2.3',
-  'version.deno': '4.5.6',
-  'version.aspire': '7.8.9',
-};
-
-const FRONT_MATTER = `---
-type: guide
-title: Run a job
-status: shipped
-task: Run a job in the background
-when: The work takes longer than a request
-touches:
-  - { path: workers/jobs/send.ts, ownership: yours }
----
-`;
-
-/** Read a site whose files are given by their path under `docs/content/`. */
-async function read(
-  files: Record<string, string>,
-  options: Partial<SiteOptions> = {},
-): Promise<Site> {
-  const repoRoot = await Deno.makeTempDir({ prefix: 'netscript-docs-test-' });
-  try {
-    const all = { '_data/coverage.json': '[]', '_data/planned-pages.json': '{}', ...files };
-    for (const [path, content] of Object.entries(all)) {
-      const file = join(repoRoot, 'docs/content', path);
-      await Deno.mkdir(dirname(file), { recursive: true });
-      await Deno.writeTextFile(file, content);
-    }
-    return await readSite({
-      repoRoot,
-      baseUrl: 'https://example.com/docs/preview/',
-      preview: true,
-      tokens: TOKENS,
-      ...options,
-    });
-  } finally {
-    await Deno.remove(repoRoot, { recursive: true });
-  }
-}
-
-/** The message of a build that has to fail. */
-async function problems(files: Record<string, string>): Promise<string> {
-  return (await assertRejects(() => read(files), Error)).message;
-}
+import { assertEquals, assertStringIncludes } from '@std/assert';
+import type { Site } from '../content/site.ts';
+import { FRONT_MATTER, problems, read } from './read-site.ts';
 
 const text = (site: Site, key: string): string =>
   JSON.stringify(site.pages.find((page) => page.key === key)?.blocks);
@@ -111,7 +63,7 @@ Deno.test('front matter that breaks the schema names the file and the line of th
     'list.md:1 The front matter has no fields. Write each field as "name: value" on its own line.',
     'no-touches.md:1 The front matter needs the field "touches". Write a list of files.',
     `no-type.md:2 ${field} "type" has the value "recipe". Use "home", "start", "tutorial", ` +
-    '"overview", "guide", "concept", "decision" or "utility".',
+    '"overview", "guide", "reference", "command", "concept", "decision" or "utility".',
     'nothing.md:1 The page has no front matter. Begin the file with a line "---", the fields ' +
     '"type", "title", "status", "task" and "when", and another line "---".',
     'two-fields.md:8 The front matter field "touches.0" has no field "line". ' +
@@ -208,6 +160,7 @@ send();
   const [block] = site.pages[0].blocks;
   assertEquals([block.role, block.nodes[0].type], ['code', 'code']);
   assertEquals(block.notes, {
+    file: 'send.ts (excerpt)',
     focus: 'line 1',
     'point at': 'Idempotency-Key',
   });

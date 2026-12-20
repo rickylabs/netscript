@@ -2,7 +2,21 @@ import './assets/fonts.css';
 import '@registry/theme/presets/netscript.css';
 // A component needs its styles and, if the theme has one, the file with the same name in
 // `@registry/styles/netscript/`, in this order.
-import '@registry/islands/theme-toggle.css';
+import '@registry/components/ui/surface-styles.css';
+import '@registry/components/ui/card.css';
+import '@registry/components/ui/alert-styles.css';
+import '@registry/components/ui/alert.css';
+import '@registry/components/ui/file-tree.css';
+import '@registry/components/ui/sheet.css';
+import '@registry/styles/netscript/surface-styles.css';
+import '@registry/styles/netscript/card.css';
+import '@registry/styles/netscript/sheet-styles.css';
 import './assets/docs.css';
+import './assets/frame.css';
+import './assets/article.css';
 import './assets/code.css';
+import './assets/print.css';
 import './client/code.ts';
+import './client/current-section.ts';
+import './client/sheets.ts';
+import './client/theme.ts';

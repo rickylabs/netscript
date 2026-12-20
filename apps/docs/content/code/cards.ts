@@ -93,11 +93,15 @@ export class PageCards {
     const npm = /.*\/(?:node_modules|registry\.npmjs\.org)\/((?:@[^/]+\/)?[^/@]+)/.exec(path)?.[1];
     if (npm) return { source: npm, href: `https://www.npmjs.com/package/${npm}` };
     if (file !== undefined) {
-      const source = basename(file) === 'mod.ts' ? file : basename(file);
       const here = this.#shown.find((other) =>
-        other.snippet.file === file && target >= other.checked.offset &&
+        other.checked.file === file && target >= other.checked.offset &&
         target < other.checked.offset + other.snippet.text.split('\n').length
       );
+      const source = here && !here.snippet.file
+        ? here.snippet.symbol?.module ?? 'This page'
+        : basename(file) === 'mod.ts'
+        ? file
+        : basename(file);
       if (here) {
         if (here.snippet === snippet && target === line + checked.offset) return { source };
         const anchor = `${here.id}-${target - here.checked.offset + 1}`;
@@ -109,7 +113,8 @@ export class PageCards {
     }
     const directory = below(`${this.#context.repoRoot}/packages`, path)?.split('/')[0];
     if (directory) {
-      const source = importOf(snippet.text, text) ?? `@netscript/${directory}`;
+      const source = importOf(snippet.text, text) ?? snippet.symbol?.module ??
+        `@netscript/${directory}`;
       const page = this.#context.pageOf(`${source}#${text}`);
       if (page) return { source, href: page };
       // A package page exists for an exported name, but not for a member of a type.

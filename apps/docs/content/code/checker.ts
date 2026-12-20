@@ -2,7 +2,7 @@ import { join } from '@std/path';
 import { encode, EXAMPLE_DIR, type ExampleProject, hash } from './example-project.ts';
 import { LanguageServer } from './language-server.ts';
 import { readNames } from './names.ts';
-import { placeBlock, type PlacedBlock } from './place.ts';
+import { placeBlock, type PlacedBlock, placeSignature } from './place.ts';
 
 /** A block of TypeScript on a page. */
 export interface Snippet {
@@ -10,6 +10,8 @@ export interface Snippet {
   readonly file?: string;
   readonly text: string;
   readonly extension: 'ts' | 'tsx';
+  /** The block is the signature of this function, as its module exports it. */
+  readonly symbol?: { readonly module: string; readonly name: string };
   /** The block is another state of this code and stands in its place. */
   readonly instead?: string;
   /** The compiler has to reject the block with this code, such as "TS2345". */
@@ -40,6 +42,8 @@ export interface TypedName {
 export interface CheckedSnippet {
   readonly errors: readonly CompilerError[];
   readonly names: readonly TypedName[];
+  /** Path of the file in the example project that the compiler read. */
+  readonly file: string;
   /** First line of the block in its file, from 0. */
   readonly offset: number;
 }
@@ -86,14 +90,15 @@ export class CodeChecker implements AsyncDisposable {
     const passed = join(this.#cacheDir, `${this.#project.version}.passed`);
     if (await Deno.stat(passed).then(() => true, () => false)) return;
     const server = await this.#start();
-    const found: string[] = [];
-    for (const file of this.#project.files) {
-      server.write(file, await Deno.readTextFile(join(this.#project.root, file)));
-      for (const { start, message } of await readErrors(server, file)) {
-        found.push(`${EXAMPLE_DIR}/${file}:${start.line + 1} ${oneLine(message)}`);
-      }
-      server.close(file);
-    }
+    const { root, files } = this.#project;
+    for (const file of files) server.write(file, await Deno.readTextFile(join(root, file)));
+    const errors = await Promise.all(files.map((file) => readErrors(server, file)));
+    for (const file of files) server.close(file);
+    const found = files.flatMap((file, index) =>
+      errors[index].map(({ start, message }) =>
+        `${EXAMPLE_DIR}/${file}:${start.line + 1} ${oneLine(message)}`
+      )
+    );
     if (found.length > 0) {
       const count = found.length === 1 ? '1 error' : `${found.length} errors`;
       throw new Error(
@@ -116,35 +121,47 @@ export class CodeChecker implements AsyncDisposable {
   async #compile(snippets: readonly Snippet[]): Promise<CheckedSnippet[]> {
     if (snippets.length === 0) return [];
     const server = await this.#start();
+    const blocks = snippets.map((snippet, index) => ({
+      index,
+      snippet,
+      file: snippet.file ?? `snippets/block-${index}.${snippet.extension}`,
+    }));
     // A block on a page can build on the block above it, so the page keeps its state of each file.
     const texts = new Map<string, string>();
-    const files = new Set<string>();
     const checked: CheckedSnippet[] = [];
-    for (const [index, snippet] of snippets.entries()) {
-      const file = snippet.file ?? `snippets/block-${index}.${snippet.extension}`;
-      files.add(file);
-      const saved = await Deno.readTextFile(join(this.#project.root, file)).catch(() => undefined);
-      const placed = placeSnippet(snippet, texts.get(file) ?? saved) ??
-        placeSnippet(snippet, saved);
-      if (!placed) {
+    let waiting = blocks;
+    while (waiting.length > 0) {
+      // The compiler reads all files of a round at once. The next block of a file has to wait.
+      const round = waiting.filter(({ file }, at) =>
+        waiting.findIndex((other) => other.file === file) === at
+      );
+      const placed = await Promise.all(round.map(async ({ index, snippet, file }) => {
+        const saved = await Deno.readTextFile(join(this.#project.root, file))
+          .catch(() => undefined);
+        const place = placeSnippet(snippet, texts.get(file) ?? saved) ??
+          placeSnippet(snippet, saved);
+        if (place) {
+          server.write(file, place.text);
+          if (!snippet.expected) texts.set(file, place.text);
+        }
+        return { index, snippet, file, place };
+      }));
+      await Promise.all(placed.map(async ({ index, snippet, file, place }) => {
         const message = `The block is no part of ${file}. Show lines of this file, or show the ` +
           'complete file.';
-        checked.push({ errors: [{ message }], names: [], offset: 0 });
-        continue;
-      }
-      server.write(file, placed.text);
-      if (!snippet.expected) texts.set(file, placed.text);
-      checked.push({
-        ...await readSnippet(server, file, snippet.text, placed),
-        offset: placed.line,
-      });
+        checked[index] = place
+          ? await readSnippet(server, file, snippet, place)
+          : { errors: [{ message }], names: [], file, offset: 0 };
+      }));
+      waiting = waiting.filter((block) => !round.includes(block));
     }
-    for (const file of files) server.close(file);
+    for (const { file } of blocks) server.close(file);
     return checked;
   }
 }
 
-function placeSnippet({ text, instead }: Snippet, file?: string): PlacedBlock | undefined {
+function placeSnippet({ text, instead, symbol }: Snippet, file?: string): PlacedBlock | undefined {
+  if (symbol) return placeSignature(text, symbol.name, symbol.module);
   if (instead === undefined) return placeBlock(text, file);
   const placed = placeBlock(instead, file);
   if (!placed) return undefined;
@@ -155,13 +172,16 @@ function placeSnippet({ text, instead }: Snippet, file?: string): PlacedBlock | 
 async function readSnippet(
   server: LanguageServer,
   file: string,
-  text: string,
-  placed: { line: number; column: number },
-): Promise<Omit<CheckedSnippet, 'offset'>> {
+  { text, symbol }: Snippet,
+  placed: PlacedBlock,
+): Promise<CheckedSnippet> {
   const lines = text.split('\n');
   const columnOf = (line: number) => line === 0 ? placed.column : 0;
   const errors = (await readErrors(server, file)).map(({ start, end, message }): CompilerError => {
     const line = start.line - placed.line;
+    if (line >= lines.length && symbol) {
+      return { message: `${message} The signature differs from ${symbol.module}.` };
+    }
     if (line < 0 || line >= lines.length) {
       return { message: `${message} The error is in line ${start.line + 1} of ${file}.` };
     }
@@ -184,7 +204,12 @@ async function readSnippet(
         : undefined;
     }),
   );
-  return { errors, names: names.filter((name) => name !== undefined) };
+  return {
+    errors,
+    names: names.filter((name) => name !== undefined),
+    file,
+    offset: placed.line,
+  };
 }
 
 /** The errors of a file with their code. Hints of the editor do not count. */

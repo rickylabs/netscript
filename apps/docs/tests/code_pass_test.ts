@@ -1,30 +1,16 @@
 import { assertEquals, assertExists, assertRejects, assertStringIncludes } from '@std/assert';
-import { dirname, join } from '@std/path';
+import { join } from '@std/path';
 import type { Code } from 'mdast';
 import type { CheckCode, CheckedSnippet, Snippet, TypedName } from '../content/code/checker.ts';
 import type { CodeBlock, CodeView } from '../content/code/model.ts';
 import type { Page } from '../content/page.ts';
-import { readSite } from '../content/site.ts';
+import { FRONT_MATTER, read } from './read-site.ts';
 
-const FRONT_MATTER = `---
-type: guide
-title: Invite a member
-status: shipped
-task: Invite a member
-when: A team grows
-touches:
-  - { path: invite.ts, ownership: yours }
----
-`;
-
-const TOKENS = {
-  version: '1.2.3',
-  'version.stable': '1.2.3',
-  'version.deno': '4.5.6',
-  'version.aspire': '7.8.9',
+const ok: Partial<CheckedSnippet> & Omit<CheckedSnippet, 'file'> = {
+  errors: [],
+  names: [],
+  offset: 0,
 };
-
-const ok: CheckedSnippet = { errors: [], names: [], offset: 0 };
 
 /** Read one page with the answers that the compiler would give. */
 async function readPage(
@@ -32,34 +18,21 @@ async function readPage(
   answer: (snippet: Snippet, root: string) => Partial<CheckedSnippet> = () => ok,
   files: Record<string, string> = {},
 ): Promise<Page> {
-  const repoRoot = await Deno.realPath(await Deno.makeTempDir({ prefix: 'netscript-docs-test-' }));
-  const check: CheckCode = (snippets) =>
-    Promise.resolve({
-      day: '2026-12-19',
-      snippets: snippets.map((snippet) => ({ ...ok, ...answer(snippet, repoRoot) })),
-    });
-  try {
-    const all = {
-      'docs/content/_data/coverage.json': '[]',
-      'docs/content/_data/planned-pages.json': '{}',
-      'docs/content/invite.md': FRONT_MATTER + markdown,
-      ...files,
-    };
-    for (const [path, content] of Object.entries(all)) {
-      await Deno.mkdir(dirname(join(repoRoot, path)), { recursive: true });
-      await Deno.writeTextFile(join(repoRoot, path), content);
-    }
-    const site = await readSite({
-      repoRoot,
-      baseUrl: 'https://example.com/docs/',
-      preview: false,
-      tokens: TOKENS,
+  const site = await read({ 'invite.md': FRONT_MATTER + markdown, ...files }, (repoRoot) => {
+    const check: CheckCode = (snippets) =>
+      Promise.resolve({
+        day: '2026-12-19',
+        snippets: snippets.map((snippet) => ({
+          ...ok,
+          file: snippet.file ?? 'snippets/block.ts',
+          ...answer(snippet, repoRoot),
+        })),
+      });
+    return {
       codeCheck: { check, projectRoot: join(repoRoot, 'project'), exampleFiles: ['members.ts'] },
-    });
-    return site.pages.find(({ key }) => key === 'invite')!;
-  } finally {
-    await Deno.remove(repoRoot, { recursive: true });
-  }
+    };
+  });
+  return site.pages.find(({ key }) => key === 'invite')!;
 }
 
 function blocksOf(page: Page): CodeBlock[] {
@@ -101,19 +74,18 @@ Deno.test('the compiler reads the code with its file, and skips a block with a r
   ]);
 });
 
-Deno.test('the files of one block become tabs, and the layout prints no name', async () => {
+Deno.test('the files of one block become tabs, and the page ends with the check', async () => {
   const page = await readPage(
     CODE + fence('file: src/a.ts | focus: line 2', 'a;\nb;') + fence('file: src/b.ts', 'c;'),
   );
   const [block, check] = blocksOf(page);
-  assertEquals(page.blocks[0].notes, { focus: 'line 2' });
   if (block.type !== 'files') throw new Error(block.type);
   assertEquals(block.files.map(({ name }) => name), ['src/a.ts', 'src/b.ts']);
   assertEquals(block.files[0].lines.map(({ number, focus }) => [number, focus]), [
     [1, undefined],
     [2, true],
   ]);
-  assertEquals(check, { type: 'check', day: '2026-12-19', version: '1.2.3' });
+  assertEquals(check, { type: 'check', day: '2026-12-19', version: '2.0.0-alpha.1' });
 });
 
 Deno.test('two versions of a file become one list of changes', async () => {
@@ -205,7 +177,7 @@ Deno.test('a type card is in the page once and links to the definition', async (
         }),
       ],
     }),
-    { 'project/members.ts': '/** Text. */\nexport const db = {\n  a: 1,\n};\nother();\n' },
+    { '../../project/members.ts': '/** Text. */\nexport const db = {\n  a: 1,\n};\nother();\n' },
   );
   const [first, second] = blocksOf(page) as CodeView[];
   assertEquals(second.cards, []);
@@ -227,7 +199,7 @@ Deno.test('a type card is in the page once and links to the definition', async (
   );
   if (first.type !== 'files') throw new Error(first.type);
   assertEquals(first.files[0].lines[1].tokens, [['safe('], ['db', '', 2], [');']]);
-  assertEquals(first.data, '/docs/types/invite.json');
+  assertEquals(first.data, '/docs/preview/types/invite.json');
   const [definition] = page.types!.definitions;
   assertEquals(definition.lines.map((line) => line.map(([text]) => text).join('')), [
     'export const db = {',
@@ -260,8 +232,8 @@ Deno.test('a symbol with a reference page links to this page', async () => {
         uri: `file://${root}/packages/sdk/mod.ts`,
       })],
     }),
-    { 'docs/content/reference/sdk/client.md': reference },
+    { 'reference/sdk/client.md': reference },
   );
   const [block] = blocksOf(page) as CodeView[];
-  assertEquals(block.cards[0].href, '/docs/reference/sdk/client/');
+  assertEquals(block.cards[0].href, '/docs/preview/reference/sdk/client/');
 });

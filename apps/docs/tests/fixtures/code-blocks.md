@@ -1,9 +1,11 @@
 ---
-type: concept
+type: reference
 title: Code blocks
 status: shipped
 task: See every kind of code block on one page
 when: You check the look and the keyboard of the code blocks
+symbols:
+  - '@netscript/sdk/client#safe'
 ---
 
 <!-- role: title -->
@@ -247,9 +249,28 @@ curl -X POST $MEMBERS/api/members/invitations \
 }
 ```
 
+<!-- role: code -->
+<!-- file: Terminal -->
+
+```bash
+netscript generate plugins
+```
+
 <!-- role: result -->
 
 ```text
-Created services/members/src/routers/invite.ts
-Updated services/members/src/routers/v1.ts
+Plugin registry generation complete: 3 written.
+```
+
+<!-- role: section -->
+
+## A signature
+
+<!-- role: code -->
+<!-- file: Signature | focus: line 1 -->
+
+```ts
+async function safe<TOutput, TError = Error>(
+  promise: Promise<TOutput> & { __error?: { type: TError } },
+): Promise<SafeResult<TOutput, TError>>;
 ```

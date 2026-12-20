@@ -13,16 +13,28 @@ import type {
 } from '../../content/code/model.ts';
 import { TypeCardTemplate } from './type-card.tsx';
 
+export interface CodeBlockProps {
+  readonly node: Code;
+  /** What the command prints, in the same box. */
+  readonly output?: Code;
+}
+
 /**
  * Code as `content/code/pass.ts` prepared it. The browser gets finished HTML, and
  * `client/code.ts` adds the tabs, the type cards and the copy buttons to it.
  */
-export function CodeBlock({ node }: { node: Code }): VNode {
+export function CodeBlock({ node, output }: CodeBlockProps): VNode {
   const block: CodeBlockData | undefined = node.data?.block;
   if (!block) return <pre tabIndex={0}><code>{node.value}</code></pre>;
   if (block.type === 'check') return <LastCheck day={block.day} version={block.version} />;
   const [first] = block.type === 'files' ? block.files : [];
-  if (first?.kind === 'output') return <Output file={first} />;
+  if (first?.kind === 'output') {
+    return (
+      <div class='code-output'>
+        <OutputText file={first} />
+      </div>
+    );
+  }
   return (
     <div
       class='code-block'
@@ -32,6 +44,7 @@ export function CodeBlock({ node }: { node: Code }): VNode {
       data-types={block.data}
     >
       <BlockContent block={block} />
+      {output?.data?.block?.type === 'files' && <OutputText file={output.data.block.files[0]} />}
       {block.cards.map((card) => <TypeCardTemplate key={card.id} card={card} />)}
     </div>
   );
@@ -164,7 +177,7 @@ function Head(
   const base = baseName(name ?? '');
   return (
     <div class='code-block__head'>
-      <Glyph name={kind === 'terminal' ? 'terminal' : 'file-code'} size={16} />
+      <Glyph name={iconOf(kind, base)} size={16} />
       <span class='code-block__name'>
         {name && <span class='code-block__folder'>{name.slice(0, -base.length)}</span>}
         {base}
@@ -172,6 +185,11 @@ function Head(
       {children}
     </div>
   );
+}
+
+function iconOf(kind: CodeFile['kind'], name: string): IconProps['name'] {
+  if (kind === 'terminal') return 'terminal';
+  return name === 'Signature' ? 'function' : 'file-code';
 }
 
 function Lines(
@@ -264,10 +282,10 @@ function CompilerMessage({ message, cause }: { message: string; cause?: string }
 }
 
 /** What a command prints or a request returns. Its label says which of the two. */
-function Output({ file: { language, lines } }: { file: CodeFile }): VNode {
+function OutputText({ file: { language, lines } }: { file: CodeFile }): VNode {
   const label = language === 'json' ? 'Response' : 'Output';
   return (
-    <div class='code-output'>
+    <div class='code-output__text'>
       <p>{label}</p>
       <pre role='group' aria-label={label} tabIndex={0}><code>{lines.map(({ tokens }, index) => (
         <Fragment key={index}>
