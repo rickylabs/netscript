@@ -5,6 +5,7 @@ import { roles } from '../content/diagrams/svg.ts';
  * The site has one theme. A component of the registry also has rules for other themes, and a theme
  * has a value for every component. Both are a third of the styles that a page would load.
  */
+import { join } from '@std/path';
 import type { Plugin, UserConfig } from 'vite';
 
 type Styles = NonNullable<UserConfig['css']>;
@@ -28,8 +29,23 @@ const READ_BY_MARKUP = [
   ...Object.values(roles).map((name) => '--ns-' + name),
 ];
 
-/** Drops the values of the theme that nothing reads. */
-export function usedValues(): Plugin {
+/** The values that the drawings and the styles of single pages read. */
+export async function readValueNames(...paths: readonly string[]): Promise<readonly string[]> {
+  const names = new Set<string>();
+  for (const path of paths) {
+    const files = (await Deno.stat(path)).isDirectory
+      ? (await Array.fromAsync(Deno.readDir(path))).map(({ name }) => join(path, name))
+      : [path];
+    for (const file of files) {
+      const source = await Deno.readTextFile(file);
+      for (const [, name] of source.matchAll(/var\(\s*(--[\w-]+)/g)) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+/** Drops the values of the theme that nothing reads. `readers` are the names that others read. */
+export function usedValues(readers: readonly string[]): Plugin {
   return {
     name: 'docs:used-values',
     enforce: 'post',
@@ -39,19 +55,19 @@ export function usedValues(): Plugin {
         const css = typeof file.source === 'string'
           ? file.source
           : new TextDecoder().decode(file.source);
-        file.source = removeUnusedValues(css);
+        file.source = removeUnusedValues(css, readers);
       }
     },
   };
 }
 
 /** A value can be the only reader of another one, so the search repeats until nothing changes. */
-export function removeUnusedValues(css: string): string {
-  const used = new Set(READ_BY_MARKUP);
+export function removeUnusedValues(css: string, readers: readonly string[] = []): string {
+  const used = new Set([...READ_BY_MARKUP, ...readers]);
   for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(name);
   const result = css.replace(
     /(--ns-[\w-]+)\s*:[^;{}]*(?:;|(?=\}))/g,
     (declaration, name) => used.has(name) ? declaration : '',
   );
-  return result === css ? css : removeUnusedValues(result);
+  return result === css ? css : removeUnusedValues(result, readers);
 }

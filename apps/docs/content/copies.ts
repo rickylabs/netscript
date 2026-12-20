@@ -6,6 +6,7 @@ import { stringify } from 'yaml';
 import type { CodeBlock, CodeLine } from './code/model.ts';
 import { pageAddress } from './links.ts';
 import type { Block, Page } from './page.ts';
+import type { Part } from './parts.ts';
 
 /**
  * The Markdown copy of a page.
@@ -37,7 +38,7 @@ export function describe({ frontMatter: { task, when } }: Page): string {
 }
 
 /** The nodes of a block without its role. The name of a file goes into the first line of its code. */
-function writeBlock({ role, notes, nodes }: Block): readonly RootContent[] {
+function writeBlock({ role, notes, nodes, part }: Block): readonly RootContent[] {
   switch (role) {
     case 'code':
       return nodes.flatMap((node) => expandCode(node, notes.file));
@@ -52,8 +53,35 @@ function writeBlock({ role, notes, nodes }: Block): readonly RootContent[] {
         ...nodes,
       ];
     default:
-      return nodes.flatMap((node) => expandCode(node, notes.file));
+      return [
+        ...nodes.flatMap((node) => expandCode(node, notes.file)),
+        ...writeDrawing(part),
+      ];
   }
+}
+
+function writeDrawing(part: Part | undefined): readonly RootContent[] {
+  if (!part || !('drawing' in part)) return [];
+  if (part.drawing.name === 'themes') {
+    return [{
+      type: 'paragraph',
+      children: [{
+        type: 'link',
+        url: part.drawing.builder,
+        children: [{ type: 'text', value: `All ${part.drawing.count} themes` }],
+      }],
+    }];
+  }
+  if (part.drawing.name === 'answers') {
+    return part.drawing.answers.flatMap((answer): RootContent[] => [
+      {
+        type: 'paragraph',
+        children: [{ type: 'text', value: `${answer.status} ${answer.label}` }],
+      },
+      ...writePreparedBlock(answer.response),
+    ]);
+  }
+  return [];
 }
 
 function expandCode(node: RootContent, fallbackFile?: string): readonly RootContent[] {
@@ -84,6 +112,10 @@ function writeCodeNode(node: Code, fallbackFile?: string): readonly RootContent[
       file ? { ...node, lang: node.lang || 'text', meta: `title="${file}"` } : node,
     ];
   }
+  return writePreparedBlock(prepared);
+}
+
+function writePreparedBlock(prepared: CodeBlock): readonly RootContent[] {
   switch (prepared.type) {
     case 'check':
       return [{

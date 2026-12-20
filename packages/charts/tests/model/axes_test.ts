@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { changeText, DASH, numberTexts } from '../../src/model/axes/texts.ts';
+import { changeText, DASH, numberTexts } from '../../src/model/axes/number-texts.ts';
 import type { ModelOptions } from '../../src/model/chart-model.ts';
 import { levelOf, nameTicks, withRoom } from '../../src/model/axes/ticks.ts';
 import { logTicks, numberTicks, valueTicks } from '../../src/model/axes/value-ticks.ts';
@@ -13,6 +13,19 @@ Deno.test('value ticks are round and close around the values', () => {
   for (const [low, high] of [[3, 997], [-0.004, 0.0071], [1e6, 1.4e6]]) {
     const ticks = valueTicks(low, high);
     assert(ticks[0] <= low && ticks.at(-1)! >= high && ticks.length <= 6);
+  }
+  for (
+    const [low, high] of [
+      [-1e308, 1e308],
+      [-1.5e308, 1.5e308],
+      [1e308, 1e308],
+      [-Number.MAX_VALUE, Number.MAX_VALUE],
+    ]
+  ) {
+    const ticks = valueTicks(low, high);
+    assert(ticks.length >= 2 && ticks.length <= 32);
+    assert(ticks.every(Number.isFinite));
+    assert(ticks[0] <= low && ticks.at(-1)! >= high);
   }
 });
 
