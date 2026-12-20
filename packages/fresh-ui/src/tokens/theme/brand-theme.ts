@@ -1,6 +1,13 @@
 import Color from 'npm:colorjs.io@0.5.2';
 import { deriveBrandColors } from './brand-colors.ts';
-import { BRAND_RADIUS_KNOBS, normalizeBrandFontStack, parseBrandColor } from './brand-inputs.ts';
+import {
+  BRAND_RADIUS_KNOBS,
+  normalizeBrandFontStack,
+  parseBrandColor,
+  parseSurfaceGray,
+  parseSurfaceGround,
+  parseSurfaceTint,
+} from './brand-inputs.ts';
 import {
   collectReferencedCustomProps,
   hexOf,
@@ -16,6 +23,7 @@ import {
   type SegmentedTokensCss,
   segmentTokensCss,
 } from './generated-blocks.ts';
+import { deriveSurfaceColors } from './surface-colors.ts';
 import {
   BRAND_RADIUS_PRESETS,
   BRAND_THEME_END_MARKER,
@@ -47,6 +55,10 @@ const BRAND_ROOTS: ReadonlySet<string> = new Set([
   '--ns-accent-border',
   '--ns-ring',
 ]);
+
+/** Primitive palette ramp tokens. Semantic roles referencing them are not treated as surface aliases. */
+const RAMP_ROLE_PATTERN =
+  /^(?:amber|blue|copper|ember|grass|gray|green|indigo|lime|mauve|orange|paper|red|sand|slate|swiss-red|teal|tomato|violet)-\d+$/;
 
 /**
  * One correction can uncover the next, because a role can refer to a corrected role. The themes
@@ -233,6 +245,11 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   const ownDark = input.primaryDark !== undefined
     ? parseBrandColor(input.primaryDark, '--primary-dark')
     : undefined;
+  const gray = input.gray !== undefined ? parseSurfaceGray(input.gray) : undefined;
+  const tint = input.tint !== undefined ? parseSurfaceTint(input.tint) : undefined;
+  const ground = input.ground !== undefined ? parseSurfaceGround(input.ground) : undefined;
+  const hasSurfaceChange = gray !== undefined || ground !== undefined ||
+    (tint !== undefined && tint !== 'medium');
 
   const eol = input.existingCss.includes('\r\n') ? '\r\n' : '\n';
   const { withoutBrand: baseCss } = extractBrandThemeBlock(input.existingCss);
@@ -244,6 +261,10 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
 
   const expression = (scheme: CssTokenScheme, role: string): string | undefined =>
     resolved[scheme].nsTokens[role];
+  const referenceTarget = (scheme: CssTokenScheme, role: string): string | undefined => {
+    const target = expression(scheme, role)?.trim().match(/^var\(--ns-([\w-]+)\)$/)?.[1];
+    return target && !RAMP_ROLE_PATTERN.test(target) ? target : undefined;
+  };
   const followsPrimary = (scheme: CssTokenScheme, role: string): boolean => {
     const seen = new Set<string>();
     const visit = (prop: string): boolean => {
@@ -263,20 +284,68 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   const solved: Partial<Record<CssTokenScheme, { primary: string; foreground: string }>> = {};
   for (const scheme of SCHEMES) {
     const color = scheme === 'dark' ? ownDark ?? primary : primary;
+    const baseMemo = new Map<string, Color | null>();
+    const baseColorCache = new Map<string, Color | undefined>();
+    const themeColor = (role: string): Color | undefined => {
+      if (baseColorCache.has(role)) return baseColorCache.get(role);
+      const value = expression(scheme, role);
+      const resolvedColor = value
+        ? resolveCssColorExpression(value, resolved[scheme].customProps, scheme, new Set(), baseMemo)
+        : undefined;
+      baseColorCache.set(role, resolvedColor);
+      return resolvedColor;
+    };
+
+    if (hasSurfaceChange) {
+      const surfaces = deriveSurfaceColors({
+        scheme,
+        language: resolved.context.language,
+        gray,
+        tint,
+        ground,
+        hasBrandOverride: color !== undefined,
+        themeColor,
+        isReference: (role) => referenceTarget(scheme, role) !== undefined,
+        referenceTarget: (role) => referenceTarget(scheme, role),
+        followsPrimary: (role) => followsPrimary(scheme, role),
+      });
+      Object.assign(layers[scheme].base, surfaces.base);
+      Object.assign(layers[scheme].oklch, surfaces.oklch);
+      adjustments.push(...surfaces.adjustments);
+    }
+
     if (color) {
+      let brandThemeColor = themeColor;
+      if (hasSurfaceChange) {
+        const mergedProps: Record<string, string> = {
+          ...resolved[scheme].customProps,
+          ...layers[scheme].base,
+          ...layers[scheme].oklch,
+        };
+        const mergedMemo = new Map<string, Color | null>();
+        const mergedCache = new Map<string, Color | undefined>();
+        brandThemeColor = (role: string): Color | undefined => {
+          if (mergedCache.has(role)) return mergedCache.get(role);
+          const prop = `--ns-${role}`;
+          const value = mergedProps[prop];
+          const resolvedColor = value
+            ? resolveCssColorExpression(value, mergedProps, scheme, new Set(), mergedMemo)
+            : undefined;
+          mergedCache.set(role, resolvedColor);
+          return resolvedColor;
+        };
+      }
       const brand = deriveBrandColors({
         scheme,
         language: resolved.context.language,
         primary: color,
         exact: scheme === 'light' || ownDark !== undefined,
-        themeColor: (role) => {
-          const value = expression(scheme, role);
-          return value
-            ? resolveCssColorExpression(value, resolved[scheme].customProps, scheme)
-            : undefined;
-        },
+        themeColor: brandThemeColor,
         followsPrimary: (role) => followsPrimary(scheme, role),
       });
+      for (const prop of Object.keys(brand.base)) {
+        if (!(prop in brand.oklch)) delete layers[scheme].oklch[prop];
+      }
       Object.assign(layers[scheme].base, brand.base);
       Object.assign(layers[scheme].oklch, brand.oklch);
       Object.assign(layers[scheme].mix, brand.mix);
@@ -347,6 +416,9 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     ...(solved.dark
       ? { darkPrimary: solved.dark.primary, darkPrimaryFg: solved.dark.foreground }
       : {}),
+    ...(gray ? { gray } : {}),
+    ...(tint ? { tint } : {}),
+    ...(ground ? { ground } : {}),
     ...(input.radius ? { radius: input.radius } : {}),
     ...(fontStack ? { font: fontStack } : {}),
   };

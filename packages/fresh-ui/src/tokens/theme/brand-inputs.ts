@@ -1,6 +1,13 @@
 import Color from 'npm:colorjs.io@0.5.2';
 import { hexOf, toSrgb } from './color-math.ts';
-import type { BrandRadiusPreset } from './theme-contract.ts';
+import {
+  type BrandRadiusPreset,
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+  type ThemeGroundPreset,
+  type ThemeTintLevel,
+} from './theme-contract.ts';
 
 /** Corner-radius token presets for `netscript ui:theme --radius`. */
 export const BRAND_RADIUS_KNOBS: Readonly<
@@ -119,6 +126,44 @@ export function parseBrandColor(
     );
   }
   return srgb;
+}
+
+const GRAY_HUE_PATTERN = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
+
+/** Validate and normalize a `--gray` family name or `hue-0`..`hue-359` value. */
+export function parseSurfaceGray(raw: string): string {
+  const normalized = raw.trim().toLowerCase();
+  if (
+    (THEME_GRAY_NAMES as readonly string[]).includes(normalized) ||
+    GRAY_HUE_PATTERN.test(normalized)
+  ) {
+    return normalized;
+  }
+  throw new Error(
+    `Invalid --gray "${raw}": expected one of ${THEME_GRAY_NAMES.join(', ')}, or hue-0 to hue-359.`,
+  );
+}
+
+/** Validate and normalize a `--tint` strength (`low`, `medium`, or `high`). */
+export function parseSurfaceTint(raw: string): ThemeTintLevel {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_TINT_LEVELS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeTintLevel;
+  }
+  throw new Error(
+    `Invalid --tint "${raw}": expected one of ${THEME_TINT_LEVELS.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize a `--ground` preset (`white`, `soft`, `tinted`, `paper`, or `deep`). */
+export function parseSurfaceGround(raw: string): ThemeGroundPreset {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_GROUND_PRESETS as readonly string[]).includes(normalized)) {
+    return normalized as ThemeGroundPreset;
+  }
+  throw new Error(
+    `Invalid --ground "${raw}": expected one of ${THEME_GROUND_PRESETS.join(', ')}.`,
+  );
 }
 
 /**
