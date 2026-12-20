@@ -69,7 +69,10 @@ export function createMail(env: Environment): Mail {
 
   const local = isLocalInstallation(env);
   if (!local) {
-    console.warn('This app cannot send email. Set SMTP_HOST, MAIL_FROM and the SMTP account.');
+    console.warn(
+      'This app cannot send email. Set SMTP_HOST and MAIL_FROM. If the SMTP server needs an ' +
+        'account, set SMTP_USERNAME and SMTP_PASSWORD too.',
+    );
   }
   const inbox: InboxMessage[] = [];
   return {

@@ -13,7 +13,12 @@ const PACKAGES = [
   ['plugin-auth-core', '/sdk'],
 ] as const;
 
-/** Files of the sign-in with a code by email. The starter brings `lib/account.ts` and the contract. */
+/**
+ * Files of the sign-in with a code by email.
+ *
+ * The starter brings the contract with its `account` procedures, `lib/account.ts`, a typed client in
+ * `lib/<service>.ts`, and the route `/inbox` of the service.
+ */
 export function signInFiles(
   app: string,
   service: string,

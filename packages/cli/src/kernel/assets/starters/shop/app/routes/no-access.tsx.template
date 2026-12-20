@@ -1,7 +1,7 @@
 /** The page for somebody who is signed in, but does not work for the shop. */
 import { Button } from '@app/components/ui/mod.ts';
-import { loadAccount } from '@app/lib/account.ts';
 import { redirect } from '@app/lib/calls.ts';
+import { requireAccount } from '@app/lib/sign-in.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import { SignInFrame } from './(_components)/sign-in-frame.tsx';
@@ -30,8 +30,8 @@ export const noAccessPage = definePage().withRoute(appRoutes.noAccess)
   })
   .withLayout((slots) => slots.account())
   .withHandler('GET', async (ctx) => {
-    const account = await loadAccount(ctx.req).catch(() => undefined);
-    if (!account) return redirect(appRoutes.signIn.href());
+    const account = await requireAccount(ctx.req);
+    if (account instanceof Response) return account;
     if (account.seller) return redirect(appRoutes.dashboard.href());
     return { data: { email: account.email }, headers: { 'cache-control': 'private, no-store' } };
   })

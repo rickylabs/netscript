@@ -5,6 +5,7 @@ import {
   assertObjectMatch,
   assertRejects,
 } from '@std/assert';
+import { join } from '@std/path';
 import type { AuthenticatorPort, Principal } from '@netscript/service/auth';
 import { renderApp, type RenderedShop, renderService } from './rendered-shop.ts';
 
@@ -42,6 +43,18 @@ interface MailModule {
 interface SessionModule {
   isLocalRequest(request: Request): boolean;
   isSameOrigin(request: Request): boolean;
+}
+
+interface AccountPagesModule {
+  requestedPage(request: Request): string | undefined;
+}
+interface SignInPagesModule {
+  requireAccount(request: Request): Promise<{ email: string } | Response>;
+  openSignIn(request: Request): Promise<{ step: string } | Response>;
+  submitSignIn(request: Request): Promise<{ step: string } | Response>;
+}
+interface StubService {
+  service: { get(): Promise<unknown> };
 }
 
 type Row = Record<string, unknown>;
@@ -300,4 +313,103 @@ Deno.test('the app of the shop starter knows its own forms and its own computer'
   for (const name of ['forwarded', 'x-forwarded-for', 'x-real-ip']) {
     assert(!isLocalRequest(request('http://localhost:5173/inbox', { [name]: '203.0.113.7' })));
   }
+});
+
+Deno.test('the app of the shop starter opens the right page around the sign-in', async (t) => {
+  await using app = await renderApp(
+    ['session', 'calls', 'account', 'sign-in'].map((name) => `lib/${name}.ts`),
+  );
+  const lib = join(app.root, 'apps/web/lib');
+  await Deno.writeTextFile(
+    join(lib, 'shop.ts'),
+    `export const service = { get: () => Promise.resolve() };
+     export const shopClient = () => ({ client: { account: service }, context: {} });`,
+  );
+  await Deno.writeTextFile(
+    join(lib, 'scaffold-service-context.ts'),
+    'export const localServices = new Map();',
+  );
+  const { service } = await app.load<StubService>('apps/web/lib/shop.ts');
+  const { requestedPage } = await app.load<AccountPagesModule>('apps/web/lib/account.ts');
+  const { requireAccount, openSignIn, submitSignIn } = await app.load<SignInPagesModule>(
+    'apps/web/lib/sign-in.ts',
+  );
+
+  const request = (
+    path: string,
+    { cookie = '', ...init }: RequestInit & { cookie?: string } = {},
+  ) => new Request(`http://localhost:5173${path}`, { headers: { cookie }, ...init });
+  const cookie = 'my-shop_session=token';
+  const staff = { email: 'owner@example.com', seller: { id: 1 } };
+  const customer = { email: 'maya@example.com', seller: null };
+  const target = (answer: unknown) => {
+    assert(answer instanceof Response);
+    assertEquals(answer.status, 303);
+    return answer.headers.get('location');
+  };
+
+  await t.step('a page after the sign-in belongs to this app', () => {
+    const page = (next: string) =>
+      requestedPage(request(`/sign-in?${new URLSearchParams({ next })}`));
+    assertEquals(page('/admin/orders?status=paid'), '/admin/orders?status=paid');
+    assertEquals(page('/orders'), '/orders');
+    for (
+      const next of [
+        'https://other.example.com/admin',
+        '//other.example.com/admin',
+        '/\\other.example.com/admin',
+        'javascript:alert(1)',
+        '/administration',
+        '/sign-in',
+        '',
+      ]
+    ) assertEquals(page(next), undefined, next);
+  });
+
+  await t.step('a private page needs a session that the service knows', async () => {
+    service.get = () => Promise.resolve(staff);
+    assertEquals(await requireAccount(request('/admin', { cookie })), staff);
+    assertEquals(
+      target(await requireAccount(request('/admin/orders?status=paid'))),
+      '/sign-in?next=%2Fadmin%2Forders%3Fstatus%3Dpaid',
+    );
+    assertEquals(target(await requireAccount(request('/admin', { method: 'POST' }))), '/sign-in');
+    service.get = () => Promise.reject({ status: 401 });
+    assertEquals(
+      target(await requireAccount(request('/admin', { cookie }))),
+      '/sign-in?next=%2Fadmin',
+    );
+  });
+
+  await t.step('a service that is down is not a missing session', async () => {
+    service.get = () => Promise.reject(new TypeError('connection refused'));
+    const answer = await requireAccount(request('/no-access', { cookie }));
+    assert(answer instanceof Response);
+    assertEquals([answer.status, answer.headers.get('cache-control')], [503, 'no-store']);
+    assertObjectMatch(await openSignIn(request('/sign-in', { cookie })), { step: 'email' });
+  });
+
+  await t.step('the sign-in page leaves people who are signed in', async () => {
+    const open = (account: unknown, path = '/sign-in') => {
+      service.get = () => Promise.resolve(account);
+      return openSignIn(request(path, { cookie }));
+    };
+    assertEquals(target(await open(staff)), '/admin');
+    assertEquals(target(await open(customer)), '/orders');
+    assertEquals(target(await open(staff, '/sign-in?next=/admin/products')), '/admin/products');
+    const waiting = request('/sign-in', { cookie: 'my-shop_sign_in=maya%40example.com' });
+    assertObjectMatch(await openSignIn(waiting), { step: 'code', email: 'maya@example.com' });
+  });
+
+  await t.step('a form of another site is refused', async () => {
+    const answer = await submitSignIn(
+      new Request('http://localhost:5173/sign-in', {
+        method: 'POST',
+        headers: { origin: 'https://other.example.com' },
+        body: new URLSearchParams({ email: 'maya@example.com' }),
+      }),
+    );
+    assert(answer instanceof Response);
+    assertEquals(answer.status, 403);
+  });
 });

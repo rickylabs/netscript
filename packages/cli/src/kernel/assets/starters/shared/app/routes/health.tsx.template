@@ -1,6 +1,6 @@
 /**
  * `/health` tells Aspire and your host that the app works. It renders a page, so a broken page
- * pipeline is not healthy. The state of the other services is in the back office.
+ * pipeline is not healthy. It does not check the services behind the app.
  */
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';

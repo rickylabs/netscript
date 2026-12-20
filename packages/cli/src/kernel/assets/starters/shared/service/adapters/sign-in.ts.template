@@ -97,7 +97,7 @@ export async function createSignIn(
   async function limit(kind: keyof typeof LIMITS, email: string): Promise<void> {
     const now = Date.now();
     const { allowed, resetAt } = await limits.consume({
-      key: `${kind}:${email}`,
+      key: `${kind}:${email.toLowerCase()}`,
       ...LIMITS[kind],
       now,
     });
