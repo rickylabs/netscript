@@ -2,7 +2,9 @@
 .ns-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  gap: var(--ns-kpi-gap, var(--ns-space-4));
+  /* A joined grid has no gap. */
+  --ns-stats-gap: var(--ns-kpi-gap, var(--ns-space-4));
+  gap: var(--ns-stats-gap);
 }
 .ns-stats-grid[data-columns='2'] {
   --ns-stats-columns: 2;
@@ -13,12 +15,12 @@
 .ns-stats-grid[data-columns='4'] {
   --ns-stats-columns: 4;
   /* Four figures that do not fit in one row stand two and two, not three and one. */
-  --ns-stats-pair: clamp(0px, (52rem + 3 * var(--ns-kpi-gap, var(--ns-space-4)) - 100%) * 999,
-    (100% - var(--ns-kpi-gap, var(--ns-space-4))) / 2);
+  --ns-stats-pair: clamp(0px, (52rem + 3 * var(--ns-stats-gap) - 100%) * 9999,
+    (100% - var(--ns-stats-gap)) / 2);
 }
 .ns-stats-grid[data-columns] {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem,
-    calc((100% - (var(--ns-stats-columns) - 1) * var(--ns-kpi-gap, var(--ns-space-4))) /
+    calc((100% - (var(--ns-stats-columns) - 1) * var(--ns-stats-gap)) /
     var(--ns-stats-columns)), var(--ns-stats-pair, 0px)
     )), 1fr));
 }
@@ -157,16 +159,11 @@
 /* The outer T/R/B frame and each cell's left rule also work after wrapping.
    An upward shadow supplies one horizontal seam; clipping hides the first row's. */
 .ns-stats-grid[data-joined='true'] {
-  gap: 0;
+  --ns-stats-gap: 0px;
   border: var(--ns-border-width) solid var(--ns-kpi-border);
   border-inline-start: 0;
   border-radius: var(--ns-radius-card);
   overflow: hidden;
-}
-.ns-stats-grid[data-joined='true'][data-columns] {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(13rem,
-    calc(100% / var(--ns-stats-columns)), var(--ns-stats-pair, 0px)
-    )), 1fr));
 }
 .ns-stats-grid[data-joined='true'] > .ns-stats-grid__card {
   border: 0;
@@ -203,19 +200,15 @@
 
 @media (max-width: 36rem) {
   .ns-stats-grid {
-    gap: var(--ns-space-3);
+    --ns-stats-gap: var(--ns-space-3);
   }
-  .ns-stats-grid:is(*, [data-joined][data-columns]) {
+  .ns-stats-grid:is(*, [data-columns]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 :root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-  & [data-scope='stats-grid'][data-part='root'] {
-    gap: var(--ns-kpi-gap);
-  }
-
   & [data-scope='stats-grid'][data-part='card'][data-variant='default'] {
     background: var(--ns-card-bg);
     border-color: var(--ns-card-border);
@@ -239,12 +232,8 @@
     font-weight: var(--ns-weight-small);
     letter-spacing: var(--ns-tracking-small);
   }
-}
-:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+
   /* Joined metrics retain their single clipped frame under Utility role bindings. */
-  & [data-scope='stats-grid'][data-part='root'][data-joined='true'] {
-    gap: 0;
-  }
   & [data-scope='stats-grid'][data-part='root'][data-joined='true'] > [data-part='card'] {
     border: 0;
     border-inline-start: var(--ns-border-width) solid var(--ns-kpi-border);

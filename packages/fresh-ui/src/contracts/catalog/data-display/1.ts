@@ -162,6 +162,7 @@ export const data_display_1: readonly ComponentContract[] = [
       },
       'dot': {
         'kind': 'boolean',
+        'default': true,
         'description': 'False removes the status dot, for example for a plain count.',
       },
       'remove': {

@@ -182,6 +182,12 @@ export const data_display_2: readonly ComponentContract[] = [
           'stacked',
         ],
       },
+      'data-hidden': {
+        'values': [
+          'true',
+        ],
+        'parts': ['caption'],
+      },
     },
     'booleans': [],
     'slots': [],

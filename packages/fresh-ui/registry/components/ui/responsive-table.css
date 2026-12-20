@@ -38,6 +38,7 @@
   border: 0;
   overflow: hidden;
   clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A card already draws the frame, and the text starts in line with its title. */

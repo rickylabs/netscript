@@ -72,6 +72,7 @@
 }
 .ns-calendar [data-state='today'] {
   background: var(--ns-muted);
+  font-weight: var(--ns-weight-strong, 600);
 }
 .ns-calendar [data-range='middle'] {
   background: var(--ns-selected);

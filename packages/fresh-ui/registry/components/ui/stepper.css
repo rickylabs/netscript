@@ -108,17 +108,25 @@
   inline-size: 100%;
 }
 @container ns-stepper (width <= 40rem) {
+  /* A step is never narrower than the longest word of its title. */
   .ns-stepper[data-orientation='horizontal'] > [data-part='step'] {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto 1fr;
     align-content: start;
+    min-inline-size: min-content;
   }
   .ns-stepper[data-orientation='horizontal'] > * > [data-part='body'] {
     grid-area: 2 / 1 / auto / span 2;
+    min-inline-size: min-content;
   }
   .ns-stepper[data-orientation='horizontal'] > * > [data-part='connector'] {
     grid-area: 1 / 2;
     min-inline-size: 0;
+  }
+}
+@container ns-stepper (width <= 20rem) {
+  .ns-stepper[data-orientation='horizontal'] > * > * > [data-part='title'] {
+    font-size: var(--ns-text-small);
   }
 }
 
