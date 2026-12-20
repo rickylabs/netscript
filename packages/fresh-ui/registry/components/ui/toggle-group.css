@@ -1,26 +1,122 @@
 .ns-toggle-group,
 .ns-toggle-group [data-part='track'] {
   display: inline-flex;
-  gap: var(--ns-studio-tabs-gap, var(--ns-control-gap));
+  gap: var(--ns-control-gap);
   align-items: center;
+}
+/* Separate buttons wrap, a joined track scrolls and keeps a count beside its label. */
+.ns-toggle-group {
+  flex-wrap: wrap;
+}
+.ns-toggle-group[data-variant='segmented'] .ns-toggle {
+  flex: none;
+  white-space: nowrap;
+}
+.ns-toggle-group[data-variant='segmented'] {
+  box-sizing: border-box;
+  max-inline-size: calc(100% + 2 * var(--ns-space-1));
+  /* The room keeps the focus ring of an item visible. */
+  margin: calc(-1 * var(--ns-space-1));
+  padding: var(--ns-space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .ns-toggle-group[data-orientation='vertical'],
 .ns-toggle-group[data-orientation='vertical'] [data-part='track'] {
   flex-direction: column;
+  align-items: stretch;
+}
+.ns-toggle-group[data-orientation='vertical'] .ns-toggle {
+  justify-content: flex-start;
 }
 .ns-toggle-group[data-variant='segmented'] [data-part='track'] {
-  background: var(--ns-studio-tabs-track, var(--ns-muted));
-  padding: var(--ns-studio-tabs-pad, var(--ns-space-1));
-  border-radius: var(--ns-studio-tabs-radius, var(--ns-radius-control));
+  background: var(--ns-muted);
+  padding: var(--ns-space-1);
+  border-radius: var(--ns-radius-control);
 }
 .ns-toggle-group[data-variant='segmented'] .ns-toggle[data-selected='true'] {
-  background: var(--ns-studio-tabs-sel-bg, var(--ns-component-tabs-selected));
+  background: var(--ns-component-tabs-selected);
 }
 
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-toggle-group {
+  gap: var(--ns-inline-gap);
+}
+
+/* The segmented group has the shape of the tabs of the theme. */
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-toggle-group[data-variant='segmented'] {
+  & [data-part='track'] {
+    gap: max(0px, var(--ns-tabs-gap));
+    padding: var(--ns-tabs-pad);
+    border-radius: var(--ns-tabs-radius);
+    background: var(--ns-tabs-track);
+  }
+
+  &[data-orientation='vertical'] [data-part='track'] {
+    gap: clamp(0px, var(--ns-tabs-gap), var(--ns-space-1));
+    border-radius: min(var(--ns-tabs-radius), var(--ns-space-4));
+  }
+
+  & .ns-toggle {
+    min-height: var(--ns-control-height-sm);
+    padding-inline: var(--ns-tabs-item-pad);
+    border: var(--ns-tabs-idle-stroke) solid var(--ns-tabs-idle-border);
+    border-radius: var(--ns-tabs-item-radius);
+  }
+
+  /* With a negative distance the lines of two items lie on each other. */
+  &:not([data-orientation='vertical']) .ns-toggle + .ns-toggle {
+    margin-inline-start: min(0px, var(--ns-tabs-gap));
+  }
+
+  & .ns-toggle[data-selected='true'] {
+    z-index: 1;
+  }
+
+  /* The lines are drawn inside, so a chosen item keeps its size. */
+  & .ns-toggle[data-selected='true'] {
+    border-color: var(--ns-tabs-sel-border);
+    background: var(--ns-tabs-sel-bg);
+    box-shadow: inset 0 0 0 max(0px, var(--ns-tabs-sel-box) - var(--ns-tabs-idle-stroke))
+      var(--ns-tabs-sel-border),
+      inset 0 min(0px, var(--ns-tabs-idle-stroke) - var(--ns-tabs-sel-bottom)) 0 0
+      var(--ns-tabs-sel-border);
+  }
+}
+
+/* Fluent marks the choice with a short line below it, or before it in a column. */
+:root:where([data-theme='fluent'], [data-theme='fluent-2-web']) .ns-toggle-group[data-variant='segmented'] {
+  & .ns-toggle[data-selected='true'] {
+    background:
+      linear-gradient(var(--ns-marker), var(--ns-marker)) 50% 100% / var(--ns-space-4) 3px
+      no-repeat,
+      var(--ns-tabs-sel-bg);
+  }
+
+  &[data-orientation='vertical'] .ns-toggle[data-selected='true'] {
+    background-position: 0 50%, 0 0;
+    background-size: 3px var(--ns-space-4), auto;
+
+    &:dir(rtl) {
+      background-position: 100% 50%, 0 0;
+    }
+  }
+}
+
+:root:where([data-theme='pixel']) .ns-toggle-group[data-variant='segmented'] .ns-toggle[data-selected='true'] {
+  background: var(--ns-selected);
+}
+
+/* The track of Playful is too dark for the muted text color. */
+:root:where([data-theme='studio'][data-flavor='playful']) .ns-toggle-group[data-variant='segmented'] .ns-toggle:not([data-selected='true']) {
+  color: color-mix(in oklab, var(--ns-fg) 10%, var(--ns-muted-fg));
+}
+
+/* A modern theme says in a role whether a small square marks the choice. */
 .ns-toggle-group .ns-toggle[data-selected='true']::before {
   content: '';
-  width: var(--ns-space-1-5);
+  width: calc(var(--ns-deco-marker, 1) * var(--ns-space-1-5));
   height: var(--ns-space-1-5);
+  margin-inline-end: calc((var(--ns-deco-marker, 1) - 1) * var(--ns-control-gap));
   background: var(--ns-studio-signal-marker, var(--ns-fg));
 }
 
@@ -30,5 +126,16 @@
   font-family: var(--ns-font-number, var(--ns-font-mono));
   font-size: var(--ns-text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.ns-toggle[data-selected='true'] .ns-toggle-group__count {
   opacity: 0.7;
+}
+
+/* Forced colors remove grounds and shadows, which mark the choice. */
+@media (forced-colors: active) {
+  .ns-toggle-group .ns-toggle[data-selected='true'] {
+    background: SelectedItem !important;
+    color: SelectedItemText;
+  }
 }

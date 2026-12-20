@@ -21,7 +21,7 @@ export function Resizables() {
       <section id='resize-horizontal' aria-label='Horizontal resizing'>
         <Resizable
           label='Horizontal contents'
-          style={{ width: 'min(560px, 100%)', height: 240 }}
+          style={{ width: 'min(560px, 100%)', height: '240px' }}
           startContent={<Button type='button'>Open horizontal chapter</Button>}
           endContent={<a href='#horizontal-chapter'>Read horizontal chapter</a>}
         />
@@ -30,7 +30,7 @@ export function Resizables() {
         <Resizable
           label='Vertical contents'
           direction='vertical'
-          style={{ width: 'min(360px, 100%)', height: 320 }}
+          style={{ width: 'min(360px, 100%)', height: '320px' }}
           startContent={<Button type='button'>Open vertical chapter</Button>}
           endContent={<a href='#vertical-chapter'>Read vertical chapter</a>}
         />
@@ -39,7 +39,7 @@ export function Resizables() {
         <Direction as='div' dir='rtl'>
           <Resizable
             label='RTL contents'
-            style={{ width: 'min(560px, 100%)', height: 200 }}
+            style={{ width: 'min(560px, 100%)', height: '200px' }}
             startContent='Primary'
             endContent='Secondary'
           />
@@ -51,7 +51,7 @@ export function Resizables() {
           label='Fallback contents'
           labelledBy='plain-contents-title'
           grip={false}
-          style={{ width: 'min(560px, 100%)', height: 180 }}
+          style={{ width: 'min(560px, 100%)', height: '180px' }}
           startContent='Primary'
           endContent='Secondary'
         />
@@ -61,7 +61,7 @@ export function Resizables() {
         <Resizable
           label='Controlled contents'
           size={size}
-          style={{ width: 'min(560px, 100%)', height: 180 }}
+          style={{ width: 'min(560px, 100%)', height: '180px' }}
           startContent='Primary'
           endContent='Secondary'
           onSizeChange={(next) => {
@@ -76,11 +76,11 @@ export function Resizables() {
       <section id='resize-geometry' aria-label='Container resize'>
         <Button type='button' onClick={() => setWidth(120)}>Shrink resize container</Button>
         <Button type='button' onClick={() => setWidth(560)}>Restore resize container</Button>
-        <div style={{ width, maxWidth: '100%' }}>
+        <div style={{ width: `${width}px`, maxWidth: '100%' }}>
           <Resizable
             label='Adaptive contents'
             size={280}
-            style={{ height: 180 }}
+            style={{ height: '180px' }}
             startContent='Primary'
             endContent='Secondary'
             onSizeChange={() => setGeometryProposals((n) => n + 1)}
@@ -102,7 +102,7 @@ export function Resizables() {
           <Resizable
             label='Removable contents'
             direction={lifecycleDirection}
-            style={{ width: 'min(560px, 100%)', height: 180 }}
+            style={{ width: 'min(560px, 100%)', height: '180px' }}
             startContent='Primary'
             endContent='Secondary'
           />
