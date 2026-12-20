@@ -34,7 +34,7 @@ import {
   TINT_CHOICES,
 } from './catalog.ts';
 import { FONT_PAIRS, FONT_SETTINGS, type FontSettingName } from './font-choices.ts';
-import { PREVIEW_ASSETS, type ReferencePage } from './render.ts';
+import { previewAssets, type ReferencePage } from './render.ts';
 import { CORNER_SETTINGS, SHAPE_SETTINGS, type ShapeSettingName } from './shape-choices.ts';
 
 const e = escapeHtml;
@@ -966,7 +966,7 @@ export function builderPage(
     layout: 'layouts/base.vto',
     order: 2,
     edit_source: '/design-system/components.page.ts',
-    content: PREVIEW_ASSETS +
+    content: previewAssets('builder') +
       '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, colors, fonts, shapes and icons. Then copy a command or a prompt for your agent.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)

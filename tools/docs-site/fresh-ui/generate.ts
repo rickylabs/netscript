@@ -513,10 +513,13 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
     '--deno-arg',
     `--import-map=${config}`,
   ]);
-  await Deno.writeTextFile(
-    join(OUTPUT, 'builder.ts'),
-    `import ${JSON.stringify(new URL('./builder.ts', import.meta.url).href)};`,
-  );
+  const pages = ['builder.ts', 'reference.ts'];
+  for (const page of pages) {
+    await Deno.writeTextFile(
+      join(OUTPUT, page),
+      `import ${JSON.stringify(new URL(page, import.meta.url).href)};`,
+    );
+  }
   // A fresh output directory prevents retired chunk files from entering the published inventory.
   const bundleDir = await Deno.makeTempDir({ prefix: 'fresh-ui-docs-' });
   try {
@@ -533,7 +536,7 @@ await start(Object.hasOwn(screens, name) ? screens : (await import('./components
       '--outdir',
       bundleDir,
       join(OUTPUT, 'preview.tsx'),
-      join(OUTPUT, 'builder.ts'),
+      ...pages.map((page) => join(OUTPUT, page)),
     ]);
     const files: string[] = [];
     await Deno.mkdir(join(OUTPUT, 'js'), { recursive: true });

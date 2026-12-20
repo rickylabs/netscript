@@ -63,6 +63,13 @@ Deno.test('new registry items generate pages without a maintained page list', ()
   }, { name: 'theme', type: 'registry:theme' }]);
   assertEquals(items.map((i) => i.name), ['new-block', 'new-control']);
   const pages = referencePages(catalog);
+  const builder = builderPage(catalog).content;
+  assert(builder.includes('/js/builder.js'));
+  assert(!builder.includes('/js/reference.js'));
+  for (const page of pages.filter((page) => page.content.includes('data-component-preview'))) {
+    assert(page.content.includes('/js/reference.js'), page.url);
+    assert(!page.content.includes('/js/builder.js'), page.url);
+  }
   assert(
     pages.some((p) =>
       p.url === '/design-system/components/new-control/' &&
