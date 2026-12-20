@@ -8,11 +8,6 @@
 .report-name {
   overflow-wrap: anywhere;
 }
-/* These lists stay a table on a phone. Without the name of this container,
-   the component does not turn its rows into cards. */
-.ns-responsive-table.report-rank {
-  container-name: none;
-}
 .report-rank td {
   text-wrap: balance;
 }

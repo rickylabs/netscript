@@ -43,7 +43,6 @@ export function TextField(
         id={name}
         name={name}
         error={Boolean(error)}
-        aria-invalid={Boolean(error)}
         aria-describedby={error ? `${name}-error` : help ? `${name}-description` : undefined}
       />
     </FormField>

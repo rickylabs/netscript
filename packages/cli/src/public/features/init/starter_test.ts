@@ -178,6 +178,19 @@ Deno.test('init creates the complete shop under its current and its earlier name
     );
     const order = await read('apps/portal/routes/admin/orders/[id].tsx');
     assertStringIncludes(order, 'OrderFulfilment');
+    // The shop installs both the components and their styles in the customer's app.
+    const styles = await read('apps/portal/assets/styles.css');
+    const exports = await read('apps/portal/components/ui/mod.ts');
+    for (const part of ['facts', 'price', 'product-card', 'quantity']) {
+      assertStringIncludes(exports, `from './${part}.tsx'`);
+      assertStringIncludes(styles, `@import './ui/${part}.css'`);
+      await Deno.stat(join(shop.target, 'apps/portal/components/ui', `${part}.tsx`));
+      await Deno.stat(join(shop.target, 'apps/portal/assets/ui', `${part}.css`));
+    }
+    const cart = await read('apps/portal/routes/cart.tsx');
+    assertStringIncludes(cart, "mode='submit'");
+    assertStringIncludes(cart, 'min={0}');
+    assertStringIncludes(cart, 'max={line.available}');
     // The shop has its own pages, so the app does not ship the example pages of the scaffold.
     for (const path of ['routes/examples', 'routes/partials', 'routes/records', 'WEB-LAYER.md']) {
       await assertRejects(() => Deno.stat(join(shop.target, 'apps/portal', path)));
@@ -270,6 +283,17 @@ Deno.test('init creates the complete analytics app for both databases', async ()
       }
     }
 
+    // Rankings and the lists in the live report keep their columns on a phone.
+    const app = 'sqlite/apps/portal';
+    for (
+      const [file, count] of [
+        ['routes/(_components)/ranked-list.tsx', 1],
+        ['islands/LiveReport.tsx', 2],
+        ['routes/workspaces/[workspace]/sites/[site]/events.tsx', 1],
+      ] as const
+    ) {
+      assertEquals((await read(`${app}/${file}`)).split("layout='row'").length - 1, count);
+    }
     // Every page of a workspace is behind the middleware that asks for a sign-in.
     assertEquals(await routesOutside('workspaces', join(parent, 'sqlite/apps/portal/routes')), [
       '_app.tsx',

@@ -1,12 +1,13 @@
 /** One product. Each variant has its own address, so the page works without JavaScript. */
-import { Button, FormField, Select } from '@app/components/ui/mod.ts';
-import { scaffoldAmount, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
+import { Button, Facts, Price, ProductCard } from '@app/components/ui/mod.ts';
+import ProductQuantity from '@app/islands/ProductQuantity.tsx';
+import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { loadProduct, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 import type { CatalogueProduct } from '../../../../contracts/versions/v1/shop.contract.ts';
 import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
-import { ProductGrid, ProductPicture } from '../(_components)/store-products.tsx';
+import { ProductGrid } from '../(_components)/store-products.tsx';
 
 type Variant = CatalogueProduct['variants'][number];
 
@@ -26,9 +27,9 @@ function ProductDetails(
   const address = appRoutes.product.href({ path: { slug: product.slug } });
   return (
     <div class='store-product'>
-      <ProductPicture
-        image={selected.image ?? product.image}
-        name={`${product.name}, ${selected.name}`}
+      <ProductCard.Picture
+        src={selected.image ?? product.image}
+        alt={`${product.name}, ${selected.name}`}
         eager
       />
       <div>
@@ -37,7 +38,7 @@ function ProductDetails(
         </a>
         <h1>{product.name}</h1>
         <p class='store-product__price'>
-          {scaffoldAmount(selected.price, product.currency, locale)}
+          <Price amount={selected.price} currency={product.currency} locale={locale} />
         </p>
         <p>{product.description}</p>
         {product.variants.length > 1 && (
@@ -58,32 +59,15 @@ function ProductDetails(
         <form method='post' action={appRoutes.cart.href()} f-client-nav={false}>
           <input type='hidden' name='mode' value='add' />
           <input type='hidden' name='variant' value={selected.id} />
-          {selected.available > 0 && (
-            <FormField name='quantity' label='Quantity'>
-              <Select
-                id='quantity'
-                name='quantity'
-                options={Array.from({ length: selected.available }, (_, index) => ({
-                  value: String(index + 1),
-                  label: String(index + 1),
-                }))}
-              />
-            </FormField>
-          )}
+          {selected.available > 0 && <ProductQuantity available={selected.available} />}
           <Button type='submit' size='lg' disabled={selected.available === 0}>
             {selected.available === 0 ? 'Sold out' : 'Add to cart'}
           </Button>
         </form>
-        <dl class='store-facts'>
-          <div>
-            <dt>Availability</dt>
-            <dd>{availability(selected)}</dd>
-          </div>
-          <div>
-            <dt>Sold by</dt>
-            <dd>{product.seller}</dd>
-          </div>
-        </dl>
+        <Facts class='store-facts'>
+          <Facts.Row label='Availability'>{availability(selected)}</Facts.Row>
+          <Facts.Row label='Sold by'>{product.seller}</Facts.Row>
+        </Facts>
       </div>
     </div>
   );

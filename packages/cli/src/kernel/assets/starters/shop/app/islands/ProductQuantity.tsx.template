@@ -1,0 +1,11 @@
+/** Without JavaScript the number field alone submits the quantity. */
+import { FormField } from '@app/components/ui/form-field.tsx';
+import { Quantity } from '@app/components/ui/quantity.tsx';
+
+export default function ProductQuantity({ available }: { available: number }) {
+  return (
+    <FormField name='quantity' label='Quantity'>
+      <Quantity id='quantity' label='Quantity' max={available} size='lg' />
+    </FormField>
+  );
+}

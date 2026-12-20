@@ -8,13 +8,13 @@ import {
   FormField,
   Input,
   PageHeader,
+  ProductCard,
   ResponsiveTable,
   Textarea,
 } from '@app/components/ui/mod.ts';
 import { hasNewVariant, NEW_ROW, variantRows } from '@app/lib/product-form.ts';
 import type { ProductForm, ProductFormState } from '@app/lib/products.ts';
 import { appRoutes } from '@app/router.ts';
-import { ProductPicture } from './store-products.tsx';
 import { TextField, type TextFieldInput } from './text-field.tsx';
 
 /** What each field of a variant accepts. The contract of the shop checks it again. */
@@ -175,7 +175,6 @@ function ProductText({ form, categories }: { form: ProductForm; categories: read
             rows={4}
             maxLength={2000}
             error={Boolean(form.errors.description)}
-            aria-invalid={Boolean(form.errors.description)}
             aria-describedby={form.errors.description && 'description-error'}
             value={form.texts.description}
           />
@@ -243,7 +242,7 @@ function ProductFields(
               <h2>Picture</h2>
             </header>
             {product?.image
-              ? <ProductPicture image={product.image} name={product.name} />
+              ? <ProductCard.Picture src={product.image} alt={product.name} />
               : <p class='workspace-muted'>The product has no picture yet.</p>}
           </section>
         </DetailLayout.Aside>
