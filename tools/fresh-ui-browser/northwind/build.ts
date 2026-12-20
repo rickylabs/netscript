@@ -2,23 +2,19 @@
  * Build a portable Orders specimen with the same registry sources as the browser suite.
  * Run from tools/fresh-ui-browser. All outputs stay in test-results.
  */
-import { pathToFileURL } from 'node:url';
+// Deno's static bundle has no Vite CSS pipeline. Use the package's own generated sheets.
+import chartBase from '../../../packages/charts/src/styles/base.sheet.ts';
+import chartAxes from '../../../packages/charts/src/styles/axis.sheet.ts';
 import { writeFixtureConfig } from '../fixture-config.ts';
 
 const root = new URL('../../../', import.meta.url);
 const output = 'test-results/northwind';
-const charts = Deno.args[0]
-  ? pathToFileURL(Deno.realPathSync(Deno.args[0]) + '/')
-  : new URL('packages/charts/', root);
 const registry = new URL('packages/fresh-ui/registry/', root);
 const fonts = new URL('docs/site/assets/fonts/themes/', root);
 const read = (file: string, base: URL) => Deno.readTextFile(new URL(file, base));
 await Deno.mkdir(output, { recursive: true });
 
-const config = JSON.parse(await Deno.readTextFile(await writeFixtureConfig()));
-config.imports['@netscript/charts'] = new URL('mod.ts', charts).href;
-const configFile = output + '/deno.json';
-await Deno.writeTextFile(configFile, JSON.stringify(config));
+const configFile = await writeFixtureConfig();
 for (
   const args of [
     ['check', '--unstable-kv'],
@@ -33,12 +29,6 @@ for (
   if (!result.success) Deno.exit(result.code);
 }
 
-// Deno's static bundle has no Vite CSS pipeline. Use the sheets shipped with the chart marks.
-const sheets = await Promise.all(
-  ['base', 'axis'].map(async (name) =>
-    (await import(new URL('src/styles/' + name + '.sheet.ts', charts).href)).default as string
-  ),
-);
 const components: string[] = [];
 for await (const file of Deno.readDir(new URL('components/ui/', registry))) {
   if (file.name.endsWith('.css')) components.push('components/ui/' + file.name);
@@ -75,7 +65,7 @@ for (const theme of ['cupertino', 'tonal']) {
 <html lang="en" data-theme="${theme}" data-scheme="${scheme}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Northwind orders · ${theme} · ${scheme}</title>
-<style>${[font, preset, css, ...sheets].join('\n')}</style>
+<style>${[font, preset, css, chartBase, chartAxes].join('\n')}</style>
 <style id="example-layout">${layout}</style></head>
 <body><div id="preview"></div><script type="module">${
       script.replaceAll('</script', '<\\/script')

@@ -10,9 +10,9 @@ tries out component styles. Choosing a preset in an app does not yet install tho
 | Tonal | [Light](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=23-277) and [dark](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=25-295) | 1280 × 1876 |
 
 The frames show the desktop layouts. At 390 px, the tests check that all four filters fit and
-every order keeps its eight fields. The order number opens the editor. On a phone the page starts with three orders and a button to load more. The page holds edits and
-new orders in memory until you reload. Export saves the filtered rows as JSON. Links to other
-screens open the documentation site.
+every order keeps its eight fields. The order number opens the editor. On a phone the page starts
+with three orders and a button to load more. Edits and new orders stay in memory until you reload.
+Export saves the filtered rows as JSON. Links to other screens open the documentation site.
 
 ## Run the comparison
 
@@ -24,13 +24,10 @@ deno run --allow-read --allow-write=test-results --allow-run=deno northwind/buil
 node_modules/.bin/playwright test -c northwind/playwright.config.ts
 ```
 
-The build reads `packages/charts` in this checkout. If the checkout predates that package,
-pass the local path to the charts package as the last argument to the build command.
-
-Open any of the four HTML files in `test-results/northwind/`. The tests write eight screen captures
-and four more with the phone editor open beside them. The Cupertino desktop capture adds `?window=macos` to show the window controls in
-the frame. These controls are inert in a browser. The Tonal desktop capture focuses the tracking
-field. Tab to the next field to see the focus move.
+Open any of the four HTML files in `test-results/northwind/`. The tests save eight desktop and phone
+captures, plus four with the phone editor open. The Cupertino desktop capture adds
+`?window=macos` to show the window controls. These controls are inert in a browser.
+The Tonal desktop capture focuses the tracking field. Tab to the next field to see the focus move.
 
 ## What the comparison checks
 
@@ -40,6 +37,7 @@ export and order creation. The screenshots make it possible to inspect type, bor
 that a box measurement cannot catch.
 
 A separate test removes the example stylesheet and checks the chart colour, height and visibility
-in the registry card alone. The four small lines and the larger area use `@netscript/charts`. The figures and labels come
-from the frames. The plotted observations are sample data. The files in `art/` are masks for
-icons, badges and the progress indicator from the same frames. The theme supplies their colours.
+in the registry card alone. The four small lines and the larger area use `@netscript/charts`.
+The figures and labels come from the frames. The plotted observations are sample data. The files in `art/`
+are masks for icons, badges and the progress indicator from the same frames. The theme supplies
+their colours.
