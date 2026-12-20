@@ -1,0 +1,56 @@
+/* The page frame and the disclosures around the charts. */
+.docs-figure {
+  border-block-start: 1px solid var(--ns-border);
+  padding-block-start: 1rem;
+  margin-block-start: 2rem;
+  color: var(--ns-fg);
+}
+
+.docs-figure summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 0.75rem;
+}
+
+.docs-figure summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.docs-figure details,
+.docs-row[data-wide] {
+  overflow-x: auto;
+}
+
+.docs-table th {
+  overflow-wrap: anywhere;
+}
+
+[data-benchmarks] {
+  --ns-chart-1: var(--ns-brand);
+  --ns-chart-2: var(--ns-fg);
+  --ns-chart-title: 1.125rem;
+}
+
+@media (min-width: 1200px) {
+  [data-benchmarks] {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+
+  [data-benchmarks] > header {
+    grid-column: 1 / 9;
+  }
+
+  [data-benchmarks] > .docs-article__sections {
+    grid-column: 9 / -1;
+  }
+
+  [data-benchmarks] .docs-row {
+    grid-column: 1 / -1;
+  }
+
+  [data-benchmarks] .docs-figure {
+    grid-column: span 6;
+  }
+}

@@ -1,0 +1,2 @@
+error: Uncaught (in promise) QueueConnectionError: PostgreSQL connection not found. Expected postgres connection options or Aspire PostgreSQL environment variables
+exit 1

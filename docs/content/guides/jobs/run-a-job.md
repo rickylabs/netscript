@@ -133,7 +133,7 @@ Deno.serve({ port: 8025 }, (request) => {
 Copy the address of `workers-api` from the Aspire dashboard and run this command twice.
 
 <!-- role: code -->
-<!-- file: Terminal | focus: line 2 | point at: send-invitation/trigger -->
+<!-- file: Terminal | focus: lines 2 to 4 | point at: send-invitation/trigger -->
 ```bash
 WORKERS=http://localhost:46400   # your port differs
 curl -X POST $WORKERS/api/v1/workers/jobs/send-invitation/trigger \
@@ -188,7 +188,7 @@ Invalid payload for job "send-invitation": Invalid input: expected string, recei
 Ask for recent runs with their status, duration, error and payload:
 
 <!-- role: code -->
-<!-- file: Terminal | focus: line 1 | point at: executions/query -->
+<!-- file: Terminal | focus: lines 1 to 3 | point at: executions/query -->
 ```bash
 curl -X POST $WORKERS/api/v1/workers/executions/query \
   -H 'content-type: application/json' \

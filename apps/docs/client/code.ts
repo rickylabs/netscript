@@ -460,7 +460,12 @@ document.addEventListener('click', (event) => {
   const block = control.closest<HTMLElement>(BLOCK)!;
   const { file, show, case: shown, definition, more, close: cancel } = control.dataset;
   if (control.matches('.code-block__copy, [data-copy]')) copy(control);
-  else if (file) {
+  else if (control.matches('.code-block__wrap')) {
+    const wrapped = block.toggleAttribute('data-wrap');
+    control.ariaPressed = String(wrapped);
+    control.title = wrapped ? 'Scroll lines' : 'Wrap lines';
+    if (open && block.contains(open.name)) close();
+  } else if (file) {
     chooseFile(file);
     keepFile(file);
   } else if (show) {

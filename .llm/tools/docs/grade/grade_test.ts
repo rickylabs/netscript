@@ -331,6 +331,13 @@ when: Writing prose
   const html =
     '<html><body><nav>Ignored nav words</nav><article><p>One two three.</p><pre><code>skip code words</code></pre><table><tr><td>skip table</td></tr></table><svg><text>skip</text></svg><template><pre>skip</pre><p>Skip the type card.</p></template></article></body></html>';
   assertEquals(countBuiltArticleWords(html), 3);
+  assertEquals(
+    countBuiltArticleWords(
+      '<figure data-scope="plot"><figcaption>Peak memory</figcaption><ol><li>Rails 425</li></ol></figure>' +
+        '<figure>Ordinary figure</figure><p>Following prose</p>',
+    ),
+    6,
+  );
 
   // Guide limit is 600 words; 650 words -> WARN; 800 words -> FAIL.
   const warnBody = VALID_GUIDE + '\n' + 'word '.repeat(630) + '\n';

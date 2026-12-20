@@ -46,6 +46,7 @@ export function ChartFigure(props: ChartFigureProps): VNode {
       data-chart={chart}
       data-form={form}
       data-status={status}
+      data-table={after && ''}
       aria-labelledby={`${id}t`}
       aria-busy={status === 'loading' || undefined}
       style={style}
@@ -90,17 +91,23 @@ export function Keys(
   { items }: {
     readonly items: readonly {
       readonly label: string;
-      readonly kind?: 'line' | 'dash';
-      readonly tone?: 'quiet';
+      readonly kind?: 'line' | 'dash' | 'dots';
+      readonly tone?: number | 'quiet' | 'ink';
       readonly dim?: boolean;
+      /** The shade of one color, for parts that lie in a row. */
+      readonly step?: number;
     }[];
   },
 ): VNode {
   return (
     <div data-part='legend'>
-      {items.map(({ label, kind, tone = '1', dim }, i) => (
+      {items.map(({ label, kind, tone = 1, dim, step }, i) => (
         <span key={i} data-part='key' data-tone={tone} data-kind={kind}>
-          <i data-part='swatch' data-dim={dim || undefined} />
+          <i
+            data-part='swatch'
+            data-dim={dim || step !== undefined || undefined}
+            data-step={step}
+          />
           <bdi>{label}</bdi>
         </span>
       ))}

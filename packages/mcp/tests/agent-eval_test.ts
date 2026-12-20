@@ -9,7 +9,6 @@ import {
   normalizeExpectedPage,
   runPrivateCountsEval,
   singleFactMatches,
-  unavailableTaskReport,
 } from '../benchmarks/agent-eval.ts';
 import { tokens } from '../benchmarks/doc-retrieval.ts';
 import { EmbeddedDocsCorpus } from '../src/infrastructure/embedded-docs-corpus.ts';
@@ -363,11 +362,9 @@ Deno.test('benchmark:docs rejects conflicting --root and --embedded options', as
   assert(new TextDecoder().decode(proc.stderr).includes('not both'));
 });
 
-Deno.test('measure 4 reports unavailable without calling a model', () => {
-  const m4 = unavailableTaskReport();
-  assertEquals(m4.available, false);
-  assertEquals(AGENT_TASKS.length, 6);
-  assertEquals(m4.tasks.map((t) => t.id), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']);
+Deno.test('measure 4 has six tasks with the same limits', () => {
+  assertEquals(AGENT_TASKS.map((t) => t.id), ['T1', 'T2', 'T3', 'T4', 'T5', 'T6']);
+  assert(AGENT_TASKS.every((t) => t.maxToolCalls === 40 && t.timeoutMinutes === 30));
 });
 
 Deno.test('open benchmark questions have 8 valid entries per group across g00 to g13', async () => {

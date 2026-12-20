@@ -1,0 +1,154 @@
+name: Docs checks with private data
+
+# GitHub runs `workflow_run`, `schedule` and the environment `docs-checks` only from the default
+# branch, so a pull request cannot change the code that reads the secrets. The built pages are data:
+# nothing from the artifact is executed. No job here calls a paid model.
+
+on:
+  workflow_run:
+    workflows: [Deploy docs site to Pages]
+    types: [completed]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: Run of "Deploy docs site to Pages" for the pull request to measure
+        required: true
+        type: string
+      group:
+        description: Last complete page group (0 to 13)
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+jobs:
+  private-names:
+    name: Private names in the built pages
+    if: >-
+      github.repository == 'rickylabs/netscript' && github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: docs-checks
+    permissions:
+      contents: read
+      actions: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: '2.9.8'
+      - name: Find the built pages
+        id: pages
+        run: |
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=docs-built-pages" --jq .total_count)"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" = 0 ]; then echo '::notice::This pull request did not build the pages.'; fi
+      - name: Download the built pages
+        if: steps.pages.outputs.count != '0'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: docs-built-pages
+          path: ${{ runner.temp }}/docs-built-pages
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Search the private names
+        id: names
+        if: steps.pages.outputs.count != '0'
+        env:
+          DOCS_PRIVATE_NAMES: ${{ secrets.DOCS_PRIVATE_NAMES }}
+        run: >-
+          deno run --no-lock --allow-read --allow-env=DOCS_PRIVATE_NAMES
+          .llm/tools/docs/check-private-names.ts "$RUNNER_TEMP/docs-built-pages"
+      - name: Report on the pull request
+        if: always() && steps.pages.outputs.count != '0'
+        env:
+          STATE: ${{ steps.names.outcome == 'success' && 'success' || 'failure' }}
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent
+          -f state="$STATE" -f context='docs private names'
+          -f description='The run lists the files and the number of matches.'
+          -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  held-out-questions:
+    name: Held-out questions, as counts
+    if: >-
+      github.repository == 'rickylabs/netscript' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: docs-checks
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Setup Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: '2.9.8'
+      - name: Download the built pages
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: docs-built-pages
+          path: ${{ runner.temp }}/docs-built-pages
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Measure right pages and answers in reach
+        env:
+          QUESTIONS: ${{ secrets.DOCS_HELD_OUT_QUESTIONS }}
+          GROUP: ${{ inputs.group }}
+        run: |
+          umask 077
+          printf '%s' "$QUESTIONS" > "$RUNNER_TEMP/held-out.json"
+          deno task docs:agent-eval --counts-only --json --measure 1,2 --group "$GROUP" \
+            --new "$RUNNER_TEMP/docs-built-pages" --questions "$RUNNER_TEMP/held-out.json"
+      - name: Check the hard questions and count the model runs they need
+        env:
+          QUESTIONS: ${{ secrets.DOCS_HELD_OUT_HARD }}
+        run: |
+          umask 077
+          printf '%s' "$QUESTIONS" > "$RUNNER_TEMP/held-out-hard.json"
+          deno task docs:agent-eval --hard --dry-run --counts-only \
+            --new "$RUNNER_TEMP/docs-built-pages" --questions "$RUNNER_TEMP/held-out-hard.json"
+      - name: Remove the questions
+        if: always()
+        run: rm -f "$RUNNER_TEMP/held-out.json" "$RUNNER_TEMP/held-out-hard.json"
+
+  faults-and-tasks:
+    name: Faults and hidden tests
+    if: github.repository == 'rickylabs/netscript' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ['docs:faults', 'docs:tasks:check']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: '2.9.8'
+      - name: Compare with a new project
+        run: deno task ${{ matrix.task }}

@@ -152,7 +152,7 @@ Deno.test('a comment gives its block a role, and folders with an underscore are 
 <!-- role: code -->
 <!-- file: send.ts (excerpt) | focus: line 1 | point at: Idempotency-Key -->
 \`\`\`ts
-send();
+send({ 'Idempotency-Key': 'inv-1' });
 \`\`\`
 `;
   const site = await read({ 'a.md': source, '_facts/a.md': 'Not a page' });

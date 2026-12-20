@@ -10,6 +10,74 @@
   &[data-part='track'] {
     --ink: var(--plot-track);
   }
+  &[data-dim] {
+    --ink: color-mix(in oklab, var(--tone) var(--dim, 42%), var(--plot-surface));
+  }
+}
+/* Shades of one colour, for parts that follow each other. */
+.ns-plot [data-step='0'] {
+  --dim: 100%;
+}
+.ns-plot [data-step='1'] {
+  --dim: 62%;
+}
+.ns-plot [data-step='2'] {
+  --dim: 34%;
+}
+.ns-plot [data-step='3'] {
+  --dim: 18%;
+}
+/*
+ * Seven steps from a low value to a high one. The theme has a colour for each of them. Its text is
+ * black or white, whatever is easier to read on it.
+ */
+.ns-plot [data-tint] {
+  --mix: color-mix(in oklab, var(--plot-1) calc(var(--step) * 14%), var(--plot-surface));
+  background: var(--tint);
+  color: oklch(from var(--tint) clamp(0, (0.565 - l) * 1000, 1) 0 0);
+}
+.ns-plot [data-tint='1'] {
+  --step: 1;
+  --tint: var(--ns-chart-sequential-1, var(--mix));
+}
+.ns-plot [data-tint='2'] {
+  --step: 2;
+  --tint: var(--ns-chart-sequential-2, var(--mix));
+}
+.ns-plot [data-tint='3'] {
+  --step: 3;
+  --tint: var(--ns-chart-sequential-3, var(--mix));
+}
+.ns-plot [data-tint='4'] {
+  --step: 4;
+  --tint: var(--ns-chart-sequential-4, var(--mix));
+}
+.ns-plot [data-tint='5'] {
+  --step: 5;
+  --tint: var(--ns-chart-sequential-5, var(--mix));
+}
+.ns-plot [data-tint='6'] {
+  --step: 6;
+  --tint: var(--ns-chart-sequential-6, var(--mix));
+}
+.ns-plot [data-tint='7'] {
+  --step: 7;
+  --tint: var(--ns-chart-sequential-7, var(--mix));
+}
+.ns-plot:is([data-status='loading'], [data-status='empty'], [data-status='unavailable']) :is([data-tint], [data-none]) > * {
+  visibility: hidden;
+}
+/* The colours of the system have no steps, and paper is white. Both mix their own ones. */
+@media (forced-colors: active) {
+  .ns-plot [data-tint] {
+    --tint: var(--mix);
+    forced-color-adjust: none;
+  }
+}
+@media print {
+  :where([data-theme='dark'], [data-scheme='dark']) .ns-plot [data-tint] {
+    --tint: var(--mix);
+  }
 }
 .ns-plot [data-shape='arc'] {
   --pad: atan2(var(--gap, 2px) / 2, var(--size) / 2);

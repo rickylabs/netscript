@@ -418,7 +418,7 @@ Recorded with a local server that follows the idempotency rule of the Resend API
 <!-- role: body -->
 On the full application at 4 vCPU, NetScript-next served 5,934 requests per second with a p99 latency of 38.1 ms. NetScript-next is a prototype and not in a release.
 
-[Open the benchmarks](/compare/)
+[Open the benchmarks](/benchmarks/)
 
 <!-- role: figure -->
 <!-- drawing: benchmark -->

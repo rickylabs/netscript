@@ -23,6 +23,7 @@
     {
       "title": "Reference",
       "groups": [
+        { "title": "Performance", "pages": ["benchmarks"] },
         { "title": "CLI", "pages": ["reference/cli/service-add"] },
         { "title": "@netscript/sdk", "pages": ["reference/sdk/client"] }
       ]

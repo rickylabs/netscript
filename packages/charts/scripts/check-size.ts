@@ -20,8 +20,16 @@ const SCRIPTS = [
   { name: 'Ranking', from: '../src/questions/ranking.tsx', limit: 5.2 },
   { name: 'Funnel', from: '../src/questions/funnel.tsx', limit: 4.5 },
   { name: 'Scatter', from: '../src/plots/scatter.tsx', limit: 6 },
+  { name: 'Hours', from: '../src/questions/hours.tsx', limit: 6 },
+  { name: 'Cohort', from: '../src/questions/cohort.tsx', limit: 5.5 },
+  { name: 'Days', from: '../src/questions/days.tsx', limit: 4.5 },
+  { name: 'Compare', from: '../src/questions/compare.tsx', limit: 4.5 },
+  { name: 'Rows', from: '../src/questions/rows.tsx', limit: 4.5 },
+  { name: 'Radar', from: '../src/plots/radar.tsx', limit: 4.5 },
+  { name: 'Flow', from: '../src/plots/flow.tsx', limit: 4.5 },
+  { name: 'Swarm', from: '../src/plots/swarm.tsx', limit: 4.5 },
 ] as const;
-const STYLES_LIMIT = 21;
+const STYLES_LIMIT = 29;
 
 const compressed = (text: string): number => gzipSync(text, { level: 9 }).byteLength / 1024;
 

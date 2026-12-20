@@ -204,17 +204,202 @@ Deno.test('nested code blocks inside a list and a blockquote are prepared', asyn
 
 Deno.test('a note that names nothing stops the build', async () => {
   for (
-    const [markdown, message] of [
-      [CODE + fence('file: a.ts | focus: line 9', 'a;'), 'which has 1.'],
-      [CODE + fence('file: a.ts', 'a;') + fence('file: a.ts', 'b;'), 'needs its own name'],
-      [CODE + fence('file: a.ts | version: Next', 'a;'), 'A change needs two blocks'],
-      [CODE + fence('file: a.ts | case: One', 'a;'), 'needs at least two blocks'],
-      [CODE + fence('file: a.ts', 'a;', 'ts no-check'), 'no-check:<nonblank reason>'],
-    ]
+    const [markdown, line, message] of [
+      [CODE + fence('file: a.ts | focus: line 9', 'a;'), 12, 'which has 1.'],
+      [
+        CODE +
+        fence(
+          'file: a.ts | focus: line 1 | point at: target',
+          'const first = 1;\nconst target = 2;',
+        ),
+        12,
+        'It appears on line 2.',
+      ],
+      [
+        CODE + fence('file: a.ts | focus: line 1 | point at: missing', 'const first = 1;'),
+        12,
+        'It does not appear in this code block.',
+      ],
+      [
+        CODE + fence('file: a.ts | focus: line 1 | point at: ', 'const first = 1;'),
+        12,
+        'needs a non-empty target.',
+      ],
+      [
+        CODE + fence('file: a.ts | point at: first', 'const first = 1;'),
+        12,
+        'requires a "focus:" note on the same code block.',
+      ],
+      [
+        CODE + fence('file: a.ts | focus: lines 4 to 2', 'a;\nb;\nc;\nd;'),
+        12,
+        'does not name lines of this block, which has 4.',
+      ],
+      [
+        CODE + fence('file: a.ts | focus: lines 1, 4 to 2', 'a;\nb;\nc;\nd;'),
+        12,
+        'does not name lines of this block, which has 4.',
+      ],
+      [
+        CODE + fence('file: a.ts | focus: line 1', 'const item = {\n  a: 1,\n};'),
+        12,
+        'splits a brace block across lines 1 to 1.',
+      ],
+      [
+        CODE +
+        fence(
+          'file: a.ts | focus: lines 2 to 4',
+          'if (ok) {\n  run();\n}\nconst next = {\n  a: 1,\n};',
+        ),
+        12,
+        'splits a brace block across lines 2 to 4.',
+      ],
+      [
+        CODE +
+        fence(
+          'file: a.ts | focus: lines 1 and 3',
+          'const a = 1;\nconst b = 2;\nconst c = {\n  d: 3,\n};',
+        ),
+        12,
+        'splits a brace block across lines 3 to 3.',
+      ],
+      [
+        CODE +
+        fence(
+          'file: a.ts | focus: lines 2 to 3',
+          'const s = `a ${\n  {\n    x: 1,\n  }.x\n} b`;',
+        ),
+        12,
+        'splits a brace block across lines 2 to 3.',
+      ],
+      [
+        CODE +
+        fence(
+          'file: Terminal | focus: line 1',
+          'curl -X POST http://localhost \\\n  -d "{}"',
+          'bash',
+        ),
+        12,
+        'trailing "\\"',
+      ],
+      [
+        CODE +
+        fence(
+          'file: Terminal | focus: line 1',
+          'echo foo\\;#bar \\\n  baz',
+          'bash',
+        ),
+        12,
+        'trailing "\\"',
+      ],
+      [
+        CODE +
+        fence(
+          'file: Terminal | focus: line 2',
+          'curl -X POST http://localhost \\\n  -d "{}"',
+          'bash',
+        ),
+        12,
+        'starts mid-command on line 2 after a line continuation.',
+      ],
+      [CODE + fence('file: a.ts', 'a;') + fence('file: a.ts', 'b;'), 16, 'needs its own name'],
+      [CODE + fence('file: a.ts | version: Next', 'a;'), 12, 'A change needs two blocks'],
+      [CODE + fence('file: a.ts | case: One', 'a;'), 12, 'needs at least two blocks'],
+      [CODE + fence('file: a.ts', 'a;', 'ts no-check'), 12, 'no-check:<nonblank reason>'],
+    ] as const
   ) {
     const error = await assertRejects(() => readPage(markdown), Error);
     assertStringIncludes(error.message, message);
-    assertStringIncludes(error.message, 'docs/content/invite.md:');
+    assertStringIncludes(error.message, `docs/content/invite.md:${line} `);
+  }
+});
+
+Deno.test('focus validation accepts valid lexical braces, non-contiguous spans, and non-continuing shell backslashes', async () => {
+  const validBlocks = [
+    fence('file: regex.ts | focus: line 1', 'const pattern = /[}]/;'),
+    fence(
+      'file: comment.ts | focus: line 2',
+      '/* multiline comment\n   unmatched } inside comment\n*/\nconst ok = 1;',
+    ),
+    fence(
+      'file: template.ts | focus: line 2',
+      'const note = `line 1\n  unmatched } inside template\nline 3`;',
+    ),
+    fence(
+      'file: nested.ts | focus: line 1',
+      'const label = `outer ${`inner {`} end`;',
+    ),
+    fence(
+      'file: span.ts | focus: lines 1 and 3 | point at: target',
+      'const target = { a: 1 };\nconst middle = 2;\nconst other = { b: 3 };',
+    ),
+    fence(
+      'file: style.css | focus: line 1',
+      '.card { background: url(https://example.com/image.png); }',
+      'css',
+    ),
+    fence(
+      'file: data.json | focus: line 1',
+      '{"}": 1}',
+      'json',
+    ),
+    fence(
+      'file: config.jsonc | focus: lines 1 to 4',
+      '{\n  // }\n  "}": 1\n}',
+      'jsonc',
+    ),
+    fence(
+      'file: Terminal | focus: line 1',
+      'echo path\\\\\necho next',
+      'bash',
+    ),
+    fence(
+      'file: Terminal | focus: line 2',
+      '# comment ending with \\\necho run',
+      'bash',
+    ),
+    fence(
+      'file: Terminal | focus: line 2',
+      'echo ok;# comment \\\necho run',
+      'bash',
+    ),
+    fence(
+      'file: Terminal | focus: line 2',
+      'echo trailing-space \\ \necho run',
+      'bash',
+    ),
+    fence(
+      'file: Terminal | focus: line 2',
+      "echo 'literal \\'\necho run",
+      'bash',
+    ),
+    fence(
+      'file: Terminal | focus: line 1',
+      "echo 'open single quote \\\nstill inside'",
+      'bash',
+    ),
+  ];
+  for (const block of validBlocks) {
+    const page = await readPage(CODE + block);
+    const [prepared] = blocksOf(page);
+    assertEquals(prepared.type, 'files');
+  }
+
+  // Rendering shares the same shell continuation predicate as validation.
+  const shellPage = await readPage(
+    CODE + fence(
+      'file: Terminal',
+      "echo path\\\\\necho after-escaped\n# comment \\\necho after-comment\necho ok;# sep comment \\\necho after-sep\necho foo\\;#bar \\\ncontinued\necho 'open single \\\nstill inside'\necho space \\ \necho after-space\ncurl http://localhost \\\n  -I",
+      'bash',
+    ),
+  );
+  const [shellBlock] = blocksOf(shellPage);
+  assertEquals(shellBlock.type, 'files');
+  if (shellBlock.type === 'files') {
+    assertEquals(
+      shellBlock.files[0].lines.map((line) => line.prompt),
+      ['$', '$', ' ', '$', '$', '$', '$', ' ', '$', '$', '$', '$', '$', ' '],
+    );
   }
 });
 

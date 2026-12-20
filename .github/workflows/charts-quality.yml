@@ -35,10 +35,14 @@ permissions:
 
 jobs:
   charts-browser:
-    name: Charts in a browser, and their size
+    name: Charts in ${{ matrix.browser }}, and their size
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -55,6 +59,7 @@ jobs:
       - name: Install workspace dependencies
         run: deno install
       - name: Size of the scripts and the stylesheets
+        if: matrix.browser == 'chromium'
         run: >-
           deno run --allow-read --allow-write --allow-run --allow-env
           .llm/tools/gates/run-gate.ts --gate charts-size --id charts-size
@@ -63,21 +68,23 @@ jobs:
       - name: Install locked browser tooling
         working-directory: tools/fresh-ui-browser
         run: npm ci --ignore-scripts
-      - name: Install the three browsers and system dependencies
+      - name: Install browser and system dependencies
         working-directory: tools/fresh-ui-browser
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Width, labels, pointer, touch, keys, zoom, live data and axe
+        env:
+          CHARTS_BROWSER: ${{ matrix.browser }}
         run: >-
           deno run --allow-read --allow-write --allow-run --allow-env
-          .llm/tools/gates/run-gate.ts --gate charts-browser --id charts-browser
+          .llm/tools/gates/run-gate.ts --gate charts-browser --id charts-browser-${{ matrix.browser }}
           --cwd tools/fresh-ui-browser
-          --output .llm/tmp/gate-receipts/charts/browser.receipt.json
+          --output .llm/tmp/gate-receipts/charts/browser-${{ matrix.browser }}.receipt.json
           --child-report test-results/charts/results.json
       - name: Upload the reports
         if: always()
         uses: actions/upload-artifact@v5
         with:
-          name: charts-quality-${{ github.run_id }}-${{ github.run_attempt }}
+          name: charts-quality-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             .llm/tmp/gate-receipts/charts/
             tools/fresh-ui-browser/test-results/charts/
