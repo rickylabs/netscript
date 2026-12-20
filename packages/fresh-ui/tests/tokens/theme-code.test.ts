@@ -22,7 +22,7 @@ Deno.test('a theme code reads and writes without a difference, for every theme a
   }
   assertEquals(
     parseThemeCode(
-      'ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.icons-sharp',
+      'ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.icons-sharp',
     ),
     {
       theme: 'studio-cloud',
@@ -32,6 +32,10 @@ Deno.test('a theme code reads and writes without a difference, for every theme a
         gray: 'sand',
         tint: 'high',
         ground: 'tinted',
+        sidebar: 'dark',
+        topbar: 'brand',
+        scheme: 'dark',
+        errors: 'magenta',
         icons: 'sharp',
       },
     },
@@ -53,20 +57,33 @@ Deno.test('equal choices give equal codes', () => {
   assertEquals(formatThemeCode({ theme: 'tonal', settings: { icons: 'lucide' } }), 'ns2_tonal');
   assertEquals(formatThemeCode({ theme: 'tonal', settings: { tint: 'medium' } }), 'ns2_tonal');
   assertEquals(parseThemeCode('ns2_tonal.tint-medium'), { theme: 'tonal', settings: {} });
+  assertEquals(formatThemeCode({ theme: 'tonal', settings: { scheme: 'device' } }), 'ns2_tonal');
+  assertEquals(parseThemeCode('ns2_tonal.scheme-device'), { theme: 'tonal', settings: {} });
 
   const full =
-    'ns2_studio-utility.primary-c2500a.primary-dark-f59e0b.gray-sand.tint-high.ground-tinted.icons-sharp';
+    'ns2_studio-utility.primary-c2500a.primary-dark-f59e0b.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.icons-sharp';
   assertEquals(
     formatThemeCode(
       parseThemeCode(
-        'ns2_studio-utility.icons-sharp.ground-tinted.tint-high.gray-sand.primary-dark-f59e0b.primary-c2500a',
+        'ns2_studio-utility.icons-sharp.errors-magenta.scheme-dark.topbar-brand.sidebar-dark.ground-tinted.tint-high.gray-sand.primary-dark-f59e0b.primary-c2500a',
       ),
     ),
     full,
   );
   assertEquals(
     THEME_SETTINGS.map(({ name }) => name),
-    ['primary', 'primary-dark', 'gray', 'tint', 'ground', 'icons'],
+    [
+      'primary',
+      'primary-dark',
+      'gray',
+      'tint',
+      'ground',
+      'sidebar',
+      'topbar',
+      'scheme',
+      'errors',
+      'icons',
+    ],
   );
 });
 
@@ -100,6 +117,26 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
       [
         'ns2_studio-cloud.ground-dark',
         '"dark" is not a value of "ground". It takes one of white, soft, tinted, paper, deep.',
+      ],
+      [
+        'ns2_studio-cloud.sidebar-glass',
+        '"glass" is not a value of "sidebar". It takes one of page, light, dark, brand.',
+      ],
+      [
+        'ns2_studio-cloud.topbar-glass',
+        '"glass" is not a value of "topbar". It takes one of page, light, dark, brand.',
+      ],
+      [
+        'ns2_studio-cloud.scheme-auto',
+        '"auto" is not a value of "scheme". It takes one of device, light, dark.',
+      ],
+      [
+        'ns2_studio-cloud.errors-red',
+        '"red" is not a value of "errors". It takes one of orange, crimson, magenta.',
+      ],
+      [
+        'ns2_studio-cloud.sidebar',
+        '"sidebar" has no value. It takes one of page, light, dark, brand.',
       ],
       ['ns2_studio-cloud.icons-round', 'It takes one of lucide, sharp, geometric, minimal.'],
       ['ns2_studio-cloud.icons-sharp.icons-minimal', '"icons" is in the code twice'],
