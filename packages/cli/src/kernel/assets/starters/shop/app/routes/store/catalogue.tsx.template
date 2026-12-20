@@ -1,9 +1,10 @@
 /** Every product, with filters. The filters are a part of the address, so a list can be shared. */
-import { Button, Checkbox, Input, Pagination, Select } from '@app/components/ui/mod.ts';
+import { Button, Checkbox, Input, Select } from '@app/components/ui/mod.ts';
 import { scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { type CatalogueQuery, catalogueQuery, loadCatalogue, storeHeader } from '@app/lib/storefront.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
+import { ListPages } from '../(_components)/list-controls.tsx';
 import { StoreFrame, StoreNotice, StoreUnavailable } from '../(_components)/store-frame.tsx';
 import { ProductGrid } from '../(_components)/store-products.tsx';
 
@@ -38,7 +39,6 @@ function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
     return <StoreFrame header={header} current='catalogue'><StoreUnavailable /></StoreFrame>;
   }
   const { data, total, categories } = catalogue.data;
-  const pages = Math.ceil(total / query.limit);
   return (
     <StoreFrame header={header} current='catalogue'>
       <header class='store-heading'>
@@ -83,23 +83,13 @@ function CataloguePage({ header, query, catalogue, locale }: CatalogueProps) {
             Use another word or fewer filters.
           </StoreNotice>
         )}
-      {pages > 1 && (
-        <Pagination aria-label='Product pages'>
-          <Pagination.Meta>Page {query.page} of {pages}</Pagination.Meta>
-          <Pagination.Actions>
-            <Pagination.Link
-              type='previous'
-              href={listAddress(query, { page: Math.max(1, Math.min(query.page - 1, pages)) })}
-              disabled={query.page <= 1}
-            />
-            <Pagination.Link
-              type='next'
-              href={listAddress(query, { page: query.page + 1 })}
-              disabled={query.page >= pages}
-            />
-          </Pagination.Actions>
-        </Pagination>
-      )}
+      <ListPages
+        label='Product pages'
+        page={query.page}
+        limit={query.limit}
+        total={total}
+        href={(page) => listAddress(query, { page })}
+      />
     </StoreFrame>
   );
 }

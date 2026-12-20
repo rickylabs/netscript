@@ -32,7 +32,7 @@ function InboxPage({ messages, locale }: { messages: Inbox; locale?: string }) {
 }
 
 export const inboxPage = definePage().withRoute(appRoutes.inbox)
-  .withMeta(() => ({ title: '{{projectName}} — Inbox' }))
+  .withMeta(() => ({ title: 'Inbox | {{projectName}}' }))
   .withLayer('inbox', InboxPage, {
     loader: (ctx) => ({
       messages: (ctx.data as { messages: Inbox }).messages,

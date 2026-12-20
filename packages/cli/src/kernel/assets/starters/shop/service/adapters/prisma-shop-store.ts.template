@@ -36,16 +36,21 @@ export function toOrder(row: OrderRow): Order {
   };
 }
 
+/** The ways in which a customer can match a search. */
+function customerWith(search: string) {
+  const text = { contains: search{{searchMode}} };
+  return [{ name: text }, { email: text }, { company: text }];
+}
+
 function orderFilter(sellerId: number, { search, status }: OrderListInput) {
-  const text = search ? { contains: search{{searchMode}} } : undefined;
   return {
     sellerId,
     ...(status ? { status } : {}),
-    ...(text
+    ...(search
       ? {
         OR: [
-          { reference: text },
-          { group: { customer: { OR: [{ name: text }, { email: text }, { company: text }] } } },
+          { reference: { contains: search{{searchMode}} } },
+          { group: { customer: { OR: customerWith(search) } } },
         ],
       }
       : {}),
@@ -54,31 +59,30 @@ function orderFilter(sellerId: number, { search, status }: OrderListInput) {
 
 export function createPrismaShopStore(database: PrismaClient): ShopStore {
   return {
-    async products(sellerId) {
-      const rows = await database.product.findMany({
-        where: { sellerId },
-        include: { seller: true, variants: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } },
-        orderBy: { name: 'asc' },
-      });
-      return rows.map(({ seller, ...product }) => ({ ...product, currency: seller.currency }));
-    },
-    async customers(sellerId) {
-      const rows = await database.customer.findMany({
-        where: { groups: { some: { orders: { some: { sellerId } } } } },
-        select: {
-          ...customerFields,
-          country: true,
-          groups: {
-            where: { orders: { some: { sellerId } } },
-            select: { orders: { where: { sellerId }, select: { id: true } } },
+    async customers(sellerId, { page, limit, search }) {
+      const where = {
+        groups: { some: { orders: { some: { sellerId } } } },
+        ...(search ? { OR: customerWith(search) } : {}),
+      };
+      const [rows, total] = await Promise.all([
+        database.customer.findMany({
+          where,
+          select: {
+            ...customerFields,
+            country: true,
+            // A purchase has one order for each seller, so every group here is one order.
+            _count: { select: { groups: { where: { orders: { some: { sellerId } } } } } },
           },
-        },
-        orderBy: { name: 'asc' },
-      });
-      return rows.map(({ groups, ...customer }) => ({
-        ...customer,
-        orderCount: groups.reduce((count, group) => count + group.orders.length, 0),
-      }));
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        database.customer.count({ where }),
+      ]);
+      return {
+        data: rows.map(({ _count, ...customer }) => ({ ...customer, orderCount: _count.groups })),
+        total,
+      };
     },
     async orders(sellerId, query) {
       const where = orderFilter(sellerId, query);

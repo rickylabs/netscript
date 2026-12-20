@@ -1,0 +1,75 @@
+/** The search above a list of the back office, and the pages below it. */
+import { Button, FilterForm, Input, Pagination } from '@app/components/ui/mod.ts';
+import type { ListInput } from '../../../../contracts/versions/v1/shop.contract.ts';
+
+export function ListSearch(
+  { address, label, search }: { address: string; label: string; search?: string },
+) {
+  return (
+    <div role='search'>
+      <FilterForm action={address} f-client-nav={false} class='workspace-filters'>
+        <FilterForm.Body>
+          <span class='workspace-filter-search'>
+            <Input type='search' name='search' aria-label={label} placeholder={label} value={search} />
+          </span>
+          <FilterForm.Actions>
+            <Button type='submit' variant='outline'>Search</Button>
+            {search && <Button type='link' variant='ghost' href={address}>Reset</Button>}
+          </FilterForm.Actions>
+        </FilterForm.Body>
+      </FilterForm>
+    </div>
+  );
+}
+
+/** The links to the page before and after this one. A list on one page has none. */
+export function ListPages(
+  { label, page, limit, total, href, class: className }: {
+    label: string;
+    page: number;
+    limit: number;
+    total: number;
+    /** The address of another page of the same list. */
+    href: (page: number) => string;
+    class?: string;
+  },
+) {
+  const pages = Math.max(1, Math.ceil(total / limit));
+  if (pages === 1 && page === 1) return null;
+  return (
+    <Pagination class={className} aria-label={label}>
+      <Pagination.Meta>
+        {page > pages ? `There is no page ${page}` : `Page ${page} of ${pages}`}
+      </Pagination.Meta>
+      <Pagination.Actions>
+        <Pagination.Link
+          type='previous'
+          href={href(Math.max(1, Math.min(page - 1, pages)))}
+          disabled={page <= 1}
+        />
+        <Pagination.Link type='next' href={href(page + 1)} disabled={page >= pages} />
+      </Pagination.Actions>
+    </Pagination>
+  );
+}
+
+/** The page links of a list in the back office. */
+export function AdminListPages(
+  { address, query: { page, limit, search }, ...list }: {
+    address: string;
+    label: string;
+    query: ListInput;
+    total: number;
+  },
+) {
+  return (
+    <ListPages
+      {...list}
+      page={page}
+      limit={limit}
+      class='workspace-record-pagination'
+      href={(number) =>
+        `${address}?${new URLSearchParams({ ...(search ? { search } : {}), page: `${number}` })}`}
+    />
+  );
+}

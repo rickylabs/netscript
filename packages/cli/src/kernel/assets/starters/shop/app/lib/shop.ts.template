@@ -5,7 +5,11 @@ import { createInProcessTransport } from '@netscript/sdk/in-process';
 import { createBearerSdkClientContribution } from '@netscript/plugin-auth-core/sdk';
 import { sagasContract } from '@netscript/plugin-sagas-core/contracts/v1';
 import { workersContract } from '@netscript/plugin-workers-core/contracts/v1';
-import { ShopContractV1 } from '../../../contracts/versions/v1/shop.contract.ts';
+import {
+  type ListInput,
+  ListInputSchema,
+  ShopContractV1,
+} from '../../../contracts/versions/v1/shop.contract.ts';
 import { localServices } from './scaffold-service-context.ts';
 import { isSameOrigin, sessionToken } from './session.ts';
 
@@ -67,24 +71,30 @@ export async function read<T>(what: string, call: () => Promise<T>) {
   }
 }
 
-export function loadProducts(request: Request) {
-  const { client, context } = shopClient(request);
-  return read('Products', () => client.products.list(undefined, { context }));
+/** Read the page and the search of a list from the address. Unknown values mean "from the start". */
+export function listQuery(request: Request): ListInput {
+  const params = new URL(request.url).searchParams;
+  const { page, limit, search } = ListInputSchema.shape;
+  return {
+    page: page.catch(1).parse(Number(params.get('page') ?? 1)),
+    limit: limit.parse(undefined),
+    search: search.catch(undefined).parse(params.get('search')?.trim() || undefined),
+  };
 }
 
-export function loadCustomers(request: Request) {
+export function loadCustomers(request: Request, query: ListInput) {
   const { client, context } = shopClient(request);
-  return read('Customers', () => client.customers.list(undefined, { context }));
+  return read('Customers', () => client.customers.list(query, { context }));
 }
 
-/** The number of an order from an address. The database has no larger numbers. */
-function orderId(value: string): number | undefined {
+/** The number of an order or a product from an address. The database has no larger numbers. */
+export function idOf(value: string): number | undefined {
   const id = /^[1-9]\d*$/.test(value) ? Number(value) : 0;
   return id > 0 && id <= 0x7fffffff ? id : undefined;
 }
 
 export function loadOrder(request: Request, value: string) {
-  const id = orderId(value);
+  const id = idOf(value);
   if (id === undefined) return Promise.resolve({ state: 'missing' as const });
   const { client, context } = shopClient(request);
   return read('Order', () => client.orders.get({ id }, { context }));
@@ -129,7 +139,7 @@ export const refuseForeign = (request: Request): Response | undefined =>
 export async function refundOrder(request: Request, value: string): Promise<Response> {
   const foreign = refuseForeign(request);
   if (foreign) return foreign;
-  const id = orderId(value);
+  const id = idOf(value);
   const { client, context } = shopClient(request);
   try {
     if (id === undefined) return new Response('Unknown order.', { status: 404 });
