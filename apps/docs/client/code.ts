@@ -181,7 +181,7 @@ async function showDefinition(id: number): Promise<void> {
   head.className = 'code-definition__head';
   const title = document.createElement('span');
   title.textContent = file;
-  head.append(title);
+  head.append(block.querySelector('.code-block__head > svg')!.cloneNode(true), title);
   if (href) {
     const link = document.createElement('a');
     link.href = href;

@@ -43,9 +43,10 @@ export class LanguageServer implements AsyncDisposable {
   readonly #process: Deno.ChildProcess;
   readonly #writer: WritableStreamDefaultWriter<Uint8Array<ArrayBuffer>>;
   readonly #waiting = new Map<number, PromiseWithResolvers<unknown>>();
-  readonly #versions = new Map<string, number>();
+  readonly #open = new Set<string>();
   readonly #root: string;
   #id = 0;
+  #version = 0;
 
   private constructor(root: string) {
     this.#root = root;
@@ -84,9 +85,10 @@ export class LanguageServer implements AsyncDisposable {
   /** Give the server the text of a file. The text does not have to be on the disk. */
   write(path: string, text: string): void {
     const uri = this.#uri(path);
-    const version = (this.#versions.get(path) ?? 0) + 1;
-    this.#versions.set(path, version);
-    if (version === 1) {
+    // The server keeps what it read of a version, so a file that opens again needs a new one.
+    const version = ++this.#version;
+    if (!this.#open.has(path)) {
+      this.#open.add(path);
       const languageId = path.endsWith('x') ? 'typescriptreact' : 'typescript';
       this.#send({
         method: 'textDocument/didOpen',
@@ -102,7 +104,7 @@ export class LanguageServer implements AsyncDisposable {
 
   /** Forget the given text, so that the file on the disk counts again. */
   close(path: string): void {
-    if (!this.#versions.delete(path)) return;
+    if (!this.#open.delete(path)) return;
     this.#send({
       method: 'textDocument/didClose',
       params: { textDocument: { uri: this.#uri(path) } },

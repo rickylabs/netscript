@@ -85,7 +85,7 @@
   min-block-size: 48px;
 }
 
-.code-block__head > svg {
+:is(.code-block__head, .code-definition__head) > svg {
   flex: none;
   margin-inline-end: 10px;
   color: var(--ns-muted-fg);
@@ -125,7 +125,7 @@
   inset-inline-end: 6px;
 }
 
-:is(.code-block__copy, .code-card button, .code-sheet button, .code-definition__head > *):hover {
+:is(.code-block__copy, .code-card button, .code-sheet button, .code-definition__head > :is(a, button)):hover {
   color: var(--ns-fg);
 }
 
@@ -659,7 +659,7 @@
   border-block-end: 1px solid var(--ns-depth-line);
 }
 
-.code-definition__head > :first-child {
+.code-definition__head > span {
   flex: 1;
   min-inline-size: 0;
   overflow: hidden;

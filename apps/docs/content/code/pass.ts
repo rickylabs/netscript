@@ -93,18 +93,20 @@ async function preparePage(
 
   const byNode = new Map(samples.map((sample) => [sample.node, sample]));
   const linesOf = (sample: Sample): CodeLine[] => {
-    const { snippet, node, kind, focus, id } = sample;
+    const { snippet, node, kind, name, focus, id } = sample;
+    // Commands and signatures are short, so they have no numbers and no marks.
+    const isSource = kind === 'file' && name !== 'Signature';
     const names = snippet ? bySnippet.get(snippet)?.names : undefined;
     const tokens = colourLines(node.value, node.lang ?? '', names);
     const lines = kind === 'terminal'
       ? readCommands(tokens)
       : tokens.map((line, index): CodeLine => ({
         tokens: line,
-        ...(kind === 'file' ? { number: index + 1 } : {}),
+        ...(isSource ? { number: index + 1 } : {}),
       }));
     return lines.map((line, index) => ({
       ...line,
-      ...(focus.has(index + 1) ? { focus: true } : {}),
+      ...(isSource && focus.has(index + 1) ? { focus: true } : {}),
       ...(cards.anchors.has(`${id}-${index + 1}`) ? { id: `${id}-${index + 1}` } : {}),
     }));
   };
@@ -215,7 +217,7 @@ function addCheck(blocks: readonly Block[], day: string, version: string): reado
   const next = blocks.findIndex(({ role }) => role === 'next');
   const at = next < 0 ? blocks.length : next;
   const node: Code = { type: 'code', value: '', data: { block: { type: 'check', day, version } } };
-  return blocks.toSpliced(at, 0, { role: 'body', line: 1, notes: {}, nodes: [node] });
+  return blocks.toSpliced(at, 0, { role: 'code', line: 1, notes: {}, nodes: [node] });
 }
 
 /** Read the code of a page. The shared extractor decides which blocks the compiler reads. */

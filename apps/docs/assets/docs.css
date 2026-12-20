@@ -77,7 +77,7 @@ code {
 }
 
 /* A word with a hyphen, such as `--reset`, stays on one line. */
-code > span {
+code:not(pre > *) > span {
   white-space: nowrap;
 }
 

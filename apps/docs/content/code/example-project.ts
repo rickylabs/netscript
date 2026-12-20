@@ -51,7 +51,7 @@ export async function createExampleProject(
   const sources = await Promise.all([
     hashFiles(example, /./),
     hashFiles(join(repoRoot, 'packages'), /\.(?:ts|tsx)$|deno\.json$/),
-    hashFiles(import.meta.dirname!, /\.ts$/),
+    hashFiles(import.meta.dirname!, /^(?:checker|language-server|names|place)\.ts$/),
   ]);
   return {
     root,

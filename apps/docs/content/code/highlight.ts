@@ -41,7 +41,7 @@ const SYNTAX: Readonly<Record<string, Syntax | ''>> = {
 const WORDS: Readonly<Record<string, [words: RegExp, colour: (word: string) => Syntax]>> = {
   Bash: [/((?<=^|\s)--?\w[\w-]*)/, () => 'type'],
   TypeScript: [
-    /(\basync(?= )|(?<![\w$])[A-Z][\w$]*[a-z_][\w$]*)/,
+    /(\basync(?= )|(?<![\w$])[A-Z][\w$]*[a-z_][\w$]*|(?<=\.)[A-Z][A-Z\d]+\b)/,
     (word) => word === 'async' ? 'keyword' : 'type',
   ],
 };
