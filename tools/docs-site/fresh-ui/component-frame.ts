@@ -15,7 +15,7 @@ export function reference(frame: HTMLIFrameElement): void {
     if (fromPreview(event, frame, 'ns-preview-ready')) post();
     if (!fromPreview(event, frame, 'ns-doc-preview-size')) return;
     const height = Number(event.data.height);
-    if (Number.isFinite(height)) frame.style.height = `${Math.max(240, Math.min(2000, height))}px`;
+    if (Number.isFinite(height)) frame.style.height = `${Math.max(112, Math.min(2000, height))}px`;
   });
   new MutationObserver(post).observe(document.documentElement, {
     attributes: true,

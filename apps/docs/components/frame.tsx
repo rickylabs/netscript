@@ -156,21 +156,28 @@ function MenuGroups({ site, page }: FrameProps): VNode {
   return (
     <div class='docs-menu__groups'>
       {sections.flatMap(({ title, groups }) =>
-        groups.map((group) => (
-          <details key={group.title} open={group === place?.group}>
-            <summary aria-current={group === place?.group ? 'true' : undefined}>
-              {group.title}
-              <Icon name='chevron-down' size={18} />
-            </summary>
-            <PageLinks
-              site={site}
-              page={page}
-              group={title !== 'Reference' || group === place?.group
-                ? group
-                : { ...group, pages: group.pages.slice(0, 1) }}
-            />
-          </details>
-        ))
+        groups.map((group) =>
+          title === 'Reference' && group !== place?.group && group.pages[0]
+            ? (
+              <a
+                key={group.title}
+                class='docs-menu__group'
+                href={pageAddress(site.baseUrl, group.pages[0].key)}
+              >
+                {group.title}
+                <Icon name='chevron-right' size={18} />
+              </a>
+            )
+            : (
+              <details key={group.title} open={group === place?.group}>
+                <summary aria-current={group === place?.group ? 'true' : undefined}>
+                  {group.title}
+                  <Icon name='chevron-down' size={18} />
+                </summary>
+                <PageLinks site={site} page={page} group={group} />
+              </details>
+            )
+        )
       )}
     </div>
   );

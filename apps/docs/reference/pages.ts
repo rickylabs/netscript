@@ -26,6 +26,8 @@ export interface ReferencePagesOptions {
   readonly sourceUrl: string;
   /** The written pages. Their `symbols` and `commands` name the records that they use. */
   readonly pages: readonly Page[];
+  /** True when colliding records move to `/exports` or `/generated` and can link back to the written page. */
+  readonly separateWritten?: boolean;
 }
 
 const NO_TEXT = 'The source has no description.';
@@ -101,7 +103,7 @@ export function modulePage(record: ModuleRecord, options: ReferencePagesOptions)
         : [block('body', [paragraph('This module exports no names. Import it for its effect.')])]),
       ...nextBlock(
         options.pages.filter(({ key, frontMatter }) =>
-          key !== record.key &&
+          (options.separateWritten || key !== record.key) &&
           frontMatter.symbols.some((symbol) => symbol.split('#')[0] === specifier)
         ),
         options,
@@ -181,7 +183,7 @@ export function commandPage(record: CommandRecord, options: ReferencePagesOption
         : []),
       ...nextBlock(
         options.pages.filter(({ key, frontMatter }) =>
-          key !== record.key &&
+          (options.separateWritten || key !== record.key) &&
           frontMatter.commands.some((used) =>
             used === command || used.startsWith(`${command} -`) || used.startsWith(`${command} <`)
           )
@@ -367,19 +369,36 @@ function defaultName(specifier: string): string {
   return camel;
 }
 
+const RELATED_KINDS: Partial<Record<FrontMatter['type'], string>> = {
+  start: 'Start',
+  tutorial: 'Tutorial',
+  reference: 'Reference',
+  command: 'Reference',
+  concept: 'Concept',
+};
+
 function nextBlock(pages: readonly Page[], { baseUrl }: ReferencePagesOptions): readonly Block[] {
   if (pages.length === 0) return [];
   return [
-    block('next', [{
-      type: 'list',
-      ordered: false,
-      spread: false,
-      children: pages.map(({ key, frontMatter }) => ({
-        type: 'listItem',
+    {
+      ...block('next', [{
+        type: 'list',
+        ordered: false,
         spread: false,
-        children: [paragraph(link(pageAddress(baseUrl, key), plain(frontMatter.title)))],
-      })),
-    }]),
+        children: pages.map(({ key, frontMatter }) => ({
+          type: 'listItem',
+          spread: false,
+          children: [paragraph(link(pageAddress(baseUrl, key), plain(frontMatter.title)))],
+        })),
+      }]),
+      part: {
+        related: pages.map(({ key, frontMatter }) => ({
+          title: frontMatter.title,
+          url: pageAddress(baseUrl, key),
+          kind: RELATED_KINDS[frontMatter.type] ?? 'Guide',
+        })),
+      },
+    },
   ];
 }
 

@@ -222,7 +222,8 @@ async function update() {
     const exact = rank(index, q);
     // A title, command or symbol can answer before Pagefind fetches the matching text.
     const results = exact.slice(0, 30);
-    if (results.length) render([...results], q);
+    const initial = results.length;
+    if (initial) render([...results], q);
     const found = await engine.search(q);
     if (id !== revision) return;
     const body = await Promise.all(found.results.slice(0, 20).map((r) => r.data()));
@@ -241,8 +242,8 @@ async function update() {
         });
       }
     }
-    // Keep keyboard selection and filters stable if the reader has started navigating.
-    if (!hits.length || (scope === 'All' && selected === 0 && results.length > hits.length)) {
+    // Keep keyboard selection stable if the reader has started navigating.
+    if (!hits.length || (selected === 0 && results.length > initial)) {
       render(results, q);
     }
   } catch {

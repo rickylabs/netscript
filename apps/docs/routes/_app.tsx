@@ -22,7 +22,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         <meta name='netscript-version' content={site.version} />
         {builder && (
           <style>
-            {'.docs-builder{--docs-topbar-height:var(--docs-header);padding-right:var(--docs-page)}.ns-sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}'}
+            {'.docs-builder{--docs-topbar-height:var(--docs-header)}@media(min-width:1200px){.docs-builder{padding-right:var(--docs-page)}}.ns-sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}'}
           </style>
         )}
         <title>{page ? `${page.frontMatter.title} | NetScript docs` : 'NetScript docs'}</title>

@@ -140,6 +140,7 @@ main:first-child {
   position: sticky;
   top: var(--docs-header);
   max-height: calc(100dvh - var(--docs-header));
+  overflow-x: hidden;
   overflow-y: auto;
   padding: var(--ns-space-8) var(--ns-space-5) var(--ns-space-10) var(--ns-space-6);
   scrollbar-width: thin;
@@ -161,6 +162,7 @@ main:first-child {
   color: var(--ns-muted-fg);
   font-size: var(--ns-text-body);
   line-height: 1.375rem;
+  overflow-wrap: anywhere;
 }
 
 .docs-contents a:hover {
@@ -511,7 +513,10 @@ dialog.docs-sheet--menu[data-side='bottom']::before {
   line-height: 1.375rem;
 }
 
-.docs-menu__groups summary {
+.docs-menu__groups summary,
+.docs-menu__groups .docs-menu__group {
+  padding-left: var(--ns-space-4);
+  color: var(--ns-fg);
   font-weight: var(--ns-weight-label);
   cursor: pointer;
 }

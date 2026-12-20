@@ -44,6 +44,7 @@ export function generatedPages(site: Site, reference: ReferenceResult): readonly
     baseUrl: site.baseUrl,
     sourceUrl: sourceAddress(site.version),
     pages: site.pages,
+    separateWritten: true,
   }).map((page): Page => {
     if (!written.has(page.key)) return page;
     const isCommand = page.frontMatter.type === 'command';

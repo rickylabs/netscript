@@ -16,7 +16,7 @@ export function withReference(site: Site, generated: readonly Page[]): Site {
       const name = page.key.split('/')[1];
       const title = page.key.startsWith('design-system/')
         ? 'Components'
-        : name === 'cli'
+        : page.frontMatter.type === 'command'
         ? 'CLI'
         : '@netscript/' + name;
       if (!groups.has(title)) groups.set(title, []);

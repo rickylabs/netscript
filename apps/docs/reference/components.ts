@@ -64,10 +64,11 @@ export function componentPages(
         block('meta', [
           paragraph(
             link(address(root), plain('All components')),
-            ' · ',
+            ', ',
             builder,
-            ' · ',
+            ', ',
             link(sourceUrl + source, plain('Source')),
+            '.',
           ),
         ]),
         { ...block('figure', [paragraph(link(preview, plain('Open the live example')))]), preview },

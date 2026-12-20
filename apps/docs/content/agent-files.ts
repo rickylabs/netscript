@@ -50,6 +50,9 @@ export function writeLlmsIndex(options: AgentIndexOptions): string {
     '',
     ...pages.map((page) => `- [${page.frontMatter.title}](${address(page)}): ${describe(page)}`),
   ];
+  const sectionHeaders: Readonly<Record<string, string>> = {
+    Components: 'You want to browse or use a Fresh UI component',
+  };
   for (
     const [title, entries] of [['Modules', modules], ['Commands', commands], [
       'Components',
@@ -58,7 +61,13 @@ export function writeLlmsIndex(options: AgentIndexOptions): string {
   ) {
     if (entries.length === 0) continue;
     // The situation is the same for every entry, so the list says it once.
-    lines.push('', `## ${title}`, '', `${entries[0].frontMatter.when}:`, '');
+    lines.push(
+      '',
+      `## ${title}`,
+      '',
+      `${sectionHeaders[title] ?? entries[0].frontMatter.when}:`,
+      '',
+    );
     for (const page of entries) {
       lines.push(`- [${page.frontMatter.title}](${address(page, 'index.md')}): ${ledeOf(page)}`);
     }
