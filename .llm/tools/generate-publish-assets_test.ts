@@ -1,9 +1,10 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import { toFileUrl } from '@std/path';
 import { coordinateVersionBump, findVersionResidue } from './deps/bump-version.ts';
 import { readAgentDocsEmbeddedBundle } from './generate-cli-assets-barrel.ts';
 import {
   buildMcpEmbeddedDocs,
+  checkMcpIdentityVersions,
   generateMcpAssets,
   generatePublishAssets,
   refreshAgentDocsProvenance,
@@ -165,6 +166,7 @@ Deno.test('top-level generation refreshes provenance before MCP reads it', async
         await generateMcpAssets(rootUrl, false, []);
       },
       generateCli: NOOP_GENERATOR,
+      generateAi: NOOP_GENERATOR,
       generateFreshUi: NOOP_GENERATOR,
       generateCorePackages: NOOP_GENERATOR,
       generatePlugins: NOOP_GENERATOR,
@@ -252,6 +254,7 @@ Deno.test('publish assets consume the genuinely rendered shared corpus without r
       refreshProvenance: () => refreshAgentDocsProvenance(rootUrl, false),
       generateMcp: () => generateMcpAssets(rootUrl, false, []),
       generateCli: NOOP_GENERATOR,
+      generateAi: NOOP_GENERATOR,
       generateFreshUi: NOOP_GENERATOR,
       generateCorePackages: NOOP_GENERATOR,
       generatePlugins: NOOP_GENERATOR,
@@ -354,6 +357,31 @@ Deno.test('MCP README check and write reuse a different valid gzip encoding of t
     await Deno.writeTextFile(`${root}/packages/mcp/README.md`, '# Changed\n');
     await generateMcpAssets(rootUrl, true, stale);
     assertEquals(stale, ['packages/mcp/src/publish-assets.generated.ts']);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('the publish check rejects fixed MCP identity versions in either package', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const url = toFileUrl(root + '/');
+    for (const name of ['ai', 'fresh-ui']) {
+      await Deno.mkdir(new URL('packages/' + name + '/src/', url), { recursive: true });
+    }
+    for (const name of ['ai', 'fresh-ui']) {
+      const file = new URL('packages/' + name + '/src/identity.tsx', url);
+      await Deno.writeTextFile(
+        file,
+        "const info = { version: '0.0.10', name: 'netscript-" + name + "' };",
+      );
+      await assertRejects(() => checkMcpIdentityVersions(url), Error, 'generated package version');
+      await Deno.writeTextFile(
+        file,
+        "const info = { name: 'netscript-" + name + "', version: PACKAGE_VERSION };",
+      );
+      await checkMcpIdentityVersions(url);
+    }
   } finally {
     await Deno.remove(root, { recursive: true });
   }

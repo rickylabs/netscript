@@ -1,3 +1,4 @@
+import { walk } from 'jsr:@std/fs@^1.0.0/walk';
 /** Generates registry-safe TypeScript constants for publish-time package assets. */
 
 import { AGENT_DOCS_PAGE_CARRIER, readAgentDocsPages } from './docs/agent-docs-page-carrier.ts';
@@ -27,6 +28,7 @@ export const PUBLISH_ASSET_OUTPUTS: readonly string[] = [
   'packages/service/src/primitives/scalar.generated.ts',
   'packages/mcp/src/publish-assets.generated.ts',
   'packages/cli/src/kernel/assets/publish-assets.generated.ts',
+  'packages/ai/src/package-metadata.generated.ts',
   'packages/fresh-ui/src/package-metadata.generated.ts',
   'packages/plugin-sagas-core/src/package-metadata.generated.ts',
   'packages/plugin-streams-core/src/package-metadata.generated.ts',
@@ -426,6 +428,16 @@ export const PLUGIN_PACKAGE_VERSION: string = ${JSON.stringify(version)};
   }
 }
 
+async function generateAiMetadata(): Promise<void> {
+  const version = await readVersion('packages/ai/deno.json');
+  await write(
+    'packages/ai/src/package-metadata.generated.ts',
+    `/** Version of the published AI package. */
+export const AI_PACKAGE_VERSION: string = ${JSON.stringify(version)};
+`,
+  );
+}
+
 async function generateFreshUiMetadata(): Promise<void> {
   const version = await readVersion('packages/fresh-ui/deno.json');
   await write(
@@ -453,6 +465,7 @@ export interface PublishAssetGenerationSteps {
   readonly refreshProvenance: () => Promise<string | void>;
   readonly generateMcp: () => Promise<void>;
   readonly generateCli: () => Promise<void>;
+  readonly generateAi: () => Promise<void>;
   readonly generateFreshUi: () => Promise<void>;
   readonly generateCorePackages: () => Promise<void>;
   readonly generatePlugins: () => Promise<void>;
@@ -464,6 +477,7 @@ export async function generatePublishAssets(
     refreshProvenance: () => refreshAgentDocsProvenance(),
     generateMcp: () => generateMcpAssets(),
     generateCli: () => generateCliAssets(),
+    generateAi: () => generateAiMetadata(),
     generateFreshUi: () => generateFreshUiMetadata(),
     generateCorePackages: () => generateCorePackageMetadata(),
     generatePlugins: () => generatePluginMetadata(),
@@ -473,15 +487,44 @@ export async function generatePublishAssets(
   await Promise.all([
     steps.generateMcp(),
     steps.generateCli(),
+    steps.generateAi(),
     steps.generateFreshUi(),
     steps.generateCorePackages(),
     steps.generatePlugins(),
   ]);
 }
 
+/**
+ * Fail the publish-asset check if an MCP identity embeds a fixed framework version.
+ * Other protocol and third-party versions are independent of the package version.
+ */
+export async function checkMcpIdentityVersions(root: URL): Promise<void> {
+  for (const name of ['ai', 'fresh-ui']) {
+    const source = new URL('packages/' + name + '/src/', root);
+    for await (
+      const file of walk(source, {
+        includeDirs: false,
+        exts: ['.ts', '.tsx'],
+        skip: [/(?:_test|\.test|\.generated)\.tsx?$/],
+      })
+    ) {
+      const text = await Deno.readTextFile(file.path);
+      for (const [object] of text.matchAll(/\{[^{}]*\}/g)) {
+        if (
+          /\bname['"]?\s*:\s*['"`]netscript(?:-[\w-]+)?['"`]/.test(object) &&
+          /\bversion['"]?\s*:\s*['"`]\d+\.\d+\.\d+/.test(object)
+        ) {
+          throw new Error(file.path + ' must use the generated package version for MCP.');
+        }
+      }
+    }
+  }
+}
+
 if (import.meta.main) {
   const unknownArgs = Deno.args.filter((arg) => arg !== '--check');
   if (unknownArgs.length > 0) throw new Error(`Unknown argument: ${unknownArgs[0]}`);
+  if (CHECK) await checkMcpIdentityVersions(ROOT);
   await generatePublishAssets();
   if (stalePaths.length > 0) {
     throw new Error(

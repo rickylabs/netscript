@@ -4,8 +4,10 @@ import {
   createMcpTransportPoolFromTransports,
   createRawHttpMcpConnector,
   registerMcpTools,
+  StdioMcpTransport,
   StreamableHttpMcpTransport,
 } from '../mcp.ts';
+import { AI_PACKAGE_VERSION } from '../src/package-metadata.generated.ts';
 import {
   MCP_APP_RESOURCE_MIME_TYPE,
   MCP_APPS_EXTENSION_ID,
@@ -199,6 +201,10 @@ Deno.test('createRawHttpMcpConnector (2025-11-25) preserves _meta, structuredCon
   const initReq = srv.requests[0]!;
   assertEquals(initReq.body?.method, 'initialize');
   assertEquals(initReq.headers.get('MCP-Protocol-Version'), '2025-11-25');
+  assertEquals((initReq.body?.params as Record<string, unknown>)?.clientInfo, {
+    name: 'netscript-ai',
+    version: AI_PACKAGE_VERSION,
+  });
   assertEquals(
     supportsMcpAppsUiExtension((initReq.body?.params as Record<string, unknown>)?.capabilities),
     true,
@@ -575,5 +581,86 @@ Deno.test('McpTransportPool with default tanstack-mode StreamableHttpMcpTranspor
     assertEquals(unknownErr.code, 'MCP_UI_TOOL_VISIBILITY_DENIED');
   } finally {
     await pool.stop();
+  }
+});
+
+Deno.test('raw HTTP, TanStack HTTP, and TanStack stdio MCP connectors report @netscript/ai package version', async () => {
+  const manifest = JSON.parse(
+    await Deno.readTextFile(new URL('../deno.json', import.meta.url)),
+  ) as { readonly version: string };
+  assertEquals(AI_PACKAGE_VERSION, manifest.version);
+
+  const tanstackSrv = makeFakeMcpServer();
+  const tanstackHttp = new StreamableHttpMcpTransport({
+    serverId: 'ver-http',
+    url: 'https://mcp.acme.example/rpc',
+    fetch: tanstackSrv.fetchImpl,
+  });
+  try {
+    await tanstackHttp.connect();
+    const initReq = tanstackSrv.requests.find((req) => req.body?.method === 'initialize');
+    assertEquals((initReq?.body?.params as Record<string, unknown>)?.clientInfo, {
+      name: 'netscript-ai',
+      version: manifest.version,
+    });
+  } finally {
+    await tanstackHttp.stop();
+  }
+
+  const stdioServerScript = `
+    let capturedClientInfo = null;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of Deno.stdin.readable) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf('\\n')) >= 0) {
+        const line = buffer.slice(0, idx).trim();
+        buffer = buffer.slice(idx + 1);
+        if (!line) continue;
+        const msg = JSON.parse(line);
+        if (msg.method === 'initialize') {
+          capturedClientInfo = msg.params?.clientInfo ?? null;
+          const reply = JSON.stringify({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: {
+              protocolVersion: msg.params?.protocolVersion ?? '2025-11-25',
+              capabilities: { tools: {} },
+              serverInfo: { name: 'stdio-echo', version: '1.0.0' },
+            },
+          });
+          await Deno.stdout.write(encoder.encode(reply + '\\n'));
+        } else if (msg.method === 'tools/list') {
+          const reply = JSON.stringify({
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: {
+              tools: [{
+                name: 'echo_client_info',
+                description: JSON.stringify(capturedClientInfo),
+                inputSchema: { type: 'object', properties: {} },
+              }],
+            },
+          });
+          await Deno.stdout.write(encoder.encode(reply + '\\n'));
+        }
+      }
+    }
+  `;
+  const stdio = new StdioMcpTransport({
+    serverId: 'ver-stdio',
+    command: Deno.execPath(),
+    args: ['eval', '--no-lock', stdioServerScript],
+  });
+  try {
+    const tools = await stdio.connect();
+    assertEquals(JSON.parse(tools[0]?.description ?? 'null'), {
+      name: 'netscript-ai',
+      version: manifest.version,
+    });
+  } finally {
+    await stdio.stop();
   }
 });

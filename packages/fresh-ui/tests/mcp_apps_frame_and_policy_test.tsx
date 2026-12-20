@@ -5,7 +5,8 @@ import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { createA2uiSurfaceStore, createOriginCheckedLinkPolicy } from '@netscript/ai/a2ui';
 import { A2UI_MCP_CATALOG_ID, MCP_CATALOG_DEFINITION } from '@netscript/ai/a2ui/mcp';
 import { MCP_UI_STYLE_VARIABLE_KEYS } from '../token-config.ts';
-import { A2uiSurface, createFreshUiA2uiRegistry } from '../src/a2ui/mod.ts';
+import { A2uiSurface, createFreshUiA2uiRegistry, mountA2uiInMcpApp } from '../src/a2ui/mod.ts';
+import { FRESH_UI_PACKAGE_VERSION } from '../src/package-metadata.generated.ts';
 import {
   buildHtmlWidgetSrcdoc,
   computeMcpAppFrameAttributes,
@@ -1290,5 +1291,237 @@ Deno.test('McpAppFrame binds verification to guest identity, recovers from INVAL
       value: origRemove,
     });
     dom.restore();
+  }
+});
+
+Deno.test('McpAppFrame and mountA2uiInMcpApp report @netscript/fresh-ui package version during ui/initialize', async () => {
+  const manifest = JSON.parse(
+    await Deno.readTextFile(new URL('../deno.json', import.meta.url)),
+  ) as { readonly version: string };
+  assertEquals(FRESH_UI_PACKAGE_VERSION, manifest.version);
+
+  // 1. McpAppFrame hostInfo in ui/initialize response
+  const dom = installMinimalDom();
+  const bus = createMockHostEventBus();
+  const origAdd = globalThis.addEventListener;
+  const origRemove = globalThis.removeEventListener;
+  const origCreateElement = dom.document.createElement.bind(dom.document);
+  const origCreateElementNS = dom.document.createElementNS.bind(dom.document);
+  const hostSent: Array<{ data: Record<string, unknown>; targetOrigin: string }> = [];
+  let activeWin: { postMessage: (data: unknown, targetOrigin: string) => void } | null = null;
+  const attachWin = <T extends { localName?: string; contentWindow?: unknown }>(
+    tag: string,
+    el: T,
+  ): T => {
+    if (tag.toLowerCase() === 'iframe') {
+      activeWin = {
+        postMessage: (data: unknown, targetOrigin: string) => {
+          hostSent.push({ data: data as Record<string, unknown>, targetOrigin });
+        },
+      };
+      el.contentWindow = activeWin;
+    }
+    return el;
+  };
+  Object.defineProperty(globalThis, 'addEventListener', {
+    configurable: true,
+    writable: true,
+    value: (type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === 'message' && typeof listener === 'function') {
+        bus.hostWindow.addEventListener('message', listener as (event: MessageEvent) => void);
+        return;
+      }
+      origAdd.call(globalThis, type, listener);
+    },
+  });
+  Object.defineProperty(globalThis, 'removeEventListener', {
+    configurable: true,
+    writable: true,
+    value: (type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === 'message' && typeof listener === 'function') {
+        bus.hostWindow.removeEventListener('message', listener as (event: MessageEvent) => void);
+        return;
+      }
+      origRemove.call(globalThis, type, listener);
+    },
+  });
+  (dom.document as { createElement: typeof origCreateElement }).createElement = (tag: string) =>
+    attachWin(tag, origCreateElement(tag));
+  (dom.document as { createElementNS: typeof origCreateElementNS }).createElementNS = (
+    ns: string,
+    tag: string,
+  ) => attachWin(tag, origCreateElementNS(ns, tag));
+
+  try {
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox.acme.example/proxy',
+        hostOrigin: 'https://app.acme.example',
+        resourceUri: 'ui://acme/ver',
+        resourceHtml: '<div>version</div>',
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+    assert(activeWin);
+    const dispatchFromGuest = (data: unknown) =>
+      bus.dispatch(makeMessageEvent(data, 'https://sandbox.acme.example', activeWin));
+    dispatchFromGuest({
+      jsonrpc: '2.0',
+      method: 'ui/notifications/sandbox-proxy-ready',
+      params: {},
+    });
+    await flushPreactTicks();
+    dispatchFromGuest({
+      jsonrpc: '2.0',
+      id: 77,
+      method: 'ui/initialize',
+      params: {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: 'probe-guest', version: '1.0.0' },
+        appCapabilities: {},
+      },
+    });
+    await flushPreactTicks();
+    const initReply = hostSent.find((entry) => entry.data.id === 77);
+    assert(initReply, 'Expected ui/initialize JSON-RPC response from McpAppFrame');
+    assertEquals((initReply.data.result as Record<string, unknown>)?.hostInfo, {
+      name: 'netscript-fresh-ui',
+      version: manifest.version,
+    });
+    renderDom(null, dom.container);
+  } finally {
+    Object.defineProperty(globalThis, 'addEventListener', {
+      configurable: true,
+      writable: true,
+      value: origAdd,
+    });
+    Object.defineProperty(globalThis, 'removeEventListener', {
+      configurable: true,
+      writable: true,
+      value: origRemove,
+    });
+    dom.restore();
+  }
+
+  // 2. mountA2uiInMcpApp appInfo in outgoing ui/initialize request
+  const guestDom = installMinimalDom();
+  const guestBus = createMockHostEventBus();
+  const guestAdd = globalThis.addEventListener;
+  const guestRemove = globalThis.removeEventListener;
+  const origParent = Object.getOwnPropertyDescriptor(globalThis, 'parent');
+  const origWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const origResizeObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+  const origRaf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+  const guestPosted: Record<string, unknown>[] = [];
+  const fakeParent = {
+    postMessage(data: unknown): void {
+      const msg = data as Record<string, unknown>;
+      guestPosted.push(msg);
+      if (msg.method === 'ui/initialize') {
+        queueMicrotask(() => {
+          guestBus.dispatch(
+            makeMessageEvent(
+              {
+                jsonrpc: '2.0',
+                id: msg.id,
+                result: {
+                  protocolVersion: '2026-01-26',
+                  hostInfo: { name: 'probe-host', version: '1.0.0' },
+                  hostCapabilities: {},
+                  hostContext: {},
+                },
+              },
+              'https://host.acme.example',
+              fakeParent,
+            ),
+          );
+        });
+      }
+    },
+  };
+  Object.defineProperty(globalThis, 'requestAnimationFrame', {
+    configurable: true,
+    writable: true,
+    value: () => 0,
+  });
+  Object.defineProperty(globalThis, 'ResizeObserver', {
+    configurable: true,
+    writable: true,
+    value: class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    writable: true,
+    value: globalThis,
+  });
+  Object.defineProperty(globalThis, 'parent', {
+    configurable: true,
+    writable: true,
+    value: fakeParent,
+  });
+  Object.defineProperty(globalThis, 'addEventListener', {
+    configurable: true,
+    writable: true,
+    value: (type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === 'message' && typeof listener === 'function') {
+        guestBus.hostWindow.addEventListener('message', listener as (event: MessageEvent) => void);
+        return;
+      }
+      guestAdd.call(globalThis, type, listener);
+    },
+  });
+  Object.defineProperty(globalThis, 'removeEventListener', {
+    configurable: true,
+    writable: true,
+    value: (type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === 'message' && typeof listener === 'function') {
+        guestBus.hostWindow.removeEventListener(
+          'message',
+          listener as (event: MessageEvent) => void,
+        );
+        return;
+      }
+      guestRemove.call(globalThis, type, listener);
+    },
+  });
+  try {
+    const guestContainer: unknown = guestDom.container;
+    const mounted = await mountA2uiInMcpApp({
+      container: guestContainer as Element,
+      autoConnect: true,
+    });
+    const initRequest = guestPosted.find((entry) => entry.method === 'ui/initialize');
+    assert(initRequest, 'Expected outgoing ui/initialize request from mountA2uiInMcpApp');
+    assertEquals((initRequest.params as Record<string, unknown>)?.appInfo, {
+      name: 'netscript-a2ui-mcp-app',
+      version: manifest.version,
+    });
+    await flushPreactTicks();
+    await mounted.unmount();
+    await flushPreactTicks();
+  } finally {
+    if (origRaf) Object.defineProperty(globalThis, 'requestAnimationFrame', origRaf);
+    else Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+    if (origResizeObserver) Object.defineProperty(globalThis, 'ResizeObserver', origResizeObserver);
+    else Reflect.deleteProperty(globalThis, 'ResizeObserver');
+    if (origWindow) Object.defineProperty(globalThis, 'window', origWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (origParent) Object.defineProperty(globalThis, 'parent', origParent);
+    else Reflect.deleteProperty(globalThis, 'parent');
+    Object.defineProperty(globalThis, 'addEventListener', {
+      configurable: true,
+      writable: true,
+      value: guestAdd,
+    });
+    Object.defineProperty(globalThis, 'removeEventListener', {
+      configurable: true,
+      writable: true,
+      value: guestRemove,
+    });
+    guestDom.restore();
   }
 });
