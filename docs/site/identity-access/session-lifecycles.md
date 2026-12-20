@@ -38,7 +38,7 @@ server.
 The example mounts the handler and forwards both on a protected route:
 
 ```ts
-import { Hono } from "npm:hono@^4";
+import { Hono } from "jsr:@hono/hono@5.0.3";
 import { createBetterAuthBackend, createNetscriptBetterAuth } from "@netscript/auth-better-auth";
 import type { AuthnRequest } from "@netscript/service/auth";
 
@@ -151,7 +151,7 @@ session cookie or the expiring cookie. Mount sign-out on its own route, such as
   transport as the token exchange.
 
 ```ts
-import { Hono } from "npm:hono@^4";
+import { Hono } from "jsr:@hono/hono@5.0.3";
 import { createKvOAuthBackend, defaultPrincipal, providers } from "@netscript/auth-kv-oauth";
 import type { AuthnRequest } from "@netscript/service/auth";
 
@@ -301,7 +301,7 @@ AuthKit and NetScript only protects the API.
    thrown error, so you can handle a missing token differently from a malformed one.
 
 ```ts
-import { Hono } from "npm:hono@^4";
+import { Hono } from "jsr:@hono/hono@5.0.3";
 import { createWorkosAccessTokenAuthenticator } from "@netscript/auth-workos";
 import type { AuthnRequest } from "@netscript/service/auth";
 
