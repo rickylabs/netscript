@@ -370,7 +370,7 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
       ...catalog.presets[0],
       label: 'Studio Utility',
       group: 'studio',
-      gray: 'Neutral',
+      surfaces: { gray: 'neutral', tint: 'medium', ground: 'white' },
       radius: '0px',
       fonts: { heading: 'Host Grotesk', body: 'Host Grotesk' },
       shape: { radius: '0px', gap: '0px', border: ['1px', '0', '0', '0'], start: '0' },
@@ -383,7 +383,7 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
     }],
   });
   assertEquals(Object.keys(runtime), ['presets']);
-  for (const key of ['label', 'group', 'gray', 'radius', 'fonts', 'swatch', 'shape']) {
+  for (const key of ['label', 'group', 'surfaces', 'radius', 'fonts', 'swatch', 'shape']) {
     assert(!(key in runtime.presets[0]), key);
   }
   assertEquals(runtime.presets[0].values, {

@@ -89,6 +89,32 @@ Deno.test('ui:theme accepts any brand color, takes a separate dark color and lis
   assertStringIncludes(text, 'dark #7c3aed (fg ');
   assertStringIncludes(text, `- [light] --ns-ring: ${ring.applied} instead of #ffd400 (3:1)`);
   assertEquals((await checkAppTokens({ root: '/app' }, { fs, tokenEngine })).pass, true);
+
+  const surfacePayload = JSON.parse(
+    await run('--gray', 'sand', '--tint', 'high', '--ground', 'tinted', '--json'),
+  );
+  assertEquals(surfacePayload.gray, 'sand');
+  assertEquals(surfacePayload.tint, 'high');
+  assertEquals(surfacePayload.ground, 'tinted');
+  assertEquals(surfacePayload.settings, {
+    primary: '#ffd400',
+    'primary-dark': '#7c3aed',
+    gray: 'sand',
+    tint: 'high',
+    ground: 'tinted',
+  });
+  assertEquals(surfacePayload.contrast.failures, []);
+
+  const surfaceText = await run('--gray', 'hue-140', '--ground', 'deep');
+  assertStringIncludes(surfaceText, 'gray: hue-140');
+  assertStringIncludes(surfaceText, 'tint: high');
+  assertStringIncludes(surfaceText, 'ground: deep');
+  assertStringIncludes(surfaceText, 'kept from earlier runs: primary, primary-dark, tint');
+  assertEquals((await checkAppTokens({ root: '/app' }, { fs, tokenEngine })).pass, true);
+
+  await assertRejects(() => run('--gray', 'hue-360'), Error, 'Invalid --gray');
+  await assertRejects(() => run('--tint', 'strong'), Error, 'Invalid --tint');
+  await assertRejects(() => run('--ground', 'dark'), Error, 'Invalid --ground');
 });
 
 Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *PrimaryFg in --json, and rejects unsafe fonts', async () => {

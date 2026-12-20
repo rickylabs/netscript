@@ -95,6 +95,13 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
     '<C><C.Body><Input aria-label="Filter orders" placeholder="Order or customer" /></C.Body><C.Actions><Button type="submit">Filter</Button></C.Actions></C>',
   'action-bar':
     '<C label="Selected orders" variant="inline" count="3 selected" onClose={()=>report("Selection cleared")}><Button variant="ghost">Export</Button><Button variant="ghost">Archive</Button></C>',
+  'product-card':
+    '<C href="#halo" name="Halo pendant light" price="$229.00" detail="30 cm, 45 cm" />',
+  price: '<C amount={22900} currency="USD" locale="en-US" from />',
+  quantity:
+    '<C label="Halo pendant light" value={2} max={9} onValueChange={(value)=>report(`${value} lights`)} />',
+  facts:
+    '<C><C.Row label="Subtotal">$39.00</C.Row><C.Row label="Shipping">Free</C.Row><C.Row label="Total" strong>$39.00</C.Row></C>',
   'stats-grid':
     '<C><C.Card label="Orders" value="3,182" detail="Past 30 days" /><C.Card label="Refund rate" value="1.8%" /></C>',
   'detail-layout':

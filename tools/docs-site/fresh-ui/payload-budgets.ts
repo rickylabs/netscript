@@ -48,7 +48,11 @@ export const PAYLOAD_BUDGETS = {
   //   titles below the marks, calendar that fills its box, figures that fit their tile, a sidebar
   //   that keeps the place of its mark, the current page in the colors of the theme and a floating
   //   top bar: measured 404,936 -> 413,598 raw and 57,506 gzip.
-  componentCss: { raw: 414_000, gzip: 57_600 },
+  // + #3070 shop parts (product-card, price, quantity, facts), the filters above a list with their
+  //   sheet on a phone (filter-form), and page numbers in one row, aligned labels of the table and
+  //   smaller page margins on a phone, hover and press of plain buttons (button): measured
+  //   413,598 -> 426,544 raw and 57,506 -> 60,096 gzip.
+  componentCss: { raw: 427_000, gzip: 60_200 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -58,7 +62,9 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 figure change and tone (stats-grid): measured 36,505 raw / 6,120 gzip.
   // + #3070 formatted stylesheets and figures that fit their tile (stats-grid): measured
   //   38,004 raw / 6,653 gzip.
-  blocksCss: { raw: 39_000, gzip: 6_700 },
+  // + #3070 filters above a list with their sheet on a phone (filter-form) and page numbers in one
+  //   row (pagination): measured 43,009 raw / 7,640 gzip.
+  blocksCss: { raw: 44_000, gzip: 7_700 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
@@ -76,7 +82,9 @@ export const PAYLOAD_BUDGETS = {
   //   120,000 raw / 38,600 gzip.
   // + The builder has setting groups, search, undo, locks, shuffle and three kinds of command:
   //   browser-measured 32,885 raw / 12,856 gzip, of which the docs shell is 9,360 / 2,810.
-  builderJavaScript: { raw: 33_000, gzip: 12_900 },
+  // + Rows for gray, tint and page, with a slider for a gray of its own and locks for each of them:
+  //   browser-measured 36,233 raw / 14,371 gzip.
+  builderJavaScript: { raw: 36_400, gzip: 14_400 },
   // Loads at the first use of the preview: Preact, the icon sets and the default screen.
   previewJavaScript: { raw: 120_000, gzip: 38_600 },
   // HTML of the first screen: 22,386 raw / 3,417 gzip when the budget was set.

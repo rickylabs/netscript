@@ -1,0 +1,63 @@
+.ns-facts {
+  margin: 0;
+  font-size: var(--ns-text-sm);
+  line-height: 1.4;
+}
+.ns-facts__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ns-space-4);
+  padding-block: var(--ns-space-1-5);
+}
+.ns-facts[data-divided='true'] > .ns-facts__row {
+  padding-block: var(--ns-space-3);
+  border-block-end: var(--ns-border-width) solid var(--ns-border);
+}
+/* The list keeps no distance of its own, so it stands in line with its neighbors. */
+.ns-facts > .ns-facts__row:first-child {
+  padding-block-start: 0;
+}
+.ns-facts > .ns-facts__row:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+.ns-facts__row > :is(dt, dd) {
+  overflow-wrap: anywhere;
+}
+.ns-facts__row > dt {
+  flex: none;
+  max-inline-size: 60%;
+  color: var(--ns-muted-fg);
+}
+.ns-facts__row > dd {
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ns-fg);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.ns-facts[data-align='start'] > .ns-facts__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+.ns-facts[data-align='start'] > .ns-facts__row > dt {
+  max-inline-size: none;
+}
+.ns-facts[data-align='start'] > .ns-facts__row > dd {
+  text-align: start;
+}
+.ns-facts__row[data-strong='true'] > :is(dt, dd) {
+  color: var(--ns-fg);
+  font-weight: var(--ns-weight-strong, 600);
+}
+/* Without lines between the rows, one line separates the sum from its parts. */
+.ns-facts[data-divided='false'] > * + .ns-facts__row[data-strong='true'] {
+  margin-block-start: var(--ns-space-1-5);
+  padding-block-start: var(--ns-space-3);
+  border-block-start: var(--ns-border-width) solid var(--ns-border);
+}
+
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) .ns-facts {
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+}

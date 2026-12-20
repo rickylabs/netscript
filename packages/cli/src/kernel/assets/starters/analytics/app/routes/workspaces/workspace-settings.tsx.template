@@ -1,0 +1,56 @@
+/** The name of a workspace. */
+import { Alert, Button, PageHeader } from '@app/components/ui/mod.ts';
+import {
+  openWorkspace,
+  renameWorkspace,
+  sendMemberTo,
+  workspaceAddress,
+  type WorkspaceForm,
+} from '@app/lib/workspaces.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { TextField } from '../../(_components)/text-field.tsx';
+
+function WorkspaceSettingsView({ name, form }: { name: string; form?: WorkspaceForm }) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='Workspace settings' description={name} />
+      {form?.problem && <Alert variant='destructive' title={form.problem} />}
+      <form class='site-form' method='post' f-client-nav={false}>
+        <TextField
+          name='name'
+          label='Name'
+          help='The address of the workspace stays the same.'
+          error={form?.errors.name}
+          maxLength={80}
+          required
+          value={form?.values.name ?? name}
+        />
+        <Button type='submit'>Save</Button>
+      </form>
+    </div>
+  );
+}
+
+export const workspaceSettingsPage = definePage().withRoute(appRoutes.workspaceSettings)
+  .withMeta(() => ({ title: 'Workspace settings | {{projectName}}' }))
+  .withLayer('settings', WorkspaceSettingsView, {
+    loader: (ctx) => ({
+      name: openWorkspace(ctx.state).workspace.name,
+      form: (ctx.data as { form?: WorkspaceForm }).form,
+    }),
+  })
+  .withLayout((slots) => slots.settings())
+  .withHandler('GET', (ctx) => {
+    const { workspace } = openWorkspace(ctx.state);
+    return sendMemberTo(workspaceAddress(workspace), workspace) ?? { data: {} };
+  })
+  .withHandler('POST', async (ctx) => {
+    const { workspace } = openWorkspace(ctx.state);
+    const form = sendMemberTo(workspaceAddress(workspace), workspace) ??
+      await renameWorkspace(ctx.req, workspace);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = workspaceSettingsPage;
+export { page as default };

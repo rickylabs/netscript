@@ -6,7 +6,6 @@ for (const link of document.querySelectorAll<HTMLAnchorElement>('a[data-sheet]')
 }
 
 function connect(link: HTMLAnchorElement, sheet: HTMLDialogElement): void {
-  let section: HTMLElement | null = null;
   link.setAttribute('aria-haspopup', 'dialog');
   link.setAttribute('aria-expanded', 'false');
 
@@ -16,25 +15,13 @@ function connect(link: HTMLAnchorElement, sheet: HTMLDialogElement): void {
     link.setAttribute('aria-expanded', 'true');
   });
 
+  // The browser gives the focus back to the link. After a choice, it then moves to the section.
   sheet.addEventListener('click', ({ target, clientY }) => {
     const outside = target === sheet && clientY < sheet.getBoundingClientRect().top;
-    const followed = target instanceof Element ? target.closest('a') : null;
-    if (followed?.getAttribute('href')?.startsWith('#')) {
-      section = document.getElementById(decodeURIComponent(followed.hash.slice(1)));
-    }
-    if (
-      outside || section || (target instanceof Element && target.closest('[data-part="close"]'))
-    ) {
-      sheet.close();
-    }
+    const closes = target instanceof Element && target.closest('a[href^="#"], [data-part="close"]');
+    if (outside || closes) sheet.close();
   });
-
-  // The browser gives the focus back to the link. After a choice, the reader goes on in the section.
-  sheet.addEventListener('close', () => {
-    link.setAttribute('aria-expanded', 'false');
-    section?.focus({ preventScroll: true });
-    section = null;
-  });
+  sheet.addEventListener('close', () => link.setAttribute('aria-expanded', 'false'));
 
   // The link has no width on a wide screen. An open sheet would then cover the page for no reason.
   new ResizeObserver(() => {

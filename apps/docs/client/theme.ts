@@ -33,4 +33,9 @@ document.querySelector('[data-theme-button]')?.addEventListener('click', () => {
 });
 for (const input of choices) input.addEventListener('change', () => choose(input.value));
 systemDark.addEventListener('change', show);
+// Paper is always light.
+addEventListener('beforeprint', () => {
+  root.dataset.scheme = 'light';
+});
+addEventListener('afterprint', show);
 show();

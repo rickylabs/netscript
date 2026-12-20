@@ -33,6 +33,7 @@ export function Input(
     : props;
   const control = (
     <input
+      aria-invalid={error || undefined}
       {...attributes}
       class={cn('ns-input', className)}
       data-invalid={error ? 'true' : undefined}

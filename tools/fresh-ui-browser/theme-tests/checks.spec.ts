@@ -155,6 +155,42 @@ test.describe('raised surfaces', { tag: '@one-width' }, () => {
   });
 });
 
+test('each tone of a badge has the fill and the text of the design', {
+  tag: '@one-width',
+}, async ({ page }) => {
+  for (
+    const [variant, fill, text] of [
+      ['primary', '--ns-accent-subtle', '--ns-accent-text'],
+      ['secondary', '--ns-depth-track', '--ns-muted-fg'],
+      ['info', '--ns-info-subtle', '--ns-info-text'],
+      ['success', '--ns-success-subtle', '--ns-success-text'],
+      ['warning', '--ns-warning-subtle', '--ns-warning-text'],
+      ['destructive', '--ns-destructive-subtle', '--ns-destructive-text'],
+      ['muted', '--ns-depth-track', '--ns-muted-fg'],
+    ] as const
+  ) {
+    const badge = state(page, 'badge', `subtle ${variant}`).locator('.ns-badge');
+    const ink = await color(page, `var(${text})`);
+    expect(await styles(badge, ['background-color', 'color', 'border-top-width']), variant)
+      .toEqual({
+        'background-color': await color(page, `var(${fill})`),
+        color: ink,
+        'border-top-width': '0px',
+      });
+    expect(await styles(badge.locator('.ns-badge__dot'), ['background-color', 'width', 'height']))
+      .toEqual({ 'background-color': ink, width: '8px', height: '8px' });
+    const [box, dot, label] = [
+      await boxOf(badge),
+      await boxOf(badge.locator('.ns-badge__dot')),
+      await boxOf(badge.locator('[data-part="label"]')),
+    ];
+    expect(box.height, variant).toBe(26);
+    expect(dot.x - box.x, variant).toBeCloseTo(9, 1);
+    expect(label.x - dot.x - dot.width, variant).toBeCloseTo(7, 1);
+    expect(box.x + box.width - label.x - label.width, variant).toBeCloseTo(10, 1);
+  }
+});
+
 test(
   'every focused control has a ring of 2px',
   { tag: '@one-width' },
@@ -333,6 +369,17 @@ test.describe('high contrast', { tag: '@one-width' }, () => {
         .toEqual(line);
     }
     expect(await side(state(page, 'card', 'rest').locator('.ns-card'))).toBe('none');
+  });
+
+  test('every badge has a frame and keeps its square', async ({ page }) => {
+    const text = await color(page, 'CanvasText');
+    for (const emphasis of ['subtle', 'strong', 'outline']) {
+      const badge = state(page, 'badge', `${emphasis} success`).locator('.ns-badge');
+      expect(await styles(badge, ['height', 'border-top-width', 'border-top-color']), emphasis)
+        .toEqual({ height: '26px', 'border-top-width': '2px', 'border-top-color': text });
+      expect(await styles(badge.locator('.ns-badge__dot'), ['background-color']), emphasis)
+        .toEqual({ 'background-color': text });
+    }
   });
 
   test('the chosen button of a group has the color of a selection', async ({ page }) => {

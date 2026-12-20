@@ -3,7 +3,7 @@
  *
  * `--port` sets the port, `--root` another folder than the Lume site, and `--base` its prefix.
  */
-import { toFileUrl } from 'jsr:@std/path@^1';
+import { pathToFileURL } from 'node:url';
 
 const option = (name: string): string | undefined => {
   const index = Deno.args.indexOf(name);
@@ -11,7 +11,7 @@ const option = (name: string): string | undefined => {
 };
 const rootPath = option('--root');
 const root = rootPath
-  ? new URL(`${toFileUrl(Deno.realPathSync(rootPath)).href}/`)
+  ? new URL(`${pathToFileURL(Deno.realPathSync(rootPath)).href}/`)
   : new URL('../../docs/site/_site/', import.meta.url);
 const base = option('--base') ?? '/netscript/';
 const port = Number(option('--port') ?? 4179);
