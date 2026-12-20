@@ -17,6 +17,7 @@ import { AIExamples } from './gap-ai-fixture.tsx';
 import { DataTableExamples } from './gap-data-table-fixture.tsx';
 import { StatsGrids } from './gap-stats-grid-fixture.tsx';
 import { ContainerLayouts } from './gap-container-layout-fixture.tsx';
+import { ShopParts } from './gap-shop-fixture.tsx';
 import { ShellExamples } from './gap-shell-fixture.tsx';
 import SidebarToggle from '../../packages/fresh-ui/registry/islands/SidebarToggle.tsx';
 import { DialogOwnership } from './gap-dialog-ownership-fixture.tsx';
@@ -161,6 +162,8 @@ if (parameters.get('fixture') === 'foundations' && parameters.get('ssr') === '1'
   render(<StatsGrids />, app);
 } else if (location.pathname === '/container-layout') {
   render(<ContainerLayouts />, app);
+} else if (location.pathname === '/shop') {
+  render(<ShopParts />, app);
 } else if (location.pathname === '/shell') {
   document.body.style.padding = '0';
   render(<ShellExamples />, app);

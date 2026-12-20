@@ -20,8 +20,179 @@
   }
 }
 
+/* With a layout: `title`, `search`, the panel with the fields and the actions, then `active`. */
+.ns-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ns-space-4);
+}
+.ns-filter-form[data-variant='card'] {
+  padding: var(--ns-component-card-padding, var(--ns-space-5) var(--ns-space-6));
+}
+.ns-filter-form > [data-part='title'] {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.ns-filter-form > [data-part='title'],
+.ns-filter-form__header {
+  color: var(--ns-fg);
+  font-size: var(--ns-text-base);
+  font-weight: var(--ns-weight-strong, 600);
+  line-height: 1.4;
+}
+.ns-filter-form__search {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+.ns-btn.ns-filter-form__toggle,
+.ns-filter-form__header {
+  display: none;
+}
+.ns-filter-form__panel {
+  display: contents;
+}
+.ns-filter-form .ns-filter-form__body {
+  display: contents;
+}
+.ns-filter-form__body > * {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+/* A box or a switch keeps its width and stands in the middle of the row of controls. */
+.ns-filter-form__body > .ns-choice {
+  flex: none;
+  align-items: center;
+  min-block-size: var(--ns-control-height, 2.25rem);
+}
+.ns-filter-form .ns-filter-form__actions {
+  flex: none;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+  padding: 0;
+}
+.ns-filter-form__active {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ns-space-2) var(--ns-space-3);
+}
+.ns-filter-form__chip {
+  position: relative;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ns-radius-badge, var(--ns-radius-sm));
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+/* The pointer target is taller than the label. */
+.ns-filter-form__chip::after {
+  position: absolute;
+  inset: calc(var(--ns-space-1) * -1);
+  content: '';
+}
+.ns-filter-form__chip [data-part='label'] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-1-5);
+}
+.ns-filter-form__chip:hover .ns-badge {
+  color: var(--ns-fg);
+}
+.ns-filter-form__clear {
+  color: var(--ns-fg);
+  font-size: var(--ns-text-sm);
+  font-weight: var(--ns-weight-medium, 500);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.ns-filter-form :is(.ns-filter-form__chip, .ns-filter-form__clear):focus-visible {
+  outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+  outline-offset: var(--ns-focus-ring-offset, 2px);
+}
+
+.ns-filter-form[data-layout='stacked'] {
+  display: grid;
+  align-content: start;
+  align-items: stretch;
+}
+.ns-filter-form[data-layout='stacked'] .ns-filter-form__body {
+  display: grid;
+  padding: 0;
+}
+.ns-filter-form[data-layout='stacked'] .ns-filter-form__body > .ns-choice {
+  min-block-size: 0;
+}
+
+/* The open sheet. It keeps its place when the phone turns. */
+.ns-filter-form__panel:popover-open {
+  position: fixed;
+  inset: auto 0 0;
+  display: grid;
+  gap: var(--ns-space-4);
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: 85dvh;
+  margin: 0;
+  padding: var(--ns-space-4) var(--ns-space-4) calc(var(--ns-space-4) +
+    env(safe-area-inset-bottom));
+  overflow: auto;
+  border: 0;
+  border-block-start: var(--ns-border-width) solid var(--ns-border);
+  border-radius: var(--ns-radius-dialog, var(--ns-radius-xl)) var(--ns-radius-dialog,
+    var(--ns-radius-xl)) 0 0;
+  background: var(--ns-card);
+  color: var(--ns-card-fg);
+
+  &::backdrop {
+    background: var(--ns-overlay, color-mix(in srgb, var(--ns-gray-12) 55%, transparent));
+  }
+  & > .ns-filter-form__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-inline-end: calc(var(--ns-space-2) * -1);
+  }
+  & > .ns-filter-form__body {
+    display: grid;
+    padding: 0;
+  }
+  & > .ns-filter-form__actions {
+    margin: 0;
+  }
+  & > .ns-filter-form__actions > .ns-btn {
+    flex: 1;
+  }
+}
+
+/* On a phone the search and the filters in use stay, the fields open as a sheet. */
+@media (max-width: 640px) {
+  .ns-filter-form,
+  .ns-filter-form[data-layout='stacked'] {
+    display: flex;
+    align-items: center;
+    gap: var(--ns-space-3);
+  }
+  .ns-filter-form[data-variant='card'] {
+    padding: var(--ns-space-4);
+  }
+  .ns-filter-form > [data-part='title'],
+  .ns-filter-form__panel:not(:popover-open) {
+    display: none;
+  }
+  .ns-btn.ns-filter-form__toggle {
+    display: inline-flex;
+  }
+}
+
 /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) [data-scope='filter-form'][data-part='root'] {
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) .ns-card[data-scope='filter-form'] {
   border-radius: var(--ns-radius-card);
   border-color: var(--ns-card-border);
   border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);

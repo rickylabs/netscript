@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add four parts for lists and records: `ProductCard` (picture, name and price in one link), `Price`
+  (an amount, a lowest amount or a range in the format of a language), `Quantity` (a number with one
+  button less and one more) and `Facts` (labels with their values in rows).
+- `Quantity` works without JavaScript. With `mode='submit'` each button sends the form with the new
+  number, otherwise it is a number field and its buttons appear in the browser.
+- `FilterForm`: `layout` puts the filters in one row above a list or in a column beside it. On a phone
+  they open as a sheet from a button that shows the number of filters in use. `search` and `active`
+  stay visible there, and `FilterForm.Active` with `FilterForm.Chip` lists the filters in use. A form
+  without `layout` does not change.
+- `IconButton`: `size` sets the same heights as the other controls, and each size reacts on at least
+  44 px with touch. `done` shows a check and announces `doneLabel` after an action such as copying.
+  `useDone` ends this state after two seconds.
+- `Button` has the corners of its theme at every size. Small and large buttons had fixed ones. An icon
+  alone in a button has the icon size of the theme and stands in the middle.
 - Add `ActionBar`, a bar with the actions of a page or a selection. It floats above the content or
   stands in its row.
 - `StatsGrid.Card`: `change` writes the value of the change next to its arrow, `deltaTone` sets its

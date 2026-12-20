@@ -48,7 +48,9 @@ export const PAYLOAD_BUDGETS = {
   //   titles below the marks, calendar that fills its box, figures that fit their tile, a sidebar
   //   that keeps the place of its mark, the current page in the colors of the theme and a floating
   //   top bar: measured 404,936 -> 413,598 raw and 57,506 gzip.
-  componentCss: { raw: 414_000, gzip: 57_600 },
+  // + #3070 shop parts (product-card, price, quantity, facts) and the filters above a list with their
+  //   sheet on a phone (filter-form): measured 413,598 -> 423,875 raw and 57,506 -> 59,521 gzip.
+  componentCss: { raw: 424_000, gzip: 59_600 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -58,7 +60,9 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 figure change and tone (stats-grid): measured 36,505 raw / 6,120 gzip.
   // + #3070 formatted stylesheets and figures that fit their tile (stats-grid): measured
   //   38,004 raw / 6,653 gzip.
-  blocksCss: { raw: 39_000, gzip: 6_700 },
+  // + #3070 filters above a list with their sheet on a phone (filter-form): measured 42,356 raw /
+  //   7,510 gzip.
+  blocksCss: { raw: 43_000, gzip: 7_600 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)

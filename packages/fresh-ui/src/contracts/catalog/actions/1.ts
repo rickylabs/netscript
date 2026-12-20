@@ -267,6 +267,14 @@ export const actions_1: readonly ComponentContract[] = [
       'glyph': {
         'kind': 'slot',
       },
+      'done': {
+        'kind': 'boolean',
+        'description': 'The action has finished: the check replaces the icon.',
+      },
+      'doneLabel': {
+        'kind': 'text',
+        'description': 'Text for screen readers once the action has finished.',
+      },
     },
     'parts': [
       {
@@ -279,6 +287,10 @@ export const actions_1: readonly ComponentContract[] = [
       {
         'name': 'spinner',
         'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
+        'name': 'status',
+        'when': 'done is set',
       },
       {
         'name': 'state-layer',
@@ -306,11 +318,6 @@ export const actions_1: readonly ComponentContract[] = [
           'xs',
           'sm',
           'md',
-          'lg',
-        ],
-        'plannedValues': [
-          'xs',
-          'sm',
           'lg',
         ],
       },

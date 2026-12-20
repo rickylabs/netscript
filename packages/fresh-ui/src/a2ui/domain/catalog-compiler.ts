@@ -66,6 +66,7 @@ const RESERVED_A2UI_WIRE_PROPS = new Set([
 const HOST_COMPONENTS = new Set([
   'a2ui-surface',
   'chips-input',
+  'facts',
   'flow-diagram',
   'key-value-editor',
   'mcp-app-frame',
@@ -82,8 +83,11 @@ const HOST_COMPONENTS = new Set([
   'notification-snooze-time-field',
   'notification-tabs',
   'notification-toast',
+  'price',
+  'product-card',
   'push-device-list',
   'push-permission-banner',
+  'quantity',
   'secret-field',
   'tool-approval-card',
 ]);

@@ -1,0 +1,76 @@
+.ns-quantity {
+  --ns-quantity-size: var(--ns-control-height, 2.25rem);
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: stretch;
+  /* The width stays the same when the two buttons appear. */
+  inline-size: calc(var(--ns-quantity-size) * 3.25);
+  block-size: var(--ns-quantity-size);
+  overflow: hidden;
+  border: var(--ns-border-width) solid var(--ns-input-border);
+  border-radius: var(--ns-radius-input);
+  background: var(--ns-card);
+  color: var(--ns-fg);
+}
+.ns-quantity[data-size='sm'] {
+  --ns-quantity-size: var(--ns-control-height-sm, 2rem);
+}
+.ns-quantity[data-size='lg'] {
+  --ns-quantity-size: var(--ns-control-height-lg, 2.75rem);
+}
+.ns-quantity > [data-part='value'] {
+  flex: 1;
+  align-self: center;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ns-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ns-quantity > input {
+  block-size: 100%;
+}
+/* The two buttons replace the small arrows of the browser. */
+.ns-quantity:has(> .ns-btn) > input {
+  appearance: textfield;
+}
+.ns-quantity:has(> .ns-btn) > input::-webkit-inner-spin-button,
+.ns-quantity:has(> .ns-btn) > input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+.ns-quantity > .ns-btn[data-size] {
+  flex: none;
+  inline-size: var(--ns-quantity-size);
+  block-size: auto;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+}
+/* The frame shows the focus of the number, each button shows its own inside the frame. */
+.ns-quantity:has(> input:focus-visible) {
+  outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+  outline-offset: var(--ns-focus-ring-offset, 2px);
+}
+.ns-quantity > input:focus {
+  outline: none;
+}
+.ns-quantity > .ns-btn:focus-visible {
+  outline-offset: -2px;
+}
+.ns-quantity[data-disabled='true'] {
+  border-color: var(--ns-border);
+  background: var(--ns-muted);
+  color: var(--ns-muted-fg);
+}
+.ns-quantity:has(> input:user-invalid) {
+  border-color: var(--ns-destructive);
+}

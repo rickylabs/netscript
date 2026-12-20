@@ -1,0 +1,58 @@
+.ns-product-card {
+  container-type: inline-size;
+  display: grid;
+  align-content: start;
+  gap: var(--ns-space-3);
+  color: var(--ns-fg);
+  font-size: var(--ns-text-sm);
+  line-height: 1.4;
+  text-decoration: none;
+}
+.ns-product-card:focus-visible {
+  outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+  outline-offset: var(--ns-focus-ring-offset, 2px);
+}
+.ns-product-card__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ns-space-1) var(--ns-space-4);
+}
+.ns-product-card [data-part='name'] {
+  font-weight: var(--ns-weight-strong, 500);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.ns-product-card:hover [data-part='name'] {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+.ns-product-card [data-part='detail'] {
+  grid-column: 1 / -1;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-small, var(--ns-text-xs));
+}
+/* In a narrow card the price stands below the name. */
+@container (width < 15rem) {
+  .ns-product-card__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ns-product-picture {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: var(--ns-product-ratio, 4 / 5);
+  border-radius: var(--ns-radius-card);
+  background: var(--ns-muted);
+}
+.ns-product-picture > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) .ns-product-card {
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+}

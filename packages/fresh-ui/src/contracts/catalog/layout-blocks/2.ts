@@ -77,6 +77,37 @@ export const layout_blocks_2: readonly ComponentContract[] = [
           'inline',
           'stacked',
         ],
+        'description':
+          'One row above a list, or a column beside it. Both fold into a sheet on a phone. Without it, the form is a plain card.',
+      },
+      'variant': {
+        'kind': 'enum',
+        'values': [
+          'card',
+          'plain',
+        ],
+        'default': 'card',
+        'description': 'With a layout: in a card, or directly on the page.',
+      },
+      'title': {
+        'kind': 'text',
+        'default': 'Filters',
+      },
+      'search': {
+        'kind': 'slot',
+        'description': 'A search field that stays visible on a phone.',
+      },
+      'active': {
+        'kind': 'slot',
+        'description': 'FilterForm.Active with the filters in use.',
+      },
+      'count': {
+        'kind': 'number',
+        'description': 'Number of filters in use, on the button of a phone.',
+      },
+      'closeLabel': {
+        'kind': 'text',
+        'default': 'Close filters',
       },
     },
     'parts': [
@@ -84,11 +115,35 @@ export const layout_blocks_2: readonly ComponentContract[] = [
         'name': 'root',
       },
       {
+        'name': 'title',
+        'when': 'with a layout',
+      },
+      {
+        'name': 'search',
+        'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
+        'name': 'panel',
+        'when': 'with a layout',
+      },
+      {
+        'name': 'header',
+        'when': 'with a layout',
+      },
+      {
         'name': 'body',
         'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
         'name': 'actions',
+        'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
+        'name': 'active',
+        'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
+        'name': 'chip',
         'when': 'when the corresponding content or subcomponent is supplied',
       },
     ],
@@ -99,10 +154,26 @@ export const layout_blocks_2: readonly ComponentContract[] = [
           'stacked',
         ],
       },
+      'data-variant': {
+        'values': [
+          'card',
+          'plain',
+        ],
+        'default': 'card',
+      },
     },
     'booleans': [],
-    'slots': [],
-    'apg': 'native buttons and links',
+    'slots': [
+      {
+        'name': 'search',
+        'part': 'search',
+      },
+      {
+        'name': 'active',
+        'part': 'active',
+      },
+    ],
+    'apg': 'native form, buttons and links; the panel is a native popover on a phone',
     'keyboard': [
       {
         'key': 'Tab/Shift+Tab',
@@ -112,9 +183,17 @@ export const layout_blocks_2: readonly ComponentContract[] = [
         'key': 'Enter/Space',
         'action': 'Activate focused button; links use Enter',
       },
+      {
+        'key': 'Escape',
+        'action': 'Close the sheet',
+      },
     ],
     'tokenRoles': [
       'space/stack/gap',
+      'radius/card',
+      'surface/overlay',
+      'surface/card',
+      'text/fg',
     ],
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',
