@@ -1,0 +1,182 @@
+/* NetScript: a layer has an edge and a shadow, and no sides. Surfaces inside a layer are raised again. */
+:is([data-scope='popover'], [data-scope='dialog'], [data-scope='alert-dialog'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='context-menu'])[data-part='content'] {
+  --ns-raise: 1;
+  border: var(--ns-border-width) solid var(--ns-border-hover);
+  background: var(--ns-surface-raised);
+  color: var(--ns-fg);
+  box-shadow: var(--ns-shadow-md);
+}
+
+[data-scope='popover'][data-part='content']:not([role='menu']) {
+  max-inline-size: min(320px, calc(100vw - var(--ns-space-4)));
+  padding: var(--ns-card-padding) var(--ns-space-5) calc(var(--ns-card-padding) +
+    var(--ns-space-1));
+}
+
+[data-scope='popover'][data-part='title'] {
+  margin: 0;
+  font-size: var(--ns-text-heading);
+  font-weight: var(--ns-weight-heading);
+  line-height: var(--ns-leading-heading);
+  letter-spacing: var(--ns-tracking-heading);
+}
+
+:is([data-scope='popover'], [data-scope='dialog'])[data-part='description'] {
+  margin: 0;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+}
+
+[data-scope='popover'][data-part='title'] + [data-part='description'] {
+  margin-block-start: var(--ns-space-1);
+}
+
+[data-scope='popover'][data-part='description'] + * {
+  margin-block-start: var(--ns-space-4);
+}
+
+/* Menu */
+:is([data-scope='popover'], [data-scope='menubar'], [data-scope='context-menu'])[data-part='content'][role='menu'] {
+  padding: var(--ns-space-1-5) 0;
+}
+
+[data-scope='popover'][data-part='item'] {
+  display: flex;
+  align-items: center;
+  gap: var(--ns-control-gap);
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 0 var(--ns-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--ns-fg);
+  font-family: var(--ns-font-sans);
+  font-size: var(--ns-text-body);
+  font-weight: var(--ns-weight-body);
+  line-height: var(--ns-leading-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+[data-scope='popover'][data-part='item']:is(:focus-visible, :enabled:hover) {
+  background: var(--ns-hover);
+}
+
+[data-scope='popover'][data-part='item']:focus-visible {
+  outline: var(--ns-focus-ring-width) solid var(--ns-ring);
+  outline-offset: calc(0px - var(--ns-focus-ring-width) - var(--ns-focus-ring-offset));
+}
+
+[data-scope='popover'][data-part='item'] svg[data-scope='icon'] {
+  flex: none;
+  width: var(--ns-size-icon-md);
+  height: var(--ns-size-icon-md);
+  color: var(--ns-muted-fg);
+}
+
+[data-scope='popover'][data-part='item'] kbd {
+  margin-inline-start: auto;
+  color: var(--ns-depth-subtle);
+  font-family: var(--ns-font-mono);
+  font-size: var(--ns-text-2xs);
+  line-height: var(--ns-leading-caption);
+  letter-spacing: -0.01em;
+  font-variant-ligatures: none;
+}
+
+[data-scope='popover'][data-part='item'][data-intent='destructive'],
+[data-scope='popover'][data-part='item'][data-intent='destructive'] svg[data-scope='icon'] {
+  color: var(--ns-destructive-text);
+}
+
+[data-scope='popover'][data-part='item']:disabled {
+  color: var(--ns-state-disabled-fg);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+[data-scope='popover'][data-part='item']:disabled svg[data-scope='icon'] {
+  color: var(--ns-depth-faint);
+}
+
+[data-scope='popover'][data-part='separator'] {
+  margin: var(--ns-space-1-5) 0;
+  border: 0;
+  border-block-start: var(--ns-border-width) solid var(--ns-border);
+}
+
+/* A finger gets 44px. The surface of the row keeps its height. */
+@media (pointer: coarse) {
+  [data-scope='popover'][data-part='item'] {
+    min-block-size: var(--ns-control-height);
+    border-block: 2px solid transparent;
+    background-clip: padding-box;
+  }
+}
+
+/* Tooltip */
+[data-scope='tooltip'][data-part='content'] {
+  padding: var(--ns-space-1-5) var(--ns-space-3);
+  border: 0;
+  background: var(--ns-tooltip-bg);
+  color: var(--ns-tooltip-fg);
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
+}
+
+[data-scope='tooltip'][data-part='content']:popover-open:has(> kbd) {
+  display: flex;
+  align-items: center;
+  gap: var(--ns-control-gap);
+}
+
+[data-scope='tooltip'][data-part='content'] kbd {
+  color: var(--ns-tooltip-muted);
+  font-family: var(--ns-font-mono);
+  font-size: var(--ns-text-2xs);
+  line-height: var(--ns-leading-caption);
+  letter-spacing: -0.01em;
+  font-variant-ligatures: none;
+}
+
+/* Dialog */
+[data-scope='dialog'][data-part='content'] {
+  inline-size: 480px;
+  max-inline-size: calc(100vw - var(--ns-space-8));
+  padding: var(--ns-space-6);
+}
+
+[data-scope='dialog'][data-part='content']::backdrop {
+  background: var(--ns-overlay);
+}
+
+[data-scope='dialog'][data-part='title'] {
+  margin: 0;
+  font-size: var(--ns-prose-h4-size);
+  font-weight: var(--ns-weight-heading);
+  line-height: var(--ns-prose-h4-line);
+  letter-spacing: -0.012em;
+}
+
+[data-scope='dialog'][data-part='title'] + [data-part='description'] {
+  margin-block-start: var(--ns-space-3-5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-scope='popover'], [data-scope='tooltip'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='context-menu'])[data-part='content']:popover-open {
+    animation: ns-layer-open var(--ns-motion-duration-enter) var(--ns-motion-easing-enter);
+  }
+}
+
+@keyframes ns-layer-open {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  :is([data-scope='popover'], [data-scope='tooltip'], [data-scope='dialog'], [data-scope='alert-dialog'], [data-scope='menubar'], [data-scope='hover-card'], [data-scope='context-menu'])[data-part='content'] {
+    border: 2px solid CanvasText;
+  }
+}

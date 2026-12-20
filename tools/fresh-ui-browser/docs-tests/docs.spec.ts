@@ -988,6 +988,7 @@ test('style policy negative contracts reject literal, named and aliased colours'
       '.x{lighting-color:red}',
       '.x{-webkit-text-fill-color:red}',
       '.x{text-emphasis-color:red}',
+      '.x{color:tan}',
     ]
   ) {
     const findings = await page.evaluate(analyzeStylePolicy, [...layers, {
@@ -997,6 +998,14 @@ test('style policy negative contracts reject literal, named and aliased colours'
     }]);
     expect(findings.some((f) => f.kind === 'raw-colour')).toBe(true);
   }
+  // `tan` is a color name, and `tan()` is a function.
+  expect(
+    await page.evaluate(analyzeStylePolicy, [...layers, {
+      path: 'styles/control.css',
+      kind: 'css' as const,
+      source: '.x{--scale:tan(atan2(1px,2px))}',
+    }]),
+  ).toEqual([]);
   for (
     const source of [
       '.x{color:var(--ns-studio-signal-brand)}',

@@ -10,6 +10,7 @@ import { createBuilder } from 'vite';
 import { pageAddress } from '../content/links.ts';
 import { APP_ROOT, writeSite } from './app.ts';
 import { requestPage, stopProcess } from './built-server.ts';
+import { assertPageWeight, gzipSize, kilobytes, weighPage } from './page-weight.ts';
 
 const OUTPUT_DIR = join(APP_ROOT, '.output');
 const DIST_DIR = join(APP_ROOT, 'dist');
@@ -27,12 +28,24 @@ await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
 const keys = new Set(['', ...site.pages.map((page) => page.key)]);
 await savePages([...keys]);
 
+const heaviest = { scripts: 0, styles: 0, fonts: 0 };
+for (const key of keys) {
+  const page = join(key, 'index.html');
+  const weight = await weighPage(DIST_DIR, page, site.baseUrl);
+  assertPageWeight(page, weight);
+  for (const part of ['scripts', 'styles', 'fonts'] as const) {
+    heaviest[part] = Math.max(heaviest[part], weight[part]);
+  }
+}
+
 const html = await measure(DIST_DIR, /\.html$/);
 const scripts = await measure(DIST_DIR, /\.js$/);
 const styles = await measure(DIST_DIR, /\.css$/);
 console.log(
   `Built ${keys.size} HTML files in ${((performance.now() - started) / 1000).toFixed(1)} s.\n` +
-    `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}`,
+    `  HTML ${html}\n  Scripts ${scripts}\n  Styles ${styles}\n` +
+    `  The most that one page loads: ${kilobytes(heaviest.scripts)} of scripts and ` +
+    `${kilobytes(heaviest.styles)} of styles with gzip, ${kilobytes(heaviest.fonts)} of fonts`,
 );
 
 /** Request each page from the built server and write its HTML. */
@@ -102,11 +115,10 @@ async function measure(directory: string, name: RegExp): Promise<string> {
   for (const path of await listFiles(directory)) {
     if (!name.test(path)) continue;
     const content = await Deno.readFile(path);
-    const gzip = new Blob([content]).stream().pipeThrough(new CompressionStream('gzip'));
     bytes += content.length;
-    compressed += (await new Response(gzip).arrayBuffer()).byteLength;
+    compressed += await gzipSize(content);
   }
-  return `${(bytes / 1024).toFixed(1)} KB, ${(compressed / 1024).toFixed(1)} KB with gzip`;
+  return `${kilobytes(bytes)}, ${kilobytes(compressed)} with gzip`;
 }
 
 async function listFiles(directory: string): Promise<string[]> {
