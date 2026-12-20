@@ -10,13 +10,13 @@ Generated summary of the `routing` section in [`harness.config.json`](../../../h
   Sol (latest `gpt-*-sol`).
 - `complex_builder`: Opus (latest `claude-opus-*`), then Neon (`gemini-4-neon`), then Sol (latest
   `gpt-*-sol`).
-- `design`: Opus (latest `claude-opus-*`), then Astra (`gpt-6.2-astra`).
+- `design`: Opus (latest `claude-opus-*`), then Astra (`gpt-6.3-astra`).
 - `standard_builder`: Sol (latest `gpt-*-sol`).
 - `complex_reviewer`: Neon (`gemini-4-neon`), then Opus (latest `claude-opus-*`), then Sol (latest
   `gpt-*-sol`).
-- `iterative_reviewer`: Hydrogen (`gemini-4-hydrogen`), then Sonnet (latest `claude-sonnet-*`).
+- `iterative_reviewer`: Helium (`gemini-helium`), then Sonnet (latest `claude-sonnet-*`).
 - `architecture_reviewer`: Carbon (`gemini-4-carbon`), then Fable (latest `claude-fable-*`), then
-  Astra (`gpt-6.2-astra`).
+  Astra (`gpt-6.3-astra`).
 
 **Tasks** (chosen explicitly, else the first task whose labels match the issue, else `default`)
 
@@ -37,7 +37,7 @@ Generated summary of the `routing` section in [`harness.config.json`](../../../h
 - Iteration: only `iterative_reviewer` iterates, always after a non-iterative review, for at most 3
   rounds.
 - Escalation: at 5 total review rounds, notify the owner and propose a wrap-up.
-- Never block a PR solely on Hydrogen.
+- Never block a PR solely on Helium.
 
 **Subscriptions** (in this order; serving provider, quota and pace are discovered live)
 
