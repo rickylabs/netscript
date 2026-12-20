@@ -297,7 +297,8 @@ and original Figma style metadata; CSS emits `italic` and Figma output retains
 `tokens/netscript.tokens.json`, written by hand, and its contrast pairs are in
 `tokens/netscript-contrast.json`. `scripts/netscript-theme.ts` builds the theme with the same
 resolver and formats as the other themes. `tokens:build` writes `registry/theme/presets/netscript.css`
-and `netscript.json`, and `tokens:check` fails when they are old or when a pair is below its minimum.
+and `netscript.json`. `tokens:check` fails when they are old, and `tokens:validate` fails when a pair
+is below its minimum.
 
 The theme has no entry in `TOKEN_PRESETS`, so `/create/`, `ui:theme` and the lists of themes do not
 offer it. Its registry items `theme-netscript` and `style-netscript` have no `meta.netscript`, like
