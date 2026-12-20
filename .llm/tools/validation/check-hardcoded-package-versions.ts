@@ -2091,16 +2091,16 @@ function isStatementColonBeforeBlock(
     if (labelIdx === 0) return false;
     const beforeLabel = tokens[labelIdx - 1]!;
     if (beforeColon.text === 'default') {
-      if (
-        beforeLabel.kind === 'punct' &&
-        (beforeLabel.text === '.' || beforeLabel.text === '?.' || beforeLabel.text === ',')
-      ) {
-        return false;
-      }
+      if (beforeLabel.kind === 'punct' && beforeLabel.text === ',') return false;
       if (beforeLabel.kind === 'punct' && beforeLabel.text === '{') {
         return !isObjectLiteralOpen(tokens, labelIdx - 1, prefixCasts, matchIndex);
       }
-      return true;
+      if (
+        !(beforeLabel.kind === 'punct' &&
+          (beforeLabel.text === '.' || beforeLabel.text === '?.'))
+      ) {
+        return true;
+      }
     }
     if (
       beforeLabel.kind === 'punct' &&
@@ -2150,7 +2150,10 @@ function isStatementColonBeforeBlock(
     } else if (
       tok.kind === 'ident' && tok.text === 'case' && ternaryDepth === 0 && cursor < colonIdx - 1
     ) {
-      if (cursor === 0 || tokens[cursor - 1]!.text !== '.') {
+      if (
+        cursor === 0 ||
+        (tokens[cursor - 1]!.text !== '.' && tokens[cursor - 1]!.text !== '?.')
+      ) {
         return true;
       }
     }
