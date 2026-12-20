@@ -114,7 +114,7 @@ export class GuidanceIndex {
   /** Return bounded ordered guidance for a natural-language intent. */
   find(intent: string): GuidanceResult {
     const normalizedIntent = guidanceOneLine(intent).toLocaleLowerCase();
-    const concepts = this.#useRouteHints ? activatedGuidanceConcepts(normalizedIntent) : [];
+    const concepts = activatedGuidanceConcepts(normalizedIntent);
     const component = componentGuidance(this.#sections, intent, concepts.length > 0);
     if (component) return component;
     // A concept's expansion obeys the same content-term rule as the intent: stop words such as
@@ -132,7 +132,7 @@ export class GuidanceIndex {
     ).filter((entry): entry is RankedGuidanceSection => entry !== undefined);
     this.#applyLinkBoosts(ranked);
     if (concepts.length === 0) this.#applyPageContext(ranked);
-    orderGuidanceSections(ranked, concepts);
+    orderGuidanceSections(ranked, this.#useRouteHints ? concepts : []);
     const top = ranked[0];
 
     if (top === undefined) {

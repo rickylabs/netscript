@@ -2,22 +2,51 @@
  * Evaluate how well a coding agent finds answers in one or two Markdown documentation folders.
  *
  * Usage:
- *   deno task docs:agent-eval --old <dir> [--new <dir>] [--questions <dir|file>] [--group <n>] [--json]
+ *   deno task docs:agent-eval --old <dir> [--new <dir>] [--questions <dir|file>] [--group <n>] [--measure 1|2|1,2] [--json]
+ *   deno task docs:agent-eval --counts-only --old <dir> [--new <dir>] --questions <private-dir> [--json]
  *   deno task docs:agent-eval --measure 3 | --measure 4
  *
  * Measures 1 (right page) and 2 (answer in reach, with token counts) run offline through the MCP
- * server and FilesystemDocsCorpus. Both folders are measured with route hints off, and the old
- * folder is measured once more with route hints on. Measures 3 (model answers) and 4 (tasks) define
- * their data types and options here and report that they are not available yet.
+ * server and one immutable FilesystemDocsCorpus snapshot per folder. Both folders are measured with
+ * heading route hints off, and the old folder is measured once more with route hints on.
+ *
+ * Main answer-in-reach calls get_doc for the first result, then the second result (skipping the
+ * second call when both results name the same page). A second metric (`twoPages`) fetches the first
+ * two distinct pages across all recommendations.
+ *
+ * Measures 3 (model answers) and 4 (tasks) define their data types and options here and report that
+ * they are not available yet.
  */
 import { join, resolve } from '@std/path';
 import { createDocsFlows } from '../src/application/docs/docs-flows.ts';
 import { createMcpServer } from '../src/application/runner/mcp-server.ts';
 import type { DocRetrievalResult } from '../src/domain/docs/doc-retrieval-contract.ts';
-import { type DocsCorpusPort, normalizeDocsSlug } from '../src/domain/docs/docs-corpus-port.ts';
+import {
+  type DocsCorpusPort,
+  type DocsDocument,
+  normalizeDocsSlug,
+} from '../src/domain/docs/docs-corpus-port.ts';
 import type { GuidanceResult } from '../src/domain/docs/guidance-contract.ts';
-import { FilesystemDocsCorpus } from '../src/infrastructure/filesystem-docs-corpus.ts';
+import { GuidanceIndex } from '../src/domain/docs/guidance-index.ts';
+import {
+  FilesystemDocsCorpus,
+  rankDocument,
+  tokenize,
+} from '../src/infrastructure/filesystem-docs-corpus.ts';
 import { tokens } from './doc-retrieval.ts';
+
+/** Revision identifier of this scorer recorded in baseline.json and reports. */
+export const AGENT_EVAL_SCORER_VERSION = '2';
+
+/** Explicit description of what `tokens` counts on every question. */
+export const AGENT_EVAL_TOKEN_SCOPE =
+  'Lexical token proxy over JSON-serialized structuredContent of find_guidance plus each get_doc response (or error payload when get_doc fails).';
+
+/**
+ * One required fact entry: either a single exact string (symbol, command, option, code, value)
+ * or a non-empty list of prose equivalents of which any one is enough.
+ */
+export type DocFact = string | readonly string[];
 
 /** One benchmark question shared by open and held-out sets. */
 export interface DocQuestion {
@@ -31,8 +60,8 @@ export interface DocQuestion {
     readonly old: readonly string[];
     readonly new: readonly string[];
   };
-  /** Strings that an answer needs: a symbol, a command, an option, an error code, a value. */
-  readonly facts: readonly string[];
+  /** Required facts: exact strings or lists of prose equivalents of which one suffices. */
+  readonly facts: readonly DocFact[];
   /** Names that a correct answer for the release does not contain. */
   readonly removed: readonly string[];
   /** The answer contains code that has to compile on `next`. */
@@ -46,25 +75,43 @@ export interface QuestionRetrievalResult {
   readonly api: 'same' | 'changed';
   readonly expectedPages: readonly string[];
   readonly topThreePages: readonly string[];
-  readonly rightPage: boolean;
+  /** Null when the corpus side has no expected page for this question (unavailable). */
+  readonly rightPage: boolean | null;
+  /** Pages fetched by the main metric (from positions 1 and 2 only, deduplicated if same page). */
   readonly fetchedPages: readonly string[];
   readonly factsTotal: number;
   readonly factsFound: number;
-  readonly missingFacts: readonly string[];
-  /** Null when `facts` is empty (for `changed` questions before the group starts). */
+  readonly missingFacts: readonly DocFact[];
+  /** Null when measure 2 was not run or `facts` is empty. */
   readonly answerInReach: boolean | null;
   readonly tokens: number;
+  /** Pages fetched by the secondary `twoPages` metric (first two distinct pages across all results). */
+  readonly twoPagesFetchedPages: readonly string[];
+  /** Null when measure 2 was not run or `facts` is empty. */
+  readonly twoPagesAnswerInReach: boolean | null;
+  readonly twoPagesTokens: number;
+  readonly failedDocFetches: number;
 }
 
 /** Aggregate summary over one cohort of questions. */
 export interface RetrievalCohortSummary {
   readonly questions: number;
+  /** Questions that have at least one expected page on this side (denominator for rightPageRate). */
+  readonly comparableQuestions: number;
+  /** Questions with no expected page on this side (not counted as missed). */
+  readonly unavailableQuestions: number;
   readonly rightPageHits: number;
   readonly rightPageRate: number;
   readonly reachEvaluated: number;
+  /** Main metric: get_doc on positions 1 and 2 only (skipping position 2 when same slug as 1). */
   readonly answerInReachHits: number;
   readonly answerInReachRate: number;
   readonly medianTokens: number;
+  /** Secondary metric: get_doc on the first two distinct pages across all recommendations. */
+  readonly twoPagesAnswerInReachHits: number;
+  readonly twoPagesAnswerInReachRate: number;
+  readonly twoPagesMedianTokens: number;
+  readonly failedDocFetches: number;
 }
 
 /** Per-group retrieval breakdown. */
@@ -75,16 +122,39 @@ export interface GroupRetrievalSummary {
   readonly changed: RetrievalCohortSummary;
 }
 
-/** Complete measure 1 and 2 result for one corpus configuration. */
+/** Complete measure 1 and 2 result for one corpus configuration (public mode). */
 export interface CorpusEvalResult {
   readonly root: string;
   readonly side: 'old' | 'new';
   readonly useRouteHints: boolean;
+  readonly measures: readonly (1 | 2)[];
   readonly all: RetrievalCohortSummary;
   readonly same: RetrievalCohortSummary;
   readonly changed: RetrievalCohortSummary;
   readonly byGroup: readonly GroupRetrievalSummary[];
   readonly rows: readonly QuestionRetrievalResult[];
+}
+
+/** Sanitized counts-only result for private (held-out) question sets: no paths, IDs, facts, or rows. */
+export interface CountsOnlyCorpusEvalResult {
+  readonly side: 'old' | 'new';
+  readonly useRouteHints: boolean;
+  readonly measures: readonly (1 | 2)[];
+  readonly all: RetrievalCohortSummary;
+  readonly same: RetrievalCohortSummary;
+  readonly changed: RetrievalCohortSummary;
+  readonly byGroup: readonly GroupRetrievalSummary[];
+}
+
+/** Counts-only output emitted for private held-out runs. */
+export interface CountsOnlyAgentEvalReport {
+  readonly schemaVersion: 2;
+  readonly scorerVersion: string;
+  readonly tokenScope: string;
+  readonly questionCount: number;
+  readonly oldWithoutHints?: CountsOnlyCorpusEvalResult;
+  readonly oldWithHints?: CountsOnlyCorpusEvalResult;
+  readonly newWithoutHints?: CountsOnlyCorpusEvalResult;
 }
 
 /** Measure 3 (model answer) data format. Execution is not available yet. */
@@ -199,14 +269,21 @@ export const AGENT_TASKS: readonly AgentTaskDefinition[] = Object.freeze([
   },
 ]);
 
-/** Combined output of `deno task docs:agent-eval`. */
+/** Combined output of `deno task docs:agent-eval` (public mode). */
 export interface AgentEvalReport {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: 2;
+  readonly scorerVersion: string;
+  readonly tokenScope: string;
   readonly questionsSource: string;
   readonly questionCount: number;
   readonly oldWithoutHints?: CorpusEvalResult;
   readonly oldWithHints?: CorpusEvalResult;
   readonly newWithoutHints?: CorpusEvalResult;
+}
+
+/** Deterministic code-point string comparator (independent of host locale). */
+export function compareCodePoints(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 /** Normalize a page path or slug for anchor-free comparison. */
@@ -228,7 +305,145 @@ export function median(values: readonly number[]): number {
   return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
 }
 
-/** Load and validate question files from a directory or a single JSON file. */
+const WORD_CHAR_START = /^[\p{L}\p{N}_]/u;
+const WORD_CHAR_END = /[\p{L}\p{N}_]$/u;
+const PROSE_PHRASE = /^[a-z][a-z /'-]* [a-z /'-]*[a-z]$/;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Match a single fact string in `haystack` with token boundaries for identifiers and values while
+ * preserving literal punctuation in commands, flags, paths, and method calls.
+ */
+export function singleFactMatches(haystack: string, fact: string): boolean {
+  const trimmed = fact.trim();
+  if (!trimmed) return false;
+
+  // Multi-word all-lowercase prose equivalents (e.g. "static site") match case-insensitively across
+  // wrapped whitespace; symbols, commands, flags, paths, and codes stay strictly case-sensitive.
+  const caseInsensitive = PROSE_PHRASE.test(trimmed);
+  const body = escapeRegExp(trimmed).replace(/ +/g, '\\s+');
+
+  let prefix = '';
+  if (WORD_CHAR_START.test(trimmed)) {
+    prefix = '(?<![\\p{L}\\p{N}_])';
+  } else if (trimmed.startsWith('-')) {
+    prefix = '(?<![\\p{L}\\p{N}_-])';
+  } else if (trimmed.startsWith('/')) {
+    prefix = '(?<![\\p{L}\\p{N}_/])';
+  } else if (trimmed.startsWith('@')) {
+    prefix = '(?<![\\p{L}\\p{N}_@])';
+  }
+
+  let suffix = '';
+  if (WORD_CHAR_END.test(trimmed)) {
+    suffix = trimmed.startsWith('/') || trimmed.startsWith('-') || trimmed.startsWith('@')
+      ? '(?![\\p{L}\\p{N}_-])'
+      : '(?![\\p{L}\\p{N}_])';
+  }
+  const flags = caseInsensitive ? 'iu' : 'u';
+  return new RegExp(`${prefix}${body}${suffix}`, flags).test(haystack);
+}
+
+/** Return true when `haystack` satisfies a `DocFact` (exact string or any prose alternative). */
+export function factMatches(haystack: string, fact: DocFact): boolean {
+  if (typeof fact === 'string') return singleFactMatches(haystack, fact);
+  return fact.some((alternative) => singleFactMatches(haystack, alternative));
+}
+
+function findLineForQuestionId(rawJson: string, id: string): number {
+  const needle = `"id": ${JSON.stringify(id)}`;
+  const idx = rawJson.split('\n').findIndex((line) => line.includes(needle));
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+function validateNonBlankStringArray(
+  value: unknown,
+  field: string,
+  file: string,
+  line: number,
+  id: string,
+  allowEmpty = true,
+): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error(
+      `${file}:${line} Question "${id}" field "${field}" must be a JSON array of strings.`,
+    );
+  }
+  if (!allowEmpty && value.length === 0) {
+    throw new Error(
+      `${file}:${line} Question "${id}" field "${field}" must contain at least one non-empty string.`,
+    );
+  }
+  const out: string[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const entry = value[i];
+    if (typeof entry !== 'string' || !entry.trim()) {
+      throw new Error(
+        `${file}:${line} Question "${id}" field "${field}[${i}]" has value ${
+          JSON.stringify(entry)
+        }. Write a non-empty string.`,
+      );
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+function validateFactsArray(
+  value: unknown,
+  file: string,
+  line: number,
+  id: string,
+): DocFact[] {
+  if (!Array.isArray(value)) {
+    throw new Error(
+      `${file}:${line} Question "${id}" field "facts" must be an array of strings or string arrays.`,
+    );
+  }
+  const out: DocFact[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const entry = value[i];
+    if (typeof entry === 'string') {
+      if (!entry.trim()) {
+        throw new Error(
+          `${file}:${line} Question "${id}" field "facts[${i}]" is blank. Write a non-empty fact string.`,
+        );
+      }
+      out.push(entry);
+    } else if (Array.isArray(entry)) {
+      if (entry.length === 0) {
+        throw new Error(
+          `${file}:${line} Question "${id}" field "facts[${i}]" is empty. List at least one equivalent string.`,
+        );
+      }
+      const alternatives: string[] = [];
+      for (let j = 0; j < entry.length; j++) {
+        const alt = entry[j];
+        if (typeof alt !== 'string' || !alt.trim()) {
+          throw new Error(
+            `${file}:${line} Question "${id}" field "facts[${i}][${j}]" has value ${
+              JSON.stringify(alt)
+            }. Write a non-empty string.`,
+          );
+        }
+        alternatives.push(alt);
+      }
+      out.push(alternatives);
+    } else {
+      throw new Error(
+        `${file}:${line} Question "${id}" field "facts[${i}]" has value ${
+          JSON.stringify(entry)
+        }. Write a non-empty string or non-empty string array.`,
+      );
+    }
+  }
+  return out;
+}
+
+/** Load and strictly validate question files from a directory or a single JSON file. */
 export async function loadQuestions(
   path: string,
   groupFilter?: number,
@@ -243,7 +458,7 @@ export async function loadQuestions(
         files.push(join(path, entry.name));
       }
     }
-    files.sort();
+    files.sort(compareCodePoints);
   }
 
   const questions: DocQuestion[] = [];
@@ -269,39 +484,51 @@ export async function loadQuestions(
       if (typeof id !== 'string' || !id.trim()) {
         throw new Error(`${file}:1 Entry ${i} has id ${JSON.stringify(id)}. Set a non-empty id.`);
       }
+      const line = findLineForQuestionId(raw, id);
       if (seenIds.has(id)) {
-        throw new Error(`${file}:1 Duplicate question id "${id}". Make every id unique.`);
+        throw new Error(`${file}:${line} Duplicate question id "${id}". Make every id unique.`);
       }
       seenIds.add(id);
-      if (typeof item.group !== 'number' || !Number.isInteger(item.group)) {
+      if (
+        typeof item.group !== 'number' || !Number.isInteger(item.group) || item.group < 0 ||
+        item.group > 13
+      ) {
         throw new Error(
-          `${file}:1 Question "${id}" has group ${JSON.stringify(item.group)}. Use an integer.`,
+          `${file}:${line} Question "${id}" has group ${
+            JSON.stringify(item.group)
+          }. Use an integer from 0 to 13.`,
         );
       }
       if (typeof item.question !== 'string' || !item.question.trim()) {
         throw new Error(
-          `${file}:1 Question "${id}" has empty question text. Write the developer question.`,
+          `${file}:${line} Question "${id}" has empty question text. Write the developer question.`,
         );
       }
       if (item.api !== 'same' && item.api !== 'changed') {
         throw new Error(
-          `${file}:1 Question "${id}" has api ${
+          `${file}:${line} Question "${id}" has api ${
             JSON.stringify(item.api)
           }. Use "same" or "changed".`,
         );
       }
       const pages = item.pages as Record<string, unknown> | undefined;
-      if (!pages || !Array.isArray(pages.old) || !Array.isArray(pages.new)) {
+      if (!pages || typeof pages !== 'object' || Array.isArray(pages)) {
         throw new Error(
-          `${file}:1 Question "${id}" needs pages.old and pages.new string arrays.`,
+          `${file}:${line} Question "${id}" needs pages.old and pages.new string arrays.`,
         );
       }
-      if (!Array.isArray(item.facts) || !Array.isArray(item.removed)) {
-        throw new Error(`${file}:1 Question "${id}" needs facts and removed string arrays.`);
+      const oldPages = validateNonBlankStringArray(pages.old, 'pages.old', file, line, id, true);
+      const newPages = validateNonBlankStringArray(pages.new, 'pages.new', file, line, id, false);
+      const facts = validateFactsArray(item.facts, file, line, id);
+      const removed = validateNonBlankStringArray(item.removed, 'removed', file, line, id, true);
+      if (item.api === 'same' && facts.length === 0) {
+        throw new Error(
+          `${file}:${line} Question "${id}" has api "same" with no facts. Add at least one required fact.`,
+        );
       }
       if (typeof item.compile !== 'boolean') {
         throw new Error(
-          `${file}:1 Question "${id}" has compile ${
+          `${file}:${line} Question "${id}" has compile ${
             JSON.stringify(item.compile)
           }. Use true or false.`,
         );
@@ -311,12 +538,9 @@ export async function loadQuestions(
         group: item.group,
         question: item.question,
         api: item.api,
-        pages: {
-          old: pages.old.map(String),
-          new: pages.new.map(String),
-        },
-        facts: item.facts.map(String),
-        removed: item.removed.map(String),
+        pages: { old: oldPages, new: newPages },
+        facts,
+        removed,
         compile: item.compile,
       };
       if (groupFilter === undefined || question.group === groupFilter) {
@@ -327,46 +551,81 @@ export async function loadQuestions(
   return questions;
 }
 
-/** Freeze a FilesystemDocsCorpus snapshot so batch evaluation scans the filesystem once. */
-async function frozenCorpus(root: string, useRouteHints: boolean): Promise<DocsCorpusPort> {
-  const source = new FilesystemDocsCorpus({ root, useRouteHints });
-  const documents = await source.snapshot();
-  const index = new Map(documents.map((doc) => [doc.slug, doc]));
+/** One immutable snapshot of a Markdown root, shared across hint-off and hint-on evaluations. */
+export interface FrozenDocsSnapshot {
+  readonly root: string;
+  readonly documents: readonly DocsDocument[];
+  readonly bySlug: ReadonlyMap<string, DocsDocument>;
+}
+
+/** Scan a Markdown root once into an immutable snapshot for repeated evaluations. */
+export async function snapshotDocsRoot(root: string): Promise<FrozenDocsSnapshot> {
+  const resolved = resolve(root);
+  const source = new FilesystemDocsCorpus({ root: resolved });
+  const documents = [...await source.snapshot()].sort((a, b) => compareCodePoints(a.slug, b.slug));
+  const bySlug = new Map(documents.map((doc) => [doc.slug, doc]));
+  return { root: resolved, documents, bySlug };
+}
+
+/** Build an in-memory DocsCorpusPort from one snapshot with a single GuidanceIndex. */
+export function corpusFromSnapshot(
+  snapshot: FrozenDocsSnapshot,
+  useRouteHints: boolean,
+): DocsCorpusPort {
+  const guidance = new GuidanceIndex(snapshot.documents, { useRouteHints });
   return {
-    list: () => Promise.resolve([...index.values()]),
-    get: (slug) => {
-      const normalized = normalizeDocsSlug(slug);
-      const hit = index.get(normalized);
-      return hit ? Promise.resolve(hit) : source.get(slug);
+    list: () => Promise.resolve(snapshot.documents),
+    get: (slug) => Promise.resolve(snapshot.bySlug.get(normalizeDocsSlug(slug))),
+    search: (query) => {
+      const terms = tokenize(query);
+      if (terms.length === 0) return Promise.resolve([]);
+      const matches = snapshot.documents
+        .map((doc) => rankDocument(doc, terms))
+        .filter((match): match is NonNullable<typeof match> => match !== undefined)
+        .sort((a, b) => b.score - a.score || compareCodePoints(a.slug, b.slug));
+      return Promise.resolve(matches);
     },
-    search: (query) => source.search(query),
-    findGuidance: (intent) => source.findGuidance(intent),
+    findGuidance: (intent) => Promise.resolve(guidance.find(intent)),
   };
 }
 
 function summarizeCohort(rows: readonly QuestionRetrievalResult[]): RetrievalCohortSummary {
-  const rightPageHits = rows.filter((row) => row.rightPage).length;
+  const comparable = rows.filter((row) => row.rightPage !== null);
+  const rightPageHits = comparable.filter((row) => row.rightPage === true).length;
   const evaluatedReach = rows.filter((row) => row.answerInReach !== null);
   const answerInReachHits = evaluatedReach.filter((row) => row.answerInReach === true).length;
+  const twoPagesHits = evaluatedReach.filter((row) => row.twoPagesAnswerInReach === true).length;
+  const failedDocFetches = rows.reduce((sum, row) => sum + row.failedDocFetches, 0);
   return {
     questions: rows.length,
+    comparableQuestions: comparable.length,
+    unavailableQuestions: rows.length - comparable.length,
     rightPageHits,
-    rightPageRate: rows.length ? rightPageHits / rows.length : 0,
+    rightPageRate: comparable.length ? rightPageHits / comparable.length : 0,
     reachEvaluated: evaluatedReach.length,
     answerInReachHits,
     answerInReachRate: evaluatedReach.length ? answerInReachHits / evaluatedReach.length : 0,
     medianTokens: median(rows.map((row) => row.tokens)),
+    twoPagesAnswerInReachHits: twoPagesHits,
+    twoPagesAnswerInReachRate: evaluatedReach.length ? twoPagesHits / evaluatedReach.length : 0,
+    twoPagesMedianTokens: median(rows.map((row) => row.twoPagesTokens)),
+    failedDocFetches,
   };
 }
 
-/** Run measures 1 and 2 on one Markdown corpus directory using the live MCP server. */
+/** Run measures 1 and/or 2 on one Markdown corpus snapshot using the live MCP server. */
 export async function evaluateCorpus(options: {
   readonly root: string;
+  readonly snapshot?: FrozenDocsSnapshot;
   readonly side: 'old' | 'new';
   readonly useRouteHints: boolean;
   readonly questions: readonly DocQuestion[];
+  readonly measures?: readonly (1 | 2)[];
 }): Promise<CorpusEvalResult> {
-  const corpus = await frozenCorpus(options.root, options.useRouteHints);
+  const measures = options.measures ?? [1, 2];
+  const runMeasure2 = measures.includes(2);
+  const snapshot = options.snapshot ?? await snapshotDocsRoot(options.root);
+  const corpus = corpusFromSnapshot(snapshot, options.useRouteHints);
   const server = createMcpServer({
     probe: { probe: () => Promise.resolve({ reachable: true, message: 'offline' }) },
     flows: createDocsFlows(corpus),
@@ -384,7 +643,7 @@ export async function evaluateCorpus(options: {
       throw new Error(`find_guidance failed for question "${question.id}".`);
     }
     const guidance = guidanceResponse!.result!.structuredContent as GuidanceResult;
-    let totalTokens = tokens(JSON.stringify(guidance));
+    const guidanceTokens = tokens(JSON.stringify(guidance));
 
     const topThreePages = guidance.recommendations
       .slice(0, 3)
@@ -392,37 +651,110 @@ export async function evaluateCorpus(options: {
     const expectedList = options.side === 'old' ? question.pages.old : question.pages.new;
     const expectedNormalized = expectedList.map(normalizeExpectedPage);
     const expectedSet = new Set(expectedNormalized);
-    const rightPage = expectedSet.size > 0 &&
-      topThreePages.some((slug) => expectedSet.has(slug));
+    const rightPage = expectedSet.size === 0
+      ? null
+      : topThreePages.some((slug) => expectedSet.has(slug));
 
-    // Fetch up to the first two distinct recommended pages through get_doc.
-    const slugsToFetch: string[] = [];
-    for (const rec of guidance.recommendations) {
-      if (!slugsToFetch.includes(rec.slug)) slugsToFetch.push(rec.slug);
-      if (slugsToFetch.length === 2) break;
+    // Main metric: positions 1 and 2 only. When both name the same page, skip the duplicate call.
+    const firstTwoSlugs: string[] = [];
+    for (const rec of guidance.recommendations.slice(0, 2)) {
+      if (!firstTwoSlugs.includes(rec.slug)) firstTwoSlugs.push(rec.slug);
     }
 
-    const fetchedContents: string[] = [];
-    const fetchedPages: string[] = [];
-    for (const slug of slugsToFetch) {
+    // Secondary `twoPages` metric: first two distinct pages across all recommendations.
+    const twoPageSlugs: string[] = [];
+    for (const rec of guidance.recommendations) {
+      if (!twoPageSlugs.includes(rec.slug)) twoPageSlugs.push(rec.slug);
+      if (twoPageSlugs.length === 2) break;
+    }
+
+    const docCache = new Map<
+      string,
+      {
+        readonly ok: boolean;
+        readonly slug: string;
+        readonly content: string;
+        readonly tokens: number;
+      }
+    >();
+
+    const fetchDoc = async (slug: string) => {
+      const cached = docCache.get(slug);
+      if (cached) return cached;
       const docResponse = await server.handle({
         jsonrpc: '2.0',
         id: 2,
         method: 'tools/call',
         params: { name: 'get_doc', arguments: { slug } },
       });
-      if (docResponse?.error || docResponse?.result?.isError) continue;
+      if (docResponse?.error || docResponse?.result?.isError) {
+        const entry = {
+          ok: false,
+          slug: normalizeExpectedPage(slug),
+          content: '',
+          tokens: tokens(JSON.stringify(docResponse ?? {})),
+        };
+        docCache.set(slug, entry);
+        return entry;
+      }
       const docResult = docResponse!.result!.structuredContent as DocRetrievalResult;
-      totalTokens += tokens(JSON.stringify(docResult));
-      fetchedPages.push(normalizeExpectedPage(docResult.slug));
-      fetchedContents.push(docResult.content);
+      const entry = {
+        ok: true,
+        slug: normalizeExpectedPage(docResult.slug),
+        content: docResult.content,
+        tokens: tokens(JSON.stringify(docResult)),
+      };
+      docCache.set(slug, entry);
+      return entry;
+    };
+
+    let mainTokens = guidanceTokens;
+    let twoPagesTokens = guidanceTokens;
+    let failedDocFetches = 0;
+    const fetchedPages: string[] = [];
+    const mainContents: string[] = [];
+    const twoPagesFetchedPages: string[] = [];
+    const twoPagesContents: string[] = [];
+
+    if (runMeasure2) {
+      for (const slug of firstTwoSlugs) {
+        const fetched = await fetchDoc(slug);
+        mainTokens += fetched.tokens;
+        if (!fetched.ok) {
+          failedDocFetches++;
+          continue;
+        }
+        fetchedPages.push(fetched.slug);
+        mainContents.push(fetched.content);
+      }
+
+      for (const slug of twoPageSlugs) {
+        const fetched = await fetchDoc(slug);
+        twoPagesTokens += fetched.tokens;
+        if (!fetched.ok) {
+          if (!firstTwoSlugs.includes(slug)) failedDocFetches++;
+          continue;
+        }
+        twoPagesFetchedPages.push(fetched.slug);
+        twoPagesContents.push(fetched.content);
+      }
     }
 
-    const combined = fetchedContents.join('\n\n');
-    const missingFacts = question.facts.filter((fact) => !combined.includes(fact));
     const factsTotal = question.facts.length;
-    const factsFound = factsTotal - missingFacts.length;
-    const answerInReach = factsTotal === 0 ? null : missingFacts.length === 0;
+    const mainCombined = mainContents.join('\n\n');
+    const missingFacts = runMeasure2
+      ? question.facts.filter((fact) => !factMatches(mainCombined, fact))
+      : [];
+    const factsFound = runMeasure2 ? factsTotal - missingFacts.length : 0;
+    const answerInReach = !runMeasure2 || factsTotal === 0 ? null : missingFacts.length === 0;
+
+    const twoPagesCombined = twoPagesContents.join('\n\n');
+    const twoPagesMissing = runMeasure2
+      ? question.facts.filter((fact) => !factMatches(twoPagesCombined, fact))
+      : [];
+    const twoPagesAnswerInReach = !runMeasure2 || factsTotal === 0
+      ? null
+      : twoPagesMissing.length === 0;
 
     rows.push({
       id: question.id,
@@ -436,7 +768,11 @@ export async function evaluateCorpus(options: {
       factsFound,
       missingFacts,
       answerInReach,
-      tokens: totalTokens,
+      tokens: mainTokens,
+      twoPagesFetchedPages,
+      twoPagesAnswerInReach,
+      twoPagesTokens,
+      failedDocFetches,
     });
   }
 
@@ -452,14 +788,103 @@ export async function evaluateCorpus(options: {
   });
 
   return {
-    root: resolve(options.root),
+    root: snapshot.root,
     side: options.side,
     useRouteHints: options.useRouteHints,
+    measures,
     all: summarizeCohort(rows),
     same: summarizeCohort(rows.filter((row) => row.api === 'same')),
     changed: summarizeCohort(rows.filter((row) => row.api === 'changed')),
     byGroup,
     rows,
+  };
+}
+
+/** Strip every path, question ID, fact, and row from a corpus result for private counts-only output. */
+export function toCountsOnlyCorpusResult(result: CorpusEvalResult): CountsOnlyCorpusEvalResult {
+  return {
+    side: result.side,
+    useRouteHints: result.useRouteHints,
+    measures: result.measures,
+    all: result.all,
+    same: result.same,
+    changed: result.changed,
+    byGroup: result.byGroup,
+  };
+}
+
+/** Dedicated counts-only entry point for private (held-out) question sets. */
+export async function runPrivateCountsEval(options: {
+  readonly oldDir?: string;
+  readonly newDir?: string;
+  readonly questionsPath: string;
+  readonly group?: number;
+  readonly measures?: readonly (1 | 2)[];
+}): Promise<CountsOnlyAgentEvalReport> {
+  let questions: readonly DocQuestion[];
+  try {
+    questions = await loadQuestions(resolve(options.questionsPath), options.group);
+  } catch {
+    throw new Error('Private question input could not be loaded or validated.');
+  }
+  if (questions.length === 0) {
+    throw new Error('Private question input contains no matching questions.');
+  }
+
+  const measures = options.measures ?? [1, 2];
+  let oldWithoutHints: CountsOnlyCorpusEvalResult | undefined;
+  let oldWithHints: CountsOnlyCorpusEvalResult | undefined;
+  let newWithoutHints: CountsOnlyCorpusEvalResult | undefined;
+
+  try {
+    if (options.oldDir) {
+      const oldSnapshot = await snapshotDocsRoot(options.oldDir);
+      oldWithoutHints = toCountsOnlyCorpusResult(
+        await evaluateCorpus({
+          root: options.oldDir,
+          snapshot: oldSnapshot,
+          side: 'old',
+          useRouteHints: false,
+          questions,
+          measures,
+        }),
+      );
+      oldWithHints = toCountsOnlyCorpusResult(
+        await evaluateCorpus({
+          root: options.oldDir,
+          snapshot: oldSnapshot,
+          side: 'old',
+          useRouteHints: true,
+          questions,
+          measures,
+        }),
+      );
+    }
+    if (options.newDir) {
+      const newSnapshot = await snapshotDocsRoot(options.newDir);
+      newWithoutHints = toCountsOnlyCorpusResult(
+        await evaluateCorpus({
+          root: options.newDir,
+          snapshot: newSnapshot,
+          side: 'new',
+          useRouteHints: false,
+          questions,
+          measures,
+        }),
+      );
+    }
+  } catch {
+    throw new Error('Private evaluation failed while scoring the corpus.');
+  }
+
+  return {
+    schemaVersion: 2,
+    scorerVersion: AGENT_EVAL_SCORER_VERSION,
+    tokenScope: AGENT_EVAL_TOKEN_SCOPE,
+    questionCount: questions.length,
+    ...(oldWithoutHints ? { oldWithoutHints } : {}),
+    ...(oldWithHints ? { oldWithHints } : {}),
+    ...(newWithoutHints ? { newWithoutHints } : {}),
   };
 }
 
@@ -492,9 +917,13 @@ export function unavailableTaskReport(): TaskEvalReport {
 function formatSummaryLine(label: string, summary: RetrievalCohortSummary): string {
   const rpPct = (summary.rightPageRate * 100).toFixed(1);
   const reachPct = (summary.answerInReachRate * 100).toFixed(1);
-  return `${label}: right-page ${summary.rightPageHits}/${summary.questions} (${rpPct}%), ` +
-    `answer-in-reach ${summary.answerInReachHits}/${summary.reachEvaluated} (${reachPct}%), ` +
-    `median tokens ${summary.medianTokens}`;
+  const twoPct = (summary.twoPagesAnswerInReachRate * 100).toFixed(1);
+  const unavail = summary.unavailableQuestions > 0
+    ? ` (${summary.unavailableQuestions} unavailable)`
+    : '';
+  return `${label}: right-page ${summary.rightPageHits}/${summary.comparableQuestions} (${rpPct}%)${unavail}, ` +
+    `answer-in-reach ${summary.answerInReachHits}/${summary.reachEvaluated} (${reachPct}%, median ${summary.medianTokens} tokens), ` +
+    `twoPages ${summary.twoPagesAnswerInReachHits}/${summary.reachEvaluated} (${twoPct}%, median ${summary.twoPagesMedianTokens} tokens)`;
 }
 
 function printHelp(): void {
@@ -504,15 +933,17 @@ function printHelp(): void {
       '',
       'Usage:',
       '  deno task docs:agent-eval --old <dir> [--new <dir>] [options]',
+      '  deno task docs:agent-eval --counts-only --old <dir> [--new <dir>] --questions <private-dir> [--json]',
       '',
       'Options:',
       '  --old <dir>          Baseline Markdown folder (evaluated with route hints off and on)',
       '  --new <dir>          New Markdown folder (evaluated with route hints off)',
       '  --questions <path>   Question folder or JSON file (default: packages/mcp/benchmarks/questions)',
       '  --group <n>          Evaluate only group <n> (0 to 13)',
-      '  --measure <list>     Measures to run: 1,2 (default), 3, 4 (3 and 4 are not available yet)',
+      '  --counts-only        Private mode: emit aggregate counts only and suppress paths, IDs, facts, and parser details',
+      '  --measure <list>     Measures to run: 1, 2, 1,2 (default), 3, or 4 (3 and 4 are not available yet)',
       '  --tasks              Alias for --measure 4 (not available yet)',
-      '  --json               Print the full report as JSON',
+      '  --json               Print the report as JSON',
       '  --help, -h           Print this help',
     ].join('\n'),
   );
@@ -526,6 +957,8 @@ async function main(args: readonly string[]): Promise<number> {
     return 0;
   }
 
+  // Select counts-only mode before parsing any question input so failures never leak private text.
+  const countsOnly = args.includes('--counts-only') || args.includes('--private');
   let oldDir: string | undefined;
   let newDir: string | undefined;
   let questionsPath = DEFAULT_QUESTIONS_DIR;
@@ -535,7 +968,7 @@ async function main(args: readonly string[]): Promise<number> {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--') continue;
+    if (arg === '--' || arg === '--counts-only' || arg === '--private') continue;
     if (arg === '--old') {
       oldDir = args[++i];
       if (!oldDir || oldDir.startsWith('--')) {
@@ -567,7 +1000,7 @@ async function main(args: readonly string[]): Promise<number> {
     } else if (arg === '--measure') {
       requestedMeasure = args[++i] ?? '';
       if (!requestedMeasure) {
-        console.error('Missing value after --measure. Pass 1,2, 3, or 4.');
+        console.error('Missing value after --measure. Pass 1, 2, 1,2, 3, or 4.');
         return 2;
       }
     } else if (arg === '--tasks') {
@@ -607,39 +1040,89 @@ async function main(args: readonly string[]): Promise<number> {
     return 2;
   }
 
+  const measures: (1 | 2)[] = requestedParts.includes('2') ? [1, 2] : [1];
+
+  if (countsOnly) {
+    try {
+      const report = await runPrivateCountsEval({
+        oldDir,
+        newDir,
+        questionsPath,
+        group,
+        measures,
+      });
+      if (json) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        console.log(`Evaluated ${report.questionCount} questions (counts-only).`);
+        if (report.oldWithoutHints) {
+          console.log(formatSummaryLine('old (route hints off, all) ', report.oldWithoutHints.all));
+          console.log(
+            formatSummaryLine('old (route hints off, same)', report.oldWithoutHints.same),
+          );
+        }
+        if (report.oldWithHints) {
+          console.log(formatSummaryLine('old (route hints on,  all) ', report.oldWithHints.all));
+          console.log(formatSummaryLine('old (route hints on,  same)', report.oldWithHints.same));
+        }
+        if (report.newWithoutHints) {
+          console.log(formatSummaryLine('new (route hints off, all) ', report.newWithoutHints.all));
+          console.log(
+            formatSummaryLine('new (route hints off, same)', report.newWithoutHints.same),
+          );
+        }
+      }
+      return 0;
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : 'Private evaluation failed.');
+      return 1;
+    }
+  }
+
   const questions = await loadQuestions(resolve(questionsPath), group);
   if (questions.length === 0) {
     console.error(`No questions loaded from ${questionsPath}. Check the path or --group filter.`);
     return 1;
   }
 
-  const oldWithoutHints = oldDir
+  const oldSnapshot = oldDir ? await snapshotDocsRoot(oldDir) : undefined;
+  const newSnapshot = newDir ? await snapshotDocsRoot(newDir) : undefined;
+
+  const oldWithoutHints = oldDir && oldSnapshot
     ? await evaluateCorpus({
       root: oldDir,
+      snapshot: oldSnapshot,
       side: 'old',
       useRouteHints: false,
       questions,
+      measures,
     })
     : undefined;
-  const oldWithHints = oldDir
+  const oldWithHints = oldDir && oldSnapshot
     ? await evaluateCorpus({
       root: oldDir,
+      snapshot: oldSnapshot,
       side: 'old',
       useRouteHints: true,
       questions,
+      measures,
     })
     : undefined;
-  const newWithoutHints = newDir
+  const newWithoutHints = newDir && newSnapshot
     ? await evaluateCorpus({
       root: newDir,
+      snapshot: newSnapshot,
       side: 'new',
       useRouteHints: false,
       questions,
+      measures,
     })
     : undefined;
 
   const report: AgentEvalReport = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    scorerVersion: AGENT_EVAL_SCORER_VERSION,
+    tokenScope: AGENT_EVAL_TOKEN_SCOPE,
     questionsSource: resolve(questionsPath),
     questionCount: questions.length,
     ...(oldWithoutHints ? { oldWithoutHints } : {}),

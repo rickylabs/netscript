@@ -71,21 +71,27 @@ Deno.test('filesystem corpus skips every folder whose name starts with underscor
   }
 });
 
-Deno.test('filesystem corpus can disable curated route hints for fair cross-corpus evaluation', async () => {
+Deno.test('filesystem corpus disables only routeHints ordering while keeping concept activation identical', async () => {
   const root = await Deno.makeTempDir();
   try {
     await Deno.writeTextFile(
       `${root}/guide.md`,
-      '# Guide\n\n## Validated form\n\nSubmit a validated form to the server.\n\n' +
-        '## Define the form\n\nOlder heading targeted by route hints.',
+      '# Guide\n\n' +
+        '## Server form binding\n\n' +
+        'Build a validated form page with authoring and generated binding for the form.\n\n' +
+        '## Define the form\n\n' +
+        'Short route-hinted form section.\n',
     );
     const withHints = await new FilesystemDocsCorpus({ root, useRouteHints: true }).findGuidance(
       'validated form',
     );
     const withoutHints = await new FilesystemDocsCorpus({ root, useRouteHints: false })
       .findGuidance('validated form');
+    // Route hints promote "Define the form" to rank 1; turning them off lets the higher-scoring
+    // concept-expanded section ("Server form binding") win while still excluding level-1 headings.
     assertEquals(withHints.recommendations[0]?.heading, 'Define the form');
-    assertEquals(withoutHints.recommendations[0]?.heading, 'Validated form');
+    assertEquals(withoutHints.recommendations[0]?.heading, 'Server form binding');
+    assertEquals(withoutHints.recommendations.some((r) => r.heading === 'Guide'), false);
   } finally {
     await Deno.remove(root, { recursive: true });
   }

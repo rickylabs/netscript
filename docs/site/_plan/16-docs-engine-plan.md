@@ -379,8 +379,8 @@ interface DocQuestion {
   api: 'same' | 'changed';
   /** Pages that count as right, for the old and the new set. */
   pages: { old: string[]; new: string[] };
-  /** Strings that an answer needs: a symbol, a command, an option, an error code, a value. */
-  facts: string[];
+  /** Strings that an answer needs: a symbol, a command, an option, an error code, a value, or a list of prose equivalents of which one is enough. */
+  facts: (string | string[])[];
   /** Names that a correct answer for the release does not contain. */
   removed: string[];
   /** The answer contains code that has to compile on `next`. */

@@ -1,11 +1,14 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import {
   AGENT_TASKS,
   type DocQuestion,
   evaluateCorpus,
+  factMatches,
   loadQuestions,
   median,
   normalizeExpectedPage,
+  runPrivateCountsEval,
+  singleFactMatches,
   unavailableModelReport,
   unavailableTaskReport,
 } from '../benchmarks/agent-eval.ts';
@@ -23,131 +26,340 @@ Deno.test('median handles empty, odd and even arrays', () => {
   assertEquals(median([40, 10, 30, 20]), 25);
 });
 
-Deno.test('evaluateCorpus scores measure 1 (right page) and measure 2 (answer in reach) deterministically', async () => {
-  const oldRoot = await Deno.makeTempDir();
-  const newRoot = await Deno.makeTempDir();
+Deno.test('factMatches enforces token boundaries and supports prose alternatives', () => {
+  const noise = '# Animals\n\nAnimals monkey router cat123.\n';
+  assertEquals(singleFactMatches(noise, 'key'), false);
+  assertEquals(singleFactMatches(noise, 'route'), false);
+  assertEquals(singleFactMatches(noise, 't1'), false);
+  assertEquals(singleFactMatches('Use key and route with tier t1.', 'key'), true);
+  assertEquals(singleFactMatches('Use key and route with tier t1.', 'route'), true);
+  assertEquals(singleFactMatches('Use key and route with tier t1.', 't1'), true);
+
+  // Retain literal punctuation in method calls, flags, and paths.
+  assertEquals(singleFactMatches('defineTask("x").runtime("python")', '.runtime('), true);
+  assertEquals(singleFactMatches('netscript ui:apply --preset cupertino', '--preset'), true);
+  assertEquals(singleFactMatches('Visit /api/docs to inspect.', '/api/docs'), true);
+  assertEquals(singleFactMatches('Visit /api/docs-v2 to inspect.', '/api/docs'), false);
+
+  // Prose alternative arrays accept any matching equivalent, case-insensitively across line wraps.
+  assertEquals(factMatches('Start with a Static\nsite first.', ['static site', 'prototype']), true);
+  assertEquals(
+    factMatches('Use a full distributed mesh.', ['static site', 'short-lived prototype']),
+    false,
+  );
+});
+
+Deno.test('evaluateCorpus scores measure 1, absent facts, unavailable old pages, and A/A/A/B twoPages', async () => {
+  const root = await Deno.makeTempDir();
   try {
-    await Deno.mkdir(`${oldRoot}/background-processing`, { recursive: true });
+    // Page A has three sections matching "alpha widget" so positions 1, 2, 3 are all A.
     await Deno.writeTextFile(
-      `${oldRoot}/background-processing/workers.md`,
-      '# Background workers\n\n## Retrying a job\n\nUse `defineJobHandler` and check `context.signal` between steps.\n',
+      `${root}/page-a.md`,
+      '# Alpha widget overview\n\n' +
+        '## Alpha widget setup\n\nAlpha widget setup alpha widget setup alpha widget.\n\n' +
+        '## Alpha widget config\n\nAlpha widget config alpha widget config alpha widget.\n\n' +
+        '## Alpha widget notes\n\nAlpha widget notes alpha widget notes alpha widget.\n',
     );
-    await Deno.mkdir(`${newRoot}/guides/jobs`, { recursive: true });
+    // Page B has the unique fact token and ranks behind Page A's three sections (position 4).
     await Deno.writeTextFile(
-      `${newRoot}/guides/jobs/run-a-job.md`,
-      '# Run a job\n\n## Retries and cancellation\n\nWrite `defineJobHandler` and call `context.signal.throwIfAborted()`.\n',
+      `${root}/page-b.md`,
+      '# Widget details\n\n## Alpha widget secret\n\nAlpha widget requires token `SECRET_ALPHA_TOKEN`.\n',
     );
-    // Underscore directory must never leak into evaluation.
-    await Deno.mkdir(`${newRoot}/_facts`, { recursive: true });
+    // Four single-section pages to test exact rank-3 hit vs rank-4 miss.
     await Deno.writeTextFile(
-      `${newRoot}/_facts/secret.md`,
-      '# Facts\n\n`defineJobHandler` and `context.signal`.\n',
+      `${root}/rank-1.md`,
+      '# Zeta one\n\nZeta zeta zeta zeta zeta.\n',
+    );
+    await Deno.writeTextFile(
+      `${root}/rank-2.md`,
+      '# Zeta two\n\nZeta zeta zeta zeta.\n',
+    );
+    await Deno.writeTextFile(
+      `${root}/rank-3.md`,
+      '# Zeta three\n\nZeta zeta zeta.\n',
+    );
+    await Deno.writeTextFile(
+      `${root}/rank-4.md`,
+      '# Zeta four\n\nZeta.\n',
     );
 
     const questions: DocQuestion[] = [
       {
-        id: 'g00-q1',
+        id: 'q-aaab',
         group: 0,
-        question: 'How do I stop a background job when its time limit expires?',
+        question: 'alpha widget',
         api: 'same',
-        pages: {
-          old: ['background-processing/workers'],
-          new: ['guides/jobs/run-a-job'],
-        },
-        facts: ['defineJobHandler', 'context.signal'],
+        pages: { old: ['page-b'], new: ['page-b'] },
+        facts: ['SECRET_ALPHA_TOKEN'],
         removed: [],
         compile: false,
       },
       {
-        id: 'g07-q1',
-        group: 7,
-        question: 'How do I declare an endpoint contract?',
+        id: 'q-absent-fact',
+        group: 0,
+        question: 'alpha widget setup',
+        api: 'same',
+        pages: { old: ['page-a'], new: ['page-a'] },
+        facts: ['NONEXISTENT_FACT_XYZ'],
+        removed: [],
+        compile: false,
+      },
+      {
+        id: 'q-rank3-hit',
+        group: 1,
+        question: 'zeta',
+        api: 'same',
+        pages: { old: ['rank-3'], new: ['rank-3'] },
+        facts: ['Zeta'],
+        removed: [],
+        compile: false,
+      },
+      {
+        id: 'q-rank4-miss',
+        group: 1,
+        question: 'zeta',
+        api: 'same',
+        pages: { old: ['rank-4'], new: ['rank-4'] },
+        facts: ['Zeta'],
+        removed: [],
+        compile: false,
+      },
+      {
+        id: 'q-unavailable',
+        group: 13,
+        question: 'upgrade to next release',
         api: 'changed',
-        pages: {
-          old: ['services-sdk/services'],
-          new: ['guides/apis/define-a-contract'],
-        },
+        pages: { old: [], new: ['upgrade'] },
         facts: [],
         removed: [],
-        compile: true,
+        compile: false,
       },
     ];
 
-    const oldRun1 = await evaluateCorpus({
-      root: oldRoot,
+    const res = await evaluateCorpus({
+      root,
       side: 'old',
       useRouteHints: false,
       questions,
     });
-    const oldRun2 = await evaluateCorpus({
-      root: oldRoot,
-      side: 'old',
-      useRouteHints: false,
-      questions,
-    });
-    assertEquals(oldRun1, oldRun2);
-    assertEquals(oldRun1.same.rightPageHits, 1);
-    assertEquals(oldRun1.same.answerInReachHits, 1);
-    assertEquals(oldRun1.changed.reachEvaluated, 0);
-    assert(oldRun1.same.medianTokens > 0);
-    assert(tokens('defineJobHandler') >= 1);
 
-    const newRun = await evaluateCorpus({
-      root: newRoot,
-      side: 'new',
+    // A/A/A/B: top 3 are all page-a; main fetches only page-a once (misses fact); twoPages reaches page-b (hits fact).
+    const aaab = res.rows.find((r) => r.id === 'q-aaab')!;
+    assertEquals(aaab.topThreePages, ['page-a', 'page-a', 'page-a']);
+    assertEquals(aaab.rightPage, false);
+    assertEquals(aaab.fetchedPages, ['page-a']);
+    assertEquals(aaab.answerInReach, false);
+    assertEquals(aaab.twoPagesFetchedPages, ['page-a', 'page-b']);
+    assertEquals(aaab.twoPagesAnswerInReach, true);
+    assert(aaab.twoPagesTokens > aaab.tokens);
+
+    // Absent fact must fail answerInReach even when rightPage is true.
+    const absent = res.rows.find((r) => r.id === 'q-absent-fact')!;
+    assertEquals(absent.rightPage, true);
+    assertEquals(absent.answerInReach, false);
+    assertEquals(absent.missingFacts, ['NONEXISTENT_FACT_XYZ']);
+
+    // Rank 3 is a rightPage hit; rank 4 is a rightPage miss.
+    const rank3 = res.rows.find((r) => r.id === 'q-rank3-hit')!;
+    const rank4 = res.rows.find((r) => r.id === 'q-rank4-miss')!;
+    assertEquals(rank3.rightPage, true);
+    assertEquals(rank4.rightPage, false);
+
+    // Unavailable old page is null, excluded from comparableQuestions.
+    const unavail = res.rows.find((r) => r.id === 'q-unavailable')!;
+    assertEquals(unavail.rightPage, null);
+    assertEquals(res.all.unavailableQuestions, 1);
+    assertEquals(res.all.comparableQuestions, 4);
+
+    // Measure 1 only skips get_doc calls.
+    const m1Only = await evaluateCorpus({
+      root,
+      side: 'old',
       useRouteHints: false,
-      questions,
+      questions: [questions[0]!],
+      measures: [1],
     });
-    assertEquals(newRun.same.rightPageHits, 1);
-    assertEquals(newRun.same.answerInReachHits, 1);
-    assertEquals(newRun.rows[0]?.fetchedPages, ['guides/jobs/run-a-job']);
+    assertEquals(m1Only.rows[0]?.fetchedPages, []);
+    assertEquals(m1Only.rows[0]?.answerInReach, null);
+    assertEquals(m1Only.all.reachEvaluated, 0);
+    assert(tokens('SECRET_ALPHA_TOKEN') >= 1);
   } finally {
-    await Deno.remove(oldRoot, { recursive: true });
-    await Deno.remove(newRoot, { recursive: true });
+    await Deno.remove(root, { recursive: true });
   }
 });
 
-Deno.test('loadQuestions reads and filters question files by group', async () => {
+Deno.test('loadQuestions validates strict schema and rejects non-strings, blank facts, and empty same-API facts', async () => {
   const dir = await Deno.makeTempDir();
   try {
     await Deno.writeTextFile(
-      `${dir}/g00.json`,
+      `${dir}/bad-coerce.json`,
       JSON.stringify([
         {
-          id: 'g00-q1',
+          id: 'g00-bad',
           group: 0,
-          question: 'How do I change the colour theme?',
+          question: 'Valid question',
           api: 'same',
-          pages: { old: ['web-layer/how-to/theme-your-app'], new: ['guides/ui/change-the-theme'] },
-          facts: ['ui:theme'],
+          pages: { old: ['guide'], new: ['guides/x'] },
+          facts: [123],
           removed: [],
           compile: false,
         },
       ]),
     );
+    await assertRejects(() => loadQuestions(`${dir}/bad-coerce.json`), Error, 'non-empty string');
+
     await Deno.writeTextFile(
-      `${dir}/g01.json`,
+      `${dir}/empty-same.json`,
       JSON.stringify([
         {
-          id: 'g01-q1',
-          group: 1,
-          question: 'How do I run a Python script from a worker?',
+          id: 'g00-empty',
+          group: 0,
+          question: 'Valid question',
           api: 'same',
-          pages: {
-            old: ['background-processing/polyglot-tasks'],
-            new: ['guides/jobs/run-a-python-task'],
-          },
-          facts: ['defineTask'],
+          pages: { old: ['guide'], new: ['guides/x'] },
+          facts: [],
           removed: [],
-          compile: true,
+          compile: false,
         },
       ]),
     );
-    assertEquals((await loadQuestions(dir)).length, 2);
-    assertEquals((await loadQuestions(dir, 1)).map((q) => q.id), ['g01-q1']);
+    await assertRejects(() => loadQuestions(`${dir}/empty-same.json`), Error, 'no facts');
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+Deno.test('counts-only private mode suppresses paths, IDs, facts, and parser errors with canary checks', async () => {
+  const root = await Deno.makeTempDir();
+  const privateDir = `${root}/CANARY_DIR_991`;
+  const docsDir = `${root}/docs`;
+  try {
+    await Deno.mkdir(privateDir, { recursive: true });
+    await Deno.mkdir(docsDir, { recursive: true });
+    await Deno.writeTextFile(`${docsDir}/one.md`, '# Guide\n\n## Topic\n\nPlain text only.\n');
+    await Deno.writeTextFile(
+      `${privateDir}/g00.json`,
+      JSON.stringify([
+        {
+          id: 'CANARY_ID_992',
+          group: 0,
+          question: 'CANARY_QUESTION_993',
+          api: 'same',
+          pages: { old: ['one'], new: ['guides/one'] },
+          facts: ['CANARY_FACT_994'],
+          removed: [],
+          compile: false,
+        },
+      ]),
+    );
+
+    const report = await runPrivateCountsEval({
+      oldDir: docsDir,
+      questionsPath: privateDir,
+    });
+    const serialized = JSON.stringify(report);
+    for (
+      const canary of [
+        'CANARY_DIR_991',
+        'CANARY_ID_992',
+        'CANARY_QUESTION_993',
+        'CANARY_FACT_994',
+        '"rows"',
+      ]
+    ) {
+      assert(!serialized.includes(canary), `private report leaked ${canary}`);
+    }
+    assertEquals(report.questionCount, 1);
+
+    // CLI subprocess check: duplicate ID and malformed JSON must not leak canaries in stdout or stderr.
+    const dupFile = `${privateDir}/dup.json`;
+    await Deno.writeTextFile(
+      dupFile,
+      JSON.stringify([
+        {
+          id: 'CANARY_DUP_995',
+          group: 0,
+          question: 'First',
+          api: 'same',
+          pages: { old: ['one'], new: ['guides/one'] },
+          facts: ['CANARY_FACT_994'],
+          removed: [],
+          compile: false,
+        },
+        {
+          id: 'CANARY_DUP_995',
+          group: 0,
+          question: 'Second',
+          api: 'same',
+          pages: { old: ['one'], new: ['guides/one'] },
+          facts: ['CANARY_FACT_994'],
+          removed: [],
+          compile: false,
+        },
+      ]),
+    );
+    const script = new URL('../benchmarks/agent-eval.ts', import.meta.url).pathname;
+    const dupProc = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--counts-only',
+        '--old',
+        docsDir,
+        '--questions',
+        dupFile,
+        '--json',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(dupProc.code, 1);
+    const dupCombined = new TextDecoder().decode(dupProc.stdout) +
+      new TextDecoder().decode(dupProc.stderr);
+    for (const canary of ['CANARY_DIR_991', 'CANARY_DUP_995', 'CANARY_FACT_994']) {
+      assert(!dupCombined.includes(canary), `duplicate error leaked ${canary}: ${dupCombined}`);
+    }
+
+    const badJsonFile = `${privateDir}/bad.json`;
+    await Deno.writeTextFile(badJsonFile, '{ "CANARY_BAD_JSON_996": ');
+    const badProc = await new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        script,
+        '--counts-only',
+        '--old',
+        docsDir,
+        '--questions',
+        badJsonFile,
+        '--json',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(badProc.code, 1);
+    const badCombined = new TextDecoder().decode(badProc.stdout) +
+      new TextDecoder().decode(badProc.stderr);
+    for (const canary of ['CANARY_DIR_991', 'CANARY_BAD_JSON_996']) {
+      assert(!badCombined.includes(canary), `parse error leaked ${canary}: ${badCombined}`);
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('benchmark:docs rejects conflicting --root and --embedded options', async () => {
+  const script = new URL('../benchmarks/doc-retrieval.ts', import.meta.url).pathname;
+  const proc = await new Deno.Command(Deno.execPath(), {
+    args: ['run', '--no-lock', '--allow-read', script, '--root', '.', '--embedded'],
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  assertEquals(proc.code, 2);
+  assert(new TextDecoder().decode(proc.stderr).includes('not both'));
 });
 
 Deno.test('measure 3 and measure 4 return structured unavailable reports without calling any model', () => {
@@ -171,14 +383,8 @@ Deno.test('open benchmark questions have 8 valid entries per group across g00 to
     assertEquals(groupQuestions.length, 8, `group ${group} must have 8 open questions`);
   }
   for (const question of questions) {
-    if (question.api === 'changed') {
-      assertEquals(question.facts, [], `${question.id}: changed question facts must stay empty`);
-      assertEquals(
-        question.removed,
-        [],
-        `${question.id}: changed question removed must stay empty`,
-      );
-    } else {
+    // Same-API questions require facts; changed-API questions may be pending (empty) or completed.
+    if (question.api === 'same') {
       assert(question.facts.length > 0, `${question.id}: same question must list facts`);
     }
     assert(question.pages.new.length > 0, `${question.id}: must list expected new pages`);

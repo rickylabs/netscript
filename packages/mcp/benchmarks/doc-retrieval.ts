@@ -52,10 +52,16 @@ export interface DocBenchmarkAggregate {
   latencyP95Ms: number;
 }
 
+/** Dataset provenance recorded on a retention benchmark report. */
+export type DocBenchmarkDataset =
+  | { readonly kind: 'embedded' }
+  | { readonly kind: 'filesystem'; readonly root: string };
+
 /** Repeatable offline retrieval measurements and fidelity verdict. */
 export interface DocBenchmarkReport {
   schemaVersion: number;
   method: string;
+  dataset?: DocBenchmarkDataset;
   summary: DocBenchmarkAggregate;
   extractOnly: DocBenchmarkAggregate;
   rows: BenchmarkRow[];
@@ -67,7 +73,10 @@ export function tokens(text: string): number {
 }
 
 /** Benchmark actual MCP responses and fail on fidelity or full reconstruction drift. */
-export async function benchmarkDocs(corpus: DocsCorpusPort): Promise<DocBenchmarkReport> {
+export async function benchmarkDocs(
+  corpus: DocsCorpusPort,
+  dataset?: DocBenchmarkDataset,
+): Promise<DocBenchmarkReport> {
   const instance = createMcpServer({
     probe: { probe: () => Promise.resolve({ reachable: true, message: 'offline' }) },
     flows: createDocsFlows(corpus),
@@ -146,6 +155,7 @@ export async function benchmarkDocs(corpus: DocsCorpusPort): Promise<DocBenchmar
     schemaVersion: 2,
     method:
       'Independent source inventory of fences, commands, config lines and links; lexical content proxy includes response metadata; fallback proxy = missing inventoried material; cold in-process retrieval latency without inference. Extract-only cohort excludes verbatim results.',
+    ...(dataset ? { dataset } : {}),
     summary: aggregate(rows),
     extractOnly: aggregate(rows.filter((row) => row.mode === 'extract')),
     rows,
@@ -212,11 +222,20 @@ function parseBenchmarkArgs(args: readonly string[]): {
       throw new Error(`Unknown option "${arg}". Run with --help to list valid options.`);
     }
   }
+  if (embedded && root !== undefined) {
+    throw new Error('Pass either --root <dir> or --embedded, not both.');
+  }
   return { embedded, root, help };
 }
 
 if (import.meta.main) {
-  const options = parseBenchmarkArgs(Deno.args);
+  let options: ReturnType<typeof parseBenchmarkArgs>;
+  try {
+    options = parseBenchmarkArgs(Deno.args);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    Deno.exit(2);
+  }
   if (options.help) {
     console.log(
       [
@@ -227,14 +246,18 @@ if (import.meta.main) {
         '',
         'Options:',
         '  --root <dir>  Markdown folder to benchmark (default: docs/site/)',
-        '  --embedded    Benchmark the embedded release corpus',
+        '  --embedded    Benchmark the embedded release corpus (mutually exclusive with --root)',
         '  --help, -h    Print this help',
       ].join('\n'),
     );
     Deno.exit(0);
   }
+  const resolvedRoot = options.root ?? new URL('../../../docs/site/', import.meta.url).pathname;
+  const dataset: DocBenchmarkDataset = options.embedded
+    ? { kind: 'embedded' }
+    : { kind: 'filesystem', root: resolvedRoot };
   const source = options.embedded ? new ReleaseEmbeddedDocsCorpus() : new FilesystemDocsCorpus({
-    root: options.root ?? new URL('../../../docs/site/', import.meta.url).pathname,
+    root: resolvedRoot,
   });
   // Freeze the filesystem index once; batch benchmarking must not rescan the tree per tool call.
   const documents = source instanceof FilesystemDocsCorpus ? await source.snapshot() : undefined;
@@ -247,5 +270,5 @@ if (import.meta.main) {
       findGuidance: (intent) => source.findGuidance(intent),
     }
     : source;
-  console.log(JSON.stringify(await benchmarkDocs(corpus), null, 2));
+  console.log(JSON.stringify(await benchmarkDocs(corpus, dataset), null, 2));
 }
