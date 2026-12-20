@@ -109,12 +109,18 @@ order: the styles of the component and the file with the same name in
    of the other themes and the values that no rule reads.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
    A page that loads more than the limits in `tasks/page-weight.ts` stops the build.
+4. Pagefind indexes the main content of the HTML files. `tasks/search.ts` writes `search.json` for
+   names, commands, files, messages, titles and headings. While the preview has only part of the
+   documentation, the index also reads export tables and selected topics from `docs/site/`. Those
+   links say “Current docs”. The build checks the queries in `tasks/search-study.json`.
 
 The scripts in `client/` open the menu, switch the theme, copy code and mark the section that the
 reader sees. Without them, the menu and "On this page" are links to the same lists on the page.
 
-`deno task verify` needs no browser. The browser tests build the site themselves. Run them in
-`tools/fresh-ui-browser`:
+`deno task verify` checks the search results and measures the median time of five first and later
+searches in Chromium. In `tools/fresh-ui-browser`, run `npm ci --ignore-scripts` and
+`npx playwright install chromium` before the first check. Set `DOCS_SCREENSHOTS` to a folder to save
+the search screens. Run the other browser tests in that same project:
 
 ```bash
 npx playwright test --config docs.playwright.config.ts documentation
