@@ -26,13 +26,14 @@ interface FrameProps {
 
 export function Header({ site, page }: FrameProps): VNode {
   return (
-    <header class='docs-header'>
+    <header class='docs-header' data-base={pageAddress(site.baseUrl, '')}>
       <div class='docs-header__inner'>
         <a href={pageAddress(site.baseUrl, '')} class='docs-header__home'>
           <Logo />
           <span class='docs-sr'>NetScript documentation</span>
         </a>
         <Sections site={site} page={page} />
+        <SearchButton />
         <div class='docs-header__tools'>
           <Version site={site} />
           <a href={REPOSITORY} class='docs-icon-button' aria-label='NetScript on GitHub'>
@@ -137,6 +138,7 @@ function SiteMenu({ site, page }: FrameProps): VNode {
       }
     >
       <Sections site={site} page={page} />
+      <SearchButton />
       <MenuGroups site={site} page={page} />
       <div class='docs-menu__end'>
         <ThemeChoice />
@@ -252,5 +254,20 @@ export function Footer({ site, page }: FrameProps): VNode {
       </div>
       <p>Apache-2.0</p>
     </footer>
+  );
+}
+
+function SearchButton(): VNode {
+  return (
+    <button
+      type='button'
+      class='docs-search'
+      aria-label='Search the documentation'
+      aria-haspopup='dialog'
+    >
+      <Icon name='search' size={20} />
+      <span>Search</span>
+      <kbd>/</kbd>
+    </button>
   );
 }

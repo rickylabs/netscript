@@ -107,6 +107,9 @@ path	class	owner	disposition
 AGENTS.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)
 apps/docs/content/tokens.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/README.md	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/tasks/search-study.json	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/tasks/search-study.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+apps/docs/tasks/search.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tests/read-site.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 apps/docs/tests/site_test.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 CONTRIBUTING.md	doc:root	S11	prose sweep (AGENTS.md only if skill path changes)

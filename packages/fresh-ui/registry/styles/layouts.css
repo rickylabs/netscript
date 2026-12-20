@@ -566,8 +566,8 @@ summary.ns-dashboard__nav-group-label {
 .ns-dashboard__nav-item:focus-visible,
 .ns-dashboard__nav-group-label:focus-visible,
 .ns-dashboard__thread:focus-visible {
-  outline: var(--ns-focus-ring-width) solid var(--ns-ring);
-  outline-offset: var(--ns-focus-ring-offset);
+  outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+  outline-offset: var(--ns-focus-ring-offset, 2px);
 }
 .ns-dashboard__nav-label {
   flex: 1;
@@ -1377,8 +1377,8 @@ summary.ns-dashboard__nav-group-label {
   }
 
   & [data-scope='sidebar'][data-part='nav-item']:focus-visible {
-    outline: var(--ns-focus-ring-width) solid var(--ns-ring);
-    outline-offset: var(--ns-focus-ring-offset);
+    outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+    outline-offset: var(--ns-focus-ring-offset, 2px);
   }
 
   & [data-scope='sidebar'][data-part='nav-icon'] {
@@ -1412,8 +1412,8 @@ summary.ns-dashboard__nav-group-label {
   }
 
   & [data-scope='breadcrumb'][data-part='link']:focus-visible {
-    outline: var(--ns-focus-ring-width) solid var(--ns-ring);
-    outline-offset: var(--ns-focus-ring-offset);
+    outline: var(--ns-focus-ring-width, 2px) solid var(--ns-ring);
+    outline-offset: var(--ns-focus-ring-offset, 2px);
   }
 
   & [data-scope='breadcrumb'][data-part='separator']:dir(rtl) {

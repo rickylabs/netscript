@@ -615,3 +615,37 @@ dialog.docs-sheet--menu[data-side='bottom']::before {
     border-left: 3px solid Highlight;
   }
 }
+
+.docs-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  color: var(--ns-fg);
+  background: var(--ns-bg);
+  font: inherit;
+  border: 1px solid var(--ns-border-control);
+  cursor: pointer;
+}
+.docs-search kbd {
+  color: var(--ns-muted-fg);
+}
+@media (max-width:1199px) {
+  .docs-header__inner > .docs-search {
+    padding: 0;
+  }
+  .docs-header__inner > .docs-search :is(span,kbd) {
+    display: none;
+  }
+  .docs-header > * > .docs-sections {
+    margin-left: 1rem;
+  }
+}
+@media (scripting:none),print {
+  .docs-search {
+    display: none;
+  }
+}

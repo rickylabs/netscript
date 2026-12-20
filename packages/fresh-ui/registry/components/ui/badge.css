@@ -86,11 +86,6 @@
   --ns-tone-border: var(--ns-border);
 }
 
-/* NS One writes a tinted badge in the tone itself. */
-:where(:root:is(:not([data-theme]), [data-theme='ns-one'], [data-theme='light'], [data-theme='dark'])) .ns-badge[data-emphasis='subtle']:is([data-variant='primary'], [data-variant='secondary'], [data-variant='success'], [data-variant='warning']) {
-  color: var(--ns-tone);
-}
-
 .ns-badge__icon {
   display: inline-flex;
   flex: none;
