@@ -366,6 +366,8 @@ html[data-component-style='style-tactile'] {
   & .shop-brand { font-size: var(--ns-text-body); }
   & .shop-recent { margin: 0; font: var(--ns-weight-heading) var(--ns-text-heading) / 1.4 var(--ns-font-heading); }
   & .shop-tools { container-type: inline-size; gap: var(--ns-space-6); }
+  & .shop-stage { background: var(--ns-tactile-surface-well); }
+  & .shop-widget .shop-orders .shop-person small a { white-space: nowrap; }
   & .shop-editor .ns-card__description { color: var(--ns-tactile-text-muted); }
   & .shop-editor-status strong { font: var(--ns-weight-strong) var(--ns-text-heading) / 1.4 var(--ns-font-sans); }
   & .shop-tools > .ns-toggle-group { flex: 1 1 100%; order: 1; overflow: visible; animation: none; }
@@ -392,5 +394,9 @@ html[data-component-style='style-tactile'] {
     & .shop-tools .shop-filters .ns-input-frame { flex-basis: 12rem; }
     & .shop-page .ns-page-header__actions .ns-btn { padding-inline: var(--ns-space-3); }
     & .shop-widget > :is(.ns-card__body,.ns-card__header,.ns-card__footer) { padding-inline: var(--ns-space-4); }
+  }
+  @media (width < 24rem) {
+    & .ns-card > .ns-card__footer:has(.ns-pagination) { padding-inline: var(--ns-space-2); }
+    & .ns-pagination__key[data-type='page']:not([aria-current]):has(+ .ns-pagination__ellipsis) { display: none; }
   }
 }

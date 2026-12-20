@@ -23,6 +23,6 @@
 }
 .ns-choice[data-disabled='true'] .ns-switch:disabled + .ns-switch__track .ns-switch__thumb {
   border: 0;
-  background: var(--ns-tactile-surface-base);
+  background: var(--ns-tactile-surface-disabled);
   box-shadow: none;
 }

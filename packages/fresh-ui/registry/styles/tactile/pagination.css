@@ -32,11 +32,13 @@
   }
   @media (max-width:40rem) {
     gap: var(--ns-space-1);
+    & [data-part='actions'] {
+      gap: var(--ns-space-1);
+    }
     & .ns-pagination__ellipsis {
       min-inline-size: var(--ns-space-3);
     }
     & .ns-pagination__key[data-type] {
-      min-inline-size: var(--ns-space-9);
       padding-inline: var(--ns-space-1);
       font-size: var(--ns-text-sm);
     }

@@ -26,8 +26,10 @@
   & .ns-responsive-table__body > .ns-responsive-table__row {
     --ns-table-paint: none;
     &[data-state='selected'] {
-      --ns-card-fg: var(--ns-primary-text);
-      --ns-muted-fg: var(--ns-primary-text);
+      & > [data-priority='primary'] {
+        --ns-card-fg: var(--ns-primary-text);
+        --ns-muted-fg: var(--ns-primary-text);
+      }
       position: relative;
       isolation: isolate;
       & > :first-child > .ns-responsive-table__cell-value {

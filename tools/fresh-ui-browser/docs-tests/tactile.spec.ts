@@ -27,7 +27,8 @@ test.describe('Tactile Orders', () => {
     const reach = meter.locator('[data-part=reach]');
     await expect(reach).toBeVisible();
     expect((await reach.boundingBox())!.height).toBeGreaterThan(72);
-    await expect(reach).not.toHaveCSS('mask-image', 'none');
+    await expect(reach).toHaveCSS('mask-image', /repeating-conic-gradient\(.*15deg/);
+    await expect(meter).toHaveCSS('filter', /drop-shadow/);
     const value = refund.locator('[data-part=value]');
     await expect(value).toHaveText('1.8%');
     const label = (await value.boundingBox())!;
@@ -78,12 +79,18 @@ test.describe('Tactile Orders', () => {
             return { x, width };
           })
         );
+      const colors = () =>
+        cells.evaluateAll((items) => items.map((cell) => getComputedStyle(cell).color));
+      const rest = await colors();
       const before = await columns();
       expect(before).toHaveLength(6);
       await checkbox.press('Space');
       const row = page.locator('tbody tr[data-state=selected]');
       await expect(row).toBeVisible();
       expect(await columns()).toEqual(before);
+      const selected = await colors();
+      expect(selected[1]).not.toEqual(rest[1]);
+      expect(selected.slice(2)).toEqual(rest.slice(2));
       const highlight = row.locator('.ns-responsive-table__cell-value').first();
       const field = page.locator('#tracking');
       await field.focus();
@@ -96,6 +103,12 @@ test.describe('Tactile Orders', () => {
       expect(await light()).toContain('10px');
       await page.screenshot({ path: info.outputPath('tactile-orders.png'), fullPage: true });
       const phone = info.project.use.viewport!.width === 390;
+      if (!phone) {
+        const buttons = filters.getByRole('button');
+        const first = (await buttons.first().boundingBox())!;
+        expect(first.width).toBeLessThan(144);
+        expect((await buttons.last().boundingBox())!.y).toBe(first.y);
+      }
       for (const width of phone ? [390, 320] : [1440, 1280, 1100, 1025, 1024, 800]) {
         await page.setViewportSize({ width, height: 900 });
         expect(await highlight.evaluate((el) => getComputedStyle(el, '::before').boxShadow))
@@ -103,6 +116,17 @@ test.describe('Tactile Orders', () => {
             'inset',
           );
         expect(await highlight.evaluate((el) => getComputedStyle(el, '::after').width)).toBe('4px');
+        if (phone) {
+          const keys = page.locator('.ns-pagination__key:visible');
+          const boxes = await keys.evaluateAll((links) =>
+            links.map((key) => {
+              const { width, height, y } = key.getBoundingClientRect();
+              return { width, height, y };
+            })
+          );
+          expect(boxes).toHaveLength(width === 320 ? 5 : 6);
+          for (const box of boxes) expect(box).toEqual({ width: 44, height: 44, y: boxes[0].y });
+        }
         if (width >= 800) {
           const mark = row.locator('.ns-checkbox__indicator');
           const edge = await highlight.evaluate((el) => {
@@ -134,6 +158,16 @@ test('Tactile keeps disabled controls flat and raises the switch thumb', async (
     await expect(control).toHaveCSS('opacity', '1');
     await expect(control).toHaveCSS('background-image', 'none');
   }
+  const invalid = page.locator('.ns-field__control:has(.ns-input-frame > #email)');
+  await expect(invalid).toHaveCount(1);
+  expect(await invalid.evaluate((el) => getComputedStyle(el, '::after').boxShadow)).toContain(
+    '10px',
+  );
+  const disabled = states.locator('[data-label=Disabled] .ns-switch__track');
+  await expect(disabled.locator('.ns-switch__thumb')).toHaveCSS(
+    'background-color',
+    await disabled.evaluate((el) => getComputedStyle(el).backgroundColor),
+  );
   const track = states.locator('[data-label=Normal] .ns-switch__track');
   await expect(track).toHaveCSS('width', '60px');
   await expect(track).toHaveCSS('height', '34px');

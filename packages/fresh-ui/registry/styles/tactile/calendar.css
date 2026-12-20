@@ -2,7 +2,7 @@
   border: 0;
   background: none;
   & [data-part='day'] {
-    min-height: 36px;
+    min-height: 44px;
     border-radius: var(--ns-radius-full);
     &[data-range='middle'] {
       background: var(--ns-tactile-surface-tone);
