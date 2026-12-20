@@ -262,11 +262,13 @@
   & .ns-data-grid__body > :where(.ns-data-grid__row) {
     --ns-table-fill: var(--ns-table-row-bg);
     --ns-table-over: transparent;
+    --ns-table-tint: transparent;
     --ns-table-rule: var(--ns-table-row-rule-width);
     border-radius: var(--ns-table-row-radius);
     background:
       linear-gradient(var(--ns-table-row-rule), var(--ns-table-row-rule)) 0 100% / 100%
       var(--ns-table-rule) no-repeat,
+      linear-gradient(var(--ns-table-tint), var(--ns-table-tint)),
       linear-gradient(var(--ns-table-over), var(--ns-table-over)),
       var(--ns-table-fill);
 
@@ -384,11 +386,14 @@
   background: var(--ns-studio-table-bg);
 }
 
-/* The hover color of these themes is also the ground of some rows. A row that can be opened gets a
-   tint that shows on every ground. */
-:root:where([data-theme='liquid'], [data-theme='macos-27'], [data-theme='studio'][data-flavor]:not([data-flavor='utility'], [data-flavor='cloud'])) .ns-data-grid__row[data-interactive='true'] {
-  --ns-table-hover: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
-    transparent);
+/* The hover color of these themes is also the ground of some rows. A tint above it shows on every
+   ground, twice as strong when the row can be opened. */
+:root:where([data-theme='liquid'], [data-theme='macos-27'], [data-theme='studio'][data-flavor]:not([data-flavor='utility'], [data-flavor='cloud'])) .ns-data-grid__row:where(:not([aria-selected='true'], [data-state='selected'])):hover {
+  --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 0.5%), transparent);
+
+  &[data-interactive='true'] {
+    --ns-table-tint: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%), transparent);
+  }
 }
 
 /* Paper and forced colors have no grounds, so rules and choices are lines there. */

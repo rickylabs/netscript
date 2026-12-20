@@ -155,12 +155,16 @@ test('data-grid/a-theme-without-a-hover-color', async ({ page }) => {
     '--ns-table-zebra': 'rgb(4, 5, 6)',
   });
   const rows = page.getByRole('table', { name: 'Latest orders' }).locator('tbody tr');
-  // The first row opens an order, the second one only shows it.
+  // The first row opens an order, the second one only shows it. The stripe stays below the tint.
   await rows.first().hover();
   await expect(rows.first()).toHaveCSS('background-image', /0 0 0 \/ 0\.12\)/);
   await rows.nth(1).hover();
-  await expect(rows.nth(1)).toHaveCSS('background-image', /rgba\(0, 0, 0, 0\)\), none$/);
+  await expect(rows.nth(1)).toHaveCSS('background-image', /0 0 0 \/ 0\.06\)/);
   await expect(rows.nth(1)).toHaveCSS('background-color', 'rgb(4, 5, 6)');
+  const item = page.getByRole('region', { name: 'Items', exact: true }).locator('tbody tr').first();
+  await item.hover();
+  expect(await item.evaluate((row) => getComputedStyle(row).getPropertyValue('--ns-table-tint')))
+    .toContain('0.5%');
 });
 
 test('data-grid/lines-between-columns-fill-the-row', async ({ page }) => {
