@@ -37,6 +37,7 @@ import {
   renderRegistrationPreamble,
   resolveRegistrationPreambleNeeds,
 } from './registration-preamble.ts';
+import { renderPermsHasWatchExpr } from './watch-flags.ts';
 
 const DENO_NO_LEGACY_ABORT_FLAG = '--unstable-no-legacy-abort';
 
@@ -191,6 +192,10 @@ export function generateRegisterPlugins(options: RegisterPluginsOptions): string
     lines.push(
       `      await resource.withEnvironment('NETSCRIPT_INSTALLATION_SECRET_FILE', installationSecretFile);`,
     );
+    lines.push(`    }`);
+    lines.push(`    if (${renderPermsHasWatchExpr('perms')}) {`);
+    lines.push(`      // Lets the plugin service end the Deno watcher when Aspire stops it.`);
+    lines.push(`      await resource.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');`);
     lines.push(`    }`);
 
     // OTEL telemetry (endpoint-conditional via Aspire AddDenoApp defaults)

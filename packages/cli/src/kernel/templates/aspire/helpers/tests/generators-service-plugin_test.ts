@@ -153,6 +153,66 @@ describe('generateRegisterServices', () => {
     assertStringIncludes(output, "'--watch-hmr'");
   });
 
+  it('should set NETSCRIPT_WATCH_MODE for watched services including path-qualified watch flags', () => {
+    const watchEnv = "withEnvironment('NETSCRIPT_WATCH_MODE', 'true')";
+    const unwatched = generateRegisterServices({
+      ...emptyOptions,
+      services: { users: fixtures.MINIMAL_SERVICE },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const excludeOnly = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-net', '--watch-exclude=tmp'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const watchedByDefault = generateRegisterServices({
+      ...emptyOptions,
+      services: { users: fixtures.MINIMAL_SERVICE },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: true },
+    });
+    const watchedByPermission = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-net', '--watch-hmr'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const watchedByPathQualifiedHmr = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-env', '--allow-net', '--watch-hmr=src'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    const watchedByPathQualifiedWatch = generateRegisterServices({
+      ...emptyOptions,
+      services: {
+        users: {
+          ...fixtures.MINIMAL_SERVICE,
+          Permissions: ['--allow-env', '--allow-net', '--watch=src'],
+        },
+      },
+      denoDefaults: { ...fixtures.MINIMAL_DENO_DEFAULTS, WatchMode: false },
+    });
+    assertEquals(unwatched.includes(watchEnv), false);
+    assertEquals(excludeOnly.includes(watchEnv), false);
+    assertStringIncludes(watchedByDefault, watchEnv);
+    assertStringIncludes(watchedByPermission, watchEnv);
+    assertStringIncludes(watchedByPathQualifiedHmr, watchEnv);
+    assertStringIncludes(watchedByPathQualifiedWatch, watchEnv);
+  });
+
   it('should emit FFI permission only for SQLite-backed service commands', () => {
     const engines = [undefined, 'Postgres', 'Mysql', 'Mssql', 'Sqlite'] as const;
 
@@ -349,6 +409,11 @@ describe('generateRegisterPlugins', () => {
     );
     assertStringIncludes(output, "'--unstable-no-legacy-abort'");
     assertStringIncludes(output, "await resource.withHttpEndpoint({ port: 4400, env: 'PORT' });");
+    assertStringIncludes(
+      output,
+      "if (perms.some((f) => f === '--watch' || f === '--watch-hmr' || f.startsWith('--watch=') || f.startsWith('--watch-hmr='))) {",
+    );
+    assertStringIncludes(output, "await resource.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');");
     assertStringIncludes(output, 'plugins.set("auth"');
   });
 

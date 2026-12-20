@@ -29,6 +29,7 @@ import {
   renderRegistrationPreamble,
   resolveRegistrationPreambleNeeds,
 } from './registration-preamble.ts';
+import { hasDenoWatchMode } from './watch-flags.ts';
 
 /**
  * Generates the register-background.mts file content.
@@ -64,6 +65,8 @@ export function generateRegisterBackground(options: RegisterBackgroundOptions): 
     const defaultPermissions = entryPermissions
       ? denoDefaults.Permissions
       : withDatabasePermissions(denoDefaults.Permissions, databaseEngine);
+    const effectivePermissions = entryPermissions ?? defaultPermissions;
+    const isWatched = hasDenoWatchMode(watchMode, effectivePermissions);
     const serviceRefs = [
       ...(entry.ServiceReferences ?? []),
     ];
@@ -157,7 +160,7 @@ export function generateRegisterBackground(options: RegisterBackgroundOptions): 
     lines.push(
       `    await ${id}.withEnvironment('NETSCRIPT_PLUGIN_SERVICE_BOOTSTRAP_MODULE', ${id}_bootstrapModule);`,
     );
-    if (watchMode) {
+    if (isWatched) {
       lines.push(`    // Lets the child end the Deno watcher when Aspire stops it.`);
       lines.push(`    await ${id}.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');`);
     }
