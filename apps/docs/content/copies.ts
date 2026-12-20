@@ -39,6 +39,16 @@ export function describe({ frontMatter: { task, when } }: Page): string {
 
 /** The nodes of a block without its role. The name of a file goes into the first line of its code. */
 function writeBlock({ role, notes, nodes, part }: Block): readonly RootContent[] {
+  const [first, ...rest] = nodes;
+  if (notes['version-source'] === 'receipt' && first?.type === 'paragraph') {
+    return [{
+      ...first,
+      children: [...first.children, {
+        type: 'html',
+        value: '<!-- copy-ok: version Measured versions from the benchmark receipts. -->',
+      }],
+    }, ...rest];
+  }
   switch (role) {
     case 'code':
       return nodes.flatMap((node) => expandCode(node, notes.file));

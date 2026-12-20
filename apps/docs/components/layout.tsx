@@ -20,6 +20,7 @@ import { Markdown } from './markdown.tsx';
 import { FigureDrawing } from './drawings/mod.tsx';
 import { HomePage } from './home.tsx';
 import { CalloutBox, FactStrip, Recoveries, RelatedPages } from './parts.tsx';
+import { Benchmark } from './benchmark.tsx';
 
 export interface LayoutProps {
   readonly site: Site;
@@ -101,10 +102,11 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
   const rows = readRows(page.blocks);
   // The rows begin below the head, which is the first row of the grid.
   const placed = rows.map((row, index) => ({ ...row, line: index + 2 }));
+  const benchmarks = page.key === 'benchmarks';
   const taken = placed.filter(({ notes, wide }) => notes.length > 0 || wide);
   const nextTaken = (line: number) => taken.find((row) => row.line > line)?.line ?? rows.length + 2;
   return (
-    <article class='docs-article'>
+    <article class='docs-article' data-benchmarks={benchmarks || undefined}>
       <header>
         <Breadcrumb site={site} page={page} />
         {head.map((block, index) => (
@@ -114,7 +116,10 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
         ))}
       </header>
       {/* A column as high as the rows beside it, so that the list inside can stay in view. */}
-      <div class='docs-article__sections' style={{ gridRow: `1 / ${nextTaken(1)}` }}>
+      <div
+        class='docs-article__sections'
+        style={benchmarks ? undefined : { gridRow: `1 / ${nextTaken(1)}` }}
+      >
         <PageSections page={page} />
       </div>
       {placed.map(({ space, notes, wide, line, ...row }, index) => (
@@ -122,9 +127,10 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
           <div
             key={index}
             class={`docs-row docs-${row.blocks[0].role}`}
+            data-version-source={row.blocks[0].notes['version-source']}
             data-space={space}
             data-wide={wide || undefined}
-            style={{ gridRow: line }}
+            style={benchmarks ? undefined : { gridRow: line }}
           >
             <RowContent {...row} />
           </div>
@@ -212,6 +218,7 @@ function RowContent(
   { blocks, above, step }: Pick<Row, 'blocks' | 'above' | 'step'>,
 ): VNode {
   const [{ role, nodes, notes, part }, output] = blocks;
+  if (role === 'figure' && notes.benchmark) return <Benchmark block={blocks[0]} />;
   if (CODE_ROLES.has(role)) {
     return (
       <CodeBlock

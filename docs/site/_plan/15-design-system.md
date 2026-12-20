@@ -207,7 +207,7 @@ layers, search, file tree and charts. A component that only makes sense with the
 
 ## Charts
 
-All charts read from one data file and share the draw list in `samples/benchmark-page/src/core.js`.
+All charts read from one data file and use `@netscript/charts`.
 NetScript uses orange and black. Other series use blue, ochre and violet in this order. Bars are raised
 surfaces, areas are flat. Each chart has a title that states the measure, a table view, and the same
 values for the keyboard and for screen readers. Hatching marks a value that the database limited.

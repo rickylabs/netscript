@@ -5,6 +5,7 @@
  * requests every page and saves the responses. `dist/` then holds one HTML file for each page
  * and the assets, so any file server can serve it at the base path.
  */
+import { benchmarkStyles } from './benchmark-styles.ts';
 import { buildSearch } from './search.ts';
 import { dirname, join } from '@std/path';
 import { createBuilder } from 'vite';
@@ -66,6 +67,7 @@ console.log(
 
 /** Request each page with its types from the built server, and write the answers. */
 async function savePages(keys: readonly string[]): Promise<void> {
+  const styles = await benchmarkStyles(DIST_DIR, new URL(site.baseUrl).pathname);
   const origin = `http://127.0.0.1:${freePort()}`;
   const server = new Deno.Command(Deno.execPath(), {
     args: ['run', '-A', '--unstable-no-legacy-abort', './server/index.mjs'],
@@ -85,7 +87,10 @@ async function savePages(keys: readonly string[]): Promise<void> {
       const body = await requestPage(origin + address, PAGE_LIMIT_MS);
       const file = join(DIST_DIR, path);
       await Deno.mkdir(dirname(file), { recursive: true });
-      await Deno.writeTextFile(file, body);
+      await Deno.writeTextFile(
+        file,
+        path.endsWith('.html') ? styles(body, path === join('benchmarks', 'index.html')) : body,
+      );
     };
     for (const key of keys) await save(pageAddress(site.baseUrl, key), join(key, 'index.html'));
     for (const { key, types } of site.pages) {
