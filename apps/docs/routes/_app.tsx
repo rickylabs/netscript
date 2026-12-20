@@ -1,5 +1,6 @@
 import type { ComponentType, VNode } from 'preact';
 import { Layout } from '../components/layout.tsx';
+import type { Page } from '../content/page.ts';
 import { findPage, site } from '../site.ts';
 
 /** Sets the stored or preferred scheme before the first paint. */
@@ -13,6 +14,7 @@ const TEXT_FONT = 'fonts/host-grotesk-latin.woff2';
 export default function App({ Component, url }: { Component: ComponentType; url: URL }): VNode {
   const page = findPage(url);
   const builder = page?.builder;
+  const styles = page && site.styles?.[page.key];
   return (
     <html lang='en' data-theme='netscript' data-scheme='light'>
       <head>
@@ -25,7 +27,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
             {'.docs-builder{--docs-topbar-height:var(--docs-header)}@media(min-width:1200px){.docs-builder{padding-right:var(--docs-page)}}.ns-sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}'}
           </style>
         )}
-        <title>{page ? `${page.frontMatter.title} | NetScript docs` : 'NetScript docs'}</title>
+        <title>{titleOf(page)}</title>
         {page && <meta name='description' content={page.frontMatter.task} />}
         <link
           rel='preload'
@@ -38,6 +40,10 @@ export default function App({ Component, url }: { Component: ComponentType; url:
           // deno-lint-ignore react-no-danger -- static constant run before paint, not user input
           dangerouslySetInnerHTML={{ __html: SCHEME_SCRIPT }}
         />
+        {styles && (
+          // deno-lint-ignore react-no-danger -- files of this app, not user input
+          <style data-page dangerouslySetInnerHTML={{ __html: styles }} />
+        )}
       </head>
       <body>
         <Layout site={site} page={page}>
@@ -46,4 +52,10 @@ export default function App({ Component, url }: { Component: ComponentType; url:
       </body>
     </html>
   );
+}
+
+function titleOf(page: Page | undefined): string {
+  if (!page) return 'NetScript docs';
+  const { title, type } = page.frontMatter;
+  return type === 'home' ? title : `${title} | NetScript docs`;
 }

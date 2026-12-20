@@ -8,7 +8,13 @@
     "./marks": "./src/axis/marks/mod.ts",
     "./questions": "./src/domain/mod.ts",
     "./over-time": "./src/questions/over-time.tsx",
-    "./spread": "./src/questions/spread.tsx"
+    "./spread": "./src/questions/spread.tsx",
+    "./trend": "./src/questions/trend.tsx",
+    "./share": "./src/questions/share.tsx",
+    "./goal": "./src/questions/goal.tsx",
+    "./ranking": "./src/questions/ranking.tsx",
+    "./funnel": "./src/questions/funnel.tsx",
+    "./scatter": "./src/plots/scatter.tsx"
   },
   "tasks": {
     "styles:build": "deno run --allow-read=src/styles --allow-write=src/styles scripts/build-styles.ts",

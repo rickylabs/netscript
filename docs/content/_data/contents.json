@@ -1,6 +1,9 @@
 {
   "sections": [
-    { "title": "Start", "groups": [] },
+    {
+      "title": "Start",
+      "groups": [{ "title": "Starters", "pages": ["starters/shop"] }]
+    },
     { "title": "Learn", "groups": [] },
     {
       "title": "Guides",
@@ -9,10 +12,14 @@
           "title": "Services and contracts",
           "pages": ["guides/apis/define-a-contract", "guides/apis/handle-a-missing-record"]
         },
+        { "title": "Background processing", "pages": ["guides/jobs/run-a-job"] },
         { "title": "Components and themes", "pages": ["guides/ui/change-the-theme"] }
       ]
     },
-    { "title": "Concepts", "groups": [] },
+    {
+      "title": "Concepts",
+      "groups": [{ "title": "Background processing", "pages": ["concepts/durability"] }]
+    },
     {
       "title": "Reference",
       "groups": [

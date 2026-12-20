@@ -1,0 +1,191 @@
+/* The lists, the names and the texts of the charts without a time axis. */
+.ns-plot:where(:not([data-chart='axes'])) {
+  [data-part='frame'] {
+    position: relative;
+    margin-block-start: var(--plot-gap);
+  }
+  :is(ul, ol) {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    min-inline-size: 0;
+  }
+  b {
+    white-space: nowrap;
+  }
+  [data-part='name'] {
+    min-inline-size: 0;
+    color: inherit;
+    overflow-wrap: anywhere;
+  }
+  a[data-part='name'] {
+    text-decoration-color: var(--plot-axis);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+    &:focus-visible {
+      border-radius: 2px;
+      outline: var(--plot-ring);
+      outline-offset: 2px;
+    }
+  }
+  svg > path {
+    fill: none;
+    stroke: var(--tone);
+    stroke-width: var(--plot-line);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  svg > [data-part='under'] {
+    stroke: none;
+    fill: color-mix(in oklab, var(--tone) 16%, transparent);
+  }
+  [data-part='dot'] {
+    position: absolute;
+    inset-block-end: calc(var(--y, 0.5) * 100%);
+    inset-inline-start: calc(var(--x) * 100%);
+    inline-size: 0.625rem;
+    block-size: 0.625rem;
+    border-radius: 50%;
+    background: var(--tone);
+    box-shadow: 0 0 0 2px var(--plot-surface);
+    translate: calc(var(--flow) * -50%) 50%;
+  }
+
+  /* One row for each value, with the sign of its mark. */
+  [data-part='items'] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    column-gap: 0.625rem;
+
+    > li {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      align-items: center;
+      padding-block: 0.375rem;
+      transition: opacity var(--quick);
+
+      &:not(:last-child) {
+        border-block-end: 1px solid var(--plot-grid);
+      }
+    }
+    :is(b, em) {
+      text-align: end;
+    }
+    em {
+      min-inline-size: 2.5rem;
+      color: var(--plot-label);
+    }
+  }
+  [data-part='legend'] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-block-end: 0.75rem;
+  }
+  [data-part='key'] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    &[data-kind] > [data-part='swatch'] {
+      inline-size: 1rem;
+      block-size: 0;
+      border-block-start: 2px solid var(--tone);
+      border-radius: 0;
+      background: none;
+    }
+    &[data-kind='dash'] > [data-part='swatch'] {
+      border-block-start-style: dashed;
+    }
+    > [data-dim] {
+      background: color-mix(in oklab, var(--tone) 42%, var(--plot-surface));
+    }
+  }
+  /* The number inside a ring or a half of one. */
+  [data-part='centre'] {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    padding-inline: calc(var(--w) + 0.5rem);
+    color: var(--plot-label);
+    text-align: center;
+
+    > strong {
+      color: var(--plot-ink);
+      font-size: calc(var(--plot-figure) * 1.25);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    > bdi {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
+
+  /* Without data, the drawing keeps its place, and the message stands on it. */
+  &:is([data-status='loading'], [data-status='empty'], [data-status='unavailable']) {
+    > [data-part='frame'] {
+      text-decoration-color: transparent;
+
+      /* Nobody knows how many rows there will be. */
+      &:has(:is(ul, ol, tbody):empty) {
+        min-block-size: 9rem;
+      }
+    }
+    > [data-part='message'] {
+      align-self: stretch;
+      block-size: auto;
+      margin-block-start: var(--plot-gap);
+    }
+  }
+  /* The message stands beside the title, so the chart keeps its height. */
+  &[data-status='partial']:not([data-chart='scatter']) {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    > [data-part='header'] {
+      grid-column: 1;
+    }
+    > [data-part='message'] {
+      grid-row: 1;
+      align-self: start;
+      max-inline-size: 40cqi;
+      margin: 0;
+      padding-inline-start: 0.75rem;
+    }
+  }
+
+  @media (forced-colors: active) {
+    :is(i, svg) {
+      forced-color-adjust: none;
+    }
+  }
+  @media (pointer: coarse) {
+    a[data-part='name'] {
+      align-content: center;
+      min-block-size: var(--control);
+    }
+  }
+  /* Pointing at a row or at its mark quiets the other ones. No script runs for it. */
+  @media (hover: hover) {
+    :is([data-part='items'], [data-part='rows'], [data-part='whole']):has(> [data-i]:hover) > :not(:hover) {
+      opacity: 0.45;
+    }
+  }
+  @media screen and (prefers-reduced-motion: no-preference) {
+    :is([data-fill], [data-shape], [data-part='needle']) {
+      animation: ns-plot-grow 0.7s var(--plot-spring) backwards;
+    }
+  }
+}

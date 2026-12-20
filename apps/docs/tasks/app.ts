@@ -2,6 +2,7 @@ import { dirname, fromFileUrl, join } from '@std/path';
 import { readSite, type Site } from '../content/site.ts';
 import { GENERATED_DIR, openCodeCheck } from './code-check.ts';
 import { siteOptions } from './options.ts';
+import { readPageStyles } from './page-styles.ts';
 
 export const APP_ROOT: string = fromFileUrl(new URL('..', import.meta.url));
 
@@ -15,10 +16,11 @@ export async function readWrittenSite(generatedKeys?: ReadonlySet<string>): Prom
 
 /** Write the page data where the server reads it. */
 export async function writeSite(site?: Site): Promise<Site> {
-  site ??= await readWrittenSite();
+  const content = site ?? await readWrittenSite();
+  const full = { ...content, styles: await readPageStyles(content.pages) };
   const file = join(GENERATED_DIR, 'site.json');
   await Deno.mkdir(dirname(file), { recursive: true });
-  await Deno.writeTextFile(file, JSON.stringify(site));
+  await Deno.writeTextFile(file, JSON.stringify(full));
   Deno.env.set('DOCS_SITE_FILE', file);
-  return site;
+  return full;
 }

@@ -1,0 +1,8 @@
+{
+  "recorded": "2026-12-20",
+  "order": "SO-10477",
+  "total": "$1,005.00",
+  "before": { "status": "Awaiting payment", "fulfilment": "Not started", "done": 1, "button": "Fulfil order" },
+  "after": { "status": "Shipped", "fulfilment": "Completed", "done": 3, "button": "Refresh" },
+  "steps": ["Order accepted", "Payment confirmed", "Shipped to customer"]
+}

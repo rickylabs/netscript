@@ -171,6 +171,8 @@ main:first-child {
 }
 
 .docs-contents [aria-current='page'] {
+  --docs-left: var(--ns-depth-left-signal);
+  --docs-bottom: var(--ns-depth-bottom-signal);
   border: 1px solid var(--ns-fg);
   background: var(--ns-depth-plate);
   color: var(--ns-fg);
@@ -231,6 +233,11 @@ main:first-child {
 
 .docs-footer__main {
   margin-bottom: var(--ns-space-10);
+}
+
+/* The sections are narrower on a screen that has no space for all of them. */
+.docs-footer nav {
+  min-width: 0;
 }
 
 .docs-mark {

@@ -100,8 +100,9 @@ async function preparePage(
   const byNode = new Map(samples.map((sample) => [sample.node, sample]));
   const linesOf = (sample: Sample): CodeLine[] => {
     const { snippet, node, kind, name, focus, id } = sample;
-    // Commands and signatures are short, so they have no numbers and no marks.
-    const isSource = kind === 'file' && name !== 'Signature';
+    // Commands, signatures and the examples of the home page are short, so they have no numbers
+    // and no marks.
+    const isSource = kind === 'file' && name !== 'Signature' && page.frontMatter.type !== 'home';
     const names = snippet ? bySnippet.get(snippet)?.names : undefined;
     const tokens = colourLines(node.value, node.lang ?? '', names);
     const lines = kind === 'terminal'
@@ -218,7 +219,10 @@ async function preparePage(
   return {
     ...page,
     ...(types ? { types } : {}),
-    blocks: result ? addCheck(blocks, result.day, context.version) : blocks,
+    // The home page has no place for the line with the last check.
+    blocks: result && page.frontMatter.type !== 'home'
+      ? addCheck(blocks, result.day, context.version)
+      : blocks,
   };
 }
 
@@ -267,7 +271,7 @@ async function readSamples(page: Page, context: CodeContext): Promise<Sample[]> 
     return {
       node,
       notes,
-      ...(kind === 'output' ? {} : { name }),
+      ...(kind === 'output' ? { name: notes.label } : { name }),
       kind,
       focus: readLines(page, node, notes.focus, context),
       id: `code-${index + 1}`,

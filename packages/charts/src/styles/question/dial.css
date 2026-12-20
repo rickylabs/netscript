@@ -1,0 +1,103 @@
+/* Seventy-two thin lines and nine long ones, cut out of two rings. */
+.ns-plot[data-chart='goal'][data-form='dial'] [data-part='meter'] {
+  /* The longest number of the scale fits on both sides. */
+  --size: min(14rem, 100cqi - 2 * (var(--signs) * 0.6em + 0.75rem));
+  --w: 0.875rem;
+  --step: calc(var(--goal) * 0.5turn / 4);
+  --mask-small: radial-gradient(
+    closest-side,
+    transparent calc(100% - var(--w)),
+    #000 calc(100% - var(--w) + 1px) calc(100% - 1px),
+    transparent 100%
+  );
+  --mask-large: radial-gradient(
+    closest-side,
+    transparent calc(100% - var(--w) * 1.55),
+    #000 calc(100% - var(--w) * 1.55 + 1px) calc(100% - 1px),
+    transparent 100%
+  );
+  box-sizing: border-box;
+  inline-size: var(--size);
+  block-size: calc(var(--size) / 2 + 0.75rem);
+  margin: 1.5rem auto 0;
+
+  > :is([data-part='track'], [data-part='reach']) {
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: var(--size);
+    background: var(--plot-axis);
+    clip-path: inset(0 -1px calc(50% - 2px));
+    mask:
+      repeating-conic-gradient(
+      from calc(-0.25turn - 0.45deg),
+      #000 0 0.9deg,
+      transparent 1.1deg calc(var(--step) / 10)
+    ),
+      var(--mask-small),
+      repeating-conic-gradient(
+      from calc(-0.25turn - 0.6deg),
+      #000 0 1.2deg,
+      transparent 1.4deg var(--step)
+    ),
+      var(--mask-large);
+    mask-composite: intersect, add, intersect;
+    scale: var(--flow) 1;
+  }
+  > [data-part='reach'] {
+    background: conic-gradient(
+      from calc(-0.25turn - 1deg),
+      var(--tone) calc(var(--q) * 0.5turn + 1.2deg),
+      transparent 0
+    );
+  }
+  > [data-part='target'] {
+    position: absolute;
+    inset-block-start: calc(var(--size) / 2 - 1.5px);
+    left: 50%;
+    inline-size: calc(var(--size) / 2 + 0.375rem);
+    block-size: 3px;
+    background: linear-gradient(to left, var(--plot-ink) calc(var(--w) * 1.55 + 0.375rem),
+      transparent 0);
+    rotate: calc(-90deg + var(--flow) * (var(--goal) * 0.5turn - 90deg));
+    transform-origin: 0 50%;
+  }
+  > [data-part='needle'] {
+    position: absolute;
+    inset-block-start: calc(var(--size) / 2 - 0.3125rem);
+    left: 50%;
+    inline-size: calc(var(--size) / 2 - 1.6rem);
+    block-size: 0.625rem;
+    background: var(--plot-ink);
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+    rotate: calc(-90deg + var(--flow) * (var(--q) * 0.5turn * var(--ns-plot-grow) - 90deg));
+    transform-origin: 0 50%;
+  }
+  &::after {
+    content: '';
+    position: absolute;
+    inset-block-start: calc(var(--size) / 2);
+    left: 50%;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--plot-surface) 3px, var(--plot-ink) 3.75px);
+    translate: -50% -50%;
+  }
+  > [data-part='scale'] > span {
+    --angle: calc((1 + var(--at)) * 0.5turn);
+    position: absolute;
+    inset-block-start: calc(var(--size) / 2 + sin(var(--angle)) * (var(--size) / 2 + 0.5rem));
+    left: calc(50% + var(--flow) * cos(var(--angle)) * (var(--size) / 2 + 0.625rem));
+    color: var(--plot-label);
+    line-height: 1rem;
+    white-space: nowrap;
+    /* The edge of the number that is closest to the dial keeps its distance. */
+    translate: calc((var(--flow) * cos(var(--angle)) - 1) * 50%) calc((sin(var(--angle)) - 1) *
+      50%);
+
+    &:last-child {
+      color: inherit;
+      font-weight: 600;
+    }
+  }
+}
