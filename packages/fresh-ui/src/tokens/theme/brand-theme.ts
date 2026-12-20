@@ -290,7 +290,13 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
       if (baseColorCache.has(role)) return baseColorCache.get(role);
       const value = expression(scheme, role);
       const resolvedColor = value
-        ? resolveCssColorExpression(value, resolved[scheme].customProps, scheme, new Set(), baseMemo)
+        ? resolveCssColorExpression(
+          value,
+          resolved[scheme].customProps,
+          scheme,
+          new Set(),
+          baseMemo,
+        )
         : undefined;
       baseColorCache.set(role, resolvedColor);
       return resolvedColor;

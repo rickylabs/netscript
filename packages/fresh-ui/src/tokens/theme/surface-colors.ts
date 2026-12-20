@@ -428,8 +428,7 @@ interface Rgba {
   readonly a: number;
 }
 
-const srgbToLinear = (c: number): number =>
-  c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+const srgbToLinear = (c: number): number => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 
 const linearToSrgb = (v: number): number =>
   v <= 0.0031308 ? 12.92 * v : 1.055 * (v ** (1 / 2.4)) - 0.055;
@@ -532,6 +531,17 @@ function wcagContrast(a: Rgba, b: Rgba): number {
   const la = luminance(a);
   const lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const quantizeByte = (v: number): number => Math.round(Math.max(0, Math.min(1, v)) * 255) / 255;
+
+function quantizeRgba({ r, g, b, a }: Rgba): Rgba {
+  return {
+    r: quantizeByte(r),
+    g: quantizeByte(g),
+    b: quantizeByte(b),
+    a: a >= 1 ? 1 : quantizeByte(a),
+  };
 }
 
 /** Surface settings for one scheme of a theme. */
@@ -700,7 +710,9 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
 
       const [lightness, chroma, hue] = srgbToOklch(color.r, color.g, color.b);
       if (lightness < 0.001) return;
-      if (lightness > 0.999 && strength < 2) return;
+      if (lightness > 0.999 && (strength < 2 || (gray !== undefined && target.chroma === 0))) {
+        return;
+      }
 
       let nextChroma: number;
       let nextHue: number;
@@ -713,9 +725,7 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
         nextChroma = Math.min(0.09, chroma * strength);
         nextHue = hue;
       }
-      const step = lightness > 0.9 && strength > 1 && nextChroma > 0
-        ? (strength - 1) * 0.012
-        : 0;
+      const step = lightness > 0.9 && strength > 1 && nextChroma > 0 ? (strength - 1) * 0.012 : 0;
       setOklchRole(role, Math.max(0, lightness - step), nextChroma, nextHue, color.a);
     };
 
@@ -733,7 +743,12 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
     const makeGroundSlot = (lightness: number) => {
       const rawChroma = dark ? scale * 1.15 : scale * (0.35 + (1 - lightness) * 4);
       const chroma = Math.min(maxChroma, rawChroma);
-      return { L: lightness, C: chroma, H: target.hue, out: oklchToRgba(lightness, chroma, target.hue, 1) };
+      return {
+        L: lightness,
+        C: chroma,
+        H: target.hue,
+        out: oklchToRgba(lightness, chroma, target.hue, 1),
+      };
     };
 
     const slots: Readonly<Record<GroundSlot, ReturnType<typeof makeGroundSlot>>> = {
@@ -882,16 +897,26 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
       if (!anyChanged || uniqueGrounds.size === 0) return;
 
       const grounds = [...uniqueGrounds.values()];
+      const qFg = quantizeRgba(fg);
       let minNow = Infinity;
       for (const g of grounds) {
-        const ratio = wcagContrast(overRgba(fg, g), g);
+        const exact = wcagContrast(overRgba(fg, g), g);
+        const qG = quantizeRgba(g);
+        const quantized = wcagContrast(overRgba(qFg, qG), qG);
+        const ratio = exact < quantized ? exact : quantized;
         if (ratio < minNow) minNow = ratio;
       }
       if (minNow >= minimum + 0.02) return;
 
       const startRgba = fg.a < 1 ? overRgba(fg, grounds[0]) : fg;
-      const startColor = new Color('srgb', [startRgba.r, startRgba.g, startRgba.b]);
-      const groundColors = grounds.map((g) => new Color('srgb', [g.r, g.g, g.b]));
+      const qStart = quantizeRgba(startRgba);
+      const startColor = new Color('srgb', [qStart.r, qStart.g, qStart.b]);
+      const groundColors: Color[] = [];
+      for (const g of grounds) {
+        groundColors.push(new Color('srgb', [g.r, g.g, g.b]));
+        const q = quantizeRgba(g);
+        groundColors.push(new Color('srgb', [q.r, q.g, q.b]));
+      }
       const shade = closestShade(startColor, groundColors, minimum);
       if (!shade) return;
 
@@ -1020,43 +1045,41 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
       repair(role, [['bg'], ['surface'], [`${stem}-subtle`]], TEXT_CONTRAST_MINIMUM);
     }
 
-    // Charts checked against bg, card, card-bg, and language chart surfaces when ground changes.
-    if (ground !== undefined) {
-      const chartSurfaces: (readonly string[])[] = [
-        ['bg'],
-        ['card'],
-        ['card-bg'],
-        ...(language === 'cupertino'
-          ? [
-            ['cupertino-surface-bg'],
-            ['cupertino-surface-card'],
-            ['cupertino-surface-raised'],
-            ['cupertino-surface-well'],
-          ]
-          : []),
-        ...(language === 'liquid'
-          ? [
-            ['liquid-surface-bg'],
-            ['liquid-surface-card'],
-            ['liquid-surface-raised'],
-            ['liquid-surface-well'],
-            ['liquid-surface-zebra'],
-          ]
-          : []),
-        ...(language === 'fluent' ? [['fluent-solid-base']] : []),
-      ];
-      for (let i = 1; i <= 8; i++) {
-        repair(`chart-${i}`, chartSurfaces, CONTROL_CONTRAST_MINIMUM);
-      }
-      for (let i = 1; i <= 5; i++) {
-        repair(`chart-${s}-${i}`, chartSurfaces, CONTROL_CONTRAST_MINIMUM);
-        if (language === 'studio') {
-          repair(`studio-chart-${s}-${i}`, [['bg'], ['card'], ['card-bg']], CONTROL_CONTRAST_MINIMUM);
-        }
-      }
-      repair('chart-diverging-1', [['bg'], ['card'], ['card-bg']], CONTROL_CONTRAST_MINIMUM);
-      repair('chart-diverging-7', [['bg'], ['card'], ['card-bg']], CONTROL_CONTRAST_MINIMUM);
+    // Charts checked against bg, card, card-bg, and language chart surfaces when surfaces change.
+    const chartSurfaces: (readonly string[])[] = [
+      ['bg'],
+      ['card'],
+      ['card-bg'],
+      ...(language === 'cupertino'
+        ? [
+          ['cupertino-surface-bg'],
+          ['cupertino-surface-card'],
+          ['cupertino-surface-raised'],
+          ['cupertino-surface-well'],
+        ]
+        : []),
+      ...(language === 'liquid'
+        ? [
+          ['liquid-surface-bg'],
+          ['liquid-surface-card'],
+          ['liquid-surface-raised'],
+          ['liquid-surface-well'],
+          ['liquid-surface-zebra'],
+        ]
+        : []),
+      ...(language === 'fluent' ? [['fluent-solid-base']] : []),
+    ];
+    for (let i = 1; i <= 8; i++) {
+      repair(`chart-${i}`, chartSurfaces, CONTROL_CONTRAST_MINIMUM);
     }
+    for (let i = 1; i <= 5; i++) {
+      repair(`chart-${s}-${i}`, chartSurfaces, CONTROL_CONTRAST_MINIMUM);
+      if (language === 'studio') {
+        repair(`studio-chart-${s}-${i}`, [['bg'], ['card'], ['card-bg']], CONTROL_CONTRAST_MINIMUM);
+      }
+    }
+    repair('chart-diverging-1', [['bg'], ['card'], ['card-bg']], CONTROL_CONTRAST_MINIMUM);
+    repair('chart-diverging-7', [['bg'], ['card'], ['card-bg']], CONTROL_CONTRAST_MINIMUM);
 
     // Language-specific foreground/border contrast repairs.
     if (language === 'studio') {
@@ -1071,7 +1094,9 @@ export function deriveSurfaceColors(input: SurfaceSchemeInput): SurfaceSchemeCol
         ['bloom-surface'],
         ['bloom-surface-high'],
       ];
-      for (const role of ['bloom-fg', 'bloom-muted', 'bloom-error', 'bloom-success', 'bloom-warn']) {
+      for (
+        const role of ['bloom-fg', 'bloom-muted', 'bloom-error', 'bloom-success', 'bloom-warn']
+      ) {
         repair(role, bloomSurfaces, TEXT_CONTRAST_MINIMUM);
       }
       repair(

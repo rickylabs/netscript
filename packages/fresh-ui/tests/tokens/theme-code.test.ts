@@ -93,8 +93,14 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
       ['ns2_studio-cloud.gray-hue--1', '"hue--1" is not a value of "gray". It takes one of '],
       ['ns2_studio-cloud.gray-hue-', '"hue-" is not a value of "gray". It takes one of '],
       ['ns2_studio-cloud.gray', '"gray" has no value. It takes one of neutral, '],
-      ['ns2_studio-cloud.tint-strong', '"strong" is not a value of "tint". It takes one of low, medium, high.'],
-      ['ns2_studio-cloud.ground-dark', '"dark" is not a value of "ground". It takes one of white, soft, tinted, paper, deep.'],
+      [
+        'ns2_studio-cloud.tint-strong',
+        '"strong" is not a value of "tint". It takes one of low, medium, high.',
+      ],
+      [
+        'ns2_studio-cloud.ground-dark',
+        '"dark" is not a value of "ground". It takes one of white, soft, tinted, paper, deep.',
+      ],
       ['ns2_studio-cloud.icons-round', 'It takes one of lucide, sharp, geometric, minimal.'],
       ['ns2_studio-cloud.icons-sharp.icons-minimal', '"icons" is in the code twice'],
       [`ns2_${'x'.repeat(THEME_CODE_MAX_LENGTH)}`, 'at most 1200 characters'],

@@ -12,6 +12,8 @@ import {
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
   THEME_TINT_LEVELS,
+  type ThemeGroundPreset,
+  type ThemeTintLevel,
 } from './theme-contract.ts';
 
 /** First characters of a theme code. */
@@ -29,9 +31,9 @@ export interface ThemeSettings {
   /** Gray family (`neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`) or an OKLCH hue (`hue-0` to `hue-359`). */
   readonly gray?: string;
   /** Strength of the gray tint (`low`, `medium`, or `high`). `medium` is omitted from codes. */
-  readonly tint?: string;
+  readonly tint?: ThemeTintLevel;
   /** Page and card lightness relation (`white`, `soft`, `tinted`, `paper`, or `deep`). */
-  readonly ground?: string;
+  readonly ground?: ThemeGroundPreset;
   /** Icon set. */
   readonly icons?: string;
 }
