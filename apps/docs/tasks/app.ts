@@ -5,12 +5,17 @@ import { siteOptions } from './options.ts';
 
 export const APP_ROOT: string = fromFileUrl(new URL('..', import.meta.url));
 
-/** Run the content passes and write their result where `site.ts` of the server reads it. */
-export async function writeSite(): Promise<Site> {
+/** Check the written pages before adding pages built from source. */
+export async function readWrittenSite(generatedKeys?: ReadonlySet<string>): Promise<Site> {
   const options = await siteOptions();
   await using codeCheck = await openCodeCheck(options.repoRoot);
   await codeCheck.checkProject();
-  const site = await readSite({ ...options, codeCheck });
+  return await readSite({ ...options, codeCheck, generatedKeys });
+}
+
+/** Write the page data where the server reads it. */
+export async function writeSite(site?: Site): Promise<Site> {
+  site ??= await readWrittenSite();
   const file = join(GENERATED_DIR, 'site.json');
   await Deno.mkdir(dirname(file), { recursive: true });
   await Deno.writeTextFile(file, JSON.stringify(site));

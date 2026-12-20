@@ -106,8 +106,12 @@ only one of them has stops the build.
 
 The reference has one page for each exported module and one for each command. It comes from
 `deno doc` and from the command definitions of the CLI, so correct a text in the JSDoc comment or in
-the command. Its pages have a Markdown copy and no HTML yet. When a page in `docs/content/` has the
-same address, the complete generated record stays available under `/exports/` or `/generated/`.
+the command. When a written page has the same address, the complete module stays available under
+`/exports/` and the complete command under `/generated/`. Each address serves HTML and has an
+`index.md` copy.
+
+The Fresh UI registry supplies the examples at `/design-system/components/`. Each example runs in
+its own frame. Only `/create/` loads the theme builder controls and their styles.
 
 ```bash
 deno task reference                          # names without a description, for each package
@@ -138,11 +142,12 @@ order: the styles of the component and the file with the same name in
    contents list and the footer of `components/frame.tsx`. `tasks/styles.ts` leaves out the styles
    of the other themes and the values that no rule reads.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
-   A page that loads more than the limits in `tasks/page-weight.ts` stops the build.
+   The build checks each content page against `tasks/page-weight.ts`. The theme builder has its own
+   limits in `tools/docs-site/fresh-ui/payload-budgets.ts`.
 4. Pagefind indexes the main content of the HTML files. `tasks/search.ts` writes `search.json` for
    names, commands, files, messages, titles and headings. While the preview has only part of the
-   documentation, the index also reads export tables and selected topics from `docs/site/`. Those
-   links say “Current docs”. The build checks the queries in `tasks/search-study.json`.
+   documentation, the index also reads selected topics from `docs/site/`. Those links say “Current
+   docs”. The build checks the queries in `tasks/search-study.json`.
 5. `tasks/agent-files.ts` writes the Markdown copies, `llms.txt` and `pages.json`.
 
 The scripts in `client/` open the menu, switch the theme, copy code and mark the section that the

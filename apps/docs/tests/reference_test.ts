@@ -201,7 +201,7 @@ Deno.test('a generated page has its facts and links to the written pages that us
   const parentCopy = writeCopy(pages.find(({ key }) => key === 'reference/cli/db')!, BASE);
   assertStringIncludes(
     parentCopy,
-    `[\`netscript db reset\`](${BASE}reference/cli/db-reset/index.md)`,
+    `[\`netscript db reset\`](${BASE}reference/cli/db-reset/)`,
   );
 });
 
@@ -336,4 +336,12 @@ Deno.test('a record is read again when its package or a package that it imports 
   } finally {
     await Deno.remove(root, { recursive: true });
   }
+});
+
+Deno.test('a written command keeps its address and the full record has a separate page', async () => {
+  const site = await read({ 'reference/cli/db-reset.md': page('@netscript/jobs/jobs#defineJob') });
+  const pages = generatedPages(site, { modules, commands: COMMANDS, refreshed: 0 });
+  assertEquals(pages.some((p) => p.key === 'reference/cli/db-reset/generated'), true);
+  const parent = pages.find((p) => p.key === 'reference/cli/db')!;
+  assertStringIncludes(writeCopy(parent, BASE), BASE + 'reference/cli/db-reset/)');
 });

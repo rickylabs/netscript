@@ -37,10 +37,12 @@ export function Layout({ site, page, children }: LayoutProps): VNode {
         </aside>
       )}
       <Header site={site} page={page} />
-      {page && <PageBar page={page} />}
+      {page && !page.builder && <PageBar page={page} />}
       <div class='docs-columns'>
         <ContentsList site={site} page={page} />
-        <main data-pagefind-body='' id='main-content' tabIndex={-1}>{children}</main>
+        <main aria-label='Documentation' data-pagefind-body='' id='main-content' tabIndex={-1}>
+          {children}
+        </main>
       </div>
       <Footer site={site} page={page} />
     </IconProvider>
@@ -122,6 +124,15 @@ export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
             data-wide={wide || undefined}
             style={{ gridRow: line }}
           >
+            {row.blocks[0].preview && (
+              <iframe
+                data-example=''
+                title='Live example'
+                width='100%'
+                height='300'
+                src={row.blocks[0].preview}
+              />
+            )}
             <RowContent {...row} />
           </div>
           {notes.length > 0 && (

@@ -61,11 +61,13 @@ export function generatedPages(site: Site, reference: ReferenceResult): readonly
 }
 
 /** Write the files into `directory`, which already has the HTML. Returns a summary for the log. */
-export async function writeAgentFiles(site: Site, directory: string): Promise<string> {
+export async function writeAgentFiles(
+  site: Site,
+  directory: string,
+  reference: ReferenceResult,
+  generated: readonly Page[],
+): Promise<string> {
   const started = performance.now();
-  const reference = await readRecords();
-  assertUses(site.pages, reference);
-  const generated = generatedPages(site, reference);
   const copies = new Map<string, string>();
   const write = async (file: string, text: string) => {
     const path = join(directory, file);
@@ -78,7 +80,7 @@ export async function writeAgentFiles(site: Site, directory: string): Promise<st
     await write(join(page.key, 'index.md'), copy);
   }
   const differences: string[] = [];
-  for (const { key } of site.pages) {
+  for (const { key } of [...site.pages, ...generated]) {
     const html = await Deno.readTextFile(join(directory, key, 'index.html'));
     const address = new URL(pageAddress(site.baseUrl, key), site.baseUrl).href;
     differences.push(...compareCopy(html, copies.get(key)!, address));

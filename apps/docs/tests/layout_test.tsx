@@ -1,3 +1,8 @@
+import { componentPages } from '../reference/components.ts';
+import { withReference } from '../reference/site.ts';
+import { writeCopy } from '../content/copies.ts';
+import { compareCopy } from '../content/compare-copies.ts';
+import { entries } from '../tasks/search.ts';
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { renderToString } from 'preact-render-to-string';
 import { Layout, PageContent } from '../components/layout.tsx';
@@ -180,5 +185,48 @@ Deno.test('the styles lose each value that nothing reads', () => {
       ':root{--ns-used:1;--ns-step:var(--ns-last);--ns-last:2;--docs-own:3}p{top:var(--ns-used)}',
     ),
     ':root{--ns-used:1;--docs-own:3}p{top:var(--ns-used)}',
+  );
+});
+
+Deno.test('a registry example precedes its signature and shares its links with Markdown and search', async () => {
+  const input = await read({
+    '_data/contents.json': JSON.stringify({ sections: [{ title: 'Reference', groups: [] }] }),
+  });
+  const pages = componentPages(
+    {
+      inputHash: 'test',
+      presets: [],
+      componentCssSources: [],
+      components: [{
+        name: 'sample',
+        symbol: 'Sample',
+        description: 'A sample control.',
+        example: '<Sample />',
+        source: 'sample.tsx',
+        signatures: ['function Sample(): VNode'],
+        props: [],
+        cssTokens: [],
+      }],
+    },
+    input.baseUrl,
+    'https://example.com/source/',
+  );
+  const site = withReference(input, pages);
+  const page = pages[1];
+  const html = render(site, page.key);
+  assertStringIncludes(
+    html,
+    'src="/docs/preview/assets/fresh-ui/preview/?component=sample&amp;theme=',
+  );
+  assert(html.indexOf('<iframe') < html.indexOf('function Sample()'));
+  assertStringIncludes(html, 'href="#signature"');
+  assert(!html.includes('builder.js') && !html.includes('fresh-ui/docs.css'));
+  const copy = writeCopy(page, site.baseUrl);
+  assertStringIncludes(copy, '<Sample />');
+  assertEquals(compareCopy(html, copy, new URL(page.key + '/', site.baseUrl).href), []);
+  assert(
+    entries(site).some((hit) =>
+      hit.url === '/docs/preview/design-system/components/sample/#signature'
+    ),
   );
 });

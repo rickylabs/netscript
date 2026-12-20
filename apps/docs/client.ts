@@ -21,3 +21,6 @@ import './client/current-section.ts';
 import './client/sheets.ts';
 import './client/theme.ts';
 import './client/open-search.ts';
+import { reference } from '../../tools/docs-site/fresh-ui/component-frame.ts';
+const example = document.querySelector<HTMLIFrameElement>('[data-example]');
+if (example) reference(example);

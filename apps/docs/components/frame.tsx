@@ -26,7 +26,11 @@ interface FrameProps {
 
 export function Header({ site, page }: FrameProps): VNode {
   return (
-    <header class='docs-header' data-base={pageAddress(site.baseUrl, '')}>
+    <header
+      aria-label='NetScript documentation'
+      class='docs-header'
+      data-base={pageAddress(site.baseUrl, '')}
+    >
       <div class='docs-header__inner'>
         <a href={pageAddress(site.baseUrl, '')} class='docs-header__home'>
           <Logo />
@@ -87,10 +91,12 @@ function Version({ site }: { site: Site }): VNode {
 export function ContentsList({ site, page }: FrameProps): VNode | null {
   const place = findGroup(site.contents, page?.key);
   if (!place) return null;
+  // The reference has hundreds of pages. Show the current package beside the article.
+  const groups = place.section.title === 'Reference' ? [place.group] : place.section.groups;
   return (
     <nav class='docs-contents' aria-label={`Pages in ${place.section.title}`}>
       <div class='docs-contents__groups'>
-        {place.section.groups.map((group) => (
+        {groups.map((group) => (
           <section key={group.title}>
             <h2 aria-current={group === place.group ? 'true' : undefined}>{group.title}</h2>
             <PageLinks site={site} page={page} group={group} />
@@ -149,14 +155,20 @@ function MenuGroups({ site, page }: FrameProps): VNode {
   const sections: readonly ContentsSection[] = place ? [place.section] : site.contents;
   return (
     <div class='docs-menu__groups'>
-      {sections.flatMap(({ groups }) =>
+      {sections.flatMap(({ title, groups }) =>
         groups.map((group) => (
           <details key={group.title} open={group === place?.group}>
             <summary aria-current={group === place?.group ? 'true' : undefined}>
               {group.title}
               <Icon name='chevron-down' size={18} />
             </summary>
-            <PageLinks site={site} page={page} group={group} />
+            <PageLinks
+              site={site}
+              page={page}
+              group={title !== 'Reference' || group === place?.group
+                ? group
+                : { ...group, pages: group.pages.slice(0, 1) }}
+            />
           </details>
         ))
       )}

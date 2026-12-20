@@ -12,6 +12,7 @@ import { replaceTokens, type VersionTokens } from './tokens.ts';
 export interface SiteOptions {
   /** Root of the repository. Messages name files relative to it. */
   readonly repoRoot: string;
+  readonly generatedKeys?: ReadonlySet<string>;
   /** Address of the built site, with a slash at its end. */
   readonly baseUrl: string;
   readonly preview: boolean;
@@ -35,6 +36,7 @@ export interface Site {
 
 export interface PassContext {
   readonly repoRoot: string;
+  readonly generatedKeys?: ReadonlySet<string>;
   readonly version: string;
   readonly codeCheck?: CodeCheck;
   readonly baseUrl: string;
@@ -87,6 +89,7 @@ export async function readSite(options: SiteOptions): Promise<Site> {
   const planned = await read(PLANNED_FILE);
   const context: PassContext = {
     repoRoot,
+    generatedKeys: options.generatedKeys,
     version: tokens.version,
     codeCheck,
     baseUrl,

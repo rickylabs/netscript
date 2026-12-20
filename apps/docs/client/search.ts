@@ -220,11 +220,13 @@ async function update() {
       return;
     }
     const exact = rank(index, q);
+    // A title, command or symbol can answer before Pagefind fetches the matching text.
+    const results = exact.slice(0, 30);
+    if (results.length) render([...results], q);
     const found = await engine.search(q);
     if (id !== revision) return;
     const body = await Promise.all(found.results.slice(0, 20).map((r) => r.data()));
     if (id !== revision) return;
-    const results = exact.slice(0, 30);
     for (const { url, excerpt, meta } of body) {
       const path = new URL(url, location.origin).pathname;
       const title = index.find((h) => h.kind === 'Title' && h.url === path);
@@ -239,9 +241,12 @@ async function update() {
         });
       }
     }
-    render(results, q);
+    // Keep keyboard selection and filters stable if the reader has started navigating.
+    if (!hits.length || (scope === 'All' && selected === 0 && results.length > hits.length)) {
+      render(results, q);
+    }
   } catch {
-    if (id !== revision) return;
+    if (id !== revision || hits.length) return;
     status.textContent = 'Search could not load.';
     const retry = element('button', 'Try again');
     retry.type = 'button';

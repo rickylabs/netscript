@@ -52,17 +52,21 @@ function propTable(page: ComponentPage): string {
     ).join('') + '</tbody></table></div>';
 }
 
-function componentContent(page: ComponentPage, catalog: ComponentCatalog): string {
-  const contract = page.contract;
+/** The complete example shown beside the live component. */
+export function componentUsage(page: ComponentPage, catalog: ComponentCatalog): string {
   const context =
     `const [value, setValue] = useState('standard');\nconst [open, setOpen] = useState(false);\nconst [notice, report] = useState('');\n`;
   const imports = catalog.components.filter((candidate) =>
     new RegExp(`<${candidate.symbol}(?:[.\\s/>])`).test(page.example)
   ).map((p) => p.importStatement).filter(Boolean).join('\n');
-  const usage =
-    `import { useState } from 'preact/hooks';\n${imports}\n\nexport function Example() {\n${
-      context.split('\n').filter(Boolean).map((line) => `  ${line}`).join('\n')
-    }\n  return (<><div>${page.example}</div><p role="status">{notice}</p></>);\n}`;
+  return `import { useState } from 'preact/hooks';\n${imports}\n\nexport function Example() {\n${
+    context.split('\n').filter(Boolean).map((line) => `  ${line}`).join('\n')
+  }\n  return (<><div>${page.example}</div><p role="status">{notice}</p></>);\n}`;
+}
+
+function componentContent(page: ComponentPage, catalog: ComponentCatalog): string {
+  const contract = page.contract;
+  const usage = componentUsage(page, catalog);
   return PREVIEW_ASSETS + `<h1>${e(page.symbol)}</h1><p>${e(page.description)}</p>` +
     `<p><a href="${COMPONENT_ROOT}">All components</a> · <a href="/create/">Theme builder</a> · <a href="https://github.com/rickylabs/netscript/blob/main/${page.source}">Implementation source</a></p>` +
     heading('Live preview') + preview(page.name) +
