@@ -24,6 +24,7 @@
 
 .ns-pagination [data-part='actions'] {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ns-control-gap);
 }
@@ -45,6 +46,7 @@
   color: var(--ns-fg);
   text-decoration: none;
   cursor: pointer;
+  white-space: nowrap;
 }
 .ns-pagination__key[data-type='page'] {
   font-family: var(--ns-font-data, var(--ns-font-mono));
@@ -55,6 +57,7 @@
 }
 .ns-pagination__key[aria-current='page'] {
   border-color: var(--ns-border-control);
+  background: var(--ns-selected);
 }
 .ns-pagination :is(.ns-pagination__key, .ns-pagination__tile):not([aria-disabled='true']):is(:hover, [data-state='hover']) {
   background: var(--ns-hover);
@@ -113,6 +116,21 @@
 }
 
 @media (max-width: 40rem) {
+  /* The arrows stay, so the pages fit in one row. */
+  .ns-pagination [data-part='actions'] {
+    gap: var(--ns-space-1);
+  }
+  .ns-pagination__key {
+    position: relative;
+  }
+  .ns-pagination__label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .ns-pagination[data-variant='pager'] {
     grid-template-columns: minmax(0, 1fr);
   }

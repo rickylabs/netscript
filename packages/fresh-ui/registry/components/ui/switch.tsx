@@ -44,6 +44,7 @@ export function Switch(
     >
       <span class='ns-choice__control' data-part='control' data-scope='switch'>
         <input
+          aria-invalid={error || undefined}
           {...props}
           type='checkbox'
           role='switch'
