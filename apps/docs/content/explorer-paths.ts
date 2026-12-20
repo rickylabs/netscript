@@ -1,0 +1,422 @@
+import type { Boundary, Scenario, Step } from './explorer-model.ts';
+
+function node(
+  id: string,
+  role: string,
+  title: string,
+  x: number,
+  y: number,
+  width = 170,
+  owner = id,
+): Step {
+  return { id, owner, title, role, point: [x, y], width };
+}
+function edge(
+  from: string,
+  to: string,
+  verb: string,
+  x: number,
+  y: number,
+  d: string,
+  payload: string,
+  config: string,
+  change: string,
+  failure: string,
+): Boundary {
+  return { from, to, verb, point: [x, y], d, payload, config, change, failure };
+}
+const request = 'The caller passes the input and request context to the typed client.';
+const transport = 'The SDK chooses the transport. The caller stays the same.';
+const denied = 'Missing credentials or a role can stop the call.';
+const placement: Scenario = {
+  id: 'service-placement',
+  title: 'Service placement',
+  primary: 'service',
+  guide: 'services-sdk/how-to/call-services-in-process',
+  route: [
+    'fresh',
+    'sdk',
+    'contracts',
+    'service',
+    'plugin-workers',
+    'queue',
+    'plugin-notifications',
+    'email',
+    'telemetry',
+    'aspire',
+  ],
+  nodes: [
+    node('form', 'Form', 'invite.tsx', 107, 161, 176, 'fresh'),
+    node('tool', 'Tool', 'invite-agent.ts', 107, 470, 176, 'ai'),
+    node('sdk', 'SDK', 'SDK client', 314, 312, 144),
+    node('service', 'Service', 'Members service', 544, 312, 162),
+    node('contracts', 'Contract', 'members.contract.ts', 508, 93, 230),
+    node('plugin-workers', 'Plugin', 'Workers', 779, 312, 122),
+    node('queue', 'Store', 'Queue', 779, 93, 162),
+    node('job', 'Job', 'send-invitation.ts', 772, 497, 188, 'plugin-workers-core'),
+    node('plugin-auth', 'Session', 'Authentication', 316, 93, 146),
+    node('telemetry', 'Spans', 'Telemetry', 544, 497, 162),
+  ],
+  edges: [
+    edge(
+      'form',
+      'sdk',
+      'submits',
+      166,
+      292,
+      'M107 202V312H240',
+      request,
+      'The action in invite.tsx reads the form and calls the SDK.',
+      transport,
+      'Invalid form data stops the invitation.',
+    ),
+    edge(
+      'tool',
+      'sdk',
+      'invokes',
+      159,
+      370,
+      'M107 429V312H240',
+      request,
+      'The handler in invite-agent.ts forwards the tool arguments.',
+      transport,
+      denied,
+    ),
+    edge(
+      'sdk',
+      'service',
+      'calls',
+      424,
+      285,
+      'M386 312H462',
+      'The contract types the input and result. The call carries the user principal, traceparent and an AbortSignal for cancellation.',
+      'Set this at build time or pass createInProcessTransport({ app }) to the SDK.',
+      'Members runs in its own process. HTTP replaces in-process Request and Response dispatch. The caller stays the same.',
+      'ServiceAuthPolicy fails closed with 401 or 403. The operation can return 409 ALREADY_MEMBER. HTTP can time out. In-process calls refuse redirects.',
+    ),
+    edge(
+      'contracts',
+      'service',
+      'validates',
+      544,
+      171,
+      'M544 134V270',
+      'The invitation schema defines the email field and result.',
+      'Declare the operation in members.contract.ts.',
+      'Both transports use the same schema.',
+      'An invalid email fails input validation.',
+    ),
+    edge(
+      'service',
+      'plugin-workers',
+      'enqueues',
+      671,
+      289,
+      'M625 312H716',
+      'The service submits the invitation job and its payload.',
+      'Register the job with the workers plugin.',
+      'A separate worker needs access to the queue.',
+      'Submission can fail if the queue is unavailable.',
+    ),
+    edge(
+      'plugin-workers',
+      'queue',
+      'writes',
+      779,
+      201,
+      'M779 271V135',
+      'The queue stores a job message for delivery.',
+      'Configure the queue adapter on the worker host.',
+      'Both processes must use the same queue backend.',
+      'A failed write leaves the message unavailable.',
+    ),
+    edge(
+      'plugin-workers',
+      'job',
+      'runs',
+      779,
+      408,
+      'M779 353V455',
+      'The worker passes the stored input to the job handler.',
+      'Register the handler in the worker registry.',
+      'The worker process needs its own mail configuration.',
+      'Mail delivery can fail and trigger a retry.',
+    ),
+    edge(
+      'plugin-auth',
+      'sdk',
+      'authenticates',
+      313,
+      204,
+      'M316 134V271',
+      'The session identifies the caller.',
+      'Configure the auth backend and service policy.',
+      transport,
+      denied,
+    ),
+    edge(
+      'service',
+      'telemetry',
+      'traces',
+      544,
+      404,
+      'M544 353V455',
+      'The operation emits a span with trace context.',
+      'Configure the OpenTelemetry exporter.',
+      'Forward traceparent across HTTP.',
+      'A missing parent splits the trace.',
+    ),
+  ],
+};
+function path(
+  id: string,
+  title: string,
+  guide: string,
+  route: string[],
+  nodes: Step[],
+  edges: Boundary[],
+): Scenario {
+  return { id, title, guide, route, nodes, edges, primary: nodes[1].owner };
+}
+const input = (id: string, role: string, title: string, owner = id) =>
+  node(id, role, title, 123, 302, 170, owner);
+const center = (id: string, role: string, title: string) => node(id, role, title, 442, 302, 190);
+const output = (id: string, role: string, title: string, owner = id) =>
+  node(id, role, title, 757, 302, 170, owner);
+const below = (id: string, role: string, title: string, owner = id) =>
+  node(id, role, title, 442, 462, 170, owner);
+const above = (id: string, role: string, title: string) => node(id, role, title, 442, 180);
+type Facts = [string, string, string, string];
+const left = (a: string, b: string, verb: string, ...facts: Facts) =>
+  edge(a, b, verb, 277, 281, 'M208 302H346', ...facts);
+const right = (a: string, b: string, verb: string, ...facts: Facts) =>
+  edge(a, b, verb, 605, 281, 'M537 302H671', ...facts);
+const down = (a: string, b: string, verb: string, ...facts: Facts) =>
+  edge(a, b, verb, 442, 382, 'M442 343V420', ...facts);
+const top = (a: string, b: string, verb: string, ...facts: Facts) =>
+  edge(a, b, verb, 442, 241, 'M442 221V260', ...facts);
+const worker = 'The worker host needs the interpreter and the script.';
+const stream = 'The stream service needs the same topic and retention settings.';
+const plugin = 'Generate the host registry again after changing plugin contributions.';
+const directory = 'The directory adapter needs a trusted TLS connection to Active Directory.';
+export const paths: Scenario[] = [
+  placement,
+  path('polyglot-task', 'Polyglot task', 'background-processing/how-to/run-a-polyglot-task', [
+    'plugin-workers-core',
+    'plugin-workers',
+    'queue',
+    'telemetry',
+    'aspire',
+  ], [
+    input('plugin-workers-core', 'Task', 'score-batch.ts'),
+    center('plugin-workers', 'Plugin', 'Workers'),
+    below('python', 'Runtime', 'python3', 'plugin-workers-core'),
+    above('queue', 'Input', 'Task queue'),
+    output('result', 'Result', 'TaskResult', 'plugin-workers-core'),
+    node('aspire', 'Trace', 'Aspire', 757, 462),
+  ], [
+    left(
+      'plugin-workers-core',
+      'plugin-workers',
+      'dispatches',
+      'A task names a runtime and an entry point.',
+      'Use defineTask in the task module.',
+      worker,
+      'An unknown adapter stops dispatch.',
+    ),
+    top(
+      'queue',
+      'plugin-workers',
+      'delivers',
+      'The queue delivers the task input.',
+      'Choose the task queue on the worker host.',
+      worker,
+      'A disconnected worker cannot receive the task.',
+    ),
+    down(
+      'plugin-workers',
+      'python',
+      'runs',
+      'The Python subprocess inherits the host environment.',
+      'Set the Python entry point and the worker OS permissions.',
+      worker,
+      'A missing executable stops the task. Deno permission flags only apply to Deno tasks.',
+    ),
+    right(
+      'plugin-workers',
+      'result',
+      'returns',
+      'The executor captures output and the exit status.',
+      'Read the task result in the caller.',
+      worker,
+      'A nonzero exit indicates failure.',
+    ),
+    edge(
+      'python',
+      'aspire',
+      'trace context',
+      600,
+      440,
+      'M527 462H671',
+      'TRACEPARENT and TRACESTATE carry the trace identity.',
+      'Configure the child exporter and the trace collector.',
+      worker,
+      'Missing context breaks the trace chain.',
+    ),
+  ]),
+  path('durable-ai-chat', 'Durable AI chat', 'ai/durable-chat', [
+    'fresh',
+    'ai',
+    'plugin-ai',
+    'plugin-streams',
+    'plugin-sagas',
+    'charts',
+    'fresh-ui',
+    'telemetry',
+    'aspire',
+  ], [
+    input('fresh', 'Web', 'Chat page'),
+    center('ai', 'Engine', 'Durable chat'),
+    below('plugin-sagas', 'Workflow', 'Sagas'),
+    above('plugin-ai', 'Plugin', 'AI chat'),
+    output('plugin-streams', 'Replay', 'Streams'),
+  ], [
+    left(
+      'fresh',
+      'ai',
+      'requests',
+      'The page submits a conversation turn.',
+      'Configure the chat handler and model provider.',
+      stream,
+      'The provider can reject the request.',
+    ),
+    top(
+      'plugin-ai',
+      'ai',
+      'configures',
+      'The plugin connects the chat session to the engine.',
+      'Register the chat plugin and tools.',
+      stream,
+      'A stale session writer loses ownership.',
+    ),
+    right(
+      'ai',
+      'plugin-streams',
+      'streams',
+      'Chat events update the replayable projection.',
+      'Register the chat stream topics.',
+      stream,
+      'An expired cursor needs a new snapshot.',
+    ),
+    down(
+      'ai',
+      'plugin-sagas',
+      'coordinates',
+      'A durable workflow tracks agent actions.',
+      'Register the workflow and recovery handlers.',
+      stream,
+      'A failed action may need compensation.',
+    ),
+  ]),
+  path('plugin-contributions', 'Plugin contributions', 'explanation/plugin-system', [
+    'cli',
+    'plugin',
+    'plugin-workers-core',
+    'plugin-workers',
+    'service',
+    'aspire',
+  ], [
+    input('plugin-workers', 'Connector', 'Workers'),
+    center('plugin', 'Builder', 'definePlugin'),
+    below('service', 'Host', 'Worker API'),
+    above('plugin-workers-core', 'Core', 'Worker types'),
+    output('cli', 'Registry', 'CLI'),
+  ], [
+    left(
+      'plugin-workers',
+      'plugin',
+      'contributes',
+      'The connector declares services and processors.',
+      'Call withService and withBackgroundProcessor in the manifest.',
+      plugin,
+      'Duplicate service names fail composition.',
+    ),
+    top(
+      'plugin-workers-core',
+      'plugin',
+      'types',
+      'The worker core supplies the shared task types.',
+      'Import the worker core in the connector.',
+      plugin,
+      'Incompatible core types fail type checking.',
+    ),
+    right(
+      'plugin',
+      'cli',
+      'generates',
+      'The CLI reads the plugin contributions.',
+      'Run the plugin generation command after installation.',
+      plugin,
+      'A missing dependency blocks generation.',
+    ),
+    down(
+      'plugin',
+      'service',
+      'registers',
+      'The host loads the service entry point.',
+      'Configure the service contribution in the plugin manifest.',
+      plugin,
+      'A missing entry point prevents startup.',
+    ),
+  ]),
+  path('auth-directory', 'Auth & directory', 'identity-access/directory', [
+    'auth-workos',
+    'plugin-auth',
+    'plugin-auth-core',
+    'plugin-directory-core',
+    'directory-ldap',
+  ], [
+    input('auth-workos', 'Backend', 'WorkOS'),
+    center('plugin-auth', 'Plugin', 'Auth'),
+    below('plugin-directory-core', 'Port', 'DirectoryPort'),
+    above('plugin-auth-core', 'Port', 'AuthBackendPort'),
+    output('directory-ldap', 'Directory', 'Active Directory'),
+  ], [
+    left(
+      'auth-workos',
+      'plugin-auth',
+      'signs in',
+      'The auth backend resolves a session to a principal.',
+      'Select the WorkOS backend in auth configuration.',
+      directory,
+      'An expired session requires a new sign-in.',
+    ),
+    top(
+      'plugin-auth-core',
+      'plugin-auth',
+      'defines',
+      'The backend implements the authentication port.',
+      'Bind an AuthBackendPort at startup.',
+      directory,
+      denied,
+    ),
+    right(
+      'plugin-auth',
+      'directory-ldap',
+      'checks',
+      'A role check can use a directory reference to check group membership.',
+      'Configure the LDAP adapter and group mapping.',
+      directory,
+      'Disabled accounts fail the check.',
+    ),
+    down(
+      'plugin-auth',
+      'plugin-directory-core',
+      'queries',
+      'The application passes a DirectoryRef to memberOfAny.',
+      'Bind DirectoryPort and select the required groups.',
+      directory,
+      'A missing group membership denies access.',
+    ),
+  ]),
+];

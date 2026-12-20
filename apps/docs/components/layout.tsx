@@ -19,6 +19,9 @@ import { ContentsList, Footer, Header, PageBar, PageSections, Sections } from '.
 import { Markdown } from './markdown.tsx';
 import { FigureDrawing } from './drawings/mod.tsx';
 import { HomePage } from './home.tsx';
+import { ExplorerIcons } from './explorer-icons.tsx';
+import SystemExplorer from '../islands/SystemExplorer.tsx';
+import type { Explorer } from '../content/explorer-model.ts';
 import { CalloutBox, FactStrip, Recoveries, RelatedPages } from './parts.tsx';
 import { Benchmark } from './benchmark.tsx';
 
@@ -30,6 +33,16 @@ export interface LayoutProps {
 
 /** Header, contents list and footer around the content of a page. */
 export function Layout({ site, page, children }: LayoutProps): VNode {
+  if (page?.key === 'explore') {
+    return (
+      <IconProvider iconSet={NETSCRIPT_ICONS}>
+        <a href='#main-content' class='docs-skip'>Skip to content</a>
+        <Header site={site} page={page} />
+        <main id='main-content' tabIndex={-1} data-pagefind-body=''>{children}</main>
+        <Footer site={site} page={page} />
+      </IconProvider>
+    );
+  }
   if (page?.key === 'benchmarks') {
     return (
       <IconProvider iconSet={NETSCRIPT_ICONS}>
@@ -119,6 +132,14 @@ interface Row {
 
 /** The text of a page with its notes and, in the preview, the current pages that it replaces. */
 export function PageContent({ site, page }: { site: Site; page: Page }): VNode {
+  if (page.key === 'explore' && 'graph' in page) {
+    return (
+      <>
+        <ExplorerIcons />
+        <SystemExplorer graph={page.graph as Explorer} />
+      </>
+    );
+  }
   if (page.frontMatter.type === 'home') return <HomePage page={page} />;
   if (page.key === 'benchmarks') return <Benchmark page={page} />;
   const head = page.blocks.filter(({ role }) => KINDS[role] === 'head');
