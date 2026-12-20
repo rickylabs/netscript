@@ -2,7 +2,7 @@
  * @component Skeleton
  * @layer 2
  * @depends theme-seed
- * @description Generic dashboard loading scaffold for table, stats, detail, and form surfaces.
+ * @description Gray shapes in the place of a table, figures, a record or a form while it loads.
  */
 
 import type { HTMLAttributes, VNode } from 'preact';

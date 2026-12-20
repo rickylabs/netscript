@@ -1,7 +1,6 @@
-import { scaffoldAmount } from '@app/lib/scaffold-contract.ts';
+import { Facts, Price, ProductCard } from '@app/components/ui/mod.ts';
 import { appRoutes } from '@app/router.ts';
 import type { PurchaseLine } from '../../../../contracts/versions/v1/shop.contract.ts';
-import { ProductPicture } from './store-products.tsx';
 
 /** Products with their quantity and price, for a summary or an order. */
 export function PurchaseLines(
@@ -15,13 +14,13 @@ export function PurchaseLines(
     <ul class='store-lines'>
       {lines.map((line) => (
         <li key={line.variantId}>
-          <ProductPicture image={line.image} />
+          <ProductCard.Picture src={line.image} />
           <div>
             <a href={appRoutes.product.href({ path: { slug: line.slug } })}>{line.productName}</a>
             <span class='store-muted'>{line.variantName}</span>
             <span class='store-muted'>Quantity {line.quantity}</span>
           </div>
-          <span class='store-price'>{scaffoldAmount(line.total, currency, locale)}</span>
+          <Price amount={line.total} currency={currency} locale={locale} />
         </li>
       ))}
     </ul>
@@ -40,21 +39,16 @@ export function Totals(
   },
 ) {
   return (
-    <dl class='store-totals'>
-      <div>
-        <dt>Shipping</dt>
-        <dd>Free</dd>
-      </div>
-      <div>
-        <dt>{label}</dt>
-        <dd>{scaffoldAmount(amount, currency, locale)}</dd>
-      </div>
+    <Facts>
+      <Facts.Row label='Shipping'>Free</Facts.Row>
+      <Facts.Row label={label} strong>
+        <Price amount={amount} currency={currency} locale={locale} />
+      </Facts.Row>
       {refunded > 0 && (
-        <div>
-          <dt>Refunded</dt>
-          <dd>{scaffoldAmount(refunded, currency, locale)}</dd>
-        </div>
+        <Facts.Row label='Refunded'>
+          <Price amount={refunded} currency={currency} locale={locale} />
+        </Facts.Row>
       )}
-    </dl>
+    </Facts>
   );
 }

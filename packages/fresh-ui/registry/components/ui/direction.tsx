@@ -1,7 +1,7 @@
 /**
  * @component Direction
  * @layer 2
- * @description Applies local native direction to the caller's HTML boundary without an extra wrapper.
+ * @description Sets the direction of text for a part of a page without an extra element.
  */
 import {
   type ComponentChildren,

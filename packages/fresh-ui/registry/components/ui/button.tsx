@@ -2,7 +2,8 @@
  * @component Button
  * @layer 2
  * @depends theme-seed
- * @description Generic action primitive for forms and navigation.
+ * @description Button or link for an action, in six variants and four heights, with a loading
+ * state.
  */
 
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, VNode } from 'preact';

@@ -7,6 +7,8 @@
 - A surface can set `--ns-button-quiet-hover` and `--ns-button-quiet-active` for ghost and outline
   buttons. Both use the theme’s state opacity when the surface supplies no fill.
 
+- The registry and `ui:list --json` describe what each component, style and theme does. Copied files
+  with a description in the header use the same wording.
 - Cards, tables and tabs get their shape from the theme. Frame, distance, row height, lines, stripes,
   rounded rows and the form of the chosen tab come from the roles `--ns-card-*`, `--ns-table-*` and
   `--ns-tabs-*`. Before, only Studio Utility used them and the other themes shared one shape. Cards

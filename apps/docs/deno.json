@@ -1,5 +1,8 @@
 {
   "publish": false,
+  "test": {
+    "exclude": [".generated/"]
+  },
   "tasks": {
     "dev": "deno run -A tasks/dev.ts",
     "build": "deno run -A tasks/build.ts",
@@ -13,6 +16,7 @@
   "imports": {
     "@registry/": "../../packages/fresh-ui/registry/",
     "@preact/signals": "catalog:",
+    "highlight.js": "npm:highlight.js@^11",
     "mdast": "npm:@types/mdast@^4.0.4",
     "mdast-util-from-markdown": "npm:mdast-util-from-markdown@^2.1.0",
     "mdast-util-gfm": "npm:mdast-util-gfm@^3.1.0",

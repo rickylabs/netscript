@@ -2,7 +2,7 @@
  * @component Attachment
  * @layer 2
  * @depends theme-seed
- * @description Media and caller-owned transfer state with independent native actions.
+ * @description File in a chat with its name, its state during upload and actions.
  */
 import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon } from '@netscript/fresh-ui/primitives';

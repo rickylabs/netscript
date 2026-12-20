@@ -2,8 +2,7 @@
  * @component ToolCallCard
  * @layer 2
  * @depends theme-seed
- * @description Inline MCP/tool invocation + result as a native <details>
- * disclosure: name, status badge, and an args/result panel.
+ * @description Call of a tool by an agent: name, state, input and result. It opens on a click.
  */
 
 import type { DetailsHTMLAttributes, VNode } from 'preact';

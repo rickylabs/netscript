@@ -48,6 +48,12 @@ const GENERATED_OR_VENDOR_DIRS = new Set([
   'vendor',
 ]);
 
+function isIgnoredGeneratedDir(parentPath: string, entryName: string): boolean {
+  if (GENERATED_OR_VENDOR_DIRS.has(entryName)) return true;
+  if (entryName !== '.generated') return false;
+  return resolve(parentPath, entryName).replaceAll('\\', '/').endsWith('/apps/docs/.generated');
+}
+
 /**
  * Same-file identifiers bound to a plugin name — `const target = 'auth'` or an
  * array literal containing one. Host code that compares `plugin.name` against
@@ -188,7 +194,7 @@ async function collect(path: string): Promise<string[]> {
   }
   const files: string[] = [];
   for await (const entry of Deno.readDir(path)) {
-    if (entry.isDirectory && GENERATED_OR_VENDOR_DIRS.has(entry.name)) continue;
+    if (entry.isDirectory && isIgnoredGeneratedDir(path, entry.name)) continue;
     const child = resolve(path, entry.name);
     if (entry.isDirectory) files.push(...await collect(child));
     else if (entry.isFile && isScannable(child)) files.push(child);
@@ -488,7 +494,7 @@ async function collectDenoConfigs(path: string, configs: Set<string>): Promise<v
     return;
   }
   for await (const entry of Deno.readDir(path)) {
-    if (entry.isDirectory && GENERATED_OR_VENDOR_DIRS.has(entry.name)) continue;
+    if (entry.isDirectory && isIgnoredGeneratedDir(path, entry.name)) continue;
     const child = resolve(path, entry.name);
     if (entry.isDirectory) await collectDenoConfigs(child, configs);
     else if (entry.isFile && entry.name === 'deno.json') configs.add(child);

@@ -1,0 +1,49 @@
+/** The filters submit a normal GET request. The mobile sheet closes on submit. */
+import { Button } from '@app/components/ui/button.tsx';
+import { Checkbox } from '@app/components/ui/checkbox.tsx';
+import { FilterForm } from '@app/components/ui/filter-form.tsx';
+import { Input } from '@app/components/ui/input.tsx';
+import { Select } from '@app/components/ui/select.tsx';
+import type { CatalogueQuery } from '@app/lib/storefront.ts';
+
+const SORTS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'price-asc', label: 'Lowest price first' },
+  { value: 'price-desc', label: 'Highest price first' },
+  { value: 'name', label: 'Name' },
+] as const;
+
+export default function CatalogueFilters(
+  { action, query }: { action: string; query: CatalogueQuery },
+) {
+  return (
+    <FilterForm
+      class='store-filters'
+      layout='inline'
+      variant='plain'
+      action={action}
+      f-client-nav={false}
+      count={Number(query.available) + Number(query.sort !== 'newest')}
+      search={
+        <Input
+          type='search'
+          name='search'
+          aria-label='Search products'
+          placeholder='Search products'
+          defaultValue={query.search ?? ''}
+        />
+      }
+    >
+      {query.category && <input type='hidden' name='category' value={query.category} />}
+      <FilterForm.Body>
+        <Select name='sort' aria-label='Sort by' options={SORTS} defaultValue={query.sort} />
+        <Checkbox name='available' value='yes' defaultChecked={query.available}>
+          In stock
+        </Checkbox>
+      </FilterForm.Body>
+      <FilterForm.Actions>
+        <Button type='submit' variant='outline'>Apply</Button>
+      </FilterForm.Actions>
+    </FilterForm>
+  );
+}

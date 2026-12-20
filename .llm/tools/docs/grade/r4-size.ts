@@ -68,7 +68,8 @@ export function countProseWords(markdown: string): number {
 
 /**
  * Count prose words in a built HTML page, reading `<article>` (or `<main>` / `<body>`) and
- * excluding code blocks, inline code, tables, diagrams (`<svg>`), navigation, and scripts/styles.
+ * excluding code blocks, inline code, tables, diagrams (`<svg>`), navigation, scripts/styles and
+ * type cards (`<template>`).
  */
 export function countBuiltArticleWords(html: string): number {
   const articleMatch = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(html) ??
@@ -78,7 +79,7 @@ export function countBuiltArticleWords(html: string): number {
 
   const stripped = scope
     .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|pre|code|table|svg|nav)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(script|style|template|pre|code|table|svg|nav)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')

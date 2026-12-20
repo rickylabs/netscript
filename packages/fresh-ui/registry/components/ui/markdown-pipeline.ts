@@ -3,11 +3,8 @@
  * @support markdown-pipeline
  * @layer 3
  * @depends citation-chip
- * @description Pure, dependency-free helpers behind the copy-based `markdown`
- * registry item: the `remarkCitations` mdast transform, the `stripIncompleteSyntax`
- * mid-stream guard, and `extendSanitizeSchema` — the whitelist that keeps the
- * MANDATORY `rehype-sanitize` pass safe while still allowing citation chips,
- * KaTeX math markup, and highlight.js class output.
+ * @description Shows Markdown from a model with tables, formulas and colored code. Unsafe HTML is
+ * removed.
  *
  * This module imports NO npm packages on purpose: it carries the load-bearing,
  * security-relevant logic so it can be type-checked, published, and unit-tested

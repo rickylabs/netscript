@@ -2,7 +2,7 @@
  * @component Toc
  * @layer 2
  * @depends theme-seed
- * @description Native document outline with an optional mobile disclosure.
+ * @description Table of contents that marks the section in view. On a phone it opens and closes.
  */
 import type { AnchorHTMLAttributes, ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
