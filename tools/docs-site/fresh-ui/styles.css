@@ -161,8 +161,8 @@
 .ns-area[data-area='topbar'] { flex-direction: column; }
 .ns-area[data-area='topbar'] i { width: auto; height: 36%; border-inline-end: 0; border-block-end: 1px solid var(--t-bd); }
 .ns-area[data-value='theme'] i { background: var(--t-sf); }
-.ns-area[data-value='light'] i { background: #fff; }
-.ns-area[data-value='dark'] i { background: #18181b; }
+.ns-area[data-value='light'] i { background: var(--sw-l-bg); }
+.ns-area[data-value='dark'] i { background: var(--sw-d-bg); }
 .ns-area[data-value='brand'] i { background: var(--chip); }
 .ns-chip.ns-area { width: 18px; height: 18px; border-color: var(--ns-input-border); background: var(--t-bg); }
 .ns-sample-color { width: 100%; height: 28px; border: 1px solid var(--ns-border-subtle); background: var(--chip); }
@@ -407,7 +407,7 @@
   .ns-look { flex-basis: 100%; }
   .ns-theme-link__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ns-builder__toolbar > .ns-select { flex: 1 1 0; }
-  .ns-options--accent, .ns-options--radius, .ns-options--area { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ns-options--accent, .ns-options--radius { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ns-options--brand { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .ns-theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
