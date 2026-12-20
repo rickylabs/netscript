@@ -211,7 +211,7 @@ Deno.test('a hidden caption still names the table', () => {
 });
 
 Deno.test('a table keeps its columns only when it is told to', () => {
-  const table = (layout?: 'auto' | 'row') =>
+  const table = (layout?: 'auto' | 'row' | 'stacked') =>
     render(
       <ResponsiveTable
         columns={[{ key: 'name', label: 'Name', cell: (name: string) => name }]}
@@ -221,7 +221,7 @@ Deno.test('a table keeps its columns only when it is told to', () => {
       />,
     );
   assertStringIncludes(table('row'), 'data-layout="row"');
-  for (const html of [table(), table('auto')]) assert(!html.includes('layout'));
+  for (const html of [table(), table('auto'), table('stacked')]) assert(!html.includes('layout'));
 });
 
 Deno.test('every button of an alert dialog has a size', () => {
