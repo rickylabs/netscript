@@ -1,0 +1,98 @@
+/* NetScript: a radio is a diamond. The indicator draws it above the native input, which keeps the size,
+   the pointer and the focus ring. */
+.ns-radio-group__option {
+  gap: var(--ns-space-3);
+}
+
+.ns-radio-group input {
+  inline-size: 22px;
+  block-size: 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ns-radio-group [data-part='indicator'] {
+  --ns-radio-line: var(--ns-input-border);
+  --ns-radio-face: var(--ns-depth-plate);
+  --ns-radio-mark: transparent;
+  inset: 0;
+  inline-size: auto;
+  block-size: auto;
+  border-radius: 0;
+  background: var(--ns-radio-line);
+  clip-path: polygon(50% 0.14px, calc(100% - 0.14px) 50%, 50% calc(100% - 0.14px), 0.14px 50%);
+  visibility: visible;
+}
+
+.ns-radio-group [data-part='indicator']::before,
+.ns-radio-group [data-part='indicator']::after {
+  content: '';
+  position: absolute;
+  inset: 2.26px;
+  background: var(--ns-radio-face);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.ns-radio-group [data-part='indicator']::after {
+  inset: 6px;
+  background: var(--ns-radio-mark);
+}
+
+.ns-radio-group input:hover + [data-part='indicator'] {
+  --ns-radio-face: var(--ns-hover);
+}
+
+.ns-radio-group[data-state='invalid'] input + [data-part='indicator'] {
+  --ns-radio-line: var(--ns-destructive-text);
+}
+
+.ns-radio-group input:checked + [data-part='indicator'] {
+  --ns-radio-line: var(--ns-fg);
+  --ns-radio-mark: var(--ns-fg);
+}
+
+.ns-radio-group input:disabled + [data-part='indicator'] {
+  --ns-radio-line: var(--ns-border);
+  --ns-radio-face: var(--ns-depth-plate);
+}
+
+.ns-radio-group input:checked:disabled + [data-part='indicator'] {
+  --ns-radio-mark: var(--ns-depth-faint);
+}
+
+.ns-radio-group [data-part='label'] {
+  font-size: var(--ns-text-body);
+  font-weight: var(--ns-weight-body);
+  line-height: var(--ns-leading-body);
+}
+
+.ns-radio-group [data-part='description'] {
+  line-height: var(--ns-leading-small);
+}
+
+.ns-radio-group__option:has(input:disabled) {
+  color: var(--ns-state-disabled-fg);
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .ns-radio-group [data-part='indicator'] {
+    --ns-radio-line: ButtonText;
+    --ns-radio-face: Canvas;
+    forced-color-adjust: none;
+  }
+
+  .ns-radio-group input:checked + [data-part='indicator'] {
+    --ns-radio-line: ButtonText;
+    --ns-radio-mark: ButtonText;
+  }
+
+  .ns-radio-group input:disabled + [data-part='indicator'] {
+    --ns-radio-line: GrayText;
+  }
+
+  .ns-radio-group input:checked:disabled + [data-part='indicator'] {
+    --ns-radio-mark: GrayText;
+  }
+}

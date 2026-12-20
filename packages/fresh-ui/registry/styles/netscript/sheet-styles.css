@@ -1,0 +1,21 @@
+/* NetScript: a drawer has an edge on the side that opens. */
+dialog[data-part='content'][data-side] {
+  --ns-raise: 1;
+  background: var(--ns-surface-raised);
+  box-shadow: var(--ns-shadow-md);
+}
+
+dialog[data-part='content'][data-side]::backdrop {
+  background: var(--ns-overlay);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+dialog[data-part='content'][data-side][open] {
+  animation-duration: var(--ns-motion-duration-slow);
+}
+
+.ns-sheet__header,
+.ns-sheet__footer {
+  background: var(--ns-surface-raised);
+}

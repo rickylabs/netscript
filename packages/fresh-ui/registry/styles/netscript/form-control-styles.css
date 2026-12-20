@@ -1,0 +1,235 @@
+/* NetScript: an input is recessed, with an inner edge at the top and at the right. The edges are
+   backgrounds, because an input has no pseudo-elements. */
+.ns-input,
+.ns-textarea {
+  --ns-field-walls:
+    linear-gradient(to bottom right, var(--ns-depth-wall-top) 50%, var(--ns-depth-wall-right) 50%)
+      100% 0 / 3px 3px no-repeat border-box,
+    linear-gradient(var(--ns-depth-wall-top) 0 0) 0 0 / 100% 3px no-repeat border-box,
+    linear-gradient(var(--ns-depth-wall-right) 0 0) 100% 0 / 3px 100% no-repeat border-box;
+  border: 1.5px solid transparent;
+  background: var(--ns-field-walls), var(--ns-depth-well);
+}
+
+.ns-input {
+  font-family: var(--ns-font-mono);
+  font-size: var(--ns-text-code);
+  line-height: var(--ns-leading-code);
+  letter-spacing: -0.01em;
+  padding-block: 0;
+}
+
+.ns-textarea {
+  padding: 9.5px calc(var(--ns-space-3) - 1.5px);
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+}
+
+.ns-select {
+  appearance: none;
+  padding-block: 0;
+  background: var(--ns-depth-plate);
+  font-size: var(--ns-text-body);
+  line-height: var(--ns-leading-body);
+}
+
+:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) .ns-input {
+  padding-inline: calc(var(--ns-input-pad-start, var(--ns-space-3)) - 1.5px)
+    calc(var(--ns-input-pad-end, var(--ns-space-3)) - 1.5px);
+}
+
+:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark']) .ns-select {
+  padding-inline: var(--ns-space-3) calc(var(--ns-space-3) + 28px);
+}
+
+.ns-input-frame {
+  --ns-input-pad-icon: calc(var(--ns-space-3) + var(--ns-size-icon-md) + var(--ns-control-gap));
+}
+
+.ns-input-frame__icon {
+  inset-inline-start: var(--ns-space-3);
+}
+
+.ns-input-frame__icon[data-part='icon-end'] {
+  inset-inline: auto var(--ns-space-3);
+}
+
+.ns-input::placeholder,
+.ns-textarea::placeholder {
+  color: var(--ns-depth-subtle);
+  opacity: 1;
+}
+
+.ns-input:hover,
+.ns-textarea:hover {
+  border-color: transparent;
+  background: var(--ns-field-walls), var(--ns-hover);
+}
+
+.ns-input:focus,
+.ns-textarea:focus {
+  border-color: var(--ns-fg);
+  background: var(--ns-depth-well);
+}
+
+.ns-input:focus,
+.ns-select:focus,
+.ns-textarea:focus {
+  box-shadow: none;
+}
+
+.ns-input:focus-visible,
+.ns-select:focus-visible,
+.ns-textarea:focus-visible {
+  outline: var(--ns-focus-ring-width) solid var(--ns-ring);
+  outline-offset: var(--ns-focus-ring-offset);
+}
+
+:where(.ns-input, .ns-textarea)[data-invalid='true'],
+:where(.ns-input, .ns-textarea)[data-invalid='true']:is(:hover, :focus) {
+  border-color: var(--ns-destructive-text);
+  background: var(--ns-depth-well);
+  box-shadow: none;
+}
+
+.ns-input:disabled,
+.ns-select:disabled,
+.ns-textarea:disabled {
+  border: var(--ns-border-width) solid var(--ns-border);
+  background: var(--ns-bg);
+  color: var(--ns-state-disabled-fg);
+  opacity: 1;
+}
+
+/* Select: a raised surface. Two strokes of 1.5px draw the arrow, so it takes the color of the theme. */
+.ns-select,
+.ns-select:disabled {
+  --ns-select-arrow: transparent calc(50% - 0.625px), var(--ns-muted-fg) calc(50% - 0.125px) calc(50% + 0.875px), transparent calc(50% + 1.375px);
+  background-image:
+    linear-gradient(45deg, var(--ns-select-arrow)),
+    linear-gradient(-45deg, var(--ns-select-arrow));
+  background-position:
+    right 21px top calc(50% + 0.64px),
+    right 15.22px top calc(50% + 0.64px);
+  background-size: 5.78px 6.84px;
+  background-repeat: no-repeat;
+}
+
+.ns-select:dir(rtl) {
+  background-position:
+    left 15.22px top calc(50% + 0.64px),
+    left 21px top calc(50% + 0.64px);
+}
+
+.ns-select[multiple] {
+  background-image: none;
+}
+
+.ns-select:is(:hover, :focus) {
+  border-color: var(--ns-input-border);
+}
+
+.ns-select[data-invalid='true'] {
+  border-color: var(--ns-destructive-text);
+}
+
+/* A select cannot carry the sides itself. The control of its field does. */
+.ns-field__control:has(> .ns-select) {
+  --ns-side: calc(3px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left-quiet);
+  --ns-side-bottom: var(--ns-depth-bottom-quiet);
+  position: relative;
+  isolation: isolate;
+}
+
+.ns-field__control:has(> .ns-select:hover) {
+  --ns-side: calc(6px * var(--ns-raise, 1));
+}
+
+.ns-field__control:has(> .ns-select:is(:active, :focus-visible, :disabled, [multiple])) {
+  --ns-side: 0px;
+}
+
+@supports selector(:open) {
+  .ns-select:open {
+    background-image:
+      linear-gradient(135deg, var(--ns-select-arrow)),
+      linear-gradient(-135deg, var(--ns-select-arrow));
+    background-position-y: calc(50% - 0.64px);
+    border-color: var(--ns-fg);
+  }
+
+  .ns-field__control:has(> .ns-select:open) {
+    --ns-side: 0px;
+  }
+}
+
+/* The sides start 2px outside the edge, end in a cut of 45 degrees and take no space. They lie
+   below the focus ring. Their shapes reach 1px over the straight edges, which stay on whole pixels
+   at every zoom. */
+.ns-field__control:has(> .ns-select)::before,
+.ns-field__control:has(> .ns-select)::after {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  pointer-events: none;
+  transition: all var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+}
+
+.ns-field__control:has(> .ns-select)::before {
+  top: 2px;
+  left: calc(-2px - var(--ns-side));
+  width: var(--ns-side);
+  height: calc(100% - 2px + var(--ns-side));
+  background: var(--ns-side-left);
+  clip-path: polygon(
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--ns-side) - 1px),
+    -1px calc(100% + 1px),
+    -1px calc(var(--ns-side) + 1px)
+  );
+}
+
+.ns-field__control:has(> .ns-select)::after {
+  top: calc(100% + 2px);
+  left: calc(0px - var(--ns-side));
+  width: calc(100% - 2px + var(--ns-side));
+  height: var(--ns-side);
+  background: var(--ns-side-bottom);
+  clip-path: polygon(
+    calc(var(--ns-side) + 1px) -1px,
+    calc(100% + 1px) -1px,
+    calc(100% - var(--ns-side) - 1px) calc(100% + 1px),
+    -1px calc(100% + 1px)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-input,
+  .ns-select,
+  .ns-textarea,
+  .ns-field__control:has(> .ns-select)::before,
+  .ns-field__control:has(> .ns-select)::after {
+    transition: none;
+  }
+}
+
+/* A border replaces the sides in high contrast, and paper has none. */
+@media print, (forced-colors: active) {
+  .ns-field__control:has(> .ns-select)::before,
+  .ns-field__control:has(> .ns-select)::after {
+    content: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ns-input,
+  .ns-select,
+  .ns-textarea {
+    border: 2px solid FieldText;
+  }
+
+  .ns-select {
+    appearance: auto;
+  }
+}

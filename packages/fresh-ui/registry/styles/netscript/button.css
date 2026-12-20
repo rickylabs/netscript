@@ -1,0 +1,203 @@
+/* NetScript: a raised button has a left and a bottom side. `--ns-side` is their depth. A raised surface
+   sets `--ns-raise` to 0 for its content, because it contains no other raised surface. */
+:where(.ns-btn) {
+  position: relative;
+  isolation: isolate;
+}
+
+.ns-btn {
+  --ns-side: 0px;
+  --ns-btn-pad: var(--ns-control-padding-x);
+  padding: 0 var(--ns-btn-pad);
+  font-size: var(--ns-text-strong);
+  line-height: var(--ns-leading-strong);
+}
+
+/* The sides start 2px outside the edge, end in a cut of 45 degrees and take no space. They lie
+   below the focus ring. Their shapes reach 1px over the straight edges, which stay on whole pixels
+   at every zoom. */
+.ns-btn::before,
+.ns-btn::after {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  pointer-events: none;
+  transition: all var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+}
+
+.ns-btn::before {
+  top: calc(2px - var(--ns-border-width));
+  left: calc(-2px - var(--ns-border-width) - var(--ns-side));
+  width: var(--ns-side);
+  height: calc(100% + 2 * var(--ns-border-width) - 2px + var(--ns-side));
+  background: var(--ns-side-left);
+  clip-path: polygon(
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--ns-side) - 1px),
+    -1px calc(100% + 1px),
+    -1px calc(var(--ns-side) + 1px)
+  );
+}
+
+.ns-btn::after {
+  top: calc(100% + var(--ns-border-width) + 2px);
+  left: calc(0px - var(--ns-border-width) - var(--ns-side));
+  width: calc(100% + 2 * var(--ns-border-width) - 2px + var(--ns-side));
+  height: var(--ns-side);
+  background: var(--ns-side-bottom);
+  clip-path: polygon(
+    calc(var(--ns-side) + 1px) -1px,
+    calc(100% + 1px) -1px,
+    calc(100% - var(--ns-side) - 1px) calc(100% + 1px),
+    -1px calc(100% + 1px)
+  );
+}
+
+.ns-btn:active::before,
+.ns-btn:active::after {
+  transition-duration: var(--ns-motion-duration-fast);
+}
+
+:where(.ns-btn)[data-size='sm'] {
+  --ns-btn-pad: var(--ns-control-padding-x-sm);
+  gap: var(--ns-space-2);
+  padding: 0 var(--ns-btn-pad);
+  font-size: var(--ns-text-strong);
+}
+
+:where(.ns-btn)[data-size='lg'] {
+  --ns-btn-pad: var(--ns-space-6);
+  min-height: var(--ns-control-height-lg);
+  gap: var(--ns-space-3);
+  padding: 0 var(--ns-btn-pad);
+  font-size: var(--ns-text-body);
+  line-height: 22px;
+}
+
+.ns-btn:is([data-size='icon'], [data-icon='true']) svg[data-scope='icon'][width='1em'] {
+  display: block;
+  width: var(--ns-btn-icon);
+  height: var(--ns-btn-icon);
+}
+
+:where(.ns-btn):is([data-size='icon'], [data-icon='true']) {
+  --ns-btn-icon: var(--ns-size-icon-lg);
+  padding: 0;
+}
+
+/* A surface without a visible border keeps its text at the same distance from the edge. */
+:where(.ns-btn):is([data-variant='primary'], [data-variant='destructive'], [data-variant='ghost']):not([data-size='icon'], [data-icon='true']) {
+  padding-inline: calc(var(--ns-btn-pad) - var(--ns-border-width));
+}
+
+/* Primary and destructive: the main action. */
+:where(.ns-btn)[data-variant='primary'] {
+  border-color: transparent;
+}
+
+:where(.ns-btn):is([data-variant='primary'], [data-variant='destructive']) {
+  --ns-side: calc(3px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left-ink);
+  --ns-side-bottom: var(--ns-depth-bottom-ink);
+}
+
+:where(.ns-btn)[data-variant='destructive'] {
+  border-color: transparent;
+}
+
+:where(.ns-btn)[data-variant='destructive']:hover {
+  background: var(--ns-destructive-hover);
+}
+
+/* Secondary. The design has one look for an alternative, so `outline` draws the same button. */
+:where(.ns-btn):is([data-variant='secondary'], [data-variant='outline']) {
+  --ns-side: calc(3px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left-quiet);
+  --ns-side-bottom: var(--ns-depth-bottom-quiet);
+  background: var(--ns-secondary);
+  border-color: var(--ns-secondary-border);
+}
+
+:where(.ns-btn):is([data-variant='secondary'], [data-variant='outline']):hover {
+  --ns-side-left: var(--ns-depth-left);
+  --ns-side-bottom: var(--ns-depth-bottom);
+  background: var(--ns-secondary-hover);
+  border-color: var(--ns-secondary-border);
+}
+
+:where(.ns-btn)[data-variant]:hover {
+  transform: none;
+}
+
+:where(.ns-btn):is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']):hover {
+  --ns-side: calc(6px * var(--ns-raise, 1));
+}
+
+/* Ghost */
+:where(.ns-btn)[data-variant='ghost'] {
+  color: var(--ns-fg);
+}
+
+:where(.ns-btn)[data-variant='ghost']:hover {
+  background: var(--ns-hover);
+}
+
+:where(.ns-btn)[data-variant='ghost']:is([data-size='icon'], [data-icon='true']):not(:hover, :focus-visible) {
+  color: var(--ns-muted-fg);
+}
+
+.ns-btn[data-variant='link'] {
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+/* Pressed, busy and unavailable buttons are flat. */
+.ns-btn[data-variant]:is(:active, :disabled, [aria-disabled='true']) {
+  --ns-side: 0px;
+}
+
+.ns-btn[data-variant='primary']:active {
+  background: var(--ns-primary);
+}
+
+.ns-btn[data-variant]:is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
+  background: var(--ns-state-disabled-container);
+  border-color: transparent;
+  color: var(--ns-state-disabled-fg);
+  opacity: 1;
+}
+
+.ns-btn:is([data-variant='ghost'], [data-variant='link']):is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
+  background: transparent;
+}
+
+.ns-btn[data-variant]:is([data-size='icon'], [data-icon='true']):is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
+  color: var(--ns-depth-faint);
+}
+
+:where(.ns-btn)[data-state='loading'][aria-disabled='true'] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-btn,
+  .ns-btn::before,
+  .ns-btn::after {
+    transition: none;
+  }
+}
+
+/* A border replaces the sides in high contrast, and paper has none. */
+@media print, (forced-colors: active) {
+  .ns-btn::before,
+  .ns-btn::after {
+    content: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ns-btn:is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']) {
+    --ns-btn-pad: calc(var(--ns-control-padding-x) - 1px);
+    border: 2px solid ButtonBorder;
+  }
+}

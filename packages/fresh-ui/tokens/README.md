@@ -323,6 +323,11 @@ A value that has a shared role is written there and has no second name:
 | `--ns-plot-blue-0` to `-5` | `--ns-chart-sequential-1` to `-6` |
 | `--ns-plot-on-signal-heat` | `--ns-plot-on-heat` |
 
+`style-netscript` adds the surfaces. A raised surface has a left and a bottom side of 3 px, or 6 px
+under the pointer. The sides are pseudo-elements, so they take no space, and a surface inside a
+raised one stays flat. Text inputs are recessed. Each file in `registry/styles/netscript/` holds the
+rules for one registry item, and the installer adds them to the styles of that item.
+
 `netscript-icons` copies the icons and marks of the theme to `lib/netscript-icons.ts`. Pass
 `NETSCRIPT_ICONS` to `IconProvider`, and `NETSCRIPT_MARKS` to the `iconSet` prop of an `Icon` of
 32 px or more.

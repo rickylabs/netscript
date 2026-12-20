@@ -1,0 +1,55 @@
+/* NetScript: three squares take turns. The first frame is the still picture. */
+.ns-spinner {
+  --ns-spinner-dot: 4px;
+  --ns-spinner-step: 6px;
+  --ns-spinner-1: 100%;
+  --ns-spinner-2: 60%;
+  --ns-spinner-3: 30%;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(color-mix(in srgb, currentColor var(--ns-spinner-1), transparent) 0 0)
+    calc(50% - var(--ns-spinner-step)) 50%,
+    linear-gradient(color-mix(in srgb, currentColor var(--ns-spinner-2), transparent) 0 0) 50% 50%,
+    linear-gradient(color-mix(in srgb, currentColor var(--ns-spinner-3), transparent) 0 0)
+    calc(50% + var(--ns-spinner-step)) 50%;
+  background-size: var(--ns-spinner-dot) var(--ns-spinner-dot);
+  background-repeat: no-repeat;
+  animation-name: ns-spinner-turn;
+  animation-timing-function: step-end;
+}
+
+:where(.ns-spinner)[data-size='md'] {
+  --ns-spinner-dot: 6px;
+  --ns-spinner-step: 9px;
+}
+
+:where(.ns-spinner)[data-size='lg'] {
+  --ns-spinner-dot: 10px;
+  --ns-spinner-step: 15px;
+}
+
+@keyframes ns-spinner-turn {
+  33% {
+    --ns-spinner-1: 30%;
+    --ns-spinner-2: 100%;
+    --ns-spinner-3: 60%;
+  }
+  66% {
+    --ns-spinner-1: 60%;
+    --ns-spinner-2: 30%;
+    --ns-spinner-3: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-spinner {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ns-spinner {
+    color: ButtonText;
+  }
+}

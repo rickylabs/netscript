@@ -1,0 +1,105 @@
+/* NetScript: a group is one raised surface, so its buttons have no sides of their own. */
+.ns-button-group {
+  --ns-side: calc(3px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left-quiet);
+  --ns-side-bottom: var(--ns-depth-bottom-quiet);
+  position: relative;
+  isolation: isolate;
+}
+
+.ns-button-group > * {
+  --ns-raise: 0;
+}
+
+.ns-button-group:hover {
+  --ns-side: calc(6px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left);
+  --ns-side-bottom: var(--ns-depth-bottom);
+}
+
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='destructive'])) {
+  --ns-side-left: var(--ns-depth-left-ink);
+  --ns-side-bottom: var(--ns-depth-bottom-ink);
+}
+
+.ns-button-group:has(> .ns-btn:active) {
+  --ns-side: 0px;
+}
+
+.ns-button-group > :is([data-variant='primary'], [data-variant='destructive']):not(:first-child) {
+  background-image: linear-gradient(var(--ns-depth-on-ink-muted) 0 0);
+  background-origin: border-box;
+  background-repeat: no-repeat;
+  background-size: var(--ns-border-width) 100%;
+}
+
+.ns-button-group:dir(rtl) > :is([data-variant='primary'], [data-variant='destructive']):not(:first-child) {
+  background-position: 100% 0;
+}
+
+/* The button that opens the menu of a group is narrower than a single icon button. It overlaps the
+   button before it by one border. */
+.ns-button-group > .ns-btn:not([data-size='icon'], [data-icon='true']) {
+  padding-inline: calc(var(--ns-space-4) - var(--ns-border-width));
+}
+
+.ns-button-group > .ns-btn:is([data-size='icon'], [data-icon='true']) {
+  --ns-btn-icon: var(--ns-size-icon-md);
+  width: calc(40px + var(--ns-border-width));
+  min-width: 0;
+}
+
+/* The sides start 2px outside the edge, end in a cut of 45 degrees and take no space. They lie
+   below the focus ring. Their shapes reach 1px over the straight edges, which stay on whole pixels
+   at every zoom. */
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before,
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  pointer-events: none;
+  transition: all var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+}
+
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before {
+  top: 2px;
+  left: calc(-2px - var(--ns-side));
+  width: var(--ns-side);
+  height: calc(100% - 2px + var(--ns-side));
+  background: var(--ns-side-left);
+  clip-path: polygon(
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--ns-side) - 1px),
+    -1px calc(100% + 1px),
+    -1px calc(var(--ns-side) + 1px)
+  );
+}
+
+.ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+  top: calc(100% + 2px);
+  left: calc(0px - var(--ns-side));
+  width: calc(100% - 2px + var(--ns-side));
+  height: var(--ns-side);
+  background: var(--ns-side-bottom);
+  clip-path: polygon(
+    calc(var(--ns-side) + 1px) -1px,
+    calc(100% + 1px) -1px,
+    calc(100% - var(--ns-side) - 1px) calc(100% + 1px),
+    -1px calc(100% + 1px)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before,
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+    transition: none;
+  }
+}
+
+/* A border replaces the sides in high contrast, and paper has none. */
+@media print, (forced-colors: active) {
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::before,
+  .ns-button-group:has(> :is([data-variant='primary'], [data-variant='secondary'], [data-variant='outline'], [data-variant='destructive']))::after {
+    content: none;
+  }
+}

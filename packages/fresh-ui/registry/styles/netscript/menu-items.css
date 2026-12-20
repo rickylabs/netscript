@@ -1,0 +1,22 @@
+/* NetScript: the parts of a menu item. The layer and the item are in the styles of the floating layers. */
+.ns-menu-items__mark {
+  inline-size: var(--ns-size-icon-md);
+}
+
+.ns-menu-items__dot {
+  border-radius: 0;
+}
+
+.ns-menu-items__item kbd {
+  padding: 0;
+  background: transparent;
+}
+
+.ns-menu-items__label {
+  padding: var(--ns-space-2) var(--ns-space-3);
+  line-height: var(--ns-leading-caption);
+}
+
+.ns-menu-items__content > hr {
+  margin-block: 6px;
+}

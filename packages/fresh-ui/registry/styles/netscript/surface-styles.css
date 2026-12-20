@@ -1,0 +1,115 @@
+/* NetScript: a card is a raised surface with a left and a bottom side. `--ns-side` is their depth, and
+   `--ns-raise` keeps every surface inside the card flat. */
+.ns-card,
+.ns-panel {
+  border-color: var(--ns-card-border);
+  overflow: visible;
+}
+
+.ns-card[data-variant='default'] {
+  --ns-side: calc(3px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left-quiet);
+  --ns-side-bottom: var(--ns-depth-bottom-quiet);
+  position: relative;
+  isolation: isolate;
+}
+
+.ns-card[data-variant='default'] > * {
+  --ns-raise: 0;
+}
+
+.ns-card[data-variant='default']:is([data-interactive='true']:hover, [data-state='hover']) {
+  --ns-side: calc(6px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left);
+  --ns-side-bottom: var(--ns-depth-bottom);
+}
+
+.ns-card[data-variant='default'][data-state='selected'] {
+  --ns-side: calc(6px * var(--ns-raise, 1));
+  --ns-side-left: var(--ns-depth-left-signal);
+  --ns-side-bottom: var(--ns-depth-bottom-signal);
+  --ns-mark-left: var(--ns-depth-left-signal);
+  --ns-mark-bottom: var(--ns-depth-bottom-signal);
+}
+
+/* The sides start 2px outside the edge, end in a cut of 45 degrees and take no space. They lie
+   below the focus ring. Their shapes reach 1px over the straight edges, which stay on whole pixels
+   at every zoom. */
+.ns-card[data-variant='default']::before,
+.ns-card[data-variant='default']::after {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  pointer-events: none;
+  transition: all var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+}
+
+.ns-card[data-variant='default']::before {
+  top: calc(2px - var(--ns-border-width));
+  left: calc(-2px - var(--ns-border-width) - var(--ns-side));
+  width: var(--ns-side);
+  height: calc(100% + 2 * var(--ns-border-width) - 2px + var(--ns-side));
+  background: var(--ns-side-left);
+  clip-path: polygon(
+    calc(100% + 1px) -1px,
+    calc(100% + 1px) calc(100% - var(--ns-side) - 1px),
+    -1px calc(100% + 1px),
+    -1px calc(var(--ns-side) + 1px)
+  );
+}
+
+.ns-card[data-variant='default']::after {
+  top: calc(100% + var(--ns-border-width) + 2px);
+  left: calc(0px - var(--ns-border-width) - var(--ns-side));
+  width: calc(100% + 2 * var(--ns-border-width) - 2px + var(--ns-side));
+  height: var(--ns-side);
+  background: var(--ns-side-bottom);
+  clip-path: polygon(
+    calc(var(--ns-side) + 1px) -1px,
+    calc(100% + 1px) -1px,
+    calc(100% - var(--ns-side) - 1px) calc(100% + 1px),
+    -1px calc(100% + 1px)
+  );
+}
+
+/* The sides of a mark lie outside the grid of its glyph. */
+svg[data-scope='icon'] {
+  overflow: visible;
+}
+
+:is(.ns-card__title, .ns-panel__title) {
+  font-size: var(--ns-text-heading);
+  font-weight: var(--ns-weight-heading);
+  line-height: var(--ns-leading-heading);
+  letter-spacing: var(--ns-tracking-heading);
+}
+
+:is(.ns-card__description, .ns-panel__description) {
+  font-size: var(--ns-text-small);
+  line-height: var(--ns-leading-small);
+}
+
+:is(.ns-card__header, .ns-panel__header) {
+  gap: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-card[data-variant='default']::before,
+  .ns-card[data-variant='default']::after {
+    transition: none;
+  }
+}
+
+/* A border replaces the sides in high contrast, and paper has none. */
+@media print, (forced-colors: active) {
+  .ns-card[data-variant='default']::before,
+  .ns-card[data-variant='default']::after {
+    content: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .ns-card[data-variant='default'] {
+    border: 2px solid CanvasText;
+  }
+}

@@ -4159,9 +4159,97 @@
       "title": "NetScript",
       "author": "NetScript",
       "description": "Raised and recessed surfaces for the controls, cards and layers of the NetScript theme.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/alert-dialog.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/button-group.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/menu-items.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/radio-group.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/sheet-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/spinner.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/surface-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/textarea.css",
+          "type": "registry:style"
+        }
+      ],
       "meta": {
         "components": {},
-        "netscriptStyleSheets": {}
+        "netscriptStyleSheets": {
+          "alert-dialog": "packages/fresh-ui/registry/styles/netscript/alert-dialog.css",
+          "button": "packages/fresh-ui/registry/styles/netscript/button.css",
+          "button-group": "packages/fresh-ui/registry/styles/netscript/button-group.css",
+          "card": "packages/fresh-ui/registry/styles/netscript/card.css",
+          "checkbox": "packages/fresh-ui/registry/styles/netscript/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/netscript/choice-styles.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/netscript/floating-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/netscript/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/netscript/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/netscript/layout-objects.css",
+          "menu-items": "packages/fresh-ui/registry/styles/netscript/menu-items.css",
+          "radio-group": "packages/fresh-ui/registry/styles/netscript/radio-group.css",
+          "sheet-styles": "packages/fresh-ui/registry/styles/netscript/sheet-styles.css",
+          "spinner": "packages/fresh-ui/registry/styles/netscript/spinner.css",
+          "surface-styles": "packages/fresh-ui/registry/styles/netscript/surface-styles.css",
+          "switch": "packages/fresh-ui/registry/styles/netscript/switch.css",
+          "textarea": "packages/fresh-ui/registry/styles/netscript/textarea.css"
+        }
       }
     },
     {
