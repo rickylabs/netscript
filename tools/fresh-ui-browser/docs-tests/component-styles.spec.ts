@@ -520,7 +520,7 @@ test(
   },
 );
 
-test('Fluent uses the chart palette and disabled accent brush', async ({ page }) => {
+test('Fluent uses the chart palette, disabled accents and custom brand colors', async ({ page }) => {
   const root = page.locator('html');
   const brush = (name: string) =>
     root.evaluate((element, token) => {
@@ -555,4 +555,11 @@ test('Fluent uses the chart palette and disabled accent brush', async ({ page })
     await brush('--ns-fluent-control-disabled'),
   );
   await expect(print.first()).toHaveCSS('color', await brush('--ns-fluent-text-disabled'));
+
+  await page.goto('assets/fresh-ui/preview/?component=orders&theme=fluent&primary=%23b31b68');
+  await expect(root).toHaveAttribute('data-preview-ready', 'orders');
+  const shipped = page.locator('tbody .ns-badge').filter({ hasText: 'Shipped' }).first();
+  await expect(shipped).toHaveCSS('color', await brush('--ns-primary-text'));
+  await expect(shipped).toHaveCSS('background-color', await brush('--ns-primary-subtle'));
+  await expect(shipped).toHaveCSS('border-top-color', await brush('--ns-primary-border'));
 });

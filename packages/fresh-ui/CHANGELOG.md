@@ -4,7 +4,8 @@
 
 - The Fluent preset adds a tinted sidebar, selection marks in navigation and tables, and a
   blue edge on focused text fields. In the Orders preview, select one order to open its
-  settings beside the table on wide screens or below it on a phone.
+  settings beside the table on wide screens or below it on a phone. Choosing a brand color
+  also changes the Shipped badge. Avatars, alerts and other order statuses keep their colors.
 - Choosing Cupertino or Tonal in the builder or with `ui:apply` gives the sidebar, search, avatars,
   badges, tables, summaries, grouped fields, switches and alerts the shapes of that theme.
   Tonal adds a floating pill for actions and a wave to the standard progress bar.
