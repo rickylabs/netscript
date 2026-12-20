@@ -4291,6 +4291,10 @@
           "type": "registry:style"
         },
         {
+          "path": "packages/fresh-ui/registry/styles/liquid/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
           "path": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
           "type": "registry:style"
         },
@@ -4338,6 +4342,7 @@
           "card": "packages/fresh-ui/registry/styles/liquid/card.css",
           "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
           "checkbox": "packages/fresh-ui/registry/styles/liquid/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/liquid/choice-styles.css",
           "form-control-styles": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
           "form-field": "packages/fresh-ui/registry/styles/liquid/form-field.css",
           "layout-objects": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",

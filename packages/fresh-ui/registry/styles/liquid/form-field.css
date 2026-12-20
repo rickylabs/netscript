@@ -30,17 +30,6 @@
     font-size: var(--ns-text-body);
     font-weight: var(--ns-weight-body);
   }
-  & .ns-switch:not(:checked) + .ns-switch__track {
-    background: var(--ns-liquid-switch-off-track, var(--ns-muted));
-    border-color: var(--ns-input-border);
-    & .ns-switch__thumb {
-      background: var(--ns-switch-thumb);
-    }
-  }
-  & .ns-switch:checked + .ns-switch__track {
-    background: var(--ns-liquid-switch-on-track, var(--ns-success));
-    border-color: var(--ns-liquid-switch-on-edge, var(--ns-success));
-  }
   & .ns-field__control > :is(.ns-input, .ns-select, .ns-textarea):enabled {
     --ns-component-input-height: var(--ns-space-7);
     padding: var(--ns-space-1);
@@ -68,6 +57,12 @@
       }
       & > .ns-field__counter {
         grid-column: 2;
+      }
+      &:has(.ns-textarea) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        & .ns-textarea::placeholder {
+          text-align: end;
+        }
       }
       &:has(.ns-textarea) > .ns-label {
         align-self: start;

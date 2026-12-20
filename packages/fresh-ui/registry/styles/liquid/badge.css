@@ -12,8 +12,8 @@
   & .ns-badge__dot {
     display: block;
     flex: none;
-    width: var(--ns-space-1-5);
-    height: var(--ns-space-1-5);
+    width: 7px;
+    height: 7px;
     border-radius: var(--ns-radius-full);
     background: var(--ns-tone);
   }
@@ -31,7 +31,20 @@
   }
 }
 .ns-badge[data-emphasis='subtle'][data-variant='info']:not([data-prefer-dot]) {
+  min-height: var(--ns-space-6);
+  border-radius: var(--ns-radius-full);
+  padding: 0 var(--ns-space-2-5);
+  gap: var(--ns-space-1-5);
+  font: var(--ns-weight-label) var(--ns-text-small) / var(--ns-space-4) var(--ns-font-label);
   color: var(--ns-liquid-status-shipped-fg, var(--ns-info-text));
   background: color-mix(in srgb, var(--ns-liquid-accent-system, var(--ns-info)) 14%, transparent);
   border-color: transparent;
+
+  & .ns-badge__dot:not(.ns-badge__icon + *) {
+    display: block;
+    width: 7px;
+    height: 7px;
+    background: currentColor;
+    border-radius: var(--ns-radius-full);
+  }
 }

@@ -243,7 +243,7 @@ Deno.test('a new brand color replaces the old one in every role that components 
   // People, wallpaper and status palettes can share a hue with the old primary.
   // The brand badge is the one badge whose colors must follow the new primary.
   const fixedPalette =
-    /^(fluent-(avatar-|wallpaper-|system-|badge-(success|warning|danger|informative)-)|liquid-(tag-|accent-system$|status-shipped-fg$|switch-))/;
+    /^(fluent-(avatar-|wallpaper-|system-|badge-(success|warning|danger|informative)-)|liquid-(tag-|accent-system$|status-shipped-fg$|warning-text$|switch-))/;
   // The tinted grays of Playful, Ledger, Cloud and Tactile. They belong to the gray of the theme.
   const tintedGray = new RegExp(
     '^(bg|surface|card|muted|hover|border|input-border|component-(card-bg|input-border)|material' +

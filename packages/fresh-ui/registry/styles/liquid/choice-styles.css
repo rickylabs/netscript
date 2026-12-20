@@ -1,0 +1,17 @@
+/* Switches use the same track inside a field group and on their own. */
+.ns-choice[data-scope='switch'] {
+  & .ns-switch:not(:checked) + .ns-switch__track {
+    background: var(--ns-liquid-switch-off-track, var(--ns-muted));
+    border-color: var(--ns-input-border);
+    & .ns-switch__thumb {
+      background: var(--ns-switch-thumb);
+    }
+  }
+  & .ns-switch:checked + .ns-switch__track {
+    background: var(--ns-liquid-switch-on-track, var(--ns-success));
+    border-color: var(--ns-liquid-switch-on-edge, var(--ns-success));
+  }
+  &[data-invalid='true'] .ns-switch + .ns-switch__track {
+    border-color: var(--ns-destructive);
+  }
+}

@@ -3,6 +3,16 @@
   border-color: transparent;
   padding: var(--ns-space-2) var(--ns-space-3);
   border-radius: var(--ns-liquid-radius-group, var(--ns-radius-card));
+  /* The Orders banner uses the theme warning surface behind its accent icon. */
+  &[data-variant='warning'] {
+    --ns-alert-fill: var(--ns-warning-subtle);
+    & .ns-alert__icon {
+      color: var(--ns-liquid-warning-text, var(--ns-warning-text));
+    }
+    & .ns-alert__actions > .ns-btn[data-variant='ghost'] {
+      color: var(--ns-primary-text);
+    }
+  }
   & .ns-alert__title {
     color: inherit;
   }

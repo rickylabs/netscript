@@ -73,3 +73,51 @@ test('Liquid keeps the inspector and all order filters within reach', async ({ p
   await expect(editor).toHaveCount(0);
   await expect(bar).toHaveCount(0);
 });
+
+test('Liquid keeps the same switch colors in the inspector and on standalone controls', async ({ page }) => {
+  const token = (role: string) =>
+    page.evaluate((name) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--ns-' + name + ')';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, role);
+  await page.goto('assets/fresh-ui/preview/?component=orders&theme=liquid');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
+  await page.getByRole('checkbox', { name: 'Select SO-10480' }).check();
+  const on = await token('liquid-switch-on-track');
+  const off = await token('liquid-switch-off-track');
+  const track = page.locator('.ns-switch__track').first();
+  const control = page.getByRole('switch').first();
+  await expect(track).toHaveCSS('background-color', on);
+  await control.press('Space');
+  await expect(track).toHaveCSS('background-color', off);
+  await expect(track.locator('.ns-switch__thumb')).toHaveCSS(
+    'background-color',
+    await token('switch-thumb'),
+  );
+
+  const shipped = page.locator('.shop-editor-status .ns-badge');
+  await expect(shipped).toHaveCSS('height', '24px');
+  await expect(shipped).toHaveCSS('color', await token('liquid-status-shipped-fg'));
+  const dot = shipped.locator('[data-part=dot]');
+  await expect(dot).toBeVisible();
+  await expect(dot).toHaveCSS('width', '7px');
+  await expect(page.locator('.shop-tools .ns-toggle[data-selected=true]')).toHaveCSS(
+    'box-shadow',
+    /0px 0px 0px 1px inset/,
+  );
+  const warning = page.locator('.ns-alert[data-variant=warning]');
+  await expect(warning).toHaveCSS('background-color', await token('warning-subtle'));
+  await expect(warning.locator('.ns-alert__icon')).toHaveCSS(
+    'color',
+    await token('liquid-warning-text'),
+  );
+  await page.goto('assets/fresh-ui/preview/?component=components&theme=liquid');
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'components');
+  const standalone = page.locator('.ns-switch:checked + .ns-switch__track');
+  await expect(standalone.first()).toBeVisible();
+  for (const item of await standalone.all()) await expect(item).toHaveCSS('background-color', on);
+});

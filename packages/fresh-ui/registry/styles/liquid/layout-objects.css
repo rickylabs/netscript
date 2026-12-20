@@ -2,9 +2,9 @@
 .ns-dashboard:where([data-layout='dashboard'][data-sidebar-presentation='auto']):has(> :where(.ns-dashboard__sidebar[data-variant='auto'])) {
   --ns-topbar-height: calc(var(--ns-control-height) + var(--ns-space-4));
   background: linear-gradient(170deg,
-    color-mix(in srgb, var(--ns-primary) 45%, var(--ns-bg)),
+    color-mix(in srgb, var(--ns-primary) 55%, var(--ns-bg)),
     var(--ns-bg) 26rem,
-    color-mix(in srgb, var(--ns-aurora-2) 70%, var(--ns-bg)) 50rem);
+    color-mix(in srgb, light-dark(var(--ns-aurora-2), var(--ns-aurora-3)) 70%, var(--ns-bg)) 50rem);
 
   & > .ns-dashboard__main {
     background: var(--ns-surface);
