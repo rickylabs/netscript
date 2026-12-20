@@ -16,6 +16,7 @@
   font-size: var(--ns-text-code);
   line-height: var(--ns-leading-code);
   letter-spacing: -0.01em;
+  font-variant-ligatures: none;
   padding-block: 0;
 }
 

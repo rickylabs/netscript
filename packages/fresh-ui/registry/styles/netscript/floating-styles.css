@@ -81,6 +81,7 @@
   font-size: 12px;
   line-height: 18px;
   letter-spacing: -0.01em;
+  font-variant-ligatures: none;
 }
 
 [data-scope='popover'][data-part='item'][data-intent='destructive'],
@@ -126,6 +127,7 @@
   font-size: 12px;
   line-height: 18px;
   letter-spacing: -0.01em;
+  font-variant-ligatures: none;
 }
 
 /* Dialog */
