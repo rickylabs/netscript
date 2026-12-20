@@ -94,10 +94,12 @@ const BRACE_LANGUAGE_MAP: Readonly<Record<string, string>> = {
   jsx: 'typescript',
   javascript: 'typescript',
   json: 'json',
+  jsonc: 'typescript',
   css: 'css',
 };
 
 const SKIP_BRACE_CLASSES = new Set([
+  'hljs-attr',
   'hljs-string',
   'hljs-comment',
   'hljs-quote',

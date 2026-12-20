@@ -90,7 +90,7 @@ export function shellContinuations(lines: readonly string[]): boolean[] {
         }
         continue;
       }
-      if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) break;
+      if (ch === '#' && (i === 0 || /[\s;|&()<>]/.test(line[i - 1]))) break;
       if (ch === '\\') {
         if (i + 1 === line.length) continues = true;
         else i++;
