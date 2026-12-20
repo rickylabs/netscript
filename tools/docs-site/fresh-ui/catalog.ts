@@ -1,4 +1,11 @@
 import type { ComponentContract } from '../../../packages/fresh-ui/contracts.ts';
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+  type ThemeGroundPreset,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-contract.ts';
 
 /** Build-time metadata; previews and visible examples share the same JSX expression. */
 export interface ComponentPage {
@@ -42,7 +49,6 @@ export interface PresetSwatch {
   readonly primaryFg: string;
   readonly accent: string;
   readonly chart: readonly string[];
-  readonly gray: readonly string[];
 }
 
 /** Form of the figure cards, as `StatsGrid` draws them. */
@@ -70,8 +76,8 @@ export interface PresetChoice {
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;
   readonly group?: PresetGroup;
-  /** Base gray ramp the preset is built on. */
-  readonly gray?: string;
+  /** Build-only: the settings that come closest to the gray and the page of the theme. */
+  readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
   /** Resolved control radius, for example `0px` or `999px`. */
   readonly radius?: string;
   /** First heading and body font families. */
@@ -90,6 +96,23 @@ export interface ComponentCatalog {
   readonly presets: readonly PresetChoice[];
   /** Build-time icon picker samples keyed by icon set id. */
   readonly icons?: Readonly<Record<string, readonly string[]>>;
+  readonly surfaces?: SurfaceSamples;
+}
+
+/** Build-time pictures of the gray and page settings, with real colors of the theme function. */
+export interface SurfaceSamples {
+  /** Hue and chroma of each gray, and its steps from the page to the text. */
+  readonly grays: Readonly<
+    Record<string, { readonly hue: number; readonly chroma: number; readonly steps: string[] }>
+  >;
+  /** Page, card and line of each page setting. */
+  readonly grounds: Readonly<
+    Record<string, { readonly light: string[]; readonly dark: string[] }>
+  >;
+  /** A color for every 30 degrees of hue, from 0 to 360. */
+  readonly hues: readonly string[];
+  /** The chroma of a gray with an own hue. */
+  readonly ownChroma: number;
 }
 
 /** Add an implemented anatomy here when its registry style item is available. */
@@ -109,6 +132,37 @@ export const ICON_LIBRARIES = [
   { id: 'minimal', label: 'Minimal', detail: 'Fewer strokes, no containers' },
 ] as const;
 export const DEFAULT_ICON_LIBRARY = 'lucide';
+
+/** Settings that change the stylesheet of a theme. The address of a preview has the same names. */
+export const STYLE_SETTINGS = ['primary', 'primary-dark', 'gray', 'tint', 'ground'] as const;
+
+/** A value to choose. Its id is the one of the theme code, and its label is the same word. */
+export interface SurfaceChoice {
+  readonly id: string;
+  readonly label: string;
+  /** What the value looks like in each mode. */
+  readonly detail?: Readonly<Record<'light' | 'dark', string>>;
+}
+const named = (id: string): SurfaceChoice => ({ id, label: id[0].toUpperCase() + id.slice(1) });
+
+/** Grays to choose from in the builder. A slider takes every other hue. */
+export const GRAY_CHOICES: readonly SurfaceChoice[] = THEME_GRAY_NAMES.map(named);
+/** How much of its color a gray shows. */
+export const TINT_CHOICES: readonly SurfaceChoice[] = THEME_TINT_LEVELS.map(named);
+const GROUND_DETAILS: Readonly<
+  Record<ThemeGroundPreset, readonly [light: string, dark: string]>
+> = {
+  white: ['A white page with white cards', 'A dark page with cards in the same shade'],
+  soft: ['A light gray page with white cards', 'A dark page with slightly lighter cards'],
+  tinted: ['A gray page with light gray cards', 'A dark page with clearly lighter cards'],
+  paper: ['Page and cards in the same light gray', 'In dark mode the same as White'],
+  deep: ['The darkest page, with lighter cards', 'The darkest page, with slightly lighter cards'],
+};
+/** The page, and the cards on it. */
+export const GROUND_CHOICES: readonly SurfaceChoice[] = THEME_GROUND_PRESETS.map((id) => {
+  const [light, dark] = GROUND_DETAILS[id];
+  return { ...named(id), detail: { light, dark } };
+});
 
 /** Brand colors to choose from in the builder. A color picker and a field take every other color. */
 export const BRAND_CHOICES = [
@@ -182,7 +236,7 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
         fonts: _fonts,
         label: _label,
         group: _group,
-        gray: _gray,
+        surfaces: _surfaces,
         ...preset
       },
     ) => ({

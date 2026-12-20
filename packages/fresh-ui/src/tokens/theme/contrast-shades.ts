@@ -14,7 +14,7 @@ const LIGHTNESS_STEP = 0.005;
  */
 export const CONTRAST_MARGIN = 0.05;
 /** Contrast that rounding can take from a color over a translucent tint. */
-const ROUNDING_LOSS = 0.02;
+export const ROUNDING_LOSS = 0.02;
 
 /** OKLCH coordinates with `0` in place of a missing hue. */
 export function oklchOf(color: Color): readonly [lightness: number, chroma: number, hue: number] {
