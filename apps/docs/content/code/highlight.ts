@@ -5,7 +5,7 @@ import json from 'highlight.js/lib/languages/json';
 import python from 'highlight.js/lib/languages/python';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-import { highlightTypeScript } from './ts-highlight.ts';
+import { highlightTypeScript, typeScriptStructuralBracesByLine } from './ts-highlight.ts';
 
 /** The kinds of text that the theme has a colour for, as in `--ns-code-syntax-<kind>`. */
 export type Syntax =
@@ -112,10 +112,55 @@ export function textOf(tokens: readonly Token[]): string {
   return tokens.map(([text]) => text).join('');
 }
 
+/**
+ * For each line of a shell block, whether an unescaped trailing `\` immediately before the newline
+ * continues the command onto the next line (outside comments and single-quoted strings).
+ */
+export function shellContinuations(lines: readonly string[]): boolean[] {
+  let quote: "'" | '"' | undefined;
+  return lines.map((line) => {
+    let continues = false;
+    let wordStart = quote === undefined;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quote === "'") {
+        if (ch === "'") quote = undefined;
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '\\') {
+          if (i + 1 === line.length) continues = true;
+          else i++;
+        } else if (ch === '"') {
+          quote = undefined;
+        }
+        continue;
+      }
+      if (ch === '#' && wordStart) break;
+      if (ch === '\\') {
+        if (i + 1 === line.length) continues = true;
+        else {
+          i++;
+          wordStart = false;
+        }
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+        wordStart = false;
+      } else {
+        wordStart = /[\s;|&()<>]/.test(ch);
+      }
+    }
+    return continues;
+  });
+}
+
 /** Keep interpolation and JSX braces, ignoring literal text, comments and quoted keys. */
 export function structuralBracesByLine(source: string, language: string): string[] | undefined {
   language = language.toLowerCase();
-  if (!TS_LANGUAGES.has(language) && language !== 'json' && language !== 'css') return;
+  if (TS_LANGUAGES.has(language)) {
+    return typeScriptStructuralBracesByLine(source, language.endsWith('x'), language === 'jsonc');
+  }
+  if (language !== 'json' && language !== 'css') return;
   return highlight(source, language).map((line) =>
     textOf(line.filter(([, role]) => !role || role === 'punctuation')).replace(/[^{}]/g, '')
   );
@@ -128,18 +173,27 @@ function addToken(line: Token[], text: string, syntax: Syntax | ''): void {
   line.push(syntax ? [whole, syntax] : [whole]);
 }
 
+const SHELL_COMMAND_KEYWORDS = new Set(['then', 'do', 'else', 'elif', 'if', 'while', 'until']);
+const SHELL_NON_COMMAND_KEYWORDS = new Set(['for', 'in', 'case', 'select', 'function']);
+
 /**
  * The Bash grammar knows builtins, strings and variables. Mark external commands and options
  * only in the remaining shell text, carrying the command position across continued lines.
  */
 function markShell(lines: Token[][]): Token[][] {
+  const continued = shellContinuations(lines.map(textOf));
   let command = true;
-  return lines.map((line) => {
+  return lines.map((line, index) => {
     const output: Token[] = [];
     for (const [text, role] of line) {
       if (role) {
         output.push([text, role]);
         if (role === 'function') command = false;
+        else if (role === 'keyword') {
+          const word = text.trim();
+          if (SHELL_COMMAND_KEYWORDS.has(word)) command = true;
+          else if (SHELL_NON_COMMAND_KEYWORDS.has(word)) command = false;
+        }
         continue;
       }
       for (const [part] of text.matchAll(/\\.|\s+|&&|\|\|?|[;]|[^\s;&|\\]+|./g)) {
@@ -151,16 +205,20 @@ function markShell(lines: Token[][]): Token[][] {
           output.push([part.slice(0, end), 'property'], ['=', 'punctuation']);
           if (end + 1 < part.length) output.push([part.slice(end + 1)]);
         } else if (/^--?\w/.test(part)) {
-          const flag = part.split('=')[0];
-          output.push([flag, 'tag']);
-          if (flag !== part) output.push([part.slice(flag.length)]);
+          const eq = part.indexOf('=');
+          if (eq > 0) {
+            output.push([part.slice(0, eq), 'tag'], ['=', 'punctuation']);
+            if (eq + 1 < part.length) output.push([part.slice(eq + 1)]);
+          } else {
+            output.push([part, 'tag']);
+          }
         } else if (command && /^[\w./]/.test(part)) {
           command = false;
           output.push([part, 'function']);
         } else addToken(output, part, '');
       }
     }
-    if (!textOf(line).endsWith('\\')) command = true;
+    if (!continued[index]) command = true;
     return output;
   });
 }

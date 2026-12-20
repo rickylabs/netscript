@@ -65,9 +65,13 @@ Deno.test('the home page examples colour factories, fluent methods and TSX expre
     keyword: ['typeof', 'async'],
     number: ['0'],
     punctuation: ['<', '>', '</', '/>', '...', '??'],
-    plain: ['Send invitation'],
+    plain: ['Send invitation', 'z'],
   });
   assertEquals(form.filter(([word, role]) => role === 'string' && word.includes('{')), []);
+  assertEquals(
+    form.filter(([word]) => word === 'z').map(([, role]) => role ?? 'plain'),
+    ['plain', 'plain', 'type'],
+  );
   expectRoles(snippet('invite-agent.ts'), {
     function: [
       'defineAiTool',
@@ -258,8 +262,107 @@ Deno.test('shell commands, flags, environment, Python, XML and YAML', () => {
     number: ['true'],
   });
   expectRoles(tokens('<main id="app">Text</main>', 'xml'), {
-    tag: ['</main>'],
+    tag: ['<main ', '>', '</main>'],
     property: ['id'],
     string: ['"app"'],
+  });
+});
+
+Deno.test('JSX text braces, compound object types, TSX generic arrows, generic JSX tags, and no-space comparisons', () => {
+  // P1-1: unescaped } inside JSX literal text must not leak into structuralBracesByLine
+  assertEquals(structuralBracesByLine('<p>literal } brace</p>', 'tsx'), ['']);
+  assertEquals(structuralBracesByLine('<p>literal } {value}</p>', 'tsx'), ['{}']);
+
+  // P1-2: object types in unions/intersections preserve type mode while interface declarations reset
+  const compound = tokens(
+    'type X = { a: string } & { b: number };\n' +
+      'function f(x: { a: string } | number): { a: number } | string { return x; }\n' +
+      'interface I { k: boolean }\n' +
+      'plainIdent;',
+  );
+  expectRoles(compound, {
+    property: ['a', 'b', 'k'],
+    type: ['X', 'I', 'string', 'number', 'boolean'],
+    plain: ['x', 'plainIdent'],
+  });
+  assertEquals(
+    compound.filter(([w]) => w === 'number').map(([, r]) => r),
+    ['type', 'type', 'type'],
+  );
+
+  // P1-3: TSX generic arrows with nested >, =>, and = do not enter JSX, while JSX tags with attributes stay JSX
+  for (
+    const arrow of [
+      'const fn = <T extends Record<string, unknown>>(x: T) => x;',
+      'const fn = <T extends Map<string, Array<number>>>(x: T) => x;',
+      'const fn = <T extends () => void>(x: T) => x;',
+      'const fn = <T = string>(x: T) => x;',
+      'const fn = <T,>(x: T): { v: T } => ({ v: x });',
+    ]
+  ) {
+    const res = tokens(arrow, 'tsx');
+    assert(!res.some(([, r]) => r === 'tag'), arrow);
+    expectRoles(res, { type: ['T'], keyword: ['const'], plain: ['fn', 'x'] });
+  }
+  const jsxWithParenText = tokens('<FormField name="a">(note)</FormField>', 'tsx');
+  expectRoles(jsxWithParenText, {
+    type: ['FormField'],
+    property: ['name'],
+    string: ['"a"'],
+    plain: ['(note)'],
+  });
+
+  // P1-4: generic JSX component tags keep attributes and children inside JSX
+  const genericTag = tokens('<Select<Record<string, number>> value={x} />', 'tsx');
+  expectRoles(genericTag, {
+    type: ['Select', 'Record', 'string', 'number'],
+    property: ['value'],
+    plain: ['x'],
+    punctuation: ['<', '>', '{', '}', '/>'],
+  });
+  assert(!genericTag.some(([, r]) => r === 'tag'));
+
+  // P1-5: no-space comparisons and >= are not generic type arguments
+  for (
+    const cmp of [
+      'const ok = a<b && c>d;',
+      'const ok = a<b && c >= d;',
+      'if (a<b) return c>d;',
+      'const ok = a<b>d;',
+    ]
+  ) {
+    const res = tokens(cmp, 'ts');
+    assert(!res.some(([, r]) => r === 'type'), cmp);
+    expectRoles(res, { plain: ['a', 'b'] });
+  }
+
+  // P2-1 & P2-2: optional method properties and regex literals after export default / if (...)
+  const optAndRegex = tokens(
+    'interface Opts { onDone?: () => void; label?: string; }\n' +
+      'export default /abc/i;\n' +
+      'if (cond) /def/.test(s);',
+  );
+  expectRoles(optAndRegex, {
+    function: ['onDone', 'test'],
+    property: ['label'],
+    type: ['Opts', 'void', 'string'],
+    string: ['/abc/i', '/def/'],
+  });
+
+  // P2-3: bash escaped backslashes, comments ending with \, --flag=value, and for loops
+  const shell = tokens(
+    'echo ok\\\\\n' +
+      'netscript --port=4200 # comment \\\n' +
+      'for item in a b; do echo $item; done',
+    'bash',
+  );
+  expectRoles(shell, {
+    function: ['echo', 'netscript'],
+    tag: ['--port'],
+    punctuation: ['='],
+    comment: ['# comment \\'],
+    keyword: ['for', 'in', 'do', 'done'],
+    property: ['$item'],
+    plain: ['item'],
   });
 });
