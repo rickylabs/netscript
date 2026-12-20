@@ -2,6 +2,8 @@ import { dirname, join } from '@std/path';
 import type { ScaffoldResult } from '../../../domain/core-types.ts';
 import type { ValidatedInitOptions } from '../../../domain/scaffold/scaffold-options.ts';
 import { SHOP_STARTER } from '../../../domain/scaffold/starters.ts';
+import { UI_DEFAULT_THEME } from '../../../domain/ui/ui-config.ts';
+import { installUiRegistryItems } from '../../../application/ui/registry.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
@@ -17,6 +19,9 @@ const SHARED_VIEWS = [
   'islands/RecordTable.tsx',
   'islands/WorkspaceCommands.tsx',
 ];
+
+/** Components of the registry that the shop uses next to the ones of every app. */
+const UI_COMPONENTS = [['button-group', 'ButtonGroup'], ['item', 'Item']] as const;
 
 /** Packages that the sign-in of the shop needs next to the ordinary imports. */
 const SIGN_IN_PACKAGES = [
@@ -54,11 +59,18 @@ export async function scaffoldShop(
     write(path, transform(await read(path)));
 
   // The ordinary pages become the back office. Read them before their old files go away.
-  const [ordersPage, overviewPage, settingsPage, healthPage] = await Promise.all(
-    ['records/index', 'dashboard', 'settings', 'health']
+  const [ordersPage, settingsPage, healthPage] = await Promise.all(
+    ['records/index', 'settings', 'health']
       .map((page) => read(`${app}/routes/${page}.tsx`)),
   );
   for (const path of replacedFiles(options.appName)) await context.fs.remove(join(root, path));
+  const components = await installUiRegistryItems({
+    projectRoot: join(root, app),
+    names: UI_COMPONENTS.map(([name]) => name),
+    overwrite: false,
+    theme: UI_DEFAULT_THEME,
+  }, { fs: context.fs });
+  filesCreated.push(...components.copiedFiles);
 
   const variables = {
     appName: options.appName,
@@ -95,10 +107,6 @@ export async function scaffoldShop(
       ),
     )),
   );
-  await write(
-    `${app}/routes/admin/index.tsx`,
-    pageTitle(replaceOnce(overviewPage, "'./(_components)/", "'../(_components)/")),
-  );
   await write(`${app}/routes/admin/settings.tsx`, pageTitle(settingsPage));
   await write(`${app}/routes/admin/health.tsx`, systemHealthPage(healthPage));
   await patch(`${app}/routes/(_components)/health-view.tsx`, systemHealthLink);
@@ -109,9 +117,11 @@ export async function scaffoldShop(
   await patch(`${app}/utils.ts`, accountState);
   await patch(`${app}/vite.config.ts`, localServer);
   await patch(
-    `${app}/routes/(_components)/dashboard-view.tsx`,
+    `${app}/components/ui/mod.ts`,
     (source) =>
-      orderVocabulary(systemHealthLink(replaceOnce(source, SERVICE_BUTTON, PRODUCTS_BUTTON))),
+      source +
+      UI_COMPONENTS.map(([name, component]) => `export { ${component} } from './${name}.tsx';\n`)
+        .join(''),
   );
   for (const path of SHARED_VIEWS) await patch(`${app}/${path}`, orderVocabulary);
   await patch(`${app}/lib/scaffold-capabilities.ts`, signInCapability);
@@ -438,7 +448,10 @@ function agentGuide(source: string): string {
     ['routes/admin/products/[id].tsx', 'a form that changes saved data, for staff only'],
     ['routes/admin/orders/[id].tsx', 'a page for one order, with a typed path parameter'],
     ['routes/admin/orders/[id]/fulfil.ts', 'a form action that starts a background job'],
-    ['routes/(_components)/dashboard-view.tsx', 'server-rendered dashboard composition'],
+    [
+      'routes/admin/index.tsx',
+      'an overview that asks the service for figures instead of reading every order',
+    ],
     ['components/ui/mod.ts', 'the app-owned Button, Input, Card, Badge and other UI exports'],
     ['/design/composition', 'the live L0-L4 ownership and layout guide'],
   ];

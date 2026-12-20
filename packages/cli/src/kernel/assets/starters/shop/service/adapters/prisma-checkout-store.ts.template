@@ -169,7 +169,7 @@ export function createPrismaCheckoutStore(database: PrismaClient): CheckoutStore
           orders.push(toOrder(
             await transaction.order.update({
               where: { id: orderId },
-              data: { reference: `SO-${10442 + orderId}` },
+              data: { reference: `SO-${10_000 + orderId}` },
               include: withCustomer,
             }),
           ));

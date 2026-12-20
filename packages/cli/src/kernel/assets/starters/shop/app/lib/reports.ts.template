@@ -1,0 +1,19 @@
+/** The calls for the figures of the back office. Server only. */
+import { type ReportDays, reportDays } from '../../../contracts/versions/v1/shop.contract.ts';
+import { read, shopClient } from './shop.ts';
+
+/** The length of the report that the address asks for. */
+export function reportDaysOf(request: Request): ReportDays {
+  const days = Number(new URL(request.url).searchParams.get('days'));
+  return reportDays.find((length) => length === days) ?? 30;
+}
+
+export function loadReport(request: Request, days: ReportDays) {
+  const { client, context } = shopClient(request);
+  return read('Report', () => client.reports.sales({ days }, { context }));
+}
+
+export function loadAttention(request: Request) {
+  const { client, context } = shopClient(request);
+  return read('Attention', () => client.reports.attention(undefined, { context }));
+}

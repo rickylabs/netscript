@@ -3,8 +3,8 @@
 This application was created from the NetScript `shop` starter. It has a storefront with a
 catalogue, a cart and a checkout, and a back office with orders, refunds, customers, products,
 stock and an order assistant. Payment and fulfilment run in the background. People
-sign in with a code by email. The sample data has one seller, eight products, five
-customers and 40 orders. Money is an integer in minor units, such as cents.
+sign in with a code by email. The sample data has one seller, eight products, 14
+customers and 482 orders of the last 180 days. Money is an integer in minor units, such as cents.
 
 The shop starts with one seller. Products and orders already belong to a seller. A
 checkout takes one payment and creates one order for each seller in the cart, and staff
@@ -58,8 +58,10 @@ looks for checkouts that stopped every five minutes, and the job completes or un
    has this inbox. It closes when you open that server to your network with
    `NETSCRIPT_VITE_HOST`. A production build needs an SMTP server.
 
-Overview shows saved orders, revenue, status charts and activity. The list of background
-jobs on this page covers the whole shop, not one seller. Orders supports search, status
+Overview shows the revenue, the orders, the average order and the refund rate of the last
+7, 30 or 90 days, and compares them with the same number of days before. It also shows the
+latest orders, what needs attention, the best sellers, the activity and the background jobs.
+The list of jobs covers the whole shop, not one seller. Orders supports search, status
 filters, sorting and CSV export. Products and customers have a search too.
 
 Everybody with an email address can sign in, but only people who work for the seller can
@@ -134,6 +136,9 @@ one app host; use a shared ownership store for a multi-host deployment.
 | How products are added and changed | `services/shop/src/application/products.ts` |
 | The product form and its messages | `product-form.ts` in `apps/{{appName}}/lib/` and `product-form.tsx` in `apps/{{appName}}/routes/(_components)/` |
 | The states of an order | `services/shop/src/domain/order.ts` |
+| The figures of Overview, and how they are counted | `services/shop/src/domain/report.ts` and `services/shop/src/application/reports.ts` |
+| The words around these figures | `apps/{{appName}}/lib/report-texts.ts` |
+| The number of units that counts as low stock | `LOW_STOCK` in `contracts/versions/v1/shop.contract.ts` |
 | Prices and limits of a cart | `services/shop/src/domain/cart.ts` |
 | The steps of a checkout | `services/shop/src/application/checkout.ts`, `sagas/checkout/` and `workers/jobs/checkout.ts` |
 | The payment | `services/shop/src/adapters/test-payments.ts` |
@@ -142,7 +147,7 @@ one app host; use a shared ownership store for a multi-host deployment.
 | Email, and the text of the order confirmation | `services/shop/src/adapters/mail.ts` and `services/shop/src/adapters/order-mail.ts` |
 | How the shop reads and saves data | the files `prisma-*.ts` in `services/shop/src/adapters/` |
 | Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
-| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts`, and `products.ts`, `storefront.ts`, `cart.ts` and `account.ts` in the same folder |
+| The calls from a page to the shop | `apps/{{appName}}/lib/shop.ts`, and `products.ts`, `reports.ts`, `storefront.ts`, `cart.ts` and `account.ts` in the same folder |
 | The pages of the storefront | `index.tsx`, `products/`, `cart.tsx`, `checkout.tsx` and `orders/` in `apps/{{appName}}/routes/` |
 | The look of the storefront | `apps/{{appName}}/assets/store.css` |
 | The pictures of the sample products | `apps/{{appName}}/static/pictures/` |

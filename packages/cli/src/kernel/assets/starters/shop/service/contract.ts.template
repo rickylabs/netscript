@@ -46,6 +46,8 @@ export const MAX_CART_LINES = 20;
 export const MAX_PRICE = 10_000_000;
 /** The most units of a variant in the stock. */
 export const MAX_STOCK = 1_000_000;
+/** A variant with this number of units or fewer is low on stock. */
+export const LOW_STOCK = 5;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -275,6 +277,78 @@ export const OrderListInputSchema = ListInputSchema.extend({
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });
 
+/** The lengths of a report, in days. */
+export const reportDays = [7, 30, 90] as const;
+export const ReportDaysSchema = z.literal(reportDays);
+
+/** A number of a period, and the same number of the period before it. */
+const compared = <Value extends z.ZodType>(value: Value) => z.object({ value, before: value });
+const revenue = { revenue: amount.nonnegative(), revenueBefore: amount.nonnegative() };
+
+/**
+ * The sales of a seller in the last days. A day starts at midnight in UTC, and today is the last
+ * one. Revenue counts the orders that are paid or shipped. A refunded order does not count.
+ */
+export const SalesReportSchema = z.object({
+  days: count,
+  currency,
+  from: z.iso.datetime(),
+  to: z.iso.datetime(),
+  revenue: compared(amount.nonnegative()),
+  /** Every order of the period, whatever its state is now. */
+  orders: compared(count),
+  /** Null when no order was paid. */
+  averageOrder: compared(amount.nonnegative().nullable()),
+  /** The part of the paid orders that was refunded, from 0 to 1. Null when none was paid. */
+  refundRate: compared(z.number().min(0).max(1).nullable()),
+  /** One row for each day. The period before has as many days, in the same rows. */
+  daily: z.array(z.object({
+    day: z.iso.date(),
+    ...revenue,
+    orders: count,
+    ordersBefore: count,
+  })),
+  statuses: z.array(z.object({ status: OrderStatusSchema, orders: count })),
+  categories: z.array(z.object({ category: z.string(), ...revenue })),
+  /** The best sellers, with the highest revenue first. */
+  products: z.array(z.object({
+    id,
+    name: z.string(),
+    image: z.string().nullable(),
+    units: count,
+    ...revenue,
+  })),
+  countries: z.array(z.object({ country: z.string(), orders: count, ...revenue })),
+  /** How many checkouts with a product of the seller came this far. */
+  checkouts: z.object({ started: count, paid: count, placed: count }),
+});
+
+/** What staff should look at now. */
+export const AttentionSchema = z.object({
+  currency,
+  /** Orders that are not sent, refunded or cancelled. A state without an order has no row. */
+  openOrders: z.array(z.object({
+    status: OrderStatusSchema,
+    orders: count,
+    amount: amount.nonnegative(),
+    /** The time of the oldest one. */
+    oldest: z.iso.datetime(),
+  })),
+  /** Variants for sale that are sold out or almost sold out. The list names the first ones. */
+  lowStock: z.object({
+    total: count,
+    variants: z.array(z.object({
+      id,
+      name: z.string(),
+      stock: count,
+      productId: id,
+      productName: z.string(),
+    })),
+  }),
+  /** Checkouts of the last days that did not become an order. */
+  stoppedCheckouts: z.object({ checkouts: count, days: count }),
+});
+
 export type OrderStatus = z.infer<typeof OrderStatusSchema>;
 export type OrderStep = z.infer<typeof OrderStepSchema>;
 export type ListInput = z.infer<typeof ListInputSchema>;
@@ -294,6 +368,9 @@ export type CheckoutInput = z.infer<typeof CheckoutInputSchema>;
 export type CheckoutStatus = z.infer<typeof CheckoutStatusSchema>;
 export type CheckoutStep = z.infer<typeof CheckoutStepSchema>;
 export type Purchase = z.infer<typeof PurchaseSchema>;
+export type ReportDays = z.infer<typeof ReportDaysSchema>;
+export type SalesReport = z.infer<typeof SalesReportSchema>;
+export type Attention = z.infer<typeof AttentionSchema>;
 export type PurchaseLine = z.infer<typeof PurchaseLineSchema>;
 
 /** Everybody can call it. */
@@ -397,6 +474,12 @@ export const ShopContractV1 = {
     /** Return the payment of a paid or shipped order. Items that were not sent go back to stock. */
     refund: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/refund' }).meta(staff)
       .input(z.object({ id })).output(OrderSchema),
+  },
+  reports: {
+    sales: baseContract.route({ method: 'GET', path: '/shop/reports/sales' }).meta(staff)
+      .input(z.object({ days: ReportDaysSchema.default(30) })).output(SalesReportSchema),
+    attention: baseContract.route({ method: 'GET', path: '/shop/reports/attention' }).meta(staff)
+      .output(AttentionSchema),
   },
   fulfilment: {
     advance: baseContract.route({ method: 'POST', path: '/shop/orders/{id}/fulfilment' })
