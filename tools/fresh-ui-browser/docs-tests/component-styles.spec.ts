@@ -176,6 +176,9 @@ for (const theme of ['cupertino', 'tonal']) {
       } else {
         await expect(page.locator('.shop-shortcuts')).toBeHidden();
         await expect(page.locator('.shop-editor-avatar')).toBeHidden();
+        const legend = page.locator('.shop-editor legend').first();
+        await expect(legend).toHaveCSS('text-transform', 'uppercase');
+        await expect(page.locator('label[for=method]')).toHaveCSS('text-transform', 'none');
         await expect(page.locator('#email')).toHaveCSS('text-align', phone ? 'start' : 'end');
         await expect(review).toHaveCSS('padding-inline-start', '0px');
         if (phone) {

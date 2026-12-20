@@ -1,4 +1,3 @@
-/* Related controls share a surface. Wider rows put the value beside its label. */
 .ns-field-group:not([data-form-fields] *):has(> .ns-field, > [data-scope='switch']) {
   container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
@@ -7,8 +6,12 @@
   & > legend {
     font: var(--ns-text-caption) / var(--ns-leading-caption) var(--ns-font-label);
     color: var(--ns-muted-fg);
-    text-transform: uppercase;
+    text-transform: var(--ns-label-case);
     margin-inline-start: var(--ns-space-3);
+
+    [data-theme='cupertino'] & {
+      text-transform: uppercase;
+    }
   }
 
   & > :is(.ns-field, [data-scope='switch']) {
