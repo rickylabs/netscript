@@ -9,9 +9,13 @@ import {
 } from './generate.ts';
 import { assertBuilderCoverage, assertCatalogFresh } from './check.ts';
 import { implementationProps, typeText } from './read-props.ts';
-import { formatThemeCode } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
+import {
+  formatThemeCode,
+  THEME_SETTINGS,
+} from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { readChoice, writeChoice } from './preset.ts';
-import { BUILDER_FACETS, builderPage, facetValue, referencePages } from './render.ts';
+import { BUILDER_FACETS, builderPage, facetValue, SETTING_GROUPS } from './builder-page.ts';
+import { referencePages } from './render.ts';
 import { THEME_FONTS, themeFonts } from './theme-fonts.ts';
 import {
   decodeUiPreset,
@@ -42,7 +46,7 @@ const catalog: ComponentCatalog = {
   components: [page],
   presets: [{
     id: 'studio-utility',
-    code: '',
+    code: 'ns2_studio-utility',
     language: 'studio',
     flavor: 'utility',
     accent: 'Ink',
@@ -109,7 +113,9 @@ Deno.test('builder reads theme codes, links, earlier codes and theme ids, and re
       style: 'style-utility',
       iconLibrary: id,
     });
-    assertEquals(await readChoice(earlier, themes), { theme, settings, complete: false });
+    // It names the set, so the builder selects it, also the default one.
+    const named = { theme, settings: { icons: id }, complete: false };
+    assertEquals(await readChoice(earlier, themes), named);
   }
   const own = { theme: 'studio-utility', settings: { primary: '#0b5fff', icons: 'sharp' } };
   for (const version of ['2', '1'] as const) {
@@ -186,9 +192,20 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
     }
     for (const scheme of ['light', 'dark'] as const) {
       const swatch = preset.swatch![scheme];
-      for (const color of [swatch.bg, swatch.fg, swatch.border, swatch.primary, ...swatch.chart]) {
+      for (
+        const color of [
+          ...[swatch.bg, swatch.fg, swatch.border, swatch.primary, ...swatch.chart],
+          ...[swatch.active, swatch.line, ...swatch.cards],
+        ]
+      ) {
         assert(color && !color.includes('var('), `${preset.id} ${scheme} ${color}`);
       }
+    }
+    // The thumbnail draws the cards in the form of the theme.
+    const { radius, gap, border, start } = preset.shape!;
+    assertEquals(border.length, 4, preset.id);
+    for (const size of [radius, gap, start, ...border]) {
+      assert(/^\d+(\.\d+)?(px)?$/.test(size), `${preset.id} ${size}`);
     }
   }
   assertThrows(
@@ -198,19 +215,42 @@ Deno.test('every registered theme and flavor is a selectable, renderable builder
   );
 });
 
-Deno.test('the first command creates the order starter at the release of the channel', () => {
+Deno.test('the commands create, change and describe an app at the release of the channel', () => {
   const html = builderPage(catalog, { release: '0.0.0' }).content;
-  const commands = [...html.matchAll(/data-preset-command="([^"]+)">([^<]+)</g)];
-  assertEquals(commands[0][1], 'starter');
-  assert(
-    commands[0][2].startsWith(
-      'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 init my-app --from showcase --preset ',
-    ),
+  const commands = new Map(
+    [...html.matchAll(/data-preset-command="([^"]+)">(.*?)<\/code>/gs)].map(([, kind, text]) => [
+      kind,
+      text.replace(/<[^>]+>/g, '').replaceAll('&quot;', '"'),
+    ]),
   );
-  // Nobody who opens this page is expected to have the CLI installed.
-  for (const [, name, command] of commands) {
-    assert(command.includes('jsr:@netscript/cli@0.0.0 '), name);
+  const cli = 'deno run -A --minimum-dependency-age=0 jsr:@netscript/cli@0.0.0 ';
+  const create = `${cli}init my-app --from shop --yes --preset ns2_studio-utility`;
+  const apply = `${cli}ui:apply --preset ns2_studio-utility`;
+  assertEquals([...commands.keys()], ['new', 'icons', 'existing', 'task', 'agent']);
+  // The page fills the step for the icons when the theme needs it.
+  assertEquals(commands.get('icons'), '');
+  assertEquals(html.match(/class="ns-step" data-icon-step hidden/g)?.length, 2);
+  assertEquals(commands.get('new'), create);
+  assertEquals(commands.get('existing'), apply);
+  assertEquals(JSON.parse(commands.get('task')!), { tasks: { theme: apply } });
+  // Nobody who opens this page is expected to have the CLI installed, and no agent either.
+  assert(commands.get('agent')!.includes(`\n${create}\n`));
+});
+
+Deno.test('every setting of a theme code has a row that can go back and stay', () => {
+  const html = builderPage(catalog).content;
+  for (const { name, values } of THEME_SETTINGS) {
+    // A group with one setting shows its choices at once, without a row that opens.
+    const alone = Object.values(SETTING_GROUPS).some((group) => group.join() === name);
+    for (const part of ['setting', 'back', 'lock', ...(alone ? [] : ['pick', 'current'])]) {
+      assertEquals(html.split(`data-${part}="${name}"`).length, 2, `${name} ${part}`);
+    }
+    for (const value of values ?? []) assert(html.includes(`name="${name}" value="${value}"`));
   }
+  assertEquals(
+    Object.values(SETTING_GROUPS).flat().sort(),
+    THEME_SETTINGS.map(({ name }) => name).sort(),
+  );
 });
 
 Deno.test('every theme has its fonts on the site, with the weights that its app imports', async () => {
@@ -333,6 +373,7 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
       gray: 'Neutral',
       radius: '0px',
       fonts: { heading: 'Host Grotesk', body: 'Host Grotesk' },
+      shape: { radius: '0px', gap: '0px', border: ['1px', '0', '0', '0'], start: '0' },
       values: {
         'font-sans': 'system-ui',
         'radius-control': '4px',
@@ -342,7 +383,7 @@ Deno.test('browser metadata excludes docs, build-only facets and undisplayed tok
     }],
   });
   assertEquals(Object.keys(runtime), ['presets']);
-  for (const key of ['label', 'group', 'gray', 'radius', 'fonts', 'swatch']) {
+  for (const key of ['label', 'group', 'gray', 'radius', 'fonts', 'swatch', 'shape']) {
     assert(!(key in runtime.presets[0]), key);
   }
   assertEquals(runtime.presets[0].values, {

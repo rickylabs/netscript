@@ -1,0 +1,173 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "netscript-docs",
+  "homepage": "https://rickylabs.github.io/netscript/",
+  "items": [
+    {
+      "name": "theme-netscript",
+      "type": "registry:theme",
+      "title": "NetScript",
+      "author": "NetScript",
+      "description": "The look of the NetScript documentation: square surfaces with a left and a bottom side, in black, white and orange.",
+      "registryDependencies": [
+        "cn",
+        "public-types"
+      ],
+      "meta": {
+        "preset": {
+          "version": 2,
+          "id": "netscript",
+          "language": "netscript",
+          "flavor": null,
+          "density": "comfortable",
+          "sourceDensity": "Comfortable",
+          "style": "style-netscript"
+        }
+      },
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/theme/styles.css",
+          "type": "registry:file",
+          "target": "@assets/styles.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/theme-bridge.css",
+          "type": "registry:file",
+          "target": "@assets/theme-bridge.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/tokens.json",
+          "type": "registry:theme",
+          "target": "@assets/tokens.json"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/fonts.json",
+          "type": "registry:theme",
+          "target": "@assets/fonts.json"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/presets/netscript.css",
+          "type": "registry:file",
+          "target": "@assets/tokens.css"
+        },
+        {
+          "path": "packages/fresh-ui/registry/theme/presets/netscript.json",
+          "type": "registry:theme",
+          "target": "@assets/theme-preset.json"
+        }
+      ]
+    },
+    {
+      "name": "style-netscript",
+      "type": "registry:style",
+      "title": "NetScript",
+      "author": "NetScript",
+      "description": "Raised and recessed surfaces for the controls, cards and layers of the NetScript theme.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/alert-dialog.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/button-group.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/choice-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/floating-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/menu-items.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/radio-group.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/sheet-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/spinner.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/surface-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/netscript/textarea.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "alert-dialog": "packages/fresh-ui/registry/styles/netscript/alert-dialog.css",
+          "button": "packages/fresh-ui/registry/styles/netscript/button.css",
+          "button-group": "packages/fresh-ui/registry/styles/netscript/button-group.css",
+          "card": "packages/fresh-ui/registry/styles/netscript/card.css",
+          "checkbox": "packages/fresh-ui/registry/styles/netscript/checkbox.css",
+          "choice-styles": "packages/fresh-ui/registry/styles/netscript/choice-styles.css",
+          "floating-styles": "packages/fresh-ui/registry/styles/netscript/floating-styles.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/netscript/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/netscript/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/netscript/layout-objects.css",
+          "menu-items": "packages/fresh-ui/registry/styles/netscript/menu-items.css",
+          "radio-group": "packages/fresh-ui/registry/styles/netscript/radio-group.css",
+          "sheet-styles": "packages/fresh-ui/registry/styles/netscript/sheet-styles.css",
+          "spinner": "packages/fresh-ui/registry/styles/netscript/spinner.css",
+          "surface-styles": "packages/fresh-ui/registry/styles/netscript/surface-styles.css",
+          "switch": "packages/fresh-ui/registry/styles/netscript/switch.css",
+          "textarea": "packages/fresh-ui/registry/styles/netscript/textarea.css"
+        }
+      }
+    },
+    {
+      "name": "netscript-icons",
+      "description": "Icons and marks of the NetScript theme as two icon sets for Icon and IconProvider.",
+      "author": "NetScript",
+      "type": "registry:lib",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/lib/netscript-icons.ts",
+          "type": "registry:lib",
+          "target": "@lib/netscript-icons.ts"
+        }
+      ]
+    }
+  ]
+}
