@@ -39,7 +39,11 @@ function countWordsInText(text: string): number {
  * excluding front matter, fenced/inline code, tables, raw HTML comments, and diagrams/images.
  */
 export function countProseWords(markdown: string): number {
-  const root = parseBody(markdown);
+  return countNodeWords(parseBody(markdown));
+}
+
+/** Count one subtree with the same exclusions as a whole page. */
+export function countNodeWords(root: Nodes): number {
   let total = 0;
 
   function walk(node: Nodes): void {
@@ -62,7 +66,7 @@ export function countProseWords(markdown: string): number {
     }
   }
 
-  for (const child of root.children) walk(child);
+  walk(root);
   return total;
 }
 

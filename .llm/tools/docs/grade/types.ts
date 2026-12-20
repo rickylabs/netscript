@@ -1,6 +1,6 @@
 /** Shared types and RFC 0026 limits for `deno task docs:grade`. */
 
-export type GradeRuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R6';
+export type GradeRuleId = 'R1' | 'R2' | 'R3' | 'R4' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10';
 
 export type GradeStatus = 'PASS' | 'WARN' | 'FAIL' | 'SOURCE ONLY';
 
@@ -56,3 +56,25 @@ export const WORD_LIMITS: Readonly<Record<PageType, number>> = Object.freeze({
 
 /** Pages between 100% and 125% of their limit pass with a warning; above 125% fail. */
 export const WORD_LIMIT_CEILING_FACTOR = 1.25;
+
+export interface PageOptions {
+  readonly file: string;
+  readonly source: string;
+  readonly content: string;
+  readonly key: string;
+}
+
+export function verdict(
+  rule: GradeRuleId,
+  name: string,
+  findings: GradeFinding[],
+  summary: string,
+): GradeRuleResult {
+  return {
+    rule,
+    name,
+    status: findings.length ? 'FAIL' : 'PASS',
+    summary: findings.length ? `${findings.length} findings` : summary,
+    findings,
+  };
+}
