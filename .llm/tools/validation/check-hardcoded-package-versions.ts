@@ -2096,30 +2096,236 @@ function isStatementBoundary(tokens: readonly Token[], index: number): boolean {
   return false;
 }
 
-function findNextTopLevelDelimiter(
+/**
+ * Advance past one type-aware expression construct starting at `i` (balanced parens/brackets/braces,
+ * template literals, `function` expressions, `as`/`satisfies` types, generic/typed arrows, generic
+ * calls, or prefix type casts). Returns the next index `> i`, or `-1` if `tokens[i]` is ordinary.
+ */
+function advanceTypeAwareExprToken(
   tokens: readonly Token[],
   matchIndex: Int32Array,
+  source: string,
+  i: number,
   start: number,
   limit: number,
-  delimiters: ReadonlySet<string>,
+  typeStops: ReadonlySet<string>,
 ): number {
-  for (let i = start; i < limit; i++) {
-    const tok = tokens[i]!;
-    if (tok.kind === 'punct') {
-      if (delimiters.has(tok.text)) return i;
-      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
-        const close = matchIndex[i]!;
-        if (close > i && close < limit) {
-          i = close;
-          continue;
+  const tok = tokens[i]!;
+  if (tok.kind === 'punct') {
+    if (tok.text === '(') {
+      const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, i, limit);
+      if (arrowIdx >= 0) return arrowIdx + 1;
+      const close = matchIndex[i]!;
+      if (close > i && close < limit) return close + 1;
+      return -1;
+    }
+    if (tok.text === '[' || tok.text === '{') {
+      const close = matchIndex[i]!;
+      if (close > i && close < limit) return close + 1;
+      return -1;
+    }
+    if (tok.text === '<') {
+      const afterAngles = skipBalancedAngles(tokens, i, limit, matchIndex);
+      if (afterAngles > i && afterAngles < limit) {
+        const next = tokens[afterAngles]!;
+        if (next.text === '(') {
+          const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, afterAngles, limit);
+          if (arrowIdx >= 0) return arrowIdx + 1;
+          const prev = i > start ? tokens[i - 1] : undefined;
+          if (prev?.kind === 'ident') return afterAngles;
+        }
+        const prev = i > start ? tokens[i - 1] : undefined;
+        const isExprStart = i === start ||
+          (prev?.kind === 'punct' && OBJECT_LITERAL_PREV_PUNCT.has(prev.text)) ||
+          (prev?.kind === 'ident' && OBJECT_LITERAL_PREV_KEYWORDS.has(prev.text));
+        if (
+          isExprStart &&
+          (next.text === '{' || next.text === '[' || next.text === '(' ||
+            next.kind === 'ident' || next.kind === 'string' || next.kind === 'template' ||
+            next.kind === 'tplHead')
+        ) {
+          return afterAngles;
         }
       }
-      if (tok.text === ')' || tok.text === ']' || tok.text === '}') return i;
-    } else if (tok.kind === 'tplHead') {
-      i = Math.min(limit - 1, findTemplateEnd(tokens, matchIndex, i));
+      return -1;
     }
+    return -1;
+  }
+  if (tok.kind === 'tplHead') {
+    return Math.min(limit, findTemplateEnd(tokens, matchIndex, i) + 1);
+  }
+  if (
+    tok.kind === 'ident' &&
+    tok.text === 'function' &&
+    (i === start || tokens[i - 1]!.text !== '.')
+  ) {
+    let cur = i + 1;
+    if (tokens[cur]?.text === '*') cur++;
+    if (tokens[cur]?.kind === 'ident') cur++;
+    if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, limit, matchIndex);
+    if (cur < limit && tokens[cur]!.text === '(') {
+      const closeParen = matchIndex[cur]!;
+      if (closeParen > cur && closeParen < limit) {
+        let bodyOpen = closeParen + 1;
+        if (bodyOpen < limit && tokens[bodyOpen]!.text === ':') {
+          bodyOpen = skipReturnTypeBeforeBody(
+            tokens,
+            matchIndex,
+            source,
+            bodyOpen + 1,
+            limit,
+            new Set([';', ',']),
+          );
+        }
+        if (bodyOpen < limit && tokens[bodyOpen]!.text === '{') {
+          const bodyClose = matchIndex[bodyOpen]!;
+          if (bodyClose > bodyOpen && bodyClose < limit) return bodyClose + 1;
+        }
+      }
+    }
+    return -1;
+  }
+  if (
+    tok.kind === 'ident' &&
+    (tok.text === 'as' || tok.text === 'satisfies') &&
+    i > start &&
+    tokens[i - 1]!.text !== '.'
+  ) {
+    return skipTypeExpr(tokens, matchIndex, source, i + 1, limit, typeStops);
+  }
+  return -1;
+}
+
+const EXPR_COMMA_TYPE_STOPS = new Set([',', ')', ']', '}', ';', '??', '||', '&&', '?', ':']);
+
+/**
+ * Find the end of a comma-delimited expression (top-level `,` or closing delimiter) without
+ * splitting on commas inside generic type annotations, arrow return types, generic calls, or
+ * `as`/`satisfies` clauses.
+ */
+function findExprCommaEnd(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  start: number,
+  limit: number,
+): number {
+  let i = start;
+  while (i < limit) {
+    const tok = tokens[i]!;
+    if (
+      tok.kind === 'punct' &&
+      (tok.text === ',' || tok.text === ')' || tok.text === ']' || tok.text === '}')
+    ) {
+      return i;
+    }
+    const jumped = advanceTypeAwareExprToken(
+      tokens,
+      matchIndex,
+      source,
+      i,
+      start,
+      limit,
+      EXPR_COMMA_TYPE_STOPS,
+    );
+    if (jumped > i) {
+      i = jumped;
+      continue;
+    }
+    i++;
   }
   return limit;
+}
+
+/**
+ * Find the end of one object-literal member (`...spread`, method/getter/setter with optional
+ * generic type constraints and return type, computed property, `key: value`, or shorthand `ident`)
+ * without splitting on commas inside inline generic types.
+ */
+function findObjectMemberEnd(
+  tokens: readonly Token[],
+  matchIndex: Int32Array,
+  source: string,
+  start: number,
+  closeBrace: number,
+): number {
+  if (start >= closeBrace) return closeBrace;
+  const first = tokens[start]!;
+  if (first.kind === 'punct' && first.text === '...') {
+    return findExprCommaEnd(tokens, matchIndex, source, start + 1, closeBrace);
+  }
+
+  let head = start;
+  if (
+    tokens[head]?.kind === 'ident' &&
+    (tokens[head]!.text === 'async' || tokens[head]!.text === 'get' ||
+      tokens[head]!.text === 'set') &&
+    head + 1 < closeBrace &&
+    tokens[head + 1]!.text !== ':' &&
+    tokens[head + 1]!.text !== ',' &&
+    tokens[head + 1]!.text !== '('
+  ) {
+    head++;
+  }
+  if (tokens[head]?.text === '*') head++;
+
+  let afterName = -1;
+  if (tokens[head]?.kind === 'punct' && tokens[head]!.text === '[') {
+    const closeBracket = matchIndex[head]!;
+    if (closeBracket > head && closeBracket < closeBrace) {
+      if (
+        tokens[closeBracket + 1]?.kind === 'punct' &&
+        tokens[closeBracket + 1]?.text === ':'
+      ) {
+        return findExprCommaEnd(tokens, matchIndex, source, closeBracket + 2, closeBrace);
+      }
+      afterName = closeBracket + 1;
+    }
+  } else if (
+    tokens[head]?.kind === 'ident' ||
+    tokens[head]?.kind === 'string' ||
+    tokens[head]?.kind === 'number'
+  ) {
+    if (
+      head === start &&
+      tokens[head + 1]?.kind === 'punct' &&
+      tokens[head + 1]?.text === ':'
+    ) {
+      return findExprCommaEnd(tokens, matchIndex, source, head + 2, closeBrace);
+    }
+    afterName = head + 1;
+  }
+
+  if (afterName > 0) {
+    let p = afterName;
+    if (p < closeBrace && tokens[p]!.text === '<') {
+      p = skipBalancedAngles(tokens, p, closeBrace, matchIndex);
+    }
+    if (p < closeBrace && tokens[p]!.text === '(') {
+      const closeParen = matchIndex[p]!;
+      if (closeParen > p && closeParen < closeBrace) {
+        let bodyOpen = closeParen + 1;
+        if (bodyOpen < closeBrace && tokens[bodyOpen]!.text === ':') {
+          bodyOpen = skipReturnTypeBeforeBody(
+            tokens,
+            matchIndex,
+            source,
+            bodyOpen + 1,
+            closeBrace,
+            new Set([',']),
+          );
+        }
+        if (bodyOpen < closeBrace && tokens[bodyOpen]!.text === '{') {
+          const bodyClose = matchIndex[bodyOpen]!;
+          if (bodyClose > bodyOpen && bodyClose < closeBrace) {
+            return bodyClose + 1;
+          }
+        }
+      }
+    }
+  }
+
+  return findExprCommaEnd(tokens, matchIndex, source, start, closeBrace);
 }
 
 function findInitializerEnd(
@@ -2134,17 +2340,7 @@ function findInitializerEnd(
     const tok = tokens[i]!;
     if (tok.kind === 'punct') {
       if (tok.text === ',' || tok.text === ';') return i;
-      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
-        const close = matchIndex[i]!;
-        if (close > i && close < limit) {
-          i = close + 1;
-          continue;
-        }
-      }
       if (tok.text === ')' || tok.text === ']' || tok.text === '}') return i;
-    } else if (tok.kind === 'tplHead') {
-      i = Math.min(limit, findTemplateEnd(tokens, matchIndex, i) + 1);
-      continue;
     }
     if (
       i > start &&
@@ -2153,6 +2349,19 @@ function findInitializerEnd(
       !isExprContinuationNext(tok)
     ) {
       return i;
+    }
+    const jumped = advanceTypeAwareExprToken(
+      tokens,
+      matchIndex,
+      source,
+      i,
+      start,
+      limit,
+      EXPR_COMMA_TYPE_STOPS,
+    );
+    if (jumped > i) {
+      i = jumped;
+      continue;
     }
     i++;
   }
@@ -2247,63 +2456,6 @@ const CLASS_MEMBER_MODIFIERS = new Set([
 ]);
 
 /**
- * Find the end of a parameter default expression (top-level `,` or `closeParen`), skipping
- * balanced delimiters, template literals, `as`/`satisfies` generic types, and generic calls/casts.
- */
-function findParamDefaultEnd(
-  tokens: readonly Token[],
-  matchIndex: Int32Array,
-  source: string,
-  start: number,
-  closeParen: number,
-): number {
-  let p = start;
-  while (p < closeParen) {
-    const tok = tokens[p]!;
-    if (tok.kind === 'punct') {
-      if (tok.text === ',') return p;
-      if (tok.text === '(' || tok.text === '[' || tok.text === '{') {
-        const close = matchIndex[p]!;
-        if (close > p && close < closeParen) {
-          p = close + 1;
-          continue;
-        }
-      }
-      if (tok.text === '<') {
-        const afterAngles = skipBalancedAngles(tokens, p, closeParen, matchIndex);
-        if (afterAngles > p && afterAngles < closeParen) {
-          const prev = p > start ? tokens[p - 1] : undefined;
-          const next = tokens[afterAngles]!;
-          const isGenericCall = prev?.kind === 'ident' && next.text === '(';
-          const isPrefixCast = (p === start || prev?.text === '(') &&
-            (next.text === '{' || next.text === '[' || next.text === '(' ||
-              next.kind === 'ident' || next.kind === 'string' || next.kind === 'template' ||
-              next.kind === 'tplHead');
-          if (isGenericCall || isPrefixCast) {
-            p = afterAngles;
-            continue;
-          }
-        }
-      }
-      if (tok.text === ')' || tok.text === ']' || tok.text === '}') return p;
-    } else if (tok.kind === 'tplHead') {
-      p = Math.min(closeParen, findTemplateEnd(tokens, matchIndex, p) + 1);
-      continue;
-    } else if (
-      tok.kind === 'ident' &&
-      (tok.text === 'as' || tok.text === 'satisfies') &&
-      p > start &&
-      tokens[p - 1]!.text !== '.'
-    ) {
-      p = skipTypeExpr(tokens, matchIndex, source, p + 1, closeParen, new Set([',', ')']));
-      continue;
-    }
-    p++;
-  }
-  return closeParen;
-}
-
-/**
  * Split a function/arrow/catch parameter list `(openParen .. closeParen)` into top-level
  * `[start, end)` parameter slices without splitting at commas inside generic type annotations
  * (such as `opts: Record<string, string> = {}`) or generic default expressions.
@@ -2336,13 +2488,13 @@ function splitParamList(
       if (close > p && close < closeParen) {
         p = close + 1;
       } else {
-        p = findParamDefaultEnd(tokens, matchIndex, source, cur, closeParen);
+        p = findExprCommaEnd(tokens, matchIndex, source, cur, closeParen);
         params.push([cur, p]);
         cur = p + 1;
         continue;
       }
     } else {
-      p = findParamDefaultEnd(tokens, matchIndex, source, cur, closeParen);
+      p = findExprCommaEnd(tokens, matchIndex, source, cur, closeParen);
       params.push([cur, p]);
       cur = p + 1;
       continue;
@@ -2352,9 +2504,9 @@ function splitParamList(
       p = skipTypeExpr(tokens, matchIndex, source, p + 1, closeParen, new Set(['=', ',']));
     }
     if (p < closeParen && tokens[p]!.kind === 'punct' && tokens[p]!.text === '=') {
-      p = findParamDefaultEnd(tokens, matchIndex, source, p + 1, closeParen);
+      p = findExprCommaEnd(tokens, matchIndex, source, p + 1, closeParen);
     } else if (p < closeParen && tokens[p]!.text !== ',') {
-      p = findParamDefaultEnd(tokens, matchIndex, source, p, closeParen);
+      p = findExprCommaEnd(tokens, matchIndex, source, p, closeParen);
     }
     params.push([cur, p]);
     cur = p < closeParen && tokens[p]!.text === ',' ? p + 1 : p;
@@ -2394,7 +2546,7 @@ function canBeArrowParamList(
       if (head.text === '{') {
         let k = p + 1;
         while (k < close) {
-          const itemEnd = findNextTopLevelDelimiter(tokens, matchIndex, k, close, new Set([',']));
+          const itemEnd = findExprCommaEnd(tokens, matchIndex, source, k, close);
           if (k + 2 < itemEnd && tokens[k + 1]!.text === ':') {
             const bound = tokens[k + 2]!;
             if (
@@ -2648,13 +2800,7 @@ function analyzeSourceSegment(
           if (tok.text === '{') {
             let cur = i + 1;
             while (cur < close) {
-              const itemEnd = findNextTopLevelDelimiter(
-                tokens,
-                matchIndex,
-                cur,
-                close,
-                new Set([',']),
-              );
+              const itemEnd = findExprCommaEnd(tokens, matchIndex, source, cur, close);
               if (cur < itemEnd) {
                 let p = cur;
                 if (tokens[p]!.text === '...') p++;
@@ -2694,13 +2840,7 @@ function analyzeSourceSegment(
           } else {
             let cur = i + 1;
             while (cur < close) {
-              const itemEnd = findNextTopLevelDelimiter(
-                tokens,
-                matchIndex,
-                cur,
-                close,
-                new Set([',']),
-              );
+              const itemEnd = findExprCommaEnd(tokens, matchIndex, source, cur, close);
               if (cur < itemEnd) {
                 collectPatternIdentifiersAndDefaults(cur, itemEnd, decls, bindTarget);
               }
@@ -3672,13 +3812,7 @@ function analyzeSourceSegment(
         }
         if (cur >= closeBrace) break;
 
-        const entryEnd = findNextTopLevelDelimiter(
-          tokens,
-          matchIndex,
-          cur,
-          closeBrace,
-          new Set([',']),
-        );
+        const entryEnd = findObjectMemberEnd(tokens, matchIndex, source, cur, closeBrace);
         const first = tokens[cur]!;
 
         if (first.kind === 'punct' && first.text === '...') {
@@ -3990,13 +4124,7 @@ function analyzeSourceSegment(
           if (tok.text === '{') {
             let cur = i + 1;
             while (cur < close) {
-              const itemEnd = findNextTopLevelDelimiter(
-                tokens,
-                matchIndex,
-                cur,
-                close,
-                new Set([',']),
-              );
+              const itemEnd = findExprCommaEnd(tokens, matchIndex, source, cur, close);
               if (cur < itemEnd) {
                 let p = cur;
                 if (tokens[p]!.text === '...') p++;
@@ -4047,13 +4175,7 @@ function analyzeSourceSegment(
           } else {
             let cur = i + 1;
             while (cur < close) {
-              const itemEnd = findNextTopLevelDelimiter(
-                tokens,
-                matchIndex,
-                cur,
-                close,
-                new Set([',']),
-              );
+              const itemEnd = findExprCommaEnd(tokens, matchIndex, source, cur, close);
               if (cur < itemEnd) bindPatternAndWalkDefaults(cur, itemEnd, declKind);
               cur = itemEnd + 1;
             }
@@ -4122,13 +4244,7 @@ function analyzeSourceSegment(
       }
       if (cur >= closeBrace) break;
 
-      const entryEnd = findNextTopLevelDelimiter(
-        tokens,
-        matchIndex,
-        cur,
-        closeBrace,
-        new Set([',']),
-      );
+      const entryEnd = findObjectMemberEnd(tokens, matchIndex, source, cur, closeBrace);
       const first = tokens[cur]!;
 
       // Spread `...expr`.
