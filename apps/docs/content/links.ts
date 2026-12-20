@@ -41,6 +41,7 @@ export function resolveLinks(pages: readonly Page[], context: PassContext): read
           ? pageAddress(context.baseUrl, key)
           : new URL(planned.slice(1), context.currentSiteUrl).href;
         node.url = anchor ? `${address}#${anchor}` : address;
+        node.data = { ...node.data, key } as typeof node.data;
       });
     }
   }

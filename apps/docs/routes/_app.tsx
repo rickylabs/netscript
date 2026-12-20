@@ -34,7 +34,7 @@ export default function App({ Component, url }: { Component: ComponentType; url:
         />
       </head>
       <body>
-        <Layout site={site}>
+        <Layout site={site} page={page}>
           <Component />
         </Layout>
       </body>

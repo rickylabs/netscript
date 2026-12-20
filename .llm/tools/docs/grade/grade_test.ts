@@ -234,12 +234,10 @@ Deno.test('R4 Size uses shared front matter reader, excludes pipe-free GFM table
   });
   assertEquals(pass.status, 'PASS', JSON.stringify(pass));
 
-  // Authored page with type: reference must fail (matching apps/docs/content/front-matter.ts).
+  // A reference page has no steps, so a list of the files that they change is an error.
   const refFm = await checkR4Size({
     file: 'docs/content/guides/jobs/run.md',
-    source: VALID_GUIDE
-      .replace('type: guide', 'type: reference')
-      .replace(/touches:[\s\S]*?commands:/, 'commands:'),
+    source: VALID_GUIDE.replace('type: guide', 'type: reference'),
     tokens: TOKENS,
   });
   assertEquals(refFm.status, 'FAIL');
@@ -294,6 +292,16 @@ when: Writing prose
     tokens: TOKENS,
   });
   assertEquals(pipeProseRes.status, 'FAIL', JSON.stringify(pipeProseRes));
+
+  // A command page has the limit of a reference page.
+  const command = await checkR4Size({
+    file: 'docs/content/reference/cli/run.md',
+    source: VALID_GUIDE.replace('type: guide', 'type: command')
+      .replace(/touches:[\s\S]*?commands:/, 'commands:'),
+    tokens: TOKENS,
+  });
+  assertEquals(command.status, 'PASS', JSON.stringify(command));
+  assert(command.summary.includes('/1200 words'), command.summary);
 
   // Built article HTML excludes pre/code/table/svg when counting words.
   const html =

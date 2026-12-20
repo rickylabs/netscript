@@ -1,5 +1,6 @@
 /** Every state of the component families that the NetScript theme draws, on one page. */
 import type { ComponentChildren, JSX } from 'preact';
+import { Badge } from '../../packages/fresh-ui/registry/components/ui/badge.tsx';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
 import { IconButton } from '../../packages/fresh-ui/registry/components/ui/icon-button.tsx';
 import { ButtonGroup } from '../../packages/fresh-ui/registry/components/ui/button-group.tsx';
@@ -616,6 +617,40 @@ function Cards(): JSX.Element {
   );
 }
 
+const BADGES = {
+  primary: 'Preview',
+  secondary: 'Queued',
+  info: 'Changed',
+  success: 'Stable',
+  warning: 'Deprecated',
+  destructive: 'Failed',
+  muted: 'Paused',
+} as const;
+
+function Badges(): JSX.Element {
+  return (
+    <Family id='badge'>
+      {(['subtle', 'strong', 'outline'] as const).flatMap((emphasis) =>
+        Object.entries(BADGES).map(([variant, label]) => (
+          <Case key={`${emphasis} ${variant}`} name={`${emphasis} ${variant}`}>
+            <Badge emphasis={emphasis} variant={variant as keyof typeof BADGES}>
+              {label}
+            </Badge>
+          </Case>
+        ))
+      )}
+      <Case name='count'>
+        <Badge dot={false}>12</Badge>
+      </Case>
+      <Case name='icon'>
+        <Badge variant='success' iconStart={<Icon name='check' />}>
+          Passed
+        </Badge>
+      </Case>
+    </Family>
+  );
+}
+
 /** Every raised surface inside a card, and a dialog whose surfaces are raised again. */
 function Nested(): JSX.Element {
   return (
@@ -660,6 +695,7 @@ export function ThemePage(): JSX.Element {
         <Menus />
         <Layers />
         <Cards />
+        <Badges />
         <Nested />
       </main>
     </IconProvider>

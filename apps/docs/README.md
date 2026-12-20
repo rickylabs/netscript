@@ -23,8 +23,21 @@ The path of a Markdown file is its address: `docs/content/guides/ui/change-the-t
   name that starts with `version` is an error with spaces too.
 - **Links.** Link to a page by its address or by its Markdown file. A planned page without a file is
   listed in `docs/content/_data/planned-pages.json`, with its address on the current site.
-- **Blocks.** A comment such as `<!-- role: lede -->` names the role of the block below it. The
-  layout places the block.
+- **Contents list.** Each page is in one group of `docs/content/_data/contents.json`. A group
+  without a page does not appear, and a section without a page is plain text in the header.
+- **Blocks.** A comment such as `<!-- role: lede -->` names the role of the block below it, and the
+  layout places the block. The roles are in [`content/roles.ts`](./content/roles.ts). Guides, start
+  pages and tutorials also have the role `step`, which numbers a section.
+
+Five roles have a fixed form:
+
+| Role          | Form                                                                                                                                            |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `margin-note` | Stands beside the block above it, and below it on a narrow screen                                                                               |
+| `callout`     | Begins with a sentence in bold, which is its title                                                                                              |
+| `recovery`    | One paragraph with `**Message:**`, `**Cause:**` and `**Fix:**`                                                                                  |
+| `tree`        | A list of files. `` `main.ts`: Yours `` names the owner, which is `Yours`, `Entry added` or `Generated`. The text below the list is the caption |
+| `next`        | A list in which each entry begins with a link to a page                                                                                         |
 
 An error stops the build and names the file and the line.
 
@@ -41,9 +54,21 @@ order: the styles of the component and the file with the same name in
 1. `content/` reads the front matter, replaces the tokens and resolves the links. `content/site.ts`
    lists the passes in their order. A new pass is a function in that list and needs no change to a
    page.
-2. Vite and Nitro build the app. `components/layout.tsx` is the only file that defines the layout.
+2. Vite and Nitro build the app. `components/layout.tsx` places the blocks between the header, the
+   contents list and the footer of `components/frame.tsx`. `tasks/styles.ts` leaves out the styles
+   of the other themes and the values that no rule reads.
 3. `tasks/build.ts` starts the built server, requests every page and saves the responses in `dist/`.
    A page that loads more than the limits in `tasks/page-weight.ts` stops the build.
+
+The scripts in `client/` open the menu, switch the theme, copy code and mark the section that the
+reader sees. Without them, the menu and "On this page" are links to the same lists on the page.
+
+`deno task verify` needs no browser. The browser tests build the site themselves. Run them in
+`tools/fresh-ui-browser`:
+
+```bash
+npx playwright test --config docs.playwright.config.ts documentation
+```
 
 | Variable             | Effect                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |

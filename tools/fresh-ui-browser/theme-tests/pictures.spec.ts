@@ -14,6 +14,7 @@ const FAMILIES = [
   'sheet',
   'tooltip',
   'card',
+  'badge',
 ] as const;
 
 /** The families with a left and a bottom side. */
@@ -31,7 +32,7 @@ test('choices and buttons in high contrast', async ({ page, colorScheme, viewpor
   // Chromium loses the colors of high contrast when a picture is higher than the window.
   await page.setViewportSize({ width: viewport!.width, height: 4000 });
   await page.emulateMedia({ forcedColors: 'active', colorScheme });
-  for (const id of ['button', 'input', 'checkbox', 'switch', 'card']) {
+  for (const id of ['button', 'input', 'checkbox', 'switch', 'tabs', 'card', 'badge']) {
     await expect(family(page, id)).toHaveScreenshot(`${id}-forced.png`);
   }
 });

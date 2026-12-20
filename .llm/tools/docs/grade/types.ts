@@ -34,9 +34,13 @@ export type PageType =
   | 'concept'
   | 'decision'
   | 'utility'
-  | 'reference';
+  | 'reference'
+  | 'command';
 
-/** Word limits from `rfcs/0026-presentation-docs-grading-and-landing-revamp.md`. */
+/**
+ * Word limits from `rfcs/0026-presentation-docs-grading-and-landing-revamp.md`. A command page has the
+ * limit of the other reference pages.
+ */
 export const WORD_LIMITS: Readonly<Record<PageType, number>> = Object.freeze({
   home: 900,
   start: 650,
@@ -47,6 +51,7 @@ export const WORD_LIMITS: Readonly<Record<PageType, number>> = Object.freeze({
   decision: 700,
   utility: 800,
   reference: 1200,
+  command: 1200,
 });
 
 /** Pages between 100% and 125% of their limit pass with a warning; above 125% fail. */
