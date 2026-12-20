@@ -58,7 +58,7 @@ async function app(theme = 'studio-utility') {
 
 Deno.test('a code gives an app the look, and the app gives the same code back', async () => {
   const looks = new Set<string>();
-  const { apply, read, css, config } = await app();
+  const { deps, apply, read, css, config } = await app();
   for (
     const code of [
       'ns2_studio-utility',
@@ -72,6 +72,9 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
       'ns2_ns-one.primary-000000.ground-white',
       'ns2_pixel.primary-ffd400.tint-high.icons-geometric',
       'ns2_studio-ledger.primary-3550c8',
+      'ns2_studio-cloud.primary-0f7a5a.sidebar-dark.topbar-brand.scheme-dark.errors-magenta',
+      'ns2_studio-cloud.sidebar-page.topbar-light.scheme-light.errors-orange',
+      'ns2_studio-cloud.scheme-dark',
       'ns2_liquid.gray-mist.ground-tinted',
       'ns2_studio-cloud.body-figtree.heading-newsreader',
       'ns2_studio-cloud.primary-0f7a5a.gray-sand.body-inter.heading-instrument-serif.label-font-space-mono.number-font-geist-mono.icons-sharp',
@@ -79,9 +82,12 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
   ) {
     await apply(code);
     assertEquals(await read(), { code, notes: [] });
-    looks.add(await css() + (await config()).iconLibrary);
+    looks.add(
+      await css() + (await config()).iconLibrary +
+        await deps.fs.readFile('/app/assets/theme-preset.json'),
+    );
   }
-  assertEquals(looks.size, 14, 'Every code is an own look');
+  assertEquals(looks.size, 17, 'Every code is an own look');
 });
 
 Deno.test('ui:theme and a code write the same stylesheet, also for surface settings and another color notation', async () => {
@@ -90,7 +96,7 @@ Deno.test('ui:theme and a code write the same stylesheet, also for surface setti
     {
       root: '/app',
       primary: 'oklch(55% 0.19 260)',
-      primaryDark: 'rebeccapurple',
+      'primary-dark': 'rebeccapurple',
       gray: 'sand',
       tint: 'high',
       ground: 'tinted',
@@ -105,16 +111,39 @@ Deno.test('ui:theme and a code write the same stylesheet, also for surface setti
   assertEquals(await second.read(), { code, notes: [] });
 });
 
-Deno.test('init --preset applies a code with surface settings and ui:preset read returns the same code', async () => {
+Deno.test('init --preset applies a code with all frame settings and leaves plain apps unchanged', async () => {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile('/workspace/apps/demo/deno.json', '{}');
   await fs.createDir('/workspace/apps/demo/routes');
-  const code = 'ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted.icons-sharp';
+  const code =
+    'ns2_studio-cloud.primary-0f7a5a.gray-sand.tint-high.ground-tinted.sidebar-dark.topbar-brand.scheme-dark.errors-magenta.icons-sharp';
   await applyInitPreset(
     { projectRoot: '/workspace', name: 'demo', appName: 'demo', preset: code },
     { fs, tokenEngine },
   );
   assertEquals(await readAppThemeCode('/workspace/apps/demo', fs), { code, notes: [] });
+  assertEquals(
+    JSON.parse(await fs.readFile('/workspace/apps/demo/assets/theme-preset.json')).scheme,
+    'dark',
+  );
+
+  // Without the four settings, init --preset writes no scheme field and no brand block.
+  const plainFs = new MemoryFileSystemAdapter();
+  await plainFs.writeFile('/workspace/apps/plain/deno.json', '{}');
+  await plainFs.createDir('/workspace/apps/plain/routes');
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'plain', appName: 'plain', preset: 'ns2_studio-cloud' },
+    { fs: plainFs, tokenEngine },
+  );
+  assertEquals(
+    await plainFs.readFile('/workspace/apps/plain/assets/theme-preset.json'),
+    JSON.stringify({ id: 'studio-cloud' }),
+  );
+  assert(
+    !(await plainFs.readFile('/workspace/apps/plain/assets/tokens.css')).includes(
+      'netscript:brand-theme',
+    ),
+  );
 });
 
 Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () => {
@@ -124,7 +153,7 @@ Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () 
     applyBrandTheme({ root: '/app', ...input }, deps);
 
   await theme({ primary: '#2563eb', gray: 'sand', tint: 'high', radius: 'soft' });
-  const second = await theme({ primaryDark: '#93c5fd', ground: 'tinted' });
+  const second = await theme({ 'primary-dark': '#93c5fd', ground: 'tinted' });
   assertEquals(second.kept, ['primary', 'gray', 'tint', 'radius']);
   assertEquals((await config()).settings, {
     primary: '#2563eb',

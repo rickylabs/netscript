@@ -74,8 +74,12 @@ export {
 } from './src/tokens/theme/font-catalog.ts';
 export {
   BRAND_RADIUS_PRESETS,
+  THEME_AREA_NAMES,
+  THEME_AREA_SURFACES,
+  THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_INITIAL_SCHEMES,
   THEME_TINT_LEVELS,
 } from './src/tokens/theme/theme-contract.ts';
 export type {
@@ -90,8 +94,12 @@ export type {
   CssTokenScheme,
   ManagedTokensMergeResult,
   RebuiltTokensPreserveResult,
+  ThemeAreaName,
+  ThemeAreaSurface,
+  ThemeErrorPalette,
   ThemeGrayName,
   ThemeGroundPreset,
+  ThemeInitialScheme,
   ThemeTintLevel,
 } from './src/tokens/theme/theme-contract.ts';
 export {
@@ -99,5 +107,6 @@ export {
   checkTokensCssContrast,
 } from './src/tokens/theme/css-contrast.ts';
 export { generateBrandTheme, stripBrandThemeBlock } from './src/tokens/theme/brand-theme.ts';
+export { errorColorIsClose, suggestedErrorPalette } from './src/tokens/theme/error-colors.ts';
 export { mergeManagedTokensCss } from './src/tokens/theme/managed-tokens.ts';
 export { preserveRebuiltTokensCss } from './src/tokens/theme/rebuild-tokens.ts';

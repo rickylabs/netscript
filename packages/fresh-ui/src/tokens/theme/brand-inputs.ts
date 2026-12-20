@@ -9,10 +9,16 @@ import {
 import {
   type BrandRadiusPreset,
   isThemeGray,
+  THEME_AREA_SURFACES,
+  THEME_ERROR_PALETTES,
   THEME_GRAY_NAMES,
   THEME_GROUND_PRESETS,
+  THEME_INITIAL_SCHEMES,
   THEME_TINT_LEVELS,
+  type ThemeAreaSurface,
+  type ThemeErrorPalette,
   type ThemeGroundPreset,
+  type ThemeInitialScheme,
   type ThemeTintLevel,
 } from './theme-contract.ts';
 
@@ -175,6 +181,42 @@ export function parseCatalogFontOption(
   const ids = option === '--body' ? TEXT_FONT_IDS : THEME_FONT_IDS;
   if (found && ids.includes(found.id)) return found;
   throw new Error(`Invalid ${option} "${raw}": expected one of ${ids.join(', ')}.`);
+}
+
+/** Validate and normalize a `--sidebar` or `--topbar` surface (`page`, `light`, `dark`, or `brand`). */
+export function parseAreaSurface(
+  raw: string,
+  option: '--sidebar' | '--topbar',
+): ThemeAreaSurface {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_AREA_SURFACES as readonly string[]).includes(normalized)) {
+    return normalized as ThemeAreaSurface;
+  }
+  throw new Error(
+    `Invalid ${option} "${raw}": expected one of ${THEME_AREA_SURFACES.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize a `--scheme` value (`device`, `light`, or `dark`). */
+export function parseInitialScheme(raw: string): ThemeInitialScheme {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_INITIAL_SCHEMES as readonly string[]).includes(normalized)) {
+    return normalized as ThemeInitialScheme;
+  }
+  throw new Error(
+    `Invalid --scheme "${raw}": expected one of ${THEME_INITIAL_SCHEMES.join(', ')}.`,
+  );
+}
+
+/** Validate and normalize an `--errors` hue (`orange`, `crimson`, or `magenta`). */
+export function parseErrorPalette(raw: string): ThemeErrorPalette {
+  const normalized = raw.trim().toLowerCase();
+  if ((THEME_ERROR_PALETTES as readonly string[]).includes(normalized)) {
+    return normalized as ThemeErrorPalette;
+  }
+  throw new Error(
+    `Invalid --errors "${raw}": expected one of ${THEME_ERROR_PALETTES.join(', ')}.`,
+  );
 }
 
 /**

@@ -43,6 +43,30 @@ export const THEME_GROUND_PRESETS = ['white', 'soft', 'tinted', 'paper', 'deep']
 /** How light the page and the cards are, for `generateBrandTheme` and `ui:theme --ground`. */
 export type ThemeGroundPreset = typeof THEME_GROUND_PRESETS[number];
 
+/** Surface options for the sidebar and top bar areas. */
+export const THEME_AREA_SURFACES = ['page', 'light', 'dark', 'brand'] as const;
+
+/** Surface option accepted by `generateBrandTheme` and `ui:theme --sidebar` / `--topbar`. */
+export type ThemeAreaSurface = typeof THEME_AREA_SURFACES[number];
+
+/** Areas of the page that can take their own color rule in `assets/tokens.css`. */
+export const THEME_AREA_NAMES = ['sidebar', 'topbar'] as const;
+
+/** Area of the page whose tokens are overridden by an area rule. */
+export type ThemeAreaName = typeof THEME_AREA_NAMES[number];
+
+/** Mode shown to a new visitor before they choose light or dark in the browser. */
+export const THEME_INITIAL_SCHEMES = ['device', 'light', 'dark'] as const;
+
+/** Initial color scheme accepted by `ui:theme --scheme` and theme codes. */
+export type ThemeInitialScheme = typeof THEME_INITIAL_SCHEMES[number];
+
+/** Hue options for error and destructive roles. */
+export const THEME_ERROR_PALETTES = ['orange', 'crimson', 'magenta'] as const;
+
+/** Error color palette accepted by `generateBrandTheme` and `ui:theme --errors`. */
+export type ThemeErrorPalette = typeof THEME_ERROR_PALETTES[number];
+
 /** Delimiter opening the brand-knob override section in `assets/tokens.css`. */
 export const BRAND_THEME_START_MARKER = '/* netscript:brand-theme:start */';
 
@@ -59,6 +83,8 @@ export const MANAGED_TOKENS_END_MARKER = '/* netscript:managed-tokens:end */';
 export interface CssContrastMeasurement {
   /** Color scheme (`light` or `dark`) in which this pair was evaluated. */
   readonly scheme: CssTokenScheme;
+  /** Area of the page (`sidebar` or `topbar`), omitted for the root stylesheet. */
+  readonly area?: ThemeAreaName;
   /** Stable pair identifier (`<foreground>/<background>`). */
   readonly pair: string;
   /** Foreground custom property name without `--ns-`. */
@@ -83,6 +109,8 @@ export interface CssContrastMeasurement {
 export interface CssContrastFailure {
   /** Color scheme (`light` or `dark`) in which the failure occurred. */
   readonly scheme: CssTokenScheme;
+  /** Area of the page (`sidebar` or `topbar`), omitted for the root stylesheet. */
+  readonly area?: ThemeAreaName;
   /** Stable pair identifier (`<foreground>/<background>`). */
   readonly pair: string;
   /** Foreground custom property name without `--ns-`. */
@@ -142,6 +170,12 @@ export interface BrandThemeInput {
   readonly tint?: ThemeTintLevel;
   /** Optional: how light the page and the cards are (`white`, `soft`, `tinted`, `paper`, or `deep`). */
   readonly ground?: ThemeGroundPreset;
+  /** Optional sidebar surface (`page`, `light`, `dark`, or `brand`). */
+  readonly sidebar?: ThemeAreaSurface;
+  /** Optional top bar surface (`page`, `light`, `dark`, or `brand`). */
+  readonly topbar?: ThemeAreaSurface;
+  /** Optional hue for error and destructive roles (`orange`, `crimson`, or `magenta`). */
+  readonly errors?: ThemeErrorPalette;
   /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
   readonly radius?: BrandRadiusPreset;
   /** Optional sans-serif brand font family or CSS font stack (outside the catalog). */
@@ -160,6 +194,8 @@ export interface BrandThemeInput {
 export interface BrandColorAdjustment {
   /** Color scheme (`light` or `dark`) of the corrected role. */
   readonly scheme: CssTokenScheme;
+  /** Area of the page (`sidebar` or `topbar`), omitted for the root stylesheet. */
+  readonly area?: ThemeAreaName;
   /** Custom property name without `--ns-`, for example `ring` or `primary-text`. */
   readonly role: string;
   /** The color before the correction, in sRGB hex. */
@@ -194,6 +230,16 @@ export interface BrandThemeResult {
   readonly tint?: ThemeTintLevel;
   /** Applied ground, when `--ground` was provided. */
   readonly ground?: ThemeGroundPreset;
+  /** Applied sidebar surface, when `--sidebar` was provided. */
+  readonly sidebar?: ThemeAreaSurface;
+  /** Applied top bar surface, when `--topbar` was provided. */
+  readonly topbar?: ThemeAreaSurface;
+  /** Applied error color palette, when `--errors` was provided. */
+  readonly errors?: ThemeErrorPalette;
+  /** Resolved Light-mode error color (`--ns-destructive`) in sRGB hex. */
+  readonly lightError?: string;
+  /** Resolved Dark-mode error color (`--ns-destructive`) in sRGB hex. */
+  readonly darkError?: string;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;
   /** Normalized sans-serif font stack, when `--font` was provided. */
@@ -290,6 +336,7 @@ export interface ParsedGeneratedSelector {
   readonly notTheme?: boolean;
   readonly notFlavor?: boolean;
   readonly notSchemeDark?: boolean;
+  readonly area?: ThemeAreaName;
   readonly specificity: number;
 }
 
@@ -298,6 +345,7 @@ export interface GeneratedCssRule {
   readonly selectors: readonly string[];
   readonly parsedSelectors: readonly ParsedGeneratedSelector[];
   readonly nsDeclarations: Readonly<Record<string, string>>;
+  readonly area?: ThemeAreaName;
   readonly supportsLayer?: GeneratedSupportsLayer;
   readonly sourceHeader: string;
   readonly line: number;

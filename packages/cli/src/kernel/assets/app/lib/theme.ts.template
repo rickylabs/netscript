@@ -8,6 +8,8 @@ export interface AppTheme {
     readonly language: string;
     readonly density: string;
     readonly flavor: string | null;
+    /** Mode for a visitor who has not chosen one. Without it, the device decides. */
+    readonly scheme?: string;
   };
   readonly label: string;
   readonly fontImports: readonly string[];
@@ -35,6 +37,7 @@ interface ConfiguredPreset {
   readonly density: string;
   readonly flavor: string | null;
   readonly fontImports?: readonly string[];
+  readonly scheme?: string;
 }
 
 /** Production routes depend only on the configured preset and font requests. */

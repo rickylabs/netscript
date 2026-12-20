@@ -117,8 +117,10 @@ Buttons keep the color in light mode. Where it has too little contrast, for exam
 the command takes the closest shade that passes the WCAG AA check and lists it. Dark mode makes a
 color lighter that is hard to see on a dark page. Pass `--primary-dark <color>` to set that color
 yourself. `--gray` sets the hue of the grays, `--tint` how strong that hue is, and `--ground` how
-light the page and the cards are. All three count for light and dark mode. `--radius` sets the
-corners.
+light the page and the cards are. All three count for light and dark mode. `--sidebar` and
+`--topbar` give these two parts their own color. `--scheme` sets the mode for a visitor who has not
+chosen one, and the choice of a visitor always wins. `--errors` changes the color of errors and
+delete buttons. `--radius` sets the corners.
 
 The command keeps the settings of earlier runs and records them in `components.json`. `--reset`
 drops them. If an earlier version without this record set the color, pass all your settings once more.
@@ -192,6 +194,10 @@ netscript ui:apply --preset ns2_studio-cloud.primary-0f7a5a.icons-sharp
 | `gray` | `neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359` | The neutral gray of the preset |
 | `tint` | `low`, `medium`, or `high` | `medium` |
 | `ground` | `white`, `soft`, `tinted`, `paper`, or `deep` | The page and card lightness of the preset |
+| `sidebar` | `page`, `light`, `dark`, or `brand` | The sidebar of the preset |
+| `topbar` | `page`, `light`, `dark`, or `brand` | The top bar of the preset |
+| `scheme` | `device`, `light`, or `dark`, for a visitor who has not chosen a mode | `device` |
+| `errors` | `orange`, `crimson`, or `magenta` | The error color of the preset |
 | `body` | Font for text, such as `figtree`. [The other fonts](#choose-fonts) can follow it. | The font of the preset |
 | `heading` | Font for page titles, such as `newsreader` | `body` where the preset has one font for both, otherwise the font of the preset |
 | `label-font` | Font for labels, such as `space-mono` | The same rule as `heading` |
