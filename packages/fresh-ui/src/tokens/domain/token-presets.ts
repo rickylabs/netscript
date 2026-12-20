@@ -68,7 +68,10 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
     ...language('cupertino', 'Cupertino', 'Slate', 'Blue', 'comfortable', 'B'),
     style: 'style-cupertino',
   },
-  language('liquid', 'Liquid', 'Slate', 'Blue', 'comfortable', 'B'),
+  {
+    ...language('liquid', 'Liquid', 'Slate', 'Blue', 'comfortable', 'B'),
+    style: 'style-liquid',
+  },
   { ...language('fluent', 'Fluent', 'Neutral', 'Blue'), style: 'style-fluent' },
   language('brutal', 'Brutal', 'Sand', 'Orange'),
   language('filigrane', 'Filigrane', 'Sand', 'Tomato'),

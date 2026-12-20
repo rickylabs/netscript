@@ -1,0 +1,5 @@
+.ns-checkbox__indicator {
+  border-radius: var(--ns-radius-input);
+  width: var(--ns-size-checkbox);
+  height: var(--ns-size-checkbox);
+}

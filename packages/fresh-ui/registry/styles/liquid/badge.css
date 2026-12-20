@@ -1,0 +1,37 @@
+.ns-badge[data-emphasis='subtle'][data-prefer-dot] {
+  padding: 0;
+  border: 0;
+  gap: var(--ns-space-1-5);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+
+  & .ns-badge__icon {
+    display: none;
+  }
+  & .ns-badge__dot {
+    display: block;
+    flex: none;
+    width: var(--ns-space-1-5);
+    height: var(--ns-space-1-5);
+    border-radius: var(--ns-radius-full);
+    background: var(--ns-tone);
+  }
+  &[data-variant='success'] {
+    --ns-tone: var(--ns-liquid-tag-green, var(--ns-success));
+  }
+  &[data-variant='warning'] {
+    --ns-tone: var(--ns-liquid-tag-orange, var(--ns-warning));
+  }
+  &[data-variant='muted'] {
+    --ns-tone: var(--ns-muted-fg);
+  }
+  [data-state='selected'] & {
+    --ns-tone: currentColor;
+  }
+}
+.ns-badge[data-emphasis='subtle'][data-variant='info']:not([data-prefer-dot]) {
+  color: var(--ns-liquid-status-shipped-fg, var(--ns-info-text));
+  background: color-mix(in srgb, var(--ns-liquid-accent-system, var(--ns-info)) 14%, transparent);
+  border-color: transparent;
+}

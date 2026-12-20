@@ -1,0 +1,61 @@
+/* The window has a continuous glass edge. Only the content plane is opaque. */
+.ns-dashboard:where([data-layout='dashboard'][data-sidebar-presentation='auto']):has(> :where(.ns-dashboard__sidebar[data-variant='auto'])) {
+  --ns-topbar-height: calc(var(--ns-control-height) + var(--ns-space-4));
+  background: linear-gradient(170deg,
+    color-mix(in srgb, var(--ns-primary) 45%, var(--ns-bg)),
+    var(--ns-bg) 26rem,
+    color-mix(in srgb, var(--ns-aurora-2) 70%, var(--ns-bg)) 50rem);
+
+  & > .ns-dashboard__main {
+    background: var(--ns-surface);
+  }
+  & > .ns-dashboard__topbar {
+    background: var(--ns-liquid-toolbar-scroll-edge, var(--ns-card));
+    border-block-end: 1px solid var(--ns-liquid-toolbar-hairline, var(--ns-border));
+    backdrop-filter: blur(var(--ns-space-5));
+  }
+  & .ns-dashboard__topbar-end {
+    gap: 0;
+    border-radius: var(--ns-radius-full);
+    background: var(--ns-liquid-material-glass-control, var(--ns-card));
+    box-shadow: inset 0 1px var(--ns-liquid-effect-specular, transparent),
+      0 0 0 0.5px var(--ns-liquid-effect-outline, var(--ns-border));
+  }
+  & .ns-dashboard__nav-item {
+    font-size: var(--ns-text-body);
+    color: var(--ns-fg);
+    border-radius: var(--ns-liquid-radius-item, var(--ns-radius-input));
+  }
+  & .ns-dashboard__nav-item:is([aria-current='page'], [data-state='selected']) {
+    background: var(--ns-liquid-sidebar-selection, var(--ns-nav-active));
+    font-weight: var(--ns-weight-strong);
+    & .ns-dashboard__nav-marker {
+      display: none;
+    }
+  }
+  & .ns-dashboard__nav-icon {
+    color: var(--ns-primary);
+  }
+
+  @media (min-width: 1025px) {
+    & > .ns-dashboard__sidebar {
+      border-color: var(--ns-liquid-hairline-subtle, var(--ns-border));
+      background: var(--ns-liquid-material-glass-sidebar, var(--ns-card));
+      backdrop-filter: blur(var(--ns-space-16));
+    }
+    & :is(.ns-dashboard__sidebar-header, .ns-dashboard__sidebar-footer) {
+      border: 0;
+    }
+    & .ns-dashboard__content {
+      max-width: 84rem;
+      padding: var(--ns-space-3) var(--ns-space-4);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    & > :is(.ns-dashboard__sidebar, .ns-dashboard__topbar) {
+      background: var(--ns-card);
+      backdrop-filter: none;
+    }
+  }
+}

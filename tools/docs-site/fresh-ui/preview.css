@@ -120,9 +120,11 @@ body:has(.shop-app) { padding: 0; }
 .shop-detail { align-items: start; }
 .shop-editor { display: grid; min-inline-size: 0; gap: var(--ns-space-6); }
 .shop-editor .ns-progress { margin-block-start: var(--ns-space-3); }
-/* Tonal repeats the editor's field links in a floating bar. Every field is in the form. */
-html:not([data-component-style='style-tonal']) :is(.shop-shortcuts, .shop-editor-avatar) { display: none; }
-html[data-component-style='style-tonal']:has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
+/* Field shortcuts supplement the form for a single visible order. */
+html:not([data-component-style='style-tonal']) .shop-editor-avatar,
+html:not([data-component-style='style-tonal'], [data-component-style='style-liquid']) .shop-shortcuts,
+html:not([data-component-style='style-liquid']) .shop-shortcuts :is([data-part='count'], [data-part='separator']) { display: none; }
+html:is([data-component-style='style-tonal'], [data-component-style='style-liquid']):has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
 .shop-shipping { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-4); }
 .shop-note { grid-column: 1 / -1; }
 .shop-detail form { container-type: inline-size; }
@@ -132,8 +134,8 @@ html[data-component-style='style-tonal']:has(.shop-editor) { scroll-padding-bloc
 .shop-detail form .shop-buttons { justify-content: end; }
 .shop-detail form [role='status'] { margin-inline-end: auto; }
 .shop-detail .ns-card + .ns-card { margin-block-start: var(--ns-space-4); }
-html:not([data-component-style='style-fluent']) .shop-editor-status,
-html[data-component-style='style-fluent'] .shop-editor-total { display: none; }
+html:not([data-component-style='style-fluent'], [data-component-style='style-liquid']) .shop-editor-status,
+html:is([data-component-style='style-fluent'], [data-component-style='style-liquid']) .shop-editor-total { display: none; }
 html[data-component-style='style-fluent'] .ns-card__header:has(> .shop-editor-status) {
   display: flex;
   flex-flow: row wrap;
@@ -149,7 +151,7 @@ html[data-component-style='style-fluent'] .ns-card__header:has(> .shop-editor-st
   }
   & .ns-card__description { flex-basis: 100%; }
 }
-html[data-component-style='style-fluent'] .shop-tools > .shop-filters { flex-basis: min(100%, 18rem); }
+html:is([data-component-style='style-fluent'], [data-component-style='style-liquid']) .shop-tools > .shop-filters { flex-basis: min(100%, 18rem); }
 /* Fluent keeps editing and order selection side by side while both columns fit. */
 html[data-component-style='style-fluent'] .shop-page:has(> .shop-editor) {
   gap: var(--ns-space-4);
@@ -163,6 +165,39 @@ html[data-component-style='style-fluent'] .shop-page:has(> .shop-editor) {
     & > .ns-card { min-width: 0; }
     & .ns-detail-layout__main { grid-column: 2; grid-row: 4 / span 3; }
     & .ns-detail-layout__aside > .shop-widget { grid-column: 1; grid-row: 5; }
+  }
+}
+/* Liquid keeps the selected order beside the report while the table still fits. */
+html[data-component-style='style-liquid'] .shop-editor-status {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--ns-space-2);
+  order: 1;
+
+  & strong { font-size: var(--ns-text-kpi-sm); }
+}
+html[data-component-style='style-liquid'] .shop-page:has(> .shop-editor) {
+  gap: var(--ns-space-4);
+  & :is(.shop-editor, .shop-detail, .ns-detail-layout__aside) { display: contents; }
+  & .ns-detail-layout__aside > [role='alert'] { grid-column: 1; grid-row: 3; }
+  & .shop-tools { container-type: inline-size; }
+
+  @media (min-width: 76rem) {
+    grid-template-columns: minmax(0, 1fr) 22.5rem;
+    /* The table shares a flexible row with activity, so the editor can size itself. */
+    grid-template-rows: repeat(4, max-content) 1fr max-content max-content;
+    align-items: start;
+
+    & > :is(.ns-page-header, .ns-stats-grid, .ns-card),
+    & .ns-detail-layout__aside > *,
+    & .shop-shortcuts { grid-column: 1; min-inline-size: 0; }
+    & .ns-detail-layout__main { grid-column: 2; grid-row: 1 / span 4; min-inline-size: 0; }
+    & > .ns-card { grid-row: 4 / span 2; }
+    & .ns-detail-layout__aside > .shop-widget { grid-column: 2; grid-row: 5 / span 3; }
+    & .shop-shortcuts { grid-row: 6; }
+    & .ns-detail-layout__aside > [role='status'] { grid-row: 7; }
   }
 }
 /* A closed dialog and a closed menu stand open on the page, with the markup of the component. */

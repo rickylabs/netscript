@@ -42,15 +42,19 @@ test('changing the preset replaces its component sheets and keeps the selected o
   await expect(order).toBeChecked();
   const note = frame.getByRole('textbox', { name: 'Internal note' });
   await note.fill('Leave with the concierge.');
-  for (const theme of ['cupertino', 'tonal', 'fluent', 'studio-utility']) {
+  for (const theme of ['cupertino', 'tonal', 'fluent', 'liquid', 'studio-utility']) {
     await pick(page, 'theme', theme);
     await expect(root).toHaveAttribute('data-preset', theme);
     const shared = theme === 'studio-utility';
     const style = shared ? 'style-utility' : `style-${theme}`;
     await expect(root).toHaveAttribute('data-component-style', style);
-    await expect(frame.locator('.shop-shortcuts')).toBeVisible({ visible: theme === 'tonal' });
+    await expect(frame.locator('.shop-shortcuts')).toBeVisible({
+      visible: theme === 'tonal' || theme === 'liquid',
+    });
     await expect(frame.locator('.shop-editor-avatar')).toBeVisible({ visible: theme === 'tonal' });
-    await expect(frame.locator('.shop-editor-status')).toBeVisible({ visible: theme === 'fluent' });
+    await expect(frame.locator('.shop-editor-status')).toBeVisible({
+      visible: theme === 'fluent' || theme === 'liquid',
+    });
     await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);
     await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));

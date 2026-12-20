@@ -1,0 +1,25 @@
+.ns-btn[data-variant] {
+  border-radius: var(--ns-radius-control);
+  font: var(--ns-weight-strong) var(--ns-text-body) / var(--ns-leading-body) var(--ns-font-label);
+  &[data-variant='primary'] {
+    border-color: var(--ns-liquid-on-accent-rim, transparent);
+    box-shadow: inset 0 1px var(--ns-liquid-effect-specular-tint, transparent);
+  }
+  &:is([data-variant='secondary'], [data-variant='outline']):not(:active, :hover, :disabled) {
+    border-color: var(--ns-liquid-hairline-subtle, var(--ns-border));
+    background: var(--ns-liquid-material-glass-control, var(--ns-surface));
+    box-shadow: inset 0 1px var(--ns-liquid-effect-specular, transparent),
+      inset 1px 0 var(--ns-liquid-effect-side, transparent),
+      inset -1px 0 var(--ns-liquid-effect-side, transparent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ns-ring);
+    outline-offset: 0;
+    border-color: var(--ns-ring);
+  }
+  @media (pointer: coarse), (width <= 40rem) {
+    &[data-size] {
+      min-height: var(--ns-space-11);
+    }
+  }
+}

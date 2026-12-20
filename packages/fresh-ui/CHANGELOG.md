@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Liquid preset adds a translucent sidebar, a wide revenue chart and a floating order editor.
+  In the Orders preview, select a row to edit it. On a phone the editor opens below the list.
+
 - The Fluent preset adds a tinted sidebar, selection marks in navigation and tables, and a
   blue edge on focused text fields. In the Orders preview, select one order to open its
   settings beside the table on wide screens or below it on a phone. Choosing a brand color

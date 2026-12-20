@@ -801,7 +801,8 @@
           "language": "liquid",
           "flavor": null,
           "density": "comfortable",
-          "sourceDensity": "Comfortable"
+          "sourceDensity": "Comfortable",
+          "style": "style-liquid"
         },
         "netscript": {
           "kind": "theme",
@@ -4248,6 +4249,104 @@
           "stats-grid": "packages/fresh-ui/registry/styles/fluent/stats-grid.css",
           "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
           "toggle-group": "packages/fresh-ui/registry/styles/fluent/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-liquid",
+      "type": "registry:style",
+      "title": "Liquid",
+      "description": "Translucent navigation, grouped fields, a wide revenue chart and a floating selection bar.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/action-bar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/alert.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/button.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/card.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/checkbox.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/form-field.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/page-header.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/liquid/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "action-bar": "packages/fresh-ui/registry/styles/liquid/action-bar.css",
+          "alert": "packages/fresh-ui/registry/styles/liquid/alert.css",
+          "avatar": "packages/fresh-ui/registry/styles/liquid/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/liquid/badge.css",
+          "button": "packages/fresh-ui/registry/styles/liquid/button.css",
+          "card": "packages/fresh-ui/registry/styles/liquid/card.css",
+          "chart-block": "packages/fresh-ui/registry/styles/grouped/chart-block.css",
+          "checkbox": "packages/fresh-ui/registry/styles/liquid/checkbox.css",
+          "form-control-styles": "packages/fresh-ui/registry/styles/liquid/form-control-styles.css",
+          "form-field": "packages/fresh-ui/registry/styles/liquid/form-field.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/liquid/layout-objects.css",
+          "page-header": "packages/fresh-ui/registry/styles/liquid/page-header.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/liquid/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/liquid/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/liquid/stats-grid.css",
+          "switch": "packages/fresh-ui/registry/styles/grouped/switch.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/liquid/toggle-group.css"
         }
       }
     },
