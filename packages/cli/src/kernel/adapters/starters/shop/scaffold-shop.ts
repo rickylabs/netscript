@@ -8,7 +8,8 @@ import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { netscriptJsrSpecifier } from '../../../constants/jsr-specifiers.ts';
 import { readTemplateAssetSync, renderTemplateAssetSync } from '../../templates/template-asset.ts';
 import type { StarterWriterPorts } from '../scaffold-starter.ts';
-import { replaceOnce, replaceSection, replaceToEnd } from './edit-source.ts';
+import { replaceOnce, replaceSection, replaceToEnd } from '../edit-source.ts';
+import { localServer, signInFiles, signInImports } from '../shared/sign-in.ts';
 import { orderVocabulary, replacedFiles, shopFiles } from './shop-files.ts';
 
 /** Views of the ordinary scaffold that the shop keeps, with its own words. */
@@ -22,17 +23,6 @@ const SHARED_VIEWS = [
 
 /** Components of the registry that the shop uses next to the ones of every app. */
 const UI_COMPONENTS = [['button-group', 'ButtonGroup'], ['item', 'Item']] as const;
-
-/** Packages that the sign-in of the shop needs next to the ordinary imports. */
-const SIGN_IN_PACKAGES = [
-  ['service', '/auth'],
-  ['service', '/rate-limit'],
-  ['auth-better-auth', ''],
-  ['auth-better-auth', '/passwordless'],
-  ['email', ''],
-  ['email', '/smtp'],
-  ['plugin-auth-core', '/sdk'],
-] as const;
 
 const SERVICE_BUTTON =
   "{ true && <Button type='link' href={appRoutes.serviceExample.href()} icon={<Icon name='arrow-right' />} iconPosition='right'>Open service</Button>}";
@@ -75,13 +65,19 @@ export async function scaffoldShop(
   const variables = {
     appName: options.appName,
     projectName: options.name,
+    serviceName: SHOP_STARTER.service.name,
     dbEngine: options.dbEngine,
     servicePort: String(options.servicePort),
     // SQLite already ignores the case of plain letters. PostgreSQL has to be asked.
     authProvider: options.dbEngine === 'postgres' ? 'postgresql' : 'sqlite',
     searchMode: options.dbEngine === 'postgres' ? ", mode: 'insensitive' as const" : '',
   };
-  for (const [path, template] of shopFiles(options.appName, options.dbEngine)) {
+  for (
+    const [path, template] of [
+      ...signInFiles(options.appName, SHOP_STARTER.service.name),
+      ...shopFiles(options.appName, options.dbEngine),
+    ]
+  ) {
     await write(path, renderTemplateAssetSync(template, variables));
   }
   for (const [route, through] of [['fulfil', 'job'], ['webhook', 'webhook']] as const) {
@@ -132,7 +128,8 @@ export async function scaffoldShop(
     `${app}/client.ts`,
     (source) =>
       `${source}\n${
-        ['shop', 'store', 'assistant'].map((name) => `import './assets/${name}.css';\n`).join('')
+        ['sign-in', 'shop', 'store', 'assistant'].map((name) => `import './assets/${name}.css';\n`)
+          .join('')
       }`,
   );
   await patch(`${app}/navigation.ts`, navigation);
@@ -171,10 +168,7 @@ function rootConfiguration(source: string, options: ValidatedInitOptions): strin
   config.imports['@durable-streams/tanstack-ai-transport'] =
     'npm:@durable-streams/tanstack-ai-transport@0.0.10';
   config.imports['@std/assert'] = 'jsr:@std/assert@^1';
-  config.imports['@std/http/cookie'] = 'jsr:@std/http@^1/cookie';
-  for (const [name, subpath] of SIGN_IN_PACKAGES) {
-    config.imports[`@netscript/${name}${subpath}`] = netscriptJsrSpecifier(name, subpath);
-  }
+  Object.assign(config.imports, signInImports());
   config.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
   // `--from showcase` keeps the setup task name that its published instructions use.
   if (options.from !== SHOP_STARTER.id) config.tasks['showcase:setup'] = 'deno task setup';
@@ -224,7 +218,11 @@ function layout(source: string): string {
   const edits = [
     ['navIcons.Records', 'navIcons.Orders'],
     ["import { appTheme } from '@app/lib/theme.ts';\n", ''],
-    ['import { Breadcrumb, SidebarShell }', 'import { Breadcrumb, Button, SidebarShell }'],
+    [
+      "import { define } from '@app/utils.ts';\n",
+      "import { define } from '@app/utils.ts';\n" +
+      "import { SignedIn } from './(_components)/signed-in.tsx';\n",
+    ],
     ['RootLayout({ Component, url })', 'RootLayout({ Component, state, url })'],
     // The shop opens its sign-in page by itself, and its overview has one address.
     ["  'Sign in': 'M14 4h6v16h-6 M3 12h12 M10 7l5 5-5 5',\n", ''],
@@ -244,15 +242,7 @@ function layout(source: string): string {
       'footer={',
       '      >',
       `footer={state.account && (
-          <div class='shop-account'>
-            <div>
-              <strong>{state.account.name}</strong>
-              <span>{state.account.email}</span>
-            </div>
-            <form method='post' action={appRoutes.signOut.href()} f-client-nav={false}>
-              <Button type='submit' variant='outline' size='sm'>Sign out</Button>
-            </form>
-          </div>
+          <SignedIn name={state.account.name} email={state.account.email} />
         )}
 `,
     ),
@@ -262,26 +252,6 @@ function layout(source: string): string {
 /** The state of all services is a page of the back office. `/health` is the public check. */
 const systemHealthLink = (source: string): string =>
   replaceOnce(source, 'appRoutes.health.', 'appRoutes.systemHealth.');
-
-/** The local inbox shows sign-in codes, so only this computer can open the development server. */
-function localServer(source: string): string {
-  const build = "'import.meta.env.NETSCRIPT_BUILD': JSON.stringify(command === 'build')";
-  const changes: [string, string][] = [
-    [
-      "  const env = loadEnv(mode, appRoot, '');\n",
-      "  const env = loadEnv(mode, appRoot, '');\n" +
-      '  // The local inbox shows sign-in codes. With a host that others can reach, it stays closed.\n' +
-      "  const host = env.NETSCRIPT_VITE_HOST ?? '127.0.0.1';\n",
-    ],
-    ["      host: env.NETSCRIPT_VITE_HOST ?? '0.0.0.0',\n", '      host,\n'],
-    [
-      `    define: { ${build} },\n`,
-      `    define: {\n      ${build},\n` +
-      "      'import.meta.env.NETSCRIPT_VITE_HOST': JSON.stringify(host),\n    },\n",
-    ],
-  ];
-  return changes.reduce((text, [from, to]) => replaceOnce(text, from, to), source);
-}
 
 /** Pages can read the person who is signed in. The guard of the back office sets it. */
 function accountState(source: string): string {

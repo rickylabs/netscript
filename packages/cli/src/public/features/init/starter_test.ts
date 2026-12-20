@@ -134,6 +134,7 @@ Deno.test('init creates the complete shop under its current and its earlier name
       'health.tsx',
       'inbox.tsx',
       'index.tsx',
+      'no-access.tsx',
       'orders/[token].tsx',
       'orders/index.tsx',
       'products/[slug].tsx',
@@ -141,7 +142,10 @@ Deno.test('init creates the complete shop under its current and its earlier name
       'sign-in.tsx',
       'sign-out.ts',
     ]);
-    assertStringIncludes(await read('apps/portal/routes/admin/_middleware.ts'), 'account?.seller');
+    assertStringIncludes(
+      await read('apps/portal/routes/admin/_middleware.ts'),
+      'if (!account.seller)',
+    );
     // The activity belongs to one seller, for the writer and for the reader.
     const activity = '`/shop/sellers/${sellerId}/activity`';
     assertStringIncludes(await read('services/shop/src/adapters/record-activity.ts'), activity);
