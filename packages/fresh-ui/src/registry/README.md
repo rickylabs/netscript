@@ -3,6 +3,9 @@
 `packages/fresh-ui/registry.json` is the authoring source. The original TypeScript manifest is a
 compatibility projection for existing scaffolds. Component sources remain app-owned after copying.
 
+`packages/fresh-ui/registry.docs.json` holds the items that only the NetScript documentation uses:
+its theme, style and icons. The packages do not contain them, so no list or command offers them.
+
 The protocol uses the twelve `registry:*` item types and the published shadcn registry and item
 schemas. `cssVars`, nested `css`, `docs`, `categories`, `meta` and package/item dependencies retain
 their upstream shapes. Runtime validation checks the pinned published schema before planning files.

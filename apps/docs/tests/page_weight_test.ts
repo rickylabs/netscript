@@ -1,0 +1,56 @@
+import { assertEquals, assertThrows } from '@std/assert';
+import { dirname, join } from '@std/path';
+import { assertPageWeight, gzipSize, weighPage } from '../tasks/page-weight.ts';
+
+const BASE_URL = 'https://example.com/docs/';
+
+Deno.test('a page weighs the scripts, styles and fonts that load with it', async () => {
+  const dist = await Deno.makeTempDir();
+  const files: Record<string, string> = {
+    'guides/first/index.html': `<link rel="preload" href="/docs/fonts/text.woff2" as="font"/>
+      <link rel="stylesheet" href="/docs/assets/entry.css"/><img src="/docs/image.png"/>
+      <script type="module" src="/docs/assets/entry.js"></script>
+      <script type="module">import {boot} from "/docs/assets/boot.js";boot()</script>
+      <script src="https://example.org/other.js"></script>`,
+    'assets/entry.css':
+      `@font-face{src:url(/docs/fonts/text.woff2)}@font-face{src:url("/docs/fonts/code.woff2")}`,
+    'assets/entry.js': `import"./shared.js";`,
+    'assets/boot.js': `import{a as b}from"./shared.js";export const boot=()=>import("./later.js");`,
+    'assets/shared.js': `export const a=1;`,
+    'assets/later.js': `export const later=${'1'.repeat(5000)};`,
+    'fonts/text.woff2': 'x'.repeat(300),
+    'fonts/code.woff2': 'x'.repeat(200),
+  };
+  try {
+    for (const [name, content] of Object.entries(files)) {
+      const path = join(dist, name);
+      await Deno.mkdir(dirname(path), { recursive: true });
+      await Deno.writeTextFile(path, content);
+    }
+    const size = async (...names: string[]) => {
+      let total = 0;
+      for (const name of names) total += await gzipSize(new TextEncoder().encode(files[name]));
+      return total;
+    };
+    assertEquals(await weighPage(dist, 'guides/first/index.html', BASE_URL), {
+      scripts: await size('assets/entry.js', 'assets/boot.js', 'assets/shared.js'),
+      styles: await size('assets/entry.css'),
+      fonts: 500,
+    });
+  } finally {
+    await Deno.remove(dist, { recursive: true });
+  }
+});
+
+Deno.test('a page over a limit names the part and the limit', () => {
+  const limits = { scripts: 40, styles: 12, fonts: 80 };
+  const full = { scripts: 40 * 1024, styles: 12 * 1024, fonts: 80 * 1024 };
+  assertPageWeight('index.html', full, limits);
+  for (const part of ['scripts', 'styles', 'fonts'] as const) {
+    assertThrows(
+      () => assertPageWeight('index.html', { ...full, [part]: full[part] + 1024 }, limits),
+      Error,
+      `index.html loads ${limits[part] + 1}.0 KB of ${part}. The limit is ${limits[part]} KB.`,
+    );
+  }
+});
