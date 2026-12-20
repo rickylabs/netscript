@@ -19,7 +19,12 @@ a { color: var(--ns-fg); }
 @media (max-width: 600px) { body { padding: var(--ns-space-3); } }
 
 /* Acme screens: only the layout between registry components, with roles of the theme. */
-body:has(.shop-app) { padding: 0; }
+/* Fractional glyph widths preserve word spacing when the builder scales a desktop screen. */
+body:has(.shop-app) { padding: 0; text-rendering: geometricPrecision; }
+/* Switching preview widths can turn the sidebar into a closed drawer. */
+@media (prefers-reduced-motion: reduce) {
+  .shop-app :is(.ns-dashboard__sidebar, .ns-dashboard__sidebar-backdrop) { transition: none; }
+}
 .shop-page { display: grid; gap: var(--ns-space-6); min-width: 0; max-width: 1280px; container-type: inline-size; }
 .shop-page > .ns-page-header { padding-block: 0; }
 .shop-brand { display: inline-flex; align-items: center; gap: var(--ns-space-2); color: var(--ns-fg); font-size: var(--ns-text-sm); font-weight: var(--ns-weight-strong); white-space: nowrap; }

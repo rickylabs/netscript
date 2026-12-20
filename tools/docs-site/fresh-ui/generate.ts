@@ -416,11 +416,23 @@ export async function generate(): Promise<ComponentCatalog> {
   // The check of a finished build imports this file without the rights that Color.js asks for.
   const { closestSurfaces, paletteSamples, surfaceSamples } = await import('./surface-samples.ts');
   const { closestShape, shapeSamples } = await import('./shape-samples.ts');
+  // Keep the checker out of the first browser requests. Measure the same stylesheet that
+  // the full report reads when the reader opens it.
+  const { checkTokensCssContrast, assertTokensCssContrast } = await import(
+    '../../../packages/fresh-ui/src/tokens/theme/css-contrast.ts'
+  );
+  const presets = [];
+  for (const preset of await presetChoices({ closestSurfaces, closestShape, paletteSamples })) {
+    const css = await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/presets', preset.id + '.css'));
+    const report = checkTokensCssContrast(css, { preset: preset.id });
+    assertTokensCssContrast(report);
+    presets.push({ ...preset, checkedPairs: report.results.length });
+  }
   const catalog = {
     inputHash: await inputHash(),
     componentCssSources: [...cssPaths].sort(),
     components,
-    presets: await presetChoices({ closestSurfaces, closestShape, paletteSamples }),
+    presets,
     icons: iconSamples(),
     surfaces: surfaceSamples(),
     shapes: shapeSamples(),

@@ -229,7 +229,7 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
       e(label(preset))
     }" data-language="${e(preset.language)}" data-words="${
       e(`${label(preset)} ${preset.id} ${preset.accent}`)
-    }"${
+    }"${preset.checkedPairs ? ` data-checked-pairs="${preset.checkedPairs}"` : ''}${
       preset.swatch
         ? ` data-primary="${e(preset.swatch.light.primary)}" data-primary-dark="${
           e(preset.swatch.dark.primary)
@@ -261,9 +261,11 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
         : ''
     }</div></div><div class="ns-more-themes" id="ns-more-themes" hidden>${
       others.map(({ title, cards }) =>
-        `<div data-option-group><p class="ns-caption">${title}</p><div class="ns-theme-grid">${
-          cards.map(card).join('')
-        }</div></div>`
+        `<div data-option-group><p class="ns-caption">${title}${
+          cards.some(({ id }) => id === 'glass')
+            ? ' · Glass and Liquid use solid cards.'
+            : ''
+        }</p><div class="ns-theme-grid">${cards.map(card).join('')}</div></div>`
       ).join('')
     }</div></fieldset></div>`;
 }
@@ -304,7 +306,7 @@ function colorGroup(preset: PresetChoice, samples: ComponentCatalog['surfaces'])
     'Brand color',
     'light',
     choices('brand', 'Brand color', swatches),
-    'Buttons keep your color. Links, the focus ring and the text on buttons take a shade with enough contrast.',
+    'Buttons keep your color. Links, bars in the revenue chart, the focus ring and text on buttons use shades with enough contrast.',
   ) +
     field(
       'primary-dark',
@@ -611,7 +613,7 @@ const SHAPE_ROWS: Readonly<
     title: 'Corners',
     words: 'radius rounded square',
     use:
-      'Sets corners across the app, including avatars. The next three rows override this setting for cards, buttons and fields.',
+      'This is the Corners setting below the preview. The next three rows override it for cards, buttons and fields.',
     choices: CORNER_CHOICES,
   },
   'card-corners': {
@@ -974,6 +976,7 @@ export function builderPage(
     ]) +
     segmented('width', 'Preview width', [
       { id: 'desktop', label: 'Desktop preview', glyph: 'desktop' },
+      { id: 'actual', label: '100%' },
       { id: 'phone', label: 'Phone preview', glyph: 'phone' },
     ]) +
     `<a class="ns-icon-button" data-full-page href="${previewSrc}" target="_blank" rel="noopener" aria-label="Open the preview in a new tab" title="Open in a new tab">${

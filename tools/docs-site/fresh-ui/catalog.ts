@@ -94,6 +94,8 @@ export interface PresetChoice {
   /** Display name, for example `Studio Utility` or `macOS 27`. */
   readonly label?: string;
   readonly group?: PresetGroup;
+  /** Build-only count of passing contrast pairs in both modes of the unedited theme. */
+  readonly checkedPairs?: number;
   /** Build-only: the settings that come closest to the gray and the page of the theme. */
   readonly surfaces?: Required<Pick<ThemeSettings, 'gray' | 'tint' | 'ground'>>;
   /** Resolved control radius for comparing the preview with the full catalog. */
@@ -290,6 +292,7 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
   return {
     presets: catalog.presets.map((
       {
+        checkedPairs: _checkedPairs,
         swatch: _swatch,
         shape: _shape,
         radius: _radius,

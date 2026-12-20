@@ -47,6 +47,9 @@
 .ns-builder button:disabled { cursor: progress; }
 .ns-builder button[aria-disabled='true'] { opacity: 0.55; cursor: default; }
 .ns-builder button[aria-disabled='true']:hover { background: none; }
+/* Keep a press distinct from hover and keyboard focus without moving the target. */
+.ns-builder :is(.ns-button, .ns-icon-button, .ns-text-button):not(:disabled, [aria-disabled='true']):active,
+.ns-builder :is(.ns-option, .ns-seg label):has(input:enabled):active { box-shadow: inset 0 0 0 2px currentColor; }
 .ns-builder textarea, .ns-builder input:not([type='radio'], [type='color'], [type='range']) { width: 100%; min-width: 0; margin: 0; padding: var(--ns-space-2) var(--ns-space-3); border: 1px solid var(--ns-input-border); border-radius: var(--ns-radius-input); background: var(--ns-bg); color: var(--ns-fg); font: var(--ns-text-sm) / var(--ns-leading-label) var(--ns-font-sans); }
 .ns-builder ::placeholder { color: var(--ns-muted-fg); opacity: 1; }
 .ns-builder input[aria-invalid='true'] { border-color: var(--ns-destructive-text); }
@@ -120,6 +123,7 @@
 .ns-theme-card__name { overflow: hidden; font-size: var(--ns-text-sm); line-height: var(--ns-leading-label); text-overflow: ellipsis; white-space: nowrap; }
 .ns-theme-card:hover .ns-theme-card__name { text-decoration: underline; text-underline-offset: 3px; }
 .ns-theme-card:has(input:checked) .ns-theme-card__name, .ns-theme-more[data-selected] .ns-theme-card__name { font-weight: var(--ns-weight-strong); }
+.ns-theme-card:has(input:enabled):active .ns-thumb { outline: 2px solid var(--ns-fg); outline-offset: -3px; }
 /* The frame of the chosen theme lies on its picture, with a check in the corner. */
 .ns-theme-card:has(input:checked) .ns-thumb, .ns-theme-more[data-selected] .ns-thumb { position: relative; border-color: var(--ns-fg); box-shadow: 0 0 0 1px var(--ns-fg); }
 .ns-theme-card:has(input:checked) .ns-thumb::after, .ns-theme-more[data-selected] .ns-thumb::after { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; background: var(--ns-fg); content: ''; }
@@ -313,6 +317,10 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 .ns-builder__window { container-type: size; height: clamp(424px, min(var(--window-height, 40vw), 100dvh - var(--docs-topbar-height) - 206px), 800px); overflow: hidden; border: 1px solid var(--ns-border); background: var(--ns-surface); }
 @media (min-width: 1101px) {
   .ns-builder:is([data-density='chunky'], [data-density='airy']) { --window-height: 47.5vw; --desktop: 1440px; }
+  /* At actual size the app lays itself out in the available space, without a transform. */
+  .ns-builder[data-width='actual'] .ns-builder__frame { width: 100cqw; height: 100cqh; scale: 1; }
+  /* Leave all three quick controls in reach on a shorter laptop screen. */
+  .ns-builder__window { max-height: max(424px, 100dvh - 396px); }
 }
 .ns-builder__frame { --desktop-width: var(--desktop, 1360px); --scale: min(0.8333, tan(atan2(100cqw, var(--desktop-width)))); display: block; width: max(var(--desktop-width), 120cqw); height: calc(100cqh / var(--scale)); border: 0; background: var(--ns-bg); transform-origin: 0 0; scale: var(--scale); }
 .ns-builder[data-width='phone'] .ns-builder__frame { width: min(390px, 100cqw); height: 100cqh; margin-inline: auto; border-inline: 1px solid var(--ns-border); scale: 1; }
@@ -322,6 +330,8 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
 .ns-quick > :is(label, div) { display: grid; min-width: 0; align-content: start; gap: var(--ns-space-1); font-weight: var(--ns-weight-strong); }
 .ns-quick .ns-select, .ns-quick .ns-color__row > input { min-height: 42px; }
 .ns-quick .ns-select > select { width: 100%; }
+.ns-quick input[type='color']::-webkit-color-swatch { border: 1px solid var(--ns-input-border); }
+.ns-quick input[type='color']::-moz-color-swatch { border: 1px solid var(--ns-input-border); }
 .ns-quick__parts { display: inline-flex; min-height: 28px; align-items: center; grid-column: 2 / -1; justify-self: start; color: inherit; text-underline-offset: 3px; }
 .ns-quick__contrast { min-height: 28px; grid-column: 1; justify-self: start; padding: 0; border: 0; background: none; color: var(--ns-fg-subtle); font: inherit; cursor: pointer; text-underline-offset: 3px; }
 .ns-quick__contrast:hover { text-decoration: underline; }

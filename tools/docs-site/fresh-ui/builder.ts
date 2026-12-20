@@ -227,27 +227,28 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   const loadColors = async () => colorPanel ??= await import('./brand-panel.ts');
 
-  /** What the check of all color pairs says. Nobody checked them before the first own color. */
-  const showCheck = (unavailable: boolean): void => {
-    const results = unavailable ? undefined : checked?.outcome.pairs;
-    const failed = results?.filter((pair) => !pair.passed).length;
-    pairs.dataset.state = unavailable ? 'unavailable' : !results ? '' : failed ? 'error' : 'passed';
+  /** The site build checks unedited themes. An edit or an open report has live results. */
+  const showCheck = (theme: string, unavailable: boolean): void => {
+    const results = checked?.outcome.pairs;
+    const total = results?.length ?? Number(card(theme).dataset.checkedPairs);
+    const failed = results?.filter((pair) => !pair.passed).length ?? 0;
+    pairs.dataset.state = unavailable ? 'unavailable' : !total ? '' : failed ? 'error' : 'passed';
     const contrast = q<HTMLElement>('[data-quick-contrast]');
     contrast.dataset.state = pairs.dataset.state;
     contrast.textContent = unavailable
       ? 'Contrast unavailable'
-      : !results
+      : !total
       ? 'Check contrast'
-      : `${results.length - (failed ?? 0)} of ${results.length} contrast pairs pass`;
+      : `${total - failed} of ${total} contrast pairs pass`;
     text(
       '[data-pairs-title]',
       unavailable
         ? 'The contrast could not be checked'
-        : !results
+        : !total
         ? 'Check the contrast'
         : failed
-        ? `${failed} of ${results.length} checked color pairs have too little contrast`
-        : `All ${results.length} checked color pairs have enough contrast`,
+        ? `${failed} of ${total} checked color pairs have too little contrast`
+        : `All ${total} checked color pairs have enough contrast`,
     );
   };
 
@@ -284,7 +285,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
         colorPanel!.showPairs(pairsBody, checked.outcome, scheme());
       }
       const outcome = failed ? undefined : checked?.outcome;
-      showCheck(failed);
+      showCheck(theme, failed);
       for (
         const [name, value] of [['primary', outcome?.light], [
           'primary-dark',

@@ -346,16 +346,46 @@ test('no option of a command breaks over two lines', async ({ page }) => {
   }
 });
 
+test('theme cards show focus, hover and press before committing a choice', async ({ page }) => {
+  const current = page.locator('.ns-theme-card:has(input:checked)');
+  const next = page.locator('.ns-theme-card:has(input[value="studio-cloud"])');
+  await page.keyboard.press('Tab');
+  await current.locator('input').focus();
+  await expect(current).toHaveCSS('outline-style', 'solid');
+  await next.hover();
+  await expect(next.locator('.ns-theme-card__name')).toHaveCSS('text-decoration-line', 'underline');
+  await page.mouse.down();
+  await expect(next.locator('.ns-thumb')).toHaveCSS('outline-style', 'solid');
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  await page.mouse.up();
+  await expect(code(page)).toHaveValue('ns2_studio-cloud');
+  await expect(next.locator('.ns-thumb')).toHaveCSS('outline-style', 'none');
+  await expect(next.locator('input')).toBeChecked();
+});
+
 test('every pair of colors can be listed without an own color', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
   const list = page.locator('[data-pairs]');
-  // Nobody checked the colors yet, so the page does not say that they pass.
-  await expect(list.locator('[data-pairs-title]')).toHaveText('Check the contrast');
-  await expect(list.locator('> summary > .ns-glyph')).toBeHidden();
+  // The static result must agree with the live report, without loading Color.js on entry.
+  const quick = page.locator('[data-quick-contrast]');
+  const count = Number(
+    await page.locator('input[name="theme"]:checked').getAttribute('data-checked-pairs'),
+  );
+  expect(count).toBeGreaterThan(0);
+  const summary = `${count} of ${count} contrast pairs pass`;
+  await expect(quick).toHaveText(summary);
+  await expect(list.locator('> summary > .ns-glyph')).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      performance.getEntriesByType('resource')
+        .some(({ name }) => /\/brand-panel-[^/]+\.js$/.test(name))
+    ),
+  ).toBe(false);
   await list.locator('> summary').click();
   const rows = list.locator('tbody tr');
   await expect(rows.first()).toBeVisible();
+  await expect(quick).toHaveText(summary);
   expect(requests.some((url) => /\/brand-panel-[^/]+\.js$/.test(url))).toBe(true);
   // The roles with the same two colors open with the keyboard and on a touch screen too.
   const more = list.locator('tbody details').first();
@@ -384,7 +414,7 @@ test('every pair of colors can be listed without an own color', async ({ page })
 });
 
 test('the preview shows the desktop layout, and the command stays free', async ({ page }, info) => {
-  test.skip(!info.project.name.endsWith('1280'), 'A phone shows the layout of a phone.');
+  test.skip(info.project.name.endsWith('390'), 'A phone shows the layout of a phone.');
   const inside = () => preview(page).evaluate((html) => html.clientWidth);
   const frame = page.locator('[data-builder-frame]');
   const view = page.locator('.ns-builder__window');
@@ -411,9 +441,25 @@ test('the preview shows the desktop layout, and the command stays free', async (
       return !!attention && chart.top === attention.top && chart.right <= attention.left;
     })
   ).toBe(true);
+  // The tallest preset still leaves room for the quick controls on a laptop.
+  const quick = page.locator('[data-choices="corners"]');
+  const picker = (await quick.boundingBox())!;
+  expect(picker.y + picker.height).toBeLessThanOrEqual(page.viewportSize()!.height);
   const [drawn, box] = [(await frame.boundingBox())!, (await view.boundingBox())!];
   expect(Math.abs(drawn.width - box.width)).toBeLessThanOrEqual(3);
   expect(Math.abs(drawn.height - box.height)).toBeLessThanOrEqual(3);
+  // Actual size is a view option. It has no effect on the theme code or edit history.
+  const preset = await code(page).inputValue();
+  await page.locator('label:has(> input[name="width"][value="actual"])').click();
+  await expect(frame).toHaveCSS('scale', '1');
+  expect(Math.abs(await inside() - box.width)).toBeLessThanOrEqual(3);
+  const sidebar = preview(page).locator('.ns-dashboard__sidebar').first();
+  await expect(sidebar).toHaveCSS('transition-duration', '0s');
+  if (await inside() <= 1024) await expect(sidebar).toBeHidden();
+  await expect(code(page)).toHaveValue(preset);
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-atelier');
+  await page.locator('label:has(> input[name="width"][value="desktop"])').click();
+  await expect.poll(inside).toBeGreaterThanOrEqual(1280);
   // A click lands on the right place although the page inside is drawn smaller.
   const inner = page.frameLocator('[data-component-preview]');
   await pointInPreview(page, inner.getByRole('link', { name: 'Components' }).first());
