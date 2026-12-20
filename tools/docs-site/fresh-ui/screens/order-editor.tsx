@@ -86,6 +86,7 @@ function OrderShortcuts({ id }: { id: string }) {
   return (
     <ActionBar
       class='shop-shortcuts'
+      count='1 selected'
       label={`Shortcuts for ${id}`}
       main={<IconButton icon={<Icon name='plus' />} label='Add a note' onClick={focus('note')} />}
     >

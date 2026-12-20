@@ -87,7 +87,7 @@ function testTokens(): TokenEnginePort {
     defaults: () =>
       Promise.resolve({
         preset: 'plain',
-        presets: ['plain', 'own', 'cupertino', 'tonal', 'fluent', 'ledger'],
+        presets: ['plain', 'own', 'cupertino', 'tonal', 'fluent', 'liquid', 'ledger'],
         sources: {},
       }),
     outputFiles: () => Promise.resolve(['tokens.css']),
@@ -256,7 +256,7 @@ Deno.test('the built-in styles add their rules to the installed files and switch
   const layouts = await fs.readFile(path);
   const table = await fs.readFile('/app/assets/ui/responsive-table.css');
   const button = await fs.readFile(CSS);
-  for (const style of ['style-cupertino', 'style-fluent', 'style-tonal']) {
+  for (const style of ['style-cupertino', 'style-fluent', 'style-liquid', 'style-tonal']) {
     assertEquals((await apply('ns2_' + style.slice(6))).style, style);
     assertEquals((await readUiConfig('/app', fs)).style, style);
     assertEquals((await readUiLock('/app', fs))!.items[style].files, []);
@@ -272,6 +272,9 @@ Deno.test('the built-in styles add their rules to the installed files and switch
     if (style === 'style-fluent') {
       assertStringIncludes(installed, '--ns-fluent-mica-tint');
       assertStringIncludes(styledButton, '--ns-fluent-elevation-accent-bottom');
+    } else if (style === 'style-liquid') {
+      assertStringIncludes(installed, '--ns-liquid-material-glass-sidebar');
+      assertStringIncludes(styledButton, '--ns-liquid-on-accent-rim');
     } else {
       assertEquals(styledButton, button);
     }

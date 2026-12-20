@@ -240,10 +240,10 @@ Deno.test('a new brand color replaces the old one in every role that components 
     '^(chart|info|success|warning|destructive|important|badge-solid|code-syntax|aurora|block|kpi-bg' +
       '|(amber|blue|copper|ember|grass|gray|green|indigo|lime|orange|red|teal|tomato|violet)-\\d)',
   );
-  // Fluent's people, wallpaper and status palettes can share a hue with the old primary.
+  // People, wallpaper and status palettes can share a hue with the old primary.
   // The brand badge is the one badge whose colors must follow the new primary.
-  const fluentPalette =
-    /^fluent-(avatar-|wallpaper-|system-|badge-(success|warning|danger|informative)-)/;
+  const fixedPalette =
+    /^(fluent-(avatar-|wallpaper-|system-|badge-(success|warning|danger|informative)-)|liquid-(tag-|accent-system$|status-shipped-fg$|warning-text$|switch-))/;
   // The tinted grays of Playful, Ledger, Cloud and Tactile. They belong to the gray of the theme.
   const tintedGray = new RegExp(
     '^(bg|surface|card|muted|hover|border|input-border|component-(card-bg|input-border)|material' +
@@ -269,7 +269,7 @@ Deno.test('a new brand color replaces the old one in every role that components 
     for (const scheme of ['light', 'dark'] as const) {
       for (const role of read) {
         const next = color(after, scheme, role);
-        if (fluentPalette.test(role)) {
+        if (fixedPalette.test(role)) {
           const original = color(before, scheme, role);
           assertEquals(next?.toString(), original?.toString(), `${id} ${scheme} ${role}`);
           continue;

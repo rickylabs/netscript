@@ -1,0 +1,17 @@
+:is(.ns-input, .ns-textarea, .ns-select):enabled {
+  font: var(--ns-text-body) / var(--ns-leading-body) var(--ns-font-sans);
+  border-color: var(--ns-input-border);
+  &:focus-visible {
+    border-color: var(--ns-ring);
+    outline: 2px solid var(--ns-ring);
+    outline-offset: 0;
+    box-shadow: none;
+  }
+  &[aria-invalid='true'] {
+    color: var(--ns-destructive-text);
+    border-color: var(--ns-destructive);
+  }
+  @media (pointer: coarse), (width <= 40rem) {
+    min-height: var(--ns-space-11);
+  }
+}
