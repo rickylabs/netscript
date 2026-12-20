@@ -1798,9 +1798,11 @@ function evalStaticStringCandidates(
     }));
   }
 
-  // Split top-level `? :`, `??` / `||`, and `+` while skipping `<Type>` after `as`/`satisfies`.
+  // Split top-level assignment (`=`/`??=`/`||=`), `? :`, `??` / `||`, and `+` while skipping
+  // `<Type>` after `as`/`satisfies`.
   const fallbackSplits: number[] = [];
   const plusSplits: number[] = [];
+  let assignIdx = -1;
   let qMarkIdx = -1;
   let colonIdx = -1;
   let ternaryDepth = 0;
@@ -1824,7 +1826,16 @@ function evalStaticStringCandidates(
       continue;
     }
     if (tok.kind === 'punct') {
-      if (tok.text === '?') {
+      if (
+        ternaryDepth === 0 &&
+        qMarkIdx < 0 &&
+        assignIdx < 0 &&
+        i > s &&
+        tokens[i - 1]?.kind === 'ident' &&
+        (tok.text === '=' || tok.text === '??=' || tok.text === '||=')
+      ) {
+        assignIdx = i;
+      } else if (tok.text === '?') {
         if (ternaryDepth === 0 && qMarkIdx < 0) qMarkIdx = i;
         ternaryDepth++;
       } else if (tok.text === ':' && ternaryDepth > 0) {
@@ -1836,6 +1847,34 @@ function evalStaticStringCandidates(
         plusSplits.push(i);
       }
     }
+  }
+
+  if (assignIdx > s && assignIdx < e - 1) {
+    const op = tokens[assignIdx]!.text;
+    const rhs = evalStaticStringCandidates(
+      tokens,
+      matchIndex,
+      source,
+      assignIdx + 1,
+      e,
+      resolveConst,
+      resolveCandidates,
+      fromInterpolation,
+    );
+    if (op === '=') return rhs;
+    return [
+      ...evalStaticStringCandidates(
+        tokens,
+        matchIndex,
+        source,
+        s,
+        assignIdx,
+        resolveConst,
+        resolveCandidates,
+        fromInterpolation,
+      ),
+      ...rhs,
+    ];
   }
 
   if (qMarkIdx > s && colonIdx > qMarkIdx && colonIdx < e - 1) {
@@ -2326,46 +2365,105 @@ function analyzeSourceSegment(
   const matchIndex = buildMatchTable(tokens);
   const prefixCastStartByTarget = new Map<number, number>();
 
-  const scopes: Array<Map<string, ScopeBinding | null>> = initialScopes
-    ? initialScopes.map((frame) => new Map(frame))
-    : [new Map()];
+  interface ScopeFrame {
+    readonly kind: 'function' | 'block';
+    readonly bindings: Map<string, ScopeBinding | null>;
+  }
 
-  const pushScope = (): void => {
-    scopes.push(new Map());
+  const scopes: ScopeFrame[] = initialScopes
+    ? initialScopes.map((frame, idx) => ({
+      kind: idx === 0 ? 'function' : 'block',
+      bindings: new Map(frame),
+    }))
+    : [{ kind: 'function', bindings: new Map() }];
+
+  const pushScope = (kind: 'function' | 'block' = 'block'): void => {
+    scopes.push({ kind, bindings: new Map() });
   };
   const popScope = (): void => {
     if (scopes.length > 1) scopes.pop();
+  };
+  const currentFunctionScope = (): ScopeFrame => {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      if (scopes[i]!.kind === 'function') return scopes[i]!;
+    }
+    return scopes[0]!;
   };
   const bindStaticConst = (
     name: string,
     exact: string | undefined,
     candidates: readonly string[],
   ): void => {
+    const frame = scopes[scopes.length - 1]!.bindings;
     if (exact === undefined && candidates.length === 0) {
-      scopes[scopes.length - 1]!.set(name, null);
+      frame.set(name, null);
       return;
     }
     const deduped = [...new Set(exact !== undefined ? [exact, ...candidates] : candidates)];
-    scopes[scopes.length - 1]!.set(name, { exact, candidates: deduped });
+    frame.set(name, { exact, candidates: deduped });
   };
   const bindDynamic = (name: string): void => {
-    scopes[scopes.length - 1]!.set(name, null);
+    scopes[scopes.length - 1]!.bindings.set(name, null);
   };
-  const mergeAssignedCandidates = (name: string, candidates: readonly string[]): void => {
-    if (candidates.length === 0) return;
-    for (let i = scopes.length - 1; i >= 0; i--) {
-      const frame = scopes[i]!;
-      if (frame.has(name)) {
-        const existing = frame.get(name);
-        const merged = [...new Set([...(existing?.candidates ?? []), ...candidates])];
-        frame.set(name, { exact: undefined, candidates: merged });
-        return;
+  const ensureBoundDynamic = (
+    name: string,
+    frame: ScopeFrame = scopes[scopes.length - 1]!,
+  ): void => {
+    if (!frame.bindings.has(name)) {
+      frame.bindings.set(name, null);
+    }
+  };
+  const mergeDeclaredBinding = (
+    name: string,
+    exact: string | undefined,
+    candidates: readonly string[],
+    allowExact: boolean,
+  ): number => {
+    const depth = scopes.length - 1;
+    const frame = scopes[depth]!.bindings;
+    const existing = frame.get(name);
+    const existingCandidates = existing?.candidates ?? [];
+    const incoming = exact !== undefined ? [exact, ...candidates] : candidates;
+    const merged = [...new Set([...existingCandidates, ...incoming])];
+    const nextExact = allowExact ? (exact ?? existing?.exact) : undefined;
+    if (nextExact === undefined && merged.length === 0) {
+      return Infinity;
+    }
+    if (merged.length === existingCandidates.length && nextExact === existing?.exact) {
+      return Infinity;
+    }
+    frame.set(name, { exact: nextExact, candidates: merged });
+    return depth;
+  };
+  const mergeAssignedCandidates = (
+    name: string,
+    candidates: readonly string[],
+    targetDepth?: number,
+  ): number => {
+    if (candidates.length === 0) return Infinity;
+    let depth = targetDepth ?? -1;
+    if (depth < 0) {
+      for (let i = scopes.length - 1; i >= 0; i--) {
+        if (scopes[i]!.bindings.has(name)) {
+          depth = i;
+          break;
+        }
       }
     }
+    if (depth < 0 || depth >= scopes.length) return Infinity;
+    const frame = scopes[depth]!.bindings;
+    const existing = frame.get(name);
+    const existingCandidates = existing?.candidates ?? [];
+    const merged = [...new Set([...existingCandidates, ...candidates])];
+    if (merged.length === existingCandidates.length && existing?.exact === undefined) {
+      return Infinity;
+    }
+    frame.set(name, { exact: undefined, candidates: merged });
+    return merged.length > existingCandidates.length ? depth : Infinity;
   };
   const resolveConst = (name: string): string | undefined => {
     for (let i = scopes.length - 1; i >= 0; i--) {
-      const frame = scopes[i]!;
+      const frame = scopes[i]!.bindings;
       if (frame.has(name)) {
         return frame.get(name)?.exact;
       }
@@ -2374,7 +2472,7 @@ function analyzeSourceSegment(
   };
   const resolveCandidates = (name: string): readonly string[] => {
     for (let i = scopes.length - 1; i >= 0; i--) {
-      const frame = scopes[i]!;
+      const frame = scopes[i]!.bindings;
       if (frame.has(name)) {
         return frame.get(name)?.candidates ?? [];
       }
@@ -2391,18 +2489,26 @@ function analyzeSourceSegment(
 
   /**
    * Collect every variable identifier declared inside a destructuring pattern as dynamic (`null`)
-   * and record any default initializers (`{ version = '0.0.10' }`, `[version = '0.0.10']`) so their
-   * fixed fallback candidates are preserved (with `allowExact: false`).
+   * in `bindTarget` (or leave bindings untouched when `bindTarget === null`) and record any default
+   * initializers (`{ version = '0.0.10' }`, `[version = '0.0.10']`) so their fixed fallback
+   * candidates are preserved (with `allowExact: false`).
    */
   const collectPatternIdentifiersAndDefaults = (
     start: number,
     end: number,
     decls: PrecollectedDecl[],
+    bindTarget: ScopeFrame | null = scopes[scopes.length - 1]!,
   ): void => {
     let i = start;
     while (i < end) {
       const tok = tokens[i]!;
       if (tok.kind === 'punct' && tok.text === '...') {
+        i++;
+        continue;
+      }
+      if (
+        tok.kind === 'ident' && PARAM_MODIFIERS.has(tok.text) && tokens[i + 1]?.kind === 'ident'
+      ) {
         i++;
         continue;
       }
@@ -2422,12 +2528,26 @@ function analyzeSourceSegment(
               if (cur < itemEnd) {
                 let p = cur;
                 if (tokens[p]!.text === '...') p++;
-                if (tokens[p]?.kind === 'ident' || tokens[p]?.kind === 'string') {
+                if (tokens[p]?.text === '[') {
+                  const closeBracket = matchIndex[p]!;
+                  if (
+                    closeBracket > p &&
+                    closeBracket < itemEnd &&
+                    tokens[closeBracket + 1]?.text === ':'
+                  ) {
+                    collectPatternIdentifiersAndDefaults(
+                      closeBracket + 2,
+                      itemEnd,
+                      decls,
+                      bindTarget,
+                    );
+                  }
+                } else if (tokens[p]?.kind === 'ident' || tokens[p]?.kind === 'string') {
                   if (tokens[p + 1]?.text === ':') {
-                    collectPatternIdentifiersAndDefaults(p + 2, itemEnd, decls);
+                    collectPatternIdentifiersAndDefaults(p + 2, itemEnd, decls, bindTarget);
                   } else if (tokens[p]!.kind === 'ident') {
                     const name = tokens[p]!.text;
-                    bindDynamic(name);
+                    if (bindTarget) ensureBoundDynamic(name, bindTarget);
                     if (tokens[p + 1]?.text === '=' && p + 2 < itemEnd) {
                       decls.push({
                         name,
@@ -2451,7 +2571,9 @@ function analyzeSourceSegment(
                 close,
                 new Set([',']),
               );
-              if (cur < itemEnd) collectPatternIdentifiersAndDefaults(cur, itemEnd, decls);
+              if (cur < itemEnd) {
+                collectPatternIdentifiersAndDefaults(cur, itemEnd, decls, bindTarget);
+              }
               cur = itemEnd + 1;
             }
           }
@@ -2460,7 +2582,7 @@ function analyzeSourceSegment(
       }
       if (tok.kind === 'ident') {
         const name = tok.text;
-        bindDynamic(name);
+        if (bindTarget) ensureBoundDynamic(name, bindTarget);
         let cur = i + 1;
         if (cur < end && tokens[cur]!.text === '?') cur++;
         if (cur < end && tokens[cur]!.text === ':') {
@@ -2475,15 +2597,268 @@ function analyzeSourceSegment(
     }
   };
 
+  /** Bind parameter identifiers and default candidates into the current (newly pushed) frame. */
+  const prebindParamList = (openParen: number, closeParen: number): void => {
+    const paramDecls: PrecollectedDecl[] = [];
+    let cur = openParen + 1;
+    while (cur < closeParen) {
+      const paramEnd = findNextTopLevelDelimiter(
+        tokens,
+        matchIndex,
+        cur,
+        closeParen,
+        new Set([',']),
+      );
+      if (cur < paramEnd) {
+        collectPatternIdentifiersAndDefaults(cur, paramEnd, paramDecls, scopes[scopes.length - 1]!);
+      }
+      cur = paramEnd + 1;
+    }
+    for (const decl of paramDecls) {
+      const candidates = evalStaticStringCandidates(
+        tokens,
+        matchIndex,
+        source,
+        decl.initStart,
+        decl.initEnd,
+        resolveConst,
+        resolveCandidates,
+        fromInterpolation,
+      );
+      mergeDeclaredBinding(
+        decl.name,
+        undefined,
+        candidates.map((c) => c.value),
+        false,
+      );
+    }
+  };
+
   /**
-   * Pre-collect direct bindings for a lexical scope `[rangeStart, rangeEnd)` (depth 0 only):
-   *   1. First mark every direct `const`/`let`/`var`/`function`/`import` binding in this scope as
-   *      dynamic (`null`) so closures defined above a later local binding observe the local TDZ
-   *      shadow instead of leaking an outer constant.
-   *   2. Then resolve direct static `const` initializers (and `let`/destructured default candidates)
-   *      across 2 passes so closures defined above a later local constant resolve its fixed value.
+   * Hoist `var` declarations from `[rangeStart, rangeEnd)` and any nested statement blocks /
+   * `for (var ...)` headers into `fnFrame` without crossing nested function/arrow/class boundaries.
    */
-  const precollectScopeBindings = (rangeStart: number, rangeEnd: number): void => {
+  const hoistVarDeclarationsInFunction = (
+    rangeStart: number,
+    rangeEnd: number,
+    fnFrame: ScopeFrame,
+  ): void => {
+    const scratchDecls: PrecollectedDecl[] = [];
+    let k = rangeStart;
+    while (k < rangeEnd) {
+      const t = tokens[k]!;
+      if (
+        t.kind === 'ident' &&
+        (t.text === 'declare' || t.text === 'interface' || t.text === 'type' ||
+          t.text === 'import') &&
+        isStatementBoundary(tokens, k)
+      ) {
+        if (
+          t.text === 'declare' ||
+          (t.text === 'import' && tokens[k + 1]?.text !== '(' && tokens[k + 1]?.text !== '.')
+        ) {
+          k = findStatementEnd(tokens, matchIndex, source, k + 1, rangeEnd);
+          continue;
+        }
+        if (t.text === 'interface' && tokens[k + 1]?.kind === 'ident') {
+          let cur = k + 2;
+          while (cur < rangeEnd && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') cur++;
+          if (cur < rangeEnd && tokens[cur]!.text === '{') {
+            const close = matchIndex[cur]!;
+            k = close > cur ? close + 1 : cur + 1;
+            continue;
+          }
+          k = cur + 1;
+          continue;
+        }
+        if (t.text === 'type' && tokens[k + 1]?.kind === 'ident') {
+          let cur = k + 2;
+          if (cur < rangeEnd && tokens[cur]!.text === '<') {
+            cur = skipBalancedAngles(tokens, cur, rangeEnd, matchIndex);
+          }
+          if (cur < rangeEnd && tokens[cur]!.text === '=') {
+            const afterType = skipTypeExpr(
+              tokens,
+              matchIndex,
+              source,
+              cur + 1,
+              rangeEnd,
+              new Set([';']),
+            );
+            k = afterType < rangeEnd && tokens[afterType]!.text === ';' ? afterType + 1 : afterType;
+            continue;
+          }
+        }
+      }
+      if (
+        t.kind === 'ident' &&
+        t.text === 'function' &&
+        (k === rangeStart || tokens[k - 1]!.text !== '.')
+      ) {
+        let cur = k + 1;
+        if (tokens[cur]?.text === '*') cur++;
+        if (tokens[cur]?.kind === 'ident') cur++;
+        if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, rangeEnd, matchIndex);
+        if (cur < rangeEnd && tokens[cur]!.text === '(') {
+          const closeParen = matchIndex[cur]!;
+          if (closeParen > cur && closeParen < rangeEnd) {
+            let bodyStart = closeParen + 1;
+            if (bodyStart < rangeEnd && tokens[bodyStart]!.text === ':') {
+              bodyStart = skipReturnTypeBeforeBody(
+                tokens,
+                matchIndex,
+                source,
+                bodyStart + 1,
+                rangeEnd,
+              );
+            }
+            if (bodyStart < rangeEnd && tokens[bodyStart]!.text === '{') {
+              const bodyClose = matchIndex[bodyStart]!;
+              k = bodyClose > bodyStart ? bodyClose + 1 : bodyStart + 1;
+              continue;
+            }
+            k = bodyStart < rangeEnd && tokens[bodyStart]!.text === ';' ? bodyStart + 1 : bodyStart;
+            continue;
+          }
+        }
+      }
+      if (
+        t.kind === 'ident' && t.text === 'class' &&
+        (k === rangeStart || tokens[k - 1]!.text !== '.')
+      ) {
+        let cur = k + 1;
+        while (cur < rangeEnd && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') {
+          if (tokens[cur]!.text === '<') {
+            cur = skipBalancedAngles(tokens, cur, rangeEnd, matchIndex);
+            continue;
+          }
+          cur++;
+        }
+        if (cur < rangeEnd && tokens[cur]!.text === '{') {
+          const close = matchIndex[cur]!;
+          k = close > cur ? close + 1 : cur + 1;
+          continue;
+        }
+      }
+      if (t.kind === 'punct' && t.text === '(') {
+        const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, k, rangeEnd);
+        if (arrowIdx >= 0) {
+          const bodyStart = arrowIdx + 1;
+          if (bodyStart < rangeEnd && tokens[bodyStart]!.text === '{') {
+            const close = matchIndex[bodyStart]!;
+            k = close > bodyStart ? close + 1 : bodyStart + 1;
+          } else {
+            k = findInitializerEnd(tokens, matchIndex, source, bodyStart, rangeEnd);
+          }
+          continue;
+        }
+      }
+      if (t.kind === 'ident' && k + 1 < rangeEnd && tokens[k + 1]!.text === '=>') {
+        const bodyStart = k + 2;
+        if (bodyStart < rangeEnd && tokens[bodyStart]!.text === '{') {
+          const close = matchIndex[bodyStart]!;
+          k = close > bodyStart ? close + 1 : bodyStart + 1;
+        } else {
+          k = findInitializerEnd(tokens, matchIndex, source, bodyStart, rangeEnd);
+        }
+        continue;
+      }
+      if (t.kind === 'tplHead') {
+        k = Math.min(rangeEnd, findTemplateEnd(tokens, matchIndex, k) + 1);
+        continue;
+      }
+      if (t.kind === 'punct' && t.text === '{') {
+        const close = matchIndex[k]!;
+        if (close > k && close < rangeEnd) {
+          if (!t.isJsxExprOpen && !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget)) {
+            hoistVarDeclarationsInFunction(k + 1, close, fnFrame);
+          }
+          k = close + 1;
+          continue;
+        }
+      }
+      if (
+        t.kind === 'ident' &&
+        t.text === 'var' &&
+        (k === rangeStart ||
+          (tokens[k - 1]!.text !== '.' && tokens[k - 1]!.text !== 'as' &&
+            tokens[k - 1]!.text !== '<')) &&
+        tokens[k + 1]?.text !== ':'
+      ) {
+        let cur = k + 1;
+        while (cur < rangeEnd) {
+          const target = tokens[cur];
+          if (!target) break;
+          if (target.kind === 'ident') {
+            ensureBoundDynamic(target.text, fnFrame);
+            cur++;
+            if (cur < rangeEnd && tokens[cur]!.text === '!') cur++;
+            if (cur < rangeEnd && tokens[cur]!.text === ':') {
+              cur = skipTypeExpr(
+                tokens,
+                matchIndex,
+                source,
+                cur + 1,
+                rangeEnd,
+                new Set(['=', ',', ';']),
+              );
+            }
+            if (cur < rangeEnd && tokens[cur]!.text === '=') {
+              cur = findInitializerEnd(tokens, matchIndex, source, cur + 1, rangeEnd);
+            }
+          } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
+            const close = matchIndex[cur]!;
+            if (close > cur && close < rangeEnd) {
+              scratchDecls.length = 0;
+              collectPatternIdentifiersAndDefaults(cur, close + 1, scratchDecls, fnFrame);
+              cur = close + 1;
+              if (cur < rangeEnd && tokens[cur]!.text === ':') {
+                cur = skipTypeExpr(
+                  tokens,
+                  matchIndex,
+                  source,
+                  cur + 1,
+                  rangeEnd,
+                  new Set(['=', ',', ';']),
+                );
+              }
+              if (cur < rangeEnd && tokens[cur]!.text === '=') {
+                cur = findInitializerEnd(tokens, matchIndex, source, cur + 1, rangeEnd);
+              }
+            } else {
+              break;
+            }
+          } else {
+            break;
+          }
+          if (cur < rangeEnd && tokens[cur]!.text === ',') {
+            cur++;
+            continue;
+          }
+          break;
+        }
+        k = cur < rangeEnd && tokens[cur]!.text === ';' ? cur + 1 : cur;
+        continue;
+      }
+      k++;
+    }
+  };
+
+  /**
+   * Pre-collect direct bindings for a lexical scope `[rangeStart, rangeEnd)` (depth 0 only),
+   * hoisting `var` declarations into function scope and running monotone fixed-point propagation
+   * across declarations and reassignments (including nested control-flow blocks, `catch`, `for`,
+   * and nested function/arrow closures).
+   *
+   * Returns the shallowest enclosing scope depth mutated below the current frame (or `Infinity`).
+   */
+  const precollectScopeBindings = (rangeStart: number, rangeEnd: number): number => {
+    const ownDepth = scopes.length - 1;
+    const ownFrame = scopes[ownDepth]!;
+    if (ownFrame.kind === 'function') {
+      hoistVarDeclarationsInFunction(rangeStart, rangeEnd, ownFrame);
+    }
+
     const precollectedDecls: PrecollectedDecl[] = [];
 
     let i = rangeStart;
@@ -2511,7 +2886,7 @@ function analyzeSourceSegment(
               tokens[j]!.text !== 'as' &&
               tokens[j + 1]?.text !== 'as'
             ) {
-              bindDynamic(tokens[j]!.text);
+              ensureBoundDynamic(tokens[j]!.text, ownFrame);
             }
           }
           i = stmtEnd;
@@ -2565,7 +2940,7 @@ function analyzeSourceSegment(
         let cur = i + 1;
         if (tokens[cur]?.text === '*') cur++;
         if (tokens[cur]?.kind === 'ident') {
-          bindDynamic(tokens[cur]!.text);
+          ensureBoundDynamic(tokens[cur]!.text, ownFrame);
           cur++;
         }
         if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, rangeEnd, matchIndex);
@@ -2595,7 +2970,8 @@ function analyzeSourceSegment(
         (tok.text === 'const' || tok.text === 'let' || tok.text === 'var') &&
         (i === rangeStart ||
           (tokens[i - 1]!.text !== 'as' && tokens[i - 1]!.text !== '.' &&
-            tokens[i - 1]!.text !== '<'))
+            tokens[i - 1]!.text !== '<')) &&
+        tokens[i + 1]?.text !== ':'
       ) {
         if (
           tok.text === 'const' && tokens[i + 1]?.kind === 'ident' && tokens[i + 1]!.text === 'enum'
@@ -2610,7 +2986,11 @@ function analyzeSourceSegment(
           if (!target) break;
           if (target.kind === 'ident') {
             const varName = target.text;
-            bindDynamic(varName);
+            if (declKind !== 'var') {
+              ensureBoundDynamic(varName, ownFrame);
+            } else {
+              ensureBoundDynamic(varName, currentFunctionScope());
+            }
             cur++;
             if (cur < rangeEnd && tokens[cur]!.text === '!') cur++;
             if (cur < rangeEnd && tokens[cur]!.text === ':') {
@@ -2626,18 +3006,30 @@ function analyzeSourceSegment(
             if (cur < rangeEnd && tokens[cur]!.text === '=') {
               const initStart = cur + 1;
               const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, rangeEnd);
-              precollectedDecls.push({
-                name: varName,
-                initStart,
-                initEnd,
-                allowExact: declKind === 'const',
-              });
+              if (declKind !== 'var') {
+                precollectedDecls.push({
+                  name: varName,
+                  initStart,
+                  initEnd,
+                  allowExact: declKind === 'const',
+                });
+              }
               cur = initEnd;
             }
           } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
             const close = matchIndex[cur]!;
             if (close > cur && close < rangeEnd) {
-              collectPatternIdentifiersAndDefaults(cur, close + 1, precollectedDecls);
+              if (declKind !== 'var') {
+                collectPatternIdentifiersAndDefaults(cur, close + 1, precollectedDecls, ownFrame);
+              } else {
+                const ignoredDefaults: PrecollectedDecl[] = [];
+                collectPatternIdentifiersAndDefaults(
+                  cur,
+                  close + 1,
+                  ignoredDefaults,
+                  currentFunctionScope(),
+                );
+              }
               cur = close + 1;
               if (cur < rangeEnd && tokens[cur]!.text === ':') {
                 cur = skipTypeExpr(
@@ -2671,7 +3063,8 @@ function analyzeSourceSegment(
       i++;
     }
 
-    const resolvePrecollectedDecls = (): void => {
+    const resolvePrecollectedDecls = (): number => {
+      let shallowest = Infinity;
       for (const decl of precollectedDecls) {
         const exact = decl.allowExact
           ? evalStaticStringExpr(
@@ -2694,104 +3087,28 @@ function analyzeSourceSegment(
           resolveCandidates,
           fromInterpolation,
         );
-        if (exact !== undefined || candidates.length > 0) {
-          bindStaticConst(
-            decl.name,
-            exact?.value,
-            candidates.map((c) => c.value),
-          );
-        }
+        const mutated = mergeDeclaredBinding(
+          decl.name,
+          exact?.value,
+          candidates.map((c) => c.value),
+          decl.allowExact,
+        );
+        if (mutated < shallowest) shallowest = mutated;
       }
+      return shallowest;
     };
 
-    // Pass 1 & 2: resolve direct declarations first so `const` exact values are intact.
-    resolvePrecollectedDecls();
-    resolvePrecollectedDecls();
-
-    // Pass 3: walk reassignments (`=`, `??=`, `||=`) in this block and nested control-flow blocks,
-    // skipping variable declarations (never reassignments) and pushing a temporary scope for each
-    // nested `{ ... }` block so block-local constants (e.g. `if (!v) { const fb = '0.0.10'; v = fb; }`)
-    // resolve in their own block without leaking out or breaking local shadows.
-    const resolveAssignmentsInBlock = (bStart: number, bEnd: number): void => {
+    // Walk reassignments (`=`, `??=`, `||=`) and `var` initializers in this block and nested
+    // control-flow blocks, `catch` clauses, `for` loops, and closures while keeping lexical
+    // scope ownership accurate (`let`/`const`/`catch` stay block-scoped, `var` stays function-scoped).
+    const resolveAssignmentsInBlock = (bStart: number, bEnd: number): number => {
+      let shallowest = Infinity;
+      const recordMutation = (depth: number): void => {
+        if (depth < shallowest) shallowest = depth;
+      };
       let k = bStart;
       while (k < bEnd) {
         const t = tokens[k]!;
-        if (t.kind === 'ident' && (t.text === 'function' || t.text === 'class')) {
-          let cur = k + 1;
-          while (cur < bEnd && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') cur++;
-          if (cur < bEnd && tokens[cur]!.text === '{') {
-            const close = matchIndex[cur]!;
-            k = close > cur ? close + 1 : cur + 1;
-            continue;
-          }
-          k = cur + 1;
-          continue;
-        }
-        if (
-          t.kind === 'ident' &&
-          (t.text === 'const' || t.text === 'let' || t.text === 'var') &&
-          (k === bStart ||
-            (tokens[k - 1]!.text !== 'as' && tokens[k - 1]!.text !== '.' &&
-              tokens[k - 1]!.text !== '<'))
-        ) {
-          if (
-            t.text === 'const' && tokens[k + 1]?.kind === 'ident' && tokens[k + 1]!.text === 'enum'
-          ) {
-            k++;
-            continue;
-          }
-          let cur = k + 1;
-          while (cur < bEnd) {
-            const target = tokens[cur];
-            if (!target) break;
-            if (target.kind === 'ident') {
-              cur++;
-              if (cur < bEnd && tokens[cur]!.text === '!') cur++;
-              if (cur < bEnd && tokens[cur]!.text === ':') {
-                cur = skipTypeExpr(
-                  tokens,
-                  matchIndex,
-                  source,
-                  cur + 1,
-                  bEnd,
-                  new Set(['=', ',', ';']),
-                );
-              }
-              if (cur < bEnd && tokens[cur]!.text === '=') {
-                cur = findInitializerEnd(tokens, matchIndex, source, cur + 1, bEnd);
-              }
-            } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
-              const close = matchIndex[cur]!;
-              if (close > cur && close < bEnd) {
-                cur = close + 1;
-                if (cur < bEnd && tokens[cur]!.text === ':') {
-                  cur = skipTypeExpr(
-                    tokens,
-                    matchIndex,
-                    source,
-                    cur + 1,
-                    bEnd,
-                    new Set(['=', ',', ';']),
-                  );
-                }
-                if (cur < bEnd && tokens[cur]!.text === '=') {
-                  cur = findInitializerEnd(tokens, matchIndex, source, cur + 1, bEnd);
-                }
-              } else {
-                break;
-              }
-            } else {
-              break;
-            }
-            if (cur < bEnd && tokens[cur]!.text === ',') {
-              cur++;
-              continue;
-            }
-            break;
-          }
-          k = cur < bEnd && tokens[cur]!.text === ';' ? cur + 1 : cur;
-          continue;
-        }
         if (
           t.kind === 'ident' &&
           (t.text === 'declare' || t.text === 'interface' || t.text === 'type' ||
@@ -2835,32 +3152,287 @@ function analyzeSourceSegment(
             }
           }
         }
+        if (
+          t.kind === 'ident' &&
+          (t.text === 'const' || t.text === 'let' || t.text === 'var') &&
+          (k === bStart ||
+            (tokens[k - 1]!.text !== 'as' && tokens[k - 1]!.text !== '.' &&
+              tokens[k - 1]!.text !== '<')) &&
+          tokens[k + 1]?.text !== ':'
+        ) {
+          if (
+            t.text === 'const' && tokens[k + 1]?.kind === 'ident' && tokens[k + 1]!.text === 'enum'
+          ) {
+            k++;
+            continue;
+          }
+          const declKind = t.text;
+          let cur = k + 1;
+          while (cur < bEnd) {
+            const target = tokens[cur];
+            if (!target) break;
+            if (target.kind === 'ident') {
+              const varName = target.text;
+              cur++;
+              if (cur < bEnd && tokens[cur]!.text === '!') cur++;
+              if (cur < bEnd && tokens[cur]!.text === ':') {
+                cur = skipTypeExpr(
+                  tokens,
+                  matchIndex,
+                  source,
+                  cur + 1,
+                  bEnd,
+                  new Set(['=', ',', ';']),
+                );
+              }
+              if (cur < bEnd && tokens[cur]!.text === '=') {
+                const initStart = cur + 1;
+                const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, bEnd);
+                if (declKind === 'var') {
+                  ensureBoundDynamic(varName, currentFunctionScope());
+                  const candidates = evalStaticStringCandidates(
+                    tokens,
+                    matchIndex,
+                    source,
+                    initStart,
+                    initEnd,
+                    resolveConst,
+                    resolveCandidates,
+                    fromInterpolation,
+                  );
+                  recordMutation(
+                    mergeAssignedCandidates(varName, candidates.map((c) => c.value)),
+                  );
+                }
+                recordMutation(resolveAssignmentsInBlock(initStart, initEnd));
+                cur = initEnd;
+              }
+            } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
+              const close = matchIndex[cur]!;
+              if (close > cur && close < bEnd) {
+                if (declKind === 'var') {
+                  const varDefaults: PrecollectedDecl[] = [];
+                  collectPatternIdentifiersAndDefaults(
+                    cur,
+                    close + 1,
+                    varDefaults,
+                    currentFunctionScope(),
+                  );
+                  for (const def of varDefaults) {
+                    const candidates = evalStaticStringCandidates(
+                      tokens,
+                      matchIndex,
+                      source,
+                      def.initStart,
+                      def.initEnd,
+                      resolveConst,
+                      resolveCandidates,
+                      fromInterpolation,
+                    );
+                    recordMutation(
+                      mergeAssignedCandidates(def.name, candidates.map((c) => c.value)),
+                    );
+                  }
+                }
+                cur = close + 1;
+                if (cur < bEnd && tokens[cur]!.text === ':') {
+                  cur = skipTypeExpr(
+                    tokens,
+                    matchIndex,
+                    source,
+                    cur + 1,
+                    bEnd,
+                    new Set(['=', ',', ';']),
+                  );
+                }
+                if (cur < bEnd && tokens[cur]!.text === '=') {
+                  const initStart = cur + 1;
+                  const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, bEnd);
+                  recordMutation(resolveAssignmentsInBlock(initStart, initEnd));
+                  cur = initEnd;
+                }
+              } else {
+                break;
+              }
+            } else {
+              break;
+            }
+            if (cur < bEnd && tokens[cur]!.text === ',') {
+              cur++;
+              continue;
+            }
+            break;
+          }
+          k = cur < bEnd && tokens[cur]!.text === ';' ? cur + 1 : cur;
+          continue;
+        }
+        if (
+          t.kind === 'ident' &&
+          t.text === 'function' &&
+          (k === bStart || tokens[k - 1]!.text !== '.')
+        ) {
+          let cur = k + 1;
+          if (tokens[cur]?.text === '*') cur++;
+          if (tokens[cur]?.kind === 'ident') cur++;
+          if (tokens[cur]?.text === '<') cur = skipBalancedAngles(tokens, cur, bEnd, matchIndex);
+          if (cur < bEnd && tokens[cur]!.text === '(') {
+            const closeParen = matchIndex[cur]!;
+            if (closeParen > cur && closeParen < bEnd) {
+              let bodyStart = closeParen + 1;
+              if (bodyStart < bEnd && tokens[bodyStart]!.text === ':') {
+                bodyStart = skipReturnTypeBeforeBody(
+                  tokens,
+                  matchIndex,
+                  source,
+                  bodyStart + 1,
+                  bEnd,
+                );
+              }
+              if (bodyStart < bEnd && tokens[bodyStart]!.text === '{') {
+                const bodyClose = matchIndex[bodyStart]!;
+                if (bodyClose > bodyStart && bodyClose < bEnd) {
+                  pushScope('function');
+                  prebindParamList(cur, closeParen);
+                  recordMutation(precollectScopeBindings(bodyStart + 1, bodyClose));
+                  popScope();
+                  k = bodyClose + 1;
+                  continue;
+                }
+              }
+              k = bodyStart < bEnd && tokens[bodyStart]!.text === ';' ? bodyStart + 1 : bodyStart;
+              continue;
+            }
+          }
+        }
+        if (
+          t.kind === 'ident' && t.text === 'class' &&
+          (k === bStart || tokens[k - 1]!.text !== '.')
+        ) {
+          let cur = k + 1;
+          while (cur < bEnd && tokens[cur]!.text !== '{' && tokens[cur]!.text !== ';') {
+            if (tokens[cur]!.text === '<') {
+              cur = skipBalancedAngles(tokens, cur, bEnd, matchIndex);
+              continue;
+            }
+            cur++;
+          }
+          if (cur < bEnd && tokens[cur]!.text === '{') {
+            const close = matchIndex[cur]!;
+            k = close > cur ? close + 1 : cur + 1;
+            continue;
+          }
+          k = cur + 1;
+          continue;
+        }
+        if (
+          t.kind === 'ident' && t.text === 'catch' &&
+          (k === bStart || tokens[k - 1]!.text !== '.')
+        ) {
+          let cur = k + 1;
+          let openParen = -1;
+          let closeParen = -1;
+          if (cur < bEnd && tokens[cur]!.text === '(') {
+            openParen = cur;
+            closeParen = matchIndex[cur]!;
+            if (closeParen > cur && closeParen < bEnd) cur = closeParen + 1;
+          }
+          if (cur < bEnd && tokens[cur]!.text === '{') {
+            const bodyClose = matchIndex[cur]!;
+            if (bodyClose > cur && bodyClose < bEnd) {
+              pushScope('block');
+              if (openParen >= 0 && closeParen > openParen) {
+                prebindParamList(openParen, closeParen);
+              }
+              recordMutation(precollectScopeBindings(cur + 1, bodyClose));
+              popScope();
+              k = bodyClose + 1;
+              continue;
+            }
+          }
+        }
+        if (
+          t.kind === 'ident' && t.text === 'for' &&
+          (k === bStart || tokens[k - 1]!.text !== '.')
+        ) {
+          let cur = k + 1;
+          if (tokens[cur]?.kind === 'ident' && tokens[cur]!.text === 'await') cur++;
+          if (cur < bEnd && tokens[cur]!.text === '(') {
+            const closeParen = matchIndex[cur]!;
+            if (closeParen > cur && closeParen < bEnd) {
+              const afterParen = closeParen + 1;
+              pushScope('block');
+              const forDepth = scopes.length - 1;
+              const headerMut = precollectScopeBindings(cur + 1, closeParen);
+              if (headerMut < forDepth) recordMutation(headerMut);
+              if (afterParen < bEnd && tokens[afterParen]!.text === '{') {
+                const bodyClose = matchIndex[afterParen]!;
+                if (bodyClose > afterParen && bodyClose < bEnd) {
+                  pushScope('block');
+                  const bodyMut = precollectScopeBindings(afterParen + 1, bodyClose);
+                  popScope();
+                  if (bodyMut < forDepth) recordMutation(bodyMut);
+                  popScope();
+                  k = bodyClose + 1;
+                  continue;
+                }
+              }
+              const stmtEnd = findStatementEnd(tokens, matchIndex, source, afterParen, bEnd);
+              const bodyMut = resolveAssignmentsInBlock(afterParen, stmtEnd);
+              if (bodyMut < forDepth) recordMutation(bodyMut);
+              popScope();
+              k = stmtEnd;
+              continue;
+            }
+          }
+        }
         if (t.kind === 'punct' && t.text === '(') {
           const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, k, bEnd);
           if (arrowIdx >= 0) {
+            const closeParen = matchIndex[k]!;
             const bodyStart = arrowIdx + 1;
+            pushScope('function');
+            const fnDepth = scopes.length - 1;
+            prebindParamList(k, closeParen);
             if (bodyStart < bEnd && tokens[bodyStart]!.text === '{') {
               const close = matchIndex[bodyStart]!;
-              k = close > bodyStart ? close + 1 : bodyStart + 1;
-            } else {
-              k = findInitializerEnd(tokens, matchIndex, source, bodyStart, bEnd);
+              if (close > bodyStart && close < bEnd) {
+                const bodyMut = precollectScopeBindings(bodyStart + 1, close);
+                if (bodyMut < fnDepth) recordMutation(bodyMut);
+                popScope();
+                k = close + 1;
+                continue;
+              }
             }
+            const exprEnd = findInitializerEnd(tokens, matchIndex, source, bodyStart, bEnd);
+            const exprMut = resolveAssignmentsInBlock(bodyStart, exprEnd);
+            if (exprMut < fnDepth) recordMutation(exprMut);
+            popScope();
+            k = exprEnd;
             continue;
           }
-          const close = matchIndex[k]!;
-          if (close > k && close < bEnd) {
-            k = close + 1;
-            continue;
-          }
+          k++;
+          continue;
         }
         if (t.kind === 'ident' && k + 1 < bEnd && tokens[k + 1]!.text === '=>') {
           const bodyStart = k + 2;
+          pushScope('function');
+          const fnDepth = scopes.length - 1;
+          bindDynamic(t.text);
           if (bodyStart < bEnd && tokens[bodyStart]!.text === '{') {
             const close = matchIndex[bodyStart]!;
-            k = close > bodyStart ? close + 1 : bodyStart + 1;
-          } else {
-            k = findInitializerEnd(tokens, matchIndex, source, bodyStart, bEnd);
+            if (close > bodyStart && close < bEnd) {
+              const bodyMut = precollectScopeBindings(bodyStart + 1, close);
+              if (bodyMut < fnDepth) recordMutation(bodyMut);
+              popScope();
+              k = close + 1;
+              continue;
+            }
           }
+          const exprEnd = findInitializerEnd(tokens, matchIndex, source, bodyStart, bEnd);
+          const exprMut = resolveAssignmentsInBlock(bodyStart, exprEnd);
+          if (exprMut < fnDepth) recordMutation(exprMut);
+          popScope();
+          k = exprEnd;
           continue;
         }
         if (t.kind === 'tplHead') {
@@ -2871,9 +3443,32 @@ function analyzeSourceSegment(
           const close = matchIndex[k]!;
           if (close > k && close < bEnd) {
             if (!t.isJsxExprOpen && !isObjectLiteralOpen(tokens, k, prefixCastStartByTarget)) {
-              pushScope();
-              precollectScopeBindings(k + 1, close);
+              pushScope('block');
+              recordMutation(precollectScopeBindings(k + 1, close));
               popScope();
+            } else if (
+              !t.isJsxExprOpen &&
+              close + 1 < bEnd &&
+              tokens[close + 1]!.kind === 'punct' &&
+              tokens[close + 1]!.text === '='
+            ) {
+              const assignDefaults: PrecollectedDecl[] = [];
+              collectPatternIdentifiersAndDefaults(k, close + 1, assignDefaults, null);
+              for (const def of assignDefaults) {
+                const candidates = evalStaticStringCandidates(
+                  tokens,
+                  matchIndex,
+                  source,
+                  def.initStart,
+                  def.initEnd,
+                  resolveConst,
+                  resolveCandidates,
+                  fromInterpolation,
+                );
+                recordMutation(
+                  mergeAssignedCandidates(def.name, candidates.map((c) => c.value)),
+                );
+              }
             }
             k = close + 1;
             continue;
@@ -2900,22 +3495,64 @@ function analyzeSourceSegment(
             resolveCandidates,
             fromInterpolation,
           );
-          mergeAssignedCandidates(t.text, candidates.map((c) => c.value));
+          recordMutation(mergeAssignedCandidates(t.text, candidates.map((c) => c.value)));
+          recordMutation(resolveAssignmentsInBlock(rhsStart, rhsEnd));
           k = rhsEnd;
           continue;
         }
         k++;
       }
+      return shallowest;
     };
-    resolveAssignmentsInBlock(rangeStart, rangeEnd);
 
-    // Final pass: refresh any declarations that depend on variables updated by later assignments.
-    resolvePrecollectedDecls();
+    let shallowestOverall = Infinity;
+    for (let pass = 0; pass < 4; pass++) {
+      const declMut = resolvePrecollectedDecls();
+      if (declMut < shallowestOverall) shallowestOverall = declMut;
+      if (declMut === Infinity) break;
+    }
+    for (let iter = 0; iter < 6; iter++) {
+      const assignMut = resolveAssignmentsInBlock(rangeStart, rangeEnd);
+      if (assignMut < shallowestOverall) shallowestOverall = assignMut;
+      if (assignMut === Infinity) break;
+      for (let pass = 0; pass < 4; pass++) {
+        const declMut = resolvePrecollectedDecls();
+        if (declMut < shallowestOverall) shallowestOverall = declMut;
+        if (declMut === Infinity) break;
+      }
+    }
+    return shallowestOverall < ownDepth ? shallowestOverall : Infinity;
   };
   precollectScopeBindings(0, tokens.length);
 
   /** Bind all variable identifiers declared in a destructuring/parameter pattern, walking default expressions. */
-  const bindPatternAndWalkDefaults = (start: number, end: number): void => {
+  const bindPatternAndWalkDefaults = (
+    start: number,
+    end: number,
+    declKind: 'param' | 'const' | 'let' | 'var' = 'param',
+  ): void => {
+    const bindOrPreserve = (bindingName: string, defaultCandidates?: readonly string[]): void => {
+      if (declKind === 'param') {
+        if (defaultCandidates && defaultCandidates.length > 0) {
+          bindStaticConst(bindingName, undefined, defaultCandidates);
+        } else {
+          bindDynamic(bindingName);
+        }
+        return;
+      }
+      if (declKind === 'var') {
+        ensureBoundDynamic(bindingName, currentFunctionScope());
+        if (defaultCandidates && defaultCandidates.length > 0) {
+          mergeAssignedCandidates(bindingName, defaultCandidates);
+        }
+        return;
+      }
+      ensureBoundDynamic(bindingName);
+      if (defaultCandidates && defaultCandidates.length > 0) {
+        mergeDeclaredBinding(bindingName, undefined, defaultCandidates, false);
+      }
+    };
+
     let i = start;
     while (i < end) {
       const tok = tokens[i]!;
@@ -2945,10 +3582,20 @@ function analyzeSourceSegment(
               if (cur < itemEnd) {
                 let p = cur;
                 if (tokens[p]!.text === '...') p++;
-                if (tokens[p]?.kind === 'ident' || tokens[p]?.kind === 'string') {
+                if (tokens[p]?.text === '[') {
+                  const closeBracket = matchIndex[p]!;
+                  if (
+                    closeBracket > p &&
+                    closeBracket < itemEnd &&
+                    tokens[closeBracket + 1]?.text === ':'
+                  ) {
+                    walkRange(p + 1, closeBracket);
+                    bindPatternAndWalkDefaults(closeBracket + 2, itemEnd, declKind);
+                  }
+                } else if (tokens[p]?.kind === 'ident' || tokens[p]?.kind === 'string') {
                   if (tokens[p + 1]?.text === ':') {
                     // `{ key: localBinding = defaultVal }`
-                    bindPatternAndWalkDefaults(p + 2, itemEnd);
+                    bindPatternAndWalkDefaults(p + 2, itemEnd, declKind);
                   } else {
                     if (tokens[p]!.kind === 'ident') {
                       const bindingName = tokens[p]!.text;
@@ -2963,13 +3610,12 @@ function analyzeSourceSegment(
                           resolveCandidates,
                           fromInterpolation,
                         );
-                        bindStaticConst(
+                        bindOrPreserve(
                           bindingName,
-                          undefined,
                           defaultCandidates.map((c) => c.value),
                         );
                       } else {
-                        bindDynamic(bindingName);
+                        bindOrPreserve(bindingName);
                       }
                     }
                     if (tokens[p + 1]?.text === '=') {
@@ -2990,7 +3636,7 @@ function analyzeSourceSegment(
                 close,
                 new Set([',']),
               );
-              if (cur < itemEnd) bindPatternAndWalkDefaults(cur, itemEnd);
+              if (cur < itemEnd) bindPatternAndWalkDefaults(cur, itemEnd, declKind);
               cur = itemEnd + 1;
             }
           }
@@ -3024,15 +3670,14 @@ function analyzeSourceSegment(
             resolveCandidates,
             fromInterpolation,
           );
-          bindStaticConst(
+          bindOrPreserve(
             bindingName,
-            undefined,
             defaultCandidates.map((c) => c.value),
           );
           walkRange(i + 1, end);
           return;
         }
-        bindDynamic(bindingName);
+        bindOrPreserve(bindingName);
         continue;
       }
       i++;
@@ -3093,17 +3738,18 @@ function analyzeSourceSegment(
           tokens[closeBracket + 1]?.kind === 'punct' &&
           tokens[closeBracket + 1]?.text === ':'
         ) {
-          const parsedKey = evalStaticStringExpr(
+          const parsedKeys = evalStaticStringCandidates(
             tokens,
             matchIndex,
             source,
             cur + 1,
             closeBracket,
             resolveConst,
+            resolveCandidates,
             fromInterpolation,
           );
           const valStart = closeBracket + 2;
-          if (parsedKey && valStart < entryEnd) {
+          if (parsedKeys.length > 0 && valStart < entryEnd) {
             const candidates = evalStaticStringCandidates(
               tokens,
               matchIndex,
@@ -3114,7 +3760,9 @@ function analyzeSourceSegment(
               resolveCandidates,
               fromInterpolation,
             );
-            properties.push({ key: parsedKey.value, candidates });
+            for (const keyName of new Set(parsedKeys.map((k) => k.value))) {
+              properties.push({ key: keyName, candidates });
+            }
           }
           walkRange(cur + 1, closeBracket);
           if (valStart < entryEnd) walkRange(valStart, entryEnd);
@@ -3163,7 +3811,7 @@ function analyzeSourceSegment(
           if (tokens[bodyOpen]?.text === '{') {
             const bodyClose = matchIndex[bodyOpen]!;
             if (bodyClose > bodyOpen && bodyClose < entryEnd) {
-              pushScope();
+              pushScope('function');
               bindFunctionParams(afterMethodName, closeParen);
               precollectScopeBindings(bodyOpen + 1, bodyClose);
               walkRange(bodyOpen + 1, bodyClose);
@@ -3519,7 +4167,8 @@ function analyzeSourceSegment(
         (tok.text === 'const' || tok.text === 'let' || tok.text === 'var') &&
         (i === start ||
           (tokens[i - 1]!.text !== 'as' && tokens[i - 1]!.text !== '.' &&
-            tokens[i - 1]!.text !== '<'))
+            tokens[i - 1]!.text !== '<')) &&
+        tokens[i + 1]?.text !== ':'
       ) {
         if (
           tok.text === 'const' && tokens[i + 1]?.kind === 'ident' && tokens[i + 1]!.text === 'enum'
@@ -3527,7 +4176,7 @@ function analyzeSourceSegment(
           i++;
           continue;
         }
-        const declKind = tok.text;
+        const declKind = tok.text as 'const' | 'let' | 'var';
         let cur = i + 1;
         while (cur < end) {
           const target = tokens[cur];
@@ -3550,6 +4199,7 @@ function analyzeSourceSegment(
               const initStart = cur + 1;
               const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, end);
               if (declKind === 'const') {
+                ensureBoundDynamic(varName);
                 const exact = evalStaticStringExpr(
                   tokens,
                   matchIndex,
@@ -3569,12 +4219,14 @@ function analyzeSourceSegment(
                   resolveCandidates,
                   fromInterpolation,
                 );
-                bindStaticConst(
+                mergeDeclaredBinding(
                   varName,
                   exact?.value,
                   candidates.map((c) => c.value),
+                  true,
                 );
-              } else {
+              } else if (declKind === 'var') {
+                ensureBoundDynamic(varName, currentFunctionScope());
                 const candidates = evalStaticStringCandidates(
                   tokens,
                   matchIndex,
@@ -3585,20 +4237,36 @@ function analyzeSourceSegment(
                   resolveCandidates,
                   fromInterpolation,
                 );
-                if (!scopes[scopes.length - 1]!.has(varName)) {
-                  bindDynamic(varName);
-                }
                 mergeAssignedCandidates(varName, candidates.map((c) => c.value));
+              } else {
+                ensureBoundDynamic(varName);
+                const candidates = evalStaticStringCandidates(
+                  tokens,
+                  matchIndex,
+                  source,
+                  initStart,
+                  initEnd,
+                  resolveConst,
+                  resolveCandidates,
+                  fromInterpolation,
+                );
+                mergeAssignedCandidates(
+                  varName,
+                  candidates.map((c) => c.value),
+                  scopes.length - 1,
+                );
               }
               walkRange(initStart, initEnd);
               cur = initEnd;
-            } else if (!scopes[scopes.length - 1]!.has(varName)) {
-              bindDynamic(varName);
+            } else if (declKind === 'var') {
+              ensureBoundDynamic(varName, currentFunctionScope());
+            } else {
+              ensureBoundDynamic(varName);
             }
           } else if (target.kind === 'punct' && (target.text === '{' || target.text === '[')) {
             const close = matchIndex[cur]!;
             if (close > cur && close < end) {
-              bindPatternAndWalkDefaults(cur, close + 1);
+              bindPatternAndWalkDefaults(cur, close + 1, declKind);
               cur = close + 1;
               if (cur < end && tokens[cur]!.text === ':') {
                 cur = skipTypeExpr(
@@ -3685,7 +4353,7 @@ function analyzeSourceSegment(
             if (bodyStart < end && tokens[bodyStart]!.text === '{') {
               const bodyClose = matchIndex[bodyStart]!;
               if (bodyClose > bodyStart && bodyClose < end) {
-                pushScope();
+                pushScope('function');
                 bindFunctionParams(cur, closeParen);
                 precollectScopeBindings(bodyStart + 1, bodyClose);
                 walkRange(bodyStart + 1, bodyClose);
@@ -3715,7 +4383,7 @@ function analyzeSourceSegment(
         if (cur < end && tokens[cur]!.text === '{') {
           const bodyClose = matchIndex[cur]!;
           if (bodyClose > cur && bodyClose < end) {
-            pushScope();
+            pushScope('block');
             if (openParen >= 0 && closeParen > openParen) {
               bindFunctionParams(openParen, closeParen);
             }
@@ -3741,15 +4409,26 @@ function analyzeSourceSegment(
             if (afterParen < end && tokens[afterParen]!.text === '{') {
               const bodyClose = matchIndex[afterParen]!;
               if (bodyClose > afterParen && bodyClose < end) {
-                pushScope();
+                pushScope('block');
+                precollectScopeBindings(cur + 1, closeParen);
                 walkRange(cur + 1, closeParen);
+                pushScope('block');
                 precollectScopeBindings(afterParen + 1, bodyClose);
                 walkRange(afterParen + 1, bodyClose);
+                popScope();
                 popScope();
                 i = bodyClose + 1;
                 continue;
               }
             }
+            const stmtEnd = findStatementEnd(tokens, matchIndex, source, afterParen, end);
+            pushScope('block');
+            precollectScopeBindings(cur + 1, closeParen);
+            walkRange(cur + 1, closeParen);
+            walkRange(afterParen, stmtEnd);
+            popScope();
+            i = stmtEnd;
+            continue;
           }
         }
       }
@@ -3759,7 +4438,7 @@ function analyzeSourceSegment(
         const arrowIdx = findArrowAfterParen(tokens, matchIndex, source, i, end);
         if (arrowIdx >= 0) {
           const closeParen = matchIndex[i]!;
-          pushScope();
+          pushScope('function');
           bindFunctionParams(i, closeParen);
           const bodyStart = arrowIdx + 1;
           if (bodyStart < end && tokens[bodyStart]!.text === '{') {
@@ -3782,7 +4461,7 @@ function analyzeSourceSegment(
 
       // 11. Single-parameter arrow function `ident => ...`.
       if (tok.kind === 'ident' && i + 1 < end && tokens[i + 1]!.text === '=>') {
-        pushScope();
+        pushScope('function');
         bindDynamic(tok.text);
         const bodyStart = i + 2;
         if (bodyStart < end && tokens[bodyStart]!.text === '{') {
@@ -3817,7 +4496,7 @@ function analyzeSourceSegment(
         if (cur < end && tokens[cur]!.text === '{') {
           const bodyClose = matchIndex[cur]!;
           if (bodyClose > cur && bodyClose < end) {
-            pushScope();
+            pushScope('block');
             walkRange(cur + 1, bodyClose, true);
             popScope();
             i = bodyClose + 1;
@@ -3860,7 +4539,7 @@ function analyzeSourceSegment(
             ) {
               const bodyClose = matchIndex[bodyStart]!;
               if (bodyClose > bodyStart && bodyClose < end) {
-                pushScope();
+                pushScope('function');
                 bindFunctionParams(afterName, closeParen);
                 precollectScopeBindings(bodyStart + 1, bodyClose);
                 walkRange(bodyStart + 1, bodyClose);
@@ -3941,16 +4620,25 @@ function analyzeSourceSegment(
         continue;
       }
 
-      // 15. Braces `{ ... }`: JSX expression wrapper, runtime object literal, or statement block.
+      // 15. Braces `{ ... }`: JSX expression wrapper, runtime object literal, destructuring
+      // assignment target `({ ... } = expr)`, or statement block.
       if (tok.kind === 'punct' && tok.text === '{') {
         const close = matchIndex[i]!;
         if (close > i && close < end) {
           if (tok.isJsxExprOpen) {
             walkRange(i + 1, close);
           } else if (isObjectLiteralOpen(tokens, i, prefixCastStartByTarget)) {
-            inspectObjectLiteral(i, close);
+            if (
+              close + 1 < end &&
+              tokens[close + 1]!.kind === 'punct' &&
+              tokens[close + 1]!.text === '='
+            ) {
+              walkRange(i + 1, close);
+            } else {
+              inspectObjectLiteral(i, close);
+            }
           } else {
-            pushScope();
+            pushScope('block');
             precollectScopeBindings(i + 1, close);
             walkRange(i + 1, close);
             popScope();
