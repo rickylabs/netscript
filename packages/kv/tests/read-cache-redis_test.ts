@@ -202,6 +202,8 @@ Deno.test({
         value: 'before',
       });
       assert(events.includes('queued') && !events.includes('repaired'));
+      const detached = events.filter((event) => event === 'evictionError').length;
+      assert(detached >= 3, 'the disconnect must leave several detached waiters');
       resume.resolve();
       assertEquals((await deadline(shared, 3000)).hit, false);
       await deadline(repaired.promise, 4000);
@@ -212,10 +214,13 @@ Deno.test({
         value: 'after',
       });
       assertEquals(connections, 2, 'one dropped connection and one shared reconnect');
-      assertEquals(
-        commands.match(/\r\n\$3\r\ndel\r\n/gi)?.length,
-        1,
-        'detached waiters cannot dispatch',
+      // A live attempt whose reply misses its deadline retries the idempotent delete.
+      // Only attempts that failed after the reconnect may add one.
+      const late = events.filter((event) => event === 'evictionError').length - detached;
+      const deletes = commands.match(/\r\n\$3\r\ndel\r\n/gi)?.length ?? 0;
+      assert(
+        deletes >= 1 && deletes <= 1 + late,
+        `detached waiters cannot dispatch: ${deletes} deletes, ${late} late, ${detached} detached`,
       );
       assertEquals(events.filter((event) => event === 'repaired').length, 1);
       console.log({ inlineMs: elapsed, repairMs: recovered, connections, events });

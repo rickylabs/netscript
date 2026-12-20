@@ -8,6 +8,7 @@
 import { dirname, join } from '@std/path';
 import { SCAFFOLD_DIRS } from '../../constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../constants/scaffold/scaffold-files.ts';
+import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
 import type { DbEngineChoice } from '../../domain/db-engine.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
@@ -40,10 +41,10 @@ export async function assertNativeDenoAppHost(
   if (await fs.exists(legacyPackageJson)) {
     throw new ScaffoldValidationError(
       `Legacy Node.js Aspire AppHost detected (${SCAFFOLD_DIRS.ASPIRE_TS}/${SCAFFOLD_FILES.PACKAGE_JSON}). ` +
-        `Aspire 17.0.0 uses a native Deno AppHost (${SCAFFOLD_DIRS.ASPIRE_TS}/${SCAFFOLD_FILES.DENO_JSON}). ` +
+        `Aspire 17 uses a native Deno AppHost (${SCAFFOLD_DIRS.ASPIRE_TS}/${SCAFFOLD_FILES.DENO_JSON}). ` +
         `Migrate before mutating this workspace: remove aspire/package.json, aspire/tsconfig.apphost.json, ` +
         `and aspire/node_modules/, create aspire/deno.json, add "./aspire" to root deno.json "workspace" ` +
-        `and "sloppy-imports" to "unstable", update aspire/aspire.config.json to 17.0.0, then run ` +
+        `and "sloppy-imports" to "unstable", update aspire/aspire.config.json to ${SCAFFOLD_VERSIONS.ASPIRE_SDK}, then run ` +
         `"aspire restore" and "netscript generate aspire". ` +
         `See docs/site/orchestration-runtime/how-to/upgrade-aspire-17.md.`,
       { projectRoot, legacyPackageJson },

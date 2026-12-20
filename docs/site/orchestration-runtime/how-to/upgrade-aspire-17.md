@@ -1,26 +1,26 @@
 ---
 layout: layouts/base.vto
 title: Upgrade to Aspire 17
-description: Migrate an existing NetScript workspace from a Node.js Aspire AppHost to Aspire 17.0.0 and native Deno execution.
+description: Migrate an existing NetScript workspace from a Node.js Aspire AppHost to Aspire 17.0.2 and native Deno execution.
 templateEngine: [vento, md]
 order: 110
 ---
 
 # Upgrade to Aspire 17
 
-NetScript `0.0.10` upgrades orchestration to **Aspire `17.0.0`** with a native Deno TypeScript
+NetScript `0.0.12` runs on **Aspire `17.0.2`**. Since `0.0.10` it uses a native Deno TypeScript
 AppHost (`aspire/deno.json`) and first-party Deno hosting (`builder.addDenoApp` via
 `Aspire.Hosting.JavaScript`). Existing workspaces scaffolded with a legacy Node.js
 `aspire/package.json` AppHost fail closed before any CLI mutation until migrated.
 
-## 1. Install Aspire CLI `17.0.0` and NetScript `0.0.10`
+## 1. Install Aspire CLI `17.0.2` and NetScript `0.0.12`
 
 Install or update the pinned Aspire CLI and NetScript CLI, and confirm the toolchain is healthy:
 
 ```bash
-dotnet tool update -g Aspire.Cli --version 17.0.0
+dotnet tool update -g Aspire.Cli --version 17.0.2
 # or, for a fresh install:
-dotnet tool install -g Aspire.Cli --version 17.0.0
+dotnet tool install -g Aspire.Cli --version 17.0.2
 
 deno install --global --allow-all --force --name netscript jsr:@netscript/cli{{ releaseSpecifier }}
 
@@ -29,7 +29,7 @@ aspire doctor --non-interactive --nologo
 ```
 
 If you manage toolchains with `mise`, update the `aspire` entry in your local `.mise.toml` to
-`"17.0.0"` or point `NETSCRIPT_ASPIRE_CLI` at your pinned binary.
+`"17.0.2"` or point `NETSCRIPT_ASPIRE_CLI` at your pinned binary.
 
 ## 2. Migrate a legacy Node.js `aspire/package.json` workspace
 
@@ -65,18 +65,18 @@ Create `aspire/deno.json` (include `"pg"` when using a container PostgreSQL data
 }
 ```
 
-Update `aspire/aspire.config.json` to target the Aspire `17.0.0` SDK and integration packages
+Update `aspire/aspire.config.json` to target the Aspire `17.0.2` SDK and integration packages
 (`netscript generate aspire` regenerates `apphost.mts` and `.helpers/*`, whereas
 `aspire/aspire.config.json` holds your SDK and NuGet pins):
 
-- Set `"sdk.version"` to `"17.0.0"` (replacing the prior SDK pin), preserving your existing `"profiles"` block.
-- Add `"Aspire.Hosting.JavaScript": "17.0.0"` under `"packages"` (required for first-party
+- Set `"sdk.version"` to `"17.0.2"` (replacing the prior SDK pin), preserving your existing `"profiles"` block.
+- Add `"Aspire.Hosting.JavaScript": "17.0.2"` under `"packages"` (required for first-party
   `addDenoApp`).
 - Bump any configured database integrations (`"Aspire.Hosting.PostgreSQL"`,
-  `"Aspire.Hosting.MySql"`, `"Aspire.Hosting.SqlServer"`) to `"17.0.0"` and set
-  `"Aspire.Hosting.Browsers"` to `"17.0.0-preview.1.26567.5"`.
+  `"Aspire.Hosting.MySql"`, `"Aspire.Hosting.SqlServer"`) to `"17.0.2"` and set
+  `"Aspire.Hosting.Browsers"` to `"17.0.2-preview.1.26615.6"`.
 - Remove retired `"Aspire.Hosting.Redis"` or `"Aspire.Hosting.Garnet"` entries from `"packages"`
-  (NetScript `0.0.10` models caches with core SDK primitives).
+  (NetScript models caches with core SDK primitives).
 
 Example updated `aspire/aspire.config.json` (include only the database package matching your
 workspace):
@@ -88,16 +88,16 @@ workspace):
     "language": "typescript/nodejs"
   },
   "sdk": {
-    "version": "17.0.0"
+    "version": "17.0.2"
   },
   "packages": {
-    "Aspire.Hosting.JavaScript": "17.0.0",
-    "Aspire.Hosting.Browsers": "17.0.0-preview.1.26567.5"
+    "Aspire.Hosting.JavaScript": "17.0.2",
+    "Aspire.Hosting.Browsers": "17.0.2-preview.1.26615.6"
   }
 }
 ```
 
-Then regenerate the AppHost helpers and restore the Aspire 17.0.0 SDK modules:
+Then regenerate the AppHost helpers and restore the Aspire 17.0.2 SDK modules:
 
 ```bash
 netscript generate aspire
@@ -127,9 +127,28 @@ const args = (await isFile(nativeConfig))
   ];
 ```
 
-## 3. Preserve pre-existing container SQL Server passwords
+## 3. Move from Aspire `17.0.0` to `17.0.2`
 
-Aspire 17.0.0 NetScript workspaces generate complexity-safe passwords for container databases and
+Skip this step if you came from a Node.js AppHost. In `aspire/aspire.config.json`, set
+`"sdk.version"` and the `"Aspire.Hosting.*"` packages to the versions shown above. Install the
+matching CLI, then run `aspire restore` inside `aspire/`. The generated SDK modules are the same in
+both versions, so your AppHost code does not change.
+
+Two upstream changes deserve a look:
+
+- **Dashboard image.** Docker Compose and Kubernetes output now uses
+  `mcr.microsoft.com/aspire/dashboard`. Version `17.0.0` wrote the nightly repository
+  `mcr.microsoft.com/aspire/nightly/dashboard`. Files you generated earlier keep the nightly
+  image until you publish again or edit the reference.
+- **Dashboard telemetry.** When the dashboard reports an error to Microsoft, the report now includes
+  the exception message and stack trace besides the exception type. These can contain resource names
+  and workspace paths. To turn the reports off, set `ASPIRE_DASHBOARD_TELEMETRY_OPTOUT=true` for
+  the dashboard process. `ASPIRE_CLI_TELEMETRY_OPTOUT=true` does the same for the CLI. Neither
+  setting affects the OpenTelemetry data your own services send.
+
+## 4. Preserve pre-existing container SQL Server passwords
+
+NetScript workspaces on Aspire 17 generate complexity-safe passwords for container databases and
 persist them atomically under `.data/aspire-secrets/<name>.password`. If you have an existing SQL
 Server data volume initialized with a previous password, hand that password off before your first
 `aspire start` using either method:
@@ -142,7 +161,7 @@ Server data volume initialized with a previous password, hand that password off 
 3. **Reset local dev volume:** remove the old local dev container volume if you do not need its
    data, letting Aspire initialize a fresh database with a newly generated secret.
 
-## 4. Verify the upgraded workspace
+## 5. Verify the upgraded workspace
 
 Confirm generated surfaces, type checking, and isolated runtime startup:
 

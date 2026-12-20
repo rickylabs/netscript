@@ -157,6 +157,10 @@ export function generateRegisterBackground(options: RegisterBackgroundOptions): 
     lines.push(
       `    await ${id}.withEnvironment('NETSCRIPT_PLUGIN_SERVICE_BOOTSTRAP_MODULE', ${id}_bootstrapModule);`,
     );
+    if (watchMode) {
+      lines.push(`    // Lets the child end the Deno watcher when Aspire stops it.`);
+      lines.push(`    await ${id}.withEnvironment('NETSCRIPT_WATCH_MODE', 'true');`);
+    }
     if (isTriggersBackgroundResource(name, entrypoint)) {
       lines.push(
         `    const ${id}_triggerRegistryModule = new URL('../../.netscript/generated/plugin-triggers/triggers.registry.ts', import.meta.url).href;`,
