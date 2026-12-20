@@ -187,7 +187,7 @@ test('code: the copied text has the code alone', async ({ page }) => {
   expect(await copiedFrom(page, blockWith(page, 'curl -X POST'))).toBe(
     'MEMBERS=http://localhost:58804   # your port differs\n' +
       'curl -X POST $MEMBERS/api/members/invitations \\\n' +
-      "  -H 'content-type: application/json' -d '{\"email\":\"maya@acme.example\"}'",
+      '  -H \'content-type: application/json\' -d \'{"email":"maya@acme.example"}\'',
   );
   expect(await copiedFrom(page, blockWith(page, 'generate plugins')))
     .toBe('netscript generate plugins');
@@ -202,22 +202,25 @@ test('code: the copied text has the code alone', async ({ page }) => {
   expect(wrong).not.toContain('TS2345');
 });
 
-test('code: without a script every file, version and example is readable', async ({ browser }, info) => {
-  const context = await browser.newContext({
-    baseURL: SITE,
-    javaScriptEnabled: false,
-    viewport: info.project.use.viewport,
-  });
-  try {
-    const page = await context.newPage();
-    await page.goto(PAGE);
-    await expect(page.locator('.code-block button:visible')).toHaveCount(0);
-    await expect(page.locator('.code-block pre:not(:visible)')).toHaveCount(0);
-    for (const text of ['With an email', 'Without', 'email.ts', 'TS2345']) {
-      const shown = page.locator('.code-block').getByText(text).filter({ visible: true });
-      await expect(shown.first(), text).toBeVisible();
+test(
+  'code: without a script every file, version and example is readable',
+  async ({ browser }, info) => {
+    const context = await browser.newContext({
+      baseURL: SITE,
+      javaScriptEnabled: false,
+      viewport: info.project.use.viewport,
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto(PAGE);
+      await expect(page.locator('.code-block button:visible')).toHaveCount(0);
+      await expect(page.locator('.code-block pre:not(:visible)')).toHaveCount(0);
+      for (const text of ['With an email', 'Without', 'email.ts', 'TS2345']) {
+        const shown = page.locator('.code-block').getByText(text).filter({ visible: true });
+        await expect(shown.first(), text).toBeVisible();
+      }
+    } finally {
+      await context.close();
     }
-  } finally {
-    await context.close();
-  }
-});
+  },
+);
