@@ -1,11 +1,17 @@
 # Lane Policy — Generated Routing Summary
 
-Generated summary of the `routing` section in [`harness.config.json`](../../../harness.config.json) (inspect with `deno task harness:config`; validate with `deno task harness:config:validate`). Change `harness.config.json` first and refresh the block below so `routing-policy-doc-parity_test.ts` stays green; multi-agent evaluation and handoff process lives in Harness (`rickylabs/harness`, pinned in `.github/toolchain.env`).
+Generated summary of the `routing` section in [`harness.config.json`](../../../harness.config.json)
+(inspect with `deno task harness:config`; validate with `deno task harness:config:validate`). Change
+`harness.config.json` first and refresh the block below so `routing-policy-doc-parity_test.ts` stays
+green; multi-agent evaluation and handoff process lives in Harness (`rickylabs/harness`, pinned in
+`.github/toolchain.env`).
 
 <!-- generated-routing-summary:start -->
 
 **Roles** (ordered chains; unavailable models are skipped)
 
+- `docs_reader`: Docs_answer (`claude-sonnet-4-6`).
+- `docs_judge`: Astra (`gpt-6.3-astra`).
 - `builder`: Neon (`gemini-4-neon`, only while on pace), then Opus (latest `claude-opus-*`), then
   Sol (latest `gpt-*-sol`).
 - `complex_builder`: Opus (latest `claude-opus-*`), then Neon (`gemini-4-neon`), then Sol (latest
