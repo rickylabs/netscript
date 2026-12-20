@@ -5,26 +5,18 @@
  * W3C propagation for NetScript services. It is adapted from `@hono/otel` 1.4.1
  * (MIT; see THIRD_PARTY_NOTICES.md) because the upstream package reads Hono 4's
  * route helper with its own Hono copy, which cannot read Hono 5 request
- * context. NetScript resolves the route through the active Hono version's
- * public helper when available and falls back to Hono 4's request getters.
+ * context. The service and this adapter use the same pinned Hono release.
  *
  * @module
  */
 
 import {
-  type Attributes,
   context as otelContext,
-  type Exception,
-  type MeterProvider,
   metrics,
   propagation,
-  type Span,
   SpanKind,
   SpanStatusCode,
-  type TimeInput,
   trace,
-  type Tracer,
-  type TracerProvider,
   ValueType,
 } from '@opentelemetry/api';
 import {
@@ -41,44 +33,43 @@ import {
 } from '@opentelemetry/semantic-conventions';
 import { METRIC_HTTP_SERVER_ACTIVE_REQUESTS } from '@opentelemetry/semantic-conventions/incubating';
 import type { Context as HonoContext } from 'hono';
-import { routePath as hono5RoutePath } from 'hono/route';
+import { routePath } from 'hono/route';
 import {
   hasActiveGlobalMeterProvider,
   hasActiveGlobalTracerProvider,
 } from '../adapters/otel/tracer-state.ts';
-import { claimNativeServer, compactHttpConfig } from './compact-http.ts';
+import type {
+  Attributes,
+  Context,
+  SpanOptions,
+  SpanStatus,
+  TimeInput,
+} from '../application/mod.ts';
+import type { Counter, Histogram, MetricInstrumentOptions } from '../ports/mod.ts';
+import { claimNativeServer } from './compact-http.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
 
-const HONO_INSTRUMENTATION_SCOPE: { readonly name: string; readonly version: string } = {
-  name: '@netscript/telemetry',
-  version: '1.0.0',
-};
+const SCOPE = '@netscript/telemetry';
 
-interface NormalizedHonoInstrumentationConfig extends HonoTracingMiddlewareOptions {
-  readonly requestHeaderSet: ReadonlySet<string>;
-  readonly responseHeaderSet: ReadonlySet<string>;
-}
-
-/** Structural Hono request surface shared by Hono 4 and Hono 5 contexts. */
-export interface HonoRequestLike {
-  readonly raw: Request;
-  readonly url: string;
-  readonly method: string;
-  readonly path?: string;
-  header(): Record<string, string>;
-  header(name: string): string | undefined;
-}
-
-/** Structural Hono context surface shared by Hono 4 and Hono 5 contexts. */
-export interface HonoContextLike {
-  readonly req: HonoRequestLike;
-  readonly res: Response;
-  readonly error?: unknown;
+/** Operations used by the HTTP adapter on an active server span. */
+export interface HonoTracingSpan {
+  /** Add a header or a response status. */
+  setAttribute(name: string, value: string | number): void;
+  /** Add service and request attributes. */
+  setAttributes(attributes: Attributes): void;
+  /** Mark a failed request. */
+  setStatus(status: SpanStatus): void;
+  /** Record a failure in verbose mode. */
+  recordException(error: Error | string): void;
+  /** Apply the resolved operation name. */
+  updateName(name: string): void;
+  /** Finish a span created by this middleware. */
+  end(time?: TimeInput): void;
 }
 
 /** Middleware returned by {@linkcode createHonoTracingMiddleware}. */
 export type HonoTracingMiddleware = (
-  context: HonoContextLike,
+  context: HonoContext,
   next: () => Promise<void>,
 ) => Promise<Response | void>;
 
@@ -97,33 +88,44 @@ export interface HonoTracingMiddlewareOptions {
    * @default "" (no prefix)
    */
   readonly attributePrefix?: string;
-  readonly tracerProvider?: TracerProvider;
-  readonly meterProvider?: MeterProvider;
-  readonly tracer?: Tracer;
-  readonly captureRequestHeaders?: string[];
-  readonly captureResponseHeaders?: string[];
-  readonly captureActiveRequests?: boolean;
-  readonly getTime?: () => TimeInput;
-  readonly disableTracing?: boolean;
-  readonly spanNameFactory?: (c: HonoContext) => string;
-  readonly getRoute?: (c: HonoContext) => string | undefined;
-  readonly getUrlFull?: (c: HonoContext) => string | undefined;
-  readonly serviceVersion?: string;
-}
-
-function normalizeConfig(
-  config: HonoTracingMiddlewareOptions,
-): NormalizedHonoInstrumentationConfig {
-  const requestHeaders = [...(config.captureRequestHeaders ?? [])];
-  const responseHeaders = [...(config.captureResponseHeaders ?? [])];
-  return {
-    ...config,
-    captureActiveRequests: config.captureActiveRequests ?? true,
-    captureRequestHeaders: requestHeaders,
-    captureResponseHeaders: responseHeaders,
-    requestHeaderSet: new Set(requestHeaders.map((name) => name.toLowerCase())),
-    responseHeaderSet: new Set(responseHeaders.map((name) => name.toLowerCase())),
+  /** Provider for HTTP spans when no tracer is supplied. */
+  readonly tracerProvider?: {
+    getTracer(name: string): NonNullable<HonoTracingMiddlewareOptions['tracer']>;
   };
+  /** Provider for HTTP request metrics. */
+  readonly meterProvider?: {
+    getMeter(name: string): {
+      createHistogram(name: string, options?: MetricInstrumentOptions): Histogram;
+      createUpDownCounter(name: string, options?: MetricInstrumentOptions): Counter;
+    };
+  };
+  /** Explicit tracer. Takes precedence over the tracer provider. */
+  readonly tracer?: {
+    startActiveSpan<T>(
+      name: string,
+      options: SpanOptions,
+      parent: Context,
+      run: (span: HonoTracingSpan) => T,
+    ): T;
+  };
+  /** Request header names to record on the span. Defaults to none. */
+  readonly captureRequestHeaders?: string[];
+  /** Response header names to record on the span. Defaults to none. */
+  readonly captureResponseHeaders?: string[];
+  /** Track the number of requests in progress. Defaults to true. */
+  readonly captureActiveRequests?: boolean;
+  /** Clock for span start and end times. */
+  readonly getTime?: () => TimeInput;
+  /** Skip HTTP spans while keeping request metrics. */
+  readonly disableTracing?: boolean;
+  /** Choose a span name from the current Hono context. */
+  readonly spanNameFactory?: (c: HonoContext) => string;
+  /** Override the matched route used for span and metric attributes. */
+  readonly getRoute?: (c: HonoContext) => string | undefined;
+  /** Choose the URL recorded in verbose mode. Compact mode always redacts it. */
+  readonly getUrlFull?: (c: HonoContext) => string | undefined;
+  /** Version to include in HTTP telemetry. */
+  readonly serviceVersion?: string;
 }
 
 function errorTypeOf(error: unknown): string {
@@ -132,34 +134,167 @@ function errorTypeOf(error: unknown): string {
     : ERROR_TYPE_VALUE_OTHER;
 }
 
-function toException(error: unknown): Exception {
-  if (error instanceof Error || typeof error === 'string') return error;
-  if (typeof error === 'object' && error !== null) return error as Exception;
-  return String(error);
-}
-
-function errorMessage(error: unknown): string | undefined {
-  if (error === undefined) return undefined;
-  const exception = toException(error);
-  if (typeof exception === 'string') return exception;
-  return typeof exception.message === 'string' ? exception.message : undefined;
-}
-
-function resolveTracer(config: NormalizedHonoInstrumentationConfig): Tracer | undefined {
-  if (config.tracer) return config.tracer;
-  const provider = config.tracerProvider ?? trace.getTracerProvider();
-  return provider.getTracer(HONO_INSTRUMENTATION_SCOPE.name, HONO_INSTRUMENTATION_SCOPE.version);
-}
-
-function getMeter(config: NormalizedHonoInstrumentationConfig) {
-  return (config.meterProvider ?? metrics.getMeterProvider()).getMeter(
-    HONO_INSTRUMENTATION_SCOPE.name,
-    HONO_INSTRUMENTATION_SCOPE.version,
+/**
+ * Create HTTP tracing middleware for the Hono release used by the service.
+ *
+ * @param options - NetScript service name plus transparent Hono instrumentation options.
+ * @returns A Hono middleware handler.
+ *
+ * @example
+ * ```ts
+ * import type { Hono } from "hono";
+ * import { createHonoTracingMiddleware } from "@netscript/telemetry/hono";
+ *
+ * declare const app: Hono;
+ *
+ * app.use("*", createHonoTracingMiddleware({ serviceName: "users" }));
+ * ```
+ */
+export function createHonoTracingMiddleware(
+  options: HonoTracingMiddlewareOptions,
+): HonoTracingMiddleware {
+  const { attributePrefix = '', serviceName, traceDetail } = options;
+  const compact = traceDetail === 'compact';
+  const hasExplicitTracer = options.tracerProvider !== undefined || options.tracer !== undefined;
+  const requestHeaders = new Set(options.captureRequestHeaders?.map((name) => name.toLowerCase()));
+  const responseHeaders = new Set(
+    options.captureResponseHeaders?.map((name) => name.toLowerCase()),
   );
+  let instruments: ReturnType<typeof createInstruments> | undefined;
+
+  return (context, next) => {
+    const enabled = isTelemetryEnabled();
+    const tracing = !options.disableTracing &&
+      (hasExplicitTracer || enabled || hasActiveGlobalTracerProvider());
+    const metering = options.meterProvider || enabled || hasActiveGlobalMeterProvider();
+    if (!tracing && !metering) return next();
+
+    const reuse = compact && tracing && !hasExplicitTracer
+      ? claimNativeServer(context.req.raw)
+      : undefined;
+    const method = context.req.method;
+    const route = resolveValue((c) => routePath(c, -1), context, '');
+    const attrs: Attributes = {
+      [ATTR_HTTP_REQUEST_METHOD]: method,
+      [ATTR_SERVICE_NAME]: serviceName,
+      [ATTR_SERVICE_VERSION]: options.serviceVersion,
+    };
+    const meter = metering ? instruments ??= createInstruments(options) : undefined;
+    const name = () => resolveValue(options.spanNameFactory, context, method + ' ' + route);
+
+    const dispatch = async (server?: HonoTracingSpan, owned = false): Promise<void> => {
+      const started = performance.now();
+      meter?.active?.add(1, attrs);
+      let escaped = true;
+      let failure: unknown;
+      try {
+        server?.setAttributes({
+          [attributePrefix + 'netscript.http.service']: serviceName,
+          [attributePrefix + 'netscript.http.method']: method,
+          [attributePrefix + 'rpc.service']: serviceName,
+        });
+        await next();
+        escaped = false;
+        failure = context.error;
+      } catch (error) {
+        failure = error;
+        throw error;
+      } finally {
+        meter?.active?.add(-1, attrs);
+        const status = escaped ? undefined : context.res.status;
+        const failed = status === undefined || status >= 500;
+        const finalRoute = resolveValue(options.getRoute, context, route);
+        const result: Attributes = { [ATTR_HTTP_ROUTE]: finalRoute };
+        if (status !== undefined) {
+          result[ATTR_HTTP_RESPONSE_STATUS_CODE] = status;
+          server?.setAttribute(attributePrefix + 'netscript.http.status_code', status);
+        }
+        if (failed) {
+          result[ATTR_ERROR_TYPE] = escaped || failure !== undefined
+            ? errorTypeOf(failure)
+            : String(status);
+          server?.setStatus(
+            compact ? { code: SpanStatusCode.ERROR } : {
+              code: SpanStatusCode.ERROR,
+              message: failure instanceof Error
+                ? failure.message
+                : typeof failure === 'string'
+                ? failure
+                : undefined,
+            },
+          );
+          if (!compact && failure !== undefined) {
+            server?.recordException(failure instanceof Error ? failure : String(failure));
+          }
+        }
+        if (owned && server) {
+          server.setAttributes(result);
+          server.updateName(name());
+          if (!escaped) {
+            for (const key of responseHeaders) {
+              const value = context.res.headers.get(key);
+              if (value !== null) server.setAttribute(ATTR_HTTP_RESPONSE_HEADER(key), value);
+            }
+          }
+        }
+        meter?.duration.record((performance.now() - started) / 1000, { ...attrs, ...result });
+      }
+    };
+
+    // Never finish a Deno-owned span or enrich an unrelated active span.
+    if (!tracing || reuse === 'unmanaged') return dispatch();
+    if (reuse) return dispatch(reuse);
+
+    const tracer: NonNullable<HonoTracingMiddlewareOptions['tracer']> = options.tracer ??
+      (options.tracerProvider ?? trace.getTracerProvider()).getTracer(SCOPE);
+    const headers = context.req.header();
+    const parent = propagation.extract(otelContext.active(), headers);
+    return tracer.startActiveSpan(
+      name(),
+      {
+        kind: SpanKind.SERVER,
+        startTime: options.getTime?.(),
+        attributes: {
+          ...attrs,
+          [ATTR_URL_FULL]: compact
+            ? '[redacted]'
+            : resolveValue(options.getUrlFull, context, context.req.url),
+          [ATTR_HTTP_ROUTE]: route,
+        },
+      },
+      parent,
+      async (span) => {
+        try {
+          for (const key of requestHeaders) {
+            const value = headers[key];
+            if (value !== undefined) span.setAttribute(ATTR_HTTP_REQUEST_HEADER(key), value);
+          }
+          await dispatch(span, true);
+        } finally {
+          span.end(options.getTime?.());
+        }
+      },
+    );
+  };
 }
 
-function createRequestDurationTracker(config: NormalizedHonoInstrumentationConfig) {
-  const histogram = getMeter(config).createHistogram('http.server.request.duration', {
+function resolveValue(
+  resolver: ((context: HonoContext) => string | undefined) | undefined,
+  context: HonoContext,
+  fallback: string,
+): string {
+  try {
+    const value = resolver?.(context);
+    return typeof value === 'string' && value.length > 0 ? value : fallback;
+  } catch {
+    // A failed custom resolver must not interrupt request handling.
+    return fallback;
+  }
+}
+
+function createInstruments(options: HonoTracingMiddlewareOptions) {
+  const meter = (options.meterProvider ?? metrics.getMeterProvider()).getMeter(SCOPE);
+  const durationOptions = {
     description: 'Duration of HTTP requests in seconds',
     unit: 's',
     valueType: ValueType.DOUBLE,
@@ -181,290 +316,13 @@ function createRequestDurationTracker(config: NormalizedHonoInstrumentationConfi
         10,
       ],
     },
-  });
-  return {
-    record(duration: number, attrs: Attributes): void {
-      histogram.record(duration, attrs);
-    },
   };
-}
-
-function createActiveRequestsTracker(config: NormalizedHonoInstrumentationConfig) {
-  const counter = getMeter(config).createUpDownCounter(METRIC_HTTP_SERVER_ACTIVE_REQUESTS, {
-    description: 'Number of active (in-flight) HTTP server requests',
-    unit: '{request}',
-    valueType: ValueType.DOUBLE,
-  });
-  return {
-    increment(attrs: Attributes): void {
-      counter.add(1.0, attrs);
-    },
-    decrement(attrs: Attributes): void {
-      counter.add(-1.0, attrs);
-    },
-  };
-}
-
-/**
- * Resolve the matched route pattern in both Hono 4 and Hono 5.
- *
- * Hono 5 removed `c.req.routePath` and `c.req.matchedRoutes` in favor of
- * `routePath(c, -1)` from `hono/route`; that helper uses a package-private
- * match-result symbol from Hono 5, so calling it with a Hono 4 context throws
- * and falls back to Hono 4's `c.req` getters.
- */
-function resolvedRoutePath(context: HonoContextLike): string {
-  try {
-    const path = hono5RoutePath(context as unknown as HonoContext, -1);
-    if (typeof path === 'string' && path.length > 0) return path;
-  } catch {
-    // Hono 4 contexts do not carry Hono 5's match-result symbol.
-  }
-  const req = context.req as unknown as {
-    readonly routePath?: unknown;
-    readonly matchedRoutes?: ReadonlyArray<{ readonly path?: string }>;
-  };
-  try {
-    if (typeof req.routePath === 'string' && req.routePath.length > 0) return req.routePath;
-  } catch {
-    // Ignore request getter errors from custom context wrappers.
-  }
-  try {
-    const routes = req.matchedRoutes;
-    if (Array.isArray(routes)) {
-      const last = routes.at(-1)?.path;
-      if (typeof last === 'string' && last.length > 0) return last;
-    }
-  } catch {
-    // Ignore request getter errors from custom context wrappers.
-  }
-  return '';
-}
-
-function createHttpInstrumentationMiddleware(
-  userConfig: HonoTracingMiddlewareOptions,
-): HonoTracingMiddleware {
-  const config = normalizeConfig(userConfig);
-  const tracer = config.disableTracing ? undefined : resolveTracer(config);
-
-  const spanName = (c: HonoContextLike): string => {
-    if (config.spanNameFactory) {
-      return config.spanNameFactory(c as unknown as HonoContext);
-    }
-    return `${c.req.method} ${resolvedRoutePath(c)}`;
-  };
-  const urlFull = (c: HonoContextLike): string => {
-    if (config.getUrlFull) {
-      try {
-        const resolved = config.getUrlFull(c as unknown as HonoContext);
-        if (typeof resolved === 'string' && resolved.length > 0) return resolved;
-      } catch {
-        // Ignore user resolver failures and fall back to the raw URL.
-      }
-    }
-    return c.req.url;
-  };
-
-  const activeReqs = config.captureActiveRequests ? createActiveRequestsTracker(config) : undefined;
-  const requestDuration = createRequestDurationTracker(config);
-
-  return async (c, next): Promise<Response | void> => {
-    const parent = propagation.extract(otelContext.active(), c.req.header());
-    const method = c.req.method;
-    const stableAttrs: Attributes = {
-      [ATTR_HTTP_REQUEST_METHOD]: method,
-      [ATTR_SERVICE_NAME]: config.serviceName,
-      [ATTR_SERVICE_VERSION]: config.serviceVersion,
-    };
-
-    activeReqs?.increment(stableAttrs);
-    const monotonicStartTime = performance.now();
-
-    const deferredRequestHeaderAttributes: Record<string, string> = {};
-    for (const [rawName, value] of Object.entries(c.req.header())) {
-      const name = rawName.toLowerCase();
-      if (config.requestHeaderSet.has(name)) {
-        deferredRequestHeaderAttributes[ATTR_HTTP_REQUEST_HEADER(name)] = value;
-      }
-    }
-
-    const contextError = (): unknown => c.error;
-
-    const finalize = (span: Span | undefined, error: unknown, escaped: boolean): void => {
-      const status = escaped ? undefined : c.res.status;
-      const failed = status === undefined || status >= 500;
-      let errorType: string | undefined;
-      if (failed) {
-        errorType = status === undefined || error !== undefined
-          ? errorTypeOf(error)
-          : String(status);
-      }
-
-      try {
-        if (span) {
-          if (status !== undefined) {
-            for (const [name, value] of c.res.headers.entries()) {
-              const lower = name.toLowerCase();
-              if (config.responseHeaderSet.has(lower)) {
-                span.setAttribute(ATTR_HTTP_RESPONSE_HEADER(lower), value);
-              }
-            }
-            span.setAttribute(ATTR_HTTP_RESPONSE_STATUS_CODE, status);
-          }
-          if (errorType !== undefined) span.setAttribute(ATTR_ERROR_TYPE, errorType);
-          if (failed) {
-            if (status === undefined || error !== undefined) {
-              try {
-                span.recordException(toException(error));
-              } catch {
-                // Ignore errors when recording exceptions.
-              }
-            }
-            span.setStatus({
-              code: SpanStatusCode.ERROR,
-              message: errorMessage(error),
-            });
-          }
-        }
-      } finally {
-        activeReqs?.decrement(stableAttrs);
-        let finalRoute = resolvedRoutePath(c);
-        if (config.getRoute) {
-          try {
-            const resolved = config.getRoute(c as unknown as HonoContext);
-            if (typeof resolved === 'string' && resolved.length > 0) finalRoute = resolved;
-          } catch {
-            // Ignore user resolver failures and keep the matched route pattern.
-          }
-        }
-        span?.setAttribute(ATTR_HTTP_ROUTE, finalRoute);
-        span?.updateName(spanName(c));
-        const duration = (performance.now() - monotonicStartTime) / 1000;
-        requestDuration.record(duration, {
-          ...stableAttrs,
-          [ATTR_HTTP_ROUTE]: finalRoute,
-          ...(status !== undefined && { [ATTR_HTTP_RESPONSE_STATUS_CODE]: status }),
-          ...(errorType !== undefined && { [ATTR_ERROR_TYPE]: errorType }),
-        });
-      }
-    };
-
-    if (!tracer) {
-      try {
-        await next();
-        finalize(undefined, contextError(), false);
-      } catch (error) {
-        finalize(undefined, error, true);
-        throw error;
-      }
-      return;
-    }
-
-    return await tracer.startActiveSpan(
-      spanName(c),
-      {
-        kind: SpanKind.SERVER,
-        startTime: config.getTime?.(),
-        attributes: {
-          ...stableAttrs,
-          [ATTR_URL_FULL]: urlFull(c),
-          [ATTR_HTTP_ROUTE]: resolvedRoutePath(c),
-        },
-      },
-      parent,
-      async (span) => {
-        try {
-          for (const [key, value] of Object.entries(deferredRequestHeaderAttributes)) {
-            span.setAttribute(key, value);
-          }
-          await next();
-          finalize(span, contextError(), false);
-        } catch (error) {
-          finalize(span, error, true);
-          throw error;
-        } finally {
-          span.end(config.getTime?.());
-        }
-      },
-    );
-  };
-}
-
-/**
- * Create Hono HTTP tracing middleware compatible with Hono 4 and Hono 5.
- *
- * @param options - NetScript service name plus transparent Hono instrumentation options.
- * @returns A Hono middleware handler.
- *
- * @example
- * ```ts
- * import type { Hono } from "hono";
- * import { createHonoTracingMiddleware } from "@netscript/telemetry/hono";
- *
- * declare const app: Hono;
- *
- * app.use("*", createHonoTracingMiddleware({ serviceName: "users" }));
- * ```
- */
-export function createHonoTracingMiddleware(
-  options: HonoTracingMiddlewareOptions,
-): HonoTracingMiddleware {
-  const { attributePrefix = '', serviceName, traceDetail, ...upstreamConfig } = options;
-  const compact = traceDetail === 'compact';
-  const hasExplicitTracer = upstreamConfig.tracerProvider !== undefined ||
-    upstreamConfig.tracer !== undefined;
-  const hasExplicitMeter = upstreamConfig.meterProvider !== undefined;
-  let metricsOnly: HonoTracingMiddleware | undefined;
-  let middleware: HonoTracingMiddleware | undefined;
-  const ensureMiddleware = (): HonoTracingMiddleware => {
-    middleware ??= createHttpInstrumentationMiddleware({
-      ...upstreamConfig,
-      ...(compact && upstreamConfig.disableTracing !== true && compactHttpConfig(upstreamConfig)),
-      serviceName,
+  const duration = meter.createHistogram('http.server.request.duration', durationOptions);
+  const active = options.captureActiveRequests === false
+    ? undefined
+    : meter.createUpDownCounter(METRIC_HTTP_SERVER_ACTIVE_REQUESTS, {
+      description: 'Number of active HTTP server requests',
+      unit: '{request}',
     });
-    return middleware;
-  };
-
-  return (context, next) => {
-    const telemetryEnabled = isTelemetryEnabled();
-    const tracingActive = upstreamConfig.disableTracing !== true &&
-      (hasExplicitTracer || telemetryEnabled || hasActiveGlobalTracerProvider());
-    const metricsActive = hasExplicitMeter || telemetryEnabled || hasActiveGlobalMeterProvider();
-    if (!tracingActive && !metricsActive) {
-      return next();
-    }
-
-    const reuse = compact && tracingActive && !hasExplicitTracer
-      ? claimNativeServer(context.req.raw)
-      : undefined;
-    const activeMiddleware = reuse
-      ? metricsOnly ??= createHttpInstrumentationMiddleware({
-        ...upstreamConfig,
-        serviceName,
-        disableTracing: true,
-      })
-      : ensureMiddleware();
-    return activeMiddleware(context, async () => {
-      const server = !tracingActive || reuse === 'unmanaged'
-        ? undefined
-        : reuse ?? trace.getActiveSpan();
-      server?.setAttributes({
-        [`${attributePrefix}netscript.http.service`]: serviceName,
-        [`${attributePrefix}netscript.http.method`]: context.req.method,
-        [`${attributePrefix}rpc.service`]: serviceName,
-      });
-
-      try {
-        await next();
-      } catch (error) {
-        if (compact) server?.setStatus({ code: SpanStatusCode.ERROR });
-        throw error;
-      } finally {
-        if (compact && server && context.res.status >= 500) {
-          server.setStatus({ code: SpanStatusCode.ERROR });
-        }
-        server?.setAttribute(`${attributePrefix}netscript.http.status_code`, context.res.status);
-      }
-    });
-  };
+  return { duration, active };
 }

@@ -29,8 +29,8 @@ for diagnostics and agent tooling.
 - **Fan-in span links** — `createFanInLinks` turns upstream `traceparent` / `tracestate` headers
   into span links, so many producer traces link into one consumer span instead of being re-parented.
 - **First-party integrations** — `./orpc` ships a `TracingPlugin` backed by the upstream
-  `@orpc/otel` instrumentation; `./hono` carries a Hono 4/5-compatible OpenTelemetry middleware and layers
-  NetScript service naming on top; `./instrumentation` covers queue, worker, scheduler, and job
+  `@orpc/otel` instrumentation. `./hono` records the service name and matched route on HTTP
+  spans. `./instrumentation` covers queue, worker, scheduler, and job
   execution plus worker metrics.
 - **Query read model** — `./query` publishes the `TelemetryQueryPort` contract, Standard Schema
   query-filter validators, and the Aspire-backed reader (`createAspireTelemetryQuery`), so tools can
@@ -207,7 +207,7 @@ Stale background completion may use one captured-context `cache.write` follow-up
 | `./instrumentation` | Queue/worker/scheduler/job instrumentation + metrics    |
 | `./registry`        | Instrumentation registry facade                         |
 | `./orpc`            | oRPC tracing/error plugins (`@orpc/otel`-backed)        |
-| `./hono`            | Hono 4/5-compatible HTTP tracing middleware              |
+| `./hono`            | HTTP tracing for Hono services                          |
 | `./ai`              | OpenTelemetry adapter for the `@netscript/ai` runtime   |
 | `./otel`            | Provider ports + OpenTelemetry adapters                 |
 | `./query`           | Read-model contracts + Aspire telemetry reader          |

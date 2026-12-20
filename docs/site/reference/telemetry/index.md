@@ -35,6 +35,9 @@ need; the root entrypoint holds only diagnostics and the instrumentation registr
 | --- | --- | --- | --- |
 | `captureDenoServerSpan` | function | `function captureDenoServerSpan(request: Request): void` | Associate the current native server span with this request before starting local spans. |
 
+`HonoTracingSpan` defines the operations the HTTP middleware uses on a server span.
+A custom tracer supplies that span to the callback passed to `startActiveSpan`.
+
 The compact service listener captures the span automatically. In a custom `Deno.serve` handler,
 call this helper at entry and forward the same request to Hono. Capture any clone you will
 forward before starting another span. A new root without a trace header can otherwise obscure
