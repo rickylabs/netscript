@@ -1,5 +1,6 @@
 /** Products in the back office: the list, and the pages that add or change one. Server only. */
 import type { ListInput, Product } from '../../../contracts/versions/v1/shop.contract.ts';
+import { explain, idOf, problem, read, redirect, refuseForeign } from './calls.ts';
 import {
   type FormTexts,
   NEW_ROW,
@@ -7,7 +8,7 @@ import {
   readNewProduct,
   readProductChange,
 } from './product-form.ts';
-import { explain, idOf, problem, read, redirect, refuseForeign, shopClient } from './shop.ts';
+import { shopClient } from './shop.ts';
 
 export function loadProducts(request: Request, query: ListInput) {
   const { client, context } = shopClient(request);
