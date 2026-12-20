@@ -1,8 +1,11 @@
 import { extractBrandThemeBlock } from './brand-theme.ts';
+import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
+import { resolveThemeFontImports } from './font-roles.ts';
 import {
   matchesGeneratedSelector,
   parseGeneratedBlock,
   resolveActivePresetContext,
+  segmentTokensCss,
 } from './generated-blocks.ts';
 import {
   BRAND_THEME_END_MARKER,
@@ -65,6 +68,16 @@ function describePresetTarget(css: string): string {
   const ctx = resolveActivePresetContext(parseGeneratedBlock(css, 1, 'prefix').rules).context;
   if (!ctx.language) return 'legacy';
   return ctx.flavor ? `${ctx.language}-${ctx.flavor}` : ctx.language;
+}
+
+/** What the app has to load for the fonts of its own block, with the font roles of the new theme. */
+function brandFontImports(css: string): Pick<RebuiltTokensPreserveResult, 'fontImports'> {
+  const { context, light, dark } = resolveSegmentedSchemeTokens(segmentTokensCss(css));
+  const fontImports = resolveThemeFontImports(context.language, {
+    light: light.customProps,
+    dark: dark.customProps,
+  });
+  return fontImports ? { fontImports } : {};
 }
 
 /**
@@ -152,6 +165,7 @@ export function preserveRebuiltTokensCss(
       ok: true,
       css: applyEol(nextLf, eol),
       preserved: true,
+      ...(brandSection ? brandFontImports(nextLf) : {}),
     };
   }
 
@@ -161,5 +175,6 @@ export function preserveRebuiltTokensCss(
     ok: true,
     css: applyEol(nextLf, eol),
     preserved: true,
+    ...brandFontImports(nextLf),
   };
 }

@@ -23,7 +23,7 @@ export function designTheme(url: URL): AppTheme & { readonly id: PresetId } {
     id,
     preset: manifest.presets[id],
     label: themeLabel(id),
-    fontImports: themeFontImports(id),
+    fontImports: id === configured.id ? configured.fontImports : themeFontImports(id),
     previewStylesheet: id === configured.id ? undefined : `/presets/${id}.css`,
   };
 }

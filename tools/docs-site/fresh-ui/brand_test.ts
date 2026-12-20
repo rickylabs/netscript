@@ -54,6 +54,36 @@ Deno.test('gray, tint and page give the block that ui:theme writes, also without
   }
 });
 
+Deno.test('own fonts give the block that ui:theme writes', async () => {
+  const existingCss = await source('studio-cloud');
+  const outcome = applyBrand(existingCss, 'studio-cloud', {
+    body: 'geist',
+    'label-font': 'space-mono',
+    'number-font': 'geist-mono',
+    icons: 'sharp',
+  });
+  const cli = generateBrandTheme({
+    existingCss,
+    preset: 'studio-cloud',
+    body: 'geist',
+    labelFont: 'space-mono',
+    numberFont: 'geist-mono',
+  });
+  assertEquals(`${existingCss.trimEnd()}\n\n${outcome.css}`, cli.css);
+  assertEquals(outcome.settings, {
+    body: 'geist',
+    'label-font': 'space-mono',
+    'number-font': 'geist-mono',
+  });
+});
+
+Deno.test('the preview loads inherited font families when a heading changes', async () => {
+  const css = await source('studio-cloud');
+  const outcome = applyBrand(css, 'studio-cloud', { heading: 'instrument-serif' });
+  assertEquals(outcome.fontIds, ['figtree', 'geist-mono', 'instrument-serif']);
+  assertEquals(applyBrand(css, 'studio-cloud', { primary: '#0f7a5a' }).fontIds, undefined);
+});
+
 Deno.test('every theme passes the check that the page shows for every pair of colors', async () => {
   for (const { id } of TOKEN_PRESETS) {
     const { pairs, css, parts } = applyBrand(await source(id), id, colors(''));
