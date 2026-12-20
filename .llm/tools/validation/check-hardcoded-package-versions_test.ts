@@ -520,3 +520,56 @@ Deno.test('scans explicit deno.json exports even when no publish object is decla
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('flags extracted fallback constants and branch-level type assertions while passing generated controls', async () => {
+  const root = await fixtureWithFile(
+    'packages/ai/src/mcp/pass3-regressions.ts',
+    [
+      "import { AI_PACKAGE_VERSION } from '../package-metadata.generated.ts';",
+      'export function leakingVariants(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      "  const version = defaults.clientInfo?.version ?? '0.0.10';",
+      "  const extracted = { name: defaults.clientInfo?.name ?? 'netscript-ai', version };",
+      '  const nullishAsserted = {',
+      "    name: defaults.clientInfo?.name ?? 'netscript-ai',",
+      "    version: defaults.clientInfo?.version as string | undefined ?? '0.0.11',",
+      '  };',
+      '  const ternaryAsserted = {',
+      "    name: defaults.clientInfo?.name ?? 'netscript-ai',",
+      "    version: defaults.clientInfo ? defaults.clientInfo.version as string : '0.0.12',",
+      '  };',
+      '  return [extracted, nullishAsserted, ternaryAsserted];',
+      '}',
+      'export function dynamicControls(defaults: { clientInfo?: { name?: string; version?: string } }) {',
+      '  const version = defaults.clientInfo?.version ?? AI_PACKAGE_VERSION;',
+      "  const extracted = { name: defaults.clientInfo?.name ?? 'netscript-ai', version };",
+      '  const nullishAsserted = {',
+      "    name: defaults.clientInfo?.name ?? 'netscript-ai',",
+      '    version: defaults.clientInfo?.version as string | undefined ?? AI_PACKAGE_VERSION,',
+      '  };',
+      '  const ternaryAsserted = {',
+      "    name: defaults.clientInfo?.name ?? 'netscript-ai',",
+      '    version: defaults.clientInfo ? defaults.clientInfo.version as string : AI_PACKAGE_VERSION,',
+      '  };',
+      '  return [extracted, nullishAsserted, ternaryAsserted];',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  try {
+    const result = await scanHardcodedPackageVersions(['packages'], root);
+    assertEquals(
+      result.findings.map((finding) => ({
+        line: finding.line,
+        rule: finding.rule,
+        version: finding.version,
+      })),
+      [
+        { line: 4, rule: 'netscript-identity-version', version: '0.0.10' },
+        { line: 7, rule: 'netscript-identity-version', version: '0.0.11' },
+        { line: 11, rule: 'netscript-identity-version', version: '0.0.12' },
+      ],
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

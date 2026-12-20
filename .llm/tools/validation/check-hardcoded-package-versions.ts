@@ -263,6 +263,11 @@ interface StaticStringCandidate extends StaticStringResult {
   readonly offset: number;
 }
 
+interface ScopeBinding {
+  readonly exact?: string;
+  readonly candidates: readonly string[];
+}
+
 interface ParsedProperty {
   readonly key: string;
   readonly candidates: readonly StaticStringCandidate[];
@@ -1363,61 +1368,13 @@ function findTemplateEnd(
 function evalStaticStringExpr(
   tokens: readonly Token[],
   matchIndex: Int32Array,
+  source: string,
   start: number,
   end: number,
   resolveConst: (name: string) => string | undefined,
   fromInterpolation?: readonly boolean[],
 ): StaticStringResult | undefined {
-  let s = start;
-  let e = end;
-
-  // Unwrap parentheses, prefix `<Type>expr`, postfix `!`, and postfix `as <Type>` / `satisfies <Type>`.
-  let changed = true;
-  while (changed && s < e) {
-    changed = false;
-    // Unwrap outer parentheses `(expr)`.
-    if (tokens[s]?.text === '(' && matchIndex[s] === e - 1) {
-      s++;
-      e--;
-      changed = true;
-      continue;
-    }
-    // Unwrap postfix non-null assertion `expr!`.
-    if (tokens[e - 1]?.kind === 'punct' && tokens[e - 1]?.text === '!') {
-      e--;
-      changed = true;
-      continue;
-    }
-    // Unwrap prefix angle-bracket assertion `<Type>expr` (non-TSX `.ts`).
-    if (tokens[s]?.kind === 'punct' && tokens[s]?.text === '<') {
-      const gt = findAngleClose(tokens, s, e, matchIndex);
-      if (gt > s && gt < e - 1) {
-        s = gt + 1;
-        changed = true;
-        continue;
-      }
-    }
-    // Strip top-level `as <Type>` / `satisfies <Type>`.
-    for (let i = s; i < e; i++) {
-      const tok = tokens[i]!;
-      if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
-        const close = matchIndex[i]!;
-        if (close > i && close < e) {
-          i = close;
-          continue;
-        }
-      }
-      if (tok.kind === 'tplHead') {
-        i = Math.min(e - 1, findTemplateEnd(tokens, matchIndex, i));
-        continue;
-      }
-      if (tok.kind === 'ident' && (tok.text === 'as' || tok.text === 'satisfies') && i > s) {
-        e = i;
-        changed = true;
-        break;
-      }
-    }
-  }
+  const [s, e] = unwrapStaticExprBounds(tokens, matchIndex, source, start, end);
 
   if (s >= e) return undefined;
 
@@ -1454,6 +1411,7 @@ function evalStaticStringExpr(
         const inner = evalStaticStringExpr(
           tokens,
           matchIndex,
+          source,
           exprStart,
           exprEnd,
           resolveConst,
@@ -1500,6 +1458,7 @@ function evalStaticStringExpr(
         const part = evalStaticStringExpr(
           tokens,
           matchIndex,
+          source,
           partStart,
           split,
           resolveConst,
@@ -1524,9 +1483,11 @@ function evalStaticStringExpr(
 function evalStaticJsonStringify(
   tokens: readonly Token[],
   matchIndex: Int32Array,
+  source: string,
   start: number,
   end: number,
   resolveConst: (name: string) => string | undefined,
+  resolveCandidates: (name: string) => readonly string[],
 ): string | undefined {
   if (
     end - start >= 5 &&
@@ -1538,8 +1499,26 @@ function evalStaticJsonStringify(
     tokens[start + 3]?.text === '(' &&
     matchIndex[start + 3] === end - 1
   ) {
-    const inner = evalStaticStringExpr(tokens, matchIndex, start + 4, end - 1, resolveConst);
+    const inner = evalStaticStringExpr(
+      tokens,
+      matchIndex,
+      source,
+      start + 4,
+      end - 1,
+      resolveConst,
+    );
     if (inner) return JSON.stringify(inner.value);
+    const candidates = evalStaticStringCandidates(
+      tokens,
+      matchIndex,
+      source,
+      start + 4,
+      end - 1,
+      resolveConst,
+      resolveCandidates,
+    );
+    const semverCandidate = candidates.find((c) => SEMVER_LITERAL.test(c.value));
+    if (semverCandidate) return JSON.stringify(semverCandidate.value);
   }
   return undefined;
 }
@@ -1551,13 +1530,20 @@ function isSpanInterpolated(flags: readonly boolean[], start: number, end: numbe
   return false;
 }
 
+const ASSERTION_TYPE_STOPS = new Set(['??', '||', '?', ':', ',', ';', ')', ']', '}']);
+
 /**
- * Unwrap outer parentheses, non-null assertions, prefix `<Type>` casts, and postfix `as`/`satisfies`
- * clauses around `[start, end)`, returning the unwrapped token bounds `[s, e)`.
+ * Unwrap outer parentheses, non-null assertions, prefix `<Type>` casts, and whole-expression
+ * trailing `as <Type>` / `satisfies <Type>` clauses around `[start, end)`.
+ *
+ * Crucially, an `as` / `satisfies` inside a lower-precedence branch (such as
+ * `a as string | undefined ?? '0.0.10'` or `cond ? a as string : '0.0.10'`) is NOT stripped here
+ * because its type ends before `end`; splitting those branches first preserves the fallback literal.
  */
 function unwrapStaticExprBounds(
   tokens: readonly Token[],
   matchIndex: Int32Array,
+  source: string,
   start: number,
   end: number,
 ): readonly [number, number] {
@@ -1580,11 +1566,54 @@ function unwrapStaticExprBounds(
     if (tokens[s]?.kind === 'punct' && tokens[s]?.text === '<') {
       const gt = findAngleClose(tokens, s, e, matchIndex);
       if (gt > s && gt < e - 1) {
-        s = gt + 1;
-        changed = true;
-        continue;
+        // Only strip `<Type>` if it wraps the entire `[s, e)` (no lower-precedence binary/ternary
+        // operator at depth 0 after the asserted operand).
+        let hasTopLevelBranch = false;
+        for (let j = gt + 1; j < e; j++) {
+          const tok = tokens[j]!;
+          if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
+            const close = matchIndex[j]!;
+            if (close > j && close < e) {
+              j = close;
+              continue;
+            }
+          }
+          if (tok.kind === 'tplHead') {
+            j = Math.min(e - 1, findTemplateEnd(tokens, matchIndex, j));
+            continue;
+          }
+          if (
+            tok.kind === 'ident' && (tok.text === 'as' || tok.text === 'satisfies') && j > gt + 1
+          ) {
+            const afterType = skipTypeExpr(
+              tokens,
+              matchIndex,
+              source,
+              j + 1,
+              e,
+              ASSERTION_TYPE_STOPS,
+            );
+            j = Math.max(j, afterType - 1);
+            continue;
+          }
+          if (
+            tok.kind === 'punct' && (tok.text === '??' || tok.text === '||' || tok.text === '?')
+          ) {
+            hasTopLevelBranch = true;
+            break;
+          }
+        }
+        if (!hasTopLevelBranch) {
+          s = gt + 1;
+          changed = true;
+          continue;
+        }
       }
     }
+    // Check for a trailing whole-expression `as <Type>` / `satisfies <Type>` (only when there are
+    // no lower-precedence `??` / `||` / `?` operators at depth 0 outside type annotations).
+    let hasTopLevelBranch = false;
+    let trailingAssertionIdx = -1;
     for (let i = s; i < e; i++) {
       const tok = tokens[i]!;
       if (tok.kind === 'punct' && (tok.text === '(' || tok.text === '[' || tok.text === '{')) {
@@ -1599,36 +1628,70 @@ function unwrapStaticExprBounds(
         continue;
       }
       if (tok.kind === 'ident' && (tok.text === 'as' || tok.text === 'satisfies') && i > s) {
-        e = i;
-        changed = true;
+        const afterType = skipTypeExpr(tokens, matchIndex, source, i + 1, e, ASSERTION_TYPE_STOPS);
+        if (afterType >= e) {
+          if (trailingAssertionIdx < 0) trailingAssertionIdx = i;
+          break;
+        }
+        i = Math.max(i, afterType - 1);
+        continue;
+      }
+      if (tok.kind === 'punct' && (tok.text === '??' || tok.text === '||' || tok.text === '?')) {
+        hasTopLevelBranch = true;
         break;
       }
+    }
+    if (!hasTopLevelBranch && trailingAssertionIdx > s) {
+      e = trailingAssertionIdx;
+      changed = true;
     }
   }
   return [s, e] as const;
 }
 
 /**
- * Collect every static string value reachable from a property value expression, including fallback
- * branches (`expr ?? '0.0.10'`, `expr || '0.0.10'`) and conditional branches (`cond ? a : '0.0.10'`).
+ * Collect every static string value reachable from a property value or `const` initializer,
+ * including fallback branches (`expr ?? '0.0.10'`, `expr || '0.0.10'`), conditional branches
+ * (`cond ? a : '0.0.10'`), per-branch type assertions (`a as string | undefined ?? '0.0.10'`),
+ * and local `const` bindings carrying fallback candidates.
  */
 function evalStaticStringCandidates(
   tokens: readonly Token[],
   matchIndex: Int32Array,
+  source: string,
   start: number,
   end: number,
   resolveConst: (name: string) => string | undefined,
+  resolveCandidates: (name: string) => readonly string[],
   fromInterpolation?: readonly boolean[],
 ): StaticStringCandidate[] {
-  const [s, e] = unwrapStaticExprBounds(tokens, matchIndex, start, end);
+  const [s, e] = unwrapStaticExprBounds(tokens, matchIndex, source, start, end);
   if (s >= e) return [];
 
-  const direct = evalStaticStringExpr(tokens, matchIndex, s, e, resolveConst, fromInterpolation);
+  // Single identifier: return all known static candidates bound in lexical scope.
+  if (s + 1 === e && tokens[s]!.kind === 'ident') {
+    const resolved = resolveCandidates(tokens[s]!.text);
+    return resolved.map((value) => ({
+      value,
+      isDirectLiteral: false,
+      offset: tokens[s]!.start,
+    }));
+  }
+
+  const direct = evalStaticStringExpr(
+    tokens,
+    matchIndex,
+    source,
+    s,
+    e,
+    resolveConst,
+    fromInterpolation,
+  );
   if (direct) {
     return [{ ...direct, offset: tokens[s]!.start }];
   }
 
-  // Split top-level `??` / `||` fallback chains.
+  // Split top-level `? :` and `??` / `||` branches while skipping `<Type>` after `as`/`satisfies`.
   const fallbackSplits: number[] = [];
   let qMarkIdx = -1;
   let colonIdx = -1;
@@ -1645,6 +1708,11 @@ function evalStaticStringCandidates(
     }
     if (tok.kind === 'tplHead') {
       i = Math.min(e - 1, findTemplateEnd(tokens, matchIndex, i));
+      continue;
+    }
+    if (tok.kind === 'ident' && (tok.text === 'as' || tok.text === 'satisfies') && i > s) {
+      const afterType = skipTypeExpr(tokens, matchIndex, source, i + 1, e, ASSERTION_TYPE_STOPS);
+      i = Math.max(i, afterType - 1);
       continue;
     }
     if (tok.kind === 'punct') {
@@ -1665,17 +1733,21 @@ function evalStaticStringCandidates(
       ...evalStaticStringCandidates(
         tokens,
         matchIndex,
+        source,
         qMarkIdx + 1,
         colonIdx,
         resolveConst,
+        resolveCandidates,
         fromInterpolation,
       ),
       ...evalStaticStringCandidates(
         tokens,
         matchIndex,
+        source,
         colonIdx + 1,
         e,
         resolveConst,
+        resolveCandidates,
         fromInterpolation,
       ),
     ];
@@ -1690,9 +1762,11 @@ function evalStaticStringCandidates(
           ...evalStaticStringCandidates(
             tokens,
             matchIndex,
+            source,
             branchStart,
             split,
             resolveConst,
+            resolveCandidates,
             fromInterpolation,
           ),
         );
@@ -2093,13 +2167,13 @@ function analyzeSourceSegment(
   mapOffset: (localOffset: number) => number,
   sink: CandidateViolation[],
   fromInterpolation?: readonly boolean[],
-  initialScopes?: readonly ReadonlyMap<string, string | null>[],
+  initialScopes?: readonly ReadonlyMap<string, ScopeBinding | null>[],
 ): void {
   const tokens = tokenizeTs(source, isTsx);
   const matchIndex = buildMatchTable(tokens);
   const prefixCastStartByTarget = new Map<number, number>();
 
-  const scopes: Array<Map<string, string | null>> = initialScopes
+  const scopes: Array<Map<string, ScopeBinding | null>> = initialScopes
     ? initialScopes.map((frame) => new Map(frame))
     : [new Map()];
 
@@ -2109,8 +2183,17 @@ function analyzeSourceSegment(
   const popScope = (): void => {
     if (scopes.length > 1) scopes.pop();
   };
-  const bindConst = (name: string, value: string): void => {
-    scopes[scopes.length - 1]!.set(name, value);
+  const bindStaticConst = (
+    name: string,
+    exact: string | undefined,
+    candidates: readonly string[],
+  ): void => {
+    if (exact === undefined && candidates.length === 0) {
+      scopes[scopes.length - 1]!.set(name, null);
+      return;
+    }
+    const deduped = [...new Set(exact !== undefined ? [exact, ...candidates] : candidates)];
+    scopes[scopes.length - 1]!.set(name, { exact, candidates: deduped });
   };
   const bindDynamic = (name: string): void => {
     scopes[scopes.length - 1]!.set(name, null);
@@ -2119,11 +2202,19 @@ function analyzeSourceSegment(
     for (let i = scopes.length - 1; i >= 0; i--) {
       const frame = scopes[i]!;
       if (frame.has(name)) {
-        const val = frame.get(name);
-        return val ?? undefined;
+        return frame.get(name)?.exact;
       }
     }
     return undefined;
+  };
+  const resolveCandidates = (name: string): readonly string[] => {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      const frame = scopes[i]!;
+      if (frame.has(name)) {
+        return frame.get(name)?.candidates ?? [];
+      }
+    }
+    return [];
   };
 
   /** Collect every variable identifier declared inside a destructuring pattern as dynamic (`null`). */
@@ -2386,16 +2477,31 @@ function analyzeSourceSegment(
 
     for (let pass = 0; pass < 2; pass++) {
       for (const decl of constDecls) {
-        const evaluated = evalStaticStringExpr(
+        const exact = evalStaticStringExpr(
           tokens,
           matchIndex,
+          source,
           decl.initStart,
           decl.initEnd,
           resolveConst,
           fromInterpolation,
         );
-        if (evaluated) {
-          bindConst(decl.name, evaluated.value);
+        const candidates = evalStaticStringCandidates(
+          tokens,
+          matchIndex,
+          source,
+          decl.initStart,
+          decl.initEnd,
+          resolveConst,
+          resolveCandidates,
+          fromInterpolation,
+        );
+        if (exact !== undefined || candidates.length > 0) {
+          bindStaticConst(
+            decl.name,
+            exact?.value,
+            candidates.map((c) => c.value),
+          );
         }
       }
     }
@@ -2547,6 +2653,7 @@ function analyzeSourceSegment(
           const parsedKey = evalStaticStringExpr(
             tokens,
             matchIndex,
+            source,
             cur + 1,
             closeBracket,
             resolveConst,
@@ -2557,9 +2664,11 @@ function analyzeSourceSegment(
             const candidates = evalStaticStringCandidates(
               tokens,
               matchIndex,
+              source,
               valStart,
               entryEnd,
               resolveConst,
+              resolveCandidates,
               fromInterpolation,
             );
             properties.push({ key: parsedKey.value, candidates });
@@ -2631,15 +2740,15 @@ function analyzeSourceSegment(
         if (!second) {
           // Shorthand `{ version }`.
           if (first.kind === 'ident') {
-            const resolved = resolveConst(key);
-            if (resolved !== undefined) {
+            const resolved = resolveCandidates(key);
+            if (resolved.length > 0) {
               properties.push({
                 key,
-                candidates: [{
-                  value: resolved,
+                candidates: resolved.map((value) => ({
+                  value,
                   isDirectLiteral: false,
                   offset: first.start,
-                }],
+                })),
               });
             }
           }
@@ -2653,9 +2762,11 @@ function analyzeSourceSegment(
             const candidates = evalStaticStringCandidates(
               tokens,
               matchIndex,
+              source,
               valStart,
               entryEnd,
               resolveConst,
+              resolveCandidates,
               fromInterpolation,
             );
             properties.push({ key, candidates });
@@ -2773,6 +2884,7 @@ function analyzeSourceSegment(
         const staticVal = evalStaticStringExpr(
           tokens,
           matchIndex,
+          source,
           exprStart,
           exprEnd,
           resolveConst,
@@ -2784,14 +2896,31 @@ function analyzeSourceSegment(
           const staticJson = evalStaticJsonStringify(
             tokens,
             matchIndex,
+            source,
             exprStart,
             exprEnd,
             resolveConst,
+            resolveCandidates,
           );
           if (staticJson !== undefined) {
             appendSynthetic(staticJson, exprSourceOffset);
           } else {
-            appendSynthetic('__DYNAMIC__', exprSourceOffset);
+            const candidates = evalStaticStringCandidates(
+              tokens,
+              matchIndex,
+              source,
+              exprStart,
+              exprEnd,
+              resolveConst,
+              resolveCandidates,
+              fromInterpolation,
+            );
+            const semverCandidate = candidates.find((c) => SEMVER_LITERAL.test(c.value));
+            if (semverCandidate) {
+              appendSynthetic(semverCandidate.value, exprSourceOffset);
+            } else {
+              appendSynthetic('__DYNAMIC__', exprSourceOffset);
+            }
           }
         }
 
@@ -2978,16 +3107,30 @@ function analyzeSourceSegment(
               const initStart = cur + 1;
               const initEnd = findInitializerEnd(tokens, matchIndex, source, initStart, end);
               if (declKind === 'const') {
-                const evaluated = evalStaticStringExpr(
+                const exact = evalStaticStringExpr(
                   tokens,
                   matchIndex,
+                  source,
                   initStart,
                   initEnd,
                   resolveConst,
                   fromInterpolation,
                 );
-                if (evaluated) bindConst(varName, evaluated.value);
-                else bindDynamic(varName);
+                const candidates = evalStaticStringCandidates(
+                  tokens,
+                  matchIndex,
+                  source,
+                  initStart,
+                  initEnd,
+                  resolveConst,
+                  resolveCandidates,
+                  fromInterpolation,
+                );
+                bindStaticConst(
+                  varName,
+                  exact?.value,
+                  candidates.map((c) => c.value),
+                );
               } else {
                 bindDynamic(varName);
               }
