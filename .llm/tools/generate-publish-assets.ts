@@ -32,6 +32,7 @@ export const PUBLISH_ASSET_OUTPUTS: readonly string[] = [
   'packages/plugin-streams-core/src/package-metadata.generated.ts',
   'plugins/ai/src/package-metadata.generated.ts',
   'plugins/auth/src/package-metadata.generated.ts',
+  'plugins/notifications/src/package-metadata.generated.ts',
   'plugins/sagas/src/package-metadata.generated.ts',
   'plugins/streams/src/package-metadata.generated.ts',
   'plugins/triggers/src/package-metadata.generated.ts',
@@ -414,7 +415,7 @@ export const DENO_CONFIG_SCHEMA_JSON: string = ${JSON.stringify(schema)};
 }
 
 async function generatePluginMetadata(): Promise<void> {
-  for (const plugin of ['ai', 'auth', 'sagas', 'streams', 'triggers', 'workers']) {
+  for (const plugin of ['ai', 'auth', 'notifications', 'sagas', 'streams', 'triggers', 'workers']) {
     const version = await readVersion(`plugins/${plugin}/deno.json`);
     await write(
       `plugins/${plugin}/src/package-metadata.generated.ts`,

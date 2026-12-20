@@ -113,6 +113,17 @@ describe('generateRegisterBackground', () => {
     assertStringIncludes(output, "'--watch'");
   });
 
+  it('should tell only watched processors to end the Deno watcher on stop', () => {
+    const watchEnvironment = "withEnvironment('NETSCRIPT_WATCH_MODE', 'true')";
+    const generate = (WatchMode: boolean) =>
+      generateRegisterBackground({
+        ...emptyOptions,
+        processors: { workers: { ...fixtures.MINIMAL_BACKGROUND, WatchMode } },
+      });
+    assertStringIncludes(generate(true), watchEnvironment);
+    assertEquals(generate(false).includes(watchEnvironment), false);
+  });
+
   it('should enable Deno worker options for background processors', () => {
     const output = generateRegisterBackground({
       ...emptyOptions,
