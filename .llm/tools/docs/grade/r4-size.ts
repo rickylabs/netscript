@@ -79,6 +79,11 @@ export function countBuiltArticleWords(html: string): number {
 
   const stripped = scope
     .replace(/<!--[\s\S]*?-->/g, ' ')
+    // Charts draw their marks and axis labels in HTML. Keep the caption as prose.
+    .replace(
+      /<figure\b[^>]*\bdata-scope="plot"[^>]*>([\s\S]*?)<\/figure>/gi,
+      (_, plot: string) => /<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i.exec(plot)?.[1] ?? ' ',
+    )
     .replace(/<(script|style|template|pre|code|table|svg|nav)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')

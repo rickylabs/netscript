@@ -1,8 +1,9 @@
-import { prepareFigures } from './figures.ts';
 import { join, relative } from '@std/path';
+import { benchmarkSource } from './benchmarks.ts';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
 import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
 import { readDrawings } from './drawings.ts';
+import { prepareFigures } from './figures.ts';
 import { pageKey, resolveLinks } from './links.ts';
 import { type Page, parsePage } from './page.ts';
 import { readParts } from './parts.ts';
@@ -153,7 +154,17 @@ async function readPages(
     const file = relative(repoRoot, path).replaceAll('\\', '/');
     const key = pageKey(relative(contentDir, path).replaceAll('\\', '/'));
     const source = (await Deno.readTextFile(path)).replaceAll('\r\n', '\n');
-    const page = parsePage(replaceTokens(source, tokens, file, problems), key, file, problems);
+    const page = parsePage(
+      replaceTokens(
+        key === 'benchmarks' ? benchmarkSource(source) : source,
+        tokens,
+        file,
+        problems,
+      ),
+      key,
+      file,
+      problems,
+    );
     if (page) pages.push(page);
   }
   return pages;

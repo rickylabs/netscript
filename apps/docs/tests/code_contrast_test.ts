@@ -40,7 +40,8 @@ function namesOf(css: string, property: string): string[] {
 }
 
 Deno.test('each colour in a code block is readable on each background of a code block', async () => {
-  const css = await read('../assets/code.css') + await read('../assets/parts/versions.css');
+  const css = await read('../assets/code.css') + await read('../assets/parts/code-types.css') +
+    await read('../assets/parts/versions.css');
   const colours = namesOf(css, 'color');
   const backgrounds = namesOf(css, 'background').filter((name) => !WITHOUT_TEXT.has(name));
   const syntax = ['comment', 'keyword', 'number', 'string', 'type'];
