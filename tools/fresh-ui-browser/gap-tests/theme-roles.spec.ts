@@ -280,3 +280,23 @@ test('card/one-surface-except-in-studio', async ({ page }) => {
 test('theme-roles/accessibility', async ({ page }) => {
   expect((await new AxeBuilder({ page }).include('main').analyze()).violations).toEqual([]);
 });
+
+test('local colors for badges and quiet buttons', async ({ page }) => {
+  await setTheme(page, 'ns-one', { '--ns-success-text': 'rgb(1, 2, 3)' });
+  const area = page.getByRole('region', { name: 'Local colors' });
+  await expect(area.getByText('Paid in full')).toHaveCSS('color', 'rgb(1, 2, 3)');
+  await area.evaluate((node) => {
+    node.style.setProperty('--ns-button-quiet-hover', 'rgb(4, 5, 6)');
+    node.style.setProperty('--ns-button-quiet-active', 'rgb(7, 8, 9)');
+  });
+  for (const theme of ['studio/workshop', 'studio/utility']) {
+    await setTheme(page, theme);
+    for (const button of await area.getByRole('button').all()) {
+      await button.hover();
+      await expect(button).toHaveCSS('background-color', 'rgb(4, 5, 6)');
+      await page.mouse.down();
+      await expect(button).toHaveCSS('background-color', 'rgb(7, 8, 9)');
+      await page.mouse.up();
+    }
+  }
+});
