@@ -499,6 +499,18 @@ Deno.test('ui:theme writes fontImports into assets/theme-preset.json, resets cle
   assertStringIncludes(await warn(`// configured.fontImports ?? later\n${old}`), 'replace');
   assertEquals(await warn('for (const address of theme.fontImports) load(address);'), '');
 
+  const designLoader = '/app/routes/(design)/design/(_shared)/theme.ts';
+  await fs.writeFile(designLoader, 'return { fontImports: themeFontImports(id) };');
+  assertStringIncludes(
+    await warn('return configured.fontImports;'),
+    'routes/(design)/design/(_shared)/theme.ts',
+  );
+  await fs.writeFile(
+    designLoader,
+    'return { fontImports: id === configured.id ? configured.fontImports : themeFontImports(id) };',
+  );
+  assertEquals(await warn('return configured.fontImports;'), '');
+
   // --font + --body is rejected with a clear message; unknown font ids list the catalog.
   await assertRejects(
     () => run('--font', 'Plus Jakarta Sans', '--body', 'figtree'),

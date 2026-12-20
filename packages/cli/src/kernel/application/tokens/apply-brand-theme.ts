@@ -257,6 +257,30 @@ export async function writeBrandTheme(
       `Missing ${presetTarget}, which holds the fonts and the start mode of the app. Run \`netscript tokens build\` first.`,
     );
   }
+  const fontWarnings: string[] = [];
+  if (brand.fontImports) {
+    const source = async (file: string) => {
+      const { path } = await project.resolve(file);
+      return await fs.exists(path)
+        ? (await fs.readFile(path)).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
+        : '';
+    };
+    const loader = `${config.aliases.lib}/theme.ts`;
+    const code = await source(loader);
+    if (!/\.fontImports\b/.test(code)) {
+      fontWarnings.push(
+        /\bfontImports:\s*themeFontImports\(configured\.id\)/.test(code)
+          ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
+          : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`,
+      );
+    }
+    const design = 'routes/(design)/design/(_shared)/theme.ts';
+    if (/\bfontImports:\s*themeFontImports\(id\)/.test(await source(design))) {
+      fontWarnings.push(
+        `The design preview still uses the preset fonts. In ${design}, use id === configured.id ? configured.fontImports : themeFontImports(id) for fontImports.`,
+      );
+    }
+  }
   const cssChanged = brand.css !== existingCss;
   if (cssChanged) await fs.writeFile(path, brand.css);
 
@@ -270,20 +294,10 @@ export async function writeBrandTheme(
     },
     fs,
   );
-  const loader = `${config.aliases.lib}/theme.ts`;
-  const { path: loaderPath } = await project.resolve(loader);
-  const loaderCode = await fs.exists(loaderPath)
-    ? (await fs.readFile(loaderPath)).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
-    : '';
-  // The loader of a new app and an own loader read the addresses. The one of an older app does not.
-  const loadsFonts = !brand.fontImports || /\.fontImports\b/.test(loaderCode);
   const warnings = [
     preserveCss &&
     `${target} has settings that are not recorded in components.json. Changing the start mode keeps them. A theme code cannot include them until you record them with ui:theme.`,
-    !loadsFonts &&
-    (/\bfontImports:\s*themeFontImports\(configured\.id\)/.test(loaderCode)
-      ? `${loader} does not load the chosen fonts. In appTheme(), replace the property fontImports with: fontImports: (configured as { fontImports?: string[] }).fontImports ?? themeFontImports(configured.id),`
-      : `The app does not load the chosen fonts yet. Add a stylesheet link for each address in fontImports of ${presetTarget}.`),
+    ...fontWarnings,
     scheme && await schemeWarning(project, config, fs),
     brand.similarErrors &&
     `The brand and error colors may look alike in ${brand.similarErrors.join(' and ')} mode.` +

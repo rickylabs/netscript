@@ -13,7 +13,10 @@ import {
   formatThemeCode,
   THEME_SETTINGS,
 } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
-import { FONT_CATALOG } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
+import {
+  FONT_CATALOG,
+  TEXT_FONT_IDS,
+} from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import { FONT_PAIRS, FONT_SETTINGS } from './font-choices.ts';
 import { readChoice, writeChoice } from './preset.ts';
 import { builderPage, SETTING_GROUPS } from './builder-page.ts';
@@ -256,17 +259,18 @@ Deno.test('every setting of a theme code has a row that can go back and stay', (
   );
 });
 
-Deno.test('the font rows offer every font of the catalog, and every pair has fonts of it', async () => {
+Deno.test('the font rows and pairs offer only fonts accepted by the theme code', async () => {
   const presets = await presetChoices();
   const html = builderPage({ ...catalog, presets }).content;
   const ids = FONT_CATALOG.map(({ id }) => id);
   for (const name of FONT_SETTINGS) {
     const offered = [...html.matchAll(new RegExp(`name="${name}" value="([^"]+)"`, 'g'))];
-    assertEquals(offered.map(([, id]) => id).sort(), ids, name);
-    for (const { id, fonts } of presets) assert(ids.includes(fonts![name]), `${id} ${name}`);
+    const allowed = name === 'body' ? TEXT_FONT_IDS : ids;
+    assertEquals(offered.map(([, id]) => id).sort(), allowed, name);
+    for (const { id, fonts } of presets) assert(allowed.includes(fonts![name]), `${id} ${name}`);
   }
   for (const pair of FONT_PAIRS) {
-    assert(pair.body && pair.heading, JSON.stringify(pair));
+    assert(pair.body && TEXT_FONT_IDS.includes(pair.body) && pair.heading, JSON.stringify(pair));
     for (const id of Object.values(pair)) assert(ids.includes(id), id);
   }
   assertEquals(new Set(FONT_PAIRS.map((pair) => JSON.stringify(pair))).size, FONT_PAIRS.length);

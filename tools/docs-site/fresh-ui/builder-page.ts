@@ -4,6 +4,7 @@ import {
   FONT_CATALOG,
   FONT_KINDS,
   type FontKind,
+  TEXT_FONT_IDS,
 } from '../../../packages/fresh-ui/src/tokens/theme/font-catalog.ts';
 import type { ThemeSettingName } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
@@ -513,7 +514,7 @@ const FONT_ROWS: Readonly<
   'number-font': {
     title: 'Number font',
     words: 'figures tables data typeface family typography',
-    use: 'Numbers in tables and charts.',
+    use: 'Numbers in charts and numeric columns of data tables.',
   },
 };
 
@@ -558,7 +559,9 @@ function fontsGroup(preset: PresetChoice): string {
       `<div data-option-group><p class="ns-caption">${
         KIND_LABELS[kind]
       }</p><div class="ns-options ns-options--font">${
-        FONT_CATALOG.filter((font) => font.kind === kind).map(({ id, family }) =>
+        FONT_CATALOG.filter((font) =>
+          font.kind === kind && (name !== 'body' || TEXT_FONT_IDS.includes(font.id))
+        ).map(({ id, family }) =>
           `<label class="ns-option ns-option--font" data-option><input type="radio" name="${name}" value="${id}" data-label="${family}" data-words="${family} ${
             KIND_LABELS[kind]
           }"><span class="ns-option__text" data-font="${id}">${family}</span></label>`

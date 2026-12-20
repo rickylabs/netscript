@@ -1129,6 +1129,36 @@ test('a font pair changes the preview, the code and the page of its own', async 
   await expect.poll(() => font(page.locator('html'), 'p')).toBe('Inter loaded');
 });
 
+test('a single-weight heading keeps the inherited fonts and their app weights', async ({ page }) => {
+  await pick(page, 'theme', 'studio-cloud');
+  await openRow(page, 'body');
+  for (const name of ['dm-mono', 'fragment-mono', 'instrument-serif']) {
+    await expect(page.locator(`input[name="body"][value="${name}"]`)).toHaveCount(0);
+  }
+  await pick(page, 'heading', 'instrument-serif');
+  await expect(code(page)).toHaveValue('ns2_studio-cloud.heading-instrument-serif');
+  await expect(page.locator('[data-group-values="fonts"]').first()).toHaveText('Instrument Serif');
+  const root = preview(page);
+  await expect(root).toHaveCSS('font-synthesis-weight', 'none');
+  const families = () =>
+    root.evaluate((node) =>
+      [...node.ownerDocument.fonts].map((face) => [face.family.replaceAll('"', ''), face.weight])
+    );
+  await expect.poll(families).toEqual(expect.arrayContaining([
+    ['Instrument Serif', '400'], ['Figtree', '300 800'], ['Geist Mono', '300 800'],
+  ]));
+  await expect.poll(() => root.locator('h1').first().evaluate(async (node) => {
+    await document.fonts.ready;
+    return getComputedStyle(node).fontFamily.includes('Instrument Serif') &&
+      [...document.fonts].some((face) =>
+        face.family.includes('Instrument Serif') && face.status === 'loaded'
+      );
+  })).toBe(true);
+  await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().click();
+  await expect(root).toHaveCSS('font-synthesis-weight', 'auto');
+  await expect.poll(families).not.toContainEqual(['Figtree', '300 800']);
+});
+
 test('a locked font goes along into another theme', async ({ page }) => {
   await pick(page, 'theme', 'studio-atelier');
   await openRow(page, 'heading');

@@ -150,7 +150,7 @@ Four flags of `ui:theme` choose fonts from a catalog:
 | `--body` | Text, menus and forms. Headings, labels and numbers follow where the theme has the same font for them. |
 | `--heading` | Page titles and, in most themes, large figures |
 | `--label-font` | Field labels, badges and small titles. In some themes, buttons keep the text font. |
-| `--number-font` | Numbers in tables and charts |
+| `--number-font` | Numbers in charts and numeric columns of data tables |
 
 ```sh
 netscript ui:theme --body figtree --heading newsreader --number-font geist-mono
@@ -162,8 +162,8 @@ has. Code keeps the monospace font of the theme.
 
 The command writes the fonts into `assets/tokens.css`, and the addresses of their stylesheets into
 `assets/theme-preset.json`. The browser of each visitor then loads the stylesheets and the fonts from
-Google Fonts. In an app from an earlier version, `lib/theme.ts` can need one change to load them. The
-command prints that change.
+Google Fonts. In an older app, the command tells you how to update `lib/theme.ts` and, if present,
+`routes/(design)/design/(_shared)/theme.ts` to load the chosen fonts.
 
 To serve a font from your own app, or to take one outside the catalog, put the file in `static/` and
 declare it in `assets/styles.css`:
