@@ -33,7 +33,7 @@ An administrator invites someone by email. The service checks the role and store
 
 <!-- role: figure -->
 <!-- drawing: answers -->
-The handler writes the message. The form shows it next to the field.
+The service returns the message. The form shows it beside the email field.
 
 <!-- role: subsection -->
 <!-- number: 1 -->
@@ -324,7 +324,7 @@ netscript plugin install notifications --name notifications
 ### AI agents
 
 <!-- role: body -->
-Tools with checked arguments, saved chats and a limit on the steps of a run.
+Tools with checked arguments, saved chats and a step limit per run.
 
 <!-- role: code -->
 ```bash
@@ -463,7 +463,7 @@ Create a finished app and read its pages, jobs and workflow.
 Write the four files above, step by step, with sign-in and tests.
 
 <!-- role: subsection -->
-### [Look something up](/reference/)
+### [Commands and packages](/reference/)
 
 <!-- role: body -->
 Commands, packages, configuration and error codes.

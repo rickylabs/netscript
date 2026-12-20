@@ -1,0 +1,3 @@
+[data-scope='chart-block'][data-part='bar'][data-tone='primary'] {
+  background: var(--ns-chart-1, var(--ns-primary-text));
+}

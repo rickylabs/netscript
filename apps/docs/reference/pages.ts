@@ -36,7 +36,7 @@ const NO_TEXT = 'The source has no description.';
 const KINDS: Readonly<Record<NameKind, string>> = {
   function: 'Function',
   class: 'Class',
-  variable: 'Constant',
+  variable: 'Variable',
   enum: 'Enum',
   namespace: 'Namespace',
   interface: 'Interface',

@@ -77,7 +77,7 @@ Updated 31 brand tokens in assets/tokens.css.
 The hover, focus, border and tint colours are derived from it. Where your colour has too little contrast, as link text for example, the command takes the closest shade that passes WCAG AA and lists it. The check covers `assets/tokens.css`, not your other CSS files.
 
 <!-- role: body -->
-Dark mode uses the same colour. The command makes it lighter if its contrast with the dark page is below 2.2:1, or below 3:1 for a grey. `--primary-dark` sets the colour yourself.
+Dark mode uses the same colour. The command makes it lighter if its contrast with the dark page is below 2.2:1, or below 3:1 for a grey. Use `--primary-dark` to set the dark colour yourself.
 
 <!-- role: body -->
 `--radius sharp`, `default` or `soft` changes the corners. `--font` sets the family, and you load the font file yourself.

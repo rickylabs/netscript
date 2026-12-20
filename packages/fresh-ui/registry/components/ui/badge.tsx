@@ -33,6 +33,8 @@ interface BadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'class' | 'ch
   emphasis?: BadgeEmphasis;
   /** Show the status dot in themes that draw one. Turn it off for a plain count. */
   dot?: boolean;
+  /** Let a style replace the decorative icon with a dot when dot is enabled. */
+  preferDot?: boolean;
   /** Decorative icon before the label. It takes the place of the status dot. */
   iconStart?: Renderable;
 }
@@ -47,6 +49,7 @@ export function Badge(
     variant = 'secondary',
     emphasis = 'subtle',
     dot = true,
+    preferDot = false,
     iconStart,
     ...props
   }: BadgeProps,
@@ -59,6 +62,7 @@ export function Badge(
       data-part='root'
       data-scope='badge'
       data-emphasis={emphasis}
+      data-prefer-dot={dot && preferDot ? 'true' : undefined}
     >
       {iconStart
         ? (

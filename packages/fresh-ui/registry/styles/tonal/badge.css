@@ -1,0 +1,17 @@
+.ns-badge {
+  min-block-size: var(--ns-space-7);
+  border-radius: var(--ns-radius-badge);
+  line-height: var(--ns-leading-label);
+  font-family: var(--ns-font-label);
+  font-size: var(--ns-text-label);
+  font-weight: var(--ns-weight-label);
+  letter-spacing: var(--ns-tracking-label);
+}
+
+.ns-badge[data-emphasis='subtle'] {
+  border-color: transparent;
+}
+
+.ns-badge[data-emphasis='subtle'][data-variant='muted'] {
+  background: var(--ns-container-high);
+}

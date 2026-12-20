@@ -1,0 +1,30 @@
+/* The label and switch share one tap target across the settings row. */
+.ns-field-group > .ns-choice[data-scope='switch'] {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: var(--ns-space-11);
+}
+
+.ns-choice[data-scope='switch'] {
+  --ns-travel: calc(var(--ns-size-switch-width) - var(--ns-size-switch-height));
+  & .ns-switch__track {
+    box-sizing: border-box;
+    width: var(--ns-size-switch-width);
+    height: var(--ns-size-switch-height);
+    padding-inline: calc((var(--ns-size-switch-height) - var(--ns-size-switch-thumb)) / 2 - 1px);
+  }
+  & .ns-switch__thumb {
+    width: var(--ns-size-switch-thumb);
+    height: var(--ns-size-switch-thumb);
+    background: var(--ns-muted-fg);
+    flex: none;
+  }
+  & .ns-switch:checked + .ns-switch__track .ns-switch__thumb {
+    transform: translateX(var(--ns-travel));
+    background: var(--ns-switch-thumb);
+  }
+  & .ns-switch:checked + .ns-switch__track:dir(rtl) .ns-switch__thumb {
+    transform: translateX(calc(-1 * var(--ns-travel)));
+  }
+}
