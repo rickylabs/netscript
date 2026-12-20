@@ -32,6 +32,8 @@ interface ToolApprovalCardContent
   readonly resourceTerm?: string;
   /** Optional ISO-8601 expiry timestamp displayed for operator visibility. */
   readonly expiresAt?: string;
+  /** More about the request below the summary, such as the text that will be saved. */
+  readonly children?: ComponentChildren;
   /** Optional in-card consequence footnote rendered below actions. */
   readonly footnote?: string;
   /** Optional server-verified operator or principal who resolved the intent. */
@@ -161,6 +163,7 @@ export function ToolApprovalCard({
   rejectLabel = 'Reject',
   onApprove,
   onReject,
+  children,
   class: className,
   ...props
 }: ToolApprovalCardProps): VNode {
@@ -232,6 +235,13 @@ export function ToolApprovalCard({
       <p class='ns-tool-approval-card__summary' data-scope={S} data-part='summary'>
         {renderSummary(summary)}
       </p>
+      {children
+        ? (
+          <div class='ns-tool-approval-card__content' data-scope={S} data-part='content'>
+            {children}
+          </div>
+        )
+        : null}
 
       {hasMeta
         ? (

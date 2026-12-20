@@ -247,6 +247,10 @@ export const ai_6: readonly ComponentContract[] = [
         kind: 'slot',
         description: 'Controls of the app instead of the two buttons, for a card without intentId.',
       },
+      children: {
+        kind: 'slot',
+        description: 'More about the request, such as the text that will be saved.',
+      },
       operation: { kind: 'text', required: true },
       summary: {
         kind: 'text',
@@ -284,6 +288,7 @@ export const ai_6: readonly ComponentContract[] = [
       { name: 'status-badge' },
       { name: 'summary' },
       { name: 'code', when: 'summary contains technical identifiers or code segments' },
+      { name: 'content', when: 'children are supplied' },
       { name: 'meta', when: 'resourceLabel, intentId or expiresAt is supplied' },
       { name: 'resource', when: 'resourceLabel is supplied' },
       { name: 'intent-id', when: 'intentId is supplied' },
@@ -324,7 +329,7 @@ export const ai_6: readonly ComponentContract[] = [
       },
     },
     booleans: [],
-    slots: [{ name: 'actions', part: 'actions' }],
+    slots: [{ name: 'actions', part: 'actions' }, { name: 'children', part: 'content' }],
     apg: 'named section with native buttons',
     keyboard: [
       { key: 'Tab', action: 'Move between enabled actions in document order.' },

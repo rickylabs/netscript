@@ -251,7 +251,8 @@ Deno.test('ToolApprovalCard uses external CSS, distinct risk/status tones, hides
     operation: 'Delete note',
     summary: 'Delete the note "Packing list".',
     actions: h('form', { method: 'post' }, h('button', { name: 'decision' }, 'Delete')),
-  }));
+  }, h('p', null, 'Socks, charger')));
+  assertStringIncludes(withActions, 'data-part="content"><p>Socks, charger</p></div>');
   assertStringIncludes(withActions, 'data-part="actions"><form method="post">');
   assert(!/data-part="(approve|reject|intent-id|meta)"/.test(withActions), 'only its own controls');
 
