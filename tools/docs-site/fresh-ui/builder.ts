@@ -277,7 +277,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   });
   /** The last complete state. A preview that gets ready during a check receives this one. */
   let settled:
-    | ReturnType<typeof stateOf> & { settings: ThemeSettings; brandCss: string }
+    | ReturnType<typeof stateOf> & {
+      settings: ThemeSettings;
+      brandCss: string;
+      fontIds?: readonly string[];
+    }
     | undefined;
   const post = (): void => {
     if (!settled) return;
@@ -306,9 +310,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   };
   /** The names of the chosen fonts, the one of the headings first. */
   const ownFonts = ({ settings }: Look): string =>
-    [...new Set(['heading', ...FONT_SETTINGS] as const)].flatMap((name) => settings[name] ?? [])
-      .filter((id, index, ids) => ids.indexOf(id) === index)
-      .map((id) => radio('body', id)!.dataset.label).join(', ');
+    [...new Set((['heading', ...FONT_SETTINGS] as const).flatMap((name) => settings[name] ?? []))]
+      .map((id) => radio('heading', id)!.dataset.label).join(', ');
   /** The fonts, each row in its font, and the pair that has the same ones. */
   const showFonts = (look: Look): void => {
     for (const name of FONT_SETTINGS) {
@@ -472,7 +475,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     showChanges(look);
     const state = stateOf(look);
     const settings = color.css ? color.settings : {};
-    settled = { ...state, settings, brandCss: color.css };
+    settled = { ...state, settings, brandCss: color.css, fontIds: checked?.outcome.fontIds };
     post();
     const url = new URL(previewUrl);
     for (const [key, value] of Object.entries({ ...state, ...settings })) {

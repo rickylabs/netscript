@@ -3,10 +3,20 @@ import { FONT_CATALOG, TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
 import {
   CATALOG_FONTS,
   catalogPreviewFonts,
+  fontCopyrights,
   sampleText,
   THEME_FONTS,
   themeFonts,
 } from './theme-fonts.ts';
+
+Deno.test('copyright notices retain escaped font names and the rest of the notice', () => {
+  const metadata = String.raw`copyright: "Copyright A, with Reserved Font Name \"Lora\"."
+copyright: "Copyright B"`;
+  assertEquals(fontCopyrights(metadata), [
+    'Copyright A, with Reserved Font Name "Lora".',
+    'Copyright B',
+  ]);
+});
 
 async function readNotices(dir: string): Promise<Set<string>> {
   const notices = new Set<string>();
@@ -18,6 +28,7 @@ async function readNotices(dir: string): Promise<Set<string>> {
       if (error instanceof Deno.errors.NotFound) continue;
       throw error;
     }
+    assert(!/\\\s*$/m.test(text), `${dir}/${name} has a truncated copyright notice`);
     for (const [, family] of text.matchAll(/^(.+)\nCopyright /gm)) {
       notices.add(family);
     }
@@ -77,7 +88,7 @@ Deno.test('every theme and every catalog font has its local preview stylesheet, 
   }
 });
 
-Deno.test('every catalog font has a sample that holds its name', async () => {
+Deno.test('every catalog font requests the letters of its name and has an embedded sample', async () => {
   const css = await Deno.readTextFile(`${CATALOG_FONTS}/names.css`);
   for (const { id, family } of FONT_CATALOG) {
     assert(css.includes(`@font-face { font-family: 'Sample ${family}'; src: url(data:font/woff2;`));

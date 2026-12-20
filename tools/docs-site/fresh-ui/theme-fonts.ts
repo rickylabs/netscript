@@ -175,12 +175,19 @@ interface LicenseBundle {
   readonly apache?: string;
 }
 
+/** Read quoted copyright strings, including escaped reserved font names in METADATA.pb. */
+export function fontCopyrights(metadata: string): string[] {
+  return [...metadata.matchAll(/copyright:\s*("(?:[^"\\]|\\.)*")/g)].map(([, value]) =>
+    JSON.parse(value) as string
+  );
+}
+
 /** The copyright notices that the files of a family carry, from the metadata of Google Fonts. */
 async function fileNotices(path: string): Promise<string[]> {
   const meta = await (await get(
     `https://raw.githubusercontent.com/google/fonts/main/${path}/METADATA.pb`,
   )).text();
-  return [...meta.matchAll(/copyright:\s*"([^"]+)"/g)].map(([, notice]) => notice);
+  return fontCopyrights(meta);
 }
 
 /** Collect license texts and copyright notices for the given families (OFL 1.1 or Apache 2.0). */

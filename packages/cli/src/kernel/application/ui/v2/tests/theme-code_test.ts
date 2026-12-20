@@ -1,12 +1,27 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
+import { TEXT_FONT_IDS, THEME_FONT_IDS, TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
+import { UiThemeSettingsSchema } from '../../../../domain/ui/ui-config.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { applyBrandTheme } from '../../../tokens/apply-brand-theme.ts';
 import { buildAppTokens } from '../../../tokens/build-app-tokens.ts';
 import { applyInitPreset } from '../presets/apply-init-preset.ts';
 import { applyUiPreset } from '../presets/apply-preset.ts';
 import { readAppThemeCode } from '../presets/read-preset.ts';
+
+Deno.test('stored fonts and theme codes accept the same text fonts', () => {
+  for (const id of THEME_FONT_IDS) {
+    assertEquals(
+      UiThemeSettingsSchema.safeParse({ body: id }).success,
+      TEXT_FONT_IDS.includes(id),
+      id,
+    );
+    assert(
+      UiThemeSettingsSchema.safeParse({ heading: id, 'label-font': id, 'number-font': id }).success,
+      id,
+    );
+  }
+});
 
 const names = [
   'tokens.css',
@@ -322,7 +337,7 @@ Deno.test('a record without a block in the stylesheet does not count and goes aw
   assertEquals((await config()).settings, undefined);
 });
 
-Deno.test('init --preset applies a code with fonts, writes exact fontImports, and leaves apps without own fonts byte-for-byte unchanged', async () => {
+Deno.test('init --preset applies a code with fonts, writes exact fontImports, and keeps theme-preset.json unchanged without a font choice', async () => {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile('/workspace/apps/with-fonts/deno.json', '{}');
   await fs.createDir('/workspace/apps/with-fonts/routes');

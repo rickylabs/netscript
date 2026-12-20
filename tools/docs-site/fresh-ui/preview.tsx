@@ -6,7 +6,6 @@ import {
   type PresetCatalog,
   STYLE_SETTINGS,
 } from './catalog.ts';
-import { FONT_SETTINGS } from './font-choices.ts';
 
 /** A lazily imported preview module: a component example or an Acme screen. */
 export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
@@ -21,6 +20,8 @@ interface PreviewState {
   settings: ThemeSettings;
   /** The stylesheet of these settings, from the builder. A page opened on its own computes it. */
   brandCss?: string;
+  /** Local stylesheets for all fonts in the app's import list. */
+  fontIds?: readonly string[];
 }
 
 /**
@@ -78,26 +79,25 @@ export async function start(
     reportError(error);
     if (embedded) parent.postMessage({ type: 'ns-preview-failed' }, location.origin);
   };
-  const ownFonts = new Map<string, Promise<void>>();
+  const ownFonts = new Map<string, { link: HTMLLinkElement; loaded: Promise<void> }>();
   /** Load the stylesheet of a chosen font once. The browser requests the weights in use. */
   const loadFont = (id: string): Promise<void> => {
-    let loaded = ownFonts.get(id);
-    if (!loaded) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = new URL(`../catalog/${id}.css`, fonts.href).href;
-      loaded = new Promise((resolve) => {
-        link.onload = () => resolve();
-        // Without its font, the text has the next one of its stack.
-        link.onerror = () => {
-          ownFonts.delete(id);
-          link.remove();
-          resolve();
-        };
-      });
-      ownFonts.set(id, loaded);
-      fonts.after(link);
-    }
+    const existing = ownFonts.get(id);
+    if (existing) return existing.loaded;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = new URL(`../catalog/${id}.css`, fonts.href).href;
+    const loaded = new Promise<void>((resolve) => {
+      link.onload = () => resolve();
+      // Without its font, the text has the next one of its stack.
+      link.onerror = () => {
+        ownFonts.delete(id);
+        link.remove();
+        resolve();
+      };
+    });
+    ownFonts.set(id, { link, loaded });
+    fonts.after(link);
     return loaded;
   };
   const load = async (component: string, icons: string): Promise<() => void> => {
@@ -107,7 +107,7 @@ export async function start(
     return () => live.show(mount, view, icons, component === finished);
   };
   const paint = async (): Promise<void> => {
-    const { theme, scheme, icons, component, settings, brandCss } = state;
+    const { theme, scheme, icons, component, settings, brandCss, fontIds: localFonts } = state;
     const catalog = await presets;
     const preset = catalog.presets.find((p) => p.id === theme) ??
       catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
@@ -118,13 +118,18 @@ export async function start(
     const show = changed || used
       ? await load(component, icons).catch((error) => void (failure = error))
       : undefined;
-    const override = brandCss ??
-      (Object.keys(settings).length
-        ? (await (await import('./brand.ts')).brandTheme(preset.id, settings)).css
-        : '');
-    await Promise.all(
-      FONT_SETTINGS.flatMap((name) => settings[name] ? loadFont(settings[name]) : []),
-    );
+    const { css: override, fontIds = [] } = brandCss !== undefined
+      ? { css: brandCss, fontIds: localFonts }
+      : Object.keys(settings).length
+      ? await (await import('./brand.ts')).brandTheme(preset.id, settings)
+      : { css: '' };
+    await Promise.all(fontIds.map(loadFont));
+    // A reset must restore the preset's original weights, even after visiting other themes.
+    for (const [id, { link }] of ownFonts) {
+      if (fontIds.includes(id)) continue;
+      link.remove();
+      ownFonts.delete(id);
+    }
     const href = new URL(preset.id + '.css', stylesheet.href).href;
     if (stylesheet.href !== href || !stylesheet.sheet) {
       // Keep the current preset applied until the next one has loaded, so a switch never flashes.
