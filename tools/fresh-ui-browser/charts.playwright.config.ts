@@ -26,7 +26,8 @@ export default defineConfig({
     { name: 'chromium', use: { browserName: 'chromium' } },
     // Firefox has no emulation of a phone. The rules of axe do not depend on the browser.
     { name: 'firefox', use: { browserName: 'firefox' }, grepInvert: /axe finds|with a finger/ },
-    { name: 'webkit', use: { browserName: 'webkit' }, grepInvert: /axe finds/ },
+    // WebKit needs more time for a page with 400 bars in several charts.
+    { name: 'webkit', use: { browserName: 'webkit' }, grepInvert: /axe finds/, timeout: 120_000 },
   ],
   webServer: {
     command: `deno run --allow-all tests/browser/build.ts '${pages}' && ` +

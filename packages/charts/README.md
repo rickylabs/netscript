@@ -247,8 +247,8 @@ measure of `Strip`.
 - `units` of `Bar` draws dots in place of bars. When a count is not a multiple of `units`, the last
   dot is cut to the part that is left. A series with a negative value has bars, with a warning in
   development.
-- The name and the total of a group in `Groups` cover its rows in view. A group without any value has
-  no total, and a dash in the table.
+- The name and the total of a group in `Groups` cover its rows in view. A group without any value
+  has no total, and a dash in the table.
 - `scale='log'` leaves out zero and negative values. A stack always has a linear scale, because its
   parts add up, with a warning in development.
 

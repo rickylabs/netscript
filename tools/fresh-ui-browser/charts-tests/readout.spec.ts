@@ -19,8 +19,10 @@ const READINGS = [[null, 0], [null, 0.5], [null, 1], [0, 1], [1, 0]] as const;
  * Read single points and comparisons in every chart of a page, and tell where the values lie on
  * what they describe, leave the chart, or leave the card that they stand in.
  */
-function misplaced(page: Page): Promise<string[]> {
-  return page.evaluate(async ({ widths, readings }) => {
+async function misplaced(page: Page): Promise<string[]> {
+  // The control that reads the points comes after the first paint.
+  await expect(page.locator('.ns-plot:not(:has([data-part=keys]))')).toHaveCount(0);
+  return await page.evaluate(async ({ widths, readings }) => {
     // The edge of a box can lie on a part of a pixel.
     const EDGE = 0.75;
     const frames = async () => {
@@ -131,12 +133,12 @@ function misplaced(page: Page): Promise<string[]> {
 
 for (const settings of SETTINGS) {
   for (const name of ['time', 'spread', 'long names', 'hard', 'unusual']) {
-    test(`the values keep their place with "${settings}" on the page "${name}"`, async ({ page }) => {
-      for (const dir of ['ltr', 'rtl'] as const) {
+    for (const dir of ['ltr', 'rtl'] as const) {
+      test(`the values keep their place: "${settings}", "${name}", ${dir}`, async ({ page }) => {
         await openCharts(page, { page: name, settings, dir });
-        expect(await misplaced(page), dir).toEqual([]);
-      }
-    });
+        expect(await misplaced(page)).toEqual([]);
+      });
+    }
   }
 }
 

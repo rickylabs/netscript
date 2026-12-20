@@ -89,8 +89,7 @@ export function linesOf(
   const positions = date.length + fill(changeSince, { date }).length;
   // The sign, the gaps and a change that is as long as its value.
   const numbers = 8 + 2 * value.length;
-  const each = (label: string) =>
-    numbers > LINE ? 2 : label.length + numbers > LINE / 2 ? 1 : 0.5;
+  const each = (label: string) => numbers > LINE ? 2 : label.length + numbers > LINE / 2 ? 1 : 0.5;
   return Math.ceil(
     columns.reduce((sum, { label }) => sum + each(label), positions > LINE ? 2 : 1),
   );

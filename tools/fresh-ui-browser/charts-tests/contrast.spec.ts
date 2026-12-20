@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { chart, openCharts } from './support.ts';
+import { chart, openCharts, plotBox } from './support.ts';
 
 test.use({
   // In WebKit, the pictures of Playwright need a style that the security policy of the page refuses.
@@ -120,14 +120,9 @@ test('a value between two gaps is a whole dot of 6 px, also at the edge of the p
   await openCharts(page, { page: 'unusual' });
   for (const title of ['Gaps, line', 'Gaps, area']) {
     const figure = chart(page, title);
-    await figure.scrollIntoViewIfNeeded();
-    // The values are 20, 30 and 10, so the first one lies halfway up. The middle one is marked.
-    const { left, right, top, bottom } = await figure.locator('path[data-alone][data-path=sent]')
-      .evaluate((path) => {
-        const { left, right, top, bottom } = path.getBoundingClientRect();
-        return { left, right, top, bottom };
-      });
-    const dots = [[left, (top + bottom) / 2], [right, bottom]];
+    // The first value is 20 and the last one 10, on an axis from 0 to 30. The middle one is marked.
+    const { x: left, y: top, width, height } = await plotBox(figure);
+    const dots = [[left, top + height / 3], [left + width, top + height * 2 / 3]];
     for (const [x, y] of dots) {
       const heights: number[] = [];
       for (const side of [-2, -0.5, 1]) {
