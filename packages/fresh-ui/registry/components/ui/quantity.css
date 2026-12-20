@@ -90,7 +90,7 @@
 .ns-quantity > input:focus {
   outline: none;
 }
-.ns-quantity > .ns-btn:focus-visible {
+.ns-quantity[data-size] > .ns-btn[data-size]:focus-visible {
   outline-offset: -2px;
 }
 .ns-quantity[data-disabled='true'] {

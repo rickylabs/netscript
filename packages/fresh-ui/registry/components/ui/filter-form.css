@@ -176,7 +176,7 @@
   .ns-filter-form,
   .ns-filter-form[data-layout='stacked'] {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: var(--ns-space-3);
   }
   .ns-filter-form[data-variant='card'] {

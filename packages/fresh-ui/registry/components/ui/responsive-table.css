@@ -154,7 +154,7 @@
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
-    align-items: start;
+    align-items: center;
     padding: var(--ns-space-2) var(--ns-table-edge, var(--ns-space-4));
     text-align: start;
   }
