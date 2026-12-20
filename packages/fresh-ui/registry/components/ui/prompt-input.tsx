@@ -92,7 +92,12 @@ export interface PromptInputProps
   defaultText?: string;
   /** Gets the text instead of the server. Without it, the browser sends the form. */
   onSubmit?: (text: string, meta: PromptSubmitMeta) => void;
+  /**
+   * Models to choose from. The choice needs `onModelChange`. For one that also works without
+   * JavaScript, put a `<select name='model'>` into `leadingActions` instead.
+   */
   models?: ModelOption[];
+  /** Id of the chosen model. With `models`, an id that is not in the list means the first one. */
   model?: string;
   onModelChange?: (id: string) => void;
   grounding?: boolean;
@@ -146,12 +151,15 @@ export function PromptInput(
     ...props
   }: PromptInputProps,
 ): VNode {
+  // The picker, the form data and `onSubmit` all use this id.
+  const chosen = models?.length ? (models.find(({ id }) => id === model) ?? models[0]!).id : model;
+
   function handleSubmit(event: TargetedEvent<HTMLFormElement, Event>) {
     const field = event.currentTarget.elements.namedItem(fieldName) as HTMLTextAreaElement | null;
     const text = field?.value.trim() ?? '';
     const canSend = !busy && !sendDisabled && text !== '';
     if (onSubmit || !canSend) event.preventDefault();
-    if (canSend) onSubmit?.(text, { grounding, research, model });
+    if (canSend) onSubmit?.(text, { grounding, research, model: chosen });
   }
 
   function handleKeyDown(event: TargetedKeyboardEvent<HTMLTextAreaElement>): void {
@@ -170,7 +178,7 @@ export function PromptInput(
       aria-busy={busy ? 'true' : undefined}
       onSubmit={handleSubmit}
     >
-      {!onSubmit && models?.length ? <input type='hidden' name='model' value={model} /> : null}
+      {!onSubmit && models?.length ? <input type='hidden' name='model' value={chosen} /> : null}
       {!onSubmit && grounding ? <input type='hidden' name='grounding' value='true' /> : null}
       {!onSubmit && research ? <input type='hidden' name='research' value='true' /> : null}
       <textarea
@@ -235,7 +243,7 @@ export function PromptInput(
             )
             : null}
           {models && models.length
-            ? <ModelSelector value={model} models={models} onChange={onModelChange} align='left' />
+            ? <ModelSelector value={chosen} models={models} onChange={onModelChange} align='left' />
             : null}
         </div>
         <div class='ns-prompt-input__actions' data-part='actions' data-scope='prompt-input'>

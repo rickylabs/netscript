@@ -8,7 +8,10 @@ import McpAppFrameIsland, {
   invokeAuthorizedMcpTool,
 } from '../../registry/islands/McpAppFrameIsland.tsx';
 import McpUiWidget, { resolveMcpAppThemeProps } from '../../registry/islands/McpUiWidget.tsx';
-import { ToolApprovalCard } from '../../registry/components/ui/tool-approval-card.tsx';
+import {
+  ToolApprovalCard,
+  type ToolApprovalState,
+} from '../../registry/components/ui/tool-approval-card.tsx';
 import { FlowDiagram } from '../../registry/components/ui/flow-diagram.tsx';
 import { ToolCallCard } from '../../registry/components/ui/tool-call-card.tsx';
 
@@ -247,14 +250,29 @@ Deno.test('ToolApprovalCard uses external CSS, distinct risk/status tones, hides
   assertStringIncludes(pendingHtml, 'data-part="resource">eu-west</code>');
   assertStringIncludes(pendingHtml, 'datetime="2026-12-03T14:30:00Z">14:30 UTC</time>');
 
-  const withActions = render(h(ToolApprovalCard, {
-    operation: 'Delete note',
-    summary: 'Delete the note "Packing list".',
-    actions: h('form', { method: 'post' }, h('button', { name: 'decision' }, 'Delete')),
-  }, h('p', null, 'Socks, charger')));
+  const deleteNote = (state: ToolApprovalState) =>
+    render(h(ToolApprovalCard, {
+      operation: 'Delete note',
+      summary: 'Delete the note "Packing list".',
+      state,
+      actions: h(
+        'form',
+        { method: 'post' },
+        h('button', { name: 'decision', disabled: state === 'submitting' }, 'Delete'),
+      ),
+    }, h('p', null, 'Socks, charger')));
+  const withActions = deleteNote('pending');
   assertStringIncludes(withActions, 'data-part="content"><p>Socks, charger</p></div>');
   assertStringIncludes(withActions, 'data-part="actions"><form method="post">');
   assert(!/data-part="(approve|reject|intent-id|meta)"/.test(withActions), 'only its own controls');
+  const sending = deleteNote('submitting');
+  assertStringIncludes(sending, 'data-status="submitting"');
+  assertStringIncludes(sending, '<button name="decision" disabled>Delete</button>');
+  for (const state of ['approved', 'rejected', 'expired'] as const) {
+    const resolved = deleteNote(state);
+    assert(!resolved.includes('data-part="actions"'), `${state}: no controls`);
+    assertStringIncludes(resolved, '<p>Socks, charger</p>');
+  }
 
   const submittingHtml = render(h(ToolApprovalCard, {
     intentId: 'int_sub',

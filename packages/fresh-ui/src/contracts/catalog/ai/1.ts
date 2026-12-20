@@ -278,6 +278,11 @@ export const ai_1: readonly ComponentContract[] = [
         'kind': 'callback',
         'description': 'Gets the text. Without it, the browser sends the form.',
       },
+      'model': {
+        'kind': 'text',
+        'description':
+          'Id of the chosen model. With models, an id that is not in the list means the first one.',
+      },
     },
     'parts': [
       {

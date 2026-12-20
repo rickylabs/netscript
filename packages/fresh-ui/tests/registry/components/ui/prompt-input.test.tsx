@@ -3,6 +3,7 @@ import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../../../../registry.generated.ts';
 import {
   PromptInput,
+  type PromptInputProps,
   shouldSubmitPromptKey,
 } from '../../../../registry/components/ui/prompt-input.tsx';
 
@@ -99,6 +100,37 @@ Deno.test('PromptInput without onSubmit puts its settings into the form', () => 
   assert(!html.includes('name="research"'), 'a toggle that is off sends nothing');
   assert(!render(<PromptInput models={MODELS} onSubmit={() => {}} />).includes('type="hidden"'));
 });
+
+Deno.test('PromptInput shows and sends the same model', () => {
+  const models = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Bravo' }];
+  for (
+    const [model, id, label] of [
+      [undefined, 'a', 'Alpha'],
+      ['retired', 'a', 'Alpha'],
+      ['b', 'b', 'Bravo'],
+    ] as const
+  ) {
+    const html = render(<PromptInput models={models} model={model} />);
+    assertMatch(html, new RegExp(`name="model" value="${id}"`));
+    assertMatch(html, new RegExp(`<summary[^>]*><span[^>]*>${label}</span></summary>`));
+    assertMatch(html, new RegExp(`aria-selected="true"[^>]*><span[^>]*><span[^>]*>${label}<`));
+    assertEquals(submittedModel({ models, model }), id);
+  }
+  assertEquals(submittedModel({ model: 'standalone' }), 'standalone');
+});
+
+/** The model that `onSubmit` gets for a text. */
+function submittedModel(props: Pick<PromptInputProps, 'models' | 'model'>): string | undefined {
+  let sent: string | undefined;
+  const form = PromptInput({ ...props, onSubmit: (_text, { model }) => sent = model });
+  // Compiled JSX has the name of the listener in lower case.
+  const submit = vnodeProps(form).onsubmit as (event: unknown) => void;
+  submit({
+    currentTarget: { elements: { namedItem: () => ({ value: 'Hello' }) } },
+    preventDefault: () => {},
+  });
+  return sent;
+}
 
 Deno.test('PromptInput can start with a text', () => {
   const html = render(<PromptInput defaultText='A <draft>' />);

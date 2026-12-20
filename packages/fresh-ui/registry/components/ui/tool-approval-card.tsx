@@ -67,7 +67,10 @@ export interface ToolApprovalIntentProps extends ToolApprovalCardContent {
 
 /** The app brings the controls. They show while the state is `'pending'` or `'submitting'`. */
 export interface ToolApprovalActionsProps extends ToolApprovalCardContent {
-  /** Controls for the answer, such as a form for each button. */
+  /**
+   * Controls for the answer, such as a form for each button. The card does not change them: disable
+   * them while the state is `'submitting'`, or the answer can be sent twice.
+   */
   readonly actions: ComponentChildren;
   readonly intentId?: never;
   readonly approveLabel?: never;

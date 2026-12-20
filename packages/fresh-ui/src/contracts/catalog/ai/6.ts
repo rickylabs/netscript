@@ -245,7 +245,8 @@ export const ai_6: readonly ComponentContract[] = [
       },
       actions: {
         kind: 'slot',
-        description: 'Controls of the app instead of the two buttons, for a card without intentId.',
+        description:
+          'Controls of the app instead of the two buttons, for a card without intentId. The app disables them while the state is submitting.',
       },
       children: {
         kind: 'slot',
