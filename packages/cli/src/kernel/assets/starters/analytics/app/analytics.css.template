@@ -1,0 +1,41 @@
+/* Additions of the analytics app to the shared page styles. */
+.report-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--ns-space-8) var(--ns-space-6);
+  align-items: start;
+}
+.report-name {
+  overflow-wrap: anywhere;
+}
+/* A ranked list stays a table on a phone. Without the name of this container,
+   the component does not turn its rows into cards. */
+.report-lists .report-rank {
+  container-name: none;
+}
+@media (width <= 30rem) {
+  .report-share {
+    display: none;
+  }
+}
+.report-note {
+  max-width: 48rem;
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-small);
+}
+.site-name {
+  display: grid;
+}
+.site-name span {
+  color: var(--ns-muted-fg);
+  font-size: var(--ns-text-small);
+}
+.site-form {
+  display: grid;
+  justify-items: start;
+  gap: var(--ns-space-4);
+  max-width: 28rem;
+}
+.site-form > :not(button) {
+  width: 100%;
+}

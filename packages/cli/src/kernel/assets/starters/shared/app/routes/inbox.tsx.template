@@ -1,7 +1,7 @@
 /** Email during development. The page does not exist when the app sends real email. */
 import { EmptyState } from '@app/components/ui/mod.ts';
+import { localeOf, timeText } from '@app/lib/format.ts';
 import { type Inbox, loadInbox } from '@app/lib/sign-in.ts';
-import { scaffoldDate, scaffoldLocale } from '@app/lib/scaffold-contract.ts';
 import { appRoutes } from '@app/router.ts';
 import { definePage } from '@app/utils.ts';
 
@@ -22,7 +22,7 @@ function InboxPage({ messages, locale }: { messages: Inbox; locale?: string }) {
           <h2>{message.subject}</h2>
           <p class='workspace-muted'>
             To {message.to},{' '}
-            <time dateTime={message.sentAt}>{scaffoldDate(message.sentAt, locale, true)}</time>
+            <time dateTime={message.sentAt}>{timeText(message.sentAt, locale)}</time>
           </p>
           <pre>{message.text}</pre>
         </article>
@@ -36,7 +36,7 @@ export const inboxPage = definePage().withRoute(appRoutes.inbox)
   .withLayer('inbox', InboxPage, {
     loader: (ctx) => ({
       messages: (ctx.data as { messages: Inbox }).messages,
-      locale: scaffoldLocale(ctx.req),
+      locale: localeOf(ctx.req),
     }),
   })
   .withLayout((slots) => slots.inbox())

@@ -1,0 +1,60 @@
+/** Funnels: how far the visits of a site get through a list of steps. */
+import type {
+  Funnel,
+  FunnelReport,
+  ReportDays,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { Period } from './report.ts';
+import { groupVisits, type StoredEventRecord } from './visits.ts';
+
+type Step = Funnel['steps'][number];
+
+const matches = (event: StoredEventRecord, step: Step): boolean =>
+  event.kind === step.kind && (step.kind === 'pageview' ? event.path : event.name) === step.match;
+
+/** Count the visits that reach each step. The steps have to come in this order, with anything in between. */
+export function countSteps(
+  steps: readonly Step[],
+  events: readonly StoredEventRecord[],
+): number[] {
+  const reached = steps.map(() => 0);
+  for (const visit of groupVisits(events)) {
+    let next = 0;
+    for (const event of visit.events) {
+      const step = steps[next];
+      if (!step) break;
+      if (matches(event, step)) reached[next++]! += 1;
+    }
+  }
+  return reached;
+}
+
+export function buildFunnelReport(input: {
+  readonly funnel: Funnel;
+  readonly days: ReportDays;
+  readonly period: Period;
+  /** Visits for each step. */
+  readonly reached: readonly number[];
+}): FunnelReport {
+  const { funnel, days, period, reached } = input;
+  const first = reached[0] ?? 0;
+  const share = (visits: number, of: number) => of > 0 ? visits / of : null;
+  return {
+    funnelId: funnel.id,
+    siteId: funnel.siteId,
+    name: funnel.name,
+    days,
+    from: period.from.toISOString(),
+    to: period.to.toISOString(),
+    overallConversionRate: share(reached.at(-1) ?? 0, first),
+    steps: funnel.steps.map((step, index) => {
+      const visits = reached[index] ?? 0;
+      return {
+        ...step,
+        visits,
+        conversionRate: share(visits, first),
+        stepRate: share(visits, reached[index - 1] ?? visits),
+      };
+    }),
+  };
+}

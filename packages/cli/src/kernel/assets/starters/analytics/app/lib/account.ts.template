@@ -1,0 +1,25 @@
+/** The person behind a request, and the page where they start. Server only. */
+import type { Account } from '../../../contracts/versions/v1/analytics.contract.ts';
+import { analyticsClient } from './analytics.ts';
+import { problem } from './calls.ts';
+import { pageOfRequest, sessionToken } from './session.ts';
+
+/** The person who is signed in. A session that ended is the same as no session. */
+export async function loadAccount(request: Request): Promise<Account | undefined> {
+  if (!sessionToken(request)) return undefined;
+  const { client, context } = analyticsClient(request);
+  try {
+    return await client.account.get(undefined, { context });
+  } catch (error) {
+    if (problem(error, 'status') === 401) return undefined;
+    throw error;
+  }
+}
+
+/** The page that the visitor asked for before the sign-in. */
+export const requestedPage = (request: Request): string | undefined =>
+  pageOfRequest(request, /^\/workspaces(\/|$)/);
+
+/** The first page after the sign-in. Somebody without a workspace can create one there. */
+export const startPage = ({ workspaces: [first] }: Account): string =>
+  first ? `/workspaces/${first.slug}` : '/workspaces';

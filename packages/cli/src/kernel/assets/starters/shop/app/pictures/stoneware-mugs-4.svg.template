@@ -1,6 +1,40 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img">
-<title>Four stoneware mugs</title>
-<path fill="#e9e7e2" d="M0 0h800v1000H0z"/>
-<path fill="#dbd8d1" d="M0 760h800v240H0z"/>
-<rect x="120" y="576" width="560" height="18" fill="#b98f5f"/><rect x="120" y="594" width="560" height="8" fill="#95703f"/><ellipse cx="400" cy="840" rx="300" ry="20" fill="#c3beb5"/><path fill="none" stroke="#727e84" stroke-width="20.0" stroke-linecap="round" stroke-linejoin="round" d="M202.0 426.0 C126.0 416.0 126.0 526.0 206.0 520.0"/><path fill="#8e9aa0" d="M378.0 376.0 L194.0 376.0 L202.0 558.0 C206.0 582.0 366.0 582.0 370.0 558.0 Z"/><path fill="#727e84" d="M238.0 376.0 L194.0 376.0 L202.0 558.0 C206.0 576.0 226.0 576.0 246.0 576.0 Z"/><ellipse cx="286" cy="376.0" rx="92.0" ry="20.0" fill="#b3bcc0"/><ellipse cx="286" cy="378.0" rx="80.0" ry="14.0" fill="#4a3a30"/><path fill="none" stroke="#bdb1a1" stroke-width="20.0" stroke-linecap="round" stroke-linejoin="round" d="M604.0 426.0 C680.0 416.0 680.0 526.0 600.0 520.0"/><path fill="#d7cec1" d="M428.0 376.0 L612.0 376.0 L604.0 558.0 C600.0 582.0 440.0 582.0 436.0 558.0 Z"/><path fill="#bdb1a1" d="M568.0 376.0 L612.0 376.0 L604.0 558.0 C600.0 576.0 580.0 576.0 560.0 576.0 Z"/><ellipse cx="520" cy="376.0" rx="92.0" ry="20.0" fill="#ebe4d9"/><ellipse cx="520" cy="378.0" rx="80.0" ry="14.0" fill="#4a3a30"/><path fill="none" stroke="#bdb1a1" stroke-width="22.0" stroke-linecap="round" stroke-linejoin="round" d="M177.6 661.0 C94.0 650.0 94.0 771.0 182.0 764.4"/><path fill="#d7cec1" d="M371.2 606.0 L168.8 606.0 L177.6 806.2 C182.0 832.6 358.0 832.6 362.4 806.2 Z"/><path fill="#bdb1a1" d="M217.2 606.0 L168.8 606.0 L177.6 806.2 C182.0 826.0 204.0 826.0 226.0 826.0 Z"/><ellipse cx="270" cy="606.0" rx="101.2" ry="22.0" fill="#ebe4d9"/><ellipse cx="270" cy="608.2" rx="88.0" ry="15.4" fill="#4a3a30"/><path fill="none" stroke="#727e84" stroke-width="22.0" stroke-linecap="round" stroke-linejoin="round" d="M622.4 661.0 C706.0 650.0 706.0 771.0 618.0 764.4"/><path fill="#8e9aa0" d="M428.8 606.0 L631.2 606.0 L622.4 806.2 C618.0 832.6 442.0 832.6 437.6 806.2 Z"/><path fill="#727e84" d="M582.8 606.0 L631.2 606.0 L622.4 806.2 C618.0 826.0 596.0 826.0 574.0 826.0 Z"/><ellipse cx="530" cy="606.0" rx="101.2" ry="22.0" fill="#b3bcc0"/><ellipse cx="530" cy="608.2" rx="88.0" ry="15.4" fill="#4a3a30"/>
+  <title>Four stoneware mugs</title>
+  <path fill="#e9e7e2" d="M0 0h800v1000H0z" />
+  <path fill="#dbd8d1" d="M0 760h800v240H0z" />
+  <rect x="120" y="576" width="560" height="18" fill="#b98f5f" />
+  <rect x="120" y="594" width="560" height="8" fill="#95703f" />
+  <ellipse cx="400" cy="840" rx="300" ry="20" fill="#c3beb5" />
+  <path fill="none" stroke="#727e84" stroke-width="20.0" stroke-linecap="round"
+    stroke-linejoin="round" d="M202.0 426.0 C126.0 416.0 126.0 526.0 206.0 520.0" />
+  <path fill="#8e9aa0"
+    d="M378.0 376.0 L194.0 376.0 L202.0 558.0 C206.0 582.0 366.0 582.0 370.0 558.0 Z" />
+  <path fill="#727e84"
+    d="M238.0 376.0 L194.0 376.0 L202.0 558.0 C206.0 576.0 226.0 576.0 246.0 576.0 Z" />
+  <ellipse cx="286" cy="376.0" rx="92.0" ry="20.0" fill="#b3bcc0" />
+  <ellipse cx="286" cy="378.0" rx="80.0" ry="14.0" fill="#4a3a30" />
+  <path fill="none" stroke="#bdb1a1" stroke-width="20.0" stroke-linecap="round"
+    stroke-linejoin="round" d="M604.0 426.0 C680.0 416.0 680.0 526.0 600.0 520.0" />
+  <path fill="#d7cec1"
+    d="M428.0 376.0 L612.0 376.0 L604.0 558.0 C600.0 582.0 440.0 582.0 436.0 558.0 Z" />
+  <path fill="#bdb1a1"
+    d="M568.0 376.0 L612.0 376.0 L604.0 558.0 C600.0 576.0 580.0 576.0 560.0 576.0 Z" />
+  <ellipse cx="520" cy="376.0" rx="92.0" ry="20.0" fill="#ebe4d9" />
+  <ellipse cx="520" cy="378.0" rx="80.0" ry="14.0" fill="#4a3a30" />
+  <path fill="none" stroke="#bdb1a1" stroke-width="22.0" stroke-linecap="round"
+    stroke-linejoin="round" d="M177.6 661.0 C94.0 650.0 94.0 771.0 182.0 764.4" />
+  <path fill="#d7cec1"
+    d="M371.2 606.0 L168.8 606.0 L177.6 806.2 C182.0 832.6 358.0 832.6 362.4 806.2 Z" />
+  <path fill="#bdb1a1"
+    d="M217.2 606.0 L168.8 606.0 L177.6 806.2 C182.0 826.0 204.0 826.0 226.0 826.0 Z" />
+  <ellipse cx="270" cy="606.0" rx="101.2" ry="22.0" fill="#ebe4d9" />
+  <ellipse cx="270" cy="608.2" rx="88.0" ry="15.4" fill="#4a3a30" />
+  <path fill="none" stroke="#727e84" stroke-width="22.0" stroke-linecap="round"
+    stroke-linejoin="round" d="M622.4 661.0 C706.0 650.0 706.0 771.0 618.0 764.4" />
+  <path fill="#8e9aa0"
+    d="M428.8 606.0 L631.2 606.0 L622.4 806.2 C618.0 832.6 442.0 832.6 437.6 806.2 Z" />
+  <path fill="#727e84"
+    d="M582.8 606.0 L631.2 606.0 L622.4 806.2 C618.0 826.0 596.0 826.0 574.0 826.0 Z" />
+  <ellipse cx="530" cy="606.0" rx="101.2" ry="22.0" fill="#b3bcc0" />
+  <ellipse cx="530" cy="608.2" rx="88.0" ry="15.4" fill="#4a3a30" />
 </svg>

@@ -1,0 +1,56 @@
+/** The totals of a day on the project database. */
+import type { PrismaClient } from '@database';
+import {
+  DeviceKindSchema,
+  EventKindSchema,
+} from '../../../../contracts/versions/v1/analytics.contract.ts';
+import type { TotalsStore } from '../application/totals.ts';
+import { summarizeDay } from '../domain/visits.ts';
+
+export function createPrismaTotalsStore(database: PrismaClient): TotalsStore {
+  return {
+    changedDays() {
+      return database.changedDay.findMany({
+        select: { siteId: true, day: true },
+        orderBy: [{ day: 'asc' }, { siteId: 'asc' }],
+      });
+    },
+
+    async rebuild(siteId, day) {
+      const where = { siteId, day };
+      return await database.$transaction(async (transaction) => {
+        // The site comes first. Nobody can remove it until the totals are written.
+        const site = await transaction.site.updateMany({
+          where: { id: siteId },
+          data: { totalsAt: new Date() },
+        });
+        // Then the mark. From here on, new events of the day wait until the totals are written, and
+        // then they set a new mark. Whoever finds no mark has nothing to do.
+        const { count } = await transaction.changedDay.deleteMany({ where });
+        if (site.count === 0 || count === 0) return false;
+
+        const events = await transaction.analyticsEvent.findMany({ where });
+        const { total, hourly, breakdowns } = summarizeDay(
+          day,
+          events.map((event) => ({
+            ...event,
+            kind: EventKindSchema.parse(event.kind),
+            device: DeviceKindSchema.parse(event.device),
+          })),
+        );
+
+        await transaction.dailyTotal.deleteMany({ where });
+        await transaction.hourlyTotal.deleteMany({ where });
+        await transaction.dailyBreakdown.deleteMany({ where });
+        await transaction.dailyTotal.create({ data: { siteId, ...total } });
+        await transaction.hourlyTotal.createMany({
+          data: hourly.map((row) => ({ siteId, ...row })),
+        });
+        await transaction.dailyBreakdown.createMany({
+          data: breakdowns.map((row) => ({ siteId, ...row })),
+        });
+        return true;
+      }, { timeout: 30_000 });
+    },
+  };
+}
