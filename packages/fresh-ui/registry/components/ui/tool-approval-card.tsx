@@ -3,9 +3,10 @@
  * @layer 2
  * @depends theme-seed cn
  * @description Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.
+ * With `actions`, the app brings its own controls, such as a form for each answer.
  */
 
-import type { HTMLAttributes, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { Icon, resolveRiskTone, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
@@ -18,11 +19,9 @@ export type ToolApprovalRisk = 'low' | 'medium' | 'high';
 /** Inline summary segment allowing technical identifiers to stay unbroken across line wraps. */
 export type ToolApprovalSummarySegment = string | { readonly code: string };
 
-/** Props for {@link ToolApprovalCard}. */
-export interface ToolApprovalCardProps
-  extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'role' | 'title'> {
-  /** Server-minted single-use Approval Intent identifier. */
-  readonly intentId: string;
+/** What a {@link ToolApprovalCard} shows, whoever brings its controls. */
+interface ToolApprovalCardContent
+  extends Omit<HTMLAttributes<HTMLElement>, 'class' | 'role' | 'title' | 'children'> {
   /** Human-readable operation identifier (e.g. `deployments.rollback`). */
   readonly operation: string;
   /** Concise summary of the side effect awaiting user approval. */
@@ -33,6 +32,8 @@ export interface ToolApprovalCardProps
   readonly resourceTerm?: string;
   /** Optional ISO-8601 expiry timestamp displayed for operator visibility. */
   readonly expiresAt?: string;
+  /** More about the request below the summary, such as the text that will be saved. */
+  readonly children?: ComponentChildren;
   /** Optional in-card consequence footnote rendered below actions. */
   readonly footnote?: string;
   /** Optional server-verified operator or principal who resolved the intent. */
@@ -45,6 +46,15 @@ export interface ToolApprovalCardProps
   readonly state?: ToolApprovalState;
   /** Risk level indicator (defaults to `'medium'`). */
   readonly risk?: ToolApprovalRisk;
+  /** Optional additional class name. */
+  readonly class?: string;
+}
+
+/** The card brings its two buttons and reports the click. */
+export interface ToolApprovalIntentProps extends ToolApprovalCardContent {
+  /** Server-minted single-use Approval Intent identifier. */
+  readonly intentId: string;
+  readonly actions?: never;
   /** Label for the approve button (defaults to `'Approve'`). */
   readonly approveLabel?: string;
   /** Label for the reject button (defaults to `'Reject'`). */
@@ -53,9 +63,24 @@ export interface ToolApprovalCardProps
   readonly onApprove?: (intentId: string) => void | Promise<void>;
   /** Invoked when the operator clicks Reject on a `'pending'` intent. */
   readonly onReject?: (intentId: string) => void | Promise<void>;
-  /** Optional additional class name. */
-  readonly class?: string;
 }
+
+/** The app brings the controls. They show while the state is `'pending'` or `'submitting'`. */
+export interface ToolApprovalActionsProps extends ToolApprovalCardContent {
+  /**
+   * Controls for the answer, such as a form for each button. The card does not change them: disable
+   * them while the state is `'submitting'`, or the answer can be sent twice.
+   */
+  readonly actions: ComponentChildren;
+  readonly intentId?: never;
+  readonly approveLabel?: never;
+  readonly rejectLabel?: never;
+  readonly onApprove?: never;
+  readonly onReject?: never;
+}
+
+/** Props for {@link ToolApprovalCard}: either an intent or controls of the app. */
+export type ToolApprovalCardProps = ToolApprovalIntentProps | ToolApprovalActionsProps;
 
 const STATE_LABELS: Readonly<Record<ToolApprovalState, string>> = {
   pending: 'Awaiting approval',
@@ -125,6 +150,7 @@ function renderSummary(
 /** Renders a self-contained approval card for atomic server-minted Approval Intents. */
 export function ToolApprovalCard({
   intentId,
+  actions,
   operation,
   summary,
   resourceLabel,
@@ -140,11 +166,13 @@ export function ToolApprovalCard({
   rejectLabel = 'Reject',
   onApprove,
   onReject,
+  children,
   class: className,
   ...props
 }: ToolApprovalCardProps): VNode {
   const actionable = state === 'pending';
   const showActions = state === 'pending' || state === 'submitting';
+  const hasMeta = Boolean(resourceLabel || intentId || expiresAt);
   const hasResolution = !showActions && Boolean(resolvedBy || resolvedAt || auditId);
 
   return (
@@ -210,46 +238,61 @@ export function ToolApprovalCard({
       <p class='ns-tool-approval-card__summary' data-scope={S} data-part='summary'>
         {renderSummary(summary)}
       </p>
+      {children
+        ? (
+          <div class='ns-tool-approval-card__content' data-scope={S} data-part='content'>
+            {children}
+          </div>
+        )
+        : null}
 
-      <dl class='ns-tool-approval-card__meta' data-scope={S} data-part='meta'>
-        {resourceLabel
-          ? (
-            <div class='ns-tool-approval-card__meta-item'>
-              <dt class='ns-tool-approval-card__meta-term'>{resourceTerm}</dt>
-              <dd class='ns-tool-approval-card__meta-value'>
-                <code class='ns-tool-approval-card__code' data-scope={S} data-part='resource'>
-                  {resourceLabel}
-                </code>
-              </dd>
-            </div>
-          )
-          : null}
-        <div class='ns-tool-approval-card__meta-item'>
-          <dt class='ns-tool-approval-card__meta-term'>Intent</dt>
-          <dd class='ns-tool-approval-card__meta-value'>
-            <code class='ns-tool-approval-card__code' data-scope={S} data-part='intent-id'>
-              {intentId}
-            </code>
-          </dd>
-        </div>
-        {expiresAt
-          ? (
-            <div class='ns-tool-approval-card__meta-item'>
-              <dt class='ns-tool-approval-card__meta-term'>Expires</dt>
-              <dd class='ns-tool-approval-card__meta-value'>
-                <time
-                  class='ns-tool-approval-card__code'
-                  data-scope={S}
-                  data-part='expires'
-                  dateTime={expiresAt}
-                >
-                  {formatTimestamp(expiresAt)}
-                </time>
-              </dd>
-            </div>
-          )
-          : null}
-      </dl>
+      {hasMeta
+        ? (
+          <dl class='ns-tool-approval-card__meta' data-scope={S} data-part='meta'>
+            {resourceLabel
+              ? (
+                <div class='ns-tool-approval-card__meta-item'>
+                  <dt class='ns-tool-approval-card__meta-term'>{resourceTerm}</dt>
+                  <dd class='ns-tool-approval-card__meta-value'>
+                    <code class='ns-tool-approval-card__code' data-scope={S} data-part='resource'>
+                      {resourceLabel}
+                    </code>
+                  </dd>
+                </div>
+              )
+              : null}
+            {intentId
+              ? (
+                <div class='ns-tool-approval-card__meta-item'>
+                  <dt class='ns-tool-approval-card__meta-term'>Intent</dt>
+                  <dd class='ns-tool-approval-card__meta-value'>
+                    <code class='ns-tool-approval-card__code' data-scope={S} data-part='intent-id'>
+                      {intentId}
+                    </code>
+                  </dd>
+                </div>
+              )
+              : null}
+            {expiresAt
+              ? (
+                <div class='ns-tool-approval-card__meta-item'>
+                  <dt class='ns-tool-approval-card__meta-term'>Expires</dt>
+                  <dd class='ns-tool-approval-card__meta-value'>
+                    <time
+                      class='ns-tool-approval-card__code'
+                      data-scope={S}
+                      data-part='expires'
+                      dateTime={expiresAt}
+                    >
+                      {formatTimestamp(expiresAt)}
+                    </time>
+                  </dd>
+                </div>
+              )
+              : null}
+          </dl>
+        )
+        : null}
 
       {hasResolution
         ? (
@@ -294,41 +337,45 @@ export function ToolApprovalCard({
       {showActions
         ? (
           <div class='ns-tool-approval-card__actions' data-scope={S} data-part='actions'>
-            <button
-              type='button'
-              class='ns-tool-approval-card__btn'
-              data-scope={S}
-              data-part='reject'
-              disabled={!actionable}
-              onClick={() => onReject?.(intentId)}
-            >
-              {rejectLabel}
-            </button>
-            <button
-              type='button'
-              class='ns-tool-approval-card__btn'
-              data-scope={S}
-              data-part='approve'
-              data-risk={risk}
-              data-state={state}
-              disabled={!actionable}
-              aria-busy={state === 'submitting' ? 'true' : undefined}
-              onClick={() => onApprove?.(intentId)}
-            >
-              {state === 'submitting'
-                ? (
-                  <span
-                    class='ns-tool-approval-card__spinner'
-                    data-scope={S}
-                    data-part='spinner'
-                    aria-hidden='true'
-                  >
-                    <Icon name='loader-circle' size={14} />
-                  </span>
-                )
-                : null}
-              <span>{approveLabel}</span>
-            </button>
+            {intentId === undefined ? actions : (
+              <>
+                <button
+                  type='button'
+                  class='ns-tool-approval-card__btn'
+                  data-scope={S}
+                  data-part='reject'
+                  disabled={!actionable}
+                  onClick={() => onReject?.(intentId)}
+                >
+                  {rejectLabel}
+                </button>
+                <button
+                  type='button'
+                  class='ns-tool-approval-card__btn'
+                  data-scope={S}
+                  data-part='approve'
+                  data-risk={risk}
+                  data-state={state}
+                  disabled={!actionable}
+                  aria-busy={state === 'submitting' ? 'true' : undefined}
+                  onClick={() => onApprove?.(intentId)}
+                >
+                  {state === 'submitting'
+                    ? (
+                      <span
+                        class='ns-tool-approval-card__spinner'
+                        data-scope={S}
+                        data-part='spinner'
+                        aria-hidden='true'
+                      >
+                        <Icon name='loader-circle' size={14} />
+                      </span>
+                    )
+                    : null}
+                  <span>{approveLabel}</span>
+                </button>
+              </>
+            )}
           </div>
         )
         : null}
