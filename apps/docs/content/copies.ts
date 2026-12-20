@@ -101,13 +101,21 @@ function writeCodeNode(node: Code, fallbackFile?: string): readonly RootContent[
         ...(file.name ? { meta: `title="${file.name}"` } : {}),
         value: linesToText(file.lines),
       }));
-    case 'changes':
-      return [{
-        type: 'code',
-        lang: prepared.file.language || 'text',
-        ...(prepared.file.name ? { meta: `title="${prepared.file.name}"` } : {}),
-        value: linesToText(prepared.file.lines),
-      }];
+    case 'changes': {
+      const [before, after] = prepared.versions;
+      return [
+        {
+          type: 'paragraph',
+          children: [{ type: 'text', value: `Changes from ${before} to ${after}:` }],
+        },
+        {
+          type: 'code',
+          lang: 'diff',
+          ...(prepared.file.name ? { meta: `title="${prepared.file.name}"` } : {}),
+          value: diffLinesToText(prepared.file.lines),
+        },
+      ];
+    }
     case 'cases':
       return prepared.cases.flatMap((entry): RootContent[] => [
         { type: 'paragraph', children: [{ type: 'text', value: entry.label }] },
@@ -134,6 +142,13 @@ function writeCodeNode(node: Code, fallbackFile?: string): readonly RootContent[
 
 function linesToText(lines: readonly CodeLine[]): string {
   return lines.map(({ tokens }) => tokens.map(([text]) => text).join('')).join('\n');
+}
+
+function diffLinesToText(lines: readonly CodeLine[]): string {
+  return lines.map(({ tokens, change }) => {
+    const prefix = change === 'added' ? '+' : change === 'removed' ? '-' : '';
+    return prefix + tokens.map(([text]) => text).join('');
+  }).join('\n');
 }
 
 /** `parts.ts` accepts a callout of paragraphs only, so this filter drops nothing. */

@@ -156,3 +156,33 @@ Deno.test('page check and write preserve a different valid gzip encoding of unch
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('CLI refuses --bundle-dir with --check so production assets cannot be overwritten', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const dir = join(root, 'bundle');
+    await bundle(dir);
+    const command = new Deno.Command(Deno.execPath(), {
+      args: [
+        'run',
+        '--no-lock',
+        '--allow-read',
+        '--allow-write',
+        '.llm/tools/docs/build-agent-docs-bundle.ts',
+        '--docs-root',
+        'docs/content',
+        '--bundle-dir',
+        dir,
+        '--check',
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    });
+    const result = await command.output();
+    assertEquals(result.success, false);
+    const stderr = new TextDecoder().decode(result.stderr);
+    assertEquals(stderr.includes('--check is only supported with --site-dir'), true);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

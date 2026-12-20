@@ -319,17 +319,20 @@ if (import.meta.main) {
   }
   const outIndex = args.indexOf('--out');
   const outputRoot = outIndex >= 0 ? resolve(args[outIndex + 1]) : OUTPUT_ROOT;
-  if (docsRoot === 'docs/content' && !args.includes('--check') && outputRoot === OUTPUT_ROOT) {
+  const check = args.includes('--check');
+  if (bundleRoot && check) {
+    throw new Error('--check is only supported with --site-dir, not --bundle-dir.');
+  }
+  if (docsRoot === 'docs/content' && (!check || bundleRoot) && outputRoot === OUTPUT_ROOT) {
     throw new Error(
       '--docs-root docs/content requires an explicit --out <dir> separate from the production ' +
         'embedded package carrier until step 11.',
     );
   }
-  if (docsRoot === 'docs/site') await syncCompositionPolicy(args.includes('--check'));
+  if (docsRoot === 'docs/site') await syncCompositionPolicy(check);
   if (bundleRoot) {
     console.log(JSON.stringify(await buildAgentDocsProse(bundleRoot, outputRoot)));
   } else {
-    const check = args.includes('--check');
     const previous = JSON.parse(
       await Deno.readTextFile(PROVENANCE_PATH),
     ) as AgentDocsProseProvenance;

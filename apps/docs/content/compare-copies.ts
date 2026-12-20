@@ -83,7 +83,8 @@ function readHtml(html: string, address: string): Parts {
   );
   const preBlocks = [...prose.matchAll(/<pre[^>]*><code>([\s\S]*?)<\/code><\/pre>/g)]
     .map(([, raw]) => {
-      const clean = stripSpan(stripSpan(raw, 'code-block__sign'), 'code-block__message');
+      const clean = stripSpan(stripSpan(raw, 'code-block__hidden'), 'code-block__message')
+        .replace(/<span class="code-block__sign">\u2212<\/span>/g, '-');
       return normalizeCode(decode(clean.replace(/<[^>]*>/g, '')));
     });
   return {

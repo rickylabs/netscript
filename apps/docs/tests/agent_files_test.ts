@@ -221,7 +221,8 @@ placeholder();
   const copy = writeCopy(preparedPage, BASE);
   assertStringIncludes(copy, '```ts title="src/a.ts"\nrun();\n```');
   assertStringIncludes(copy, '```ts title="src/b.ts"\nexport const ok = true;\n```');
-  assertStringIncludes(copy, 'oldCall();\nnewCall();');
+  assertStringIncludes(copy, 'Changes from 0.0.11 to 0.0.12:');
+  assertStringIncludes(copy, '```diff title="src/diff.ts"\n-oldCall();\n+newCall();\n```');
   assertStringIncludes(copy, 'Argument of type number is not assignable.');
   const renderedHtml = `<article><h1>Prepared blocks</h1>${
     [filesNode, changesNode, casesNode].map((node) => renderToString(CodeBlock({ node }))).join('')
