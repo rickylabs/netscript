@@ -1,5 +1,9 @@
 import { basename, relative, resolve } from '@std/path';
-import { readAppThemeState, writeBrandTheme } from '../../../tokens/apply-brand-theme.ts';
+import {
+  hasBrandSettings,
+  readAppThemeState,
+  writeBrandTheme,
+} from '../../../tokens/apply-brand-theme.ts';
 import { buildAppTokens } from '../../../tokens/build-app-tokens.ts';
 import { createTokenContainment, readTokenConfig } from '../../../tokens/token-files.ts';
 import {
@@ -37,7 +41,7 @@ export async function stageUiPresetTokens(input: {
   const own = wholeTheme ? await readAppThemeState(root, config, plan.fs) : {};
   const wanted = wholeTheme ? input.settings ?? own.settings : undefined;
   // Known settings are written again for the new theme. A block without a record stays as it is.
-  if (wanted && own.themeCss !== undefined) {
+  if ((input.settings || !own.unrecorded) && own.themeCss !== undefined) {
     const app = await createTokenContainment(root, plan.fs);
     const stylesheet = await app.resolve(`${config.aliases.assets}/tokens.css`);
     await plan.fs.writeFile(stylesheet.path, own.themeCss);
@@ -90,7 +94,7 @@ export async function stageUiPresetTokens(input: {
       ) + '\n',
     );
   }
-  const brand = wanted && Object.keys(wanted).length > 0
+  const brand = wanted && hasBrandSettings(wanted)
     ? await writeBrandTheme(root, config, wanted, { fs: plan.fs, tokenEngine: deps.tokenEngine })
     : undefined;
   const settings = brand?.settings ?? wanted;
@@ -105,7 +109,7 @@ export async function stageUiPresetTokens(input: {
         }. \`netscript ui:theme --reset\` drops them.`,
       ]
       : []),
-    ...(input.settings && own.themeCss !== undefined && !own.settings
+    ...(input.settings && own.unrecorded
       ? [
         `The code replaced the brand settings in ${config.aliases.assets}/tokens.css. They had no record in components.json.`,
       ]

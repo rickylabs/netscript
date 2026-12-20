@@ -64,6 +64,7 @@ export interface ApplyBrandThemeInput {
 export interface ApplyBrandThemeResult {
   readonly target: string;
   readonly runtimeFile?: string;
+  readonly brandChanged: boolean;
   readonly dryRun: boolean;
   readonly changed: boolean;
   /** Every setting that the app has now. */
@@ -137,6 +138,13 @@ export interface AppThemeState {
   readonly settings?: UiThemeSettings;
   /** Absent when the stylesheet has no complete brand block. */
   readonly themeCss?: string;
+  /** The stylesheet has a brand block but the app has no matching CSS settings. */
+  readonly unrecorded?: boolean;
+}
+
+/** Chart choices do not describe the brand block in tokens.css. */
+export function hasBrandSettings(settings: UiThemeSettings = {}): boolean {
+  return Object.keys(settings).some((name) => !name.startsWith('chart-'));
 }
 
 /** Read the app's own theme settings. Only CSS settings require a brand block. */
@@ -156,8 +164,9 @@ export async function readAppThemeState(
     const themeCss = stripBrandThemeBlock(css);
     // The name alone, for example in a comment, is not a block.
     if (themeCss === css) return runtime;
-    const recorded = Object.keys(config.settings ?? {}).length > 0;
-    return { themeCss, ...(recorded ? { settings: config.settings } : {}) };
+    return hasBrandSettings(config.settings)
+      ? { themeCss, settings: config.settings }
+      : { themeCss, ...runtime, unrecorded: true };
   } catch {
     // The token build reports incomplete markers, and --force replaces them.
     return runtime;
@@ -173,6 +182,7 @@ export async function writeBrandTheme(
   config: UiConfig,
   wanted: UiThemeSettings,
   { fs, tokenEngine }: ApplyBrandThemeDependencies,
+  preserveCss = false,
 ): Promise<Pick<ApplyBrandThemeResult, 'target' | 'changed' | 'settings' | 'warnings' | 'brand'>> {
   const project = await createPathContainment(root, { fs });
   const target = `${config.aliases.assets}/tokens.css`;
@@ -184,6 +194,21 @@ export async function writeBrandTheme(
   }
   const preset = await resolveRecordedAppPreset(root, fs, project, config.aliases.assets);
   const existingCss = await fs.readFile(path);
+  if (preserveCss) {
+    const { checkTokensCssContrast } = await import('@netscript/fresh-ui/tokens');
+    return {
+      target,
+      changed: false,
+      warnings: [],
+      settings: wanted,
+      brand: {
+        css: existingCss,
+        changedTokens: [],
+        adjustments: [],
+        contrast: checkTokensCssContrast(existingCss),
+      },
+    };
+  }
   const brandInput = {
     existingCss,
     ...(preset ? { preset } : {}),
@@ -341,11 +366,13 @@ export async function applyBrandTheme(
   }).filter(([, value]) => value !== undefined);
 
   const plan = planUiWrites(input.root, fs);
+  const preserveCss = !input.reset && given.every(([key]) => key.startsWith('chart-'));
   const result = await writeBrandTheme(
     input.root,
     config,
     { ...earlier, ...Object.fromEntries(given) },
     { ...dependencies, fs: plan.fs },
+    preserveCss,
   );
   const runtimeFile = await stageRuntimeSettings(input.root, {
     ...config,
@@ -357,9 +384,10 @@ export async function applyBrandTheme(
     await plan.commit(dependencies.paths);
   }
   const kept = Object.keys(earlier).filter((name) => !given.some(([key]) => key === name));
-  const replacedUnrecorded = state.themeCss !== undefined && !state.settings;
+  const replacedUnrecorded = !preserveCss && Boolean(state.unrecorded);
   return {
     ...result,
+    brandChanged: result.changed,
     ...(runtimeFile ? { runtimeFile, changed: true } : {}),
     dryRun,
     kept,

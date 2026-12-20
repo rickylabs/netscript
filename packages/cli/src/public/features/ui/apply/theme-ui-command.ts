@@ -45,7 +45,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
   return new Command()
     .name('ui:theme')
     .description(
-      'Set the colors, grays, fonts and corner radius of an app, with a WCAG AA contrast check',
+      'Set colors, fonts, corners, icons and charts, and check WCAG AA contrast',
     )
     .option(
       '--primary <color:string>',
@@ -182,7 +182,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       }
       for (const warning of result.warnings) print(warning);
       const mode = result.dryRun ? '[dry-run] Would update' : 'Updated';
-      const summary = result.changed
+      const summary = result.brandChanged
         ? Object.keys(result.settings).length > 0
           ? `${mode} ${result.brand.changedTokens.length} brand tokens in ${result.target}.`
           : `${mode} ${result.target} to the values of the theme.`

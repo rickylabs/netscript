@@ -258,9 +258,35 @@ Deno.test('a block of an earlier ui:theme without a record is reported and not l
     ...await applyBrandTheme({ root: '/app', radius: 'soft', dryRun: true }, deps),
     dryRun: false,
     changed: true,
+    brandChanged: true,
     kept: ['font'],
     replacedUnrecorded: false,
   });
+});
+
+Deno.test('chart and icon edits preserve unrecorded CSS and keep the warning on a preset switch', async () => {
+  const { deps, apply, read, css, config } = await app();
+  await applyBrandTheme({ root: '/app', body: 'figtree' }, deps);
+  const { settings: _settings, ...unrecorded } = await config();
+  await deps.fs.writeFile('/app/components.json', JSON.stringify(unrecorded));
+  const before = await css();
+  const preset = '/app/assets/theme-preset.json';
+  const fonts = await deps.fs.readFile(preset);
+  const update = await applyBrandTheme(
+    { root: '/app', icons: 'sharp', chart: ['marks=ticks'] },
+    deps,
+  );
+  assertEquals(update.replacedUnrecorded, false);
+  assertEquals(update.brandChanged, false);
+  assertEquals(await css(), before);
+  assertEquals(await deps.fs.readFile(preset), fonts);
+  const { code, notes } = await read();
+  assertStringIncludes(code, 'chart-marks-ticks');
+  assertStringIncludes(notes[0], 'brand settings that are not recorded');
+  await assertRejects(() => apply('tonal'), Error, '--force');
+  assertEquals(await css(), before);
+  await apply('ns2_tonal.chart-time-bars');
+  assertEquals(await read(), { code: 'ns2_tonal.chart-time-bars', notes: [] });
 });
 
 Deno.test('a record without a block in the stylesheet does not count and goes away', async () => {

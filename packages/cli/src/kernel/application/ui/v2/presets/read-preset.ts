@@ -28,9 +28,9 @@ export async function readAppThemeCode(root: string, fs: FileSystemPort): Promis
       'This app has no recorded theme. Set one with `netscript ui:apply --preset <theme>`.',
     );
   }
-  const { settings, themeCss } = await readAppThemeState(app, config, fs);
+  const { settings, unrecorded } = await readAppThemeState(app, config, fs);
   const notes: string[] = [];
-  if (!settings && themeCss !== undefined) {
+  if (unrecorded) {
     notes.push(
       `${aliases.assets}/tokens.css has brand settings that are not recorded, so the code does not hold them. Run \`netscript ui:theme\` with these settings again.`,
     );
