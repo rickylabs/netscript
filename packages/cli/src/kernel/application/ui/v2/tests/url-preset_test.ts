@@ -200,6 +200,16 @@ Deno.test('an item that depends on the theme depends on the new one after a chan
   assertEquals(current.items.dependent.registryDependencies, [next]);
 });
 
+Deno.test('a remote version 2 document uses the same validation as a local file', async () => {
+  const deps = await fixture();
+  const preset = { version: 2, theme: 'tonal', settings: { icons: 'sharp' } };
+  deps.set(preset);
+  assertEquals(await resolveUiPreset(URL, deps), { kind: 'preset', preset });
+  deps.set({ ...preset, settings: { icons: 'other' } });
+  await assertRejects(() => resolveUiPreset(URL, deps), Error, 'icons');
+  assertEquals(deps.calls(), 2);
+});
+
 Deno.test('preset URLs require HTTPS except exact loopback HTTP hosts', async () => {
   const deps = await fixture();
   deps.set({ version: 1, theme: 'studio-utility' });

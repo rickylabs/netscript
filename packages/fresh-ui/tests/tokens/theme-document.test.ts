@@ -11,9 +11,9 @@ import {
   ThemeCodeError,
   themeDocumentSchema,
   themePreviewFragment,
-  TOKEN_PRESETS,
   writeThemeJson,
-} from '../../token-config.ts';
+} from '../../theme.ts';
+import { TOKEN_PRESETS } from '../../token-config.ts';
 
 Deno.test('every shipped theme and setting round trips through JSON, code and local preview', () => {
   const themes = listThemeDocuments();

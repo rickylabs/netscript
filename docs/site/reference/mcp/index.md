@@ -6,7 +6,7 @@ templateEngine: [vento, md]
 
 # `@netscript/mcp`
 
-The Model Context Protocol server for NetScript workspaces. It publishes 26 token-bounded MCP tools
+The Model Context Protocol server for NetScript workspaces. It publishes 28 token-bounded MCP tools
 that let a coding agent monitor a running app, debug a correlated execution, read telemetry, run the
 doctor, search the documentation, discover package exports inspect UI registries and trigger allowlisted CLI commands,
 over newline-delimited JSON-RPC on stdio, with no npm MCP SDK in the dependency graph.
@@ -35,7 +35,7 @@ MCP fit together. The complete symbol list is in
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `createMcpServer` | function | Create the MCP server with `initialize` / `tools/list` / `tools/call` support. |
-| `createToolRegistry` | function | Immutable, enumerable definitions of the 26 tools. |
+| `createToolRegistry` | function | Immutable, enumerable definitions of the 28 tools. |
 | `McpServer` | interface | Callable server subset: `handle(message)` plus the registered `tools`. |
 | `McpServerOptions` | interface | Composition seams: `probe`, `environment`, `flows`, `truncation`. |
 | `MCP_PROTOCOL_VERSION` | const | The MCP protocol version the runner implements (`2025-11-25`). |
@@ -44,14 +44,14 @@ MCP fit together. The complete symbol list is in
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `TOOL_NAMES` | const | The 26 tool names, in registry order. |
+| `TOOL_NAMES` | const | The 28 tool names, in registry order. |
 | `TOOL_INPUT_SCHEMAS` | const | Standard Schema input contract per tool. |
 | `TOOL_OUTPUT_SCHEMAS` | const | Standard Schema output contract per tool. |
 | `validateSchema` | function | Validate a value against a tool schema, throwing on drift. |
 | `ToolDefinition` | interface | A tool's name, contracts, and flow. |
 | `ToolFlow` | type alias | The function a tool executes; depends only on ports. |
 | `TelemetryProvenance` | interface | Window, sample counts, serving version, observed revisions and snapshot completeness carried by telemetry results and errors. |
-| `ToolName` | type alias | Union of the 26 tool names. |
+| `ToolName` | type alias | Union of the 28 tool names. |
 
 ### Per-tool field overview
 
@@ -377,6 +377,20 @@ same shared package, so other consumers can use the identical roll-up.
 The package forwards `PluginHealthDeclaration`, `PluginHealthStatus`, `PluginHealthSummary`, and
 `PluginResourceHealth` to document the types used by `DoctorCheck.runtimeHealth`. Their contract and
 aggregation implementation remain owned by `@netscript/plugin/health`.
+
+## Build a theme
+
+`list_themes` returns a `themes` array of editable documents. Pass a document, a built-in ID or
+an `ns2_` code as `base` to `build_theme`. For example, to change two settings on Studio Cloud,
+call `build_theme` with this input.
+
+```json
+{"base":"studio-cloud","settings":{"primary":"#0f7a5a","icons":"sharp"}}
+```
+
+Save the returned `document` as JSON, use `code` with `--preset`, or open `previewUrl` to edit
+the result. Both tools work without an app. The preview carries the document in the URL fragment.
+Anyone with the link can read it. The tools return complete results within the 64 KiB response limit.
 
 ## UI registry discovery
 

@@ -72,7 +72,10 @@ export function createMaintainerInitCommand(
     .option('--dry-run', 'Preview scaffold plan without writing files', { default: false })
     .option('--json', 'Emit a single machine-readable JSON result', { default: false })
     .option('--from <starter:string>', `Create the app from a starter (${STARTER_IDS.join(' | ')})`)
-    .option('--preset <code:string>', 'UI preset code, theme/preset JSON URL, or token preset id')
+    .option(
+      '--preset <code:string>',
+      'UI preset code, local theme JSON file, theme/preset URL, or token preset id',
+    )
     .action(async (options, name: string): Promise<void> => {
       if (options.from !== undefined) DEFAULT_STARTER_REGISTRY.require(options.from);
       const includeService = options.service === true ||

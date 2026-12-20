@@ -13,6 +13,7 @@
     "./mcp-apps": "./src/mcp-apps/mod.ts",
     "./primitives": "./primitives.tsx",
     "./registry": "./registry.ts",
+    "./theme": "./theme.ts",
     "./tokens": "./tokens.ts",
     "./token-config": "./token-config.ts",
     "./registry-v2": "./registry-v2.ts",

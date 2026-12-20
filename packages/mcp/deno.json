@@ -10,6 +10,7 @@
     "./openapi-projection": "./openapi-projection.ts"
   },
   "imports": {
+    "@netscript/fresh-ui/theme": "jsr:@netscript/fresh-ui@0.0.12/theme",
     "@netscript/fresh-ui/registry": "jsr:@netscript/fresh-ui@0.0.12/registry",
     "@netscript/fresh-ui/registry-v2": "jsr:@netscript/fresh-ui@0.0.12/registry-v2",
     "@netscript/plugin/health": "jsr:@netscript/plugin@0.0.12/health",
