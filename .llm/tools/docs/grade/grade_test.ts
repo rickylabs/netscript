@@ -62,6 +62,30 @@ async function withTempSite(
   }
 }
 
+Deno.test('R1 Code compiles a page of the site as its build does', async () => {
+  const checked: string[] = [];
+  const options = {
+    file: 'docs/content/guides/jobs/run.md',
+    source: VALID_GUIDE,
+    repoRoot: REPO_ROOT,
+    compile: () => Promise.reject(new Error('A page of the site is not compiled block by block.')),
+  };
+  const pass = await checkR1Code({
+    ...options,
+    checkPage: (file) => {
+      checked.push(file);
+      return Promise.resolve([]);
+    },
+  });
+  assertEquals(pass.status, 'PASS', JSON.stringify(pass));
+  assertEquals(checked, [options.file]);
+
+  const finding = { file: options.file, line: 20, message: 'TS2322: wrong type.' };
+  const fail = await checkR1Code({ ...options, checkPage: () => Promise.resolve([finding]) });
+  assertEquals(fail.status, 'FAIL');
+  assertEquals(fail.findings, [finding]);
+});
+
 Deno.test('R1 Code compiles top-level, blockquoted, and list-nested TS blocks and reports real error lines', async () => {
   const pass = await checkR1Code({
     file: 'docs/content/guides/jobs/run.md',

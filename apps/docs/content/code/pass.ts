@@ -26,6 +26,12 @@ export interface CodeCheck {
   readonly exampleFiles: readonly string[];
 }
 
+/** What this pass needs from the build. A check of one page has nothing else. */
+type CodeContext = Pick<
+  PassContext,
+  'repoRoot' | 'baseUrl' | 'version' | 'codeCheck' | 'problems'
+>;
+
 /** A block of code with everything that the author wrote about it. */
 interface Sample {
   readonly node: Code;
@@ -47,7 +53,7 @@ const SHELLS = new Set(['bash', 'sh', 'console']);
  */
 export async function prepareCode(
   pages: readonly Page[],
-  context: PassContext,
+  context: CodeContext,
 ): Promise<readonly Page[]> {
   // A guide names the symbols that it uses, but only a reference page explains them.
   const reference = pages.filter(({ key }) => key.startsWith('reference/'));
@@ -65,7 +71,7 @@ export async function prepareCode(
 
 async function preparePage(
   page: Page,
-  context: PassContext,
+  context: CodeContext,
   pageOf: CardContext['pageOf'],
 ): Promise<Page> {
   const { codeCheck, repoRoot } = context;
@@ -221,7 +227,7 @@ function addCheck(blocks: readonly Block[], day: string, version: string): reado
 }
 
 /** Read the code of a page. The shared extractor decides which blocks the compiler reads. */
-async function readSamples(page: Page, context: PassContext): Promise<Sample[]> {
+async function readSamples(page: Page, context: CodeContext): Promise<Sample[]> {
   const { problems, repoRoot } = context;
   const nodes: { node: Code; role: string; instead?: string }[] = [];
   for (const { role, nodes: content } of page.blocks) {
@@ -273,7 +279,7 @@ async function readSamples(page: Page, context: PassContext): Promise<Sample[]> 
 }
 
 /** The function that a block named "Signature" declares, with its module from the front matter. */
-function findSymbol(page: Page, node: Code, { problems }: PassContext): Snippet['symbol'] {
+function findSymbol(page: Page, node: Code, { problems }: CodeContext): Snippet['symbol'] {
   const name = /^(?:export )?(?:async )?function (\w+)/.exec(node.value)?.[1];
   const symbol = page.frontMatter.symbols.find((symbol) => symbol.endsWith(`#${name}`));
   if (name && symbol) return { module: symbol.slice(0, symbol.indexOf('#')), name };
@@ -290,7 +296,7 @@ function readLines(
   page: Page,
   node: Code,
   note: string | undefined,
-  { problems }: PassContext,
+  { problems }: CodeContext,
 ): ReadonlySet<number> {
   if (note === undefined) return new Set();
   const focus = readFocus(note);
@@ -309,7 +315,7 @@ function reportErrors(
   page: Page,
   { node, snippet }: Sample,
   checked: CheckedSnippet,
-  { problems }: PassContext,
+  { problems }: CodeContext,
 ): void {
   // The first line of the code is below the fence.
   const start = lineOf(node) + 1;
@@ -341,7 +347,7 @@ function findExpected(
 function isComplete(
   page: Page,
   group: readonly Sample[],
-  { problems }: PassContext,
+  { problems }: CodeContext,
 ): boolean {
   const report = ({ node }: Sample, message: string): false => {
     problems.add(page.file, lineOf(node), message);
