@@ -2,6 +2,7 @@ import { assertEquals } from '@std/assert';
 import { renderedOrderActivity } from './probe-showcase.ts';
 import {
   createAnalyticsSuite,
+  createAssistantSuite,
   createShowcaseSuite,
 } from '../../../../../suites/scaffold/starter-suites.ts';
 import { GATE } from '../../../../domain/cli-surface.ts';
@@ -37,17 +38,27 @@ Deno.test('the suites of the starters follow init/setup/start without background
     GATE.SHOWCASE_WALKTHROUGH,
     GATE.CLEANUP_ASPIRE_STOP,
   ]);
-  const onPostgres = createAnalyticsSuite({ database: 'postgres' }).gates.map((gate) => gate.id);
-  assertEquals(onPostgres.includes(GATE.ANALYTICS_DATABASE), false);
-  assertEquals(createAnalyticsSuite().gates.map((gate) => gate.id), [
-    GATE.ANALYTICS_INIT,
-    GATE.ANALYTICS_SETUP,
-    GATE.ANALYTICS_CHECK,
-    GATE.ANALYTICS_BUILD,
-    GATE.GENERATED_APP_CHECK,
-    GATE.ANALYTICS_START,
-    GATE.ANALYTICS_WALKTHROUGH,
-    GATE.ANALYTICS_DATABASE,
-    GATE.CLEANUP_ASPIRE_STOP,
-  ]);
+  const others = [
+    [createAssistantSuite, 'ASSISTANT'],
+    [createAnalyticsSuite, 'ANALYTICS'],
+  ] as const;
+  for (const [createSuite, starter] of others) {
+    const gates = createSuite().gates.map((gate) => gate.id);
+    assertEquals(gates, [
+      GATE[`${starter}_INIT`],
+      GATE[`${starter}_SETUP`],
+      GATE[`${starter}_CHECK`],
+      GATE[`${starter}_BUILD`],
+      GATE.GENERATED_APP_CHECK,
+      GATE[`${starter}_START`],
+      GATE[`${starter}_WALKTHROUGH`],
+      GATE[`${starter}_DATABASE`],
+      GATE.CLEANUP_ASPIRE_STOP,
+    ]);
+    // The last gate of the walk reads the file of the database, which only SQLite has.
+    assertEquals(
+      createSuite({ database: 'postgres' }).gates.map((gate) => gate.id),
+      gates.filter((gate) => gate !== GATE[`${starter}_DATABASE`]),
+    );
+  }
 });

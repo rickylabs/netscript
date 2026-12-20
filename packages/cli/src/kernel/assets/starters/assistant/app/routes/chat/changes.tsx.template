@@ -1,0 +1,48 @@
+/** The answer to a form of an open chat. It has only the parts of the page that change. */
+import { Partial } from '@netscript/fresh-runtime/runtime';
+import { changeChat, loadTurn, type OpenTurn } from '@app/lib/chats.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { define } from '@app/utils.ts';
+import { ApprovalCount } from '../../../(_components)/approval-count.tsx';
+import { ChatProblem } from '../../../(_components)/chat-problem.tsx';
+import { ChatTurn, turnPart } from '../../../(_components)/turn.tsx';
+
+/** The parts stand alone, without the frame of the app. */
+export const config = { skipAppWrapper: true, skipInheritedLayouts: true };
+
+interface Changes {
+  readonly problem?: string;
+  readonly open?: OpenTurn;
+  readonly isNew?: boolean;
+}
+
+export const handler = define.handlers({
+  async POST(ctx): Promise<Response | { data: Changes; status?: number }> {
+    const { thread } = ctx.params;
+    const change = await changeChat(ctx.req, thread);
+    if (change instanceof Response) return change;
+    if (change.kind === 'refused') {
+      return { data: { problem: change.form.problem }, status: 422 };
+    }
+    const isNew = change.kind === 'answering';
+    const open = await loadTurn(ctx.req, thread, isNew ? change.turn.id : change.action.turnId);
+    return open.state === 'ready'
+      ? { data: { open: open.data, isNew } }
+      : { data: { problem: 'That worked, but this page shows an old state. Reload it.' } };
+  },
+});
+
+export default define.page<typeof handler>(({ data: { problem, open, isNew }, req, state }) => {
+  const turn = open && (
+    <Partial name={turnPart(open.turn)}>
+      <ChatTurn {...open} name={state.account?.name ?? ''} locale={localeOf(req)} />
+    </Partial>
+  );
+  return (
+    <>
+      {isNew ? <Partial name='turns' mode='append'>{turn}</Partial> : turn}
+      <ChatProblem problem={problem} />
+      {open && <ApprovalCount count={open.approvals} />}
+    </>
+  );
+});

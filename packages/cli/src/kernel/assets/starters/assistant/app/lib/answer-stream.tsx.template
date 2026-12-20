@@ -1,0 +1,140 @@
+/** An answer while the worker writes it, as HTML for the open page. Server only. */
+import { createNetScriptChatConnection } from '@netscript/fresh/ai';
+import { renderToStream } from '@netscript/fresh/server';
+import { setTimeout as wait } from 'node:timers/promises';
+import { initializeStreamSecret } from '../../../ai/stream-secret.ts';
+import { TURN_STREAM_PATH } from '../../../ai/stream.ts';
+import { Answer } from '../routes/(_components)/answer.tsx';
+import { addChunk, type ShownPart, type StreamChunk } from './answer-parts.ts';
+import { assistantClient } from './assistant.ts';
+import { problem } from './calls.ts';
+import { isOpen } from './chat-texts.ts';
+
+/** The shortest time between two changes of the page, and between two looks at the turn. */
+const PAUSE_MS = 100;
+const CHECK_MS = 2_000;
+
+/** One event of the stream. `change` has the HTML that follows the first `from` characters. */
+export type AnswerEvent =
+  | { readonly type: 'change'; readonly from: number; readonly html: string }
+  /** The answer is complete and saved, or this person has no access to it any more. */
+  | { readonly type: 'end' | 'reload' };
+
+const htmlOf = (parts: readonly ShownPart[]): Promise<string> =>
+  new Response(renderToStream(<Answer parts={parts} isOpen />).stream).text();
+
+function sharedLength(before: string, after: string): number {
+  const end = Math.min(before.length, after.length);
+  let index = 0;
+  while (index < end && before[index] === after[index]) index++;
+  return index;
+}
+
+/** Follow one open answer from its start. Check first that the turn belongs to the person. */
+export async function* followAnswer(
+  request: Request,
+  turnId: string,
+): AsyncGenerator<AnswerEvent> {
+  const stop = new AbortController();
+  const signal = AbortSignal.any([request.signal, stop.signal]);
+  const parts: ShownPart[] = [];
+  let received = 0;
+  let isComplete = false;
+  const reading = async () => {
+    await initializeStreamSecret();
+    const { subscribe } = createNetScriptChatConnection({
+      target: { sessionId: turnId },
+      streamPath: TURN_STREAM_PATH,
+      // The stream exists as soon as the worker has started the answer.
+      subscribeRetry: { maxAttempts: 60, maxDelayMs: 1_000 },
+    });
+    for await (const chunk of subscribe(signal) as AsyncIterable<StreamChunk>) {
+      addChunk(parts, chunk);
+      isComplete ||= chunk.type === 'RUN_FINISHED' || chunk.type === 'RUN_ERROR';
+      received++;
+    }
+  };
+  // Without the stream the page waits for the saved answer.
+  reading().catch((error) => {
+    if (!signal.aborted) console.error('The answer could not be followed', error);
+  });
+
+  let shown = 0;
+  let html = '';
+  let checkAt = Date.now() + CHECK_MS;
+  let pause = PAUSE_MS;
+  try {
+    while (!signal.aborted) {
+      if (received !== shown) {
+        shown = received;
+        const started = performance.now();
+        const next = await htmlOf(parts);
+        // A long answer takes longer to render, so it changes less often.
+        pause = Math.max(PAUSE_MS, 4 * (performance.now() - started));
+        const from = sharedLength(html, next);
+        if (next !== html) yield { type: 'change', from, html: next.slice(from) };
+        html = next;
+      }
+      if (isComplete || Date.now() >= checkAt) {
+        checkAt = Date.now() + CHECK_MS;
+        isComplete = false;
+        const state = await turnState(request, turnId);
+        if (state === 'end' || state === 'reload') {
+          yield { type: state };
+          return;
+        }
+      }
+      await wait(pause, undefined, { signal });
+    }
+  } catch (error) {
+    if (!signal.aborted) throw error;
+  } finally {
+    stop.abort();
+  }
+}
+
+/** The saved state of the answer decides, because a worker can stop without a last word. */
+async function turnState(
+  request: Request,
+  turnId: string,
+): Promise<'open' | 'end' | 'reload' | undefined> {
+  const { client, context } = assistantClient(request);
+  try {
+    const { status } = await client.turns.get({ turnId }, { context });
+    return isOpen(status) ? 'open' : 'end';
+  } catch (error) {
+    if ([401, 404].includes(Number(problem(error, 'status')))) return 'reload';
+    console.error('The state of the answer could not be read', error);
+    return undefined;
+  }
+}
+
+async function* lastEvent(type: 'end' | 'reload'): AsyncGenerator<AnswerEvent> {
+  yield { type };
+}
+
+/** The events for the page that shows an open answer. */
+export async function answerEvents(request: Request, turnId: string): Promise<Response> {
+  const state = await turnState(request, turnId);
+  if (!state) return new Response('The service does not answer.', { status: 503 });
+  const events = state === 'open' ? followAnswer(request, turnId) : lastEvent(state);
+  const body = new ReadableStream<string>({
+    async pull(controller) {
+      const { value, done } = await events.next();
+      if (done) return controller.close();
+      const { type, ...data } = value;
+      controller.enqueue(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    },
+    async cancel() {
+      await events.return(undefined);
+    },
+  });
+  return new Response(body.pipeThrough(new TextEncoderStream()), {
+    headers: {
+      'content-type': 'text/event-stream',
+      'cache-control': 'private, no-store',
+      // A proxy that collects the answer would show it all at once.
+      'x-accel-buffering': 'no',
+    },
+  });
+}

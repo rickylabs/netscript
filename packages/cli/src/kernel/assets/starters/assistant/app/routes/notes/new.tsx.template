@@ -1,0 +1,32 @@
+/** Write a note. */
+import { PageHeader } from '@app/components/ui/mod.ts';
+import { type NoteForm, submitNote } from '@app/lib/notes.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { NoteFields } from '../../(_components)/note-form.tsx';
+
+function NewNoteView({ form }: { form?: NoteForm }) {
+  return (
+    <div class='workspace-page'>
+      <PageHeader class='workspace-heading' title='New note' />
+      <NoteFields
+        form={form ?? { values: {}, errors: {} }}
+        submit='Save'
+        back={appRoutes.notes.href()}
+      />
+    </div>
+  );
+}
+
+export const newNotePage = definePage().withRoute(appRoutes.newNote)
+  .withMeta(() => ({ title: 'New note | {{projectName}}' }))
+  .withLayer('note', NewNoteView, { loader: (ctx) => ctx.data as { form?: NoteForm } })
+  .withLayout((slots) => slots.note())
+  .withHandler('GET', () => ({ data: {} }))
+  .withHandler('POST', async (ctx) => {
+    const form = await submitNote(ctx.req);
+    return form instanceof Response ? form : { data: { form } };
+  })
+  .build();
+export const { handler, default: page } = newNotePage;
+export { page as default };

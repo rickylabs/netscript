@@ -127,6 +127,47 @@ export const createShowcaseSuite = (overrides: Partial<RunOptions> = {}): SuiteD
     },
   }, overrides);
 
+/** This gate copies the file of the database, so it runs only with SQLite. */
+const databaseGates = (
+  gate: GateId,
+  starter: StarterId,
+  overrides: Partial<RunOptions>,
+): SuiteDefinition['gates'] =>
+  (overrides.database ?? 'sqlite') !== 'sqlite' ? [] : [
+    commandGate(
+      gate,
+      'Change the same data at the same time on a copy of the database',
+      GATE_PHASE.BEHAVIOR,
+      (context) => [
+        'deno',
+        'run',
+        '-A',
+        `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/showcase/probe-database.ts`,
+        context.project.projectRoot,
+        starter,
+      ],
+    ),
+  ];
+
+export const createAssistantSuite = (overrides: Partial<RunOptions> = {}): SuiteDefinition =>
+  createStarterSuite({
+    id: SCAFFOLD.ASSISTANT,
+    title: SCAFFOLD_TITLE.ASSISTANT,
+    description: 'Documented init and setup, live answers, approvals, notes, tasks and access.',
+    starter: 'assistant',
+    probe: 'showcase/probe-assistant.ts',
+    walkthrough: 'Ask the test model, approve its change and run a planned task',
+    gates: {
+      init: GATE.ASSISTANT_INIT,
+      setup: GATE.ASSISTANT_SETUP,
+      check: GATE.ASSISTANT_CHECK,
+      build: GATE.ASSISTANT_BUILD,
+      start: GATE.ASSISTANT_START,
+      walkthrough: GATE.ASSISTANT_WALKTHROUGH,
+    },
+    more: databaseGates(GATE.ASSISTANT_DATABASE, 'assistant', overrides),
+  }, overrides);
+
 export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): SuiteDefinition =>
   createStarterSuite({
     id: SCAFFOLD.ANALYTICS,
@@ -143,20 +184,5 @@ export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): Suite
       start: GATE.ANALYTICS_START,
       walkthrough: GATE.ANALYTICS_WALKTHROUGH,
     },
-    // This gate copies the file of the database, so it runs only with SQLite.
-    more: (overrides.database ?? 'sqlite') !== 'sqlite' ? [] : [
-      commandGate(
-        GATE.ANALYTICS_DATABASE,
-        'Change the same data at the same time on a copy of the database',
-        GATE_PHASE.BEHAVIOR,
-        (context) => [
-          'deno',
-          'run',
-          '-A',
-          `${context.project.repoRoot}/packages/cli/e2e/src/application/gates/scaffold/showcase/probe-database.ts`,
-          context.project.projectRoot,
-          'analytics',
-        ],
-      ),
-    ],
+    more: databaseGates(GATE.ANALYTICS_DATABASE, 'analytics', overrides),
   }, overrides);

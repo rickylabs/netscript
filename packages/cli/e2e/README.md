@@ -45,6 +45,14 @@ workflow, generated type checks, Aspire runtime boot, HTTP behavior checks, OTEL
 cleanup. The narrower `scaffold.plugins` suite stops after plugin scaffold and host-diagnostic
 checks.
 
+### Assistant starter
+
+`scaffold.assistant` does the same for the `assistant` starter. It uses the test model, so it needs no
+API key. It asks a question and follows the live answer, stops an answer, approves a note and refuses
+another one, runs a planned task, and changes a note that somebody else has changed. It also checks
+that a person cannot open the chats, notes and tasks of another person. Its last gate runs the stores
+of the service on a copy of the SQLite database, as the one of `scaffold.analytics` does.
+
 ### Analytics starter
 
 `scaffold.analytics` does the same for the `analytics` starter. It opens the sample reports, checks

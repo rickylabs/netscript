@@ -14,6 +14,7 @@ import { createReadmeQuickstartSuite } from '../../../../suites/quickstart/readm
 import { QUICKSTART, QUICKSTART_TITLE } from '../../../domain/cli-surface.ts';
 import {
   createAnalyticsSuite,
+  createAssistantSuite,
   createShowcaseSuite,
 } from '../../../../suites/scaffold/starter-suites.ts';
 
@@ -35,6 +36,7 @@ const scaffoldBuiltInSuites: readonly BuiltInSuite[] = scaffoldCapabilitySuites.
 /** Registry of built-in suites. */
 export const builtInSuites: readonly BuiltInSuite[] = [
   { id: SCAFFOLD.SHOWCASE, title: SCAFFOLD_TITLE.SHOWCASE, create: createShowcaseSuite },
+  { id: SCAFFOLD.ASSISTANT, title: SCAFFOLD_TITLE.ASSISTANT, create: createAssistantSuite },
   { id: SCAFFOLD.ANALYTICS, title: SCAFFOLD_TITLE.ANALYTICS, create: createAnalyticsSuite },
   ...scaffoldBuiltInSuites,
   {

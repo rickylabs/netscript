@@ -526,6 +526,10 @@ jobs:
         if: env.RUN == 'true'
         run: deno task e2e:cli run scaffold.showcase --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-showcase.json
 
+      - name: Assistant starter (one pass, with cleanup)
+        if: env.RUN == 'true'
+        run: deno task e2e:cli run scaffold.assistant --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-assistant.json
+
       - name: Analytics starter (one pass, with cleanup)
         if: env.RUN == 'true'
         run: deno task e2e:cli run scaffold.analytics --cleanup --format pretty --report .llm/tmp/e2e-report-scaffold-runtime-sqlite-analytics.json
@@ -550,7 +554,7 @@ jobs:
         if: failure() && env.RUN == 'true'
         shell: bash
         run: |
-          for report in .llm/tmp/e2e-report-scaffold-runtime-sqlite{,-showcase,-analytics}.json; do
+          for report in .llm/tmp/e2e-report-scaffold-runtime-sqlite{,-showcase,-assistant,-analytics}.json; do
             if [[ -f "$report" ]]; then
               deno run --allow-read .llm/tools/e2e/print-failed-report-steps.ts "$report"
             fi

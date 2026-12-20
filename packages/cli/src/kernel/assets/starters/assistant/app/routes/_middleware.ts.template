@@ -1,0 +1,13 @@
+/** Every page in this folder is for people who are signed in. */
+import { requireAccount } from '@app/lib/sign-in.ts';
+import { define } from '@app/utils.ts';
+
+export const handler = define.middleware(async (ctx) => {
+  const account = await requireAccount(ctx.req);
+  if (account instanceof Response) return account;
+  ctx.state.account = account;
+  const response = await ctx.next();
+  // Nobody can open these pages from a cache after sign-out.
+  response.headers.set('cache-control', 'private, no-store');
+  return response;
+});

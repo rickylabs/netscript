@@ -1,0 +1,22 @@
+import { defineScheduledTrigger, enqueueJob } from '@netscript/plugin-triggers-core/builders';
+import type { JobDefinition } from '@netscript/plugin-workers-core';
+
+const startTasks = {
+  id: 'start-tasks' as JobDefinition<'start-tasks'>['id'],
+  name: 'Start due assistant tasks',
+  topic: 'default',
+} satisfies JobDefinition<'start-tasks'>;
+
+/** Runs each minute to start due scheduled tasks. */
+export const startTasksSchedule = defineScheduledTrigger(
+  () => Promise.resolve([enqueueJob(startTasks, { payload: {} })]),
+  {
+    id: 'start-tasks-schedule',
+    description: 'Starts turns for due assistant tasks.',
+    cron: '* * * * *',
+    timezone: 'UTC',
+    tags: ['assistant'],
+  },
+);
+
+export default startTasksSchedule;

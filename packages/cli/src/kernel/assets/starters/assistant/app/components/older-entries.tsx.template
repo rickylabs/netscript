@@ -1,0 +1,25 @@
+/** The link below a list to the entries that come after it. */
+import { Pagination } from '@app/components/ui/mod.ts';
+import { olderAddress } from '@app/lib/lists.ts';
+
+export function OlderEntries(
+  { label, address, cursor, search }: {
+    /** The name of these links for a screen reader. */
+    label: string;
+    address: string;
+    /** Where the older entries start, if there are any. */
+    cursor: string | null;
+    search?: string;
+  },
+) {
+  if (!cursor) return null;
+  return (
+    <Pagination aria-label={label}>
+      <Pagination.Actions>
+        <Pagination.Link type='next' href={olderAddress(address, cursor, search)}>
+          Older
+        </Pagination.Link>
+      </Pagination.Actions>
+    </Pagination>
+  );
+}

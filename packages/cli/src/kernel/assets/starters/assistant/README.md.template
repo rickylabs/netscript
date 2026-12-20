@@ -1,0 +1,152 @@
+# Assistant starter
+
+This application was created from the NetScript `assistant` starter. It is an AI assistant with
+chats. It can find and read your notes, and it proposes notes and planned tasks. Such a change
+happens only after you approve it. People sign in with a code by email, and nobody sees the chats of
+another person. The sample data has two people with chats, notes, tasks and 30 days of usage.
+
+## Start the application
+
+Install Deno, the Aspire CLI and the .NET SDK. Docker is needed for PostgreSQL; SQLite can use the
+supported local Garnet fallback. Run these commands in the project folder:
+
+```sh
+deno task setup
+deno task aspire:start
+```
+
+The setup task installs the streams, workers and triggers plugins with the CLI, copies the files in
+`starter/resources/` to their places, generates the registries, and creates and seeds the database.
+It also creates a key for the private answers in `~/.secrets`. The key never enters the project, and
+the setup needs Linux or macOS for it. The starter uses SQLite by default;
+`netscript init <name> --from assistant --db postgres` selects PostgreSQL, which Aspire then
+provides. Running the seed again keeps the existing data.
+
+`deno task netscript <command>` runs the NetScript CLI that belongs to this project.
+
+## Open a chat
+
+1. Open the web app URL shown by Aspire. The page asks you to sign in.
+2. Enter `owner@example.com`, the owner of the sample data.
+3. Select **Open the inbox**. During development, email stays on your computer, so you need no mail
+   account. Enter the code on the sign-in page. Only the development server has this inbox. It
+   closes when you open that server to your network with `NETSCRIPT_VITE_HOST`.
+4. Write `Save a note about the release checklist` and send it. Without a model, a test model
+   answers. It knows a few requests, needs no account and shows how the app works.
+5. The assistant proposes the note. Select **Approve**, then open the note.
+
+Sign in as `sam@example.com` to see that this person has other chats.
+
+## Connect a model
+
+The app uses each model in `ai/models.ts` whose provider has a key in the environment. Set one or
+more of these variables, then start the application again:
+
+| Provider | Variable |
+| --- | --- |
+| Anthropic | `ANTHROPIC_API_KEY` |
+| OpenAI | `OPENAI_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
+| A server with the API of OpenAI | `OPENAI_BASE_URL` and `OPENAI_API_KEY` |
+
+The service and the workers both read these variables. With more than one model, the field for the
+message has a choice. A new chat starts with the first model of the list. Add a model to the list
+with the name that its provider uses.
+
+## What the assistant can do
+
+| Tool | What it does | Your approval |
+| --- | --- | --- |
+| Search notes, Read note, List tasks, Check current time | Reads your data | Not needed |
+| Save note | Creates or changes a note | Needed |
+| Delete note | Deletes a note | Needed |
+| Plan task | Sends a message to the assistant at a later time | Needed |
+
+A proposal stands in its chat and on the page **Approvals**. It expires after seven days. If the
+note has changed in the meantime, the approval fails and the note stays as it is.
+
+You can also create and change **Notes** and **Tasks** yourself. A task runs once, every day or every
+week at a time in its own time zone. Each run adds a message and its answer to the chat of the task.
+While that chat waits for another answer, the task waits too.
+
+## From a message to an answer
+
+1. The page sends the message to the service. The service stores it, reserves the chat, and gives
+   the answer to the workers. A chat has one answer at a time.
+2. The job `workers/jobs/answer.ts` takes the message once, asks the model, runs the tools and writes
+   the answer to a private stream. Every second it tells the service that it still works, and the
+   service tells it if you pressed **Stop**.
+3. The web app follows the stream and sends finished HTML to the open page. Only the server has the
+   key of the stream. Reload the page, or open it on another device, and it goes on where the answer
+   is.
+4. At the end the job stores the answer. **Stop** ends it early and keeps the text so far.
+
+A trigger runs `workers/jobs/expire-turns.ts` every minute. It ends an answer whose worker has
+stopped, and you can try it again. Another trigger starts the tasks that are due.
+
+## Limits
+
+- A person can use 200,000 tokens each day. The day starts at midnight UTC. The service checks the
+  limit before an answer starts, so the last answer of a day can end above it. Set
+  `ASSISTANT_DAILY_TOKENS` in the environment of the service to change it.
+- An answer has at most eight steps and 16,000 tokens. The model sees up to 30 earlier messages of
+  the chat.
+- The workers write ten answers at the same time. Change `Concurrency` of the workers in
+  `appsettings.json`, then run `deno task netscript generate aspire`.
+
+The page **Usage** shows the answers and tokens of each person for themselves.
+
+## Extend the application
+
+| To change | Open |
+| --- | --- |
+| What callers can ask the service, and the shape of the answers | `contracts/versions/v1/assistant.contract.ts` |
+| Who may call a procedure | the `access` rule of the procedure in the contract |
+| The models | `ai/models.ts` |
+| The tools | `ai/tools.ts` |
+| The instructions for the model, and the loop with its limits | `ai/answer.ts` |
+| What the model sees of a chat | `services/assistant/src/domain/history.ts` |
+| What an approval does | `services/assistant/src/adapters/prisma-actions.ts` |
+| When a task runs | `services/assistant/src/domain/schedule.ts` |
+| How the service reads and saves data | the files `prisma-*.ts` in `services/assistant/src/adapters/` |
+| Sign-in, codes, sessions and their limits | `services/assistant/src/adapters/sign-in.ts` |
+| Email | `services/assistant/src/adapters/mail.ts` |
+| Tables and sample data | `database/{{dbEngine}}/schema/schema.prisma` and `database/{{dbEngine}}/scripts/seed.ts` |
+| How an answer looks | `apps/{{appName}}/routes/(_components)/answer.tsx` |
+| The words of proposals and problems | `apps/{{appName}}/lib/chat-texts.ts` |
+| The pages | `apps/{{appName}}/routes/(signed-in)/` |
+| The links in the sidebar | `apps/{{appName}}/navigation.ts` and `apps/{{appName}}/lib/assistant-navigation.tsx` |
+
+Change the contract first, then the service, then the page. After a change to the tables, run
+`deno task netscript db migrate` and `deno task netscript db generate`.
+`deno task --cwd services/assistant test` runs the tests of the service.
+
+## Before you publish the application
+
+1. Set `NODE_ENV=production` and `ASSISTANT_PEOPLE` in the environment of the service. Only the
+   people in this list can sign in. It has addresses and domains, separated by commas, such as
+   `nora@acme.example, @studio.example`. Without the list, nobody can sign in.
+2. Set an SMTP server in the environment of the service: `SMTP_HOST` and `MAIL_FROM`, with
+   `SMTP_USERNAME` and `SMTP_PASSWORD` if the server needs an account. `SMTP_PORT` is 587 by default,
+   and 465 uses TLS from the start. Without an SMTP server, the service refuses to create codes.
+3. Give the keys of your models to the service and the workers, and set a spending limit at the
+   provider.
+4. Serve the web app over HTTPS. The session cookie needs it everywhere except on localhost.
+5. Set the header `x-forwarded-for` in the proxy in front of the web app, and replace a value that a
+   visitor has sent. The service uses the first address in it to tell visitors apart. The proxy must
+   pass on an answer at once, without collecting it first.
+6. Give the service and the workers the same private key file in
+   `NETSCRIPT_INSTALLATION_SECRET_FILE`. Aspire creates this file during development. A new key ends
+   all sessions.
+7. The streams, the workers and the web app share the key of the streams. Run `deno task setup` on
+   the machine of the streams, which creates the key in `~/.secrets`. Set `STREAMS_SECRET` to the
+   content of this file for a process on another machine.
+8. Keep the service and the plugins private. Only the web app needs a public address.
+9. Replace the sample data in `database/{{dbEngine}}/scripts/seed.ts`. Nobody receives email at
+   `example.com`, so the sample people cannot sign in to a published application.
+
+Messages, answers and notes stay until their owner deletes them. The finished streams of the answers
+stay in `.data/streams`.
+
+The application does not use the `starter/` folder after setup. It keeps this guide, the setup script
+and the original copies of the background files.

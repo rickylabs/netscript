@@ -1,0 +1,6 @@
+/** The number of open proposals in the sidebar. An open chat can change it without a new page. */
+import { Partial } from '@netscript/fresh-runtime/runtime';
+
+export function ApprovalCount({ count }: { count: number }) {
+  return <Partial name='approval-count'>{count || null}</Partial>;
+}

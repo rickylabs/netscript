@@ -1,0 +1,102 @@
+import { assertEquals } from '@std/assert';
+import { isValidTimezone, nextTaskRun } from './schedule.ts';
+
+Deno.test('daily schedule crosses spring-forward DST with a 23-hour day', () => {
+  // Europe/Zurich springs forward on 2026-03-29 at 02:00 CET -> 03:00 CEST.
+  const first = nextTaskRun(
+    { kind: 'daily', timeOfDay: '09:00', timezone: 'Europe/Zurich' },
+    new Date('2026-03-28T07:00:00Z'),
+  );
+  assertEquals(first?.toISOString(), '2026-03-28T08:00:00.000Z'); // 09:00 CET (UTC+1)
+
+  const afterFirst = nextTaskRun(
+    { kind: 'daily', timeOfDay: '09:00', timezone: 'Europe/Zurich' },
+    first!,
+  );
+  assertEquals(afterFirst?.toISOString(), '2026-03-29T07:00:00.000Z'); // 09:00 CEST (UTC+2)
+  assertEquals((afterFirst!.getTime() - first!.getTime()) / 3_600_000, 23);
+});
+
+Deno.test('daily schedule handles a time that does not exist on spring-forward day', () => {
+  // 02:30 does not exist on 2026-03-29 in Europe/Zurich; it moves forward by 1 hour to 03:30 CEST (01:30Z).
+  const skipped = nextTaskRun(
+    { kind: 'daily', timeOfDay: '02:30', timezone: 'Europe/Zurich' },
+    new Date('2026-03-29T00:00:00Z'),
+  );
+  assertEquals(skipped?.toISOString(), '2026-03-29T01:30:00.000Z');
+
+  // Same check in a negative-offset zone: America/New_York skips 02:30 on 2026-03-08 (07:30Z = 03:30 EDT).
+  const nySkipped = nextTaskRun(
+    { kind: 'daily', timeOfDay: '02:30', timezone: 'America/New_York' },
+    new Date('2026-03-08T05:00:00Z'),
+  );
+  assertEquals(nySkipped?.toISOString(), '2026-03-08T07:30:00.000Z');
+});
+
+Deno.test('daily schedule crosses fall-back DST with a 25-hour day and runs ambiguous time once', () => {
+  // Europe/Zurich falls back on 2026-10-25 at 03:00 CEST -> 02:00 CET.
+  const first = nextTaskRun(
+    { kind: 'daily', timeOfDay: '02:30', timezone: 'Europe/Zurich' },
+    new Date('2026-10-24T23:00:00Z'),
+  );
+  // First occurrence: 02:30 CEST = 00:30 UTC.
+  assertEquals(first?.toISOString(), '2026-10-25T00:30:00.000Z');
+
+  // Immediately after it runs, the next run is tomorrow (not the second 02:30 on the same day).
+  const next = nextTaskRun(
+    { kind: 'daily', timeOfDay: '02:30', timezone: 'Europe/Zurich' },
+    first!,
+  );
+  assertEquals(next?.toISOString(), '2026-10-26T01:30:00.000Z'); // 02:30 CET (UTC+1)
+  assertEquals((next!.getTime() - first!.getTime()) / 3_600_000, 25);
+});
+
+Deno.test('daily and weekly schedules cross month and year boundaries accurately', () => {
+  // End of January into February (non-leap year 2026).
+  const feb1 = nextTaskRun(
+    { kind: 'daily', timeOfDay: '08:30', timezone: 'UTC' },
+    new Date('2026-01-31T08:30:00Z'),
+  );
+  assertEquals(feb1?.toISOString(), '2026-02-01T08:30:00.000Z');
+
+  // End of February in non-leap year -> March 1.
+  const mar1 = nextTaskRun(
+    { kind: 'daily', timeOfDay: '08:30', timezone: 'UTC' },
+    new Date('2026-02-28T09:00:00Z'),
+  );
+  assertEquals(mar1?.toISOString(), '2026-03-01T08:30:00.000Z');
+
+  // End of February in leap year 2028 -> Feb 29.
+  const feb29 = nextTaskRun(
+    { kind: 'daily', timeOfDay: '08:30', timezone: 'UTC' },
+    new Date('2028-02-28T09:00:00Z'),
+  );
+  assertEquals(feb29?.toISOString(), '2028-02-29T08:30:00.000Z');
+
+  // End of December into the new year for a weekly Monday task (2026-12-28 is Monday -> 2027-01-04).
+  const nextYearMonday = nextTaskRun(
+    { kind: 'weekly', dayOfWeek: 1, timeOfDay: '10:00', timezone: 'UTC' },
+    new Date('2026-12-28T10:00:00Z'),
+  );
+  assertEquals(nextYearMonday?.toISOString(), '2027-01-04T10:00:00.000Z');
+});
+
+Deno.test('once schedule returns its instant only when still in the future', () => {
+  const future = nextTaskRun(
+    { kind: 'once', runDate: '2026-05-01', timeOfDay: '14:00', timezone: 'UTC' },
+    new Date('2026-05-01T13:59:59Z'),
+  );
+  assertEquals(future?.toISOString(), '2026-05-01T14:00:00.000Z');
+
+  const past = nextTaskRun(
+    { kind: 'once', runDate: '2026-05-01', timeOfDay: '14:00', timezone: 'UTC' },
+    new Date('2026-05-01T14:00:00Z'),
+  );
+  assertEquals(past, null);
+});
+
+Deno.test('isValidTimezone rejects unknown time zones', () => {
+  assertEquals(isValidTimezone('Europe/Zurich'), true);
+  assertEquals(isValidTimezone('UTC'), true);
+  assertEquals(isValidTimezone('Mars/Olympus'), false);
+});

@@ -1,0 +1,89 @@
+/** One task: run it now, change it or delete it. */
+import { Alert, Button, EmptyState, PageHeader } from '@app/components/ui/mod.ts';
+import { pageData } from '@app/lib/calls.ts';
+import { nextRunText } from '@app/lib/chat-texts.ts';
+import { chatAddress } from '@app/lib/chats.ts';
+import { localeOf } from '@app/lib/format.ts';
+import { loadTask, submitTask, type TaskForm, taskForm } from '@app/lib/tasks.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ReportSection } from '../../(_components)/report-parts.tsx';
+import { TaskFields } from '../../(_components)/task-form.tsx';
+
+interface TaskProps {
+  readonly open: Awaited<ReturnType<typeof loadTask>>;
+  readonly form?: TaskForm;
+  readonly locale?: string;
+}
+
+function TaskView({ open, form, locale }: TaskProps) {
+  if (open.state !== 'ready') {
+    return (
+      <EmptyState
+        class='workspace-empty'
+        heading={open.state === 'missing'
+          ? 'This task does not exist'
+          : 'The task is not available'}
+      >
+        <p>
+          {open.state === 'missing'
+            ? 'Perhaps you have deleted it.'
+            : 'Start the assistant service, then reload this page.'}
+        </p>
+      </EmptyState>
+    );
+  }
+  const { task, models } = open.data;
+  // A button without fields, such as "Run now", sends no values.
+  const isEdited = Object.keys(form?.values ?? {}).length > 0;
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title={task.title}
+        description={nextRunText(task, locale)}
+        actions={
+          <form class='form-actions' method='post' f-client-nav={false}>
+            <Button type='link' variant='outline' href={chatAddress({ id: task.threadId })}>
+              Open chat
+            </Button>
+            <Button type='submit' name='run' value='yes'>Run now</Button>
+          </form>
+        }
+      />
+      {form && !isEdited && form.problem && <Alert variant='destructive' title={form.problem} />}
+      <TaskFields form={form && isEdited ? form : taskForm(task)} models={models} submit='Save' />
+      <ReportSection title='Delete task' text='Its chat stays.'>
+        <form method='post' f-client-nav={false}>
+          <Button type='submit' variant='destructive' name='remove' value='yes'>Delete task</Button>
+        </form>
+      </ReportSection>
+    </div>
+  );
+}
+
+export const taskPage = definePage().withRoute(appRoutes.task)
+  .withLayer('task', TaskView, {
+    loader: (ctx) => ({
+      ...(ctx.data as Pick<TaskProps, 'open' | 'form'>),
+      locale: localeOf(ctx.req),
+    }),
+  })
+  .withMeta(({ layerData }) => {
+    const open = layerData.task?.open;
+    return {
+      title: `${open?.state === 'ready' ? open.data.task.title : 'Task'} | {{projectName}}`,
+    };
+  })
+  .withLayout((slots) => slots.task())
+  .withHandler('GET', async (ctx) => pageData(await loadTask(ctx.req, ctx.params.task ?? '')))
+  .withHandler('POST', async (ctx) => {
+    const open = await loadTask(ctx.req, ctx.params.task ?? '');
+    // The page explains why there is no task.
+    if (open.state !== 'ready') return pageData(open);
+    const form = await submitTask(ctx.req, open.data.task);
+    return form instanceof Response ? form : pageData(open, { form });
+  })
+  .build();
+export const { handler, default: page } = taskPage;
+export { page as default };

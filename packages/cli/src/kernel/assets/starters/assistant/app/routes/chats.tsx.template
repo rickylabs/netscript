@@ -1,0 +1,78 @@
+/** All chats, with a search in their titles, messages and answers. */
+import { Badge, Button, EmptyState, Item, PageHeader } from '@app/components/ui/mod.ts';
+import { chatAddress, loadChats } from '@app/lib/chats.ts';
+import { dateText, localeOf } from '@app/lib/format.ts';
+import { listInput } from '@app/lib/lists.ts';
+import { appRoutes } from '@app/router.ts';
+import { definePage } from '@app/utils.ts';
+import { ListSearch } from '../(_components)/list-search.tsx';
+import { OlderEntries } from '../(_components)/older-entries.tsx';
+
+interface ChatsProps {
+  readonly chats: Awaited<ReturnType<typeof loadChats>>;
+  readonly search?: string;
+  readonly locale?: string;
+}
+
+function ChatsView({ chats, search, locale }: ChatsProps) {
+  const address = appRoutes.chats.href();
+  return (
+    <div class='workspace-page'>
+      <PageHeader
+        class='workspace-heading'
+        title='All chats'
+        actions={<Button type='link' href={appRoutes.newChat.href()}>New chat</Button>}
+      />
+      <ListSearch address={address} label='Search chats' search={search} />
+      {chats.state !== 'ready'
+        ? (
+          <EmptyState class='workspace-empty' heading='The chats are not available'>
+            <p>Start the assistant service, then reload this page.</p>
+          </EmptyState>
+        )
+        : chats.data.data.length === 0
+        ? (
+          <EmptyState
+            class='workspace-empty'
+            heading={search ? `No chat with “${search}”` : 'No chat yet'}
+          >
+            <p>{search ? 'The search looks at the titles.' : 'Start one with a question.'}</p>
+          </EmptyState>
+        )
+        : (
+          <>
+            <Item.Group separators>
+              {chats.data.data.map((chat) => (
+                <Item
+                  key={chat.id}
+                  title={<a href={chatAddress(chat)}>{chat.title}</a>}
+                  time={<time dateTime={chat.updatedAt}>{dateText(chat.updatedAt, locale)}</time>}
+                  actions={chat.busy && <Badge variant='primary'>Answering</Badge>}
+                />
+              ))}
+            </Item.Group>
+            <OlderEntries
+              label='Pages of the chats'
+              address={address}
+              cursor={chats.data.nextCursor}
+              search={search}
+            />
+          </>
+        )}
+    </div>
+  );
+}
+
+export const chatsPage = definePage().withRoute(appRoutes.chats)
+  .withMeta(() => ({ title: 'All chats | {{projectName}}' }))
+  .withLayer('chats', ChatsView, {
+    loader: async (ctx) => ({
+      chats: await loadChats(ctx.req),
+      search: listInput(ctx.req).search,
+      locale: localeOf(ctx.req),
+    }),
+  })
+  .withLayout((slots) => slots.chats())
+  .build();
+export const { handler, default: page } = chatsPage;
+export { page as default };

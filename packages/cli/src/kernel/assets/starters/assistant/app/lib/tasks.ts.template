@@ -1,0 +1,125 @@
+/** The tasks of a person, and the form that changes one. Server only. */
+import type { Task, TaskSchedule } from '../../../contracts/versions/v1/assistant.contract.ts';
+import { appRoutes } from '../router.ts';
+import { assistantClient } from './assistant.ts';
+import { explain, read, redirect, refuseForeign } from './calls.ts';
+import { chatAddress, loadModels } from './chats.ts';
+import { type FormState, refused, textOf } from './forms.ts';
+
+export const taskAddress = ({ id }: Pick<Task, 'id'>): string =>
+  appRoutes.task.href({ path: { task: id } });
+
+export function loadTasks(request: Request) {
+  const { client, context } = assistantClient(request);
+  return read('Tasks', () => client.tasks.list(undefined, { context }));
+}
+
+/** One task, with what its form needs. */
+export function loadTask(request: Request, taskId: string) {
+  const { client, context } = assistantClient(request);
+  return read('Task', async () => {
+    const [task, models] = await Promise.all([
+      client.tasks.get({ taskId }, { context }),
+      loadModels(request),
+    ]);
+    return { task, models };
+  });
+}
+
+export type TaskField =
+  | 'title'
+  | 'message'
+  | 'model'
+  | 'kind'
+  | 'runDate'
+  | 'dayOfWeek'
+  | 'timeOfDay'
+  | 'timezone'
+  | 'paused';
+export type TaskForm = FormState<TaskField>;
+
+export function taskForm({ title, message, model, schedule, paused }: Task): TaskForm {
+  return {
+    values: {
+      title,
+      message,
+      model,
+      kind: schedule.kind,
+      runDate: schedule.kind === 'once' ? schedule.runDate : '',
+      dayOfWeek: schedule.kind === 'weekly' ? String(schedule.dayOfWeek) : '1',
+      timeOfDay: schedule.timeOfDay,
+      timezone: schedule.timezone,
+      paused: paused ? 'yes' : '',
+    },
+    errors: {},
+  };
+}
+
+/** The time zones that a task can use. */
+export const timeZones = (): readonly string[] => [
+  ...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')]),
+];
+
+function scheduleOf(values: TaskForm['values']): TaskSchedule {
+  const { kind, runDate = '', dayOfWeek, timeOfDay = '', timezone = '' } = values;
+  const time = { timeOfDay, timezone };
+  if (kind === 'once') return { kind, runDate, ...time };
+  if (kind === 'weekly') return { kind, dayOfWeek: Number(dayOfWeek), ...time };
+  return { kind: 'daily', ...time };
+}
+
+/** Save a task, run it or delete it. Without a task, the form creates one. */
+export async function submitTask(
+  request: Request,
+  task?: Pick<Task, 'id' | 'threadId'>,
+): Promise<Response | TaskForm> {
+  const foreign = refuseForeign(request);
+  if (foreign) return foreign;
+  const form = await request.formData();
+  const { client, context } = assistantClient(request);
+  const action = task && (['run', 'remove'] as const).find((name) => form.has(name));
+  if (task && action) {
+    try {
+      if (action === 'remove') {
+        await client.tasks.remove({ taskId: task.id }, { context });
+        return redirect(appRoutes.tasks.href());
+      }
+      const { thread } = await client.tasks.start({ taskId: task.id }, { context });
+      return redirect(chatAddress(thread));
+    } catch (error) {
+      return { values: {}, errors: {}, problem: explain(error) };
+    }
+  }
+  const values: Record<TaskField, string> = {
+    title: textOf(form, 'title'),
+    message: textOf(form, 'message'),
+    model: textOf(form, 'model'),
+    kind: textOf(form, 'kind'),
+    runDate: textOf(form, 'runDate'),
+    dayOfWeek: textOf(form, 'dayOfWeek'),
+    timeOfDay: textOf(form, 'timeOfDay'),
+    timezone: textOf(form, 'timezone'),
+    paused: textOf(form, 'paused'),
+  };
+  const errors: Record<string, string> = {};
+  if (!values.title) errors.title = 'Enter a title.';
+  if (!values.message) errors.message = 'Enter a message.';
+  if (!values.timeOfDay) errors.timeOfDay = 'Enter a time.';
+  if (values.kind === 'once' && !values.runDate) errors.runDate = 'Enter a day.';
+  if (Object.keys(errors).length > 0) return { values, errors };
+  const input = {
+    title: values.title,
+    message: values.message,
+    model: values.model || undefined,
+    schedule: scheduleOf(values),
+    paused: values.paused === 'yes',
+  };
+  try {
+    await (task
+      ? client.tasks.update({ ...input, taskId: task.id, threadId: task.threadId }, { context })
+      : client.tasks.create(input, { context }));
+    return redirect(appRoutes.tasks.href());
+  } catch (error) {
+    return refused(values, error);
+  }
+}

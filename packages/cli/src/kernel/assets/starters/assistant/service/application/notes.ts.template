@@ -1,0 +1,91 @@
+/** User notes with optimistic version checks and turn-scoped internal reads. */
+import type {
+  Note,
+  NoteListInput,
+  NoteListOutput,
+  NoteSummary,
+  SaveNoteInput,
+} from '../../../../contracts/versions/v1/assistant.contract.ts';
+import {
+  decodeTimestampCursor,
+  encodeTimestampCursor,
+  type TimestampCursor,
+} from '../domain/cursor.ts';
+import { AssistantConflictError, AssistantValidationError } from './errors.ts';
+
+export type SaveNoteResult =
+  | { readonly ok: true; readonly note: Note }
+  | { readonly ok: false; readonly reason: 'not-found' | 'version-conflict' };
+
+export interface NoteStore {
+  list(
+    userId: string,
+    query: { readonly search?: string; readonly limit: number; readonly cursor?: TimestampCursor },
+  ): Promise<{ readonly rows: readonly NoteSummary[]; readonly hasMore: boolean }>;
+  get(userId: string, noteId: string): Promise<Note | null>;
+  save(userId: string, input: SaveNoteInput, now: Date): Promise<SaveNoteResult>;
+  remove(userId: string, noteId: string): Promise<boolean>;
+  searchForTurn(
+    turnId: string,
+    query: string,
+    limit: number,
+  ): Promise<readonly NoteSummary[] | null>;
+  readForTurn(turnId: string, noteId: string): Promise<Note | null>;
+}
+
+export function createNotes(store: NoteStore, now: () => Date = () => new Date()) {
+  return {
+    async list(userId: string, input: NoteListInput): Promise<NoteListOutput> {
+      let cursor: TimestampCursor | undefined;
+      if (input.cursor) {
+        const decoded = decodeTimestampCursor(input.cursor);
+        if (!decoded) throw new AssistantValidationError('Invalid cursor.', 'cursor');
+        cursor = decoded;
+      }
+      const { rows, hasMore } = await store.list(userId, {
+        search: input.search,
+        limit: input.limit,
+        cursor,
+      });
+      const last = rows.at(-1);
+      return {
+        data: [...rows],
+        nextCursor: hasMore && last ? encodeTimestampCursor(last.updatedAt, last.id) : null,
+      };
+    },
+
+    get(userId: string, noteId: string): Promise<Note | null> {
+      return store.get(userId, noteId);
+    },
+
+    async save(userId: string, input: SaveNoteInput): Promise<Note | null> {
+      const result = await store.save(userId, input, now());
+      if (result.ok) return result.note;
+      if (result.reason === 'version-conflict') {
+        throw new AssistantConflictError(
+          'This note has changed. Reload it and try again.',
+          'version-conflict',
+        );
+      }
+      return null;
+    },
+
+    remove(userId: string, noteId: string): Promise<boolean> {
+      return store.remove(userId, noteId);
+    },
+
+    searchForTurn(
+      turnId: string,
+      query: string,
+      limit: number,
+    ): Promise<readonly NoteSummary[] | null> {
+      return store.searchForTurn(turnId, query, limit);
+    },
+
+    readForTurn(turnId: string, noteId: string): Promise<Note | null> {
+      return store.readForTurn(turnId, noteId);
+    },
+  };
+}
+
+export type Notes = ReturnType<typeof createNotes>;

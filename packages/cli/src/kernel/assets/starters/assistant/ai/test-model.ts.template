@@ -1,0 +1,229 @@
+/**
+ * Local test model implementing `@netscript/ai`'s `ChatModelProviderPort`.
+ *
+ * Requires no network or API key. Streams word by word with a configurable pause and follows a
+ * small table of keyword rules so users and tests can exercise tools and approvals locally.
+ */
+import type { ChatClientEvent, ChatClientPort, ChatModelProviderPort } from '@netscript/ai/ports';
+import type { Message } from '@netscript/ai/contracts';
+
+export interface TestModelOptions {
+  /** Pause between words in milliseconds. Set to 0 in tests so runs finish immediately. */
+  readonly wordDelayMs?: number;
+  /** Clock used when constructing a one-time task for "tomorrow". */
+  readonly now?: () => Date;
+}
+
+interface ToolRule {
+  readonly match: (text: string) => boolean;
+  readonly toolName: 'search_notes' | 'list_tasks' | 'plan_task' | 'save_note';
+  readonly args: (text: string, now: Date) => Record<string, unknown>;
+}
+
+const ACTION_CREATED_RE = /^Action [0-9a-f-]{36} saved as pending\b/i;
+
+function extractQuery(message: string): string {
+  const cleaned = message
+    .replace(/\b(please|can you|could you|find|search|for|my|the|notes?|about)\b/gi, ' ')
+    .replace(/[\s.!?]+/g, ' ')
+    .trim();
+  return cleaned || 'launch';
+}
+
+function extractNoteTitle(message: string): string {
+  const match = /(?:titled|called|about)\s+["']?([^"'\n.!?]{2,60})["']?/i.exec(message);
+  if (match?.[1]) return match[1].trim();
+  const compact = message.replace(/\s+/g, ' ').trim();
+  return compact.length <= 48 ? compact : `${compact.slice(0, 48).trimEnd()}...`;
+}
+
+function tomorrowUtcDate(now: Date): string {
+  const next = new Date(now.getTime() + 86_400_000);
+  return next.toISOString().slice(0, 10);
+}
+
+const RULES: readonly ToolRule[] = [
+  {
+    match: (text) => /\b(find|search)\b/i.test(text),
+    toolName: 'search_notes',
+    args: (text) => ({ query: extractQuery(text), limit: 5 }),
+  },
+  {
+    match: (text) => /\btasks\b/i.test(text),
+    toolName: 'list_tasks',
+    args: () => ({}),
+  },
+  {
+    match: (text) => /\b(every\s+day|tomorrow|task)\b/i.test(text),
+    toolName: 'plan_task',
+    args: (text, now) => ({
+      title: /\bevery\s+day\b/i.test(text) ? 'Daily check-in' : 'Planned follow-up',
+      message: text.trim(),
+      schedule: /\btomorrow\b/i.test(text)
+        ? { kind: 'once', runDate: tomorrowUtcDate(now), timeOfDay: '09:00', timezone: 'UTC' }
+        : { kind: 'daily', timeOfDay: '09:00', timezone: 'UTC' },
+    }),
+  },
+  {
+    match: (text) => /\bnote\b/i.test(text),
+    toolName: 'save_note',
+    args: (text) => ({
+      title: extractNoteTitle(text),
+      body: `# ${extractNoteTitle(text)}\n\n${text.trim()}`,
+    }),
+  },
+];
+
+const FALLBACK_MARKDOWN =
+  'This is the **local test model** running without an external API key.\n\n' +
+  'Try one of these prompts:\n' +
+  '- **Search notes:** "Find notes about launch"\n' +
+  '- **Propose a note:** "Save a note about the release checklist"\n' +
+  '- **Propose a task:** "Check launch blockers every day"\n\n' +
+  'Set an API key such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` to switch to a live model.';
+
+function summarizeToolResult(toolMessage: Message): string {
+  const name = toolMessage.name ?? 'tool';
+  const raw = typeof toolMessage.content === 'string'
+    ? toolMessage.content
+    : JSON.stringify(toolMessage.content);
+
+  if (name === 'save_note' || name === 'delete_note' || name === 'plan_task') {
+    if (ACTION_CREATED_RE.test(raw)) {
+      return 'I have prepared the change. It takes effect when you approve it.';
+    }
+    return 'That change could not be proposed. Check the details and try again.';
+  }
+  if (name === 'search_notes') {
+    if (raw.startsWith('Found ') || raw.startsWith('No notes matched ')) {
+      // The text for the model has the identifiers of the notes. A person needs only their titles.
+      return raw.replace(/ \([0-9a-f-]{36}\)/g, '');
+    }
+    return 'I could not search your notes right now. Try again.';
+  }
+  if (name === 'current_time' && /^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+    return `The current UTC time is **${raw}**.`;
+  }
+  if (name === 'list_tasks' && raw.startsWith('[')) {
+    const tasks: { title: string }[] = JSON.parse(raw);
+    return tasks.length === 0
+      ? 'No task is planned.'
+      : `These tasks are planned:\n\n${tasks.map(({ title }) => `- ${title}`).join('\n')}`;
+  }
+  if (name === 'read_note' && raw.startsWith('{')) {
+    return `Tool **${name}** finished:\n\n${raw}`;
+  }
+  return 'The tool call could not be completed. Try again.';
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function countWords(text: string): number {
+  return Math.max(1, text.trim().split(/\s+/).filter(Boolean).length);
+}
+
+/** Create the local test model provider. */
+export function createTestModelProvider(options: TestModelOptions = {}): ChatModelProviderPort {
+  const wordDelayMs = options.wordDelayMs ?? 60;
+  const now = options.now ?? (() => new Date());
+
+  return {
+    id: 'local',
+    createChatClient(modelId: string): ChatClientPort {
+      return {
+        kind: 'text',
+        name: `local:${modelId}`,
+        async *stream(request, callOptions): AsyncIterable<ChatClientEvent> {
+          const signal = callOptions?.signal;
+          if (signal?.aborted) return;
+
+          const promptTokens = request.messages.reduce(
+            (sum, msg) => sum + countWords(String(msg.content ?? '')),
+            12,
+          );
+          const lastMessage = request.messages.at(-1);
+
+          // Step after a tool call: summarize the tool output and finish.
+          if (lastMessage?.role === 'tool') {
+            const text = summarizeToolResult(lastMessage);
+            const words = text.split(/(?<=\s)/);
+            for (const word of words) {
+              if (signal?.aborted) return;
+              yield { type: 'text', delta: word };
+              if (wordDelayMs > 0) await delay(wordDelayMs, signal);
+            }
+            const completionTokens = countWords(text);
+            yield {
+              type: 'finish',
+              finishReason: 'stop',
+              usage: {
+                promptTokens,
+                completionTokens,
+                totalTokens: promptTokens + completionTokens,
+              },
+            };
+            return;
+          }
+
+          const userText = [...request.messages]
+            .reverse()
+            .find((msg) => msg.role === 'user')?.content ?? '';
+          const textString = typeof userText === 'string' ? userText : String(userText);
+          const availableTools = new Set((request.tools ?? []).map((tool) => tool.name));
+          const rule = RULES.find((entry) =>
+            availableTools.has(entry.toolName) && entry.match(textString)
+          );
+
+          if (rule) {
+            const args = rule.args(textString, now());
+            yield {
+              type: 'tool-call',
+              toolCall: {
+                id: `local-call-${crypto.randomUUID().slice(0, 8)}`,
+                name: rule.toolName,
+                arguments: JSON.stringify(args),
+              },
+            };
+            yield {
+              type: 'finish',
+              finishReason: 'tool-calls',
+              usage: { promptTokens, completionTokens: 16, totalTokens: promptTokens + 16 },
+            };
+            return;
+          }
+
+          const words = FALLBACK_MARKDOWN.split(/(?<=\s)/);
+          for (const word of words) {
+            if (signal?.aborted) return;
+            yield { type: 'text', delta: word };
+            if (wordDelayMs > 0) await delay(wordDelayMs, signal);
+          }
+          const completionTokens = countWords(FALLBACK_MARKDOWN);
+          yield {
+            type: 'finish',
+            finishReason: 'stop',
+            usage: {
+              promptTokens,
+              completionTokens,
+              totalTokens: promptTokens + completionTokens,
+            },
+          };
+        },
+      };
+    },
+  };
+}

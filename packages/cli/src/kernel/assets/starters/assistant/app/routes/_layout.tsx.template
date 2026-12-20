@@ -1,0 +1,31 @@
+/** The frame around every page of a signed-in person. Sign-in and the design pages have their own. */
+import { Partial } from '@netscript/fresh-runtime/runtime';
+import { openNavigation } from '@app/lib/assistant-navigation.tsx';
+import { rendersAppChrome } from '@app/navigation.ts';
+import { appRoutes } from '@app/router.ts';
+import { define } from '@app/utils.ts';
+import { WorkspaceFrame } from './(_components)/workspace-frame.tsx';
+
+export default define.layout(async function RootLayout({ Component, req, state, url }) {
+  if (!rendersAppChrome(url.pathname)) {
+    return (
+      <Partial name='page'>
+        <Component />
+      </Partial>
+    );
+  }
+  const isChat = url.pathname.startsWith(`${appRoutes.newChat.href()}/`);
+  return (
+    <Partial name='page'>
+      <WorkspaceFrame
+        pathname={url.pathname}
+        navigation={await openNavigation(req, state.account)}
+        path={isChat ? [{ label: 'All chats', href: appRoutes.chats.href() }] : []}
+        searchLabel='Search pages and chats'
+        account={state.account}
+      >
+        <Component />
+      </WorkspaceFrame>
+    </Partial>
+  );
+});

@@ -1,0 +1,84 @@
+/** The field for the next message. It keeps the text until the server has the message. */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { PromptInput } from '@app/components/ui/prompt-input.tsx';
+import { Select } from '@app/components/ui/select.tsx';
+import { openTurn } from '@app/lib/open-turn.ts';
+
+interface ComposerProps {
+  /** The page gets the message when the browser runs no JavaScript. */
+  readonly page: string;
+  /** The open chat changes in place. A new chat has no such address, because its page opens. */
+  readonly changes?: string;
+  readonly models: readonly { readonly id: string; readonly name: string }[];
+  readonly model?: string;
+  readonly message?: string;
+  /** Whether an answer was on its way when the page was made. */
+  readonly isAnswering?: boolean;
+}
+
+export default function Composer(
+  { page, changes, models, model, message, isAnswering = false }: ComposerProps,
+) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [isLive, setLive] = useState(false);
+  const [stopping, setStopping] = useState<string>();
+  const [isUncertain, setUncertain] = useState(false);
+  const turnId = openTurn.value;
+  const isBusy = isLive ? turnId !== undefined : isAnswering;
+
+  useEffect(() => {
+    setLive(true);
+    const { current } = frame;
+    let sent = '';
+    const follow = (event: Event) => {
+      const field = current?.querySelector('textarea');
+      const { state } = (event as CustomEvent<{ state: string }>).detail;
+      if (!field) return;
+      if (state === 'pending') sent = field.value;
+      // The next text can be there already.
+      if (state === 'complete' && field.value === sent) field.value = '';
+      setUncertain(state === 'uncertain');
+    };
+    current?.addEventListener('fresh:submission', follow);
+    return () => current?.removeEventListener('fresh:submission', follow);
+  }, []);
+
+  const stop = async () => {
+    if (!turnId || !changes) return;
+    setStopping(turnId);
+    const address = changes.replace(/changes$/, `turns/${turnId}/stop`);
+    const response = await fetch(address, { method: 'POST' }).catch(() => undefined);
+    if (!response?.ok) setStopping(undefined);
+  };
+
+  return (
+    <div ref={frame}>
+      <PromptInput
+        method='post'
+        action={page}
+        {...(changes ? { 'f-partial': changes } : { 'f-client-nav': false })}
+        aria-label='Message'
+        placeholder='Ask something'
+        defaultText={message}
+        submitKey='enter'
+        busy={isBusy}
+        onStop={stop}
+        leadingActions={models.length > 1 && (
+          <Select
+            name='model'
+            aria-label='Model'
+            class='chat-model'
+            defaultValue={model}
+            options={models.map(({ id, name }) => ({ value: id, label: name }))}
+          />
+        )}
+        hint={isUncertain
+          ? 'No answer from the server. Reload the page to see if your message has arrived.'
+          : stopping && stopping === turnId
+          ? 'Stopping …'
+          : undefined}
+      />
+      <span class='sr-only' role='status'>{isLive && isBusy ? 'The assistant answers.' : ''}</span>
+    </div>
+  );
+}
