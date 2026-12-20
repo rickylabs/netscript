@@ -6,6 +6,8 @@ import {
   DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
   DEFAULT_SCREEN,
+  GRAY_CHOICES,
+  GROUND_CHOICES,
   ICON_LIBRARIES,
   PRESET_GROUPS,
   type PresetChoice,
@@ -13,6 +15,8 @@ import {
   type PresetSwatch,
   SCREENS,
   SCREENS_URL,
+  type SurfaceChoice,
+  TINT_CHOICES,
 } from './catalog.ts';
 import { PREVIEW_ASSETS, type ReferencePage } from './render.ts';
 
@@ -22,7 +26,6 @@ const code = (value: string): string => `<code>${e(value)}</code>`;
 /** Properties of the shipped themes, for a reader who looks for a theme by one of them. */
 export const BUILDER_FACETS = [
   { key: 'accent', label: 'Main color', words: 'accent' },
-  { key: 'gray', label: 'Gray', words: 'base neutral' },
   { key: 'radius', label: 'Corners', words: 'radius rounded' },
   { key: 'density', label: 'Density', words: 'spacing size' },
   { key: 'type', label: 'Fonts', words: 'type typeface' },
@@ -41,7 +44,6 @@ const DENSITY_GAP: Readonly<Record<string, string>> = {
 /** The value a preset contributes to one facet. */
 export function facetValue(preset: PresetChoice, key: FacetKey): string {
   if (key === 'accent') return preset.accent;
-  if (key === 'gray') return preset.gray ?? '';
   if (key === 'radius') return preset.radius ?? preset.values['radius-control'] ?? '';
   if (key === 'density') return preset.sourceDensity ?? preset.density;
   const fonts = preset.fonts;
@@ -67,7 +69,6 @@ const SWATCH_NAMES: Readonly<Record<keyof PresetSwatch, string>> = {
   primaryFg: 'pf',
   accent: 'ac',
   chart: 'c',
-  gray: 'g',
 };
 
 /** Thumbnail colors as inline custom properties; chrome around them uses only theme tokens. */
@@ -241,10 +242,6 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
   let visual = '';
   if (key === 'accent') {
     visual = `<span class="ns-swatch"${styled(swatchVars(preset.swatch, ['primary']))}></span>`;
-  } else if (key === 'gray') {
-    visual = `<span class="ns-ramp"${
-      styled(swatchVars(preset.swatch, ['gray']))
-    }><i></i><i></i><i></i><i></i></span>`;
   } else if (key === 'radius') {
     visual = `<span class="ns-corner" style="--corner:${e(value)}"></span>`;
   } else {
@@ -259,7 +256,7 @@ function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked
 
 /** Settings of the theme code that a reader can change one by one, by group. */
 export const SETTING_GROUPS = {
-  color: ['primary', 'primary-dark'],
+  color: ['primary', 'primary-dark', 'gray', 'tint', 'ground'],
   icons: ['icons'],
 } as const;
 
@@ -286,6 +283,9 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
           e(preset.swatch.dark.primary)
         }"`
         : ''
+    }${
+      Object.entries(preset.surfaces ?? {}).map(([name, value]) => ` data-${name}="${value}"`)
+        .join('')
     }${BUILDER_FACETS.map(({ key }) => ` data-${key}="${e(facetValue(preset, key))}"`).join('')}>${
       thumb(preset)
     }<span class="ns-theme-card__name">${
@@ -321,7 +321,7 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
         }</div></div>`
       ).join('')
     }</div></fieldset></div>` +
-    `<details class="ns-facets" data-facets><summary>Browse by style<span class="ns-chevron" aria-hidden="true"></span></summary><p class="ns-caption">Choose a style to find the closest theme. Your color and icons stay.</p>${facets}</details>`;
+    `<details class="ns-facets" data-facets><summary>Browse by style<span class="ns-chevron" aria-hidden="true"></span></summary><p class="ns-caption">Choose a style to find the closest theme. Your own settings stay.</p>${facets}</details>`;
 }
 
 const COLOR_OF = { light: 'primary', dark: 'primary-dark' } as const;
@@ -331,7 +331,7 @@ const chip = (preset: PresetChoice, scheme: 'light' | 'dark'): string =>
     e(preset.swatch?.[scheme].primary ?? '#000000')
   }"></span>`;
 
-function colorGroup(preset: PresetChoice): string {
+function colorGroup(preset: PresetChoice, samples: ComponentCatalog['surfaces']): string {
   const field = (
     key: string,
     title: string,
@@ -368,10 +368,106 @@ function colorGroup(preset: PresetChoice): string {
       'dark',
       '',
       'Without a value, dark mode uses your brand color, or a lighter shade of it when the contrast is too low.',
-    ) +
+    ) + surfaceSettings(samples) +
     `<details class="ns-pairs" data-pairs data-failed="The colors could not be checked. Reload this page to try again."><summary>${
       glyph('check')
     }<span data-pairs-title>Check the contrast</span><span class="ns-chevron" aria-hidden="true"></span></summary><div data-pairs-body role="region" tabindex="0" aria-label="Contrast of all pairs"></div></details>`;
+}
+
+/** Colors that follow the gray of the theme. The script sets its hue and chroma. */
+const GRAY_STYLE = styled(['--chip:oklch(0.6 var(--gray-chroma) var(--gray-hue))']);
+const TINT_STYLE = styled([
+  '--tint:oklch(var(--tint-light,0.92) calc(var(--gray-chroma) * var(--tint-share)) var(--gray-hue))',
+]);
+
+/** The colors of a page sample in the gray that shows, as the settings would mix them. */
+const GROUND_STYLE = ['pg', 'cd', 'cl'].map((key) =>
+  `--g-${key}:oklch(from var(--t-${key}) l calc(var(--gray-chroma) * var(--tint-share) * var(--dark-share,min(0.5 + (1 - l) * 6,(1 - l) * 60))) var(--gray-hue))`
+);
+
+/** The gray of the theme, how much of its color it shows, and the page that the cards lie on. */
+function surfaceSettings(samples: ComponentCatalog['surfaces']): string {
+  const option = (
+    name: string,
+    item: SurfaceChoice,
+    visual: string,
+    data = '',
+  ): string =>
+    `<label class="ns-option ns-option--${name}" data-option${
+      item.detail ? ` data-light="${e(item.detail.light)}" data-dark="${e(item.detail.dark)}"` : ''
+    }><input type="radio" name="${name}" value="${item.id}" data-label="${item.label}" data-words="${
+      e([item.label, item.detail?.light, item.detail?.dark].filter(Boolean).join(' '))
+    }"${data}>${visual}<span class="ns-option__text">${item.label}</span></label>`;
+  const grays = GRAY_CHOICES.map((item) => {
+    const { hue, chroma, steps } = samples?.grays[item.id] ?? { hue: 0, chroma: 0, steps: [] };
+    const ramp = steps.map((color) => `<i style="--step:${color}"></i>`).join('');
+    return option(
+      'gray',
+      item,
+      `<span class="ns-ramp" aria-hidden="true">${ramp}</span>`,
+      ` data-hue="${hue}" data-chroma="${chroma}"`,
+    );
+  }).join('');
+  const tints = TINT_CHOICES.map((item) =>
+    option(
+      'tint',
+      item,
+      `<span class="ns-tint" data-tint="${item.id}"${TINT_STYLE} aria-hidden="true"></span>`,
+    )
+  ).join('');
+  const grounds = GROUND_CHOICES.map((item) => {
+    const vars = Object.entries(samples?.grounds[item.id] ?? {}).flatMap(([scheme, colors]) =>
+      ['pg', 'cd', 'cl'].map((key, index) => `--sw-${scheme[0]}-${key}:${colors[index]}`)
+    );
+    return option(
+      'ground',
+      item,
+      `<span class="ns-ground" aria-hidden="true"${
+        styled([...vars, ...GROUND_STYLE])
+      }><i></i><i></i></span>`,
+    );
+  }).join('');
+  return setting(
+    'gray',
+    'Gray',
+    FROM_THEME,
+    `<div class="ns-color">${
+      choices('gray', 'Gray', grays)
+    }<label class="ns-hue" data-gray-own style="--hues:${
+      samples?.hues.join(',')
+    }"><span>Own hue</span><input type="range" min="0" max="359" data-gray-hue data-chroma="${samples?.ownChroma}" aria-label="Gray: own hue in degrees"><span class="ns-hue__value" data-hue-value></span></label><p class="ns-hint">The page, cards, lines and text take this gray. The contrast stays high enough.</p></div>`,
+    {
+      own: true,
+      words: 'grey neutral base hue warm cool background',
+      visual: `<span class="ns-chip"${GRAY_STYLE} aria-hidden="true"></span>`,
+    },
+  ) +
+    setting(
+      'tint',
+      'Tint of the gray',
+      'Medium',
+      `<div class="ns-color">${
+        choices('tint', 'Tint of the gray', tints)
+      }<p class="ns-hint" data-no-tint hidden>This gray has no color, so a tint does not show. Choose another gray first.</p></div>`,
+      {
+        own: true,
+        words: 'strength saturation',
+        visual: `<span class="ns-chip ns-tint"${TINT_STYLE} aria-hidden="true"></span>`,
+      },
+    ) +
+    setting(
+      'ground',
+      'Page and cards',
+      FROM_THEME,
+      `<div class="ns-color">${
+        choices('ground', 'Page and cards', grounds)
+      }<p class="ns-hint" data-page-hint="The shade of the page, and of the cards on it."></p></div>`,
+      {
+        own: true,
+        words: 'ground background surface white paper',
+        visual: '<span class="ns-chip ns-ground" data-page-chip aria-hidden="true"><i></i></span>',
+      },
+    );
 }
 
 /** A group with one setting shows its choices at once. */
@@ -571,7 +667,7 @@ export function builderPage(
       glyph('redo')
     }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" data-builder-lock disabled title="Start again with ${
       e(label(preset))
-    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Paste code</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme, brand color and icon set. Locked settings stay." data-builder-lock disabled>${
+    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Paste code</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors and icons. Locked settings stay." data-builder-lock disabled>${
       glyph('shuffle')
     }<span>Shuffle</span></button></div>` +
     '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link or theme ID</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
@@ -580,7 +676,10 @@ export function builderPage(
     }<input type="search" data-find aria-label="Find a setting" placeholder="Find a setting" autocomplete="off" spellcheck="false"></div><p class="ns-find__result" role="status" data-find-result></p>` +
     '<form data-builder-controls aria-label="Settings"><fieldset class="ns-builder__fields" data-builder-lock disabled><legend class="ns-sr-only">Settings</legend>' +
     group('theme', 'Theme', themeGroup(presets, preset), { open: true, values: label(preset) }) +
-    group('color', 'Color', colorGroup(preset), { open: true, values: FROM_THEME }) +
+    group('color', 'Color', colorGroup(preset, catalog.surfaces), {
+      open: true,
+      values: FROM_THEME,
+    }) +
     group('icons', 'Icons', iconsGroup(catalog), { values: icons.label }) +
     '</fieldset></form>' +
     '<details class="ns-keys"><summary>Keyboard shortcuts<span class="ns-chevron" aria-hidden="true"></span></summary><dl><div><dt><kbd>R</kbd></dt><dd>Shuffle</dd></div><div><dt><kbd>D</kbd></dt><dd>Light or dark preview</dd></div><div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Undo</dd></div><div><dt><kbd>Shift</kbd> + <kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>Redo</dd></div></dl><p class="ns-hint">They work when the focus is in the builder, outside a text field.</p></details>' +
@@ -620,7 +719,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: PREVIEW_ASSETS +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, a brand color and icons. Then copy a command or a prompt for your agent.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, colors and icons. Then copy a command or a prompt for your agent.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color="The color could not be checked, so the preview does not show it. Reload this page to try again." data-no-code="The code for this choice did not load, so the earlier look is back. Reload this page to try again."></p><a class="ns-button" href="#ns-settings">${

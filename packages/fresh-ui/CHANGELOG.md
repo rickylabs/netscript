@@ -148,6 +148,22 @@
   `ns2_studio-cloud.primary-0f7a5a.icons-sharp`. `THEME_SETTINGS` lists the settings.
 - `generateBrandTheme` without a setting returns the stylesheet of the theme, without the brand
   block. It threw an error before.
+- Add the surface settings `gray`, `tint` and `ground` to `generateBrandTheme`, `ThemeSettings`,
+  `THEME_SETTINGS` and `ui:theme` (`--gray`, `--tint`, `--ground`). `gray` sets the hue of every
+  gray in a theme: surfaces, lines, text and shadows. It takes `neutral`, `slate`, `zinc`, `stone`,
+  `sand`, `mauve`, `olive`, `mist`, `rose`, or `hue-0` to `hue-359`. `tint` (`low`, `medium`, `high`)
+  sets how strong that hue is. `ground` (`white`, `soft`, `tinted`, `paper`, `deep`) sets how light
+  the page and the cards are. Brand, status, chart and code colors stay. A text, line or chart color
+  with too little contrast on the new surfaces moves to the nearest shade that passes, and
+  `adjustments` lists it.
+- Theme codes read settings in any order and write `primary`, `primary-dark`, `gray`, `tint`,
+  `ground` and `icons` in that order, for example
+  `ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted`. Export `THEME_GRAY_NAMES`,
+  `THEME_TINT_LEVELS`, `THEME_GROUND_PRESETS`, `ThemeGrayName`, `ThemeTintLevel` and
+  `ThemeGroundPreset` from `@netscript/fresh-ui/token-config` and `@netscript/fresh-ui/tokens`, and
+  the check `isThemeGray` from `token-config`.
+- The bars and columns of `ChartBlock` have the role `primary-text` instead of `primary`. In some
+  themes the button color was hard to see on a card, for example in Studio Signal.
 
 - Add pluggable icon sets: `defineIconSet`, `IconProvider`, `useIconSet`, an `iconSet` prop on
   `Icon`, `IconName` widening through `IconNameRegistry`, and the curated `ICON_SETS` (`lucide`,

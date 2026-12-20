@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { generateBrandTheme } from '../../../packages/fresh-ui/src/tokens/theme/brand-theme.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import { applyBrand, colorPairs, pairName, ratioText, readColor } from './brand.ts';
 
 const source = (id: string): Promise<string> =>
@@ -8,7 +9,10 @@ const source = (id: string): Promise<string> =>
     new URL(`../../../packages/fresh-ui/registry/theme/presets/${id}.css`, import.meta.url),
   );
 
-const colors = (primary: string, primaryDark = '') => ({ primary, primaryDark });
+const colors = (primary: string, primaryDark = ''): ThemeSettings => ({
+  primary,
+  'primary-dark': primaryDark,
+});
 
 Deno.test('the colors give the override block that ui:theme writes, on every theme', async () => {
   for (const { id } of TOKEN_PRESETS) {
@@ -26,6 +30,27 @@ Deno.test('the colors give the override block that ui:theme writes, on every the
       adjusted.map(({ color }) => color).sort(),
       cli.adjustments.map((row) => row.applied).sort(),
     );
+  }
+});
+
+Deno.test('gray, tint and page give the block that ui:theme writes, also without a color', async () => {
+  for (const { id } of TOKEN_PRESETS) {
+    const existingCss = await source(id);
+    const surfaces = { gray: 'hue-145', tint: 'high', ground: 'deep' } as const;
+    for (const primary of ['', '#0f7a5a']) {
+      const outcome = applyBrand(existingCss, id, { primary, ...surfaces });
+      const cli = generateBrandTheme({
+        existingCss,
+        preset: id,
+        ...surfaces,
+        ...(primary ? { primary } : {}),
+      });
+      assertEquals(`${existingCss.trimEnd()}\n\n${outcome.css}`, cli.css, id);
+      assertEquals(outcome.settings, { ...(primary ? { primary } : {}), ...surfaces });
+      // The list of parts belongs to the brand color.
+      assertEquals(outcome.parts.light.length > 0, primary !== '');
+      assertEquals(outcome.pairs.filter((pair) => !pair.passed), [], id);
+    }
   }
 });
 
