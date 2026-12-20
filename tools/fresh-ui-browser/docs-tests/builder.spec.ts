@@ -1145,15 +1145,19 @@ test('a single-weight heading keeps the inherited fonts and their app weights', 
       [...node.ownerDocument.fonts].map((face) => [face.family.replaceAll('"', ''), face.weight])
     );
   await expect.poll(families).toEqual(expect.arrayContaining([
-    ['Instrument Serif', '400'], ['Figtree', '300 800'], ['Geist Mono', '300 800'],
+    ['Instrument Serif', '400'],
+    ['Figtree', '300 800'],
+    ['Geist Mono', '300 800'],
   ]));
-  await expect.poll(() => root.locator('h1').first().evaluate(async (node) => {
-    await document.fonts.ready;
-    return getComputedStyle(node).fontFamily.includes('Instrument Serif') &&
-      [...document.fonts].some((face) =>
-        face.family.includes('Instrument Serif') && face.status === 'loaded'
-      );
-  })).toBe(true);
+  await expect.poll(() =>
+    root.locator('h1').first().evaluate(async (node) => {
+      await document.fonts.ready;
+      return getComputedStyle(node).fontFamily.includes('Instrument Serif') &&
+        [...document.fonts].some((face) =>
+          face.family.includes('Instrument Serif') && face.status === 'loaded'
+        );
+    })
+  ).toBe(true);
   await page.getByRole('button', { name: 'Undo' }).filter({ visible: true }).first().click();
   await expect(root).toHaveCSS('font-synthesis-weight', 'auto');
   await expect.poll(families).not.toContainEqual(['Figtree', '300 800']);
