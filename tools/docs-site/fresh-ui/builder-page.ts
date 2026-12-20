@@ -738,7 +738,7 @@ function commandSection(cli: string, preset: PresetChoice): string {
       e(preset.code)
     }</textarea><span class="ns-code__actions">${copyButton('code', 'Copy code')}${
       copyButton('link', 'Copy link')
-    }</span></div>` +
+    }<button type="button" class="ns-button" data-download-theme data-builder-lock disabled>Download JSON</button></span></div>` +
     '<p class="ns-out-note">The code holds the theme and each setting that you changed. To get the code of an app, run <code>' +
     `${cli} ui:preset read</code> in the folder of its web app.</p>` +
     '<noscript><p>Enable JavaScript to change the theme. The command above uses Studio Utility.</p></noscript>' +
@@ -769,10 +769,10 @@ export function builderPage(
       glyph('redo')
     }</button><button type="button" class="ns-text-button" data-reset aria-disabled="true" data-builder-lock disabled title="Start again with ${
       e(label(preset))
-    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Paste code</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors, fonts and icons. Locked settings stay." data-builder-lock disabled>${
+    }, without locks">Reset</button><button type="button" class="ns-text-button ns-panel-head__code" data-open-code aria-expanded="false" aria-controls="ns-open-code">Import</button><button type="button" class="ns-button" data-shuffle aria-keyshortcuts="R" title="Another theme with other colors, fonts and icons. Locked settings stay." data-builder-lock disabled>${
       glyph('shuffle')
     }<span>Shuffle</span></button></div>` +
-    '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link or theme ID</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><p id="ns-import-message" role="status" data-import-message></p></form>' +
+    '<form class="ns-import" id="ns-open-code" data-preset-import hidden><label for="ns-preset-import">Theme code, shared link, theme ID or JSON</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required aria-describedby="ns-import-message" placeholder="ns2_studio-cloud"><button type="submit" class="ns-button">Open</button></div><button type="button" data-open-file class="ns-button" data-builder-lock disabled>Open JSON file</button><input type="file" data-theme-file accept=".json,application/json" aria-label="Theme JSON file" hidden><p>Files open in your browser.</p><p id="ns-import-message" role="status" data-import-message></p></form>' +
     `<div class="ns-find">${
       glyph('search')
     }<input type="search" data-find aria-label="Find a setting" placeholder="Find a setting" autocomplete="off" spellcheck="false"></div><p class="ns-find__result" role="status" data-find-result></p>` +
