@@ -129,3 +129,26 @@ npx playwright test --config docs.playwright.config.ts documentation
 
 [`tools/docs-site/assemble-channels.ts`](../../tools/docs-site/assemble-channels.ts) sets them and
 publishes the result with the other docs.
+
+## Diagrams and drawings
+
+Use a `mermaid` fence for a flowchart, state diagram, sequence diagram or entity relationship
+diagram. The build writes the SVG and an ordered list. A screen reader gets the list, as does a
+reader whose screen is too narrow for the drawing. The same list goes into `index.md`.
+
+For an interactive drawing, put `jobs`, `workflow` or `stream` in a `drawing` fence. Each can appear
+once on a page. The [test page](tests/fixtures/figures.md) shows all three. With reduced motion or
+without JavaScript the reader sees a still and the explanation of each step.
+
+## Pictures of the members page
+
+From the repository root, install the browser tools with
+`npm ci --ignore-scripts --prefix tools/fresh-ui-browser` and install Chromium with
+`npm exec --prefix tools/fresh-ui-browser -- playwright install chromium`. Run
+`deno task docs:theme-pictures` before building the site. It writes four pictures per theme to
+`apps/docs/static/theme-pictures/`. A second run reuses complete sets with the same markup, styles
+and capture settings.
+
+Load `theme-pictures/picture.js` as a module on the page with the picker. Set `data-theme-picture`
+on the image to the selected preset ID. The image follows the page’s colour scheme unless the picker
+sets `data-scheme` on the image. An empty preset loads no picture.

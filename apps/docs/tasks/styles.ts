@@ -1,3 +1,4 @@
+import { roles } from '../content/diagrams/svg.ts';
 /**
  * Removes the styles that no page can use.
  *
@@ -20,8 +21,12 @@ export const ONE_THEME: Styles = {
   },
 };
 
-/** The values that the markup of an icon reads. `tests/layout_test.tsx` finds a missing one. */
-const READ_BY_ICONS = ['--ns-icon-stroke-width'];
+/** Values used by icons, inline diagrams and lazy drawing styles. `tests/layout_test.tsx` finds a missing one. */
+const READ_BY_MARKUP = [
+  '--ns-icon-stroke-width',
+  '--ns-depth-subtle',
+  ...Object.values(roles).map((name) => '--ns-' + name),
+];
 
 /** Drops the values of the theme that nothing reads. */
 export function usedValues(): Plugin {
@@ -42,7 +47,7 @@ export function usedValues(): Plugin {
 
 /** A value can be the only reader of another one, so the search repeats until nothing changes. */
 export function removeUnusedValues(css: string): string {
-  const used = new Set(READ_BY_ICONS);
+  const used = new Set(READ_BY_MARKUP);
   for (const [, name] of css.matchAll(/var\(\s*(--[\w-]+)/g)) used.add(name);
   const result = css.replace(
     /(--ns-[\w-]+)\s*:[^;{}]*(?:;|(?=\}))/g,

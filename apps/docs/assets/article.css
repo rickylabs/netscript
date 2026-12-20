@@ -622,3 +622,10 @@ summary::-webkit-details-marker {
     border: 2px solid CanvasText;
   }
 }
+
+.diagram-list > li + li {
+  margin-block-start: var(--ns-space-3);
+}
+.diagram-list > li > p:first-child {
+  font-weight: var(--ns-weight-heading);
+}

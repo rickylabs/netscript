@@ -1,3 +1,4 @@
+import { prepareFigures } from './figures.ts';
 import { join, relative } from '@std/path';
 import { type CodeCheck, prepareCode } from './code/pass.ts';
 import { type ContentsFile, type ContentsSection, readContents } from './contents.ts';
@@ -69,6 +70,7 @@ export type Pass = (
 const PASSES: readonly Pass[] = [
   checkRoles,
   resolveLinks,
+  prepareFigures,
   prepareCode,
   readParts,
   listReplacedPages,

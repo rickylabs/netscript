@@ -39,6 +39,10 @@ export async function weighPage(dist: string, page: string, baseUrl: string): Pr
   }
 
   const html = await Deno.readTextFile(join(dist, page));
+  // Inline rules travel together in the HTML response. Count them once after compression.
+  const inline = Array.from(html.matchAll(/<style\b[^>]*>(.*?)<\/style>/gs), (match) => match[1])
+    .join('');
+  if (inline) weight.styles += await gzipSize(new TextEncoder().encode(inline));
   await follow(new URL(page, baseUrl), html, REFERENCES.html);
   return weight;
 }

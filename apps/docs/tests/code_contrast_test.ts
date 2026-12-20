@@ -66,3 +66,16 @@ Deno.test('each colour in a code block is readable on each background of a code 
   }
   assertEquals(failed, []);
 });
+
+Deno.test('diagram labels have 4.5:1 contrast on each surface in both schemes', async () => {
+  const { roles } = await import('../content/diagrams/svg.ts');
+  for (const scheme of ['light', 'dark'] as const) {
+    const value = await readTheme(scheme);
+    for (const ink of ['ink', 'muted']) {
+      for (const paper of ['canvas', 'plate', 'well']) {
+        const ratio = contrastRatio(value('--ns-' + roles[ink]), value('--ns-' + roles[paper]));
+        assert(ratio >= AA_TEXT_CONTRAST, `${ink} on ${paper} in ${scheme}: ${ratio}`);
+      }
+    }
+  }
+});

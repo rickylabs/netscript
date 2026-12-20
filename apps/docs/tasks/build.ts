@@ -1,3 +1,4 @@
+import { writeCopy } from '../content/copies.ts';
 /**
  * Build the static documentation into `dist/`.
  *
@@ -27,6 +28,9 @@ await copyAssets(join(OUTPUT_DIR, 'public'), DIST_DIR);
 // The start page exists without a home page. It then lists the pages.
 const keys = new Set(['', ...site.pages.map((page) => page.key)]);
 await savePages([...keys]);
+for (const page of site.pages) {
+  await Deno.writeTextFile(join(DIST_DIR, page.key, 'index.md'), writeCopy(page, site.baseUrl));
+}
 
 const heaviest = { scripts: 0, styles: 0, fonts: 0 };
 for (const key of keys) {
