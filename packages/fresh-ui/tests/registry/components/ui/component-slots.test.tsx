@@ -93,6 +93,9 @@ Deno.test('icons in an input, a badge and a notice are hidden from screen reader
   assertEquals(input.match(/aria-hidden="true"[^>]*data-part="icon-(?:start|end)"/g)?.length, 2);
   const badge = render(<Badge iconStart={<Icon name='check' />}>Paid</Badge>);
   assertEquals(parts(badge, 'badge'), ['root', 'icon', 'dot', 'label']);
+  assertEquals(badge.includes('data-prefer-dot'), false);
+  assertMatch(render(<Badge preferDot iconStart='!'>Late</Badge>), /data-prefer-dot="true"/);
+  assertEquals(render(<Badge dot={false} preferDot>4</Badge>).includes('data-prefer-dot'), false);
   assertMatch(badge, /<span[^>]*data-part="icon"[^>]*aria-hidden="true"/);
   assertEquals(parts(render(<Badge>Paid</Badge>), 'badge'), ['root', 'dot', 'label']);
 });

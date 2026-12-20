@@ -110,9 +110,9 @@ export default async function* () {
     const content = await Deno.readTextFile(new URL('../../../' + source, import.meta.url));
     // Use one link for the preset so its tokens and the matching shapes switch together.
     const sheets = preset.style ? catalog.styleCssSources[preset.style] : [];
-    const styles = await Promise.all(sheets.map((path) =>
-      Deno.readTextFile(new URL('../../../' + path, import.meta.url))
-    ));
+    const styles = await Promise.all(
+      sheets.map((path) => Deno.readTextFile(new URL('../../../' + path, import.meta.url))),
+    );
     yield await css('presets/' + preset.id + '.css', [content, ...styles].join('\n'), [
       source,
       ...sheets,

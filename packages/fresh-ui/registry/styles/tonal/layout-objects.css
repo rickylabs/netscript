@@ -72,7 +72,7 @@
     & .ns-dashboard__nav-count {
       position: absolute;
       inset-block-start: calc(-1 * var(--ns-space-1));
-      inset-inline-end: 0;
+      inset-inline-end: var(--ns-space-1);
       max-inline-size: 45%;
       padding-inline: var(--ns-space-1);
       font: var(--ns-weight-label) var(--ns-text-caption)/var(--ns-leading-caption)

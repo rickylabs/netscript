@@ -409,7 +409,9 @@ export async function generate(): Promise<ComponentCatalog> {
   const optional = new Set(Object.values(styleCssSources).flat());
   const cssPaths = new Set(items.flatMap((item) =>
     (item.files ?? [])
-      .filter(({ path }) => path.endsWith('.css') && !path.includes('/theme/') && !optional.has(path))
+      .filter(({ path }) =>
+        path.endsWith('.css') && !path.includes('/theme/') && !optional.has(path)
+      )
       .map((file) => file.path)
   ));
   // The check of a finished build imports this file without the rights that Color.js asks for.

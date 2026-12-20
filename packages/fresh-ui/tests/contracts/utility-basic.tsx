@@ -245,15 +245,20 @@ export const basicFixtures: readonly ContractRenderFixture[] = [
   },
   ...(['subtle', 'strong', 'outline'] as const).map((emphasis) => ({
     component: 'badge',
-    props: ['emphasis', 'iconStart'],
+    props: ['emphasis', 'iconStart', 'preferDot'],
     scenario: `icon/${emphasis}`,
     render: () => (
-      <Badge variant='warning' emphasis={emphasis} iconStart={<Icon name='alert-triangle' />}>
+      <Badge
+        variant='warning'
+        emphasis={emphasis}
+        preferDot
+        iconStart={<Icon name='alert-triangle' />}
+      >
         Awaiting payment
       </Badge>
     ),
     parts: ['icon', 'dot', 'label'],
-    attributes: ['data-variant', 'data-emphasis'],
+    attributes: ['data-variant', 'data-emphasis', 'data-prefer-dot'],
   })),
   {
     component: 'badge',

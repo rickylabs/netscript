@@ -1,4 +1,4 @@
-/* A supplied icon takes the place of the status dot. */
+/* An app can let the style choose a status dot over the supplied icon. */
 .ns-badge[data-emphasis='subtle'] {
   gap: var(--ns-space-1-5);
   padding: 0;
@@ -9,6 +9,11 @@
   letter-spacing: inherit;
 }
 
+.ns-badge[data-emphasis='subtle'][data-prefer-dot] .ns-badge__icon {
+  display: none;
+}
+
+.ns-badge[data-emphasis='subtle'][data-prefer-dot] .ns-badge__dot,
 .ns-badge[data-emphasis='subtle'] .ns-badge__dot:not(.ns-badge__icon + *) {
   display: block;
   flex: none;

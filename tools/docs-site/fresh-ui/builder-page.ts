@@ -268,9 +268,9 @@ function themeGroup(presets: readonly PresetChoice[], current: PresetChoice): st
       e(preset.id)
     }"${preset.id === current.id ? ' checked' : ''} data-code="${e(preset.code)}" data-label="${
       e(label(preset))
-    }"${preset.style ? ` data-style="${e(preset.style)}"` : ''} data-language="${e(preset.language)}" data-words="${
-      e(`${label(preset)} ${preset.id} ${preset.accent}`)
-    }"${
+    }"${preset.style ? ` data-style="${e(preset.style)}"` : ''} data-language="${
+      e(preset.language)
+    }" data-words="${e(`${label(preset)} ${preset.id} ${preset.accent}`)}"${
       preset.swatch
         ? ` data-primary="${e(preset.swatch.light.primary)}" data-primary-dark="${
           e(preset.swatch.dark.primary)

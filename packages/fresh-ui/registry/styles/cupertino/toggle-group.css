@@ -23,6 +23,9 @@
   .ns-toggle-group[data-variant='segmented'][data-orientation='horizontal'] {
     & [data-part='track'] {
       display: grid;
+      gap: var(--ns-space-1);
+      background: transparent;
+      padding: 0;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       inline-size: 100%;
       min-inline-size: 0;
@@ -31,9 +34,19 @@
     & .ns-toggle {
       min-inline-size: 0;
       min-block-size: var(--ns-space-11);
+      border-radius: var(--ns-radius-control);
       padding-inline: var(--ns-space-1);
       white-space: normal;
       overflow-wrap: anywhere;
+    }
+
+    & .ns-toggle:where(:not(:hover, [data-selected='true'])) {
+      background: var(--ns-material-track);
+    }
+
+    & .ns-toggle[data-selected='true'] {
+      background: var(--ns-primary);
+      color: var(--ns-primary-fg);
     }
 
     & .ns-toggle:last-child:nth-child(odd) {

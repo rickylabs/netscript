@@ -77,12 +77,34 @@ for (const theme of ['cupertino', 'tonal']) {
       await expect(root).toHaveAttribute('data-preset', theme);
       await page.evaluate(() => document.fonts.ready);
       const tonal = theme === 'tonal';
+      // A2UI is also loaded in the preview. Its chart rules must stay on its own charts.
+      const columnColor = await page.locator('.ns-colchart__bar').first().evaluate((el) =>
+        getComputedStyle(el).backgroundColor
+      );
+      await expect(page.locator('.ns-chart__bar').first()).toHaveCSS(
+        'background-color',
+        columnColor,
+      );
+      await expect(page.locator('.ns-chart').first()).toHaveCSS('padding', '0px');
+      if (tonal) {
+        const heights = await page.locator('.ns-stats-grid__card').evaluateAll((cards) =>
+          cards.map((card) => card.getBoundingClientRect().height)
+        );
+        expect(heights[0]).toBeGreaterThan(heights[1]);
+      }
       const trends = page.locator(
         '.ns-stats-grid__sparkline[inert][aria-hidden=true] .ns-plot[data-form=trend]',
       );
       await expect(trends).toHaveCount(4);
       const shown = trends.filter({ visible: true });
       await expect(shown).toHaveCount(tonal ? 1 : 4);
+      if (!tonal) {
+        const bottoms = await shown.evaluateAll((plots) =>
+          plots.map((plot) => plot.getBoundingClientRect().bottom)
+        );
+        expect(bottoms[0]).toEqual(bottoms[1]);
+        expect(bottoms[2]).toEqual(bottoms[3]);
+      }
       await expect(shown.locator('[data-part=line]:visible')).toHaveCount(tonal ? 1 : 4);
       await expect(shown.locator('[data-part=area]:visible')).toHaveCount(tonal ? 1 : 0);
       await expect(
@@ -111,6 +133,8 @@ for (const theme of ['cupertino', 'tonal']) {
       await page.evaluate(() => document.fonts.ready);
       const row = page.locator('tbody tr[data-state="selected"]');
       await expect(row).toHaveCount(1);
+      await expect(row.locator('.ns-badge__dot')).toBeVisible({ visible: !tonal });
+      await expect(row.locator('.ns-badge__icon')).toBeVisible({ visible: tonal });
       const actual = await row.evaluate((element, tonal) => {
         const cell = element.querySelector('td')!;
         const box = getComputedStyle(element).display === 'grid' ? element : cell;
@@ -138,6 +162,10 @@ for (const theme of ['cupertino', 'tonal']) {
       expect(actual.filters).toEqual([]);
       if (narrow) {
         expect(actual.height).toBeLessThan(180);
+        const toolbar = page.locator('.shop-tools');
+        const last = await toolbar.locator('.ns-toggle').last().boundingBox();
+        const filters = await toolbar.locator('.shop-filters').boundingBox();
+        expect(Math.abs(last!.x + last!.width - filters!.x - filters!.width)).toBeLessThan(2);
         await expect(row.locator('.shop-select')).toHaveCSS('min-height', '44px');
         await expect(row.getByRole('link')).toHaveCSS('min-height', '44px');
       } else {
@@ -148,7 +176,7 @@ for (const theme of ['cupertino', 'tonal']) {
         expect(actual.height).toBe(tonal ? 72 : 52);
         if (!tonal) expect(actual.radius).toBe('12px');
       }
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.evaluate(() => globalThis.scrollTo({ top: 0, behavior: 'instant' }));
       await page.screenshot({ path: info.outputPath(`${theme}-orders.png`), fullPage: true });
       await order.press('Space');
       await expect(row).toHaveCount(0);

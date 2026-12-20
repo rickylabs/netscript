@@ -34,7 +34,7 @@
 }
 
 /* Rows supply the surface of a table card. */
-.ns-card:has(> .ns-responsive-table):where(:not(:has(> .ns-card__body), [data-interactive='true'])) {
+.ns-card:has(> .ns-responsive-table):where(:not(:has(> .ns-card__body, > .ns-card__header .ns-card__title), [data-interactive='true'])) {
   border: 0;
   border-radius: 0;
   background: none;

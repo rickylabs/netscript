@@ -28,11 +28,13 @@ test(
       info.project.name !== 'light-1280',
       'Static asset fidelity and both-scheme token declarations need one complete census.',
     );
-    const registry: { items: {
-      name: string;
-      files?: { path: string }[];
-      meta?: { netscriptStyleSheets?: Record<string, string> };
-    }[] } = JSON.parse(
+    const registry: {
+      items: {
+        name: string;
+        files?: { path: string }[];
+        meta?: { netscriptStyleSheets?: Record<string, string> };
+      }[];
+    } = JSON.parse(
       await readFile(resolve(REPO, 'packages/fresh-ui/registry.json'), 'utf8'),
     );
     const tokens: { presets: Record<string, { style?: string }> } = JSON.parse(
@@ -55,7 +57,10 @@ test(
     ].sort();
     const expected: Record<string, string[]> = {
       'components.css': componentSources,
-      'charts.css': ['packages/charts/src/styles/base.sheet.ts', 'packages/charts/src/styles/axis.sheet.ts'],
+      'charts.css': [
+        'packages/charts/src/styles/base.sheet.ts',
+        'packages/charts/src/styles/axis.sheet.ts',
+      ],
       'docs.css': ['tools/docs-site/fresh-ui/styles.css'],
       'preview.css': ['tools/docs-site/fresh-ui/preview.css'],
     };
@@ -82,7 +87,9 @@ test(
         typeof module === 'string' ? module : module.default;
       const source = asset.path === 'charts.css'
         ? [chartBase, chartAxis].map(sheet).join('\n')
-        : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join('\n');
+        : (await Promise.all(sources.map((path) => readFile(resolve(REPO, path), 'utf8')))).join(
+          '\n',
+        );
       expect(hash(source), asset.path + ' canonical source').toBe(asset.sourceSha256);
       expect(
         hash(await readFile(resolve(SITE, asset.path), 'utf8')),
@@ -804,11 +811,13 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   expect(scripts.length).toBeGreaterThan(0);
   await expect(screen.locator('.ns-stats-grid__sparkline [data-part=keys]')).toHaveCount(4);
   await expect(screen.locator('.ns-stats-grid__sparkline [data-part=readout]')).toHaveCount(4);
-  expect(await screen.evaluate((node, before) => ({
-    kept: before.elements.every((el) => node.contains(el)),
-    sameText: node.textContent === before.text,
-    added: node.querySelectorAll('*').length - before.elements.length,
-  }), finished)).toEqual({ kept: true, sameText: true, added: 8 });
+  expect(
+    await screen.evaluate((node, before) => ({
+      kept: before.elements.every((el) => node.contains(el)),
+      sameText: node.textContent === before.text,
+      added: node.querySelectorAll('*').length - before.elements.length,
+    }), finished),
+  ).toEqual({ kept: true, sameText: true, added: 8 });
   await finished.dispose();
   await expect(frame.locator('h1[data-kept]')).toHaveCount(1);
 

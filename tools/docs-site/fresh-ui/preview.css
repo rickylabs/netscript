@@ -43,6 +43,9 @@ body:has(.shop-app) { padding: 0; }
 .shop-title > svg { flex: none; color: var(--ns-muted-fg); }
 .shop-subtitle { margin: var(--ns-space-2) 0 0; color: var(--ns-muted-fg); font-size: var(--ns-text-caption); font-weight: var(--ns-weight-label); }
 .shop-buttons, .shop-badges, .shop-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2); }
+.shop-tools > .shop-filters { flex: 1 1 15rem; max-inline-size: 19rem; }
+.shop-filters > .ns-input-frame { flex: 1 1 9rem; min-inline-size: 0; }
+.shop-grid > .shop-widget:has(.ns-chart) { align-self: start; }
 .ns-card > .shop-tools { flex-direction: row; }
 .shop-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ns-space-3); }
 .shop-tools > .ns-toggle-group { max-inline-size: 100%; overflow-x: auto; }
@@ -55,6 +58,13 @@ body:has(.shop-app) { padding: 0; }
   }
 }
 .shop-tools > .ns-toggle-group > * { flex: none; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .shop-tools > .shop-filters { max-inline-size: none; }
+  .shop-tools > .ns-toggle-group[data-variant='segmented'] {
+    flex: 1 1 100%;
+    max-inline-size: calc(100% + 2 * var(--ns-space-1));
+  }
+}
 .shop-select { align-items: center; inline-size: var(--ns-space-11); min-block-size: var(--ns-space-11); gap: 0; }
 /* On a narrow order card, keep the checkbox beside the customer and the amount beside the date. */
 @container ns-table (width <= 30rem) {

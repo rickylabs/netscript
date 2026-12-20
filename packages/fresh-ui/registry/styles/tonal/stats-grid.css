@@ -62,17 +62,19 @@
   }
 }
 
-@container (width >= 64rem) {
-  .ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4) > .ns-stats-grid__sparkline) {
-    align-items: start;
+.ns-stats-grid[data-columns='4']:has(> [data-tone='primary']:first-child:nth-last-child(4) > .ns-stats-grid__sparkline) {
+  align-items: start;
+
+  @container (width >= 64rem) {
     grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
   }
 }
 
-/* Let the label wrap below the icon on narrow cards. */
+/* Line up values when longer labels need a row below the icon. */
 @container (width < 8rem) {
   .ns-stats-grid__header {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: start;
     gap: var(--ns-space-1);
     overflow-wrap: anywhere;
   }

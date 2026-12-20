@@ -255,7 +255,9 @@ export function OrderTable({ rows, caption, selection }: {
           label: 'Status',
           cell: (row) => {
             const { label, variant, icon } = ORDER_STATUS[row.status];
-            return <Badge variant={variant} iconStart={<Icon name={icon} />}>{label}</Badge>;
+            return (
+              <Badge variant={variant} preferDot iconStart={<Icon name={icon} />}>{label}</Badge>
+            );
           },
         },
         {

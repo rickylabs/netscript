@@ -7,6 +7,8 @@
   without its own component style to restore the shared rules.
 - `ResponsiveTable` accepts `isRowSelected(row, index)`. It marks the rows an app selects.
   The app supplies a labeled checkbox or another control in a cell.
+- A `Badge` with `preferDot` lets Cupertino use a status dot in place of the icon. Setting
+  `dot={false}` keeps the icon. Charts in A2UI no longer change the bars of other charts on the page.
 
 - The registry and `ui:list --json` describe what each component, style and theme does. Copied files
   with a description in the header use the same wording.

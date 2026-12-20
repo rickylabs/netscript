@@ -1,3 +1,8 @@
+.ns-stats-grid__card:has(> .ns-stats-grid__sparkline) {
+  display: flex;
+  flex-direction: column;
+}
+
 .ns-card.ns-stats-grid__card > .ns-stats-grid__body {
   gap: var(--ns-space-2);
   padding: var(--ns-kpi-pad-x);
@@ -26,6 +31,7 @@
 }
 
 .ns-stats-grid__sparkline {
+  margin-block-start: auto;
   padding: 0 var(--ns-kpi-pad-x) var(--ns-space-3);
 }
 
