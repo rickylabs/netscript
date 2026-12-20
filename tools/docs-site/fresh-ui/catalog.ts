@@ -30,6 +30,11 @@ export type PresetGroup = 'studio' | 'language' | 'platform';
 export interface PresetSwatch {
   readonly bg: string;
   readonly surface: string;
+  /** The place of the current page in the navigation. */
+  readonly active: string;
+  /** The first three figure cards, and their border. */
+  readonly cards: readonly string[];
+  readonly line: string;
   readonly fg: string;
   readonly muted: string;
   readonly border: string;
@@ -38,6 +43,18 @@ export interface PresetSwatch {
   readonly accent: string;
   readonly chart: readonly string[];
   readonly gray: readonly string[];
+}
+
+/** Form of the figure cards, as `StatsGrid` draws them. */
+export interface PresetShape {
+  readonly radius: string;
+  readonly gap: string;
+  /** Border widths of a card: top, right, bottom, left. */
+  readonly border: readonly string[];
+  /** Left border of the first card. */
+  readonly start: string;
+  /** Shadow without blur, for a theme that has one. */
+  readonly offset?: string;
 }
 
 /** Client-safe preset choices; effective values come from the shipped token manifest. */
@@ -61,6 +78,8 @@ export interface PresetChoice {
   readonly fonts?: { readonly heading: string; readonly body: string };
   /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
   readonly swatch?: { readonly light: PresetSwatch; readonly dark: PresetSwatch };
+  /** Build-only form of the cards in the builder thumbnails. */
+  readonly shape?: PresetShape;
 }
 
 /** Rebuilt on every site build; the freshness gate verifies its complete input digest. */
@@ -91,11 +110,33 @@ export const ICON_LIBRARIES = [
 ] as const;
 export const DEFAULT_ICON_LIBRARY = 'lucide';
 
+/** Brand colors to choose from in the builder. A color picker and a field take every other color. */
+export const BRAND_CHOICES = [
+  { label: 'Blue', color: '#2563eb' },
+  { label: 'Indigo', color: '#4f46e5' },
+  { label: 'Violet', color: '#7c3aed' },
+  { label: 'Fuchsia', color: '#c026d3' },
+  { label: 'Pink', color: '#db2777' },
+  { label: 'Rose', color: '#e11d48' },
+  { label: 'Red', color: '#dc2626' },
+  { label: 'Orange', color: '#ea580c' },
+  { label: 'Amber', color: '#d97706' },
+  { label: 'Yellow', color: '#ca8a04' },
+  { label: 'Lime', color: '#65a30d' },
+  { label: 'Green', color: '#16a34a' },
+  { label: 'Emerald', color: '#059669' },
+  { label: 'Teal', color: '#0d9488' },
+  { label: 'Cyan', color: '#0891b2' },
+  { label: 'Sky', color: '#0284c7' },
+  { label: 'Slate', color: '#475569' },
+  { label: 'Black', color: '#18181b' },
+] as const;
+
 /** Acme screens rendered by the builder preview, each loaded on demand. */
 export const SCREENS = [
   { id: 'overview', label: 'Overview' },
   { id: 'orders', label: 'Orders' },
-  { id: 'order', label: 'Order' },
+  { id: 'order', label: 'Order details' },
   { id: 'components', label: 'Components' },
   { id: 'command', label: 'Search' },
 ] as const;
@@ -107,9 +148,9 @@ export const SCREENS_URL: string = `${PREVIEW_ROOT}screens/`;
 
 /** Groups, in display order, matching the preset table in the theme guide. */
 export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [
-  { id: 'studio', label: 'Studio flavors' },
+  { id: 'studio', label: 'Studio themes' },
   { id: 'language', label: 'More styles' },
-  { id: 'platform', label: 'Platform copies and the earlier default' },
+  { id: 'platform', label: 'Platform themes and NS One' },
 ];
 
 const PLATFORM_PRESETS: ReadonlySet<string> = new Set([
@@ -136,6 +177,7 @@ export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
     presets: catalog.presets.map((
       {
         swatch: _swatch,
+        shape: _shape,
         radius: _radius,
         fonts: _fonts,
         label: _label,
