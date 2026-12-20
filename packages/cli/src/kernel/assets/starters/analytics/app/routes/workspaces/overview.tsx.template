@@ -12,7 +12,8 @@ import type {
   WorkspaceMembership,
 } from '../../../../../../../contracts/versions/v1/analytics.contract.ts';
 import { RankedList } from '../../../../(_components)/ranked-list.tsx';
-import { ReportFigures, ReportPeriod } from '../../../../(_components)/report-parts.tsx';
+import { ReportFigures } from '../../../../(_components)/report-parts.tsx';
+import { ReportPeriod } from '../../../../(_components)/report-period.tsx';
 
 interface OverviewProps {
   readonly workspace: WorkspaceMembership;

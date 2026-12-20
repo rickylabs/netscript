@@ -33,13 +33,23 @@ To extend the system, start here:
    Never fix a failing Figma value in code. A contrast exception must name the
    exact preset, scheme, pair, ratio and value source; stale exceptions fail.
 
-These rules cover the built-in themes. A developer's own brand color has no Figma
-source, so `generateBrandTheme` corrects it in code: the color itself stays on the
-buttons, and a role that misses the minimum of `checkTokensCssContrast` moves to the
-closest passing OKLCH lightness. `BrandThemeResult.adjustments` lists each move.
-`tests/tokens/brand-mixes.test.ts` applies random colors to every built-in theme and
-measures all registered pairs. `NETSCRIPT_THEME_MIXES` sets how many mixes it tries,
-and `NETSCRIPT_THEME_SEED` repeats a run.
+These rules cover the built-in themes. A developer's own brand color and surface
+settings (`gray`, `tint`, `ground`) have no Figma source, so `generateBrandTheme`
+derives and checks them in code, in three steps:
+
+1. `deriveSurfaceColors` sets every gray role of the theme: surfaces, lines, text and
+   shadows. A role counts as gray by its name and its color, so a new role needs no
+   entry in a list. Its name must not contain a word of a color with a meaning of its
+   own, such as `primary`, `success` or `chart`.
+2. `deriveBrandColors` sets the roles with the brand color, on the new surfaces. The
+   brand color itself stays on the buttons.
+3. `correctRegisteredPairs` reads `tokens/contrast-pairs.json`. A text, line or chart
+   color that is now too weak moves to the nearest OKLCH lightness that passes.
+
+`BrandThemeResult.adjustments` lists each correction. `tests/tokens/brand-mixes.test.ts`
+applies random combinations of brand colors and surface settings to every built-in
+theme and measures all registered pairs. `NETSCRIPT_THEME_MIXES` sets how many mixes
+it tries, and `NETSCRIPT_THEME_SEED` repeats a run.
 
 The resolver expands sources before Style Dictionary resolves aliases and runs
 the registered formats. This wrapper follows upstream issue 1590 and can be

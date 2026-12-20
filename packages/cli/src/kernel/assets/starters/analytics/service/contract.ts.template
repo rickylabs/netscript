@@ -158,6 +158,8 @@ export const OverviewReportSchema = z.object({
   bounceRate: compared(z.number().min(0).max(1).nullable()),
   /** Null without visits. */
   averageVisitSeconds: compared(z.number().nonnegative().nullable()),
+  /** All own events of the period. The list `events` has the ten most frequent names. */
+  ownEvents: count,
   /** One row for each day, or for each hour when `days` is 1. */
   series: z.array(z.object({
     bucket: z.string(),

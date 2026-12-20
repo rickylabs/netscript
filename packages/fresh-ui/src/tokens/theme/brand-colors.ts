@@ -74,6 +74,8 @@ export interface BrandSchemeInput {
   readonly themeColor: (role: string) => Color | undefined;
   /** Whether a theme role is a reference that already ends at the primary or accent color. */
   readonly followsPrimary: (role: string) => boolean;
+  /** Whether the gray of the theme already decided about a role. */
+  readonly isGray: (role: string) => boolean;
 }
 
 /** Declarations and corrections of one scheme. Keys are complete custom property names. */
@@ -104,24 +106,37 @@ function darkPrimary(primary: Color, surfaces: readonly Color[]): Color {
   return closestShade(primary, surfaces, CONTROL_CONTRAST_MINIMUM) ?? primary;
 }
 
+/** The brand color of the theme that a tint belongs to, by its hue. */
+function sourceOfTint(tint: Color, sources: readonly Color[]): Color | undefined {
+  const [, chroma, hue] = oklchOf(tint);
+  if (Number(tint.alpha) === 0 || chroma < 0.01) return undefined;
+  return sources.find((source) => {
+    const [, sourceChroma, sourceHue] = oklchOf(source);
+    const distance = Math.abs(((hue - sourceHue + 540) % 360) - 180);
+    return sourceChroma >= GRAY_CHROMA && distance <= BRAND_HUE_RANGE;
+  });
+}
+
+/** Whether a theme gives this role a tint of its brand color. In another theme it can be gray. */
+export function isBrandTint(role: string, color: Color, brand: readonly Color[]): boolean {
+  return (TINTED_ROLES as readonly string[]).includes(role.replace(/-[ld]-/, '-')) &&
+    sourceOfTint(color, brand) !== undefined;
+}
+
 /**
  * Give a tint of the theme's brand color the hue of the new one. Lightness and alpha stay, so the
  * role keeps its place in the theme. Returns `undefined` for a color without the brand hue.
  */
 function retint(tint: Color, sources: readonly Color[], to: Color): Color | undefined {
-  const [lightness, chroma, hue] = oklchOf(tint);
-  if (Number(tint.alpha) === 0 || chroma < 0.01) return undefined;
-  for (const source of sources) {
-    const [, sourceChroma, sourceHue] = oklchOf(source);
-    const distance = Math.abs(((hue - sourceHue + 540) % 360) - 180);
-    if (sourceChroma < GRAY_CHROMA || distance > BRAND_HUE_RANGE) continue;
-    const [, toChroma, toHue] = oklchOf(to);
-    const strength = Math.min(1.25, toChroma / sourceChroma);
-    const next = toSrgb(new Color('oklch', [lightness, chroma * strength, toHue]));
-    next.alpha = Number(tint.alpha);
-    return next;
-  }
-  return undefined;
+  const source = sourceOfTint(tint, sources);
+  if (!source) return undefined;
+  const [lightness, chroma] = oklchOf(tint);
+  const [, sourceChroma] = oklchOf(source);
+  const [, toChroma, toHue] = oklchOf(to);
+  const strength = Math.min(1.25, toChroma / sourceChroma);
+  const next = toSrgb(new Color('oklch', [lightness, chroma * strength, toHue]));
+  next.alpha = Number(tint.alpha);
+  return next;
 }
 
 /**
@@ -205,7 +220,8 @@ export function deriveBrandColors(input: BrandSchemeInput): BrandSchemeColors {
   const sources = BRAND_SOURCES.flatMap((role) => themeColor(role) ?? []);
   for (const role of TINTED_ROLES) {
     const tint = themeColor(role);
-    const next = tint && !input.followsPrimary(role) && retint(tint, sources, primary);
+    const follows = input.followsPrimary(role) || input.isGray(role);
+    const next = tint && !follows && retint(tint, sources, primary);
     if (next) base[`--ns-${role}`] = hexAlphaOf(next);
   }
 

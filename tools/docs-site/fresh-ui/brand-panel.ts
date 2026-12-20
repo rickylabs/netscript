@@ -3,8 +3,8 @@
  * every pair. This module loads with the first own color or with the list of pairs, together with
  * the theme function, so a visit without them does not pay for it.
  */
+import type { ThemeSettings } from '../../../packages/fresh-ui/src/tokens/theme/theme-code.ts';
 import {
-  type BrandColors,
   type BrandOutcome,
   type BrandPart,
   brandTheme,
@@ -41,14 +41,14 @@ function partRow({ label, color, ratio: contrast, adjusted }: BrandPart): HTMLEl
 }
 
 /**
- * Apply the colors to a theme and show the color of each part. Returns the stylesheet for the
- * preview, which is empty without a valid color, and the settings for the theme code. `isCurrent`
+ * Apply the settings to a theme and show the color of each part. Returns the stylesheet for the
+ * preview, which is empty without a valid setting, and the settings for the theme code. `isCurrent`
  * turns false when a newer change replaced this one.
  */
 export async function showColors(
   root: HTMLElement,
   theme: string,
-  colors: BrandColors,
+  settings: ThemeSettings,
   isCurrent: () => boolean,
 ): Promise<BrandOutcome> {
   const q = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
@@ -59,7 +59,7 @@ export async function showColors(
       );
     }
     if (outcome?.message) {
-      const name = colors.primary && !outcome.message.includes('--primary-dark')
+      const name = settings.primary && !outcome.message.includes('--primary-dark')
         ? 'primary'
         : 'primary-dark';
       q(`[data-color-message="${name}"]`).textContent = outcome.message;
@@ -68,7 +68,7 @@ export async function showColors(
   };
   let outcome: BrandOutcome | undefined;
   try {
-    return outcome = await brandTheme(theme, colors);
+    return outcome = await brandTheme(theme, settings);
   } finally {
     // A theme that does not load leaves no colors of the previous theme behind.
     if (isCurrent()) show(outcome);
