@@ -2,6 +2,11 @@ import { join } from '@std/path';
 import { preprocessCSS, resolveConfig } from 'vite';
 import { removeUnusedValues } from './styles.ts';
 
+const THEME = new URL(
+  '../../../packages/fresh-ui/registry/theme/presets/netscript.css',
+  import.meta.url,
+);
+
 /** Fresh collects the server imports of the shared page route into one sheet. Keep its
  * charts on the benchmark page and omit components absent from that static article. */
 export async function benchmarkStyles(
@@ -18,6 +23,32 @@ export async function benchmarkStyles(
     chartSheets[0];
   const docs = sheets.find((sheet) => sheet.css.includes('.docs-article'));
   if (!charts || !docs) throw new Error('Missing benchmark styles');
+  // Keep scheme-aware chart palette tokens from the theme preset on the benchmark page without
+  // bloating the shared stylesheet of non-benchmark pages.
+  const themeConfig = await resolveConfig({
+    configFile: false,
+    css: {
+      postcss: {
+        plugins: [{
+          postcssPlugin: 'docs:benchmark-theme-tokens',
+          Rule(rule) {
+            rule.walkDecls((decl) => {
+              if (!decl.prop.startsWith('--ns-chart-')) decl.remove();
+            });
+            if (rule.nodes.length === 0) rule.remove();
+          },
+          AtRule(atRule) {
+            if (atRule.nodes && atRule.nodes.length === 0) atRule.remove();
+          },
+        }],
+      },
+    },
+  }, 'build');
+  const themeTokens = await preprocessCSS(
+    await Deno.readTextFile(THEME),
+    join(dir, 'benchmark-theme.css'),
+    themeConfig,
+  );
   const config = await resolveConfig({
     configFile: false,
     css: {
@@ -46,7 +77,7 @@ export async function benchmarkStyles(
   }, 'build');
   const layout = await Deno.readTextFile(new URL('../assets/benchmarks.css', import.meta.url));
   const result = await preprocessCSS(
-    docs.css + charts.css + layout,
+    docs.css + themeTokens.code + charts.css + layout,
     join(dir, 'benchmarks.css'),
     config,
   );
