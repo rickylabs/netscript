@@ -106,6 +106,28 @@ for (const theme of ['cupertino', 'tonal'] as const) {
         expect(violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)])).toEqual(
           [],
         );
+        if (width === 390) {
+          const editor = page.locator('.nw-order');
+          await expect(editor).toBeHidden();
+          const summary = page.getByRole('button', { name: /Edit SO-10480 ·/ });
+          await summary.click();
+          await expect(editor).toBeVisible();
+          await page.screenshot({
+            path: fileURLToPath(
+              new URL(
+                '../test-results/northwind/' + theme + '-' + scheme + '-editor.png',
+                import.meta.url,
+              ),
+            ),
+            fullPage: true,
+          });
+          await page.getByRole('button', { name: /Hide SO-10480/ }).click();
+          await expect(editor).toBeHidden();
+          await page.getByRole('button', { name: 'Load more' }).click();
+          await expect(page.locator('.nw-table tbody tr')).toHaveCount(6);
+          await page.getByRole('button', { name: 'SO-10477', exact: true }).click();
+          await expect(editor.getByRole('heading')).toHaveText('Order SO-10477');
+        }
         expect(errors).toEqual([]);
       });
     }

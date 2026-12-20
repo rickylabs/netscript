@@ -10,7 +10,7 @@ tries out component styles. Choosing a preset in an app does not yet install tho
 | Tonal | [Light](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=23-277) and [dark](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr/?node-id=25-295) | 1280 × 1876 |
 
 The frames show the desktop layouts. At 390 px, the tests check that all four filters fit and
-every order keeps its eight fields. The order number opens the editor. The page holds edits and
+every order keeps its eight fields. The order number opens the editor. On a phone the page starts with three orders and a button to load more. The page holds edits and
 new orders in memory until you reload. Export saves the filtered rows as JSON. Links to other
 screens open the documentation site.
 

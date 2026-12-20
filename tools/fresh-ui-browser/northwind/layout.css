@@ -101,6 +101,14 @@
 @media (max-width: 740px) {
   [data-theme=tonal] .nw .ns-action-bar { position: static; }
   [data-theme=tonal] .nw .nw-list { margin-top: 0; }
+  [data-theme=tonal] .nw .ns-stats-grid__card[data-variant=default] {
+    padding-block: var(--ns-space-2);
+    --tile: var(--ns-space-9);
+  }
+  .nw .nw-editor { display: grid; gap: var(--ns-space-2); }
+  .nw .nw-editor > .ns-btn { width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .nw .nw-more { justify-content: center; align-items: center; margin-top: var(--ns-space-3); }
+  .nw .nw-more .ns-btn { min-height: var(--ns-space-11); }
   [data-theme=tonal] .nw .ns-dashboard__topbar-search .ns-input { text-overflow: ellipsis; }
   .nw .ns-dashboard__mobile-trigger { min-width: var(--ns-space-11); min-height: var(--ns-space-11); }
 }
@@ -144,16 +152,17 @@
 /* Keep the channel, date and payment badge on a single line when the card has room. */
 @container ns-table (21rem <= width <= 30rem) {
   .nw .nw-table .ns-responsive-table__body .ns-responsive-table__row {
-    grid-template-columns: var(--ns-space-11) calc(31% - var(--ns-space-11)) 1fr auto var(--ns-space-11);
+    grid-template-columns: var(--ns-space-11) calc(28% - var(--ns-space-11)) 1fr auto var(--ns-space-11);
     grid-template-areas:
       "pick id id amount more"
       "customer customer customer customer customer"
       "channel channel date status status";
-    padding-block: 0 var(--ns-space-2);
+    padding-block: var(--ns-space-1) var(--ns-space-2);
     column-gap: 0;
   }
   .nw .nw-table .nw-customer-cell { padding-block: 0 var(--ns-space-1); }
-  .nw .nw-table .nw-date-cell { padding-left: 0; }
+  .nw .nw-table .nw-date-cell { padding-left: 0; padding-right: var(--ns-space-2); }
+  .nw .nw-table .nw-channel-cell { padding-left: var(--ns-space-2); }
   .nw .nw-table .nw-id-cell { padding-left: var(--ns-space-1); }
   .nw .nw-table .nw-total-cell { justify-self: end; }
   .nw .nw-table .nw-status-cell { padding-right: var(--ns-space-2); }
@@ -170,7 +179,8 @@
     & .nw-facets > :first-child .ns-select { width: 100%; }
   }
   [data-theme=cupertino] .nw {
-    & .nw-tools { --ns-control-height-sm: var(--ns-space-10); }
+    & .nw-tools { --ns-control-height-sm: var(--ns-space-11); }
+    & .nw-tools .ns-toggle { min-height: var(--ns-space-11); }
     & .nw-tools .ns-toggle-group[data-variant=segmented] { max-inline-size: 100%; flex: auto; }
     & .nw-tools .ns-toggle-group [data-part=track] { width: 100%; }
     & .nw-tools .ns-toggle-group .ns-toggle { padding-inline: var(--ns-space-1); flex: 1 0 auto; }

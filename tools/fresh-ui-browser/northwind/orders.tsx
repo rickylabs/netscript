@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon, IconProvider, useIconSet } from '@netscript/fresh-ui/primitives';
 import { ActionBar } from '../../../packages/fresh-ui/registry/components/ui/action-bar.tsx';
 import { Avatar } from '../../../packages/fresh-ui/registry/components/ui/avatar.tsx';
@@ -53,7 +53,16 @@ export function Northwind() {
   const [tab, filter] = useState('all');
   const [status, restrict] = useState('');
   const [period, range] = useState('30');
-  const [limit, show] = useState(6);
+  const phone = useMemo(() => matchMedia('(max-width: 740px)'), []);
+  const [compact, setCompact] = useState(phone.matches);
+  useEffect(() => {
+    const resize = () => setCompact(phone.matches);
+    phone.addEventListener('change', resize);
+    return () => phone.removeEventListener('change', resize);
+  }, [phone]);
+  const [extra, show] = useState(0);
+  const limit = (compact ? 3 : 6) + extra;
+  const [editing, edit] = useState(false);
   const [copyResult, reportCopy] = useState('');
   const [filters, toggle] = useState(false);
   const [selected, select] = useState<string | undefined>('SO-10480');
@@ -85,10 +94,11 @@ export function Northwind() {
     filter('all');
     restrict('');
     range('30');
-    show(6);
+    show(0);
   }
   function open(id: string) {
     select(id);
+    edit(true);
     reveal('#nw-order');
   }
   function review() {
@@ -222,7 +232,7 @@ export function Northwind() {
         topbarStart={<SidebarToggle openLabel='Open navigation' closeLabel='Close navigation' />}
         search={tonal && (
           <>
-            {find('Search orders, customers, products')}
+            {find(compact ? 'Search orders' : 'Search orders, customers, products')}
             <Avatar name='Maya Rossi' />
           </>
         )}
@@ -287,7 +297,7 @@ export function Northwind() {
           </div>
           <section class='nw-list'>
             <OrderTable {...{ rows, tonal, selected, select, open }} />
-            {tonal && (
+            {(tonal || compact) && (
               <div class='nw-more'>
                 <small>
                   Showing {rows.length} of {query || status || period !== '30'
@@ -297,7 +307,7 @@ export function Northwind() {
                 {matches.length > limit && (
                   <Button
                     variant='secondary'
-                    onClick={() => show(limit + 6)}
+                    onClick={() => show(extra + (compact ? 3 : 6))}
                     icon={<Icon name='chevron-down' size={16} />}
                   >
                     Load more
@@ -312,12 +322,27 @@ export function Northwind() {
           <div class='nw-details'>
             {order
               ? (
-                <OrderForm
-                  key={order.id}
-                  {...{ order, tonal }}
-                  saved={saved[order.id]}
-                  save={(details) => save({ ...saved, [order.id]: details })}
-                />
+                <div class='nw-editor'>
+                  {compact && (
+                    <Button
+                      variant='secondary'
+                      aria-expanded={editing}
+                      aria-controls='nw-order'
+                      onClick={() => edit(!editing)}
+                      icon={<Icon name={editing ? 'chevron-up' : 'chevron-down'} />}
+                    >
+                      {editing ? 'Hide' : 'Edit'} {order.id} · {order.customer}
+                    </Button>
+                  )}
+                  <div hidden={compact && !editing}>
+                    <OrderForm
+                      key={order.id}
+                      {...{ order, tonal }}
+                      saved={saved[order.id]}
+                      save={(details) => save({ ...saved, [order.id]: details })}
+                    />
+                  </div>
+                </div>
               )
               : <p>Select an order to see its details.</p>}
             <Updates {...{ tonal, review }} />
