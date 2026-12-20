@@ -68,7 +68,7 @@ A preset sets a design language: type, colors, shape, and density. NetScript shi
 | Group | Preset ids |
 | --- | --- |
 | Studio flavors | `studio-utility` (default), `studio-cloud`, `studio-workshop`, `studio-playful`, `studio-ledger`, `studio-atelier`, `studio-signal` |
-| Other languages | `ledger`, `signal`, `glass`, `tonal`, `fluent`, `brutal`, `filigrane`, `pixel`, `tactile`, `bloom`, `cupertino`, `liquid`, `terminal` |
+| More styles | `ledger`, `signal`, `glass`, `tonal`, `fluent`, `brutal`, `filigrane`, `pixel`, `tactile`, `bloom`, `cupertino`, `liquid`, `terminal` |
 | Platform copies and the earlier default | `macos-27`, `apple-classic`, `fluent-2-web`, `ns-one` |
 
 Switch the whole app with `ui:apply`:
