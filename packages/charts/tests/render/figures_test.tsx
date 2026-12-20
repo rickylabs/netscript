@@ -68,15 +68,27 @@ Deno.test('a form without its data falls back to the first one', () => {
 });
 
 Deno.test('a part below zero has its text and no area', () => {
-  const data = [{ name: 'Paid', count: 30 }, { name: 'Refunds', count: -10 }];
+  const data = [{ name: 'Paid', count: 30 }, { name: 'Refunds', count: -10 }, {
+    name: 'Unknown',
+    count: null,
+  }];
   for (const form of CHART_QUESTIONS.share) {
     const page = html(<Share {...SHARE} data={data} form={form} />);
-    // Only a row of columns keeps an empty place.
-    assertEquals(count(page, 'data-part="part"'), form === 'columns' ? 2 : 1, form);
+    // Only a row of columns keeps an empty place, without a drawn bar mark.
+    assertEquals(count(page, 'data-part="part"'), form === 'columns' ? 3 : 1, form);
+    if (form === 'columns') {
+      assertEquals(count(page, 'data-fill="up"'), 1);
+      assertNotMatch(page, /NaN/);
+    }
     assertStringIncludes(page, '<b>-10</b><em>–</em>');
     assertStringIncludes(page, '<b>30</b><em>100%</em>');
     assertStringIncludes(page, '20');
   }
+  const zeroCols = html(
+    <Share {...SHARE} data={[{ name: 'A', count: 0 }, { name: 'B', count: 0 }]} form='columns' />,
+  );
+  assertEquals(count(zeroCols, 'data-fill="up"'), 0);
+  assertNotMatch(zeroCols, /NaN/);
   const funnel = html(<Funnel {...FUNNEL} data={data} form='bars' />);
   assertEquals(count(funnel, 'data-part="stay"'), 1);
   assertStringIncludes(funnel, '<b>-10</b>');
@@ -149,6 +161,26 @@ Deno.test('a goal says how much is reached, also above the goal and without one'
   assertStringIncludes(over, 'aria-valuemax="150"');
   const none = html(<Goal {...GOAL} goal={0} form='bar' />);
   assertStringIncludes(none, '<strong data-part="value">–</strong>');
+  // Blank states of figure and round forms never display an old value in the heading or centre.
+  for (const status of ['ready', 'partial', 'loading', 'empty', 'unavailable'] as const) {
+    const figure = html(<Goal {...GOAL} form='figure' status={status} />);
+    const round = html(<Goal {...GOAL} form='ring' status={status} />);
+    const shown = status === 'ready' || status === 'partial';
+    assertEquals(figure.includes('86 of 120'), shown, status);
+    assertEquals(figure.includes('72%'), shown, status);
+    assertEquals(round.includes('<strong>72%</strong>'), shown, status);
+    if (!shown) {
+      assertStringIncludes(figure, '<strong data-part="value">–</strong>');
+      assertStringIncludes(round, '<strong>–</strong>');
+    }
+  }
+  // Extreme goal/max ratios suppress intermediate ruler and dial scale labels so they cannot collide.
+  for (const form of ['ruler', 'dial'] as const) {
+    const page = html(<Goal title='Budget' value={80} goal={100} max={10_000} form={form} />);
+    const scale = /data-part="scale">(.*?)<\/div>/.exec(page)?.[1] ?? '';
+    assertEquals(count(scale, '<span'), 1, form);
+    assertStringIncludes(scale, '100');
+  }
 });
 
 Deno.test('a small part and a part with something missing are not rounded away', () => {
@@ -207,11 +239,52 @@ Deno.test('a trend speaks only with a label, and none draws nothing', () => {
   assertStringIncludes(html(<Trend values={[]} suggest='bars' />), 'data-form="bars"');
 });
 
-Deno.test('a scatter plot draws every point and shows 500 rows as a table', () => {
-  const page = html(<Scatter {...SCATTER} data={many(2100)} />);
+Deno.test('a scatter plot draws every point and opens rows past 500 in groups', () => {
+  const page = html(
+    <Scatter
+      {...SCATTER}
+      data={many(2100)}
+      href={(row) => `/benchmarks/${row.name}`}
+    />,
+  );
   assertEquals(count(page, 'data-part="point"'), 2100);
-  assertEquals(count(page, '<tr'), 501);
+  assertEquals(count(page, 'data-part="more"'), 4);
   assertStringIncludes(page, 'The first 500 of 2,100 rows');
+  assertStringIncludes(page, '<summary><bdi>501–1,000</bdi></summary>');
+  assertStringIncludes(page, 'href="/benchmarks/Case 501"');
+});
+
+Deno.test('a scatter plot handles extreme finite inputs and filters invalid ratios cleanly', () => {
+  const extreme = html(
+    <Scatter
+      title='Extremes'
+      data={[
+        { name: 'Low', milliseconds: -1e308, megabytes: -1e308, ours: true },
+        { name: 'High', milliseconds: 1e308, megabytes: 1e308, ours: false },
+      ]}
+      name='name'
+      x='milliseconds'
+      y='megabytes'
+      xLabel='X'
+      yLabel='Y'
+    />,
+  );
+  assertNotMatch(extreme, /NaN|Infinity/);
+  const badRatios = html(
+    <Scatter
+      {...SCATTER}
+      scale='log'
+      ratios={[
+        { value: 0, label: 'Zero' },
+        { value: -2, label: 'Negative' },
+        { value: NaN, label: 'Missing' },
+        { value: Infinity, label: 'Endless' },
+        { value: 1, label: 'One' },
+      ]}
+    />,
+  );
+  assertNotMatch(badRatios, /NaN|Infinity/);
+  assertEquals(count(badRatios, '<path'), 1);
 });
 
 Deno.test('a row without a place in the plot stands in the table', () => {

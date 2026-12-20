@@ -14,16 +14,18 @@ const MOST_TICKS = 6;
 /** Room beside the first and the last value of a logarithmic scale. */
 const ROOM = 1.6;
 
-/** The steps inside a range of amounts, with as many of them in each power of ten as fit. */
-function logSteps(low: number, high: number): number[] {
-  const first = Math.floor(Math.log10(low));
-  const powers = Array.from(
-    { length: Math.ceil(Math.log10(high)) - first + 1 },
-    (_, i) => first + i,
-  );
+/** The steps inside a logarithmic range, with as many of them in each power of ten as fit. */
+function logSteps(logFrom: number, logTo: number): number[] {
+  const first = Math.max(-308, Math.floor(logFrom / Math.LN10));
+  const last = Math.min(308, Math.ceil(logTo / Math.LN10));
+  const powers = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
   const inside = (parts: readonly number[]) =>
     powers.flatMap((power) => parts.map((part) => Number((part * 10 ** power).toPrecision(3))))
-      .filter((value) => value >= low && value <= high);
+      .filter((value) => {
+        if (!Number.isFinite(value) || value <= 0) return false;
+        const logged = Math.log(value);
+        return logged >= logFrom - 1e-12 && logged <= logTo + 1e-12;
+      });
   for (const parts of [[1, 2, 5], [1, 3], [1]]) {
     const steps = inside(parts);
     if (steps.length <= MOST_TICKS) return steps;
@@ -38,19 +40,25 @@ export function crossScale(values: readonly number[], log: boolean): CrossScale 
   const low = values.length ? Math.min(...values) : 1;
   const high = values.length ? Math.max(...values) : 1;
   if (log) {
-    const from = low / ROOM;
-    const span = Math.log(high * ROOM / from);
+    const pad = Math.log(ROOM);
+    const logFrom = Math.log(low) - pad;
+    const logTo = Math.log(high) + pad;
+    const span = logTo - logFrom;
     return {
-      ticks: logSteps(from, high * ROOM),
-      at: (value) => Math.log(value / from) / span,
-      valueAt: (part) => from * Math.exp(part * span),
+      ticks: logSteps(logFrom, logTo),
+      at: (value) => span ? (Math.log(value) - logFrom) / span : 0.5,
+      valueAt: (part) => Math.exp(logFrom + part * span),
     };
   }
   const near = (a: number, b: number) => a > 0 && (a < b / 2 || a === b);
   const ticks = valueTicks(near(low, high) ? 0 : low, near(-high, -low) ? 0 : high);
   const [from] = ticks;
-  const span = ticks[ticks.length - 1] - from;
-  return { ticks, at: (value) => (value - from) / span, valueAt: (part) => from + part * span };
+  const half = ticks[ticks.length - 1] / 2 - from / 2;
+  return {
+    ticks,
+    at: (value) => half ? (value / 2 - from / 2) / half : 0.5,
+    valueAt: (part) => 2 * (from / 2 + part * half),
+  };
 }
 
 /** The sides of a point where its name can stand, the best one first. */
@@ -150,7 +158,9 @@ export function crossLabels(
     lines.map(({ label, at }) => {
       const w = textWidth(label) / 2;
       for (let part = 0.98; part > 0.2; part -= 0.02) {
-        const box = { u: part, v: at(part), x: -w - 4, y: LINE + 1, w, h: LINE };
+        const v = at(part);
+        if (!Number.isFinite(v)) continue;
+        const box = { u: part, v, x: -w - 4, y: LINE + 1, w, h: LINE };
         if (!free(box)) continue;
         taken.push(box);
         return part;

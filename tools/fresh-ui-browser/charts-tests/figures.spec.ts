@@ -175,8 +175,34 @@ test('the keys read every point from the start to the end', async ({ page }) => 
   await expect(figure.locator('[data-part=readout]')).toContainText('List');
   await page.keyboard.press('End');
   await expect(figure.locator('[data-part=readout]')).toContainText('Full text index');
+  await page.keyboard.press('Tab');
+  await expect(figure.locator('[data-part=readout] a[data-part=name]')).toBeFocused();
+  await expect(figure.locator('[data-part=readout] a[data-part=name]'))
+    .toHaveAttribute('href', '/benchmarks/Full text index');
   await page.keyboard.press('Escape');
   await expect(figure.locator('[data-part=readout]')).toHaveCount(0);
+  // Points past row 500 also expose an accessible link when selected with the keyboard.
+  const manyFigure = chart(page, 'Many');
+  const manySlider = manyFigure.locator('[data-part=keys]');
+  await manySlider.focus();
+  const reached = await manySlider.evaluate(async (input: HTMLInputElement) => {
+    const target = Number(input.max);
+    for (let i = 0; i <= target; i++) {
+      input.value = String(i);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((done) => queueMicrotask(() => done(undefined)));
+      if (input.getAttribute('aria-valuetext')?.startsWith('Case 501,')) return true;
+    }
+    return false;
+  });
+  expect(reached).toBe(true);
+  await expect(manyFigure.locator('[data-part=readout]')).toContainText('Case 501');
+  await page.keyboard.press('Tab');
+  const link = manyFigure.locator('[data-part=readout] a[data-part=name]');
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAttribute('href', '/benchmarks/Case 501');
+  await page.keyboard.press('Escape');
+  await expect(manyFigure.locator('[data-part=readout]')).toHaveCount(0);
 });
 
 test('the values of a point stay in a narrow plot', async ({ page }) => {
@@ -262,6 +288,11 @@ test.describe('without a script', () => {
     await expect(scatter.locator('[data-part=point]')).toHaveCount(10);
     await scatter.locator('summary').click();
     await expect(scatter.locator('tbody tr')).toHaveCount(10);
+    await openCharts(page, { page: 'scatter' }, false);
+    const manyScatter = chart(page, 'Many');
+    await manyScatter.locator('[data-part=data] > summary').click();
+    await manyScatter.locator('[data-part=more] > summary').click();
+    await expect(manyScatter.locator('a[href="/benchmarks/Case 501"]')).toBeVisible();
   });
 });
 

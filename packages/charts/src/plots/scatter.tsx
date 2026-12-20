@@ -120,10 +120,11 @@ interface Placed {
   readonly focus: boolean;
 }
 
-/** What a reader learns about a point: its name and its two values. */
+/** What a reader learns about a point: its name, optional link and its two values. */
 interface Reading {
   readonly point: Placed;
   readonly name: string;
+  readonly href?: string;
   readonly rows: readonly (readonly [label: string, value: string])[];
 }
 
@@ -157,16 +158,48 @@ function Reader({ points, read, title, messages, children }: {
       })}
       onPointerDown={inBrowser(under)}
       onPointerLeave={inBrowser((event) => event.pointerType === 'mouse' && setAt(-1))}
+      onBlur={inBrowser((event) =>
+        !event.currentTarget.contains(event.relatedTarget as Node | null) && setAt(-1)
+      )}
+      onKeyDown={inBrowser((event) => {
+        if (event.key !== 'Escape') return;
+        (event.currentTarget.querySelector('[data-part=keys]') as HTMLElement | null)?.focus();
+        setAt(-1);
+      })}
     >
       {children}
+      {awake && points.length > 0 && (
+        <input
+          data-part='keys'
+          type='range'
+          min={0}
+          max={points.length - 1}
+          value={point ? at : 0}
+          aria-label={fill(messages.values, { title })}
+          aria-valuetext={textOf(reading ?? read(points[0]))}
+          onFocus={({ currentTarget }) =>
+            currentTarget.matches(':focus-visible') && !point && setAt(0)}
+          onInput={({ currentTarget }) => setAt(Number(currentTarget.value))}
+        />
+      )}
       {reading && (
-        <div aria-hidden='true' style={variables({ '--x': point.u, '--y': point.v })}>
-          <i data-part='cursor' />
-          <div data-part='readout' data-side={point.u > 0.5 ? 'start' : 'end'}>
+        <div style={variables({ '--x': point.u, '--y': point.v })}>
+          <i data-part='cursor' aria-hidden='true' />
+          <div
+            data-part='readout'
+            data-side={point.u > 0.5 ? 'start' : 'end'}
+            aria-hidden={reading.href ? undefined : 'true'}
+          >
             <strong>
-              <bdi>{reading.name}</bdi>
+              {reading.href
+                ? (
+                  <a data-part='name' href={reading.href}>
+                    <bdi>{reading.name}</bdi>
+                  </a>
+                )
+                : <bdi>{reading.name}</bdi>}
             </strong>
-            <dl>
+            <dl aria-hidden={reading.href ? 'true' : undefined}>
               {reading.rows.map(([label, value]) => (
                 <div key={label}>
                   <dt>
@@ -180,22 +213,6 @@ function Reader({ points, read, title, messages, children }: {
             </dl>
           </div>
         </div>
-      )}
-      {awake && points.length > 0 && (
-        <input
-          data-part='keys'
-          type='range'
-          min={0}
-          max={points.length - 1}
-          value={point ? at : 0}
-          aria-label={fill(messages.values, { title })}
-          aria-valuetext={textOf(reading ?? read(points[0]))}
-          onFocus={({ currentTarget }) =>
-            currentTarget.matches(':focus-visible') && !point && setAt(0)}
-          onInput={({ currentTarget }) => setAt(Number(currentTarget.value))}
-          onBlur={() => setAt(-1)}
-          onKeyDown={({ key }) => key === 'Escape' && setAt(-1)}
-        />
       )}
     </div>
   );
@@ -255,6 +272,7 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
     name: names[row],
     focus: focus?.(data[row]) !== undefined,
   })).sort((a, b) => a.u - b.u || a.v - b.v);
+  const validRatios = ratios.filter(({ value }) => Number.isFinite(value) && (!log || value > 0));
   useProblems(
     title,
     () => [
@@ -263,21 +281,25 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
       rows.length < data.length &&
       `Rows without a place in the plot: ${data.length - rows.length}. They only stand in the ` +
         `table. A point needs two values${log ? ' above zero' : ''}.`,
+      validRatios.length < ratios.length &&
+      `Ratios that cannot be drawn: ${ratios.length - validRatios.length}. ` +
+        `A ratio needs a finite number${log ? ' above zero' : ''}.`,
       data.length > MOST_POINTS &&
-      `The chart draws ${data.length} points. A browser needs long for more than ` +
-        `${MOST_POINTS}. Show a part of the data, or group it on the server.`,
+      `The chart draws ${data.length} points. Rendering more than 2,000 points can slow down ` +
+        'the page. Show a part of the data, or group it on the server.',
     ],
-    [data],
+    [data, ratios, log],
   );
   const read = (point: Placed): Reading => ({
     point,
     name: point.name,
+    href: safeHref(href?.(data[point.row])),
     rows: [[xLabel, texts.full(rawX[point.row])], [yLabel, texts.full(rawY[point.row])]],
   });
   /** The reader keeps this element, so a movement of the pointer does not touch the points. */
   const drawing = (blank: boolean): VNode => {
     const dot = points.length > 500 ? 4 : points.length > 100 ? 6 : 11;
-    const lines = ratios.map(({ value, label }) => ({
+    const lines = validRatios.map(({ value, label }) => ({
       label,
       at: (part: number) => y.at(x.valueAt(part) * value),
     }));
@@ -295,13 +317,16 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
         {x.ticks.map((tick) => <i key={tick} data-part='rule-x' style={at(x.at(tick), 0)} />)}
         {y.ticks.map((tick) => <i key={tick} data-part='rule-y' style={at(0, y.at(tick))} />)}
         <svg viewBox='0 -1000 1000 1000' preserveAspectRatio='none'>
-          {lines.map((line, i) => (
-            <path
-              key={i}
-              d={linePath([0, 1], [line.at(0), line.at(1)], { curve: 'straight' })}
-              vector-effect='non-scaling-stroke'
-            />
-          ))}
+          {lines.map((line, i) => {
+            const ends = [line.at(0), line.at(1)];
+            return ends.every(Number.isFinite) && (
+              <path
+                key={i}
+                d={linePath([0, 1], ends, { curve: 'straight' })}
+                vector-effect='non-scaling-stroke'
+              />
+            );
+          })}
         </svg>
         {points.map(({ row, u, v, focus }) => (
           <i
@@ -358,43 +383,66 @@ export function Scatter<Row>(props: ScatterProps<Row>): ChartContent {
     );
   };
   /** The values of every point, with the links that the keyboard reaches. */
+  const rowsTable = (from: number, to: number): VNode => (
+    <table>
+      <thead>
+        <tr>
+          {[messages.name, xLabel, yLabel].map((head, i) => (
+            <th key={i} scope='col'>
+              <bdi>{head}</bdi>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {data.slice(from, to).map((row, offset) => {
+          const i = from + offset;
+          return (
+            <tr key={keys[i]}>
+              <th scope='row'>
+                <RowName href={href?.(row)}>{names[i]}</RowName>
+              </th>
+              <td>{cell(rawX[i])}</td>
+              <td>{cell(rawY[i])}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
   const table = (id: string): VNode => (
     <details data-part='data'>
       <summary>
         <bdi>{messages.table}</bdi>
       </summary>
       <div data-part='scroll' tabIndex={0} role='region' aria-labelledby={`${id}t`}>
-        <table>
-          <thead>
-            <tr>
-              {[messages.name, xLabel, yLabel].map((head, i) => (
-                <th key={i} scope='col'>
-                  <bdi>{head}</bdi>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {data.slice(0, MOST_ROWS).map((row, i) => (
-              <tr key={keys[i]}>
-                <th scope='row'>
-                  <RowName href={href?.(row)}>{names[i]}</RowName>
-                </th>
-                <td>{cell(rawX[i])}</td>
-                <td>{cell(rawY[i])}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {rowsTable(0, MOST_ROWS)}
         {data.length > MOST_ROWS && (
-          <p>
-            <bdi>
-              {fill(messages.pointLimit, {
-                shown: texts.count(MOST_ROWS),
-                total: texts.count(data.length),
-              })}
-            </bdi>
-          </p>
+          <>
+            <p>
+              <bdi>
+                {fill(messages.pointLimit, {
+                  shown: texts.count(MOST_ROWS),
+                  total: texts.count(data.length),
+                })}
+              </bdi>
+            </p>
+            {Array.from(
+              { length: Math.ceil((data.length - MOST_ROWS) / MOST_ROWS) },
+              (_, chunk) => {
+                const from = (chunk + 1) * MOST_ROWS;
+                const to = Math.min(data.length, from + MOST_ROWS);
+                return (
+                  <details key={from} data-part='more'>
+                    <summary>
+                      <bdi>{`${texts.count(from + 1)}–${texts.count(to)}`}</bdi>
+                    </summary>
+                    {rowsTable(from, to)}
+                  </details>
+                );
+              },
+            )}
+          </>
         )}
       </div>
     </details>

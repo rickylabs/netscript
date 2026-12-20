@@ -1,6 +1,6 @@
 /* The values below a drawing with axes. */
 .ns-plot {
-  :is([data-part='data'] > summary, [data-part='scroll']):focus-visible {
+  :is([data-part='data'] summary, [data-part='scroll']):focus-visible {
     outline: var(--plot-ring);
     outline-offset: 2px;
   }
@@ -8,7 +8,7 @@
   [data-part='data'] {
     margin-block-start: 0.5rem;
 
-    > summary {
+    summary {
       align-content: center;
       inline-size: fit-content;
       min-block-size: var(--control);

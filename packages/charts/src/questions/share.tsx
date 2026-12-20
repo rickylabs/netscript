@@ -158,7 +158,7 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
     return variables({
       '--from': before,
       '--q': cells ? cells[i] : shares[i],
-      '--m': form === 'columns' ? shares[i] / most : undefined,
+      '--m': form === 'columns' ? (most ? shares[i] / most : 0) : undefined,
       '--x': circle ? circle.x / packed!.width : tile?.x,
       '--y': circle ? circle.y / packed!.height : tile?.y,
       '--w': circle ? 2 * circle.r / packed!.width : tile?.w,
@@ -190,7 +190,7 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
             )}
             {shares.map((share, i) =>
               // A part without an area has its place only in a row of columns.
-              (share > 0 || form === 'columns') && (
+              ((cells ? cells[i] > 0 : share > 0) || form === 'columns') && (
                 <span
                   key={keys[i]}
                   data-part='part'
@@ -198,10 +198,12 @@ export function Share<Row>(props: ShareProps<Row>): ChartContent {
                   data-tone={toneOf(i)}
                   style={styleOf(i)}
                 >
-                  <i
-                    data-shape={shape}
-                    data-fill={shape ? undefined : form === 'columns' ? 'up' : 'block'}
-                  />
+                  {share > 0 && (
+                    <i
+                      data-shape={shape}
+                      data-fill={shape ? undefined : form === 'columns' ? 'up' : 'block'}
+                    />
+                  )}
                   {form === 'map' && (
                     <b>
                       <bdi>{names[i]}</bdi>

@@ -141,12 +141,13 @@ export function circlesOf(
  */
 export function cellsOf(shares: readonly number[], cells: number): number[] {
   const exact = shares.map((share) => share * cells);
-  const counts = exact.map((count) => count > 0 ? Math.max(1, Math.round(count)) : 0);
   const order = largestFirst(shares);
+  const floor = order.length <= cells ? 1 : 0;
+  const counts = exact.map((count) => count > 0 ? Math.max(floor, Math.round(count)) : 0);
   // One cell at a time goes to or comes from the share that it changes least.
   for (let left = order.length ? cells - sumOf(counts) : 0; left; left -= Math.sign(left)) {
     const step = Math.sign(left);
-    const free = order.filter((i) => step > 0 || counts[i] > 1);
+    const free = order.filter((i) => step > 0 || counts[i] > floor);
     if (!free.length) break;
     const off = (i: number) => (exact[i] - counts[i]) * step;
     counts[free.reduce((best, i) => off(i) > off(best) ? i : best)] += step;

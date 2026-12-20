@@ -28,10 +28,6 @@
   }
 
   &:is([data-form='ring'], [data-form='arc']) [data-part='whole'] {
-    inline-size: var(--size);
-    block-size: var(--size);
-    margin-inline: auto;
-
     /* A mask does not change what a pointer hits, and every arc fills the whole box. */
     > span {
       pointer-events: none;
@@ -41,25 +37,9 @@
       --gap: 0px;
     }
   }
-  &[data-form='ring'] [data-part='whole'] {
-    --size: min(11rem, 100cqi);
-    --w: 1.0625rem;
-  }
   &[data-form='arc'] [data-part='whole'] {
     --size: min(14rem, 100cqi);
     --w: 1.5rem;
-    --sweep: 0.5turn;
-    --start: -0.25turn;
-    block-size: calc(var(--size) / 2 + 0.25rem);
-
-    [data-shape] {
-      inset-block-end: auto;
-      block-size: var(--size);
-      clip-path: inset(0 0 50%);
-    }
-    > [data-part='centre'] {
-      align-content: end;
-    }
   }
 
   &:is([data-form='bar'], [data-form='thin'], [data-form='blocks']) [data-part='whole'] {

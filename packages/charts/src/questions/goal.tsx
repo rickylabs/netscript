@@ -128,8 +128,11 @@ export function Goal(props: GoalProps): ChartContent {
   const max = Math.max(goal, props.max ?? Math.max(goal * 1.2, value ?? 0));
   const scale = scaled && max > 0 ? goal / max : 1;
   const reached = within((part ?? 0) * scale);
-
-  const marks = texts.labels(MARKS.map((mark) => mark * goal));
+  const state = props.status ?? 'ready';
+  const hidden = value === null || state !== 'ready' && state !== 'partial';
+  // Suppress intermediate scale labels when a high maximum compresses the goal segment.
+  const shown = scale < 0.15 ? [1] : scale < 0.3 ? [0, 1] : scale < 0.6 ? [0, 0.5, 1] : MARKS;
+  const marks = texts.labels(shown.map((mark) => mark * goal));
 
   const drawing = () => {
     if (form === 'pace') {
@@ -180,7 +183,7 @@ export function Goal(props: GoalProps): ChartContent {
         {scaled && (
           <div data-part='scale'>
             {marks.map((text, i) => (
-              <span key={i} style={variables({ '--at': MARKS[i] * scale })}>
+              <span key={i} style={variables({ '--at': shown[i] * scale })}>
                 {text}
               </span>
             ))}
@@ -188,7 +191,7 @@ export function Goal(props: GoalProps): ChartContent {
         )}
         {round && (
           <p data-part='centre'>
-            <strong>{percent}</strong>
+            <strong>{hidden ? DASH : percent}</strong>
             <bdi>{of}</bdi>
           </p>
         )}
@@ -209,7 +212,11 @@ export function Goal(props: GoalProps): ChartContent {
       content={[props.value, props.goal, pace]}
       figure={props.figure ?? (round ? undefined : percent)}
       note={props.note ??
-        (round ? undefined : form === 'figure' ? `${texts.full(props.value)} ${of}` : of)}
+        (round
+          ? undefined
+          : form === 'figure' && !hidden
+          ? `${texts.full(props.value)} ${of}`
+          : of)}
     >
       {(blank, id) => (
         <>

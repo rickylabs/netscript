@@ -9,30 +9,9 @@
     box-shadow: none;
   }
 
-  &:is([data-form='arc'], [data-form='ring']) [data-part='meter'] {
-    inline-size: var(--size);
-    block-size: var(--size);
-    margin-inline: auto;
-  }
-  &[data-form='ring'] [data-part='meter'] {
-    --size: min(11rem, 100cqi);
-    --w: 1.0625rem;
-  }
   &[data-form='arc'] [data-part='meter'] {
     --size: min(13rem, 100cqi);
     --w: 1.375rem;
-    --sweep: 0.5turn;
-    --start: -0.25turn;
-    block-size: calc(var(--size) / 2 + 0.25rem);
-
-    > [data-shape] {
-      inset-block-end: auto;
-      block-size: var(--size);
-      clip-path: inset(0 0 50%);
-    }
-    > [data-part='centre'] {
-      align-content: end;
-    }
   }
 
   &:is([data-form='bar'], [data-form='ruler'], [data-form='figure']) [data-part='meter'] {

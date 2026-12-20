@@ -57,6 +57,28 @@
   );
   scale: var(--flow) 1;
 }
+/* Shared sizing and clipping for ring and half-ring forms in Share and Goal. */
+.ns-plot:is([data-form='ring'], [data-form='arc']) :is([data-part='whole'], [data-part='meter']) {
+  --size: min(11rem, 100cqi);
+  --w: 1.0625rem;
+  inline-size: var(--size);
+  block-size: var(--size);
+  margin-inline: auto;
+}
+.ns-plot[data-form='arc'] :is([data-part='whole'], [data-part='meter']) {
+  --sweep: 0.5turn;
+  --start: -0.25turn;
+  block-size: calc(var(--size) / 2 + 0.25rem);
+
+  [data-shape] {
+    inset-block-end: auto;
+    block-size: var(--size);
+    clip-path: inset(0 0 50%);
+  }
+  > [data-part='centre'] {
+    align-content: end;
+  }
+}
 /* The space between the cells. The one after the last cell lies outside. */
 .ns-plot[data-form='waffle'] :is([data-part='whole'], [data-part='meter']) {
   --gx: calc((100% + 2px) / var(--columns));

@@ -14,6 +14,19 @@ Deno.test('value ticks are round and close around the values', () => {
     const ticks = valueTicks(low, high);
     assert(ticks[0] <= low && ticks.at(-1)! >= high && ticks.length <= 6);
   }
+  for (
+    const [low, high] of [
+      [-1e308, 1e308],
+      [-1.5e308, 1.5e308],
+      [1e308, 1e308],
+      [-Number.MAX_VALUE, Number.MAX_VALUE],
+    ]
+  ) {
+    const ticks = valueTicks(low, high);
+    assert(ticks.length >= 2 && ticks.length <= 32);
+    assert(ticks.every(Number.isFinite));
+    assert(ticks[0] <= low && ticks.at(-1)! >= high);
+  }
 });
 
 Deno.test('an axis of numbers has no tick between the ends of its steps', () => {

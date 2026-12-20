@@ -44,6 +44,13 @@ Deno.test('the cells of a waffle add up, and a small part keeps one', () => {
     values.forEach((value, i) => assert(value ? cells[i] > 0 : cells[i] === 0));
   }
   assertEquals(cellsOf([0, 0], 200), [0, 0]);
+  // More positive categories than cells still sum to the exact cell count.
+  const crowded = cellsOf(sharesOf(Array.from({ length: 201 }, () => 1)), 200);
+  assertEquals(sumOf(crowded), 200);
+  assert(crowded.every((n) => n >= 0));
+  const skewed = cellsOf(sharesOf(Array.from({ length: 250 }, (_, i) => i + 1)), 200);
+  assertEquals(sumOf(skewed), 200);
+  assert(skewed.every((n) => n >= 0));
 });
 
 Deno.test('the tiles of a map have the area of their share and do not overlap', () => {
@@ -96,11 +103,20 @@ Deno.test('a scale of points starts at zero, or near the values when they are fa
   const log = crossScale([3, 300], true);
   assertEquals(log.ticks, [3, 10, 30, 100, 300]);
   assertAlmostEquals(log.at(log.valueAt(0.3)), 0.3);
-  for (const values of [[1, 1], [1e-9, 1e12], [0.02, 0.03]]) {
-    const { ticks, at } = crossScale(values, true);
+  for (const values of [[1, 1], [1e-9, 1e12], [0.02, 0.03], [1e-308, 1e308]]) {
+    const { ticks, at, valueAt } = crossScale(values, true);
     assert(ticks.length <= 6);
-    for (const value of values) assert(at(value) > 0 && at(value) < 1);
+    assert(ticks.every(Number.isFinite));
+    for (const value of values) {
+      assert(Number.isFinite(at(value)) && at(value) > 0 && at(value) < 1);
+    }
+    assert(Number.isFinite(valueAt(0.5)));
   }
+  const extreme = crossScale([-1e308, 1e308], false);
+  assert(extreme.ticks.every(Number.isFinite));
+  assertAlmostEquals(extreme.at(0), 0.5);
+  assert(Number.isFinite(extreme.at(-1e308)) && Number.isFinite(extreme.at(1e308)));
+  assertAlmostEquals(extreme.valueAt(0.5), 0);
 });
 
 Deno.test('no name of a point touches another name, a line or a point at any width', () => {

@@ -192,6 +192,9 @@
     strong {
       font-weight: 600;
     }
+    a {
+      pointer-events: auto;
+    }
     dl {
       margin: 0.125rem 0 0;
 

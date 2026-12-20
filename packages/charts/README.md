@@ -375,8 +375,8 @@ In the charts without a time axis:
   total still contains it. Development has a warning.
 - A part of `Share` or `Goal` below 1 percent or above 99 percent has more decimals, so 99.96% does
   not read 100%.
-- The forms `units` and `rings` of `Ranking` only show amounts. A value below zero has its number and
-  no mark, with a warning in development. The form `bars` draws it to the other side of zero.
+- The forms `units` and `rings` of `Ranking` only show amounts. A value below zero has its number
+  and no mark, with a warning in development. The form `bars` draws it to the other side of zero.
 - A goal of zero or less has no part that is reached. The chart shows a dash, with a warning in
   development.
 - A point of `Scatter` without a number on one of its axes is missing in the drawing and stays in
@@ -394,15 +394,15 @@ in all of them. A chart without a value is `empty`.
 
 ### Limits
 
-| Limit                                            | Value                                                      |
-| ------------------------------------------------ | ---------------------------------------------------------- |
-| Rows in the table below a chart                  | The first 500 of the visible part, with the total below it |
-| Rows before a line is drawn from fewer points    | 1,200. The line keeps the lowest and highest of 600 parts  |
-| Visible rows with bars                           | Any number, with a warning in development from 150 on      |
-| Names and totals of `Groups` without enough room | The chart leaves them out, and the table has them          |
-| Steps that `bin` returns                         | 1,000, and one last step for all higher values             |
-| Points of `Scatter`                              | All are drawn, with a warning in development above 2,000   |
-| Names beside the points of `Scatter`             | The ones with room. The table has every name               |
+| Limit                                            | Value                                                                                  |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Rows in the table below a chart                  | The first 500 of the visible part, with the total below it                             |
+| Rows before a line is drawn from fewer points    | 1,200. The line keeps the lowest and highest of 600 parts                              |
+| Visible rows with bars                           | Any number, with a warning in development from 150 on                                  |
+| Names and totals of `Groups` without enough room | The chart leaves them out, and the table has them                                      |
+| Steps that `bin` returns                         | 1,000, and one last step for all higher values                                         |
+| Points of `Scatter`                              | All are drawn, with a warning in development above 2,000                               |
+| Names beside the points of `Scatter`             | The ones with room. The table shows the first 500 rows, with the rest in groups of 500 |
 
 The script of a component in the browser, compressed, without Preact, has these limits:
 

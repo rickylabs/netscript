@@ -223,26 +223,34 @@ export const FIGURES: Readonly<Record<string, Readonly<Record<string, () => VNod
     },
   }),
   /** Parts below zero, the same name twice, missing values and zeros. */
-  'hard figures': all({
-    share: {
-      title: 'Below zero',
-      data: [...sources, { name: 'Refunds', count: -20 }, { name: 'Unknown', count: null }],
-    },
-    goal: { title: 'Over the goal', value: 150, pace: [40, 90, 150] },
-    ranking: {
-      title: 'Two with one name',
-      data: teams.map((row, i) => ({
-        ...row,
-        team: i < 2 ? 'Support' : row.team,
-        members: [42, 31, null, -12, 0][i] ?? null,
-        yearBefore: [42, null, 4, -20, 3][i] ?? null,
-      })),
-    },
-    funnel: {
-      title: 'More and none',
-      data: [40, 60, null, 10, 0].map((count, i) => ({ name: `Step ${i + 1}`, count })),
-    },
-  }),
+  'hard figures': {
+    ...all({
+      share: {
+        title: 'Below zero',
+        data: [...sources, { name: 'Refunds', count: -20 }, { name: 'Unknown', count: null }],
+      },
+      goal: { title: 'Over the goal', value: 150, pace: [40, 90, 150] },
+      ranking: {
+        title: 'Two with one name',
+        data: teams.map((row, i) => ({
+          ...row,
+          team: i < 2 ? 'Support' : row.team,
+          members: [42, 31, null, -12, 0][i] ?? null,
+          yearBefore: [42, null, 4, -20, 3][i] ?? null,
+        })),
+      },
+      funnel: {
+        title: 'More and none',
+        data: [40, 60, null, 10, 0].map((count, i) => ({ name: `Step ${i + 1}`, count })),
+      },
+    }),
+    goalHighMaxRuler: () => (
+      <Goal title='High max, ruler' value={80} goal={100} max={10_000} form='ruler' />
+    ),
+    goalHighMaxDial: () => (
+      <Goal title='High max, dial' value={80} goal={100} max={10_000} form='dial' />
+    ),
+  },
   'zero figures': all({
     share: { title: 'Nothing', data: sources.map((row) => ({ ...row, count: 0 })) },
     goal: { title: 'Nothing', value: 0, pace: [0, null] },
