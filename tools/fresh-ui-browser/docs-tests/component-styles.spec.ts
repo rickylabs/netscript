@@ -102,7 +102,11 @@ for (const theme of ['cupertino', 'tonal']) {
       expect(actual.colors).toEqual(actual.expected);
       expect(actual.overflow).toBeLessThanOrEqual(0);
       expect(actual.filters).toEqual([]);
-      if (!narrow) {
+      if (narrow) {
+        expect(actual.height).toBeLessThan(180);
+        await expect(row.locator('.shop-select')).toHaveCSS('min-height', '44px');
+        await expect(row.getByRole('link')).toHaveCSS('min-height', '44px');
+      } else {
         await expect(page.locator('aside[data-sidebar]')).toHaveCSS(
           'width',
           tonal ? '96px' : '248px',
@@ -110,6 +114,7 @@ for (const theme of ['cupertino', 'tonal']) {
         expect(actual.height).toBe(tonal ? 72 : 52);
         if (!tonal) expect(actual.radius).toBe('12px');
       }
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       await page.screenshot({ path: info.outputPath(`${theme}-orders.png`), fullPage: true });
       await order.press('Space');
       await expect(row).toHaveCount(0);
