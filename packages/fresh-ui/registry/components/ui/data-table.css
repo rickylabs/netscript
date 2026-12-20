@@ -82,7 +82,7 @@
   font-family: var(--ns-font-number, var(--ns-font-mono));
   font-variant-numeric: tabular-nums;
 }
-.ns-data-grid__cell[data-variant='num'] {
+:is(.ns-data-grid__header-cell, .ns-data-grid__cell)[data-variant='num'] {
   text-align: end;
 }
 .ns-data-grid__cell-strong {
@@ -95,10 +95,10 @@
   cursor: pointer;
 }
 .ns-data-grid__row[data-interactive='true']:hover {
-  background: var(--ns-hover);
+  background-color: var(--ns-hover);
 }
 .ns-data-grid__row[data-state='selected'] {
-  background: var(--ns-selected);
+  background-color: var(--ns-selected);
 }
 .ns-data-grid__row-action,
 .ns-data-grid__row-link {
@@ -213,35 +213,90 @@
     color: var(--ns-muted-fg);
   }
 }
-:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
-  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
-  & [data-scope='data-table'][data-part='root'][data-variant='default'] {
-    border-color: var(--ns-card-border);
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) {
+  /* Frame, rows and rules come from the card and table roles of the theme. */
+  & .ns-card.ns-data-table {
+    border: solid var(--ns-card-border);
     border-width: var(--ns-card-border-top) var(--ns-card-border-side) var(--ns-card-border-bottom);
     border-radius: var(--ns-radius-card);
     background: var(--ns-card-bg);
-    box-shadow: none;
+    box-shadow: var(--ns-shadow-xs);
   }
 
+  & .ns-card.ns-data-table > :is(.ns-data-table__header, .ns-data-table__footer) {
+    padding: var(--ns-card-padding);
+  }
+
+  & .ns-data-table__footer {
+    border-color: var(--ns-border-subtle);
+    font-size: var(--ns-text-small);
+    line-height: var(--ns-leading-small);
+  }
+
+  & .ns-data-grid {
+    padding-inline: var(--ns-table-inset);
+  }
+
+  & .ns-data-grid__head {
+    background: var(--ns-table-head);
+  }
+
+  & .ns-data-grid__row {
+    min-height: var(--ns-table-row-height);
+    padding: var(--ns-space-1) calc(var(--ns-table-edge, var(--ns-table-cell-padding-x)) -
+      var(--ns-space-2));
+    border: 0;
+  }
+
+  & .ns-data-table .ns-data-grid__row {
+    --ns-table-edge: max(var(--ns-space-2), var(--ns-card-padding) - var(--ns-table-inset));
+  }
+
+  & .ns-data-grid__head > .ns-data-grid__row {
+    min-height: var(--ns-control-height);
+    border-block-end: var(--ns-table-head-rule-width) solid var(--ns-table-head-rule);
+  }
+
+  /* The rule is a layer of the ground, so it stays straight under round corners.
+     The states of a row set only its colour. */
+  & .ns-data-grid__body > :where(.ns-data-grid__row) {
+    border-radius: var(--ns-table-row-radius);
+    background: var(--ns-table-row-bg) linear-gradient(var(--ns-table-row-rule),
+      var(--ns-table-row-rule)) 0 100% / 100%
+      var(--ns-table-row-rule-width) no-repeat;
+  }
+
+  & .ns-data-grid__body > :where(.ns-data-grid__row:nth-child(even)) {
+    background-color: var(--ns-table-zebra);
+  }
+
+  & .ns-data-grid__body > :where(.ns-data-grid__row:last-child) {
+    background-size: 0 0;
+  }
+
+  & .ns-data-grid__row + .ns-data-grid__row {
+    margin-block-start: var(--ns-table-row-gap);
+  }
+}
+:where(:root[data-theme='studio'], :root[data-theme='studio-utility']) .ns-card.ns-data-table {
+  background: var(--ns-studio-table-bg);
+}
+:root:where([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
+  /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & [data-scope='data-table'][data-part='row'] {
     font-family: var(--ns-font-sans);
     font-size: var(--ns-text-body);
     font-weight: var(--ns-weight-body);
     line-height: var(--ns-leading-body);
     letter-spacing: var(--ns-tracking-body);
-    display: grid;
-    min-height: var(--ns-table-row-height);
-    padding-inline: var(--ns-table-cell-padding-x);
-    background: var(--ns-table-row-bg);
-    border-bottom: var(--ns-table-row-rule-width) solid var(--ns-table-row-rule);
   }
 
   & [data-scope='data-table'][data-part='row']:hover {
-    background: var(--ns-table-hover);
+    background-color: var(--ns-table-hover);
   }
 
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']) {
-    background: var(--ns-selected);
+    background-color: var(--ns-selected);
   }
 
   & [data-scope='data-table'][data-part='row']:focus-visible {
@@ -262,22 +317,12 @@
     text-transform: var(--ns-label-case, uppercase);
   }
 
-  & [data-scope='data-table'][data-part='head'] {
-    background: var(--ns-table-head);
-    border-bottom: var(--ns-table-head-rule-width) solid var(--ns-table-head-rule);
-  }
-
   & [data-scope='data-table'][data-part='bulk-actions'] {
     padding: var(--ns-stack-gap) var(--ns-table-cell-padding-x);
     background: var(--ns-selected);
     border-bottom: var(--ns-border-width) solid var(--ns-border);
   }
 
-  & [data-scope='data-table'][data-part='row'] {
-    align-items: center;
-    padding-block: var(--ns-space-2);
-    border-top: none;
-  }
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']) {
     position: relative;
     /* Inset paint keeps generated boxes out of native subgrid row placement. */
@@ -287,7 +332,7 @@
     box-shadow: inset calc(-1 * var(--ns-space-0-5)) 0 0 var(--ns-marker);
   }
   & [data-scope='data-table'][data-part='row']:is([aria-selected='true'], [data-state='selected']):hover {
-    background: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
+    background-color: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
       var(--ns-selected));
   }
   /* Small owned labels need contextual ink on the selected surface and its hover tint. */
@@ -345,4 +390,9 @@
       padding: 0;
     }
   }
+}
+
+/* The table head of Workshop is too dark for the muted text color. */
+:root:where([data-flavor='workshop']) .ns-data-grid__header-cell {
+  color: color-mix(in oklab, var(--ns-fg) 10%, var(--ns-muted-fg));
 }
