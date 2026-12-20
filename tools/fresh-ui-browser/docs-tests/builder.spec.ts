@@ -1016,3 +1016,33 @@ test('an invalid theme fragment offers a field to correct it', async ({ page }) 
   await expect(code(page)).toHaveValue('ns2_tonal');
   expect(new URL(page.url()).hash).toBe('');
 });
+
+test('JSON links give way to regular codes and reset, and file errors keep the paste field', async ({ page }) => {
+  const text = JSON.stringify({ version: 2, theme: 'tonal', settings: {} });
+  await openCode(page, text);
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  await expect(page.locator('[data-builder-status]')).toHaveText('Theme opened.');
+  await codeInput(page).fill('ns2_bloom');
+  await page.locator('[data-theme-file]').setInputFiles({
+    name: 'broken.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{'),
+  });
+  await expect(codeInput(page)).toHaveAttribute('aria-invalid', 'true');
+  await expect(codeInput(page)).toHaveValue('ns2_bloom');
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  await page.evaluate(() => location.hash = 'unrelated');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#unrelated');
+  await openCode(page, 'ns2_bloom');
+  await expect(code(page)).toHaveValue('ns2_bloom');
+  expect(new URL(page.url()).searchParams.get('preset')).toBe('ns2_bloom');
+  await openCode(
+    page,
+    'https://example.org/create/?preset=ns2_bloom#theme=' + encodeURIComponent(text),
+  );
+  await expect(code(page)).toHaveValue('ns2_tonal');
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(code(page)).toHaveValue('ns2_studio-utility');
+  expect(new URL(page.url()).hash).toBe('');
+  expect(new URL(page.url()).searchParams.get('preset')).toBe('ns2_studio-utility');
+});

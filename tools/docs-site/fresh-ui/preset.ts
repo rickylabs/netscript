@@ -59,6 +59,7 @@ export async function readChoice(
     return { theme, settings, complete: true, json: true };
   }
   const url = /^https?:/i.test(input) ? URL.parse(input) : null;
+  if (url?.username || url?.password) throw new Error('UI preset URLs cannot contain credentials');
   const fragment = url?.hash ?? input;
   if (fragment.startsWith('#theme=') || input.trimStart().startsWith('{')) {
     const { theme, settings } = fragment.startsWith('#theme=')

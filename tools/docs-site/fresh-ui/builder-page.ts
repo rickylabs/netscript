@@ -132,6 +132,7 @@ const GLYPHS = {
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.2 15.2 20 20',
   lock: 'M5 11h14v10H5ZM8 11V7.5a4 4 0 0 1 8 0V11M12 14.5v3',
   unlock: 'M5 11h14v10H5ZM8 11V7.5a4 4 0 0 1 7.6-1.7M12 14.5v3',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   copy: 'M9 9h11v11H9ZM5 15H4V4h11v1',
   link: 'M10 8H4v8h6M14 8h6v8h-6M8 12h8',
   check: 'M20 6 9 17l-5-5',
@@ -633,6 +634,7 @@ const copyCommand = `<div class="ns-copy" role="group" aria-label="Use this them
 /** Keep each option of a command on one line, and mark the words that change with the theme. */
 const written = (value: string): string =>
   e(value).replaceAll(/--(?!preset)[\w-]+(?:=\S+| [a-z]+)?/g, '<span class="ns-flag">$&</span>')
+    .replaceAll('--preset', '<span class="ns-flag">--preset</span>')
     .replaceAll(/ns2_[\w.-]+/g, '<span class="ns-flag" data-written-code>$&</span>')
     .replaceAll(
       /fresh-ui-theme-[\w-]+/g,
@@ -738,7 +740,9 @@ function commandSection(cli: string, preset: PresetChoice): string {
       e(preset.code)
     }</textarea><span class="ns-code__actions">${copyButton('code', 'Copy code')}${
       copyButton('link', 'Copy link')
-    }<button type="button" class="ns-button" data-download-theme data-builder-lock disabled>Download JSON</button></span></div>` +
+    }<button type="button" class="ns-button" data-download-theme data-builder-lock disabled>${
+      glyph('download')
+    }Download JSON</button></span></div>` +
     '<p class="ns-out-note">The code holds the theme and each setting that you changed. To get the code of an app, run <code>' +
     `${cli} ui:preset read</code> in the folder of its web app.</p>` +
     '<noscript><p>Enable JavaScript to change the theme. The command above uses Studio Utility.</p></noscript>' +

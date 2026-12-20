@@ -131,14 +131,20 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   const styleOf = ({ settings: { icons: _icons, ...style } }: Look): ThemeSettings => style;
   const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
 
-  let jsonLink = false;
+  let jsonLink: ((code: string) => string) | undefined;
   let previewFragment = '';
   const read = async (input: string | File): Promise<Look> => {
     const known = themes.find((entry) => entry.dataset.code === input);
-    if (known) return { theme: known.value, settings: {} };
-    const { theme, settings, complete, json } = await (await import('./preset.ts'))
-      .readChoice(input, themes.map(({ value }) => value));
-    if (json) jsonLink = true;
+    if (known) {
+      jsonLink = undefined;
+      return { theme: known.value, settings: {} };
+    }
+    const module = await import('./preset.ts');
+    const { theme, settings, complete, json } = await module.readChoice(
+      input,
+      themes.map(({ value }) => value),
+    );
+    jsonLink = json ? module.previewHash : undefined;
     if (complete) return { theme, settings };
     const look = switchTheme(history.look, theme, locks, shown);
     return settings.icons && !locks.has('icons')
@@ -397,7 +403,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     off('[data-undo]', !history.past.length);
     off('[data-redo]', !history.future.length);
     const mistake = COLORS.some((name) => colorField(name).ariaInvalid === 'true');
-    off('[data-reset]', sameLook(look, start) && !locks.size && !mistake);
+    off('[data-reset]', !jsonLink && sameLook(look, start) && !locks.size && !mistake);
   };
 
   /** The last history whose look has a code. */
@@ -480,12 +486,11 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     text('[data-written-code]', value);
     const share = new URL(location.href);
     if (jsonLink) {
-      const { previewHash } = await import('./preset.ts');
-      if (id !== renders) return;
       share.searchParams.delete('preset');
-      previewFragment = previewHash(value);
+      previewFragment = jsonLink(value);
       share.hash = previewFragment;
     } else {
+      previewFragment = '';
       if (share.hash.startsWith('#theme=')) share.hash = '';
       share.searchParams.set('preset', value);
     }
@@ -731,6 +736,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   onClick('[data-undo]', () => step(undo));
   onClick('[data-redo]', () => step(redo));
   onClick('[data-reset]', () => {
+    jsonLink = undefined;
     say('');
     locks.clear();
     showLocks();
@@ -766,7 +772,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     try {
       history = record(history, await read(input));
     } catch (error) {
-      return reject(typeof input === 'string' ? input : '', error);
+      return reject(typeof input === 'string' ? input : codeField.value, error);
     } finally {
       lockAll(false);
     }
@@ -776,7 +782,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     if (id !== renders) return;
     showCodeError('');
     say(
-      'Theme code opened.' +
+      (jsonLink ? 'Theme opened.' : 'Theme code opened.') +
         (pairs.dataset.state === 'unavailable' ? ` ${status.dataset.noColor}` : ''),
     );
   };
@@ -796,7 +802,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     const hash = location.hash;
     if (hash.startsWith('#theme=')) {
       opening = opening.then(() => open(hash)).catch(fail);
-    } else if (previewFragment) {
+    } else if (previewFragment && /^#ns-(?:settings|preview|command|group-[a-z-]+)$/.test(hash)) {
       // An in-page jump has scrolled the page. Keep the theme when copying or reloading the link.
       globalThis.history.replaceState(null, '', previewFragment);
     }

@@ -242,6 +242,7 @@ netscript ui:apply --preset theme.json
 
 The preview link opens the JSON in your browser. The browser keeps the document in the URL
 fragment and reads local files without uploading them. Anyone with the link can see the choices.
+If the link also has a `?preset=` code, the JSON in `#theme=` takes precedence.
 To edit an existing code, use it in place of `studio-cloud`. Overrides keep the other settings.
 Remove a setting from the file to inherit it from the theme.
 

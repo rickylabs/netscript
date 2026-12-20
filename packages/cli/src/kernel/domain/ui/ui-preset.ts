@@ -4,6 +4,7 @@ import {
   readThemeFragment,
   THEME_BUILDER_URL,
   THEME_CODE_PREFIX,
+  THEME_JSON_LIMIT,
   ThemeCodeError,
   type ThemeDocument,
 } from '@netscript/fresh-ui/theme';
@@ -67,11 +68,19 @@ export class UnsupportedUiPresetVersionError extends Error {
 
 /** Decode a theme code, an earlier code, a shared URL, or a simple token preset id. */
 export function decodeUiPreset(input: string): UiPreset {
-  if (input.length > UI_PRESET_MAX_INPUT_LENGTH) throw new UiPresetTooLargeError();
+  // Bound the link itself as before. A JSON fragment has its own limit, including percent escapes.
+  const hash = input.indexOf('#');
+  const preview = /^https?:/i.test(input) && hash >= 0 && input.startsWith('#theme=', hash);
+  if (
+    preview
+      ? hash > UI_PRESET_MAX_INPUT_LENGTH || input.length - hash > THEME_JSON_LIMIT * 3 + 7
+      : input.length > UI_PRESET_MAX_INPUT_LENGTH
+  ) throw new UiPresetTooLargeError();
   try {
     let code = input;
     if (/^https?:/i.test(code)) {
       const link = new URL(code);
+      if (link.username || link.password) throw new UiPresetMalformedError();
       if (link.hash.startsWith('#theme=')) return readThemeFragment(link.hash);
       code = link.searchParams.get('preset') ?? '';
     }
