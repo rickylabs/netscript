@@ -25,14 +25,21 @@ Deno.test('generated selector grammar accepts exact sidebar and topbar area sele
     'sidebar',
   );
 
+  assertEquals(
+    parseGeneratedSelector(
+      ":root .ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar[inert]",
+    )?.area,
+    'sidebar',
+  );
+
   for (
     const selector of [
       ':root .ns-dashboard__topbar',
       ":root .ns-dashboard[data-sidebar-presentation='top']::before",
-      ":root .ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open'])",
+      ":root .ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open']):not([inert])",
       "[data-theme='studio'][data-flavor='cloud'][data-scheme='dark'] .ns-dashboard__topbar",
       "[data-theme='dark'] .ns-dashboard[data-sidebar-presentation='top']::before",
-      "[data-scheme='dark']:not([data-theme]) .ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open'])",
+      "[data-scheme='dark']:not([data-theme]) .ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open']):not([inert])",
     ]
   ) {
     const parsed = parseGeneratedSelector(selector);

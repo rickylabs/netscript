@@ -189,6 +189,9 @@ Deno.test('a brand color close to the color of errors gets another error color a
     errors: red.suggestedErrors as 'crimson',
   });
   assertEquals([changed.message, changed.suggestedErrors], ['', undefined]);
+  const close = applyBrand(css, 'studio-cloud', { ...colors('#be123c'), errors: 'magenta' });
+  assert(close.errorWarning?.includes('None of the other error colors'));
+  assertEquals(close.suggestedErrors, undefined);
   assertEquals(applyBrand(css, 'studio-cloud', colors('#2563eb')).suggestedErrors, undefined);
 });
 
