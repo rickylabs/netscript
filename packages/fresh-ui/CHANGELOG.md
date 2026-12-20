@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Bloom adds pastel cards, round controls and a floating selection bar. On Orders, open a
+  figure to see its weekly values or select an order to edit it beside the list.
+
 - The Liquid preset adds a translucent sidebar, a wide revenue chart and a floating order editor.
   In the Orders preview, select a row to edit it. On a phone the editor opens below the list.
 

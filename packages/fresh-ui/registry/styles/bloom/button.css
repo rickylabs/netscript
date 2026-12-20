@@ -1,0 +1,52 @@
+.ns-btn[data-variant]:not([data-form-buttons] *) {
+  --ns-btn-square: var(--ns-space-11);
+  border-radius: var(--ns-radius-full);
+  box-shadow: none;
+  font-weight: var(--ns-weight-strong);
+  &:is([data-size='md'], [data-size='lg']):not([data-icon]) {
+    min-height: var(--ns-space-11);
+    font-size: var(--ns-text-body);
+    padding-inline: var(--ns-space-5);
+  }
+  &:is([data-variant='secondary'], [data-variant='outline']) {
+    border-color: var(--ns-bloom-control-outline, var(--ns-border-strong));
+    color: var(--ns-fg);
+    &:not(:hover, :active) {
+      background: transparent;
+    }
+  }
+  &:is(:disabled, [aria-disabled='true']):not([data-state='loading']) {
+    opacity: calc(var(--ns-state-disabled-opacity, 38) / 100);
+  }
+  &[data-variant='primary']:not(:disabled, [aria-disabled='true']) {
+    &:hover { --ns-ink-opacity: var(--ns-state-hover-opacity, 8); }
+    &:active { --ns-ink-opacity: var(--ns-state-pressed-opacity, 12); }
+    &:is(:hover, :active) {
+      background: color-mix(in srgb, var(--ns-primary-fg) calc(var(--ns-ink-opacity) * 1%), var(--ns-primary));
+    }
+  }
+  &:focus-visible {
+    outline-color: var(--ns-bloom-control-outline, var(--ns-ring));
+  }
+}
+
+/* A prominent action ends in a peach disc. Keep loading spinners in their own slot. */
+:is(.ns-page-header__actions, .ns-card__footer) .ns-btn[data-variant][data-size='md']:not([data-form-buttons] *, [data-icon]) {
+  min-height: 52px;
+  &[data-variant='primary']:has(> [data-part^='icon-'] > svg) {
+    gap: var(--ns-space-3);
+    padding: 7px 7px 7px 21px;
+    & > [data-part='label'] {
+      order: -1;
+    }
+    & > [data-part^='icon-'] > svg {
+      width: var(--ns-space-9);
+      height: var(--ns-space-9);
+      box-sizing: border-box;
+      padding: var(--ns-space-2);
+      color: var(--ns-fg);
+      background: var(--ns-bloom-peach, var(--ns-card));
+      border-radius: 50%;
+    }
+  }
+}

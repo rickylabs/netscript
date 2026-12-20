@@ -30,7 +30,7 @@ test('Liquid keeps the inspector and all order filters within reach', async ({ p
   const bar = page.getByRole('group', { name: 'Shortcuts for SO-10480' });
   await expect(bar.locator('[data-part=count]')).toHaveText('1 selected');
   await expect(bar).toHaveCSS('position', phone ? 'static' : 'sticky');
-  await expect(editor.locator('.ns-card')).toHaveCSS('backdrop-filter', /blur\(/);
+  await expect(editor.locator(':scope > .ns-card')).toHaveCSS('backdrop-filter', /blur\(/);
   await expect(editor.locator('legend').first()).toHaveCSS('text-transform', 'uppercase');
   await expect(editor.locator('.ns-switch__track').first()).toHaveCSS('width', '46px');
   const tracking = editor.getByRole('textbox', { name: 'Tracking number' });

@@ -6,8 +6,8 @@ import { Checkbox } from '@app/components/ui/checkbox.tsx';
 import { Input } from '@app/components/ui/input.tsx';
 import { PageHeader } from '@app/components/ui/page-header.tsx';
 import { ToggleGroup } from '@app/components/ui/toggle-group.tsx';
-import { FIGURES, ORDER_COUNTS, ORDER_STATUS, ORDERS, type OrderStatus } from './shop.ts';
-import { Figures } from './figures.tsx';
+import { ORDER_COUNTS, ORDER_STATUS, ORDERS, type OrderStatus } from './shop.ts';
+import { OrderFigures } from './order-figures.tsx';
 import { OrderEditor } from './order-editor.tsx';
 import { OrderTable, Pages, screenHref, ShopShell } from './shell.tsx';
 
@@ -51,7 +51,11 @@ function Orders() {
     <ShopShell active='orders'>
       <div class='shop-page'>
         <PageHeader
-          title='Orders'
+          title={
+            <>
+              Orders<span class='shop-order-count'>{' (' + count + ')'}</span>
+            </>
+          }
           description='31 October to 4 December 2026'
           actions={
             <>
@@ -60,9 +64,10 @@ function Orders() {
             </>
           }
         />
-        <Figures figures={FIGURES} />
+        <OrderFigures />
         <Card>
           <Card.Header class='shop-tools'>
+            <h2 class='shop-recent'>Recent ({rows.length})</h2>
             <ToggleGroup
               label='Order status'
               variant='segmented'

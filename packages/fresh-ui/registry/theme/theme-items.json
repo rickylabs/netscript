@@ -828,7 +828,8 @@
         "language": "bloom",
         "flavor": null,
         "density": "comfortable",
-        "sourceDensity": "Comfortable"
+        "sourceDensity": "Comfortable",
+        "style": "style-bloom"
       }
     }
   },

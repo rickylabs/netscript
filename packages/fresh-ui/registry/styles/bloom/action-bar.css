@@ -1,0 +1,33 @@
+.ns-action-bar[data-variant='floating'] {
+  box-sizing: border-box;
+  padding: var(--ns-space-2);
+  background: var(--ns-primary);
+  color: var(--ns-primary-fg);
+  border-radius: var(--ns-radius-full);
+  box-shadow: 0 12px 32px -8px var(--ns-shadow-color);
+  & > .ns-action-bar__bar { color: inherit; }
+  & > .ns-action-bar__bar,
+  & [data-part='actions'] { display: contents; }
+  & .ns-btn[data-variant='ghost'] { color: inherit; }
+  & .ns-btn:focus-visible { outline-color: currentColor; }
+  & [data-part='main'] .ns-btn {
+    background: var(--ns-bloom-peach, var(--ns-card));
+    color: var(--ns-fg);
+  }
+  @media (width <= 40rem), (height <= 30rem) {
+    position: static;
+    justify-content: center;
+    border-radius: var(--ns-bloom-radius-32, var(--ns-radius-card));
+    gap: var(--ns-space-1);
+    & > .ns-action-bar__bar > [data-part='count'] {
+      flex-basis: auto;
+      padding-inline: var(--ns-space-1);
+    }
+  }
+  @media (width < 24rem) {
+    & > .ns-action-bar__bar > [data-part='count'] {
+      flex-basis: 100%;
+      text-align: center;
+    }
+  }
+}

@@ -832,7 +832,9 @@ test('the first screen is finished HTML, and its first use keeps its elements', 
   await page.goto('assets/fresh-ui/screens/?component=orders');
   await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'orders');
   await expect(page.locator('#preview .shop-app')).toHaveCount(1);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Orders');
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Orders', { useInnerText: true });
+  await expect(heading).toHaveAccessibleName('Orders');
 
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: page.url() });
   const plain = await context.newPage();

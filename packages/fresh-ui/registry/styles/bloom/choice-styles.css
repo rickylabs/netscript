@@ -1,0 +1,25 @@
+.ns-choice:is([data-scope='checkbox'], [data-scope='switch']) {
+  align-items: center;
+  min-block-size: var(--ns-space-11);
+  & .ns-choice__label {
+    font-weight: var(--ns-weight-body);
+    font-size: var(--ns-text-body);
+  }
+  & :is(.ns-checkbox__indicator, .ns-switch__track) {
+    width: var(--ns-space-7);
+    height: var(--ns-space-7);
+    box-sizing: border-box;
+    border-radius: 50%;
+  }
+  & input:not(:checked) + :is(.ns-checkbox__indicator, .ns-switch__track) {
+    background: transparent;
+    border-color: var(--ns-bloom-control-outline, var(--ns-border-strong));
+  }
+  &[data-invalid='true'] input + :is(.ns-checkbox__indicator, .ns-switch__track) {
+    border-color: var(--ns-bloom-error, var(--ns-destructive));
+  }
+  &:hover:not([data-disabled='true']) .ns-choice__control {
+    border-radius: 50%;
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--ns-fg) 8%, transparent);
+  }
+}

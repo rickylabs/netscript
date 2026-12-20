@@ -1,0 +1,13 @@
+:is(.ns-input, .ns-select, .ns-textarea):not([data-form-fields] *) {
+  --ns-component-input-border: var(--ns-bloom-field-edge, var(--ns-input-border));
+  --ns-component-input-radius: var(--ns-bloom-radius-capsule, var(--ns-radius-input));
+  --ns-component-input-height: var(--ns-space-11);
+  font-size: var(--ns-text-body);
+  &:focus {
+    border-color: var(--ns-bloom-field-edge, var(--ns-input-border));
+    outline: 2px solid var(--ns-bloom-control-outline, var(--ns-ring));
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  &[data-invalid='true'] { border: 1.5px solid var(--ns-bloom-error, var(--ns-destructive)); }
+}

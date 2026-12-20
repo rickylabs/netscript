@@ -1,0 +1,54 @@
+.ns-field-group:not([data-form-fields] *) {
+  gap: var(--ns-space-4);
+  & > legend {
+    font: var(--ns-weight-heading) var(--ns-text-heading) / 1.2 var(--ns-font-heading);
+    margin-bottom: var(--ns-space-3);
+  }
+}
+
+/* Put the label inside the capsule. Wrapped labels add height to the field. */
+.ns-field[data-orientation='vertical']:not([data-form-fields] *):has(> .ns-field__control > :is(.ns-input, .ns-select):only-child) {
+  & > .ns-label {
+    grid-row: 1;
+    align-self: start;
+    z-index: 1;
+    width: fit-content;
+    padding: 10px 20px 0;
+    font: var(--ns-text-label) / 1.2 var(--ns-font-label);
+    color: var(--ns-muted-fg);
+    cursor: text;
+  }
+  & > .ns-field__control {
+    grid-row: 1;
+    & > :is(.ns-input, .ns-select) {
+      --ns-component-input-height: var(--ns-space-14);
+      --ns-input-pad-start: var(--ns-space-5);
+      --ns-input-pad-end: var(--ns-space-5);
+      padding-block: 24px 7px;
+    }
+    @media (forced-colors: none) {
+      & > .ns-select:not([multiple], [size], :disabled, [data-invalid='true']):dir(ltr) {
+        --ns-input-pad-end: var(--ns-space-10);
+        appearance: none;
+        background-image: linear-gradient(45deg, transparent 40%, currentColor 41% 59%, transparent 60%),
+          linear-gradient(-45deg, transparent 40%, currentColor 41% 59%, transparent 60%);
+        background-size: 5px 5px;
+        background-position: right 25px center, right 20px center;
+        background-repeat: no-repeat;
+      }
+    }
+  }
+  &[data-state='invalid'] {
+    & > .ns-label, & .ns-error-text, & .ns-field__error-icon {
+      color: var(--ns-bloom-error, var(--ns-destructive-text));
+    }
+    & .ns-field__error-icon {
+      position: absolute;
+      inset-inline-end: var(--ns-space-5);
+      top: var(--ns-space-5);
+      pointer-events: none;
+    }
+    & .ns-input { --ns-input-pad-end: var(--ns-space-12); }
+    position: relative;
+  }
+}

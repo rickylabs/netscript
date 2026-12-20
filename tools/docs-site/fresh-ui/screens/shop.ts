@@ -63,6 +63,7 @@ export interface ShopFigure {
   readonly value: string;
   readonly change: string;
   readonly weeks: readonly number[];
+  readonly id: 'revenue' | 'orders' | 'average-order' | 'refund-rate';
   readonly accent: 'primary' | 'success' | 'warning' | 'destructive';
   readonly tone: 'success' | 'destructive';
   readonly detail: string;
@@ -85,6 +86,7 @@ const refunds = [9, 10, 13, 14, 11];
 export const FIGURES: readonly ShopFigure[] = [
   {
     label: 'Revenue',
+    id: 'revenue',
     value: '$284,920',
     change: '+8.2%',
     tone: 'success',
@@ -95,6 +97,7 @@ export const FIGURES: readonly ShopFigure[] = [
   },
   {
     label: 'Orders',
+    id: 'orders',
     value: '3,182',
     change: '+4.1%',
     tone: 'success',
@@ -105,6 +108,7 @@ export const FIGURES: readonly ShopFigure[] = [
   },
   {
     label: 'Average order',
+    id: 'average-order',
     value: '$89.54',
     change: '+3.9%',
     tone: 'success',
@@ -115,6 +119,7 @@ export const FIGURES: readonly ShopFigure[] = [
   },
   {
     label: 'Refund rate',
+    id: 'refund-rate',
     value: '1.8%',
     change: '+0.2 pts',
     tone: 'destructive',
