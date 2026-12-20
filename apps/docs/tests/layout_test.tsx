@@ -347,6 +347,8 @@ Deno.test('the home page uses the registered tool count and the charts and notif
   const written = await readSite({
     ...await siteOptions(),
     baseUrl: 'https://example.com/docs/preview/',
+    preview: false,
+    testPages: undefined,
   });
   const site = withReference(written, [], 'https://example.com/source/');
   const home = render(site, '');
@@ -365,37 +367,64 @@ Deno.test('the home page uses the registered tool count and the charts and notif
 });
 
 Deno.test('the reference hub and sidebars connect modules, commands and components in two links', async () => {
-  const input = await read({
-    '_data/contents.json': JSON.stringify({ sections: [{ title: 'Reference', groups: [] }] }),
-  });
-  const sample = (await read({ 'a.md': source('reference', '') })).pages[0];
-  const pages = [
-    ['reference/charts', '@netscript/charts'],
-    ['reference/charts/a2ui', '@netscript/charts/a2ui'],
-    ['reference/cli/service-add', 'netscript service add'],
-    ['reference/cli/service-add/generated', 'netscript service add (generated)'],
-    ['design-system/components/button', 'Button'],
-  ].map(([key, title]) => ({
-    ...sample,
-    key,
-    frontMatter: {
-      ...sample.frontMatter,
-      title,
-      type: title.startsWith('netscript ') ? 'command' as const : 'reference' as const,
-    },
-  }));
-  const site = withReference(input, pages, 'https://example.com/source/');
-  const hub = render(site, 'reference').split('<article')[1].split('</article>')[0];
-  assertStringIncludes(hub, 'Web, UI and charts');
-  assertStringIncludes(hub, 'https://example.com/source/packages/bench/README.md');
-  assertStringIncludes(hub, 'CLI commands');
-  assertStringIncludes(hub, 'Fresh UI components');
-  for (const { key } of pages) {
-    assertStringIncludes(hub, `href="/docs/preview/${key}/"`);
-    const html = render(site, key);
-    const sidebar = html.split('aria-label="Pages in Reference"')[1].split('</nav>')[0];
-    assertStringIncludes(sidebar, 'href="/docs/preview/reference/">All reference</a>');
-    assertStringIncludes(sidebar, `href="/docs/preview/${key}/" aria-current="page"`);
-    assertStringIncludes(html, 'href="/docs/preview/reference/" aria-current="true">Reference</a>');
+  for (
+    const [baseUrl, prefix] of [
+      ['https://example.com/docs/preview/', '/docs/preview/'],
+      ['https://example.com/', '/'],
+    ] as const
+  ) {
+    const input = await read({
+      '_data/contents.json': JSON.stringify({ sections: [{ title: 'Reference', groups: [] }] }),
+    }, { baseUrl });
+    const sample = (await read({ 'a.md': source('reference', '') }, { baseUrl })).pages[0];
+    const pages = [
+      ['reference/charts', '@netscript/charts'],
+      ['reference/charts/a2ui', '@netscript/charts/a2ui'],
+      ['reference/cli/service-add', 'netscript service add'],
+      ['reference/cli/service-add/generated', 'netscript service add (generated)'],
+      ['design-system/components', 'Components'],
+      ['design-system/components/button', 'Button'],
+    ].map(([key, title]) => ({
+      ...sample,
+      key,
+      frontMatter: {
+        ...sample.frontMatter,
+        title,
+        type: title.startsWith('netscript ') ? 'command' as const : 'reference' as const,
+      },
+    }));
+    const site = withReference(input, pages, 'https://example.com/source/');
+    const hubHtml = render(site, 'reference');
+    const hub = hubHtml.split('<article')[1].split('</article>')[0];
+    const hubSidebar = hubHtml.split('aria-label="Pages in Reference"')[1].split('</nav>')[0];
+    assert(!hubHtml.includes('aria-label="Breadcrumb"'));
+    assert(!hubSidebar.includes('>All reference</a>'));
+    assertStringIncludes(hubSidebar, '<h2 aria-current="true">All reference</h2>');
+    assertStringIncludes(hubSidebar, 'href="#netscriptcharts">@netscript/charts</a>');
+    assertStringIncludes(hubSidebar, 'href="#service">service</a>');
+    assertStringIncludes(hub, 'Web, UI and charts');
+    assertStringIncludes(hub, '>./a2ui</a>');
+    assertStringIncludes(hub, '>service add</a>');
+    assertStringIncludes(hub, 'https://example.com/source/packages/bench/README.md');
+    assertStringIncludes(hub, 'CLI commands');
+    assertStringIncludes(hub, 'Fresh UI components');
+    assertStringIncludes(
+      hub,
+      `<p>Browse <a href="${prefix}design-system/components/">all Fresh UI components</a> or open one directly.</p>`,
+    );
+    const ids = Array.from(hub.matchAll(/\sid="([^"]+)"/g), (match) => match[1]);
+    assertEquals(ids.length, new Set(ids).size);
+    const idSet = new Set(ids);
+    for (const [, target] of hubSidebar.matchAll(/href="#([^"]+)"/g)) {
+      assert(idSet.has(target), `missing hub anchor #${target}`);
+    }
+    for (const { key } of pages) {
+      assertStringIncludes(hub, `href="${prefix}${key}/"`);
+      const html = render(site, key);
+      const sidebar = html.split('aria-label="Pages in Reference"')[1].split('</nav>')[0];
+      assertStringIncludes(sidebar, `href="${prefix}reference/">All reference</a>`);
+      assertStringIncludes(sidebar, `href="${prefix}${key}/" aria-current="page"`);
+      assertStringIncludes(html, `href="${prefix}reference/" aria-current="true">Reference</a>`);
+    }
   }
 });

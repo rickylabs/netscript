@@ -69,7 +69,16 @@ export function referenceHub(
   const components = groups.find(({ title }) => title === 'Components');
   if (components) {
     blocks.push(block('section', [heading(2, 'Fresh UI components')]));
-    links(components.pages);
+    const index = components.pages.find(({ key }) => key === 'design-system/components');
+    const items = components.pages.filter((page) => page !== index);
+    if (index) {
+      blocks.push(block('body', [paragraph(
+        'Browse ',
+        link(pageAddress(baseUrl, index.key), plain('all Fresh UI components')),
+        ' or open one directly.',
+      )]));
+    }
+    if (items.length) links(items);
   }
   return {
     key: 'reference',

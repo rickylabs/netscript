@@ -150,6 +150,7 @@ main:first-child {
 .docs-columns .docs-contents__groups > a {
   position: sticky;
   top: 0;
+  z-index: 1;
   background: var(--ns-bg);
   font-weight: var(--ns-weight-strong);
 }

@@ -257,7 +257,7 @@ to change is written twice.
 Fresh 3. Groups 9 and 6 replace that work. In the current pages only the code samples change, so that
 they compile.
 
-Groups 1 to 5 have 36 pages. Their APIs are outside the two open milestones, so they follow group 0
+Groups 1 to 5 have 37 pages. Their APIs are outside the two open milestones, so they follow group 0
 directly. Group 6 waits for the last builder renames of the Fresh 3 work. Groups 7 to 13 have 34 pages.
 They wait for the milestone of the oRPC v2 cut-over with 11 open and 0 closed issues, or for "Drizzle
 v1 Database Architecture" with 15 open and 0 closed, both counted on 2026-12-19.

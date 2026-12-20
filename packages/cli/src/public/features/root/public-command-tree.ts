@@ -235,7 +235,7 @@ export function createPublicCommandTree(host: PublicCliHost): PublicCliCommand {
     name: 'netscript',
     version: CLI_PACKAGE_VERSION,
     description:
-      'NetScript - a TypeScript framework for full-stack web apps and distributed systems',
+      'NetScript: a TypeScript framework for full-stack web apps and distributed systems',
     context: { host, dependencies },
   });
 }

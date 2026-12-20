@@ -604,7 +604,7 @@ number of the three tables in the RFC, with `same` and `changed` questions in se
 of the held-out questions come from `docs-checks.yml`, as counts. The group is closed when the
 maintainer approves the report.
 
-After group 4 the preview has 39 pages. Test it then with five to eight developers. The script is in
+After group 4 the preview has 42 pages. Test it then with five to eight developers. The script is in
 section 9 of the [UX study](./11-ux-study.md).
 
 ### 11. Switch
@@ -699,6 +699,6 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Depth on many elements costs paint time on phones | Measure scrolling on the component page in step 2. Cards far below the fold can skip rendering |
 | Pages change on `main` while the new ones are written | Each merge from `main` lists the changed files in `docs/site/`, and the facts move to the new page. The baseline commit does not move |
 | New pages take longer than the engine | Steps 1 to 9 need only the pages that exist |
-| The two milestones land late | Groups 1 to 5 need neither. The preview shows 45 pages while groups 6 to 13 wait |
+| The two milestones land late | Groups 1 to 5 need neither. The preview shows 48 pages while groups 6 to 13 wait |
 | An API of an open group changes | The lock warning names the pages, and they wait for the change |
 | Pages are tuned to the questions | A third of the questions is held out, and the word limits cap added text |

@@ -5,7 +5,11 @@ import { referenceHub } from './hub.ts';
 /** Add generated pages after the written pages so search and navigation agree on their addresses. */
 export function withReference(site: Site, generated: readonly Page[], sourceUrl: string): Site {
   const section = site.contents.find(({ title }) => title === 'Reference');
-  if (!section) throw new Error('Add a Reference section to docs/content/_data/contents.json.');
+  if (!section) {
+    throw new Error(
+      'The contents list has no Reference section. Add one to docs/content/_data/contents.json.',
+    );
+  }
   const groups = new Map(section.groups.map((group) => [group.title, [...group.pages]]));
   for (const page of generated) {
     const name = page.key.split('/')[1];

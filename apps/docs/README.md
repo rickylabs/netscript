@@ -134,7 +134,7 @@ The build writes files for coding agents beside the HTML:
 The build compares each copy with its HTML. A heading, a code block, a link or a name in code that
 only one of them has stops the build.
 
-The index at `/reference/` links directly to every module, command and Fresh UI component. The build
+The index at `/reference/` links directly to every published module, command and Fresh UI component. The build
 generates one page per exported module of a published package and one per command. It reads
 `deno doc` output and the CLI command definitions. Edit the JSDoc comment or the command to change
 its description. When a written page has the same address, the complete module stays available under

@@ -228,7 +228,7 @@ In every project
 ### Charts
 
 <!-- role: body -->
-The server renders 16 chart and plot components in your theme. Use `@netscript/charts/a2ui` for generated interfaces.
+The server renders 16 charts and plots in your theme. Use `@netscript/charts/a2ui` for generated interfaces.
 
 <!-- role: code -->
 ```bash
