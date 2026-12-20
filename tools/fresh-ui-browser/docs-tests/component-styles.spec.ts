@@ -41,6 +41,8 @@ test('changing the preset replaces its component sheets and keeps the selected o
     await expect(root).toHaveAttribute('data-preset', theme);
     const shared = theme === 'studio-utility';
     const style = shared ? 'style-utility' : `style-${theme}`;
+    await expect(root).toHaveAttribute('data-component-style', style);
+    await expect(frame.locator('.shop-shortcuts')).toBeVisible({ visible: theme === 'tonal' });
     await expect(page.locator('[data-written-config]')).toContainText(`"style": "${style}"`);
     await expect(layers).toHaveCount(1);
     await expect(layers).toHaveAttribute('href', new RegExp('/' + theme + '[.]css$'));
@@ -119,8 +121,8 @@ for (const theme of ['cupertino', 'tonal']) {
       const bar = page.getByRole('group', { name: 'Shortcuts for SO-10480' });
       const add = bar.getByRole('button', { name: 'Add a note' });
       const phone = info.project.use.viewport!.width === 390;
-      await expect(bar).toHaveCSS('position', phone ? 'static' : 'sticky');
       if (theme === 'tonal') {
+        await expect(bar).toHaveCSS('position', phone ? 'static' : 'sticky');
         const wave = progress.locator('[data-part=bar]');
         expect(await wave.evaluate((el) => getComputedStyle(el, '::before').backgroundImage))
           .toContain('radial-gradient');
@@ -134,6 +136,19 @@ for (const theme of ['cupertino', 'tonal']) {
         await expect(bar.locator('[data-part=actions] button').first()).toHaveCSS('width', '48px');
         if (!phone) await expect(bar).toHaveCSS('width', '292px');
       } else {
+        await expect(page.locator('.shop-shortcuts')).toBeHidden();
+        if (phone) {
+          const option = page.locator('.shop-tools .ns-toggle').nth(1);
+          await expect(option).toContainText('Awaiting payment');
+          await expect(option.locator('.ns-toggle-group__count')).toHaveText('118');
+          const stacked = await option.locator('[data-part=label]').evaluate((label) => {
+            const range = document.createRange();
+            range.selectNodeContents(label.firstChild!);
+            const count = label.querySelector('[data-part=count]')!;
+            return count.getBoundingClientRect().top >= range.getBoundingClientRect().bottom - 1;
+          });
+          expect(stacked).toBe(true);
+        }
         const off = page.locator('.ns-switch:not(:checked) + .ns-switch__track');
         const gray = await off.evaluate((el) => {
           const probe = document.createElement('span');
@@ -151,6 +166,7 @@ for (const theme of ['cupertino', 'tonal']) {
       await expect(items).toHaveCount(7);
       await page.getByRole('button', { name: 'Show less', exact: true }).click();
       await expect(items).toHaveCount(4);
+      if (theme !== 'tonal') return;
       for (
         const [label, target] of [
           ['Edit customer email', 'email'],

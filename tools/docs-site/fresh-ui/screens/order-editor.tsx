@@ -4,6 +4,7 @@ import { ActionBar } from '@app/components/ui/action-bar.tsx';
 import { Alert } from '@app/components/ui/alert.tsx';
 import { Avatar } from '@app/components/ui/avatar.tsx';
 import { Button } from '@app/components/ui/button.tsx';
+import { Card } from '@app/components/ui/card.tsx';
 import { DetailLayout } from '@app/components/ui/detail-layout.tsx';
 import { FieldGroup, FormField } from '@app/components/ui/form-field.tsx';
 import { IconButton } from '@app/components/ui/icon-button.tsx';
@@ -13,8 +14,8 @@ import { Progress } from '@app/components/ui/progress.tsx';
 import { Select } from '@app/components/ui/select.tsx';
 import { Switch } from '@app/components/ui/switch.tsx';
 import { Textarea } from '@app/components/ui/textarea.tsx';
-import { ORDER_COUNTS, ORDER_STATUS, ORDERS, type ShopOrder } from './shop.ts';
-import { Person, Widget } from './shell.tsx';
+import { money, ORDER_COUNTS, ORDER_STATUS, ORDERS, type ShopOrder } from './shop.ts';
+import { Widget } from './shell.tsx';
 
 interface Shipping {
   email: string;
@@ -81,6 +82,7 @@ function OrderShortcuts({ id }: { id: string }) {
   const focus = (field: string) => () => document.getElementById(field)?.focus();
   return (
     <ActionBar
+      class='shop-shortcuts'
       label={`Shortcuts for ${id}`}
       main={<IconButton icon={<Icon name='plus' />} label='Add a note' onClick={focus('note')} />}
     >
@@ -144,100 +146,102 @@ export function OrderEditor({ order, reviewPayments }: EditorProps) {
               discard();
             }}
           >
-            <Widget
-              title={`Order ${id}`}
-              icon='package'
-              footer={
-                <>
-                  <span role='status' class='shop-sub'>
-                    {drafts[id] ? 'Unsaved changes' : saved[id] && 'Saved in this preview.'}
-                  </span>
-                  <Button variant='ghost' onClick={discard}>Cancel</Button>
-                  <Button type='submit'>Save changes</Button>
-                </>
-              }
-            >
-              <Person name={customer} detail={city} />
-              <FieldGroup legend='Shipping' class='shop-shipping'>
-                <FormField label='Customer email' name='email' required>
-                  <Input
-                    type='email'
-                    id='email'
-                    required
-                    value={value.email}
-                    onInput={(e) => change({ email: e.currentTarget.value })}
-                  />
-                </FormField>
-                <FormField label='Shipping method' name='method'>
-                  <Select
-                    id='method'
-                    options={[
-                      { value: 'standard', label: 'Standard' },
-                      { value: 'express', label: 'Express' },
-                    ]}
-                    value={value.method}
-                    onChange={(e) => change({ method: e.currentTarget.value })}
-                  />
-                </FormField>
-                <FormField
-                  label='Tracking number'
-                  name='tracking'
-                  helpText='Use the number from the carrier.'
-                >
-                  <Input
-                    id='tracking'
-                    aria-describedby='tracking-description'
-                    value={value.tracking}
-                    onInput={(e) => change({ tracking: e.currentTarget.value })}
-                  />
-                </FormField>
-                <FormField
-                  label='Discount code'
-                  name='discount'
-                  error={expired
-                    ? 'This code expired. Remove it or enter another code.'
-                    : undefined}
-                >
-                  <Input
-                    id='discount'
-                    error={expired}
-                    aria-describedby={expired ? 'discount-error' : undefined}
-                    value={value.discount}
-                    onInput={(e) => change({ discount: e.currentTarget.value })}
-                  />
-                </FormField>
-                <FormField
-                  class='shop-note'
-                  label='Internal note'
-                  name='note'
-                  counter={`${value.note.length} / 500`}
-                >
-                  <Textarea
-                    id='note'
-                    rows={2}
-                    maxLength={500}
-                    aria-describedby='note-counter'
-                    placeholder='Only your team can read this.'
-                    value={value.note}
-                    onInput={(e) => change({ note: e.currentTarget.value })}
-                  />
-                </FormField>
-              </FieldGroup>
-              <FieldGroup legend='Notifications'>
-                <Switch
-                  checked={value.notify}
-                  onChange={(e) => change({ notify: e.currentTarget.checked })}
-                >
-                  Email a shipping confirmation
-                </Switch>
-                <Switch
-                  checked={value.priority}
-                  onChange={(e) => change({ priority: e.currentTarget.checked })}
-                >
-                  Mark as priority
-                </Switch>
-              </FieldGroup>
-            </Widget>
+            <Card class='shop-widget'>
+              <Card.Header>
+                <h2 class='ns-card__title'>Order {id}</h2>
+                <Card.Description>{customer} · {city} · {money(order.total)}</Card.Description>
+              </Card.Header>
+              <Card.Body>
+                <FieldGroup legend='Customer' class='shop-shipping'>
+                  <FormField label='Customer email' name='email' required>
+                    <Input
+                      type='email'
+                      id='email'
+                      required
+                      value={value.email}
+                      onInput={(e) => change({ email: e.currentTarget.value })}
+                    />
+                  </FormField>
+                  <FormField label='Shipping method' name='method'>
+                    <Select
+                      id='method'
+                      options={[
+                        { value: 'standard', label: 'Standard' },
+                        { value: 'express', label: 'Express' },
+                      ]}
+                      value={value.method}
+                      onChange={(e) => change({ method: e.currentTarget.value })}
+                    />
+                  </FormField>
+                </FieldGroup>
+                <FieldGroup legend='Shipping' class='shop-shipping'>
+                  <FormField
+                    label='Tracking number'
+                    name='tracking'
+                    helpText='Use the number from the carrier.'
+                  >
+                    <Input
+                      id='tracking'
+                      aria-describedby='tracking-description'
+                      value={value.tracking}
+                      onInput={(e) => change({ tracking: e.currentTarget.value })}
+                    />
+                  </FormField>
+                  <FormField
+                    label='Discount code'
+                    name='discount'
+                    error={expired
+                      ? 'This code expired. Remove it or enter another code.'
+                      : undefined}
+                  >
+                    <Input
+                      id='discount'
+                      error={expired}
+                      aria-describedby={expired ? 'discount-error' : undefined}
+                      value={value.discount}
+                      onInput={(e) => change({ discount: e.currentTarget.value })}
+                    />
+                  </FormField>
+                  <FormField
+                    class='shop-note'
+                    label='Internal note'
+                    name='note'
+                    counter={`${value.note.length} / 500`}
+                  >
+                    <Textarea
+                      id='note'
+                      rows={2}
+                      maxLength={500}
+                      aria-describedby='note-counter'
+                      placeholder='Only your team can read this.'
+                      value={value.note}
+                      onInput={(e) => change({ note: e.currentTarget.value })}
+                    />
+                  </FormField>
+                </FieldGroup>
+                <FieldGroup legend='Notifications'>
+                  <Switch
+                    checked={value.notify}
+                    onChange={(e) => change({ notify: e.currentTarget.checked })}
+                  >
+                    Email a shipping confirmation
+                  </Switch>
+                  <Switch
+                    checked={value.priority}
+                    onChange={(e) => change({ priority: e.currentTarget.checked })}
+                  >
+                    Mark as priority
+                  </Switch>
+                </FieldGroup>
+              </Card.Body>
+              <Card.Footer class='shop-buttons'>
+                <span role='status' class='shop-sub'>
+                  {drafts[id] ? 'Unsaved changes' : saved[id] && 'Saved in this preview.'}
+                </span>
+                <Button variant='ghost' onClick={discard}>Cancel</Button>
+                <Button type='submit'>Save changes</Button>
+              </Card.Footer>
+            </Card>
           </form>
         </DetailLayout.Main>
         <DetailLayout.Aside>

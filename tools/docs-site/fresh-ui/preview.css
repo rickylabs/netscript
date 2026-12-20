@@ -118,11 +118,9 @@ body:has(.shop-app) { padding: 0; }
 .shop-detail { align-items: start; }
 .shop-editor { display: grid; min-inline-size: 0; gap: var(--ns-space-6); }
 .shop-editor .ns-progress { margin-block-start: var(--ns-space-3); }
-html:has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
-@media (max-width: 40rem), (max-height: 30rem) {
-  .shop-editor > .ns-action-bar { position: static; justify-content: center; }
-  .shop-editor > .ns-action-bar > [data-part='bar'] { flex-basis: auto; }
-}
+/* Tonal repeats the editor's field links in a floating bar. Every field is in the form. */
+html:not([data-component-style='style-tonal']) .shop-shortcuts { display: none; }
+html[data-component-style='style-tonal']:has(.shop-editor) { scroll-padding-block-end: var(--ns-space-24); }
 .shop-shipping { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ns-space-4); }
 .shop-note { grid-column: 1 / -1; }
 .shop-detail form { container-type: inline-size; }

@@ -1,5 +1,4 @@
-/* Only automatic dashboards get the floating panel. Docs, chat, explicit positions and the
-   mobile drawer keep their own geometry. The colours sit behind the panel, inside the page. */
+/* Float only the automatic dashboard sidebar on desktop. */
 .ns-dashboard:where([data-layout='dashboard'][data-sidebar-presentation='auto']):has(> :where(.ns-dashboard__sidebar[data-variant='auto'])) {
   background:
     radial-gradient(ellipse 42% 28% at 42% 92%, color-mix(in srgb, var(--ns-aurora-4) 26%,
