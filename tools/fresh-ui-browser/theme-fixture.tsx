@@ -67,18 +67,22 @@ function Buttons(): JSX.Element {
     <Family id='button'>
       {SIZES.flatMap((size) =>
         TONES.flatMap((variant) => [
-          <Case name={`${size} ${variant} rest`}>
+          <Case key={`${size} ${variant} rest`} name={`${size} ${variant} rest`}>
             <Button size={size} variant={variant}>Refund</Button>
           </Case>,
           ...FORCES.map((force) => (
-            <Case name={`${size} ${variant} ${force}`} force={force}>
+            <Case
+              key={`${size} ${variant} ${force}`}
+              name={`${size} ${variant} ${force}`}
+              force={force}
+            >
               <Button size={size} variant={variant}>Refund</Button>
             </Case>
           )),
-          <Case name={`${size} ${variant} disabled`}>
+          <Case key={`${size} ${variant} disabled`} name={`${size} ${variant} disabled`}>
             <Button size={size} variant={variant} disabled>Refund</Button>
           </Case>,
-          <Case name={`${size} ${variant} loading`}>
+          <Case key={`${size} ${variant} loading`} name={`${size} ${variant} loading`}>
             <Button size={size} variant={variant} loading>Refund</Button>
           </Case>,
         ])
@@ -96,7 +100,7 @@ function Buttons(): JSX.Element {
         <IconButton variant='ghost' label='Copy' icon={<Icon name='copy' />} />
       </Case>
       {FORCES.map((force) => (
-        <Case name={`icon-button ${force}`} force={force}>
+        <Case key={`icon-button ${force}`} name={`icon-button ${force}`} force={force}>
           <IconButton variant='ghost' label='Copy' icon={<Icon name='copy' />} />
         </Case>
       ))}
@@ -104,7 +108,7 @@ function Buttons(): JSX.Element {
         <IconButton variant='ghost' label='Copy' disabled icon={<Icon name='copy' />} />
       </Case>
       {(['primary', 'secondary'] as const).map((variant) => (
-        <Case name={`group ${variant}`}>
+        <Case key={`group ${variant}`} name={`group ${variant}`}>
           <ButtonGroup label='Page'>
             <Button variant={variant}>Copy page</Button>
             <Button variant={variant} size='icon' aria-label='More'>
@@ -164,7 +168,12 @@ function Inputs(): JSX.Element {
         </FormField>
       </Case>
       {([undefined, 'focus'] as const).map((force) => (
-        <Case name={`text ${force ?? 'rest'}`} force={force} width={340}>
+        <Case
+          key={`text ${force ?? 'rest'}`}
+          name={`text ${force ?? 'rest'}`}
+          force={force}
+          width={340}
+        >
           <FormField
             label='What is missing?'
             name={`text-${force}`}
@@ -211,13 +220,17 @@ function Choices(): JSX.Element {
       <Family id='checkbox'>
         {(['off', 'on', 'mixed'] as const).flatMap((value) => [
           ...states.map((force) => (
-            <Case name={`${value} ${force ?? 'rest'}`} force={force}>
+            <Case
+              key={`${value} ${force ?? 'rest'}`}
+              name={`${value} ${force ?? 'rest'}`}
+              force={force}
+            >
               <Checkbox checked={value === 'on'} data-mixed={value === 'mixed'}>
                 Typed client
               </Checkbox>
             </Case>
           )),
-          <Case name={`${value} disabled`}>
+          <Case key={`${value} disabled`} name={`${value} disabled`}>
             <Checkbox disabled checked={value === 'on'} data-mixed={value === 'mixed'}>
               Typed client
             </Checkbox>
@@ -234,6 +247,7 @@ function Choices(): JSX.Element {
         {(['off', 'on'] as const).flatMap((value) =>
           ([...states, 'disabled'] as const).map((state) => (
             <Case
+              key={`${value} ${state ?? 'rest'}`}
               name={`${value} ${state ?? 'rest'}`}
               force={state === 'disabled' ? undefined : state}
             >
@@ -262,11 +276,15 @@ function Choices(): JSX.Element {
       <Family id='switch'>
         {(['off', 'on'] as const).flatMap((value) => [
           ...states.map((force) => (
-            <Case name={`${value} ${force ?? 'rest'}`} force={force}>
+            <Case
+              key={`${value} ${force ?? 'rest'}`}
+              name={`${value} ${force ?? 'rest'}`}
+              force={force}
+            >
               <Switch checked={value === 'on'}>Wrap long lines</Switch>
             </Case>
           )),
-          <Case name={`${value} disabled`}>
+          <Case key={`${value} disabled`} name={`${value} disabled`}>
             <Switch disabled checked={value === 'on'}>Wrap long lines</Switch>
           </Case>,
         ])}
@@ -279,7 +297,7 @@ function TabLists(): JSX.Element {
   return (
     <Family id='tabs'>
       {([undefined, 'hover', 'focus'] as const).map((force) => (
-        <Case name={force ?? 'rest'} force={force}>
+        <Case key={force ?? 'rest'} name={force ?? 'rest'} force={force}>
           <Tabs.Root defaultValue='response'>
             <Tabs.List aria-label='Example'>
               <Tabs.Trigger value='response'>Response</Tabs.Trigger>
