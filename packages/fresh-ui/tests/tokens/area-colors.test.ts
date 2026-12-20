@@ -1,4 +1,4 @@
-import Color from 'npm:colorjs.io@0.5.2';
+import type Color from 'npm:colorjs.io@0.5.2';
 import { assert, assertEquals } from '@std/assert';
 import {
   THEME_AREA_SURFACES,
