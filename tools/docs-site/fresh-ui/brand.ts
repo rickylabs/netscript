@@ -155,7 +155,10 @@ export function applyBrand(
       suggestedErrors: result.suggestedErrors,
       similarErrors: result.similarErrors,
       errorWarning: result.similarErrors &&
-        `The brand and error colors may look alike in ${result.similarErrors.join(' and ')} mode.`,
+        `The brand and error colors may look alike in ${result.similarErrors.join(' and ')} mode.` +
+          (result.suggestedErrors
+            ? ''
+            : ' None of the other error colors improves the result across both modes.'),
       settings: {
         ...(primary && { primary: lightPrimary }),
         ...(primaryDark && { 'primary-dark': darkPrimary }),

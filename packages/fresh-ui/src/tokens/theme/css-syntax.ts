@@ -16,11 +16,13 @@ export const AREA_SELECTOR_SUFFIXES: Readonly<Record<ThemeAreaName, readonly str
     ".ns-dashboard:not([data-sidebar-presentation='top']) > .ns-dashboard__sidebar",
     // SidebarToggle opens only the mobile drawer and closes it on a desktop resize.
     ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar[data-state='open']",
+    // A closing drawer is already inert while it slides out. Desktop navigation is never inert.
+    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar[inert]",
   ],
   topbar: [
     '.ns-dashboard__topbar',
     ".ns-dashboard[data-sidebar-presentation='top']::before",
-    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open'])",
+    ".ns-dashboard[data-sidebar-presentation='top'] > .ns-dashboard__sidebar:not([data-state='open']):not([inert])",
   ],
 };
 

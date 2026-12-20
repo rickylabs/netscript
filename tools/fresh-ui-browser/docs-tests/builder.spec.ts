@@ -751,6 +751,12 @@ test(
     );
     expect((await painted(item, true)).ratio).toBeGreaterThanOrEqual(3);
 
+    if (info.project.name.endsWith('390')) {
+      await page.keyboard.press('Escape');
+      await expect(navigation).toHaveAttribute('inert', '');
+      await expect(navigation).toHaveCSS('background-color', drawer);
+    }
+
     const url = new URL(page.url());
     url.searchParams.set('component', 'components');
     await page.goto(url.href);
