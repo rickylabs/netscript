@@ -20,10 +20,27 @@ Deno.test('a theme code reads and writes without a difference, for every theme a
       }
     }
   }
-  assertEquals(parseThemeCode('ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.icons-sharp'), {
-    theme: 'studio-cloud',
-    settings: { primary: '#0f7a5a', 'primary-dark': '#93c5fd', icons: 'sharp' },
-  });
+  assertEquals(
+    parseThemeCode(
+      'ns2_studio-cloud.primary-0f7a5a.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted.icons-sharp',
+    ),
+    {
+      theme: 'studio-cloud',
+      settings: {
+        primary: '#0f7a5a',
+        'primary-dark': '#93c5fd',
+        gray: 'sand',
+        tint: 'high',
+        ground: 'tinted',
+        icons: 'sharp',
+      },
+    },
+  );
+  for (const hue of ['hue-0', 'hue-7', 'hue-180', 'hue-359']) {
+    const code = `ns2_studio-utility.gray-${hue}`;
+    assertEquals(parseThemeCode(code), { theme: 'studio-utility', settings: { gray: hue } });
+    assertEquals(formatThemeCode(parseThemeCode(code)), code);
+  }
 });
 
 Deno.test('equal choices give equal codes', () => {
@@ -34,6 +51,23 @@ Deno.test('equal choices give equal codes', () => {
     code,
   );
   assertEquals(formatThemeCode({ theme: 'tonal', settings: { icons: 'lucide' } }), 'ns2_tonal');
+  assertEquals(formatThemeCode({ theme: 'tonal', settings: { tint: 'medium' } }), 'ns2_tonal');
+  assertEquals(parseThemeCode('ns2_tonal.tint-medium'), { theme: 'tonal', settings: {} });
+
+  const full =
+    'ns2_studio-utility.primary-c2500a.primary-dark-f59e0b.gray-sand.tint-high.ground-tinted.icons-sharp';
+  assertEquals(
+    formatThemeCode(
+      parseThemeCode(
+        'ns2_studio-utility.icons-sharp.ground-tinted.tint-high.gray-sand.primary-dark-f59e0b.primary-c2500a',
+      ),
+    ),
+    full,
+  );
+  assertEquals(
+    THEME_SETTINGS.map(({ name }) => name),
+    ['primary', 'primary-dark', 'gray', 'tint', 'ground', 'icons'],
+  );
 });
 
 Deno.test('a code that cannot be read names the part and what it can be', () => {
@@ -50,6 +84,17 @@ Deno.test('a code that cannot be read names the part and what it can be', () => 
       ['ns2_studio-cloud.primary', '"primary" has no value. It takes a color with six hex digits'],
       ['ns2_studio-cloud.primary-red', '"red" is not a value of "primary". It takes a color'],
       ['ns2_studio-cloud.primary-dark-fff', '"fff" is not a value of "primary-dark"'],
+      [
+        'ns2_studio-cloud.gray-blue',
+        '"blue" is not a value of "gray". It takes one of neutral, slate, zinc, stone, sand, mauve, olive, mist, rose, or hue-0 to hue-359.',
+      ],
+      ['ns2_studio-cloud.gray-hue-360', '"hue-360" is not a value of "gray". It takes one of '],
+      ['ns2_studio-cloud.gray-hue-007', '"hue-007" is not a value of "gray". It takes one of '],
+      ['ns2_studio-cloud.gray-hue--1', '"hue--1" is not a value of "gray". It takes one of '],
+      ['ns2_studio-cloud.gray-hue-', '"hue-" is not a value of "gray". It takes one of '],
+      ['ns2_studio-cloud.gray', '"gray" has no value. It takes one of neutral, '],
+      ['ns2_studio-cloud.tint-strong', '"strong" is not a value of "tint". It takes one of low, medium, high.'],
+      ['ns2_studio-cloud.ground-dark', '"dark" is not a value of "ground". It takes one of white, soft, tinted, paper, deep.'],
       ['ns2_studio-cloud.icons-round', 'It takes one of lucide, sharp, geometric, minimal.'],
       ['ns2_studio-cloud.icons-sharp.icons-minimal', '"icons" is in the code twice'],
       [`ns2_${'x'.repeat(THEME_CODE_MAX_LENGTH)}`, 'at most 1200 characters'],

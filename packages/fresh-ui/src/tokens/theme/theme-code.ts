@@ -8,6 +8,11 @@
  * @module
  */
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
+import {
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+} from './theme-contract.ts';
 
 /** First characters of a theme code. */
 export const THEME_CODE_PREFIX = 'ns2_';
@@ -21,6 +26,12 @@ export interface ThemeSettings {
   readonly primary?: string;
   /** Brand color in dark mode, as a hex code with six digits. */
   readonly 'primary-dark'?: string;
+  /** Gray family (`neutral`, `slate`, `zinc`, `stone`, `sand`, `mauve`, `olive`, `mist`, `rose`) or an OKLCH hue (`hue-0` to `hue-359`). */
+  readonly gray?: string;
+  /** Strength of the gray tint (`low`, `medium`, or `high`). `medium` is omitted from codes. */
+  readonly tint?: string;
+  /** Page and card lightness relation (`white`, `soft`, `tinted`, `paper`, or `deep`). */
+  readonly ground?: string;
   /** Icon set. */
   readonly icons?: string;
 }
@@ -42,13 +53,27 @@ export interface ThemeSettingRule {
   readonly name: ThemeSettingName;
   /** The values to choose from. A setting without values takes a color. */
   readonly values?: readonly string[];
+  /** Additional value pattern accepted beside {@link values}. */
+  readonly pattern?: RegExp;
+  /** Plain-English description of the additional values accepted by {@link pattern}. */
+  readonly patternHint?: string;
   /** The value of every theme. A code does not write it. */
   readonly initial?: string;
 }
 
+/** Integer OKLCH hue from `hue-0` to `hue-359`, without leading zeros or signs. */
+const GRAY_HUE_PATTERN = /^hue-(?:0|[1-9]\d?|[12]\d\d|3[0-5]\d)$/;
+
 const RULES: Readonly<Record<ThemeSettingName, Omit<ThemeSettingRule, 'name'>>> = {
   primary: {},
   'primary-dark': {},
+  gray: {
+    values: THEME_GRAY_NAMES,
+    pattern: GRAY_HUE_PATTERN,
+    patternHint: 'hue-0 to hue-359',
+  },
+  tint: { values: THEME_TINT_LEVELS, initial: 'medium' },
+  ground: { values: THEME_GROUND_PRESETS },
   icons: { values: ['lucide', 'sharp', 'geometric', 'minimal'], initial: 'lucide' },
 };
 
@@ -69,12 +94,17 @@ function ruleOf(part: string): ThemeSettingRule | undefined {
     .sort((a, b) => b.name.length - a.name.length)[0];
 }
 
-function expected({ values }: ThemeSettingRule): string {
+function expected({ values, patternHint }: ThemeSettingRule): string {
+  if (values && patternHint) return `one of ${values.join(', ')}, or ${patternHint}`;
   return values ? `one of ${values.join(', ')}` : 'a color with six hex digits, for example 0f7a5a';
 }
 
 function readValue(rule: ThemeSettingRule, value: string): string {
-  if (rule.values ? rule.values.includes(value) : /^[0-9a-f]{6}$/.test(value)) {
+  if (
+    rule.values
+      ? rule.values.includes(value) || Boolean(rule.pattern?.test(value))
+      : /^[0-9a-f]{6}$/.test(value)
+  ) {
     return rule.values ? value : `#${value}`;
   }
   throw new ThemeCodeError(

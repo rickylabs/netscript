@@ -7,6 +7,34 @@ export const BRAND_RADIUS_PRESETS = ['sharp', 'default', 'soft'] as const;
 /** Named corner-radius scale accepted by `netscript ui:theme --radius`. */
 export type BrandRadiusPreset = typeof BRAND_RADIUS_PRESETS[number];
 
+/** Named neutral gray families accepted by `generateBrandTheme` and `ui:theme --gray`. */
+export const THEME_GRAY_NAMES = [
+  'neutral',
+  'slate',
+  'zinc',
+  'stone',
+  'sand',
+  'mauve',
+  'olive',
+  'mist',
+  'rose',
+] as const;
+
+/** Named neutral gray family. */
+export type ThemeGrayName = typeof THEME_GRAY_NAMES[number];
+
+/** Supported tint strengths for neutral surfaces and borders. */
+export const THEME_TINT_LEVELS = ['low', 'medium', 'high'] as const;
+
+/** Tint strength accepted by `generateBrandTheme` and `ui:theme --tint`. */
+export type ThemeTintLevel = typeof THEME_TINT_LEVELS[number];
+
+/** Supported page-and-card lightness relations. */
+export const THEME_GROUND_PRESETS = ['white', 'soft', 'tinted', 'paper', 'deep'] as const;
+
+/** Ground relation accepted by `generateBrandTheme` and `ui:theme --ground`. */
+export type ThemeGroundPreset = typeof THEME_GROUND_PRESETS[number];
+
 /** Delimiter opening the brand-knob override section in `assets/tokens.css`. */
 export const BRAND_THEME_START_MARKER = '/* netscript:brand-theme:start */';
 
@@ -100,6 +128,12 @@ export interface BrandThemeInput {
   readonly primary?: string;
   /** Optional brand color for the dark scheme. Without it, dark mode keeps `primary` if it shows. */
   readonly primaryDark?: string;
+  /** Optional neutral gray family (`neutral`, `slate`, …, `rose`) or OKLCH hue (`hue-0` to `hue-359`). */
+  readonly gray?: string;
+  /** Optional tint strength (`low`, `medium`, or `high`). `medium` is the initial value. */
+  readonly tint?: ThemeTintLevel;
+  /** Optional page-and-card lightness relation (`white`, `soft`, `tinted`, `paper`, or `deep`). */
+  readonly ground?: ThemeGroundPreset;
   /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
   readonly radius?: BrandRadiusPreset;
   /** Optional sans-serif brand font family or CSS font stack. */
@@ -138,6 +172,12 @@ export interface BrandThemeResult {
   readonly lightPrimaryFg?: string;
   /** Resolved Dark-mode primary foreground in sRGB hex, when `--primary` or `--primary-dark` was provided. */
   readonly darkPrimaryFg?: string;
+  /** Applied gray family or `hue-N`, when `--gray` was provided. */
+  readonly gray?: string;
+  /** Applied tint strength, when `--tint` was provided. */
+  readonly tint?: ThemeTintLevel;
+  /** Applied ground relation, when `--ground` was provided. */
+  readonly ground?: ThemeGroundPreset;
   /** Applied radius preset, when `--radius` was provided. */
   readonly radius?: BrandRadiusPreset;
   /** Normalized sans-serif font stack, when `--font` was provided. */

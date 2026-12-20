@@ -30,7 +30,16 @@ export {
   type McpUiStyleVariables,
 } from './src/tokens/guest/mcp-ui-style-keys.ts';
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
-export { BRAND_RADIUS_PRESETS, type BrandRadiusPreset } from './src/tokens/theme/theme-contract.ts';
+export {
+  BRAND_RADIUS_PRESETS,
+  type BrandRadiusPreset,
+  THEME_GRAY_NAMES,
+  THEME_GROUND_PRESETS,
+  THEME_TINT_LEVELS,
+  type ThemeGrayName,
+  type ThemeGroundPreset,
+  type ThemeTintLevel,
+} from './src/tokens/theme/theme-contract.ts';
 export {
   formatThemeCode,
   parseThemeCode,
