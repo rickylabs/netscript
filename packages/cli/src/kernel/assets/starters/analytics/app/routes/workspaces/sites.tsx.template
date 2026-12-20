@@ -1,4 +1,5 @@
 /** The sites of a workspace with their figures. */
+import { Ranking } from '@netscript/charts/ranking';
 import { Button, EmptyState, PageHeader, ResponsiveTable } from '@app/components/ui/mod.ts';
 import { changeOf } from '@app/lib/figures.ts';
 import { localeOf } from '@app/lib/format.ts';
@@ -45,6 +46,25 @@ function SitesView({ workspace, sites, figures, locale }: SitesProps) {
           : 'The figures are not available. Try again in a moment.'}
         actions={add}
       />
+      {known && sites.length > 1 && (
+        <div class='report-panel'>
+          <Ranking
+            title='Page views by site'
+            data={sites.map((site) => {
+              const views = known.data.find((row) => row.siteId === site.id)?.pageViews;
+              return { site, views: views?.value ?? 0, before: views?.before ?? 0 };
+            }).sort((a, b) => b.views - a.views).slice(0, 10)}
+            description={sites.length > 10 ? 'Ten busiest sites' : undefined}
+            name={(row) => row.site.domain}
+            href={(row) => siteAddress(workspace, row.site)}
+            value='views'
+            before='before'
+            labels={['Previous period', 'Page views']}
+            form='range'
+            locale={locale}
+          />
+        </div>
+      )}
       <ResponsiveTable
         caption='Sites'
         captionHidden

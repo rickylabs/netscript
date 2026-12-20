@@ -103,6 +103,10 @@ export function starterConfiguration(
 ): string {
   const config = JSON.parse(source);
   Object.assign(config.imports, { '@std/assert': 'jsr:@std/assert@^1' }, imports);
+  // Local projects resolve the workspace package, including its chart subpaths.
+  if (options.importMode !== 'local') {
+    config.imports['@netscript/charts'] = netscriptJsrSpecifier('charts');
+  }
   config.tasks.setup = 'deno run -A --unstable-kv starter/setup.ts';
   config.tasks.netscript = options.importMode === 'local'
     ? 'deno run -A packages/cli/bin/netscript-dev.ts'

@@ -1,4 +1,5 @@
 /** What staff should look at, with links to the pages where they can act. */
+import { Icon } from '@netscript/fresh-ui/primitives';
 import { EmptyState, Item } from '@app/components/ui/mod.ts';
 import type { AttentionItem } from '@app/lib/report-texts.ts';
 import { appRoutes } from '@app/router.ts';
@@ -11,11 +12,26 @@ function addressOf(target: AttentionItem['target']): string | undefined {
     : appRoutes.editProduct.href({ path: { id: String(target.product) } });
 }
 
+export function OrderQueue({ items }: { items: readonly AttentionItem[] }) {
+  if (!items.length) return null;
+  return (
+    <nav class='sales-queue' aria-label='Open orders'>
+      {items.map(({ id, title, target, detail }) => (
+        <a key={id} href={addressOf(target)}>
+          <strong>{title}</strong>
+          <span>{detail}</span>
+          <Icon name='arrow-right' />
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 export function NeedsAttention({ items }: { items: readonly AttentionItem[] }) {
   if (items.length === 0) {
     return (
-      <EmptyState class='workspace-empty' heading='Nothing to do'>
-        <p>The shop has no open orders, no variants with low stock and no stopped checkouts.</p>
+      <EmptyState class='workspace-empty' heading='Stock and checkouts are up to date'>
+        <p>No variants have low stock and no checkouts have stopped.</p>
       </EmptyState>
     );
   }

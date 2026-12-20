@@ -1,0 +1,58 @@
+/* Keep the chart, its controls and its accessible table together at every width. */
+.report-panels {
+  display: grid;
+  gap: var(--ns-space-5);
+  grid-template-columns: minmax(0, 1.85fr) minmax(18rem, 1fr);
+}
+.report-panel {
+  min-width: 0;
+  padding: clamp(var(--ns-space-4), 2vw, var(--ns-space-6));
+  border: 1px solid var(--ns-border);
+  border-radius: var(--ns-radius-xl);
+  background: var(--ns-card);
+  color: var(--ns-card-fg);
+  --ns-chart-height: clamp(10rem, 17vw, 14rem);
+  --ns-chart-title: max(var(--ns-text-body), 0.9375rem);
+  --ns-chart-figure: 1.375rem;
+  --ns-chart-1: var(--ns-primary);
+}
+/* A button in the actions slot also has a label. Keep it in the flow of the button. */
+.report-panel [data-scope='button'][data-part='label'] {
+  position: static;
+  translate: none;
+}
+.report-panel > [data-scope='facts'] {
+  margin-top: var(--ns-space-4);
+}
+.report-panel > details {
+  margin-top: var(--ns-space-4);
+  border-top: 1px solid var(--ns-border);
+}
+.report-panel > details > summary {
+  cursor: pointer;
+  padding-block: var(--ns-space-3);
+  font-size: var(--ns-text-small);
+}
+.report-panel > details:not([open]) > summary {
+  padding-bottom: 0;
+}
+.report-panel > details .workspace-section {
+  border-top: 0;
+}
+@media (width <= 62rem) {
+  .report-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.workspace-brand .workspace-mark {
+  background: var(--ns-primary);
+  color: var(--ns-primary-fg);
+  border-radius: var(--ns-radius-md);
+  font-weight: var(--ns-weight-strong);
+}
+.workspace-stats [data-part='delta'] {
+  padding: 0.125em 0.5em;
+  border-radius: var(--ns-radius-full);
+  background: color-mix(in oklab, currentColor 9%, transparent);
+}

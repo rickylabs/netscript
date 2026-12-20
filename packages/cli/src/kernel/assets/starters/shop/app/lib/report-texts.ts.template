@@ -22,7 +22,7 @@ export function reportFigures(report: SalesReport, locale?: string): Figure[] {
   return [
     figure('Revenue', report.revenue, { ...texts, show: money }),
     figure('Orders', report.orders, { ...texts, show: (value) => number.format(value) }),
-    figure('Average order', report.averageOrder, { ...texts, show: money }),
+    figure('Average paid order', report.averageOrder, { ...texts, show: money }),
     figure('Refund rate', report.refundRate, {
       ...texts,
       show: (value) => percent.format(value),

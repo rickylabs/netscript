@@ -325,6 +325,9 @@ export async function probeAssistant(appHost: string, appName: string): Promise<
   await probeNotes(visitor, base);
   await probeTask(visitor, base);
   const usage = await read(visitor, '/usage?days=7');
+  for (const kind of ['axes', 'goal', 'ranking']) {
+    assert(usage.includes(`data-chart="${kind}"`), `The usage report did not render ${kind}`);
+  }
   assert(usage.includes('of 200,000 tokens used'), 'The report does not show the daily limit');
   if (Deno.env.get('ASSISTANT_BROWSER') === '1') {
     const script = new URL('../../../../../../tests/assistant/browser.mjs', import.meta.url);

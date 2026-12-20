@@ -43,7 +43,7 @@ Deno.test('the figures of a report say what changed', async () => {
     [
       ['Revenue', '$110.00', '+10%', 'from $100.00'],
       ['Orders', '9', '-25%', 'from 12'],
-      ['Average order', '$12.50', undefined, 'None in the 30 days before'],
+      ['Average paid order', '$12.50', undefined, 'None in the 30 days before'],
       ['Refund rate', '9.1%', '+4.7 points', 'from 4.4%'],
     ],
   );
@@ -135,4 +135,36 @@ Deno.test('the list of things to do names the number and the place', async () =>
     stoppedCheckouts: { checkouts: 0, days: 7 },
   };
   assertEquals(attentionItems(quiet, 'en'), []);
+});
+
+Deno.test('the sales chart groups comparable days and converts each currency once', async () => {
+  await using shop = await renderApp(['lib/sales-series.ts']);
+  const { salesSeries } = await shop.load<{
+    salesSeries(report: object, measure: string): {
+      size: number;
+      values: { date: Date; current: number; previous: number }[];
+      mix: { category: string; amount: number }[];
+    };
+  }>('apps/web/lib/sales-series.ts');
+  const daily = Array.from({ length: 90 }, (_, i) => ({
+    day: new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10),
+    revenue: 101 + i,
+    revenueBefore: 301,
+    orders: 2,
+    ordersBefore: 1,
+  }));
+  const report = { currency: 'USD', daily, categories: [{ category: 'Lamps', revenue: 1299 }] };
+  const { values, mix } = salesSeries(report, 'Revenue');
+  assertEquals(values.length, 18);
+  assertEquals(values[0], { date: new Date(daily[0].day), current: 5.15, previous: 15.05 });
+  assertEquals(values.at(-1)?.current, 9.4);
+  assertEquals(mix, [{ category: 'Lamps', amount: 12.99 }]);
+  assertEquals(salesSeries(report, 'Orders').values[0], {
+    date: new Date(daily[0].day),
+    current: 10,
+    previous: 5,
+  });
+  const week = { ...report, daily: daily.slice(0, 7) };
+  assertEquals(salesSeries({ ...week, currency: 'JPY' }, 'Revenue').values[0].current, 101);
+  assertEquals(salesSeries({ ...week, currency: 'KWD' }, 'Revenue').values[0].current, 0.101);
 });

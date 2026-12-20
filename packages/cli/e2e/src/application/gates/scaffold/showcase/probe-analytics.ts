@@ -25,9 +25,21 @@ async function probeReports(staff: Visitor): Promise<void> {
     for (const text of ['Visitors', 'Bounce rate', 'Sources', 'Countries', 'Browsers']) {
       assert(report.includes(text), `The report of ${days} days does not show "${text}"`);
     }
+    for (const kind of ['axes', 'share', 'ranking']) {
+      assert(
+        report.includes(`data-chart="${kind}"`),
+        `The ${days}-day report did not render ${kind}`,
+      );
+    }
     assert(!report.includes('not available'), `The report of ${days} days is not available`);
   }
   assert((await staff.html(site)).includes('/pricing'), 'The report does not show its pages');
+
+  const live = await staff.html(`${site}/live`);
+  assert(
+    live.includes('data-chart="axes"') && live.includes('data-form="bars"'),
+    'The live report did not render per-minute bars',
+  );
 
   const other = /href="\/workspaces\/harbor-studio\/sites\/(\d+)"/.exec(
     await staff.html('/workspaces/harbor-studio'),
@@ -43,7 +55,9 @@ async function probeReports(staff: Visitor): Promise<void> {
   const list = await staff.html(funnels);
   const funnel = new RegExp(`href="(${funnels}/\\d+)"`).exec(list)?.[1];
   assert(funnel && !list.includes('Add funnel'), 'A member does not see the list of funnels');
-  const report = textOf(await staff.html(`${funnel}?days=90`));
+  const page = await staff.html(`${funnel}?days=90`);
+  assert(page.includes('data-chart="funnel"'), 'The conversion chart did not render');
+  const report = textOf(page);
   assert(/Home \/ \d+ 100%/.test(report), `The sample funnel has no visits: ${report}`);
   for (const page of [`${funnels}/new`, `${funnel}/edit`]) {
     assert(await redirectOf(staff, page) === funnels, `A member opened ${page}`);

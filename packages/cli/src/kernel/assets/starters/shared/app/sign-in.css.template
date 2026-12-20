@@ -77,7 +77,9 @@
 }
 .signed-in {
   display: grid;
-  gap: var(--ns-space-3);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ns-space-1) var(--ns-space-3);
 }
 .signed-in > div {
   display: grid;
@@ -93,9 +95,11 @@
 .signed-in strong {
   font-weight: var(--ns-weight-strong);
 }
-.signed-in span {
+.signed-in > div > span {
   color: var(--ns-muted-fg);
 }
 .signed-in form {
-  margin: 0;
+  grid-column: 2;
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--ns-space-2));
 }

@@ -1,0 +1,58 @@
+/** Compare the same hours or days in UTC. Future hours are gaps, not zeroes. */
+import { ChartScope } from '@netscript/charts';
+import { OverTime } from '@netscript/charts/over-time';
+import { Share } from '@netscript/charts/share';
+import { useState } from 'preact/hooks';
+import { DEVICES } from '@app/lib/report-texts.ts';
+import type { OverviewReport } from '../../../contracts/versions/v1/analytics.contract.ts';
+import { MeasurePicker } from '../routes/(_components)/measure-picker.tsx';
+
+const measures = ['Visitors', 'Views', 'Visits'] as const;
+const columns = { Visitors: 'dailyVisitors', Views: 'pageViews', Visits: 'visits' } as const;
+type Props = Pick<OverviewReport, 'series' | 'granularity' | 'devices' | 'to'> & { locale?: string };
+
+export default function TrafficCharts({ series, granularity, devices, to, locale }: Props) {
+  const [measure, setMeasure] = useState<typeof measures[number]>('Visitors');
+  const hour = granularity === 'hour';
+  const field = columns[measure];
+  const end = Date.parse(to);
+  const data = series.map((row) => {
+    const date = new Date(row.bucket);
+    return {
+      date,
+      current: date.getTime() >= end ? null : row[field],
+      previous: date.getTime() >= end ? null : row[`${field}Before`],
+    };
+  });
+  return (
+    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'dashed', curve: 'straight', readout: 'cross' }}>
+      <div class='report-panels'>
+        <div class='report-panel'>
+          <OverTime
+            title={hour ? 'Traffic by hour' : 'Traffic by day'}
+            actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
+            data={data}
+            x='date'
+            y='current'
+            label={measure === 'Views' ? 'Page views' : measure}
+            before={{ y: 'previous', label: hour ? 'Yesterday' : 'Previous period' }}
+            form={measure === 'Views' ? 'bars' : 'area'}
+            status={data.some(({ current, previous }) => current || previous) ? 'ready' : 'empty'}
+            message='No traffic in either period.'
+          />
+        </div>
+        <div class='report-panel'>
+          <Share
+            title='Visits by device'
+            data={devices.filter((row) => row.visits > 0)}
+            name={(row) => DEVICES[row.device]}
+            value='visits'
+            unit='visits'
+            form='ring'
+            message='No visits in this period.'
+          />
+        </div>
+      </div>
+    </ChartScope>
+  );
+}

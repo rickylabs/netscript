@@ -1,0 +1,79 @@
+/** Counts come from recorded answers. A model can return an answer without reporting tokens. */
+import { ChartScope } from '@netscript/charts';
+import { Goal } from '@netscript/charts/goal';
+import { OverTime } from '@netscript/charts/over-time';
+import { Ranking } from '@netscript/charts/ranking';
+import { useState } from 'preact/hooks';
+import { Facts } from '@app/components/ui/facts.tsx';
+import type { UsageReport } from '../../../contracts/versions/v1/assistant.contract.ts';
+import { MeasurePicker } from '../routes/(_components)/measure-picker.tsx';
+
+const measures = ['Tokens', 'Answers'] as const;
+type Props = Pick<UsageReport, 'byDay' | 'today'> & {
+  models: (UsageReport['byModel'][number] & { name: string })[];
+  locale?: string;
+};
+
+export default function UsageCharts({ byDay, today, models, locale }: Props) {
+  const [measure, setMeasure] = useState<typeof measures[number]>('Tokens');
+  const tokens = measure === 'Tokens';
+  const count = new Intl.NumberFormat(locale);
+  const days = byDay.map((row) => ({ ...row, date: new Date(row.day) }));
+  const key = tokens ? 'totalTokens' : 'turns';
+  const latest = byDay.at(-1);
+  const used = `${count.format(today.used)} of ${count.format(today.limit)} tokens used`;
+  return (
+    <ChartScope locale={locale} timeZone='UTC' settings={{ grid: 'dots', readout: 'dark' }}>
+      <div class='report-panels'>
+        <div class='report-panel'>
+          <OverTime
+            title={tokens ? 'Daily tokens' : 'Daily answers'}
+            actions={<MeasurePicker options={measures} value={measure} onPick={setMeasure} />}
+            data={days}
+            x='date'
+            y={key}
+            label={measure}
+            form={tokens ? 'stack' : 'area'}
+            parts={tokens ? [{ y: 'tokensIn', label: 'Sent' }, { y: 'tokensOut', label: 'Received' }] : undefined}
+            status={days.some((day) => day[key]) ? 'ready' : 'empty'}
+            message={tokens ? 'No tokens recorded in this period.' : 'No answers in this period.'}
+          />
+        </div>
+        <div class='report-panel'>
+          {today.limit > 0
+            ? (
+              <Goal
+                title='Today’s token budget'
+                description={used}
+                value={today.used}
+                goal={today.limit}
+                form='bar'
+                figure={count.format(today.remaining)}
+                note='tokens left'
+                footer='The daily limit resets at midnight UTC.'
+              />
+            )
+            : <p>{used}. No tokens available today.</p>}
+          {latest && (
+            <Facts aria-label='Today’s usage'>
+              <Facts.Row label='Answers'>{count.format(latest.turns)}</Facts.Row>
+              <Facts.Row label='Tokens sent'>{count.format(latest.tokensIn)}</Facts.Row>
+              <Facts.Row label='Tokens received'>{count.format(latest.tokensOut)}</Facts.Row>
+            </Facts>
+          )}
+        </div>
+      </div>
+      {models.length > 0 && (
+        <div class='report-panel'>
+          <Ranking
+            title={tokens ? 'Tokens by model' : 'Answers by model'}
+            data={models.toSorted((a, b) => b[key] - a[key])}
+            name='name'
+            value={key}
+            form='bars'
+          />
+        </div>
+      )}
+    </ChartScope>
+  );
+}
