@@ -396,6 +396,13 @@ test('the preview shows the desktop layout, and the command stays free', async (
       new Set(cards.map((card) => card.getBoundingClientRect().top)).size
     ),
   ).toBe(1);
+  await pick(page, 'theme', 'studio-atelier');
+  await expect(preview(page)).toHaveAttribute('data-preset', 'studio-atelier');
+  await expect.poll(() =>
+    metrics.evaluateAll((cards) =>
+      new Set(cards.map((card) => card.getBoundingClientRect().top)).size
+    )
+  ).toBe(1);
   const [drawn, box] = [(await frame.boundingBox())!, (await view.boundingBox())!];
   expect(Math.abs(drawn.width - box.width)).toBeLessThanOrEqual(3);
   expect(Math.abs(drawn.height - box.height)).toBeLessThanOrEqual(3);

@@ -986,7 +986,7 @@ export function builderPage(
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: previewAssets('builder') +
-      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Start with a theme. Change its colors, type and shape, then copy the command or download the JSON.</p></div>' +
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Choose a theme, edit its colors, type and shape, then copy the command or download JSON.</p></div>' +
       `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__view">${stage}</div>${
         commandSection(cli, preset)
       }<div class="ns-builder__bar"><p role="status" class="ns-builder__status" data-builder-status data-failed="The builder could not start. Reload this page to try again." data-no-copy="The browser does not allow copying here. The text is selected." data-no-color="The color could not be checked, so the preview does not show it. Reload this page to try again." data-no-code="The code for this choice did not load, so the earlier look is back. Reload this page to try again."></p><a class="ns-button" href="#ns-settings">${

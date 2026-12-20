@@ -836,7 +836,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
       control.disabled = locked;
     }
   };
-  const open = async (input: string | File): Promise<void> => {
+  const open = async (input: string | File, fromLink = false): Promise<void> => {
     // A code can need a module. A choice made while it loads would be lost.
     lockAll(true);
     try {
@@ -851,6 +851,8 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
     // A change that the reader made in the meantime has its own message.
     if (id !== renders) return;
     showCodeError('');
+    // Navigation already announces the new settings. Keep the preview clear of the import notice.
+    if (fromLink && pairs.dataset.state !== 'unavailable') return say('');
     say(
       (jsonLink ? 'Theme opened.' : 'Theme code opened.') +
         (pairs.dataset.state === 'unavailable' ? ` ${status.dataset.noColor}` : ''),
@@ -871,7 +873,7 @@ async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<voi
   globalThis.addEventListener('hashchange', () => {
     const hash = location.hash;
     if (hash.startsWith('#theme=')) {
-      opening = opening.then(() => open(hash)).catch(fail);
+      opening = opening.then(() => open(hash, true)).catch(fail);
     } else if (previewFragment && /^#ns-(?:settings|preview|command|group-[a-z-]+)$/.test(hash)) {
       // An in-page jump has scrolled the page. Keep the theme when copying or reloading the link.
       globalThis.history.replaceState(null, '', previewFragment);

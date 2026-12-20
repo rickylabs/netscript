@@ -85,6 +85,7 @@
 /* An open group shows what is changed or locked in its rows. */
 .ns-group__count { flex: none; font-size: var(--ns-text-sm); }
 [open] > summary > .ns-group__count { display: none; }
+.ns-group[open] > summary > .ns-group__values { white-space: normal; overflow-wrap: anywhere; padding-block: var(--ns-space-2); }
 .ns-group__body { padding-bottom: var(--ns-space-4); }
 .ns-set { position: relative; }
 .ns-row { border-bottom: 1px solid var(--ns-border-subtle); }
@@ -300,11 +301,11 @@ input[name="errors"]:checked + .ns-sample-color { background: var(--error-choice
   .ns-theme-card:has(input:checked), .ns-theme-more[data-selected] { border-color: var(--ns-fg); box-shadow: -3px 3px var(--ns-fg); }
   .ns-theme-card__name { white-space: normal; overflow-wrap: anywhere; }
 }
-/* Show a full desktop dashboard in the window. The tangent divides two lengths into the scale. */
+/* 1344 px fits the four metrics even with the spacing of Studio Atelier. The tangent divides two lengths into the scale. */
 .ns-builder__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ns-space-2) var(--ns-space-3); margin-bottom: var(--ns-space-3); }
 .ns-builder__toolbar > .ns-copy { margin-inline-start: auto; }
 .ns-builder__window { container-type: size; height: clamp(424px, min(40vw, 100dvh - var(--docs-topbar-height) - 206px), 800px); overflow: hidden; border: 1px solid var(--ns-border); background: var(--ns-surface); }
-.ns-builder__frame { --scale: min(0.8333, tan(atan2(100cqw, 1280px))); display: block; width: max(1280px, 120cqw); height: calc(100cqh / var(--scale)); border: 0; background: var(--ns-bg); transform-origin: 0 0; scale: var(--scale); }
+.ns-builder__frame { --desktop: 1344px; --scale: min(0.8333, tan(atan2(100cqw, var(--desktop)))); display: block; width: max(var(--desktop), 120cqw); height: calc(100cqh / var(--scale)); border: 0; background: var(--ns-bg); transform-origin: 0 0; scale: var(--scale); }
 .ns-builder[data-width='phone'] .ns-builder__frame { width: min(390px, 100cqw); height: 100cqh; margin-inline: auto; border-inline: 1px solid var(--ns-border); scale: 1; }
 
 /* Common settings stay next to the preview, including when their full group is closed. */
