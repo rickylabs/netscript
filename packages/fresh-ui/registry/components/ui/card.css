@@ -150,7 +150,7 @@
 .ns-card[data-variant='rule'] > .ns-card__header {
   border-block-end: 0;
 }
-.ns-card[data-variant='rule'] > .ns-card__header + .ns-card__body {
+:where(:root[data-theme]:not([data-theme='ns-one']):not([data-theme='light']):not([data-theme='dark'])) .ns-card[data-variant='rule'] > .ns-card__header + .ns-card__body {
   border-block-start: 0;
   padding-block-start: 0;
 }

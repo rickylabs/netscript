@@ -150,13 +150,14 @@ test('data-grid/rows-show-their-state-in-every-theme', async ({ page }) => {
 test('data-grid/a-theme-without-a-hover-color', async ({ page }) => {
   await setTheme(page, 'studio/ledger', {
     '--ns-table-hover': '#00000000',
-    '--ns-hover': 'rgb(7, 8, 9)',
+    '--ns-state-hover-opacity': '12',
+    '--ns-fg': 'rgb(0, 0, 0)',
     '--ns-table-zebra': 'rgb(4, 5, 6)',
   });
   const rows = page.getByRole('table', { name: 'Latest orders' }).locator('tbody tr');
   // The first row opens an order, the second one only shows it.
   await rows.first().hover();
-  await expect(rows.first()).toHaveCSS('background-image', /rgb\(7, 8, 9\)/);
+  await expect(rows.first()).toHaveCSS('background-image', /0 0 0 \/ 0\.12\)/);
   await rows.nth(1).hover();
   await expect(rows.nth(1)).toHaveCSS('background-image', /rgba\(0, 0, 0, 0\)\), none$/);
   await expect(rows.nth(1)).toHaveCSS('background-color', 'rgb(4, 5, 6)');

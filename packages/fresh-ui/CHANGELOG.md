@@ -12,11 +12,13 @@
   go from edge to edge.
 - `Tabs` has a style in every theme, also in NS One. It had one in Studio Utility only.
 - `ToggleGroup`: in a narrow place a joined row scrolls sideways, separate buttons wrap, and a count
-  stays beside its label. The count of an idle choice has enough contrast to read.
+  stays beside its label. The count of an idle choice has enough contrast to read. The items of a
+  vertical group have one width and start on one line.
 - `DataGrid`: the header of a number column stands above its numbers. The header cell has the
   `data-variant` of its column. A row that opens something shows hover in every theme.
 - `ResponsiveTable`: `layout='row'` keeps the columns at every width, for a short list such as a
-  ranking. Without it, the rows turn into cards with labels in a narrow place, as before.
+  ranking. Without it, the rows turn into cards with labels in a narrow place, as before. The table
+  of the A2UI builder takes `layout` with the same values. Its value `stacked` had no effect.
 - Rows and chosen tabs stay visible with forced colors, and the lines between rows are printed.
 - The title of a card without a description stands in the middle of its action.
 - Liquid and macOS 27: the window has another ground than its cards and its sidebar. The cards were

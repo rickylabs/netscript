@@ -366,8 +366,10 @@
     }
 
     & .ns-data-grid__row > :not(:last-child) {
-      margin-inline-end: calc(-1 * var(--ns-inline-gap));
-      padding-inline-end: calc(var(--ns-space-2) + var(--ns-inline-gap));
+      /* Zero without a line, so the box of the cell stays in its column. */
+      --ns-table-cell-reach: min(var(--ns-inline-gap, var(--ns-space-3)), var(--ns-table-cell-rule-width) * 99);
+      margin-inline-end: calc(-1 * var(--ns-table-cell-reach));
+      padding-inline-end: calc(var(--ns-space-2) + var(--ns-table-cell-reach));
       border-inline-end: var(--ns-table-cell-rule-width) solid var(--ns-table-cell-rule);
     }
   }
@@ -382,14 +384,16 @@
   background: var(--ns-studio-table-bg);
 }
 
-/* These themes have no hover color for a row. A row that can be opened takes the common one. */
-:root:where([data-theme='studio'][data-flavor]:not([data-flavor='utility'], [data-flavor='cloud'])) .ns-data-grid__row[data-interactive='true'] {
-  --ns-table-hover: var(--ns-hover);
+/* The hover color of these themes is also the ground of some rows. A row that can be opened gets a
+   tint that shows on every ground. */
+:root:where([data-theme='liquid'], [data-theme='macos-27'], [data-theme='studio'][data-flavor]:not([data-flavor='utility'], [data-flavor='cloud'])) .ns-data-grid__row[data-interactive='true'] {
+  --ns-table-hover: color-mix(in srgb, var(--ns-fg) calc(var(--ns-state-hover-opacity) * 1%),
+    transparent);
 }
 
 /* Paper and forced colors have no grounds, so rules and choices are lines there. */
 @media print, (forced-colors: active) {
-  .ns-data-grid__body > .ns-data-grid__row {
+  .ns-data-grid__body > .ns-data-grid__row:not(:last-child) {
     border-block-end: var(--ns-border-width) solid var(--ns-border);
   }
 }

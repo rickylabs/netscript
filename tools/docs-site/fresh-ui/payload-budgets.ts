@@ -55,8 +55,8 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 cards, tables and tabs that take their shape from the roles of the theme, with the
   //   states of a row, lines between columns and forced colors (card, data-table,
   //   responsive-table, toggle-group), and tabs in every theme (layouts): measured
-  //   426,544 -> 439,118 raw and 60,096 -> 63,558 gzip.
-  componentCss: { raw: 440_000, gzip: 63_600 },
+  //   426,544 -> 439,684 raw and 60,096 -> 63,691 gzip.
+  componentCss: { raw: 440_000, gzip: 63_700 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
@@ -69,8 +69,8 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 filters above a list with their sheet on a phone (filter-form) and page numbers in one
   //   row (pagination): measured 43,009 raw / 7,640 gzip.
   // + #3070 rows, lines and states of the data table from the roles of the theme (data-table):
-  //   measured 43,009 -> 48,279 raw and 7,640 -> 8,721 gzip.
-  blocksCss: { raw: 49_000, gzip: 8_800 },
+  //   measured 43,009 -> 48,741 raw and 7,640 -> 8,824 gzip.
+  blocksCss: { raw: 49_000, gzip: 8_900 },
   // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
   //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)

@@ -305,8 +305,8 @@
 
   /* Paper and forced colors have no grounds, so the rule is a border there. */
   @media print, (forced-colors: active) {
-    & .ns-responsive-table__body > .ns-responsive-table__row,
-    & .ns-responsive-table__cell {
+    & :where(.ns-responsive-table__body) > .ns-responsive-table__row:not(:last-child),
+    & :where(.ns-responsive-table__row:not(:last-child)) > .ns-responsive-table__cell {
       border-block-end: var(--ns-border-width) solid var(--ns-border-subtle);
     }
   }
