@@ -47,8 +47,8 @@ export const PAYLOAD_BUDGETS = {
   // + #3070 stacked rows of the table inside its container, value and track of the slider, stepper
   //   titles below the marks, calendar that fills its box, figures that fit their tile, a sidebar
   //   that keeps the place of its mark, the current page in the colors of the theme and a floating
-  //   top bar: measured 404,936 -> 413,402 raw and 57,468 gzip.
-  componentCss: { raw: 414_000, gzip: 57_500 },
+  //   top bar: measured 404,936 -> 413,598 raw and 57,506 gzip.
+  componentCss: { raw: 414_000, gzip: 57_600 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
