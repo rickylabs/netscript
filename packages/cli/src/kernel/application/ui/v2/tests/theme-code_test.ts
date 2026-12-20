@@ -3,6 +3,7 @@ import { TOKEN_PRESETS } from '@netscript/fresh-ui/token-config';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { applyBrandTheme } from '../../../tokens/apply-brand-theme.ts';
+import { applyInitPreset } from '../presets/apply-init-preset.ts';
 import { applyUiPreset } from '../presets/apply-preset.ts';
 import { readAppThemeCode } from '../presets/read-preset.ts';
 
@@ -63,32 +64,55 @@ Deno.test('a code gives an app the look, and the app gives the same code back', 
       'ns2_studio-utility',
       'ns2_studio-cloud.primary-0f7a5a',
       'ns2_studio-cloud.primary-0f7a5a.icons-sharp',
-      'ns2_tonal.primary-b3261e.primary-dark-f2b8b5',
-      'ns2_terminal.primary-ff6b00.icons-minimal',
-      'ns2_cupertino.primary-dark-30d158',
-      'ns2_ns-one.primary-000000',
-      'ns2_pixel.primary-ffd400.icons-geometric',
+      'ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted',
+      'ns2_studio-cloud.gray-hue-140.tint-low.ground-deep.icons-sharp',
+      'ns2_tonal.primary-b3261e.primary-dark-f2b8b5.gray-mauve.ground-paper',
+      'ns2_terminal.primary-ff6b00.gray-neutral.ground-soft.icons-minimal',
+      'ns2_cupertino.primary-dark-30d158.gray-slate',
+      'ns2_ns-one.primary-000000.ground-white',
+      'ns2_pixel.primary-ffd400.tint-high.icons-geometric',
       'ns2_studio-ledger.primary-3550c8',
-      'ns2_liquid',
+      'ns2_liquid.gray-mist.ground-tinted',
     ]
   ) {
     await apply(code);
     assertEquals(await read(), { code, notes: [] });
     looks.add(await css() + (await config()).iconLibrary);
   }
-  assertEquals(looks.size, 10, 'Every code is an own look');
+  assertEquals(looks.size, 12, 'Every code is an own look');
 });
 
-Deno.test('ui:theme and a code write the same stylesheet, also for a color in another notation', async () => {
+Deno.test('ui:theme and a code write the same stylesheet, also for surface settings and another color notation', async () => {
   const first = await app('studio-cloud');
   await applyBrandTheme(
-    { root: '/app', primary: 'oklch(55% 0.19 260)', primaryDark: 'rebeccapurple' },
+    {
+      root: '/app',
+      primary: 'oklch(55% 0.19 260)',
+      primaryDark: 'rebeccapurple',
+      gray: 'sand',
+      tint: 'high',
+      ground: 'tinted',
+    },
     first.deps,
   );
   const { code } = await first.read();
+  assertStringIncludes(code, '.gray-sand.tint-high.ground-tinted');
   const second = await app();
   await second.apply(code);
   assertEquals(await second.css(), await first.css());
+  assertEquals(await second.read(), { code, notes: [] });
+});
+
+Deno.test('init --preset applies a code with surface settings and ui:preset read returns the same code', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/workspace/apps/demo/deno.json', '{}');
+  await fs.createDir('/workspace/apps/demo/routes');
+  const code = 'ns2_studio-utility.primary-c2500a.gray-sand.tint-high.ground-tinted.icons-sharp';
+  await applyInitPreset(
+    { projectRoot: '/workspace', name: 'demo', appName: 'demo', preset: code },
+    { fs, tokenEngine },
+  );
+  assertEquals(await readAppThemeCode('/workspace/apps/demo', fs), { code, notes: [] });
 });
 
 Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () => {
@@ -97,18 +121,38 @@ Deno.test('ui:theme keeps the settings of earlier runs until --reset', async () 
   const theme = (input: Omit<Parameters<typeof applyBrandTheme>[0], 'root'>) =>
     applyBrandTheme({ root: '/app', ...input }, deps);
 
-  await theme({ primary: '#2563eb', radius: 'soft' });
-  const second = await theme({ primaryDark: '#93c5fd' });
-  assertEquals(second.kept, ['primary', 'radius']);
+  await theme({ primary: '#2563eb', gray: 'sand', tint: 'high', radius: 'soft' });
+  const second = await theme({ primaryDark: '#93c5fd', ground: 'tinted' });
+  assertEquals(second.kept, ['primary', 'gray', 'tint', 'radius']);
   assertEquals((await config()).settings, {
     primary: '#2563eb',
     'primary-dark': '#93c5fd',
+    gray: 'sand',
+    tint: 'high',
+    ground: 'tinted',
     radius: 'soft',
   });
   assertStringIncludes(await css(), '--ns-primary: #2563eb;');
   const { code, notes } = await read();
-  assertEquals(code, 'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd');
+  assertEquals(
+    code,
+    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.tint-high.ground-tinted',
+  );
   assertEquals(notes, ['A code cannot hold the corner radius yet: soft.']);
+
+  // Setting tint back to its initial value `medium` omits it from components.json and the code.
+  await theme({ tint: 'medium' });
+  assertEquals((await config()).settings, {
+    primary: '#2563eb',
+    'primary-dark': '#93c5fd',
+    gray: 'sand',
+    ground: 'tinted',
+    radius: 'soft',
+  });
+  assertEquals(
+    (await read()).code,
+    'ns2_studio-utility.primary-2563eb.primary-dark-93c5fd.gray-sand.ground-tinted',
+  );
 
   const preview = await theme({ reset: true, dryRun: true });
   assertEquals(preview.settings, {});
