@@ -808,6 +808,35 @@ test('brand areas replace translucent backgrounds with the selected colors', asy
   }
 });
 
+test('Tactile top bar buttons use the brand colors on hover and press', async ({ page }) => {
+  await openCode(page, 'ns2_tactile.topbar-brand');
+  await expect(code(page)).toHaveValue('ns2_tactile.topbar-brand');
+  await page.goto((await page.locator('[data-full-page]').getAttribute('href'))!);
+  await expect(page.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
+  const button = page.locator('.ns-dashboard__topbar').getByRole('button', {
+    name: 'Notifications',
+  });
+  const fill = (state: string) =>
+    button.evaluate((node, state) => {
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = getComputedStyle(node).getPropertyValue(
+        `--ns-button-quiet-${state}`,
+      );
+      return sample.style.backgroundColor;
+    }, state);
+  await expect(button).toHaveCSS('background-image', /linear-gradient/);
+  await button.hover();
+  await expect(button).toHaveCSS('background-image', 'none');
+  await expect(button).toHaveCSS('background-color', await fill('hover'));
+  await page.mouse.down();
+  try {
+    await expect(button).toHaveCSS('background-image', 'none');
+    await expect(button).toHaveCSS('background-color', await fill('active'));
+  } finally {
+    await page.mouse.up();
+  }
+});
+
 test('the area picker keeps the top bar and its matching swatch in view', async ({ page }) => {
   await pick(page, 'theme', 'studio-cloud');
   await openRow(page, 'topbar');
