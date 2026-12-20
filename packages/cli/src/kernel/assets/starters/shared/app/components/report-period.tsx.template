@@ -1,0 +1,24 @@
+/** Links to the same page with another length of the report. */
+import { Button, ButtonGroup } from '@app/components/ui/mod.ts';
+import {
+  type ReportDays,
+  reportDays,
+} from '../../../../contracts/versions/v1/{{serviceName}}.contract.ts';
+
+export function ReportPeriod({ address, days }: { address: string; days: ReportDays }) {
+  return (
+    <ButtonGroup aria-label='Period'>
+      {reportDays.map((length: number) => (
+        <Button
+          key={length}
+          type='link'
+          variant='outline'
+          aria-current={length === days ? 'page' : undefined}
+          href={`${address}?days=${length}`}
+        >
+          {length === 1 ? 'Today' : `${length} days`}
+        </Button>
+      ))}
+    </ButtonGroup>
+  );
+}

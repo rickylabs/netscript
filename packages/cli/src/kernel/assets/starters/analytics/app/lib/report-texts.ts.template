@@ -1,6 +1,8 @@
 /** The words and numbers of a report. */
 import type {
   DeviceKind,
+  FunnelReport,
+  LiveReport,
   OverviewReport,
 } from '../../../contracts/versions/v1/analytics.contract.ts';
 import { type Change, changeOf, type Figure, figure } from './figures.ts';
@@ -44,6 +46,7 @@ export function overviewFigures(report: OverviewReport, locale?: string): Figure
 export interface RankedRow extends Change {
   readonly id: string;
   readonly name: string;
+  readonly href?: string;
   readonly value: string;
   readonly share: string;
 }
@@ -59,30 +62,108 @@ export interface RankedList {
   readonly none: string;
 }
 
-const DEVICES: Readonly<Record<DeviceKind, string>> = {
+export const DEVICES: Readonly<Record<DeviceKind, string>> = {
   desktop: 'Desktop',
   mobile: 'Phone',
   tablet: 'Tablet',
   other: 'Other',
 };
 
-export function overviewLists(report: OverviewReport, locale?: string): RankedList[] {
+/** The names of countries in the language of the visitor. */
+export function countryNames(locale?: string) {
+  const regions = new Intl.DisplayNames(locale ?? 'en', { type: 'region' });
+  return (code: string | null): string => code ? regions.of(code) ?? code : 'Unknown';
+}
+
+/** The properties of an own event, such as "plan: team, seats: 5". */
+export const propertiesText = (properties: Readonly<Record<string, string>>): string =>
+  Object.entries(properties).map(([name, value]) => `${name}: ${value}`).join(', ');
+
+/** The rows of a list, each with its share of the total. */
+function ranking(total: number, locale?: string) {
   const number = new Intl.NumberFormat(locale);
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
-  const regions = new Intl.DisplayNames(locale ?? 'en', { type: 'region' });
-
   // The id is the value in the database. Two names can look the same.
-  const rank =
-    (total: number) =>
-    (id: string | null, name: string, value: number, before: number): RankedRow => ({
-      id: id ?? '',
-      name,
-      value: number.format(value),
-      share: total > 0 ? percent.format(value / total) : '',
-      ...(before > 0 ? changeOf(value, before, { locale }) : { change: 'New', delta: 'none' }),
-    });
-  const byVisits = rank(report.visits.value);
-  const byViews = rank(report.pageViews.value);
+  return (id: string | null, name: string, value: number, before: number): RankedRow => ({
+    id: id ?? '',
+    name,
+    value: number.format(value),
+    share: total > 0 ? percent.format(value / total) : '',
+    ...(before > 0 ? changeOf(value, before, { locale }) : { change: 'New', delta: 'none' }),
+  });
+}
+
+/** The own events of a report. Each name links to its latest events. */
+export function eventList(
+  { events, ownEvents }: OverviewReport,
+  hrefOf: (name: string) => string,
+  locale?: string,
+): RankedList {
+  const row = ranking(ownEvents, locale);
+  return {
+    title: 'Own events',
+    what: 'Event',
+    measure: 'Count',
+    rows: events.map(({ name, count, countBefore }) => ({
+      ...row(name, name, count, countBefore),
+      href: hrefOf(name),
+    })),
+    none: 'No own events in this period.',
+  };
+}
+
+/** The numbers on top of the live view. */
+export function liveFigures(report: LiveReport, locale?: string): Figure[] {
+  const number = new Intl.NumberFormat(locale);
+  const views = report.perMinute.reduce((sum, { pageViews }) => sum + pageViews, 0);
+  return [
+    {
+      label: 'Visitors now',
+      value: number.format(report.activeVisitors),
+      detail: 'In the last 5 minutes',
+      delta: 'none',
+    },
+    {
+      label: 'Page views',
+      value: number.format(views),
+      detail: `In the last ${report.perMinute.length} minutes`,
+      delta: 'none',
+    },
+  ];
+}
+
+/** The title of a step, or else its path or the name of its event. */
+export const stepName = (
+  { label, match }: { readonly label: string | null; readonly match: string },
+): string => label ?? match;
+
+/** A share such as "12.5%". Without visits, there is none. */
+export const shareText = (share: number | null, locale?: string): string =>
+  share === null
+    ? 'None'
+    : new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(share);
+
+/** The numbers on top of a funnel. */
+export function funnelFigures(report: FunnelReport, locale?: string): Figure[] {
+  const number = new Intl.NumberFormat(locale);
+  const { steps, overallConversionRate: rate } = report;
+  const visits = (step?: { readonly visits: number }) => number.format(step?.visits ?? 0);
+  return [
+    { label: 'Started', value: visits(steps[0]), detail: 'Visits', delta: 'none' },
+    { label: 'Finished', value: visits(steps.at(-1)), detail: 'Visits', delta: 'none' },
+    {
+      label: 'Conversion',
+      value: shareText(rate, locale),
+      detail: rate === null ? 'No visits in this period' : 'From the first step to the last',
+      delta: 'none',
+    },
+  ];
+}
+
+export function overviewLists(report: OverviewReport, locale?: string): RankedList[] {
+  const countryName = countryNames(locale);
+  const byVisits = ranking(report.visits.value, locale);
+  const byViews = ranking(report.pageViews.value, locale);
   const none = 'No visits in this period.';
 
   return [
@@ -118,12 +199,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
       what: 'Country',
       measure: 'Visits',
       rows: report.countries.map((row) =>
-        byVisits(
-          row.country,
-          row.country ? regions.of(row.country) ?? row.country : 'Unknown',
-          row.visits,
-          row.visitsBefore,
-        )
+        byVisits(row.country, countryName(row.country), row.visits, row.visitsBefore)
       ),
       none,
     },
