@@ -1,4 +1,5 @@
 import { assertEquals, assertThrows } from '@std/assert';
+import { dirname, join } from '@std/path';
 import { assertPageWeight, gzipSize, weighPage } from '../tasks/page-weight.ts';
 
 const BASE_URL = 'https://example.com/docs/';
@@ -22,8 +23,9 @@ Deno.test('a page weighs the scripts, styles and fonts that load with it', async
   };
   try {
     for (const [name, content] of Object.entries(files)) {
-      await Deno.mkdir(`${dist}/${name}/..`, { recursive: true });
-      await Deno.writeTextFile(`${dist}/${name}`, content);
+      const path = join(dist, name);
+      await Deno.mkdir(dirname(path), { recursive: true });
+      await Deno.writeTextFile(path, content);
     }
     const size = async (...names: string[]) => {
       let total = 0;
