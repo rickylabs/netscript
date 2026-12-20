@@ -22,13 +22,13 @@
   "routing": {
     "models": {
       "neon":     { "family": "google",    "id": "gemini-4-neon" },
-      "hydrogen": { "family": "google",    "id": "gemini-4-hydrogen" },
+      "helium":   { "family": "google",    "id": "gemini-helium" },
       "carbon":   { "family": "google",    "id": "gemini-4-carbon" },
       "opus":     { "family": "anthropic", "latest": "claude-opus-*" },
       "sonnet":   { "family": "anthropic", "latest": "claude-sonnet-*" },
       "fable":    { "family": "anthropic", "latest": "claude-fable-*" },
       "sol":      { "family": "openai",    "latest": "gpt-*-sol" },
-      "astra":    { "family": "openai",    "id": "gpt-6.2-astra" }
+      "astra":    { "family": "openai",    "id": "gpt-6.3-astra" }
     },
     "roles": {
       "builder":               [{ "model": "neon", "when": "on-pace" }, "opus", "sol"],
@@ -36,7 +36,7 @@
       "design":                ["opus", "astra"],
       "standard_builder":      ["sol"],
       "complex_reviewer":      ["neon", "opus", "sol"],
-      "iterative_reviewer":    ["hydrogen", "sonnet"],
+      "iterative_reviewer":    ["helium", "sonnet"],
       "architecture_reviewer": ["carbon", "fable", "astra"]
     },
     "tasks": {
@@ -52,7 +52,7 @@
       "iterativeRole": "iterative_reviewer",
       "maxIterativeRounds": 3,
       "escalateAtRounds": 5,
-      "neverBlockSolelyOn": ["hydrogen"]
+      "neverBlockSolelyOn": ["helium"]
     },
     "subscriptions": ["antigravity", "codex", "anthropic", "opencode-go", "github-copilot", "ollama", "openrouter"],
     "openrouter": { "lastResort": true, "allowHeavyPriced": false },
