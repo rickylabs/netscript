@@ -652,7 +652,7 @@ than 35 KB, the type cards become a script without the runtime, like the drawing
 | Check | Limit |
 | --- | --- |
 | JavaScript that loads with the page, gzip | 40 KB, benchmark page 60 KB |
-| Styles of a page, gzip | 12 KB |
+| Styles of a page, gzip | 12 KB, home page 16 KB |
 | Benchmark data, gzip | 20 KB |
 | Fonts | 80 KB |
 | Largest content visible on a simulated phone | 2.5 s |

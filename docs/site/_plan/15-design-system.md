@@ -92,7 +92,12 @@ border and shows 3 px beside a button without one. The sides are two positioned 
 polygons under `.sl` and `.sb`.
 
 A switch track has the colour of a recessed surface and a border of 1 px. It has no inner edge of 3 px,
-because its thumb stands 2 px from the border.
+because its thumb stands 2 px from the border. The thumb of a disabled switch has the same colour on
+and off (2.53:1 against the recessed track in light mode and 3.09:1 in dark mode; disabled controls
+are exempt from WCAG 1.4.11, and keeping the shared faint thumb preserves the light surface palette).
+
+A text field and a text area have a border of 1 px in the colour of control borders. The inner edge of
+3 px lies inside of it.
 
 The colour of the sides carries a meaning:
 

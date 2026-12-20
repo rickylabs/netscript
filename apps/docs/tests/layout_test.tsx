@@ -42,6 +42,11 @@ netscript generate
 Generated.
 \`\`\`
 
+<!-- role: result -->
+\`\`\`text
+The log of the server.
+\`\`\`
+
 <!-- role: section -->
 ## A section
 
@@ -76,7 +81,6 @@ A figure.
 `;
 
 const TYPES: readonly FrontMatter['type'][] = [
-  'home',
   'start',
   'tutorial',
   'overview',
@@ -122,6 +126,7 @@ for (const type of TYPES) {
         '<span class="code-block__folder">src/</span>main.ts',
         'A note beside the code.</p></div>',
         'Generated.',
+        'The log of the server.',
         'class="docs-table"',
         'class="docs-row docs-caption"',
         'A callout.',
@@ -131,10 +136,108 @@ for (const type of TYPES) {
         'href="/docs/preview/b/"',
       ]
     ) assertStringIncludes(html, part);
-    const numbers = [...html.matchAll(/docs-step__number">(\d)/g)].map(([, number]) => number);
+    const numbers = [...html.matchAll(/docs-step__number docs-raised">(\d)/g)].map(([, number]) =>
+      number
+    );
     assertEquals(numbers, steps ? ['1', '2'] : []);
   });
 }
+
+const HOME = `
+<!-- role: title -->
+# A title
+
+<!-- role: lede -->
+A lede.
+
+<!-- role: code -->
+<!-- file: Terminal -->
+\`\`\`bash
+netscript generate
+\`\`\`
+
+<!-- role: section -->
+## Four files
+
+<!-- role: body -->
+An introduction.
+
+<!-- role: subsection -->
+<!-- number: 1 -->
+### Write the handler
+
+<!-- role: margin-note -->
+Runs in the service
+
+<!-- role: code -->
+<!-- file: src/main.ts -->
+\`\`\`ts
+start();
+\`\`\`
+
+<!-- role: section -->
+<!-- layout: rows -->
+## Included
+
+<!-- role: subsection -->
+<!-- mark: database -->
+### Database
+
+<!-- role: body -->
+Tables.
+
+<!-- role: code -->
+\`\`\`bash
+netscript db add postgres
+\`\`\`
+
+<!-- role: section -->
+<!-- layout: terms -->
+## Terms
+
+<!-- role: table -->
+| Name | Use |
+| --- | --- |
+| one | two |
+
+<!-- role: section -->
+<!-- layout: links -->
+## Start here
+
+<!-- role: subsection -->
+### [The other page](/b/)
+
+<!-- role: body -->
+[Open it](/b/)
+`;
+
+Deno.test('the home page gives each section its layout', async () => {
+  const site = await read({
+    'index.md': source('home', HOME),
+    'b.md': source('reference', BLOCKS),
+  });
+  const html = render(site, '');
+  for (
+    const part of [
+      '<header class="home-hero">',
+      'class="home-section home-files"',
+      '<div class="home-example__head" data-number="1">',
+      'Runs in the service',
+      'class="home-section home-rows"',
+      '<span>netscript</span> db add postgres',
+      'class="home-section home-terms"',
+      'class="docs-table"',
+      'class="home-section home-links"',
+      '<a class="docs-button docs-raised" href="/docs/preview/b/">Open it',
+    ]
+  ) assertStringIncludes(html, part);
+  const headings = [...html.slice(html.indexOf('<article')).matchAll(/<h([1-3])/g)].map((
+    [, level],
+  ) => level);
+  assertEquals(headings.slice(0, 3), ['1', '2', '3']);
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+  assertEquals(ids.length, new Set(ids).size, 'Two elements of a page have the same id');
+});
 
 Deno.test('the frame marks the page and its section, and links to existing pages only', async () => {
   const site = await read({
@@ -152,7 +255,10 @@ Deno.test('the frame marks the page and its section, and links to existing pages
   assertStringIncludes(html, '<span>Start</span></li>');
   assertStringIncludes(html, '<a href="/docs/preview/a/" aria-current="true">Guides</a>');
   assertStringIncludes(html, '<h2 aria-current="true">Jobs</h2>');
-  assertStringIncludes(html, '<a href="/docs/preview/a/" aria-current="page">Run a job</a>');
+  assertStringIncludes(
+    html,
+    '<a href="/docs/preview/a/" aria-current="page" class="docs-raised">Run a job</a>',
+  );
   const inside = [...html.matchAll(/href="(\/[^"#]*)/g)].map(([, address]) => address);
   assertEquals(
     new Set(inside),
