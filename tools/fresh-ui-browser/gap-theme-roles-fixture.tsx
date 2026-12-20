@@ -114,6 +114,8 @@ export function ThemeRoles() {
           <Card.Body>Geneva, two parcels.</Card.Body>
           <Card.Footer>
             <Button>Save</Button>
+            <Button variant='secondary'>Duplicate</Button>
+            <Button variant='destructive'>Delete</Button>
           </Card.Footer>
         </Card>
       </section>

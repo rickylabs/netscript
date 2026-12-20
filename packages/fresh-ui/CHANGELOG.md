@@ -18,6 +18,9 @@
   `data-variant` of its column.
 - A row of `DataGrid` and `ResponsiveTable` shows hover in every theme. In seven themes the pointer
   changed nothing.
+- `Button`: the variants `secondary` and `destructive` take the hover colors of their theme. Under the
+  pointer, a secondary button lost its fill and its border, and a destructive button turned pale red
+  with white text. NS One does not change.
 - `ResponsiveTable`: `layout='row'` keeps the columns at every width, for a short list such as a
   ranking. Without it, the rows turn into cards with labels in a narrow place, as before. The table
   of the A2UI builder takes `layout` with the same values. Its value `stacked` had no effect.

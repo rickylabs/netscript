@@ -131,6 +131,25 @@ test('data-grid/the-header-of-numbers-stands-above-them', async ({ page }) => {
   expect(new Set(ends).size).toBe(1);
 });
 
+test('button/filled-buttons-take-the-hover-colors-of-the-theme', async ({ page }) => {
+  await setTheme(page, 'studio/cloud', {
+    '--ns-secondary-hover': 'rgb(1, 2, 3)',
+    '--ns-secondary-border': 'rgb(4, 5, 6)',
+    '--ns-destructive-hover': 'rgb(7, 8, 9)',
+  });
+  const secondary = page.getByRole('button', { name: 'Duplicate' });
+  await secondary.hover();
+  await expect(secondary).toHaveCSS('background-color', 'rgb(1, 2, 3)');
+  await expect(secondary).toHaveCSS('border-top-color', 'rgb(4, 5, 6)');
+  const destructive = page.getByRole('button', { name: 'Delete' });
+  await destructive.hover();
+  await expect(destructive).toHaveCSS('background-color', 'rgb(7, 8, 9)');
+  // NS One keeps its light hover of a secondary button.
+  await setTheme(page, 'ns-one', { '--ns-secondary': 'rgb(0, 0, 0)' });
+  await secondary.hover();
+  await expect(secondary).toHaveCSS('background-color', /0 0 0 \/ 0\.1\)|rgba\(0, 0, 0, 0\.1\)/);
+});
+
 test('data-grid/rows-show-their-state-in-every-theme', async ({ page }) => {
   await setTheme(page, 'bloom', {
     '--ns-deco-marker': '0',
