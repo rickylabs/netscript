@@ -1,0 +1,11 @@
+.ns-avatar:where([data-content='initials']) {
+  background: var(--ns-primary-container);
+  color: var(--ns-primary-on-container);
+  font-weight: var(--ns-weight-label);
+}
+
+.ns-responsive-table__cell .ns-avatar:where([data-size='sm']) {
+  inline-size: var(--ns-size-avatar-md);
+  block-size: var(--ns-size-avatar-md);
+  font-size: var(--ns-text-body);
+}

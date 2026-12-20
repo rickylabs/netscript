@@ -210,6 +210,31 @@ Deno.test('a hidden caption still names the table', () => {
   assert(!table(false).includes('data-hidden'));
 });
 
+Deno.test('a table highlights only the rows the app selects', () => {
+  const table = (isRowSelected?: (name: string, index: number) => boolean) =>
+    render(
+      <ResponsiveTable
+        columns={[{
+          key: 'name',
+          label: 'Name',
+          cell: (name: string) => (
+            <label>
+              <input type='checkbox' checked />
+              {name}
+            </label>
+          ),
+        }]}
+        rows={['Ada', 'Lin']}
+        getRowKey={(name) => name}
+        isRowSelected={isRowSelected}
+      />,
+    );
+  assert(!table().includes('data-state'));
+  const html = table((name, index) => name === 'Lin' && index === 1);
+  assertEquals(html.match(/data-state="selected"/g)?.length, 1);
+  assertMatch(html, /Ada[\s\S]*<tr[^>]*data-state="selected"[^>]*>[\s\S]*Lin/);
+});
+
 Deno.test('a table keeps its columns only when it is told to', () => {
   const table = (layout?: 'auto' | 'row' | 'stacked') =>
     render(

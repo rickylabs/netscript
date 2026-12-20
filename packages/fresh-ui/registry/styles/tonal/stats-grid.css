@@ -1,0 +1,40 @@
+.ns-card.ns-stats-grid__card > .ns-stats-grid__body {
+  gap: var(--ns-space-1-5);
+}
+
+.ns-stats-grid__icon {
+  display: inline-grid;
+  place-items: center;
+  order: -1;
+  flex: none;
+  inline-size: var(--ns-space-10);
+  block-size: var(--ns-space-10);
+  border-radius: var(--ns-nav-radius);
+  color: var(--ns-primary-on-container);
+  background: var(--ns-primary-container);
+}
+
+.ns-stats-grid__card[data-variant='default'] .ns-stats-grid__value {
+  font-size: min(var(--ns-text-kpi-sm), 22cqi);
+  line-height: var(--ns-leading-kpi-sm);
+}
+
+.ns-card.ns-stats-grid__card[data-variant='hero'] {
+  border-color: transparent;
+  border-radius: calc(var(--ns-radius-card) + var(--ns-space-1));
+  background: var(--ns-primary);
+  color: var(--ns-primary-fg);
+}
+
+.ns-stats-grid__card[data-variant='hero'] :is(.ns-stats-grid__label, .ns-stats-grid__detail, .ns-stats-grid__delta) {
+  color: inherit;
+}
+
+/* Let the label wrap below the icon on narrow cards. */
+@container (width < 8rem) {
+  .ns-stats-grid__header {
+    flex-wrap: wrap;
+    gap: var(--ns-space-1);
+    overflow-wrap: anywhere;
+  }
+}

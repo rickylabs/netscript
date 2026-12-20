@@ -1,0 +1,26 @@
+.ns-card.ns-stats-grid__card > .ns-stats-grid__body {
+  gap: var(--ns-space-2);
+  padding: var(--ns-kpi-pad-x);
+}
+
+.ns-stats-grid__header {
+  gap: var(--ns-space-2);
+}
+
+.ns-stats-grid__label {
+  font: var(--ns-weight-strong) var(--ns-text-strong) / var(--ns-leading-strong)
+    var(--ns-font-sans);
+  letter-spacing: var(--ns-tracking-strong);
+}
+
+.ns-stats-grid__icon {
+  display: inline-grid;
+  place-items: center;
+  order: -1;
+  flex: none;
+  inline-size: calc(var(--ns-space-6) + var(--ns-space-0-5));
+  block-size: calc(var(--ns-space-6) + var(--ns-space-0-5));
+  border-radius: var(--ns-nav-radius);
+  color: var(--ns-tone-fg, var(--ns-primary-fg));
+  background: var(--ns-tone, var(--ns-primary));
+}

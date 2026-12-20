@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The Cupertino and Tonal component styles change the sidebar, search, avatars, badges, tables,
+  summaries and segmented controls. Install `style-cupertino` or `style-tonal` to try one.
+  `style-utility` restores the shared rules. The defaults stay the same.
+- `ResponsiveTable` accepts `isRowSelected(row, index)`. It marks the rows an app selects.
+  The app supplies a labeled checkbox or another control in a cell.
+
 - Cards, tables and tabs get their shape from the theme. Frame, distance, row height, lines, stripes,
   rounded rows and the form of the chosen tab come from the roles `--ns-card-*`, `--ns-table-*` and
   `--ns-tabs-*`. Before, only Studio Utility used them and the other themes shared one shape. Cards

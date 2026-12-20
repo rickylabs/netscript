@@ -1,0 +1,28 @@
+/* A selected row has one continuous fill. A checkbox in an arbitrary cell does not select it. */
+.ns-responsive-table__header {
+  text-transform: none;
+  font-family: var(--ns-font-label);
+}
+
+.ns-responsive-table__body > .ns-responsive-table__row:has(+ [data-state='selected']) {
+  --ns-table-rule: 0px;
+}
+
+.ns-responsive-table__body > .ns-responsive-table__row[data-state='selected'] {
+  --ns-table-paint: var(--ns-primary);
+  --ns-card-fg: var(--ns-primary-fg);
+  --ns-muted-fg: var(--ns-primary-fg);
+  --ns-table-row-radius: 0px;
+  color: var(--ns-primary-fg);
+}
+
+.ns-responsive-table__row[data-state='selected'] .ns-badge[data-emphasis='subtle'] {
+  --ns-tone: currentColor;
+  --ns-tone-text: currentColor;
+}
+
+.ns-responsive-table__row[data-state='selected'] .ns-checkbox:checked + .ns-checkbox__indicator {
+  background: var(--ns-primary-fg);
+  color: var(--ns-primary);
+  border-color: currentColor;
+}

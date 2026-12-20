@@ -239,3 +239,32 @@ Deno.test('a style cannot add CSS to a component without a stylesheet', async ()
     'needs exactly one stylesheet in: button',
   );
 });
+
+Deno.test('the built-in styles add their rules to the installed files and switch back cleanly', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  const install = (...names: string[]) => installUiRegistry({ root: '/app', names }, { fs });
+  const path = '/app/assets/layouts.css';
+  await install('sidebar-shell', 'responsive-table', 'button');
+  const layouts = await fs.readFile(path);
+  const table = await fs.readFile('/app/assets/ui/responsive-table.css');
+  const button = await fs.readFile(CSS);
+  for (const style of ['style-cupertino', 'style-tonal']) {
+    await install(style);
+    assertEquals((await readUiConfig('/app', fs)).style, style);
+    assertEquals((await readUiLock('/app', fs))!.items[style].files, []);
+    const installed = await fs.readFile(path);
+    assertEquals(installed.startsWith(layouts.trimEnd()), true);
+    assertEquals(installed.includes('var(--ns-aurora-1)'), style === 'style-cupertino');
+    assertEquals(installed.includes('var(--ns-space-24) minmax(0, 1fr)'), style === 'style-tonal');
+    assertStringIncludes(
+      await fs.readFile('/app/assets/ui/responsive-table.css'),
+      "[data-state='selected']",
+    );
+    assertEquals(await fs.readFile(CSS), button);
+  }
+  await install('style-utility');
+  assertEquals(await fs.readFile(path), layouts);
+  assertEquals(await fs.readFile('/app/assets/ui/responsive-table.css'), table);
+});

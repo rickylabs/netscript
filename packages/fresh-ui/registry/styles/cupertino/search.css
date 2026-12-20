@@ -1,0 +1,11 @@
+.ns-search {
+  min-block-size: var(--ns-control-height-sm);
+  border-radius: var(--ns-radius-control);
+  border-color: var(--ns-material-stroke);
+  background: var(--ns-material-track);
+  color: var(--ns-fg);
+}
+
+.ns-search__icon {
+  color: var(--ns-muted-fg);
+}

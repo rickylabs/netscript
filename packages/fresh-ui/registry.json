@@ -3995,6 +3995,102 @@
       }
     },
     {
+      "name": "style-cupertino",
+      "type": "registry:style",
+      "title": "Cupertino",
+      "description": "A floating sidebar, tinted search and grouped controls for dashboards.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "avatar": "packages/fresh-ui/registry/styles/cupertino/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/cupertino/badge.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/cupertino/layout-objects.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/cupertino/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/cupertino/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/cupertino/stats-grid.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/cupertino/toggle-group.css"
+        }
+      }
+    },
+    {
+      "name": "style-tonal",
+      "type": "registry:style",
+      "title": "Tonal",
+      "description": "A navigation rail, connected filters and rounded groups of table rows.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/avatar.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/search.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
+          "type": "registry:style"
+        },
+        {
+          "path": "packages/fresh-ui/registry/styles/tonal/toggle-group.css",
+          "type": "registry:style"
+        }
+      ],
+      "meta": {
+        "components": {},
+        "netscriptStyleSheets": {
+          "avatar": "packages/fresh-ui/registry/styles/tonal/avatar.css",
+          "badge": "packages/fresh-ui/registry/styles/tonal/badge.css",
+          "layout-objects": "packages/fresh-ui/registry/styles/tonal/layout-objects.css",
+          "responsive-table": "packages/fresh-ui/registry/styles/tonal/responsive-table.css",
+          "search": "packages/fresh-ui/registry/styles/tonal/search.css",
+          "stats-grid": "packages/fresh-ui/registry/styles/tonal/stats-grid.css",
+          "toggle-group": "packages/fresh-ui/registry/styles/tonal/toggle-group.css"
+        }
+      }
+    },
+    {
       "name": "style-utility",
       "type": "registry:style",
       "title": "Utility",

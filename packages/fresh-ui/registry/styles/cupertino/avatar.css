@@ -1,0 +1,7 @@
+/* A picture and an agent keep their original colours. */
+.ns-avatar:where([data-content='initials']) {
+  background: var(--ns-primary-container);
+  color: var(--ns-primary-on-container);
+  font-weight: var(--ns-weight-strong);
+  letter-spacing: var(--ns-tracking-caption);
+}
