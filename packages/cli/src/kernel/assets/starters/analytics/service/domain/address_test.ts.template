@@ -12,7 +12,7 @@ Deno.test('host matching accepts the domain and subdomains and rejects lookalike
 Deno.test('URL cleaning strips query and hash while keeping utm_source', () => {
   assertEquals(
     cleanEventUrl(
-      'https://acme.example/pricing/?plan=pro&utm_source=newsletter#faq',
+      'https://acme.example/pricing/?plan=pro&utm_source=Newsletter#faq',
       'acme.example',
     ),
     { path: '/pricing', utmSource: 'newsletter' },

@@ -58,16 +58,20 @@ Track, and of pages with another domain than the one of the site.
 ## What is stored about a visitor
 
 The script sets no cookie and keeps nothing in the browser. The service makes a hash from the IP
-address, the browser and a random salt, and stores only the hash. Every UTC day has a new salt, and a
-salt is deleted after the next day. After that, nobody can find out which address a hash belongs to.
-Because of this, a person who comes on two days counts as two visitors.
+address, the browser and a random salt, and stores only the hash. Every UTC day has a new salt. The
+job that counts the totals runs every minute and deletes each salt that is older than yesterday.
+Without its salt, a hash can no longer be compared with an address. While the workers are stopped,
+the salts stay, so delete them yourself if you switch the workers off for good. A person who comes on
+two days counts as two visitors.
 
 An event has the path of the page, the source, the country, the kind of device and the browser. The
-source is the host of the page before, or the value of `utm_source`. Other parts of the address, such
-as a query, are not stored. Paths, `utm_source`, and the names and properties of your own events are
-stored as they are, so do not put personal data into them.
+source is the host of the page before, or the value of `utm_source` in lower case. The script does
+not send other parts of the address, such as the rest of a query. Paths, `utm_source`, and the names
+and properties of your own events are stored, so do not put personal data into them.
 
-Events stay until you remove their site. Delete old ones yourself if you need a limit.
+Events stay until you remove their site. If you need a limit, delete old ones yourself, and keep the
+last 91 days: a report compares today with the same time of an earlier day, and counts that day from
+its events. The rest of the report comes from the totals, which stay.
 
 ## From a visit to a report
 
@@ -76,7 +80,7 @@ Events stay until you remove their site. Delete old ones yourself if you need a 
 3. The job `workers/jobs/store-event.ts` stores the event and marks its day as changed. An event that
    arrives twice is stored once.
 4. A trigger starts the job `workers/jobs/build-totals.ts` every minute. It counts the totals of each
-   changed day again, so a report never reads single events.
+   changed day again. A report reads these totals, so it stays fast with many events.
 
 The job reads all events of a changed day. With some hundred thousand events a day for one site,
 start it less often in `triggers/totals-schedule.ts`.

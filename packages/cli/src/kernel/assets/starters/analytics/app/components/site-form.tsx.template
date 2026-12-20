@@ -1,36 +1,30 @@
 /** Name and domain of a site. */
-import { Alert, Button, FormField, Input } from '@app/components/ui/mod.ts';
+import { Alert, Button } from '@app/components/ui/mod.ts';
 import type { SiteForm } from '@app/lib/workspaces.ts';
+import { TextField } from './text-field.tsx';
 
 export function SiteFields({ form, submit }: { form?: SiteForm; submit: string }) {
   return (
     <form class='site-form' method='post' f-client-nav={false}>
       {form?.problem && <Alert variant='destructive' title={form.problem} />}
-      <FormField
+      <TextField
         name='domain'
         label='Domain'
         error={form?.errors.domain}
-        helpText='Subdomains belong to it. Events of other domains do not count.'
-      >
-        <Input
-          id='domain'
-          name='domain'
-          placeholder='acme.example'
-          required
-          maxLength={500}
-          value={form?.values.domain}
-          aria-invalid={Boolean(form?.errors.domain)}
-        />
-      </FormField>
-      <FormField name='name' label='Name' error={form?.errors.name}>
-        <Input
-          id='name'
-          name='name'
-          maxLength={80}
-          value={form?.values.name}
-          aria-invalid={Boolean(form?.errors.name)}
-        />
-      </FormField>
+        help='Subdomains belong to it. Events of other domains do not count.'
+        placeholder='acme.example'
+        required
+        maxLength={500}
+        value={form?.values.domain}
+      />
+      <TextField
+        name='name'
+        label='Name'
+        error={form?.errors.name}
+        help='Without a name, the site is listed under its domain.'
+        maxLength={80}
+        value={form?.values.name}
+      />
       <Button type='submit'>{submit}</Button>
     </form>
   );

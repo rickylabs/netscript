@@ -31,6 +31,7 @@ export function signInFiles(
     [`apps/${app}/lib/format.ts`, TEMPLATE_KEYS.starterFormat],
     [`apps/${app}/lib/session.ts`, TEMPLATE_KEYS.starterSession],
     [`apps/${app}/lib/sign-in.ts`, TEMPLATE_KEYS.starterSignInForms],
+    [`apps/${app}/routes/(_components)/text-field.tsx`, TEMPLATE_KEYS.starterTextField],
     [`apps/${app}/routes/(_components)/sign-in-frame.tsx`, TEMPLATE_KEYS.starterSignInFrame],
     [`apps/${app}/routes/(_components)/signed-in.tsx`, TEMPLATE_KEYS.starterSignedIn],
     [`apps/${app}/routes/sign-in.tsx`, TEMPLATE_KEYS.starterSignInPage],

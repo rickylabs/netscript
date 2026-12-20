@@ -67,6 +67,16 @@ Deno.test('the figures of a report say what changed', async () => {
     ['0%', 'none'],
     ['+1 point', 'up'],
   ]);
+  // Half a step rounds away from zero in both directions.
+  const step = (value: number) =>
+    reportFigures({
+      ...report,
+      revenue: { value, before: 2000 },
+      orders: { value, before: 2000 },
+      averageOrder: { value, before: 2000 },
+      refundRate: { value: 0, before: 0 },
+    }, 'en')[1]!;
+  assertEquals([step(2001).change, step(1999).change], ['+0.1%', '-0.1%']);
   const nothing = { value: 0, before: 0 };
   const unknown = { value: null, before: null };
   const empty = reportFigures({

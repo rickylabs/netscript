@@ -125,5 +125,6 @@ const AGENT_FILES = [
 const EXTEND = '## Extend the analytics\n\n' +
   'Change the contract first, then the use case in `services/analytics/src/application/`, its ' +
   'storage in `services/analytics/src/adapters/`, and the page last. Every read names the ' +
-  'workspace and the site, so keep both in new queries. Reports read the totals of a day, not ' +
-  'the events. An event can arrive twice, so a new step must not have a second effect.';
+  'workspace and the site, so keep both in new queries. Reports read the totals of a day. Only ' +
+  'the last day of the period before is counted from its events, up to the same time of the day. ' +
+  'An event can arrive twice, so a new step must not have a second effect.';

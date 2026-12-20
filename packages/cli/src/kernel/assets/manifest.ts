@@ -9,6 +9,8 @@ export const TEMPLATE_KEYS = {
   starterFigures: 'starters/shared/app/lib/figures.ts.template',
   starterReportParts: 'starters/shared/app/components/report-parts.tsx.template',
   starterSignInForms: 'starters/shared/app/lib/sign-in.ts.template',
+  starterSetupSteps: 'starters/shared/setup-steps.ts.template',
+  starterTextField: 'starters/shared/app/components/text-field.tsx.template',
   starterSignInFrame: 'starters/shared/app/components/sign-in-frame.tsx.template',
   starterSignedIn: 'starters/shared/app/components/signed-in.tsx.template',
   starterSignInPage: 'starters/shared/app/routes/sign-in.tsx.template',

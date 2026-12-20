@@ -34,11 +34,19 @@ Deno.test('a 30-minute gap stays in one visit and a longer gap starts a new visi
   assertEquals(visits[0]!.entryPage, '/');
   assertEquals(visits[0]!.pageViews, 2);
   assertEquals(visits[0]!.isBounce, false);
-  assertEquals(visits[0]!.durationSeconds, 1800);
+  assertEquals(visits[0]!.durationMs, 1_800_000);
   assertEquals(visits[1]!.entryPage, '/docs');
   assertEquals(visits[1]!.pageViews, 1);
   assertEquals(visits[1]!.isBounce, true);
-  assertEquals(visits[1]!.durationSeconds, 0);
+  assertEquals(visits[1]!.durationMs, 0);
+});
+
+Deno.test('many short visits add up before the day is rounded to seconds', () => {
+  const events = Array.from({ length: 10 }, (_, visitor) => [
+    event(`a${visitor}`, '2026-03-10T08:00:00.000Z', `v${visitor}`),
+    event(`b${visitor}`, '2026-03-10T08:00:00.400Z', `v${visitor}`),
+  ]);
+  assertEquals(summarizeDay('2026-03-10', events.flat()).total.visitDurationSeconds, 4);
 });
 
 Deno.test('daily summary computes visitors, bounces, duration, hourly rows and breakdowns', () => {

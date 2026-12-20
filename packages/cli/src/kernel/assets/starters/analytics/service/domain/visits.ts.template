@@ -27,7 +27,7 @@ export interface Visit {
   readonly visitorHash: string;
   readonly startedAt: Date;
   readonly endedAt: Date;
-  readonly durationSeconds: number;
+  readonly durationMs: number;
   readonly events: readonly StoredEventRecord[];
   readonly pageViews: number;
   readonly isBounce: boolean;
@@ -84,7 +84,7 @@ function buildVisit(events: readonly StoredEventRecord[]): Visit {
     visitorHash: first.visitorHash,
     startedAt: first.occurredAt,
     endedAt: last.occurredAt,
-    durationSeconds: Math.round((last.occurredAt.getTime() - first.occurredAt.getTime()) / 1000),
+    durationMs: last.occurredAt.getTime() - first.occurredAt.getTime(),
     events,
     pageViews: pageViews.length,
     isBounce: pageViews.length === 1,
@@ -174,10 +174,10 @@ export function summarizeDay(day: string, events: readonly StoredEventRecord[]):
   }
 
   let bounces = 0;
-  let visitDurationSeconds = 0;
+  let visitDurationMs = 0;
   for (const visit of visits) {
     if (visit.isBounce) bounces += 1;
-    visitDurationSeconds += visit.durationSeconds;
+    visitDurationMs += visit.durationMs;
     ensureHour(visit.startedAt.getUTCHours()).visits += 1;
     addBreakdown('entry_page', visit.entryPage, visit.visitorHash);
     addBreakdown('source', visit.source ?? '', visit.visitorHash);
@@ -212,7 +212,7 @@ export function summarizeDay(day: string, events: readonly StoredEventRecord[]):
       visits: visits.length,
       pageViews,
       bounces,
-      visitDurationSeconds,
+      visitDurationSeconds: Math.round(visitDurationMs / 1000),
     },
     hourly,
     breakdowns,

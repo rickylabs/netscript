@@ -80,7 +80,7 @@ export default define.layout(function RootLayout({ Component, state, url }) {
                   ? [{ label: workspace.name, href: workspaceAddress(workspace) }]
                   : []),
                 ...(workspace && site
-                  ? [{ label: site.name, href: siteAddress(workspace, site) }]
+                  ? [{ label: site.domain, href: siteAddress(workspace, site) }]
                   : []),
                 ...(current ? [{ label: current.label }] : []),
               ]}

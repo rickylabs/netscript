@@ -110,7 +110,20 @@ async function probeCollect(base: string, owner: Visitor): Promise<number> {
     'The events did not reach the report',
   );
   const seconds = Math.round((Date.now() - started) / 1000);
-  assert(/Visitors 1 /.test(report), 'One person counts as more than one visitor');
+  // One person opened two pages in one visit, and came without a referrer.
+  for (
+    const row of [
+      /Visitors 1 None yesterday/,
+      /Bounce rate 0% None yesterday/,
+      /Time per visit \d+s None yesterday/,
+      /Page Views Share Change (\/ 1 50% New \/pricing 1 50% New|\/pricing 1 50% New \/ 1 50% New) /,
+      /Source Visits Share Change Direct 1 100% New /,
+      /Device Visits Share Change Desktop 1 100% New /,
+      /Browser Visits Share Change Chrome 1 100% New /,
+    ]
+  ) {
+    assert(row.test(report), `The report does not show ${row.source}: ${report}`);
+  }
   assert(!report.includes('/elsewhere'), 'The report counts another domain');
   assert(!report.includes('secret'), 'The report shows the query of an address');
 

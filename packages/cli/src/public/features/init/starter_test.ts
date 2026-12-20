@@ -219,7 +219,6 @@ Deno.test('init creates the complete shop under its current and its earlier name
     // The shop signs people in by itself.
     assert(!setup.includes("'auth'"));
     assertStringIncludes(await read('services/shop/src/adapters/sign-in.ts'), "provider: 'sqlite'");
-    assertStringIncludes(setup, "run('db', 'seed')");
     assertStringIncludes(await read('contracts/versions/v1/mod.ts'), 'shop: ShopV1');
 
     await testService(join(shop.target, 'services/shop'));

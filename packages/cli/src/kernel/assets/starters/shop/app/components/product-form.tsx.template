@@ -15,6 +15,7 @@ import { hasNewVariant, NEW_ROW, variantRows } from '@app/lib/product-form.ts';
 import type { ProductForm, ProductFormState } from '@app/lib/products.ts';
 import { appRoutes } from '@app/router.ts';
 import { ProductPicture } from './store-products.tsx';
+import { TextField } from './text-field.tsx';
 
 type InputProps = Parameters<typeof Input>[0];
 
@@ -25,10 +26,6 @@ const VARIANT_INPUTS: Readonly<Record<'name' | 'sku' | 'price' | 'stock', InputP
   price: { inputMode: 'decimal', maxLength: 12 },
   stock: { type: 'number', min: 0, max: 1_000_000, step: 1 },
 };
-
-/** The message below a field, for screen readers. `FormField` gives it this id. */
-const describedBy = (name: string, error?: string, help?: string) =>
-  error ? `${name}-error` : help ? `${name}-description` : undefined;
 
 /** What to call a variant in the labels of its row. */
 const rowName = ({ texts }: ProductForm, row: string) =>
@@ -43,19 +40,15 @@ function Field(
     input?: InputProps;
   },
 ) {
-  const error = form.errors[name];
   return (
-    <FormField name={name} label={label} error={error} helpText={help}>
-      <Input
-        {...input}
-        id={name}
-        name={name}
-        value={form.texts[name]}
-        error={Boolean(error)}
-        aria-invalid={Boolean(error)}
-        aria-describedby={describedBy(name, error, help)}
-      />
-    </FormField>
+    <TextField
+      {...input}
+      name={name}
+      label={label}
+      error={form.errors[name]}
+      help={help}
+      value={form.texts[name]}
+    />
   );
 }
 
@@ -80,7 +73,7 @@ function Cell(
         error={Boolean(error)}
         aria-label={`${label}, ${rowName(form, row)}`}
         aria-invalid={Boolean(error)}
-        aria-describedby={describedBy(name, error)}
+        aria-describedby={error && `${name}-error`}
       />
       {error && <span id={`${name}-error`} class='ns-error-text'>{error}</span>}
     </span>
@@ -185,7 +178,7 @@ function ProductText({ form, categories }: { form: ProductForm; categories: read
             maxLength={2000}
             error={Boolean(form.errors.description)}
             aria-invalid={Boolean(form.errors.description)}
-            aria-describedby={describedBy('description', form.errors.description)}
+            aria-describedby={form.errors.description && 'description-error'}
             value={form.texts.description}
           />
         </FormField>
@@ -289,20 +282,18 @@ export function ProductFormPage({ form, ...page }: ProductFormProps) {
           </PageHeader.Actions>
         </PageHeader.Layout>
       </PageHeader>
-      {form.state === 'ready'
-        ? <ProductFields {...page} form={form.data} />
-        : (
-          <EmptyState
-            class='workspace-empty'
-            heading={form.state === 'missing' ? 'Product not found' : 'Product unavailable'}
-          >
-            <p>
-              {form.state === 'missing'
-                ? 'No product has this number.'
-                : 'Start the shop service, then refresh this page.'}
-            </p>
-          </EmptyState>
-        )}
+      {form.state === 'ready' ? <ProductFields {...page} form={form.data} /> : (
+        <EmptyState
+          class='workspace-empty'
+          heading={form.state === 'missing' ? 'Product not found' : 'Product unavailable'}
+        >
+          <p>
+            {form.state === 'missing'
+              ? 'No product has this number.'
+              : 'Start the shop service, then refresh this page.'}
+          </p>
+        </EmptyState>
+      )}
     </div>
   );
 }

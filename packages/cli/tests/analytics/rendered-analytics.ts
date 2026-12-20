@@ -3,6 +3,7 @@ import { dirname, fromFileUrl, join, toFileUrl } from '@std/path';
 import workspace from '../../../../deno.json' with { type: 'json' };
 import { renderTemplate } from '../../src/kernel/adapters/scaffold/template-adapter.ts';
 import { analyticsFiles } from '../../src/kernel/adapters/starters/analytics/analytics-files.ts';
+import { reportFiles } from '../../src/kernel/adapters/starters/shared/reports.ts';
 import { signInFiles } from '../../src/kernel/adapters/starters/shared/sign-in.ts';
 
 const assets = fromFileUrl(new URL('../../src/kernel/assets/', import.meta.url));
@@ -31,6 +32,7 @@ export async function renderAnalytics(): Promise<RenderedAnalytics> {
   };
   const files: [string, string][] = [
     ...signInFiles('web', 'analytics'),
+    ...reportFiles('web'),
     ...analyticsFiles('web', 'sqlite'),
   ]
     .filter(([path]) => !NEEDS_DATABASE.test(path))

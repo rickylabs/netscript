@@ -25,9 +25,9 @@ function open(script: string, { insecure, prerendering, referrer = '', ...browse
   const listeners: Record<string, (() => void)[]> = {};
   const listen = (name: string, listener: () => void) => (listeners[name] ??= []).push(listener);
   const go = (path: string) => address.href = new URL(path, address).href;
-  const window: Record<string, unknown> = {};
+  const page: Record<string, unknown> = {};
   const globals = {
-    window,
+    globalThis: page,
     document: Object.defineProperty(
       {
         currentScript: {
@@ -65,7 +65,7 @@ function open(script: string, { insecure, prerendering, referrer = '', ...browse
     go,
     fire: (name: string) => listeners[name]?.forEach((listener) => listener()),
     track: (...parts: unknown[]) =>
-      (window.analytics as { track(...parts: unknown[]): void }).track(...parts),
+      (page.analytics as { track(...parts: unknown[]): void }).track(...parts),
   };
 }
 
@@ -86,7 +86,7 @@ Deno.test('the script counts views and own events of a website', async (t) => {
     page.go('/pricing');
     page.fire('popstate');
     assertEquals(page.sent.map(({ event }) => [event.url, event.referrer]), [
-      ['https://acme.example/pricing?utm_source=news', 'https://search.example/find'],
+      ['https://acme.example/pricing?utm_source=news', 'https://search.example'],
       ['https://acme.example/docs', undefined],
       ['https://acme.example/docs/start', undefined],
       ['https://acme.example/pricing', undefined],
@@ -97,6 +97,26 @@ Deno.test('the script counts views and own events of a website', async (t) => {
       true,
       'omit',
     ]);
+  });
+
+  await t.step('a long or private address counts, and only its campaign is sent', () => {
+    const page = open(script, { referrer: `https://mail.example/inbox?id=${'7'.repeat(3000)}` });
+    page.globals.history.pushState(
+      {},
+      '',
+      `/docs?utm_source=Spring+Sale&token=${'x'.repeat(3000)}`,
+    );
+    page.globals.history.pushState(
+      {},
+      '',
+      `/${'y'.repeat(3000)}?utm_source=${'\u6f22'.repeat(300)}`,
+    );
+    assertEquals(page.sent.slice(0, 2).map(({ event }) => [event.url, event.referrer]), [
+      ['https://acme.example/pricing?utm_source=news', 'https://mail.example'],
+      ['https://acme.example/docs?utm_source=Spring+Sale', undefined],
+    ]);
+    assertEquals(page.sent.length, 3);
+    for (const { event } of page.sent) CollectInputSchema.parse(event);
   });
 
   await t.step('the service accepts whatever a page hands to track', () => {

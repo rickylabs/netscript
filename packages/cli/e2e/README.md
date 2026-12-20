@@ -50,7 +50,8 @@ checks.
 `scaffold.analytics` does the same for the `analytics` starter. It opens the sample reports, checks
 that a person sees only their own workspaces, adds a site, sends events to it as a website does, and
 waits until the report counts them. Its last gate runs the stores of the service on a copy of the
-SQLite database, with several writers at the same time.
+SQLite database, with several writers at the same time. It needs SQLite, so the
+suite leaves it out with another database.
 
 ### Shop starter
 

@@ -44,6 +44,7 @@ export function shopFiles(
     [`apps/${app}/routes/api/assistant/mcp.ts`, TEMPLATE_KEYS.shopAssistantMcpRoute],
     [`apps/${app}/assets/assistant.css`, TEMPLATE_KEYS.shopAssistantCss],
     ['starter/setup.ts', TEMPLATE_KEYS.shopSetup],
+    ['starter/steps.ts', TEMPLATE_KEYS.starterSetupSteps],
     ['starter/README.md', TEMPLATE_KEYS.shopReadme],
     ['starter/resources/services.ts', TEMPLATE_KEYS.shopJobServices],
     ['starter/resources/checkout.ts', TEMPLATE_KEYS.shopCheckoutJob],

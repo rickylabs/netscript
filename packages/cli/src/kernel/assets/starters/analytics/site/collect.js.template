@@ -10,8 +10,15 @@
   const site = script && script.getAttribute('data-site');
   if (!site) return;
   const address = new URL('/api/collect', script.src).href;
-  // Only the first event tells where the visitor came from.
-  let referrer = document.referrer;
+  // Only the first event tells where the visitor came from: the website, not the page on it.
+  let referrer = document.referrer && new URL(document.referrer).origin;
+
+  // The path, and utm_source as the name of a campaign. The rest of an address can be private.
+  const here = () => {
+    const source = new URLSearchParams(location.search).get('utm_source');
+    const query = source ? `?${new URLSearchParams({ utm_source: source.slice(0, 100) })}` : '';
+    return location.origin + location.pathname.slice(0, 1000) + query;
+  };
 
   const optedOut = () => navigator.globalPrivacyControl === true || navigator.doNotTrack === '1';
 
@@ -40,7 +47,7 @@
 
   function send(name, properties) {
     if (optedOut()) return;
-    const event = { site, id: uuid(), url: location.href };
+    const event = { site, id: uuid(), url: here() };
     if (referrer) event.referrer = referrer;
     referrer = '';
     if (name) Object.assign(event, { name, properties: texts(properties) });
@@ -61,7 +68,7 @@
     send();
   }
 
-  window.analytics = {
+  globalThis.analytics = {
     track: (name, properties) => {
       const text = String(name ?? '').trim().slice(0, 64);
       if (text) whenOpened(() => send(text, properties));

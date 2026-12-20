@@ -22,8 +22,9 @@ export function changeOf(
   { unit = 'percent', locale }: { unit?: 'percent' | 'points'; locale?: string } = {},
 ): Change {
   const difference = unit === 'points' ? value - before : (value - before) / before;
-  // The arrow follows the number on the page, so "0%" has none.
-  const shown = Math.round(difference * 1000);
+  // The arrow follows the number on the page, so "0%" has none. Half a step rounds away from zero
+  // in both directions, so a loss looks like a gain of the same size.
+  const shown = Math.sign(difference) * Math.round(Math.abs(difference) * 1000);
   const format = (options: Intl.NumberFormatOptions) =>
     new Intl.NumberFormat(locale, {
       maximumFractionDigits: 1,
@@ -44,6 +45,8 @@ export interface FigureOptions {
   readonly unit?: 'percent' | 'points';
   /** A smaller number is the better one, as for a rate of refunds. */
   readonly lessIsBetter?: boolean;
+  /** Zero is a result here, as for a length of time, and does not mean that nothing happened. */
+  readonly zeroIsResult?: boolean;
   /** The words for a period without a number, and for one that had none before. */
   readonly none: string;
   readonly noneBefore: string;
@@ -53,11 +56,13 @@ export interface FigureOptions {
 export function figure(
   label: string,
   { value, before }: { readonly value: number | null; readonly before: number | null },
-  { show, unit = 'percent', lessIsBetter, none, noneBefore, locale }: FigureOptions,
+  { show, unit = 'percent', lessIsBetter, zeroIsResult, none, noneBefore, locale }: FigureOptions,
 ): Figure {
   if (value === null) return { label, value: 'None', detail: none, delta: 'none' };
   if (before === null || (unit === 'percent' && before === 0)) {
-    return { label, value: show(value), detail: noneBefore, delta: 'none' };
+    // Nothing can be a percentage of zero.
+    const detail = before === 0 && zeroIsResult ? `from ${show(0)}` : noneBefore;
+    return { label, value: show(value), detail, delta: 'none' };
   }
   const changed = changeOf(value, before, { unit, locale });
   return {

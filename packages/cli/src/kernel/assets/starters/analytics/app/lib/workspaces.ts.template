@@ -116,7 +116,7 @@ export async function submitSite(
     const errors = { domain: 'Enter a domain such as acme.example.' };
     return { values, errors };
   }
-  const input = { ...scope, name: values.name || domain.data, domain: domain.data };
+  const input = { ...scope, name: values.name || domain.data.slice(0, 80), domain: domain.data };
   try {
     const saved = site
       ? await client.sites.update({ ...input, siteId: site.id }, { context })

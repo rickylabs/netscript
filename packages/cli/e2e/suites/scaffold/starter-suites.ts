@@ -10,6 +10,7 @@ import type { StarterId } from '../../../src/kernel/domain/scaffold/starters.ts'
 import type { SuiteDefinition } from '../../src/domain/suite-definition.ts';
 import type { RunOptions } from '../../src/domain/run-context.ts';
 import { defaultRunOptions } from '../../src/application/builders/workspace/suite-builder-options.ts';
+import { createGeneratedAppCheckGates } from '../../src/application/gates/scaffold/database-gates.ts';
 import { cli, commandGate } from '../../src/application/gates/scaffold/gate-factory.ts';
 import { createCleanupGates } from '../../src/application/gates/scaffold/runtime-gates.ts';
 import { generatedAppName } from '../../src/application/gates/scaffold/runtime/generated-app-name.ts';
@@ -84,6 +85,7 @@ function createStarterSuite(suite: StarterSuite, overrides: Partial<RunOptions>)
         (context) => ['deno', 'task', '--cwd', `apps/${generatedAppName(context)}`, 'build'],
         (context) => context.project.projectRoot,
       ),
+      ...createGeneratedAppCheckGates(),
       commandGate(
         gates.start,
         'Start the documented Aspire runtime',
@@ -141,7 +143,8 @@ export const createAnalyticsSuite = (overrides: Partial<RunOptions> = {}): Suite
       start: GATE.ANALYTICS_START,
       walkthrough: GATE.ANALYTICS_WALKTHROUGH,
     },
-    more: [
+    // This gate copies the file of the database, so it runs only with SQLite.
+    more: (overrides.database ?? 'sqlite') !== 'sqlite' ? [] : [
       commandGate(
         GATE.ANALYTICS_DATABASE,
         'Change the same data at the same time on a copy of the database',

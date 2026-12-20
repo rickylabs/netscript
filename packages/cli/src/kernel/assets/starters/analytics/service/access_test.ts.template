@@ -679,7 +679,7 @@ Deno.test('a sign-out ends the session of the caller, and only a local service h
   const { call, ended, app } = createFixture();
   await call('DELETE', '/analytics/account/session', 'member');
   assertEquals(ended, ['session-member']);
-  const here = { remoteAddr: { transport: 'tcp', hostname: '127.0.0.1', port: 5000 } };
+  const here = { remoteAddr: { transport: 'tcp' as const, hostname: '127.0.0.1', port: 5000 } };
   const inbox = (service: typeof app) => service.request('http://localhost/inbox', {}, here);
   assertEquals((await inbox(createFixture({ mode: 'inbox' }).app)).status, 200);
   assert((await inbox(app)).status !== 200);

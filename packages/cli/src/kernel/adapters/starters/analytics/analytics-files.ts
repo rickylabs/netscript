@@ -67,6 +67,7 @@ export function analyticsFiles(
     ],
     [`database/${engine}/scripts/seed.ts`, TEMPLATE_KEYS.analyticsSeed],
     ['starter/setup.ts', TEMPLATE_KEYS.analyticsSetup],
+    ['starter/steps.ts', TEMPLATE_KEYS.starterSetupSteps],
     ['starter/README.md', TEMPLATE_KEYS.analyticsReadme],
     ['starter/resources/workers/services.ts', TEMPLATE_KEYS.analyticsJobServices],
     ['starter/resources/workers/jobs/store-event.ts', TEMPLATE_KEYS.analyticsStoreEventJob],

@@ -32,15 +32,19 @@ Deno.test('the suites of the starters follow init/setup/start without background
     GATE.SHOWCASE_SETUP,
     GATE.SHOWCASE_CHECK,
     GATE.SHOWCASE_BUILD,
+    GATE.GENERATED_APP_CHECK,
     GATE.SHOWCASE_START,
     GATE.SHOWCASE_WALKTHROUGH,
     GATE.CLEANUP_ASPIRE_STOP,
   ]);
+  const onPostgres = createAnalyticsSuite({ database: 'postgres' }).gates.map((gate) => gate.id);
+  assertEquals(onPostgres.includes(GATE.ANALYTICS_DATABASE), false);
   assertEquals(createAnalyticsSuite().gates.map((gate) => gate.id), [
     GATE.ANALYTICS_INIT,
     GATE.ANALYTICS_SETUP,
     GATE.ANALYTICS_CHECK,
     GATE.ANALYTICS_BUILD,
+    GATE.GENERATED_APP_CHECK,
     GATE.ANALYTICS_START,
     GATE.ANALYTICS_WALKTHROUGH,
     GATE.ANALYTICS_DATABASE,

@@ -32,7 +32,11 @@ export function overviewFigures(report: OverviewReport, locale?: string): Figure
       unit: 'points',
       lessIsBetter: true,
     }),
-    figure('Time per visit', report.averageVisitSeconds, { ...texts, show: durationText }),
+    figure('Time per visit', report.averageVisitSeconds, {
+      ...texts,
+      show: durationText,
+      zeroIsResult: true,
+    }),
   ];
 }
 
@@ -67,13 +71,16 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
   const regions = new Intl.DisplayNames(locale ?? 'en', { type: 'region' });
 
-  const rank = (total: number) => (name: string, value: number, before: number): RankedRow => ({
-    id: name,
-    name,
-    value: number.format(value),
-    share: total > 0 ? percent.format(value / total) : '',
-    ...(before > 0 ? changeOf(value, before, { locale }) : { change: 'New', delta: 'none' }),
-  });
+  // The id is the value in the database. Two names can look the same.
+  const rank =
+    (total: number) =>
+    (id: string | null, name: string, value: number, before: number): RankedRow => ({
+      id: id ?? '',
+      name,
+      value: number.format(value),
+      share: total > 0 ? percent.format(value / total) : '',
+      ...(before > 0 ? changeOf(value, before, { locale }) : { change: 'New', delta: 'none' }),
+    });
   const byVisits = rank(report.visits.value);
   const byViews = rank(report.pageViews.value);
   const none = 'No visits in this period.';
@@ -83,7 +90,9 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
       title: 'Pages',
       what: 'Page',
       measure: 'Views',
-      rows: report.pages.map((row) => byViews(row.path, row.pageViews, row.pageViewsBefore)),
+      rows: report.pages.map((row) =>
+        byViews(row.path, row.path, row.pageViews, row.pageViewsBefore)
+      ),
       none,
     },
     {
@@ -91,7 +100,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
       what: 'Source',
       measure: 'Visits',
       rows: report.sources.map((row) =>
-        byVisits(row.source ?? 'Direct', row.visits, row.visitsBefore)
+        byVisits(row.source, row.source ?? 'Direct', row.visits, row.visitsBefore)
       ),
       none,
     },
@@ -99,7 +108,9 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
       title: 'First pages',
       what: 'Page',
       measure: 'Visits',
-      rows: report.entryPages.map((row) => byVisits(row.path, row.visits, row.visitsBefore)),
+      rows: report.entryPages.map((row) =>
+        byVisits(row.path, row.path, row.visits, row.visitsBefore)
+      ),
       none,
     },
     {
@@ -108,6 +119,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
       measure: 'Visits',
       rows: report.countries.map((row) =>
         byVisits(
+          row.country,
           row.country ? regions.of(row.country) ?? row.country : 'Unknown',
           row.visits,
           row.visitsBefore,
@@ -120,7 +132,7 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
       what: 'Device',
       measure: 'Visits',
       rows: report.devices.map((row) =>
-        byVisits(DEVICES[row.device], row.visits, row.visitsBefore)
+        byVisits(row.device, DEVICES[row.device], row.visits, row.visitsBefore)
       ),
       none,
     },
@@ -128,7 +140,9 @@ export function overviewLists(report: OverviewReport, locale?: string): RankedLi
       title: 'Browsers',
       what: 'Browser',
       measure: 'Visits',
-      rows: report.browsers.map((row) => byVisits(row.browser, row.visits, row.visitsBefore)),
+      rows: report.browsers.map((row) =>
+        byVisits(row.browser, row.browser, row.visits, row.visitsBefore)
+      ),
       none,
     },
   ];
